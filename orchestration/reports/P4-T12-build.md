@@ -89,3 +89,62 @@ Others:
 
 - Some Get started links open the right page but not the exact view: `/?tour=1` (there is no tour), `/tasks?tab=templates`, `/kpis?tab=targets`, `/kpis?view=...`, `/people?view=my-team`, `/people?unit=agency`, `/brands?view=mine`, `/sales?view=mine` and `?view=routing`.
 - A link that opens a page with a window of its own (`/people?setup_request=…&alert=…`) shows the alert over that window. Not tried in a browser.
+
+# Round 2
+
+Answer to `P4-T12-review.md` and to GitHub's run on b3654f8. On top of b3654f8, not committed. The migration was edited in place, as it is not merged.
+
+## What changed
+
+| Finding | Now |
+|---|---|
+| M-1 tasks showed restricted text | Only 11 written-out record types make a task (`alerts.task_types()`); any other type is closed and the window says why. A last look compares the readers of the task with those of the alert and refuses if anyone is extra. The task takes the department of whoever does it, not the alert's |
+| M-2 Alerts tab | Lists what I was told about as escalated, at level 0 too. Tested with the daily cap and ROAS |
+| M-3 link test | Reads doubled quotes. Pages still to come: /admin/alert-rules, /admin/audit, /admin/settings, /reports (none of them exists); the test fails when one appears. It also lists the paths that only a `[param]` page answers (four, all under /tech) |
+| M-4 `q-threads-review` | Expects the plain message for `?alert=` and for `?thread=` with `?alert=`. The other specs with `?alert=` were read: only `n-alerts` and `f14` |
+| GitHub: name of the Comment button | It is "Comment (2)" and its name starts with the same words. Every button of the window is now checked for this in a test. The Inbox tab, strips and /settings pages were read: no other name differs from its text |
+| L-1 | Whoever gets an alert is checked the same way, also when they cover for the one who gives it |
+| L-2 | Who covers for whom: only for those two, HR, the Founder and the Business Head |
+| L-3 | No task for someone who left; it goes to the maker |
+| L-4 | Tested |
+| L-5 | A link to a client issue outlines the issue. When a link names an item (`?issue=`, `?line=`), the strip at the top is left alone |
+| L-6 | HR may open the person |
+| L-7 | Task text is kept like the other forms, so closing loses nothing. The browser asks before the page is left or reloaded with something unsent |
+| L-8 | "The task is made" is said even if the read after it fails, and no second one is offered |
+| L-9 | Left: the remark window stays open on Back in the same way |
+| L-10 | A failed read says so and gives the time of what is shown |
+| L-11 | The scrolling part is a named region that takes the focus |
+| L-12 | A late handoff links to `/handoffs/<id>`. The same fault for a blocker on no task: `/blockers/<id>`. Open alerts get it at the next run |
+
+## Numbers
+
+```
+kdb t412, fresh database, 121 migrations
+alerts/ threads/ access/ delivery/ schema/ triggers/handoffs* rls/00-03,20,22,24,90,qa_p1t04b_probes
+kdb summary: files=62 tests=5174 failed_files=1
+  not ok 8 rls/qa_p1t04b_probes (candidates.consent_on): not from this task, see below
+12_alert_window plan=56 ok=56    13_alert_tasks (new) plan=15 ok=15    09_ads_rules plan=68 ok=68
+
+mutants: 4 of 4 caught
+  last look at the readers removed, open instead of closed list, cover named to everyone, cover without the record
+
+web, components, lib, settings, tasks, inbox, brands, agency and the three source checks
+ Test Files  109 passed (109)
+      Tests  1569 passed (1569)
+typecheck, lint, format:check clean; clientserver.py 0; clientconst.py 0
+```
+
+`13_alert_tasks` makes a task for every open type, three owners and five makers, and compares who of the 14 people reads the task and the alert. The closed types are taken from the content check itself, so a new one is tried without anyone adding it.
+
+## For the coordinator
+
+- **Types:** need not be regenerated. No signature of a public function changed.
+- **`rls/qa_p1t04b_probes` test 8 depends on the time of day.** It takes the database's `current_date` (UTC) plus one as "a day in the future"; between 18:30 and 24:00 UTC that is today in India, so the hiring rule accepts it. It came with P4-T07 and will also fail on GitHub in those hours. I left it alone.
+- The pin of `can_see_thread_record` did not change in this round.
+- `decision_overdue` links to the list of decisions, not to the decision. Not in the review, left as it is.
+
+## Not done
+
+- L-9, as agreed.
+- The browser specs were changed and read again against the pages, not run. The alert over a page with a window of its own is still untried.
+- In a rare case the window offers a task that is then refused in plain words: when the manager of whoever makes it cannot read the alert.

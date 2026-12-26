@@ -13,7 +13,9 @@
 --   D  public.alert_make_task   a task from an alert, filed as the caller, linked both ways, once per alert
 --   E  Hand-over                the new owner must be able to open the alert's record: asked for every record type an
 --                               alert lives on (it said no for client issues, contracts, deliverables and others, which
---                               are not remark records, so those alerts could not be handed to anyone)
+--                               are not remark records, so those alerts could not be handed to anyone); and of whoever
+--                               gets it from someone covering for the owner, who was not asked before
+--   F  Links                    "Go to" of a late handoff, and of a blocker on no task, opened the task list
 --
 -- No policy, column grant or guard is changed: alerts_update and private.guard_alert_write still decide every write.
 -- alert_facts only says beforehand what they will answer, so that the window offers nothing it would refuse;
@@ -48,6 +50,14 @@ begin
   if v_new = v_old then
     raise exception 'P4-T12: alerts.check_handover has changed; let it ask for alert_record by hand';
   end if;
+  -- It returned early for anyone outside the caller's line, "as the policy refuses it"; but the policy lets someone
+  -- who covers for the new owner give it to them. So: early only when the policy does refuse.
+  v_old := v_new;
+  v_new := replace(v_old, 'if not public.can_see_alert_for(new.owner_id, new.rule_code) then',
+    'if not private.may_act_on_alert(new.owner_id, new.rule_code, new.record_type, new.record_id) then');
+  if v_new = v_old then
+    raise exception 'P4-T12: alerts.check_handover has changed; let it ask may_act_on_alert by hand';
+  end if;
   execute v_new;
 end $$;
 
@@ -66,6 +76,17 @@ create function private.may_act_on_alert(p_owner uuid, p_rule text, p_record_typ
 $$;
 comment on function private.may_act_on_alert(uuid, text, text, uuid) is
   'P4-T12: the condition of the alerts_update policy, for the alert window. Keep the two alike (alerts/12_alert_window).';
+
+-- The record types whose alerts may become a task, written out, so a new type starts closed. A task is read by its
+-- department, by everyone who works on its brand and by its project; these are the records all of them read too. Not:
+-- money, deals, contracts, decisions, meetings, handoffs, people, access and setup (fewer people read those), and
+-- remarks (a task is made from the remark itself, docs/03 §3). alerts/13_alert_tasks compares the readers.
+create function alerts.task_types() returns text[]
+  language sql immutable set search_path = public, pg_temp as $$
+  select '{ad_account,ad_creative,blocker,brand,client_issue,content_item,monthly_deliverable,project,social_account,studio_item,task}'::text[];
+$$;
+comment on function alerts.task_types() is
+  'P4-T12: the record types whose alerts may become a task: everyone who reads the task reads the record.';
 
 -- What the person sees when they decide: another state, owner, snooze or note since then means someone else acted.
 create function private.alert_version(a public.alerts) returns text
@@ -89,6 +110,8 @@ declare
   v_decide boolean;
   v_open boolean;
   v_label text;
+  -- Who covers for whom is told to those who read delegations (delegations_select).
+  v_covers boolean := public.my_role() in ('hr', 'founder', 'business_head');
   v_rule_owner uuid;
   v_cap int;
   v_left numeric;
@@ -97,6 +120,7 @@ declare
   v_step jsonb;
   v_due timestamptz;
   v_task_for jsonb := '[]'::jsonb;
+  v_no_task boolean;
 begin
   if me is null or not public.can_see_thread_record('alert_row', p_alert_id, null) then
     return null;
@@ -118,7 +142,8 @@ begin
   -- The record: the content check of its type. An alert about a person or a department leads to a page everyone may
   -- open (the directory, the updates), so there the owner and their line have the link.
   v_open := case when a.record_type = 'department' then true
-                 when a.record_type = 'person' or a.record_id is null then v_line
+                 when a.record_type = 'person' or a.record_id is null
+                 then v_line or public.can_see_record(a.record_type, a.record_id)
                  else public.can_see_record(a.record_type, a.record_id) end;
   if v_open and a.record_id is not null and a.record_type <> 'thread' then
     select f.o_label into v_label from threads.record_facts(a.record_type, a.record_id, null, null) f where f.o_found;
@@ -152,15 +177,16 @@ begin
   end loop;
 
   -- A task from it (section D): for the alert's owner, or for the caller, whom tasks_insert lets them give it to.
-  if v_act and a.task_id is null and not alerts.record_is_restricted(a.record_type, a.record_id)
-     and public.my_role() not in ('founder', 'sales_head', 'sales_exec', 'sales_ops', 'hr', 'talent', 'finance',
-                                  'portal_admin') then
+  v_no_task := v_act and a.task_id is null
+    and public.my_role() not in ('founder', 'sales_head', 'sales_exec', 'sales_ops', 'hr', 'talent', 'finance',
+                                 'portal_admin');
+  if v_no_task and a.record_type = any (alerts.task_types()) then
+    v_no_task := false;
     select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', alerts.name_of(p.id)) order by p.id <> a.owner_id), '[]')
       into v_task_for
     from public.people p
-    join public.departments d on d.id = coalesce(a.department_id,
-      (select o.department_id from public.people o where o.id = a.owner_id), p.department_id)
-    where p.id in (a.owner_id, me) and p.role <> 'founder'
+    join public.departments d on d.id = coalesce(p.department_id, a.department_id)
+    where p.id in (a.owner_id, me) and p.role <> 'founder' and auth_hooks.person_has_access(p.id)
       and public.can_write_task(null, d.id, a.brand_id, null, null, d.unit_id, p.id, null, 'assigned', null, null);
   end if;
 
@@ -187,6 +213,7 @@ begin
     'owner', alerts.name_of(a.owner_id),
     'mine', me = a.owner_id,
     'task_for', v_task_for,
+    'no_task', v_no_task,
     'rule_owner', case when v_rule_owner <> a.owner_id then alerts.name_of(v_rule_owner) end,
     'acknowledged_by', case when a.acknowledged_by is not null then alerts.name_of(a.acknowledged_by) end,
     'resolved_by', case when a.resolved_by is not null then alerts.name_of(a.resolved_by) end,
@@ -196,11 +223,13 @@ begin
       select jsonb_agg(jsonb_build_object('name', alerts.name_of(t.recipient_id), 'at', t.at, 'escalated', t.escalated,
                                           'covers', case when t.for_ is not null then alerts.name_of(t.for_) end)
                        order by t.at, alerts.name_of(t.recipient_id))
-      from (select n.recipient_id, n.on_behalf_of as for_, min(n.created_at) as at,
+      from (select n.recipient_id,
+                   case when v_covers or me in (n.recipient_id, n.on_behalf_of) then n.on_behalf_of end as for_,
+                   min(n.created_at) as at,
                    bool_and(n.kind = 'alert_escalated') as escalated
             from public.notifications n
             where n.alert_id = a.id and n.kind in ('alert_raised', 'alert_escalated')
-            group by n.recipient_id, n.on_behalf_of) t), '[]'::jsonb),
+            group by 1, 2) t), '[]'::jsonb),
     'ladder', v_ladder,
     'task', (select jsonb_build_object('id', t.id,
                                        'key', case when public.can_see_record('task', t.id) then t.key end)
@@ -223,7 +252,8 @@ begin
   end if;
   return private.alert_facts(a.id) || jsonb_build_object(
     'id', a.id, 'rule_code', a.rule_code, 'severity', a.severity, 'state', a.state, 'title', a.title,
-    'detail', a.detail, 'record_type', a.record_type, 'record_id', a.record_id, 'owner_id', a.owner_id,
+    'detail', a.detail, 'record_type', a.record_type, 'record_id', a.record_id, 'brand_id', a.brand_id,
+    'owner_id', a.owner_id,
     'link_path', a.link_path, 'link_query', a.link_query, 'first_seen_at', a.first_seen_at,
     'last_seen_at', a.last_seen_at, 'acknowledged_at', a.acknowledged_at, 'ack_note', a.ack_note,
     'snoozed_until', a.snoozed_until, 'level', coalesce(a.escalation_level, 0), 'resolved_at', a.resolved_at,
@@ -255,11 +285,13 @@ create function public.my_alerts()
   from (
     select a.*, case
              when a.owner_id = me.id then 'owner'
-             when coalesce(a.escalation_level, 0) > 0
-                  and (exists (select 1 from public.notifications n
-                               where n.alert_id = a.id and n.recipient_id = me.id and n.kind = 'alert_escalated'
-                                 and n.on_behalf_of is null)
-                       or public.can_see_alert_reached(a.rule_code, coalesce(a.rule_owner_id, a.owner_id),
+             -- Told at once, at level 0, by a rule without a ladder (alerts.tell_ads_head); or by the ladder; or holding
+             -- a post the ladder has reached.
+             when exists (select 1 from public.notifications n
+                          where n.alert_id = a.id and n.recipient_id = me.id and n.kind = 'alert_escalated'
+                            and n.on_behalf_of is null)
+                  or (coalesce(a.escalation_level, 0) > 0
+                      and public.can_see_alert_reached(a.rule_code, coalesce(a.rule_owner_id, a.owner_id),
                                                        a.department_id, a.escalation_level)) then 'escalated'
              when public.delegated_to_me(a.owner_id, 'alerts') then 'cover' end as why
     from public.alerts a, (select public.current_person_id() as id) me
@@ -326,8 +358,8 @@ comment on function public.alert_handover_people(uuid) is
 -- =====================================================================================================
 -- As promote_thread (P1-T16): the task is filed as the caller, under every rule of tasks; two definer steps read what
 -- it starts from and write the links, which no signed-in caller may write (spec @sys). One task per alert.
--- Alert text is the rule's own words and holds nothing of the record (09_alert_rules_work header), so the task's
--- readers learn nothing from it; an alert on a restricted record still makes no task.
+-- Alert text may say something of the record ("Part of it is still unpaid"), so whoever reads the task must read the
+-- alert: only the types of alerts.task_types(), and the last step looks at the two lists of readers once more.
 -- TODO(user question, 2026-12-26): defaults, as no document says it. Whoever may act on the alert and files tasks makes
 -- one; it goes to the alert's owner or to the maker; due at the end of the second working day unless they pick a time.
 create function private.alert_task_open(p_alert_id uuid)
@@ -344,15 +376,15 @@ begin
     if a.state not in ('open', 'acknowledged', 'snoozed') then
       raise exception using errcode = '42501', message = 'This alert is closed. If the cause comes back, the rule opens a new one.';
     end if;
-    if alerts.record_is_restricted(a.record_type, a.record_id) then
-      raise exception using errcode = '42501', message = 'An alert about a person makes no task: more people read a task than this alert';
+    if a.record_type <> all (alerts.task_types()) then
+      raise exception using errcode = '42501', message = 'This alert makes no task: more people read a task than may read what it is about';
     end if;
   end if;
   return query select a.task_id, a.brand_id,
     case when a.record_type = 'project' then a.record_id
          when a.record_type = 'task' then (select t.project_id from public.tasks t where t.id = a.record_id) end,
-    coalesce(a.department_id, (select p.department_id from public.people p where p.id = a.owner_id)),
-    a.owner_id, a.severity;
+    a.department_id,
+    case when auth_hooks.person_has_access(a.owner_id) then a.owner_id else public.current_person_id() end, a.severity;
 end $$;
 
 create function private.alert_task_close(p_alert_id uuid, p_task_id uuid) returns text
@@ -360,6 +392,8 @@ create function private.alert_task_close(p_alert_id uuid, p_task_id uuid) return
 declare
   me uuid := public.current_person_id();
   v_key text;
+  v_task uuid[];
+  v_alert uuid[];
 begin
   -- Only a task the caller has just filed, in this transaction, and that nothing else is linked to.
   select t.key into v_key from public.tasks t
@@ -367,10 +401,29 @@ begin
   if v_key is null or not exists (
        select 1 from public.alerts x
        where x.id = p_alert_id and x.task_id is null and x.state in ('open', 'acknowledged', 'snoozed')
-         and not alerts.record_is_restricted(x.record_type, x.record_id)
+         and x.record_type = any (alerts.task_types())
          and private.may_act_on_alert(x.owner_id, x.rule_code, x.record_type, x.record_id)) then
     raise exception using errcode = '42501', message = 'alert task: only a task filed from this alert is linked';
   end if;
+
+  -- Whoever reads the task reads the alert: everyone with access, also who has never signed in, by a stand-in login for
+  -- the length of a block that always ends in a rollback (as promote_close, P1-T16).
+  begin
+    update public.people x set auth_user_id = gen_random_uuid()
+    where x.auth_user_id is null and auth_hooks.person_has_access(x.id);
+    v_task := threads.record_readers('task', p_task_id, null);
+    v_alert := threads.record_readers('alert_row', p_alert_id, null);
+    raise exception using errcode = 'P0001', message = 'alert task: undo the stand-in logins';
+  exception when raise_exception then
+    if sqlerrm is distinct from 'alert task: undo the stand-in logins' then
+      raise;
+    end if;
+  end;
+  if v_task is null or v_alert is null or exists (select 1 from unnest(v_task) r where r <> all (v_alert)) then
+    raise exception using errcode = '42501',
+      message = 'People who cannot read this alert would read the task. Give it to someone else, or file it by hand';
+  end if;
+
   update public.tasks t set source = 'alert', source_ref = p_alert_id where t.id = p_task_id;
   update public.alerts x set task_id = p_task_id where x.id = p_alert_id;
   perform alerts.log(p_alert_id, 'task_made', 'Task ' || v_key, now(), me);
@@ -399,7 +452,8 @@ begin
     raise exception using errcode = '22023', message = 'Give the task a title of 1 to 200 characters';
   end if;
   v_assignee := coalesce(p_assignee_id, o.owner_id);
-  v_dept := coalesce(o.department_id, (select p.department_id from public.people p where p.id = v_assignee));
+  -- The department that does the work, not the alert's: its head may be someone who cannot open the brand.
+  v_dept := coalesce((select p.department_id from public.people p where p.id = v_assignee), o.department_id);
   insert into public.tasks (title, description, brand_id, project_id, department_id, unit_id, assigned_by, assignee_id,
                             priority, status, due_at)
   select v_title, nullif(btrim(coalesce(p_description, ''), E' \t\r\n'), ''), o.brand_id,
@@ -424,8 +478,34 @@ comment on function private.alert_task_close(uuid, uuid) is
   'P4-T12: alert_make_task step 2 (definer): links the task the caller filed in this transaction to the alert, and writes the alert''s history.';
 
 -- =====================================================================================================
+-- F. Links
+-- =====================================================================================================
+-- An alert's link opens its record (docs/03 §2 Go to). An open alert gets the new one at the next run.
+do $$
+declare
+  r record;
+  v_old text;
+  v_new text;
+begin
+  for r in select * from (values
+    ('alerts.rule_handoff_not_accepted(timestamptz)', '''/tasks''::text, null::text, h.brand_id',
+     '''/handoffs/'' || h.id, null::text, h.brand_id'),
+    ('alerts.rule_blocker_unowned(timestamptz)', 'coalesce(''/tasks/'' || t.key, ''/tasks'')',
+     'coalesce(''/tasks/'' || t.key, ''/blockers/'' || b.id)')) v (f, a, b)
+  loop
+    v_old := pg_catalog.pg_get_functiondef(r.f::regprocedure);
+    v_new := replace(v_old, r.a, r.b);
+    if v_new = v_old then
+      raise exception 'P4-T12: % has changed; correct its link by hand', r.f;
+    end if;
+    execute v_new;
+  end loop;
+end $$;
+
+-- =====================================================================================================
 -- Grants: signed-in people, never anon
 -- =====================================================================================================
+revoke all on function alerts.task_types() from public, anon, authenticated, service_role;
 revoke all on function private.may_act_on_alert(uuid, text, text, uuid), private.alert_version(public.alerts),
   private.alert_facts(uuid), private.alert_task_open(uuid), private.alert_task_close(uuid, uuid),
   public.alert_window(uuid), public.my_alerts(), public.alert_window_act(uuid, text, text, text, timestamptz, uuid),

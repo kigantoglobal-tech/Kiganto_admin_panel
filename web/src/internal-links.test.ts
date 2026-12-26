@@ -8,15 +8,23 @@ import { describe, expect, it } from "vitest";
 const SRC = resolve(__dirname);
 const ROOT = resolve(SRC, "../..");
 
-/** Pages that are being built on other branches. Take a line out when its page is merged. */
+/** Pages that are being built on other branches. The test fails once one of them is here: take its line out. */
 const ELSEWHERE: readonly string[] = [
   "/admin/alert-rules",
   "/admin/audit",
-  "/admin/people-roles",
   "/admin/settings",
-  "/agency/content",
-  "/handover",
   "/reports",
+];
+
+/**
+ * Paths written out in full that only a page with a [param] answers: a wrong last word ("/people/mee") looks the same.
+ * Each is right; a new one is added here after a look.
+ */
+const NAMED_BY_PARAM: readonly string[] = [
+  "/tech/defects/*",
+  "/tech/evaluations/*",
+  "/tech/incidents/*",
+  "/tech/releases/*",
 ];
 
 const files = readdirSync(SRC, { recursive: true, encoding: "utf8" }).map(
@@ -44,7 +52,7 @@ function segments(path: string): string[] {
     .filter(Boolean);
 }
 
-function exists(path: string): boolean {
+function exists(path: string, plain = false): boolean {
   const want = segments(path);
   return routes.some((route) => {
     const have = route.split("/").filter(Boolean);
@@ -52,7 +60,9 @@ function exists(path: string): boolean {
       have.length === want.length &&
       have.every(
         (part, i) =>
-          part === want[i] || part.startsWith("[") || want[i].includes("*"),
+          part === want[i] ||
+          want[i].includes("*") ||
+          (part.startsWith("[") && !plain),
       )
     );
   });
@@ -82,7 +92,7 @@ function sourceLinks(): Map<string, string> {
   return found;
 }
 
-/** The paths the database gives: 'x/' || id is "/x/*". */
+/** The paths the database gives: 'x/' || id is "/x/*", also in SQL kept in a string, where each quote is doubled. */
 function databaseLinks(): Map<string, string> {
   const found = new Map<string, string>();
   const seed = linesOf(join(ROOT, "supabase/seed/reference.sql"));
@@ -92,7 +102,7 @@ function databaseLinks(): Map<string, string> {
   for (const file of readdirSync(dir)) {
     const text = linesOf(join(dir, file)).replace(/--.*$/gm, "");
     for (const [, path, more] of text.matchAll(
-      /'([/][a-z][a-z/_-]*(?:[?][^']*)?)'(\s*[|]{2})?/g,
+      /'([/][a-z][a-z/_-]*(?:[?][^']*)?)''?(\s*[|]{2})?/g,
     )) {
       const whole = more ? (path.endsWith("/") ? `${path}*` : path) : path;
       if (!found.has(whole)) found.set(whole, file);
@@ -137,5 +147,22 @@ describe("internal links", () => {
       )
       .map(([path, where]) => `${path} (${where})`);
     expect(missing).toEqual([]);
+  });
+
+  it("the pages still to come are not here yet", () => {
+    expect(ELSEWHERE.filter((page) => exists(page))).toEqual([]);
+  });
+
+  it("a path written out in full names a page of its own, not just any [param]", () => {
+    const loose = [...source.keys(), ...database.keys()]
+      .filter(
+        (path) =>
+          !NOT_PAGES.test(path) &&
+          !path.includes("[") &&
+          exists(path) &&
+          !exists(path, true),
+      )
+      .map((path) => `/${segments(path).join("/")}`);
+    expect([...new Set(loose)].sort()).toEqual(NAMED_BY_PARAM);
   });
 });

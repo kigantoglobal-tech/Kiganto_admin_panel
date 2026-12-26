@@ -57,6 +57,7 @@ export interface AlertDetails {
   detail: string;
   record_type: string;
   record_id: string | null;
+  brand_id: string | null;
   record_open: boolean;
   record_label: string | null;
   link_path: string;
@@ -91,6 +92,8 @@ export interface AlertDetails {
   task: { id: string; key: string | null } | null;
   /** Who a task from this alert may be given to: its owner, or me. */
   task_for: { id: string; name: string }[];
+  /** I could make a task, but this alert makes none: more people would read it. */
+  no_task: boolean;
   events: AlertEvent[];
   /** Other live alerts on the same record. */
   others: { id: string; title: string; severity: EnumValue<"severity"> }[];
@@ -124,17 +127,30 @@ export function recordHref(
   return alertHref(alert.link_path, query || null);
 }
 
-/** What Go to and a link outline: the record's row, else the alert's own line in a strip. */
-export function alertTargets(alert: {
-  id: string;
-  record_type: string;
-  record_id: string | null;
-}): string[] {
-  const key = (recordType: string, recordId: string | null) =>
-    keyId({ recordType, recordId, pageKey: null, anchor: null });
+/**
+ * What Go to and a link outline: the record's row, which sits on its brand
+ * when it is not a remark record itself (a client issue). Else the alert's own
+ * line in a strip; but not when the link names an item (?issue=, ?line=): the
+ * page brings that one into view, and the strip at the top would take it away.
+ */
+export function alertTargets(
+  alert: Pick<
+    AlertDetails,
+    "id" | "record_type" | "record_id" | "brand_id" | "link_path" | "link_query"
+  >,
+): string[] {
+  const { record_type, record_id, brand_id } = alert;
+  const key = (
+    recordType: string,
+    recordId: string,
+    anchor: string | null = null,
+  ) => keyId({ recordType, recordId, pageKey: null, anchor });
   return [
-    ...(alert.record_id ? [key(alert.record_type, alert.record_id)] : []),
-    key("alert", alert.id),
+    ...(record_id ? [key(record_type, record_id)] : []),
+    ...(record_id && brand_id
+      ? [key("brand", brand_id, `${record_type}:${record_id}`)]
+      : []),
+    ...(recordHref(alert).includes("?") ? [] : [key("alert", alert.id)]),
   ];
 }
 
@@ -235,6 +251,16 @@ export function withheld(alert: AlertDetails): string | null {
   return null;
 }
 
+/** Why Create task is not offered to someone who makes tasks. */
+export function noTask(
+  alert: Pick<AlertDetails, "no_task" | "record_type">,
+): string | null {
+  if (!alert.no_task) return null;
+  return alert.record_type === "thread"
+    ? "To make a task of it, open the remark and choose Make a task."
+    : "No task is made from this alert, because more people read a task than may read what it is about.";
+}
+
 /** The snooze times that fit what is left of the limit; the last one is the limit. */
 export function snoozeChoices(
   snoozeUntil: string,
@@ -249,7 +275,7 @@ export function snoozeChoices(
 
 /** Our own fixed messages, in plain words (G-06: no other database text is shown). */
 const OWN =
-  /^(You cannot act on this alert|You cover this alert|This alert |Say |Pick when|Only an open |High and critical alerts|Alerts can be|Hand the alert|Give the task|An alert about|.{1,80} cannot open this alert's record)/;
+  /^(You cannot act on this alert|You cover this alert|This alert |Say |Pick when|Only an open |High and critical alerts|Alerts can be|Hand the alert|Give the task|People who cannot read this alert|.{1,80} cannot open this alert's record)/;
 
 export function alertErrorMessage(
   error: { code?: string | null; message?: string | null } | null,

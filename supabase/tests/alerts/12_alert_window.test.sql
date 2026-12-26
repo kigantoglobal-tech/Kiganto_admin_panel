@@ -1,7 +1,7 @@
 -- P4-T12: what the alert window reads and does (20261226220000_10_alert_window). The main check: for all 14 roles and
 -- alerts of several kinds and states, what the window offers is what the database lets that person do.
 begin;
-select plan(47);
+select plan(56);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 
@@ -78,14 +78,13 @@ create function pg_temp.raise(n int, rule text, sev text, typ text, rec uuid, ow
                              ack_note)
   values (pg_temp.a(n), rule, 't12:' || n, typ, rec, pg_temp.p(own), pg_temp.p(own), dept,
           (select brand_id from public.client_issues i where i.id = rec and typ = 'client_issue'
-           union all select t.brand_id from public.tasks t where t.id = rec and n <> 5), sev::public.severity, 'Alert ' || n, 'Detail',
+           union all select t.brand_id from public.tasks t where t.id = rec), sev::public.severity, 'Alert ' || n, 'Detail',
           '/somewhere', 'alert=' || pg_temp.a(n), now() - since, now(), lvl, st::public.alert_state,
           case when st = 'snoozed' then now() + interval '3 hours' end, case when st = 'snoozed' then 3 * 3600 else 0 end,
           case when st = 'acknowledged' then pg_temp.p(own) end, case when st = 'acknowledged' then now() - interval '1 hour' end,
           case when st = 'acknowledged' then 'On it' end);
   insert into public.alert_events (alert_id, kind, at) values (pg_temp.a(n), 'raised', now() - since);
 $$;
--- (Alert 5 has no brand of its own, unlike the others on the task.)
 -- 1 to 3: a task alert, open, snoozed and acknowledged; 4 the same, escalated to the Team Lead; 5 of a rule a person
 -- resolves; 6 about a person (restricted), escalated to the Team Lead; 7 an integration rule; 8 a client issue;
 -- 9 about a department; 10 escalated to the Operations Head, who is not in the owner's line.
@@ -258,5 +257,43 @@ select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.
              and not has_function_privilege('anon', p.oid, 'EXECUTE') and p.proconfig = array['search_path=public, pg_temp']
              and p.prosecdef = (p.proname in ('alert_facts', 'alert_task_open', 'alert_task_close', 'alert_handover_people', 'may_act_on_alert'))), 10,
           'grants: never anon; the search_path; the window, the tab and the writes run as the caller');
+
+-- ---------------------------------------------------------------- round 2 (review)
+-- L-1: someone covering for a colleague gives them only what they can open.
+insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on, covers)
+values (pg_temp.p(8), pg_temp.p(10), current_date - 1, current_date + 1, '{alerts}');
+insert into public.leave_requests (id, person_id, kind, from_date, to_date)
+select '72d00000-0000-4000-8000-000000000003', pg_temp.p(10), 'casual', current_date + 5, current_date + 6;
+select pg_temp.raise(12, 'task_overdue', 'low', 'leave_request', '72d00000-0000-4000-8000-000000000003', 10, null, '1 hour');
+select is(pg_temp.val(pg_temp.p(8), 'select public.can_see_record(''leave_request'', ''72d00000-0000-4000-8000-000000000003'')::text'), 'false', 'the Account Manager cannot open the leave request');
+select is(pg_temp.do_(10, 12, 'hand_over', format(', null, null, %L', pg_temp.p(8))),
+          '22023: Harish T. cannot open this alert''s record, so it cannot be handed to them', 'L-1: whoever covers for them cannot hand them its alert');
+select pg_temp.raise(13, 'task_overdue', 'low', 'task', '72d00000-0000-4000-8000-000000000001', 10, pg_temp.dept('social_media'), '1 hour');
+select is(pg_temp.do_(10, 13, 'hand_over', format(', null, null, %L', pg_temp.p(8))), 'true', 'but one on a task they can open');
+-- L-2: who covers for whom.
+insert into public.notifications (recipient_id, kind, reason, title, link_path, alert_id, priority, on_behalf_of)
+values (pg_temp.p(9), 'alert_raised', 'owner', 'x', '/', pg_temp.a(8), 'high', pg_temp.p(5));
+select is((select string_agg(x || ' ' || coalesce(pg_temp.val(pg_temp.p(x), format('select (public.alert_window(%L) #>> ''{told,0,covers}'')', pg_temp.a(8))), 'not said'), ', ' order by x)
+           from unnest(array[2, 5, 9, 10, 7]) x where pg_temp.w(x, 8, '{told,0,name}') is not null),
+          (select string_agg(x || ' ' || case when pg_temp.val(pg_temp.p(x), 'select (public.my_role() in (''hr'', ''founder'', ''business_head''))::text') = 'true' or x in (5, 9)
+                                              then (select display_name from public.people where id = pg_temp.p(5)) else 'not said' end, ', ' order by x)
+           from unnest(array[2, 5, 9, 10, 7]) x where pg_temp.w(x, 8, '{told,0,name}') is not null),
+          'L-2: who covers for whom only for those two, HR, the Business Head and the Founder');
+select ok((select count(*) > 0 from unnest(array[7, 10]) x where pg_temp.w(x, 8, '{told,0,name}') is not null), 'someone else does see that person was told');
+-- L-4: covering for the owner is not enough to act: the record must be open to them too.
+update public.delegations set to_person_id = pg_temp.p(12) where from_person_id = pg_temp.p(10) and to_person_id = pg_temp.p(8);
+select is(pg_temp.val(pg_temp.p(12), format('select task_id::text from public.alert_make_task(%L, ''x'')', pg_temp.a(4))), '42501: You cannot act on this alert',
+          'L-4: Talent covers for the Employee, cannot open the task, and makes no task from its alert');
+select is(pg_temp.do_(12, 4, 'acknowledge', ', ''x'''), '42501: You cannot act on this alert', 'nor acts on it');
+-- L-6: HR opens people.
+select is(pg_temp.w(11, 6, '{record_open}'), 'true', 'L-6: HR may open the person an alert is about');
+-- L-12: links that open the record.
+insert into public.handoffs (id, from_department_id, to_department_id, requested_by, brand_id, due_on, status, created_at)
+select '72d00000-0000-4000-8000-000000000004', pg_temp.dept('performance_ads'), pg_temp.dept('social_media'), pg_temp.p(3), null, current_date - 3, 'requested', now() - interval '9 days';
+insert into public.blockers (id, impact, raised_by, created_at)
+values ('72d00000-0000-4000-8000-000000000005', 'Fixture', pg_temp.p(10), now() - interval '9 days');
+select is((select link_path from alerts.rule_handoff_not_accepted(now()) where record_id = '72d00000-0000-4000-8000-000000000004') || ' '
+          || (select link_path from alerts.rule_blocker_unowned(now()) where record_id = '72d00000-0000-4000-8000-000000000005'),
+          '/handoffs/72d00000-0000-4000-8000-000000000004 /blockers/72d00000-0000-4000-8000-000000000005', 'L-12: Go to opens the handoff and the blocker, not the task list');
 select * from finish();
 rollback;

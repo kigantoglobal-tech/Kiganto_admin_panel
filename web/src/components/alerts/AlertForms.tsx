@@ -15,6 +15,7 @@ import {
   makeAlertTask,
 } from "./data";
 import { type AlertAction, type AlertDetails, snoozeChoices } from "./model";
+import { forget, useUnsent } from "./unsent";
 
 export type FormKind = Exclude<AlertAction, "wake"> | "make_task";
 
@@ -76,7 +77,7 @@ export function AlertForm({
   ) =>
     void run(async () => {
       const result = await actOnAlert({ id: alert.id, seen, action, ...input });
-      if (result.done) unsent.delete(draft);
+      if (result.done) forget(draft);
       onSettled(result, said);
     });
 
@@ -145,18 +146,31 @@ export function AlertForm({
       ) : (
         <TaskForm
           {...parts}
+          draft={draft}
           onSubmit={(input) =>
             void run(async () => {
               const { created } = await makeAlertTask({
                 id: alert.id,
                 ...input,
               });
-              onSettled(
-                { done: true, alert: await loadAlert(alert.id) },
-                created
-                  ? "The task is made."
-                  : "Someone had already made a task from this alert.",
-              );
+              forget(draft);
+              const said = created
+                ? "The task is made."
+                : "Someone had already made a task from this alert.";
+              // The task stands, whatever the read after it says.
+              const next = await loadAlert(alert.id).catch(() => undefined);
+              if (next === undefined)
+                onSettled(
+                  {
+                    done: true,
+                    alert: {
+                      ...alert,
+                      may: { ...alert.may, make_task: false },
+                    },
+                  },
+                  `${said} The alert could not be read again just now, so its key is not shown yet.`,
+                );
+              else onSettled({ done: true, alert: next }, said);
             })
           }
         />
@@ -224,9 +238,6 @@ function Field({
 
 const BOX = `${INPUT} w-full min-w-0`;
 
-/** Words not sent yet, per alert and action: closing the form or the window does not lose them (G-15). */
-const unsent = new Map<string, string>();
-
 function WordsForm({
   id,
   busy,
@@ -246,7 +257,7 @@ function WordsForm({
   submit: string;
   onSubmit: (words: string) => void;
 }) {
-  const [words, setWords] = useState(() => unsent.get(draft) ?? start);
+  const [words, setWords] = useUnsent(draft, start);
   return (
     <form
       className="flex flex-col gap-3"
@@ -260,10 +271,7 @@ function WordsForm({
         <textarea
           id={`${id}-words`}
           value={words}
-          onChange={(event) => {
-            setWords(event.target.value);
-            unsent.set(draft, event.target.value);
-          }}
+          onChange={(event) => setWords(event.target.value)}
           rows={2}
           maxLength={500}
           autoFocus
@@ -420,9 +428,11 @@ function TaskForm({
   alert,
   busy,
   setError,
+  draft,
   onSubmit,
   onCancel,
 }: PartProps & {
+  draft: string;
   onSubmit: (input: {
     title: string;
     description: string;
@@ -430,10 +440,13 @@ function TaskForm({
     due: Date | null;
   }) => void;
 }) {
-  const [title, setTitle] = useState(alert.title);
-  const [description, setDescription] = useState(alert.detail);
-  const [assignee, setAssignee] = useState(alert.task_for[0]?.id ?? "");
-  const [due, setDue] = useState("");
+  const [task, setTask] = useUnsent(draft, {
+    title: alert.title,
+    description: alert.detail,
+    assignee: alert.task_for[0]?.id ?? "",
+    due: "",
+  });
+  const { title, description, assignee, due } = task;
   return (
     <form
       className="flex flex-col gap-3"
@@ -455,7 +468,7 @@ function TaskForm({
         <input
           id={`${id}-task`}
           value={title}
-          onChange={(event) => setTitle(event.target.value)}
+          onChange={(event) => setTask({ ...task, title: event.target.value })}
           maxLength={200}
           autoFocus
           aria-required
@@ -466,7 +479,9 @@ function TaskForm({
         <textarea
           id={`${id}-what`}
           value={description}
-          onChange={(event) => setDescription(event.target.value)}
+          onChange={(event) =>
+            setTask({ ...task, description: event.target.value })
+          }
           rows={2}
           maxLength={2000}
           className={BOX}
@@ -476,7 +491,9 @@ function TaskForm({
         <select
           id={`${id}-who`}
           value={assignee}
-          onChange={(event) => setAssignee(event.target.value)}
+          onChange={(event) =>
+            setTask({ ...task, assignee: event.target.value })
+          }
           className={BOX}
         >
           {alert.task_for.map((p) => (
@@ -495,7 +512,7 @@ function TaskForm({
           id={`${id}-due`}
           type="datetime-local"
           value={due}
-          onChange={(event) => setDue(event.target.value)}
+          onChange={(event) => setTask({ ...task, due: event.target.value })}
           aria-describedby={`${id}-due-hint`}
           className={BOX}
         />

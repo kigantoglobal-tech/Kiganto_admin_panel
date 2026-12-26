@@ -24,12 +24,14 @@ import {
   alertTargets,
   eventText,
   nextStep,
+  noTask,
   recordHref,
   recordNoun,
   snoozeChoices,
   standing,
   withheld,
 } from "./model";
+import { forgetAlert } from "./unsent";
 
 const ID = "72a00000-0000-4000-8000-000000000001";
 const TASK = "72d00000-0000-4000-8000-000000000001";
@@ -70,6 +72,7 @@ function details(over: Partial<AlertDetails> = {}): AlertDetails {
     detail: "It was due on Mon 21 Dec.",
     record_type: "task",
     record_id: TASK,
+    brand_id: null,
     record_open: true,
     record_label: "KG-7201 · Festive reels",
     link_path: "/tasks/KG-7201",
@@ -110,6 +113,7 @@ function details(over: Partial<AlertDetails> = {}): AlertDetails {
     ],
     task: null,
     task_for: [{ id: JAI, name: "Jai T." }],
+    no_task: false,
     events: [
       {
         id: "e1",
@@ -149,8 +153,9 @@ vi.mock("@/components/threads/realtime", () => ({
   setTyping: vi.fn(),
 }));
 const loadThread = vi.fn();
+const fetchBadges = vi.fn();
 vi.mock("@/components/threads/data", () => ({
-  fetchBadges: async () => new Map(),
+  fetchBadges: () => fetchBadges(),
   loadThread: (id: string) => loadThread(id),
   brandSlug: async () => null,
   loadConversation: async () => ({
@@ -171,6 +176,7 @@ beforeEach(() => {
   search = new URLSearchParams();
   push.mockReset();
   loadThread.mockReset().mockResolvedValue(null);
+  fetchBadges.mockReset().mockResolvedValue(new Map());
   answers = { alert_window: () => details() };
   rpc
     .mockReset()
@@ -183,6 +189,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  forgetAlert(ID);
   window.history.replaceState(null, "", "/");
 });
 
@@ -485,6 +492,99 @@ describe("the alert window", () => {
     await waitFor(() => expect(screen.getByRole("link")).toHaveFocus());
   });
 
+  it("keeps what was typed for a task when the form or the window closes, and the browser asks before it is lost", async () => {
+    const asks = () =>
+      !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    const w = await opened();
+    expect(asks()).toBe(false);
+    fireEvent.click(w.getByRole("button", { name: "Create task" }));
+    fireEvent.change(w.getByLabelText("Title"), {
+      target: { value: "Call the client" },
+    });
+    expect(asks()).toBe(true);
+    fireEvent.keyDown(w.getByLabelText("Title"), { key: "Escape" });
+    fireEvent.click(w.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(screen.getByRole("link"));
+    const again = within(
+      await screen.findByRole("dialog", { name: "Task overdue" }),
+    );
+    fireEvent.click(again.getByRole("button", { name: "Create task" }));
+    expect(again.getByLabelText("Title")).toHaveValue("Call the client");
+    // As it was filled in: nothing of mine left to lose.
+    fireEvent.change(again.getByLabelText("Title"), {
+      target: { value: "Task overdue" },
+    });
+    expect(asks()).toBe(false);
+  });
+
+  it("the task is made though the alert cannot be read again: it says so, and does not offer a second one", async () => {
+    answers.alert_make_task = () => [{ task_id: "t", created: true }];
+    const w = await opened();
+    fireEvent.click(w.getByRole("button", { name: "Create task" }));
+    answers.alert_window = () => new Error("down");
+    fireEvent.click(w.getByRole("button", { name: "Create task" }));
+    await w.findByText(/^The task is made\. The alert could not be read again/);
+    expect(w.queryByRole("button", { name: "Create task" })).toBeNull();
+  });
+
+  it("says why no task is offered, and for a remark where to make it", async () => {
+    answers.alert_window = () =>
+      details({
+        record_type: "invoice",
+        no_task: true,
+        task_for: [],
+        may: { ...ALL, make_task: false },
+      });
+    const w = await opened();
+    w.getByText(/^No task is made from this alert, because more people read/);
+    expect(w.queryByRole("button", { name: "Create task" })).toBeNull();
+    expect(noTask({ no_task: true, record_type: "thread" })).toMatch(
+      /open the remark/,
+    );
+    expect(noTask({ no_task: false, record_type: "thread" })).toBeNull();
+  });
+
+  it("a read that fails later says how old the alert is", async () => {
+    const w = await opened();
+    answers.alert_window = () => new Error("down");
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await w.findByText(/^This alert could not be read again just now\./);
+    w.getByText("It was due on Mon 21 Dec.");
+    answers.alert_window = () => details();
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await waitFor(() =>
+      expect(w.queryByText(/could not be read again/)).toBeNull(),
+    );
+  });
+
+  it("each button's name holds the words on it, and the scrolling part can be reached by keyboard", async () => {
+    fetchBadges.mockResolvedValue(
+      new Map([
+        [
+          `alert|${ID}||`,
+          { open: 2, unread: 1, overdue: false, escalation: false },
+        ],
+      ]),
+    );
+    const w = await opened();
+    await w.findByRole("button", {
+      name: "Comment (2): 2 open remarks, 1 unread, on this alert",
+    });
+    for (const button of w.getAllByRole("button")) {
+      const name = button.getAttribute("aria-label");
+      if (name) expect(name).toContain(button.textContent);
+    }
+    expect(w.getByRole("region", { name: "About this alert" })).toHaveAttribute(
+      "tabindex",
+      "0",
+    );
+  });
+
   it("Go to opens the exact page, without the alert in the address", async () => {
     const w = await opened();
     fireEvent.click(w.getByRole("button", { name: "Go to task" }));
@@ -532,6 +632,33 @@ describe("where alerts open from", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(window.location.search).toBe("?view=team");
+  });
+
+  it("a link to an item of a brand leaves that item in view, not the strip at the top", async () => {
+    const BRAND = "b0000000-0000-4000-8000-000000000001";
+    const scrolled: string[] = [];
+    Element.prototype.scrollIntoView = function () {
+      scrolled.push(this.textContent ?? "");
+    };
+    answers.alert_window = () =>
+      details({
+        record_type: "client_issue",
+        brand_id: BRAND,
+        link_path: `/brands/${BRAND}`,
+        link_query: `issue=${TASK}&alert=${ID}`,
+      });
+    window.history.replaceState(null, "", `/?issue=${TASK}&alert=${ID}`);
+    search = new URLSearchParams(window.location.search);
+    show(
+      <>
+        <div data-remark-anchor={`alert|${ID}||`}>strip</div>
+        <div data-remark-anchor={`brand|${BRAND}||client_issue:${TASK}`}>
+          issue
+        </div>
+      </>,
+    );
+    await waitFor(() => expect(scrolled).toEqual(["issue"]));
+    expect(screen.getByText("strip")).not.toHaveAttribute("data-outlined");
   });
 
   it("a badge opens the newest alert of its record", async () => {
@@ -632,6 +759,17 @@ describe("words", () => {
       `task|${TASK}||`,
       `alert|${ID}||`,
     ]);
+    // The page of a deliverable (?line=) brings its own line into view.
+    expect(
+      alertTargets(
+        details({
+          record_type: "monthly_deliverable",
+          brand_id: "b1",
+          link_path: "/brands/b1",
+          link_query: `line=x&alert=${ID}`,
+        }),
+      ),
+    ).not.toContain(`alert|${ID}||`);
   });
 
   it("the next step: by name, at the next check when it is due, nobody at the top", () => {

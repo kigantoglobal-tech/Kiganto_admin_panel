@@ -29,7 +29,7 @@ import {
   useThreads,
 } from "@/components/threads/PopoverProvider";
 import { Button } from "@/components/ui/button";
-import { formatDateTime, formatRelative } from "@/lib/format";
+import { formatDateTime, formatRelative, formatTime } from "@/lib/format";
 import { AlertForm, type FormKind } from "./AlertForms";
 import { useAlertsOptional } from "./AlertsProvider";
 import { actOnAlert, AlertsError, loadAlert } from "./data";
@@ -38,11 +38,13 @@ import {
   alertTargets,
   eventText,
   nextStep,
+  noTask,
   recordHref,
   recordNoun,
   standing,
   withheld,
 } from "./model";
+import { forgetAlert } from "./unsent";
 
 const REFRESH_MS = 60_000;
 
@@ -80,6 +82,7 @@ export function AlertView({
     undefined,
   );
   const [failed, setFailed] = useState(false);
+  const [readAt, setReadAt] = useState<Date | null>(null);
   const [view, setView] = useState<"alert" | "comments">("alert");
   const [form, setForm] = useState<{ kind: FormKind; seen: string } | null>(
     null,
@@ -98,7 +101,10 @@ export function AlertView({
       const next = await loadAlert(alertId);
       if (!live.current || mine !== request.current) return;
       setAlert(next);
+      setReadAt(new Date());
       setFailed(false);
+      // Closed, or not mine to read any more: words typed for it have nowhere to go.
+      if (!next?.live) forgetAlert(alertId);
     } catch {
       if (live.current && mine === request.current) setFailed(true);
     }
@@ -171,6 +177,8 @@ export function AlertView({
   ) {
     request.current += 1; // a read that started before the write is old
     setAlert(result.alert);
+    setReadAt(new Date());
+    setFailed(false);
     setError(null);
     setMessage(result.done ? said : CHANGED);
     if (result.done) {
@@ -304,6 +312,7 @@ export function AlertView({
   const thread = alert.record_type === "thread" ? alert.record_id : null;
   const box = standing(alert);
   const why = withheld(alert);
+  const task = noTask(alert);
 
   function goTo() {
     onClose();
@@ -329,7 +338,18 @@ export function AlertView({
           </button>
         ) : null,
       )}
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 text-sm">
+      <div
+        role="region"
+        aria-label="About this alert"
+        tabIndex={0}
+        className="focus-visible:ring-ring/50 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 text-sm outline-none focus-visible:ring-3 focus-visible:ring-inset"
+      >
+        {failed ? (
+          <p role="status" className="text-status-attention">
+            This alert could not be read again just now. It is shown as it was
+            at {formatTime(readAt)}.
+          </p>
+        ) : null}
         <div className="flex flex-col gap-2">
           <p className="flex flex-wrap items-center gap-2">
             <span className="text-muted-foreground text-xs">Severity</span>
@@ -493,6 +513,9 @@ export function AlertView({
                 It clears itself when the cause is fixed.
               </p>
             ) : null}
+            {task ? (
+              <p className="text-muted-foreground text-xs">{task}</p>
+            ) : null}
             <div className="flex flex-wrap gap-2">
               {actionsOf(alert).map(({ kind, label }, i) => (
                 <Button
@@ -575,19 +598,20 @@ function CommentButton({
 }) {
   const key = useMemo(() => alertKey(alertId), [alertId]);
   const { counts } = useBadge(key);
+  // The name starts with the words on the button (WCAG 2.5.3).
+  const words = counts.open ? `Comment (${counts.open})` : "Comment";
   return (
     <Button
       variant="outline"
       onClick={onClick}
       aria-label={
         counts.open || counts.unread
-          ? `Comment: ${badgeName(counts, "this alert")}`
-          : "Comment"
+          ? `${words}: ${badgeName(counts, "this alert")}`
+          : words
       }
     >
       <MessageSquare aria-hidden="true" />
-      Comment
-      {counts.open ? <span className="tabular-nums">{counts.open}</span> : null}
+      {words}
     </Button>
   );
 }

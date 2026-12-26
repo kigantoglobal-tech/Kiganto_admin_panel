@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { INPUT, type Option } from "@/app/(app)/tasks/_components/BlockerForms";
+import { type Option } from "@/app/(app)/tasks/_components/BlockerForms";
+import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
 import { NoAccess } from "@/components/data/NoAccess";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { buttonVariants } from "@/components/ui/button";

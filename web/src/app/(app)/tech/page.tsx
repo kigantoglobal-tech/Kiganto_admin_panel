@@ -7,7 +7,7 @@ import {
   one,
   type SearchParams,
 } from "@/app/(app)/decisions/_lib/registers";
-import { INPUT } from "@/app/(app)/tasks/_components/BlockerForms";
+import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
 import { projectsAccess } from "@/app/(app)/tasks/_lib/access";
 import { loadAlertBadges } from "@/app/(app)/tasks/_shared/alert-badges";
 import { EmptyState } from "@/components/data/EmptyState";

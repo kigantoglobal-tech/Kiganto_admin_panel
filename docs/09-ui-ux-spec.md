@@ -114,7 +114,7 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/brands/[slug]` | Brand page with tabs `overview, work, content, ads, seo, influencers, studio, competitors, budget, reports, billing, links, history` | scoped |
 | `/sales` | Pipeline board and table; stage filters; days in stage | sales roles, AM |
 | `/sales/[code]` | Opportunity: stages, calls (C1/C2 forms), growth plan, proposals, pro forma, payment, **SOW** (`#sow` anchor kept from the prototype), onboarding | sales roles, AM |
-| `/tasks` | My tasks, team tasks (TL), review queue; board and table; `?tab=templates` recurring work, to read | all |
+| `/tasks` | My tasks, team tasks (TL), review queue; board and table; `?tab=templates` recurring work: the department reads, its Team Lead and the Business Head add (`&open=new`), change (`&open=<id>`), switch off and on | all |
 | `/tasks/[key]` | Task detail | scoped |
 | `/projects`, `/projects/[code]` | Projects with milestones, AI and Tech fields | scoped |
 | `/updates` | My daily update form; team view (TL): submitted, late or missing | all |

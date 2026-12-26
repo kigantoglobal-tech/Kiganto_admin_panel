@@ -216,6 +216,8 @@ export const VISITS: Readonly<Record<string, readonly Visit[]>> = {
     { as: "team_lead", path: "/tasks?view=team" },
     { as: "team_lead", path: "/tasks?view=team&layout=board" },
     { as: "team_lead", path: "/tasks?tab=templates" },
+    { as: "team_lead", path: "/tasks?tab=templates&open=new" },
+    { as: "team_lead", path: `/tasks?tab=templates&open=${ID.template}` },
   ],
   "/tasks/new": [{ as: "team_lead" }],
   "/tasks/[key]": [{ as: "team_lead", path: "/tasks/KG-1001" }],

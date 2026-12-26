@@ -1,7 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { meFor } from "@/components/layout/testing";
-import { recurrenceText, taskTitles } from "./_lib/templates";
 import TasksPage from "./page";
 import ProjectsPage from "../projects/page";
 
@@ -10,11 +9,6 @@ vi.mock("@/lib/auth/require-me", () => ({ requireMe: () => requireMe() }));
 const loadTaskList = vi.fn();
 vi.mock("./_lib/data", () => ({
   loadTaskList: (...args: unknown[]) => loadTaskList(...args),
-}));
-const loadTemplates = vi.fn();
-vi.mock("./_lib/templates", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./_lib/templates")>()),
-  loadTemplates: () => loadTemplates(),
 }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 const loadProjects = vi.fn();
@@ -333,53 +327,13 @@ describe("/projects", () => {
 });
 
 describe("/tasks?tab=templates (Get started: recurring tasks)", () => {
-  // The page holds one server component of its own here: resolve it.
-  const open = async () => {
-    const page = (await TasksPage(params({ tab: "templates" }))) as {
-      type: () => Promise<React.ReactElement>;
-    };
-    render(await page.type());
-  };
-  const TEMPLATE = {
-    id: "t1",
-    name: "Monthly SEO report",
-    department: "SEO",
-    recurrence: "FREQ=MONTHLY;BYMONTHDAY=25",
-    active: true,
-    tasks: ["Draft the report", "Send it"],
-  };
-
-  it("shows what is created, when and for whom", async () => {
+  it("opens the recurring work, and not for who sees only their own tasks", async () => {
     requireMe.mockResolvedValue(meFor("team_lead", "seo"));
-    loadTemplates.mockResolvedValue([
-      TEMPLATE,
-      { ...TEMPLATE, id: "t2", name: "Old", active: false, tasks: [] },
-    ]);
-    await open();
-    expect(
-      screen.getByRole("heading", { level: 1, name: "Recurring work" }),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Day 25 of every month · SEO")).toBeInTheDocument();
-    expect(screen.getByText("Send it")).toBeInTheDocument();
-    expect(screen.getByText("Switched off · SEO")).toBeInTheDocument();
-    expect(
-      screen.getByText("No tasks in it, so it creates nothing."),
-    ).toBeInTheDocument();
+    const page = await TasksPage(params({ tab: "templates", open: "new" }));
+    expect((page.type as { name: string }).name).toBe("RecurringWork");
+    expect(page.props).toMatchObject({ open: "new" });
     expect(loadTaskList).not.toHaveBeenCalled();
-  });
 
-  it("an empty list and one that did not load are not the same", async () => {
-    requireMe.mockResolvedValue(meFor("team_lead", "seo"));
-    loadTemplates.mockResolvedValue([]);
-    await open();
-    expect(screen.getByText("No recurring work yet")).toBeInTheDocument();
-    cleanup();
-    loadTemplates.mockResolvedValue(null);
-    await open();
-    expect(screen.getByRole("alert")).toHaveTextContent("could not be loaded");
-  });
-
-  it("who sees only their own tasks gets those", async () => {
     requireMe.mockResolvedValue(meFor("hr"));
     loadTaskList.mockResolvedValue([]);
     render(await TasksPage(params({ tab: "templates" })));
@@ -387,29 +341,5 @@ describe("/tasks?tab=templates (Get started: recurring tasks)", () => {
       screen.getByRole("heading", { level: 1, name: "Tasks" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Recurring work" })).toBeNull();
-  });
-
-  it.each([
-    [null, "Used by hand, not repeated"],
-    ["FREQ=DAILY", "Every working day"],
-    ["RRULE:FREQ=WEEKLY;BYDAY=MO", "Every Monday"],
-    ["freq=weekly;byday=MO,WE,FR", "Every Monday, Wednesday and Friday"],
-    ["FREQ=MONTHLY;BYMONTHDAY=1,15", "Days 1 and 15 of every month"],
-    ["FREQ=MONTHLY;BYMONTHDAY=-1", "The last day of every month"],
-    ["FREQ=YEARLY", 'Not repeated: the rule "FREQ=YEARLY" is not understood'],
-    ["FREQ=WEEKLY", 'Not repeated: the rule "FREQ=WEEKLY" is not understood'],
-    [
-      "FREQ=DAILY;INTERVAL=2",
-      'Not repeated: the rule "FREQ=DAILY;INTERVAL=2" is not understood',
-    ],
-  ])("%s reads as: %s (the job's own rules)", (rule, words) => {
-    expect(recurrenceText(rule)).toBe(words);
-  });
-
-  it("reads titles only", () => {
-    expect(taskTitles([{ title: " A " }, { title: 3 }, null, "b", {}])).toEqual(
-      ["A"],
-    );
-    expect(taskTitles({})).toEqual([]);
   });
 });

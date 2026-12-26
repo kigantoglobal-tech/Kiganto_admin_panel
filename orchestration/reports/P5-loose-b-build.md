@@ -40,7 +40,7 @@ Four causes on nearly every page, so they are fixed once in `globals.css`: long 
 | Item | State |
 |---|---|
 | Get started links | `/people?view=my-team`, `/people?unit=agency`, `/brands?view=mine`, `/sales?view=mine` now open that view. `/kpis?tab=targets` and `?view=` already did (P4-T04). `/sales?view=routing`: the queue is already first on that person's page |
-| `/tasks?tab=templates` | New page to read the recurring work. **There is still no form to add any**, and the page says so |
+| `/tasks?tab=templates` | New page to read the recurring work. The form to add and change it came later: see "Added" at the end |
 | The tour | Opens the search window, which lists every page the person can open. The step now reads "See every page you can open, in the search window" (`spec.py`, `reference.sql`). Steps people already have keep the old words |
 | Content form, SOW line | Already done (P3-T05 round 2) |
 | Sync runs: operations | Done, as "Requests". "Not counted" for Google Ads without a number, "No daily limit" for the others |
@@ -189,3 +189,49 @@ None added.
 ?? web/src/narrow-screens.test.ts
 ?? web/src/scroll-region.test.ts
 ```
+
+# Added: recurring work in the panel (docs/02 F8)
+
+On top of 937f9285, not committed. No migration. The browser test and the comparison with the real job have not been run: only GitHub can.
+
+## What it does
+
+`/tasks?tab=templates`: add (`&open=new`), change (`&open=<id>`), switch off and on. The list shows what is created, for whom, and the next three dates with their due day, or why nothing is created (no lead, the lead has left, the Founder leads it, no department, a rule the job skips).
+
+- **Who writes:** a Team Lead for the departments they lead, asked of the database (`can_lead_department`), and the Business Head for all. Everybody else of the department reads. The Founder reads until P2-T11.
+- **How often:** every working day, every week on chosen days, every month on one day or the last one. The form never shows an RRULE. One it cannot show (several days of the month, or not understood) is chosen as "As it is now" and stored word for word until another is picked.
+- **Tasks:** up to 50 in one template, each with a title, effort, working days to do it, and a reviewer role as a note. Whatever else an imported entry holds is kept, and entries keep their place, because the job knows a task it made by that place.
+- **Saving:** a refused save keeps the text. A save over somebody else's change is refused, and the new values can be loaded. Switching off does not disturb an open form. Two quick presses are one save.
+
+## What the job really does, and the page says
+
+- It runs each night and makes the tasks of the next 7 days, for the lead of the department, due at the end of the working day.
+- A daily task is made only on days the lead works. A weekly or monthly one is always made, also on a holiday, and is then due on the next working day.
+- A month without day 29, 30 or 31 is left out.
+- Tasks already made stay as they are after a change or a switch-off, up to 7 days ahead.
+
+## Not in the form: it needs a migration
+
+**First day, due time, brand and instructions.** `task_templates` has no column for them and `tasks.create_recurring` would not read them, so the form does not ask, and says that a task starts without a brand or a brief. To have them: four columns (or keys in `items` that the job reads), the job to pass them to `tasks`, and a check that the brand is one the Team Lead may use.
+
+The reviewer role is only a note today: the job makes the task without a reviewer.
+
+## The next dates are worked out in the web
+
+No function a signed-in person may ask gives them. `_lib/recurrence.ts` says the job's rule again and is tested on the job's own cases (`work_tasks.test.sql`, `qa_p1t14_probes.test.sql`). A test goes red when `create_recurring` is redefined; it does not see an edit in place. The browser test runs the real job and compares its dates with the page.
+
+## Results
+
+```
+pnpm test (once)   219 files, 3419 tests, all passed (127 of them in tasks/)
+typecheck, lint, format:check   clean     clientserver 0   clientconst 0   linkscan 15 as before
+```
+
+Four mutants, all caught: saving over a newer row, dropping a kept rule, ignoring holidays, taking every department as one's own.
+
+`e2e/f08-tasks.spec.ts` has one new test. `a11y.spec.ts` opens the form empty and filled.
+
+## For the merge
+
+- **P2-T11:** `writesEveryTemplate` in `tasks/_lib/access.ts` must return `isTop(role)`; its migration already lets the Founder write. The test "who may not write reads" lists the Founder and changes with it.
+- **P5-loose-a (holidays):** nothing to do. The dates follow the table as soon as it is filled.

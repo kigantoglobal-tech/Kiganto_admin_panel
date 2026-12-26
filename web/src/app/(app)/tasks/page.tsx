@@ -78,7 +78,7 @@ export default async function TasksPage({
   if (one(params.view) === "blockers") redirect("/blockers");
   // Get started "Set up your department's recurring tasks".
   if (access !== "own" && one(params.tab) === "templates")
-    return <RecurringWork />;
+    return <RecurringWork open={one(params.open)} added={one(params.added)} />;
   const view: TaskView = views.some((item) => item.id === one(params.view))
     ? (one(params.view) as TaskView)
     : "mine";

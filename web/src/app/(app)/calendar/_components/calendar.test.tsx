@@ -72,6 +72,39 @@ describe("GoogleNotice", () => {
   });
 });
 
+describe("who is away (P4-T06)", () => {
+  it("names the people on each day of their leave, once, and nothing else", () => {
+    const away = (person_name: string, from_date: string, to_date: string) => ({
+      person_id: person_name,
+      person_name,
+      from_date,
+      to_date,
+    });
+    const { container } = render(
+      <WeekAgenda
+        week="2027-01-04"
+        today="2027-01-05"
+        rows={[]}
+        alerts={new Map()}
+        status={OFF}
+        away={[
+          away("Isha T.", "2027-01-01", "2027-01-05"),
+          away("Jai T.", "2027-01-05", "2027-01-05"),
+        ]}
+      />,
+    );
+    expect(
+      [...container.querySelectorAll("[data-away]")].map((p) => [
+        p.getAttribute("data-away"),
+        p.textContent,
+      ]),
+    ).toEqual([
+      ["2027-01-04", "Away: Isha T."],
+      ["2027-01-05", "Away: Isha T., Jai T."],
+    ]);
+  });
+});
+
 describe("WeekAgenda", () => {
   it("puts a meeting on its India day, with its remarks", () => {
     agenda({});

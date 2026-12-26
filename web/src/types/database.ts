@@ -5241,6 +5241,9 @@ isOneToOne: false
 "approve_sow":
 { Args: { "p_seen": Json,"p_sow_id": string }; Returns: undefined
                            },
+"assign_policy":
+{ Args: { "p_department_id"?: string,"p_person_id"?: string,"p_policy": string }; Returns: Json
+                           },
 "brand_changes":
 { Args: { "p_brand_id": string,"p_limit"?: number }; Returns: {
               "at": string,"detail": string,"new_value": string,"old_value": string,"record_id": string,"still_archived": boolean,"what": string,"who": string
@@ -5759,6 +5762,11 @@ isOneToOne: false
 "joiner_sheet_review":
 { Args: { "p_setup_id": string }; Returns: Json
                            },
+"leave_facts":
+{ Args: { "p_ids": (string)[] }; Returns: {
+              "can_decide": boolean,"id": string,"working_days": number
+            }[]
+                           },
 "manages_brand":
 { Args: { "p_brand_id": string }; Returns: boolean
                            },
@@ -5791,6 +5799,11 @@ isOneToOne: false
 "opportunity_stage_checks":
 { Args: { "p_opportunity_id": string }; Returns: {
               "blocked_reason": string,"stage": Database["public"]['Enums']["opp_stage"]
+            }[]
+                           },
+"person_private":
+{ Args: { "p_person_id": string }; Returns: {
+              "date_of_birth": string,"documents_complete": boolean,"documents_due_on": string,"emergency_contact": string,"personal_email": string,"personal_phone": string,"version": string
             }[]
                            },
 "person_scorecard":
@@ -5833,6 +5846,9 @@ isOneToOne: false
                            },
 "save_meeting":
 { Args: { "p_conflict_reason"?: string,"p_details": Json,"p_guests"?: (string)[],"p_meeting_id": string,"p_people"?: Json,"p_seen"?: Json }; Returns: Json
+                           },
+"save_person_private":
+{ Args: { "p_details": Json,"p_documents_complete": boolean,"p_person_id": string,"p_version": string }; Returns: string
                            },
 "search_records":
 { Args: { "p_limit"?: number,"p_query": string }; Returns: {
@@ -5888,6 +5904,11 @@ isOneToOne: false
 "task_move":
 { Args: { "p_needed_from"?: string,"p_note"?: string,"p_score"?: number,"p_status": Database["public"]['Enums']["task_status"],"p_task_id": string }; Returns: {
               "id": string,"key": string,"status": Database["public"]['Enums']["task_status"]
+            }[]
+                           },
+"team_away":
+{ Args: { "p_from": string,"p_to": string }; Returns: {
+              "from_date": string,"person_id": string,"person_name": string,"to_date": string
             }[]
                            },
 "tech_latest_evaluations":

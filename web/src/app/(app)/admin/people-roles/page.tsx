@@ -50,6 +50,7 @@ import {
   loadUnits,
 } from "./_lib/data";
 import {
+  bringsBack,
   peopleRolesAccess,
   rolesToGive,
   setsManager,
@@ -348,6 +349,7 @@ async function Change({
             employment_status: person.employment_status,
           }}
           work={work}
+          bringsBack={bringsBack(viewer, person.role)}
         />
       </Card>
     </>

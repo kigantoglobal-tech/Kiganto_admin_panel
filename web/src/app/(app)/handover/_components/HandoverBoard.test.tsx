@@ -128,10 +128,12 @@ describe("HandoverBoard", () => {
         { kind: "task", id: id(2), to: id(90) },
       ],
       check: true,
+      before: [],
+      last: true,
     });
     await waitFor(() => expect(button("Hand over")).toBeEnabled());
     // A change of the plan needs a new check.
-    await user.click(button("Keep with Asha T.: KG-1 Draft"));
+    await user.click(button("Take back KG-1 Draft"));
     expect(button("Hand over")).toBeDisabled();
     expect(screen.queryByText(/all of it can move/)).toBeNull();
     await user.click(button("Check"));
@@ -144,6 +146,8 @@ describe("HandoverBoard", () => {
       person: id(9),
       moves: [{ kind: "task", id: id(2), to: id(90) }],
       check: false,
+      before: [],
+      last: true,
     });
     expect(screen.queryByText("Goes to Ravi T.")).toBeNull();
   });
@@ -206,6 +210,105 @@ describe("HandoverBoard", () => {
       "Nothing was moved.",
     );
     expect(screen.getByText("Goes to Ravi T.")).toBeVisible();
+  });
+
+  it("more than one part: says how far it is, and after a timeout what moved and what did not", async () => {
+    const many = [
+      {
+        ...sections[1]!,
+        total: 60,
+        records: Array.from({ length: 60 }, (_, n) => ({
+          id: id(100 + n),
+          label: `KG-${n}`,
+          detail: null,
+          link: null,
+        })),
+      },
+    ];
+    render(board(many));
+    await user.click(button("Tick all tasks"));
+    await give([], "Ravi T.");
+    let release = () => {};
+    handOver.mockImplementation(async ({ moves }: { moves: Move[] }) => {
+      if (moves.length < 25) return fits(moves);
+      await new Promise<void>((done) => (release = done));
+      return fits(moves);
+    });
+    await user.click(button("Check"));
+    expect(await screen.findByText("Checked 0 of 60")).toBeVisible();
+    release();
+    await waitFor(() => expect(handOver).toHaveBeenCalledTimes(2));
+    release();
+    await waitFor(() => expect(button("Hand over")).toBeEnabled());
+    expect(screen.getByText("60 tasks: can move.")).toBeVisible();
+
+    let sent = 0;
+    handOver.mockImplementation(async ({ moves }: { moves: Move[] }) =>
+      ++sent === 1
+        ? fits(moves)
+        : { ok: false, slow: true, error: "It took too long." },
+    );
+    await user.click(button("Hand over"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "It takes too long right now. Choose fewer, or try again later. 25 of 60 were handed over: 25 tasks. The others are where they were.",
+    );
+    // What moved is out of the plan, the rest stays in it.
+    expect(screen.getAllByText("Goes to Ravi T.")).toHaveLength(35);
+  });
+
+  it("does not call the rest of a long list closed", () => {
+    render(
+      board([
+        {
+          ...sections[1]!,
+          total: 2001,
+          records: Array.from({ length: 300 }, (_, n) => ({
+            id: id(100 + n),
+            label: `KG-${n}`,
+            detail: null,
+            link: null,
+          })),
+        },
+      ]),
+    );
+    expect(
+      screen.getByText(
+        "The first 300 are shown. Hand these over and the next ones appear.",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText(/cannot open/)).toBeNull();
+  });
+
+  it("says that the chosen person is on leave, and ends a sentence once", async () => {
+    render(
+      <HandoverBoard
+        person={{ id: id(9), name: "Asha T." }}
+        sections={sections}
+        receivers={[{ ...receivers[0]!, awayUntil: "2055-01-31" }]}
+      />,
+    );
+    expect(
+      screen.getByRole("option", { name: /on leave until .*2055/ }),
+    ).toBeInTheDocument();
+    handOver.mockImplementation(async ({ moves }: { moves: Move[] }) =>
+      fits(moves, "The Team Lead moves it."),
+    );
+    await give([/KG-2/], "Ravi T.");
+    expect(screen.getByText(/this would wait until then/)).toBeVisible();
+    await user.click(button("Check"));
+    expect(await screen.findByText("The Team Lead moves it.")).toBeVisible();
+  });
+
+  it("a button's name begins with the words on it (WCAG 2.5.3)", async () => {
+    render(board());
+    await give([/KG-1/], "Ravi T.");
+    for (const element of [
+      ...screen.getAllByRole("button"),
+      ...screen.getAllByRole("link"),
+    ]) {
+      const label = element.getAttribute("aria-label");
+      if (label) expect(label.startsWith(element.textContent!)).toBe(true);
+    }
   });
 
   it("each button has one name of its own", () => {

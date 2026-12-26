@@ -184,10 +184,13 @@ export function ExitForm({
   name,
   current,
   work,
+  bringsBack = true,
 }: {
   id: string;
   name: string;
   current: ExitNow;
+  /** False: only the Business Head or the Founder takes an exit back. */
+  bringsBack?: boolean;
   /** What is still with them: "3 tasks, 1 brand", or empty. */
   work: string;
 }) {
@@ -205,6 +208,9 @@ export function ExitForm({
           : was.exit_on
             ? `Last working day ${formatDate(was.exit_on)}. Access ends by itself after it.`
             : "No last working day is set."}
+        {gone && !bringsBack
+          ? " Only the Business Head or the Founder brings them back in this role."
+          : ""}
       </p>
       <form
         action={action}
@@ -264,7 +270,7 @@ export function ExitForm({
           <Button type="submit" disabled={pending || filled.loading}>
             {pending ? "Saving" : "Save the last day"}
           </Button>
-          {set ? (
+          {set && (!gone || bringsBack) ? (
             <Button
               type="submit"
               variant="outline"
@@ -291,7 +297,7 @@ export function EndGrantButton({ id, what }: { id: string; what: string }) {
         size="sm"
         variant="outline"
         disabled={pending}
-        aria-label={`End access to ${what}`}
+        aria-label={`${pending ? "Ending" : "End"} access to ${what}`}
       >
         {pending ? "Ending" : "End"}
       </Button>

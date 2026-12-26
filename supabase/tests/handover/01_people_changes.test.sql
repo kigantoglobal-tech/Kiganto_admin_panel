@@ -3,7 +3,7 @@
 -- rolled-back transaction. Two people at the same moment need two connections: checked by hand,
 -- orchestration/reports/P4-T09-build.md.
 begin;
-select plan(67);
+select plan(83);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 
@@ -216,6 +216,45 @@ select is(pg_temp.act(pg_temp.p(2), format('select string_agg(by_name || '': '' 
   'Bharat T.: Access ended - > ' || (select name from public.business_units where code = 'tech') || '; Bharat T.: Role Operations Head > Employee; Bharat T.: Access given - > ' || (select name from public.business_units where code = 'tech'),
   'history: who, and from what to what');
 select is(pg_temp.act(pg_temp.p(11), format('select string_agg(field || '' '' || coalesce(from_text, ''-'') || '' > '' || coalesce(to_text, ''-''), ''; '') from (select * from public.person_changes(%L) where by_name = ''Kavya T.'' limit 4) x', pg_temp.h(3))) ~ 'Status Left > Active', true, 'history: an exit taken back stays readable');
+
+-- ================================================================ round 2
+-- M-2: a post HR may not give does not come back through HR, and what was overseen has ended.
+update public.people set role = 'operations_head', employment_status = 'active', exit_on = null, department_id = null where id = pg_temp.h(4);
+insert into public.access_grants (person_id, scope_type, scope_id, reason) values (pg_temp.h(4), 'unit', pg_temp.un('studio'), 'T409 remit');
+select is(pg_temp.leave_on(pg_temp.p(1), pg_temp.h(4), pg_temp.day(9), false, true) || ' ' || pg_temp.leave_on(pg_temp.p(11), pg_temp.h(4), null, false, true), 'notice 9 active -', 'back: a last day still ahead HR takes back for anyone');
+select is((select count(*)::int from public.access_grants where person_id = pg_temp.h(4) and (expires_at is null or expires_at > now())), 1, 'back: and nothing overseen has ended by it');
+select is(pg_temp.leave_on(pg_temp.p(1), pg_temp.h(4), null, true, true), 'exited 0', 'exit: the Founder ends it');
+select is((select count(*) from public.access_grants where person_id = pg_temp.h(4) and (expires_at is null or expires_at > now()))::int, 0, 'exit: units to oversee end with it');
+select is(pg_temp.leave_on(pg_temp.p(11), pg_temp.h(4), null, false, true), '42501: Only the Business Head or the Founder brings back someone who is Operations Head', 'back: not by HR after an exit');
+select is(pg_temp.act(pg_temp.p(11), format('update public.people set employment_status = ''active'', exit_on = null where id = %L', pg_temp.h(4))) ~ '^42501: Only the Business Head', true, 'back: nor by writing the row');
+update public.people set employment_status = 'notice', exit_on = pg_temp.day(-1) where id = pg_temp.h(4);
+insert into public.access_grants (person_id, scope_type, scope_id, reason) values (pg_temp.h(4), 'unit', pg_temp.un('studio'), 'T409 remit');
+select is(pg_temp.leave_on(pg_temp.p(11), pg_temp.h(4), null, false, true) ~ '^42501: Only the Business Head', true, 'back: nor when the last day has only passed');
+select is(pg_temp.leave_on(pg_temp.p(2), pg_temp.h(4), null, false, true), 'active -', 'back: the Business Head does');
+select is((select count(*) from public.access_grants where person_id = pg_temp.h(4) and (expires_at is null or expires_at > now()))::int, 0, 'back: without what was overseen before');
+
+-- L-1: a closed account cannot sign in, whatever the status says.
+update public.people set employment_status = 'exited' where id = pg_temp.h(3);
+update public.people set employment_status = 'active', exit_on = null where id = pg_temp.h(3);   -- the status alone was put back
+select is((select (banned_until > now())::text from auth.users where id = pg_temp.h(3)) || ' ' || pg_temp.leave_on(pg_temp.p(11), pg_temp.h(3), null, false, false)
+          , 'true active -', 'closed account: the status is right, the account is not');
+select is(coalesce((select banned_until::text from auth.users where id = pg_temp.h(3)), 'open'), 'open', 'closed account: opened although the status was right already');
+update public.people set employment_status = 'exited' where id = pg_temp.h(4);
+update public.people set employment_status = 'active', exit_on = null where id = pg_temp.h(4);
+select is(pg_temp.leave_on(pg_temp.p(11), pg_temp.h(4), null, false, false) ~ '^42501: Only the Business Head', true, 'closed account: for a post, not by HR');
+update public.people set employment_status = 'active', exit_on = null where id in (pg_temp.p(14), pg_temp.h(9));
+update auth.users set banned_until = now() + interval '100 years' where id = pg_temp.h(9);
+select is(pg_temp.leave_on(pg_temp.p(11), pg_temp.p(14), null, true, true) ~ '^42501: Nikhil T. is the only Portal Admin who can sign in', true, 'last: a second one whose account is closed does not count');
+
+-- L-2: circles. The page looks six levels up; the row itself is checked all the way, one change at a time.
+insert into public.people (id, work_email, full_name, role, unit_id, department_id, manager_id, employment_status)
+select pg_temp.h(20 + n), 't409-' || (20 + n) || '@kigantoglobal.test', 'T409 Chain ' || n, 'team_lead', pg_temp.un('tech'), pg_temp.d('tech'), case when n > 1 then pg_temp.h(19 + n) else pg_temp.p(2) end, 'active'
+from generate_series(1, 9) n;
+select is(pg_temp.place(pg_temp.p(1), pg_temp.h(21), jsonb_build_object('manager_id', pg_temp.h(29))), '42501: T409 Chain 9 reports to T409 Chain 1, so it cannot be the other way round', 'circle: also a long one');
+select is((select count(*)::int from pg_locks where locktype = 'advisory' and pid = pg_backend_pid() and granted and objid::bigint = (hashtext('kiganto.managers')::bigint & 4294967295)), 1, 'circle: a change of managers holds the lock until it is done');
+
+-- L-5: an old exit form.
+select is(pg_temp.leave_on(pg_temp.p(11), pg_temp.h(3), pg_temp.day(9), false, true, '{"employment_status": "on_leave"}') ~ '^P0001: Someone changed this person', true, 'old form: a status that changed is not written over either');
 
 select * from finish();
 rollback;

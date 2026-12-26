@@ -12,7 +12,9 @@
 --   public.grant_remit(...)            a unit or department for an Operations Head to oversee (docs/04 §1, §7)
 --   public.person_changes(person)      who changed what, and when
 --   trigger people_50_last_holder      the last Founder and the last Portal Admin stay
---   trigger people_61_remit_ends       units and departments to oversee end with the Operations Head role
+--   trigger people_51_return           an exit in a post HR may not give is taken back by the Business Head or the Founder
+--   trigger people_52_no_circle        nobody ends up below themselves
+--   triggers people_61, 62_remit_ends  units and departments to oversee end with the Operations Head role, and with an exit
 --
 -- Who (docs/04 §1 and §7. TODO(user question, 2026-12-26): docs/09 lists the Portal Admin for this page, but docs/04
 -- gives that role no right to change people, so it reads the page and changes nothing):
@@ -20,7 +22,8 @@
 --   Business Head   everyone below the Founder and the Business Head, but themselves
 --   HR              the same people as the Business Head, with P1-T03's limits: roles only between employee, sales
 --                   executive and talent; the manager only of those three, and only someone with a managing post who
---                   is not the HR person or below them; never a Team Lead's department or a unit head's unit
+--                   is not the HR person or below them; never a Team Lead's department or a unit head's unit; an exit
+--                   is taken back only for those three roles
 
 -- =====================================================================================================
 -- A. The last Founder and the last Portal Admin
@@ -43,6 +46,7 @@ begin
   if not exists (select 1 from public.people p
                  where p.role = old.role and p.id <> old.id and p.auth_user_id is not null
                    and auth_hooks.person_has_access(p.id)
+                   and not exists (select 1 from auth.users u where u.id = p.auth_user_id and u.banned_until > now())
                    and (p.exit_on is null
                         or (new.role is not distinct from old.role and new.employment_status <> 'exited'
                             and p.exit_on > new.exit_on))) then
@@ -58,21 +62,85 @@ revoke all on function private.keep_last_holder() from public, anon, authenticat
 create trigger people_50_last_holder before update of role, employment_status, exit_on on public.people
   for each row execute function private.keep_last_holder();
 
--- What an Operations Head oversees is their remit, not the person's (docs/04 §1): it ends with the role, whoever
--- changes it. Brand and project access came from the person's own request and stays until it is ended.
-create or replace function access.end_remit_with_role() returns trigger
+-- Someone who has lost access comes back with everything their post gives. HR may give employee, sales executive and
+-- talent only (docs/04 §7), so for any other role the Business Head or the Founder takes an exit back, whichever
+-- way it is tried.
+create or replace function private.guard_return() returns trigger
+  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  v_today date := work.local_date(now());
+begin
+  if coalesce(pg_catalog.current_setting('role', true), '') = 'authenticated'
+     and (old.employment_status = 'exited' or old.exit_on < v_today)
+     and new.employment_status <> 'exited' and (new.exit_on is null or new.exit_on >= v_today)
+     and not (new.role = any ('{employee,sales_exec,talent}'::public.app_role[])) and not public.is_top() then
+    raise exception using errcode = '42501',
+      message = format('Only the Business Head or the Founder brings back someone who is %s', setup.role_label(new.role));
+  end if;
+  return new;
+end $$;
+comment on function private.guard_return() is
+  'P4-T09 (docs/04 §7): someone who lost access comes back as anything but employee, sales executive or talent only through the Business Head or the Founder.';
+revoke all on function private.guard_return() from public, anon, authenticated;
+create trigger people_51_return before update of role, employment_status, exit_on on public.people
+  for each row execute function private.guard_return();
+
+-- Nobody ends up below themselves, whichever way a manager is written. One change of managers at a time: two that are
+-- harmless alone could close a circle together. Whoever locks people as well takes this lock first.
+create or replace function private.lock_managers() returns void
+  language sql volatile security definer set search_path = public, pg_temp as $$
+  select pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('kiganto.managers'));
+$$;
+create or replace function private.guard_circle() returns trigger
   language plpgsql volatile security definer set search_path = public, pg_temp as $$
 begin
+  if coalesce(pg_catalog.current_setting('role', true), '') <> 'authenticated' or new.manager_id is null then
+    return new;
+  end if;
+  perform private.lock_managers();
+  if exists (with recursive up (id) as (
+               select new.manager_id
+               union
+               select p.manager_id from up join public.people p on p.id = up.id where p.manager_id is not null)
+             select 1 from up where up.id = new.id) then
+    raise exception using errcode = '42501',
+      message = case when new.manager_id = new.id then 'Nobody reports to themselves'
+                     else alerts.name_of(new.manager_id) || ' reports to ' || coalesce(new.display_name, new.full_name)
+                          || ', so it cannot be the other way round' end;
+  end if;
+  return new;
+end $$;
+comment on function private.guard_circle() is
+  'P4-T09: a signed-in person''s change of a manager never makes a circle; two at the same moment wait for each other.';
+revoke all on function private.lock_managers(), private.guard_circle() from public, anon, authenticated;
+create trigger people_52_no_circle before update of manager_id on public.people
+  for each row when (new.manager_id is distinct from old.manager_id) execute function private.guard_circle();
+
+-- What an Operations Head oversees is their remit, not the person's (docs/04 §1): it ends with the role, whoever
+-- changes it, and with an exit, at the latest when the person comes back. Brand and project access came from the
+-- person's own request and stays until it is ended.
+create or replace function access.end_remit_with_role() returns trigger
+  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  v_today date := work.local_date(now());
+begin
+  if new.role is not distinct from old.role
+     and (new.employment_status = 'exited' or coalesce(new.exit_on < v_today, false))
+         = (old.employment_status = 'exited' or coalesce(old.exit_on < v_today, false)) then
+    return null;   -- neither the role nor the access changed
+  end if;
   update public.access_grants set expires_at = now()
    where person_id = new.id and scope_type in ('unit', 'department') and (expires_at is null or expires_at > now());
   return null;
 end $$;
 comment on function access.end_remit_with_role() is
-  'P4-T09: units and departments to oversee end when someone stops being Operations Head.';
+  'P4-T09: units and departments to oversee end when someone stops being Operations Head, leaves or comes back.';
 revoke all on function access.end_remit_with_role() from public, anon, authenticated;
 create trigger people_61_remit_ends after update of role on public.people
   for each row when (old.role = 'operations_head' and new.role is distinct from old.role)
   execute function access.end_remit_with_role();
+create trigger people_62_remit_ends after update of employment_status, exit_on on public.people
+  for each row execute function access.end_remit_with_role();
 
 -- =====================================================================================================
 -- B. Role, unit, department and manager
@@ -202,7 +270,9 @@ begin
      or not (p_was ?& array['role', 'unit_id', 'department_id', 'manager_id']) then
     raise exception using errcode = '22023', message = 'Open the page again';
   end if;
+  perform private.lock_managers();
   select * into p from public.people x where x.id = p_person_id for update;
+  perform 1 from public.people x where x.id = p_manager_id for share;   -- not on their way out at this moment
   -- The caller may have lost the right while waiting for the row.
   v_why := private.person_change_refusal(p_person_id);
   if v_why is not null then
@@ -284,6 +354,7 @@ declare
   v_status public.employment_status;
   v_name text;
   v_open text := '';
+  v_banned boolean;
   v_why text := private.person_change_refusal(p_person_id);
 begin
   if v_why is not null then
@@ -327,7 +398,12 @@ begin
                      when p.first_sign_in_at is null and p.joined_on > v_today then 'onboarding'
                      else 'active' end::public.employment_status;
   end if;
-  if (v_exit, v_status) is not distinct from (p.exit_on, p.employment_status) then
+  v_banned := v_status <> 'exited' and exists (select 1 from auth.users u where u.id = p.auth_user_id and u.banned_until > now() + interval '50 years');
+  if v_banned and p.role not in ('employee', 'sales_exec', 'talent') and not public.is_top() then
+    raise exception using errcode = '42501',
+      message = 'Only the Business Head or the Founder brings back someone who is ' || setup.role_label(p.role);
+  end if;
+  if (v_exit, v_status) is not distinct from (p.exit_on, p.employment_status) and not v_banned then
     return jsonb_build_object('changed', false, 'exit_on', p.exit_on, 'employment_status', p.employment_status);
   end if;
   if p.employment_status = 'exited' and v_status <> 'exited' and p.manager_id is null
@@ -336,7 +412,8 @@ begin
   end if;
 
   update public.people set exit_on = v_exit, employment_status = v_status where id = p.id;
-  if p.employment_status = 'exited' and v_status <> 'exited' then
+  -- Also a ban that stayed behind because the status alone was put back.
+  if v_banned then
     perform auth_hooks.lift_exit_ban(p.auth_user_id);
   end if;
   -- The manager hears what to do and by when, not why: who is on notice is for HR and the top (docs/04 §6).

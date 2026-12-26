@@ -38,6 +38,7 @@ describe("handOver", () => {
       p_person_id: PERSON,
       p_moves: MOVES,
       p_check: true,
+      p_before: [],
     });
     expect(revalidatePath).not.toHaveBeenCalled();
     await handOver({ person: PERSON, moves: MOVES, check: false });
@@ -52,10 +53,10 @@ describe("handOver", () => {
     expect(
       await handOver({
         person: PERSON,
-        moves: Array(301).fill(MOVES[0]),
+        moves: Array(101).fill(MOVES[0]),
         check: true,
       }),
-    ).toEqual({ ok: false, error: "Hand over at most 300 things at a time." });
+    ).toEqual({ ok: false, error: "Hand over at most 100 things at a time." });
     expect(rpc).not.toHaveBeenCalled();
   });
 
@@ -73,6 +74,14 @@ describe("handOver", () => {
       ok: false,
       error: "You cannot hand over this person's work.",
     });
+    expect(revalidatePath).toHaveBeenCalledTimes(1); // the lists as they are now
+    rpc.mockResolvedValue({
+      data: null,
+      error: { code: "22023", message: "The Team Lead moves it." },
+    });
+    expect(
+      await handOver({ person: PERSON, moves: MOVES, check: true }),
+    ).toEqual({ ok: false, error: "The Team Lead moves it." });
     rpc.mockResolvedValue({
       data: null,
       error: { code: "40P01", message: "deadlock detected" },
@@ -80,9 +89,29 @@ describe("handOver", () => {
     const answer = await handOver({
       person: PERSON,
       moves: MOVES,
-      check: false,
+      check: true,
     });
     expect(JSON.stringify(answer)).not.toMatch(/deadlock/);
+  });
+
+  it("a part in between refreshes nothing; a timeout says so", async () => {
+    await handOver({ person: PERSON, moves: MOVES, check: false, last: false });
     expect(revalidatePath).not.toHaveBeenCalled();
+    rpc.mockResolvedValue({
+      data: null,
+      error: {
+        code: "57014",
+        message: "canceling statement due to statement timeout",
+      },
+    });
+    expect(
+      await handOver({
+        person: PERSON,
+        moves: MOVES,
+        check: false,
+        last: false,
+      }),
+    ).toMatchObject({ ok: false, slow: true });
+    expect(revalidatePath).toHaveBeenCalled();
   });
 });

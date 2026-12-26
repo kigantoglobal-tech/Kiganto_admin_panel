@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { APP_ROLES } from "@/lib/enums";
 import {
+  bringsBack,
   peopleRolesAccess,
   placeSchema,
   placeValue,
@@ -59,6 +60,15 @@ describe("who does what on People and roles (docs/04 §7)", () => {
     expect([setsPlace("hr", "team_lead"), setsPlace("hr", "employee")]).toEqual(
       [false, true],
     );
+  });
+
+  it("HR brings back only the roles HR may give", () => {
+    expect(APP_ROLES.filter((role) => bringsBack("hr", role)).sort()).toEqual([
+      "employee",
+      "sales_exec",
+      "talent",
+    ]);
+    expect(bringsBack("business_head", "team_lead")).toBe(true);
   });
 
   it("reads unit and department from one field", () => {

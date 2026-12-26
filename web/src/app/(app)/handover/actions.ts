@@ -7,6 +7,7 @@ import {
   type HandOverResult,
   handOverSchema,
   type KindResult,
+  stop,
 } from "./_lib/model";
 
 /**
@@ -23,25 +24,29 @@ export async function handOver(input: unknown): Promise<HandOverResult> {
       ok: false,
       error:
         parsed.error.issues[0]?.code === "too_big"
-          ? "Hand over at most 300 things at a time."
+          ? "Hand over at most 100 things at a time."
           : "Open the page again.",
     };
-  const { person, moves, check } = parsed.data;
+  const { person, moves, check, before, last } = parsed.data;
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("hand_over", {
     p_person_id: person,
     p_moves: moves,
     p_check: check,
+    p_before: before,
   });
+  // The last part and one that failed show the lists as they are now.
+  if (!check && (last || error)) revalidatePath("/", "layout");
+  if (error?.code === "57014")
+    return { ok: false, slow: true, error: "It took too long." };
   if (error || !data)
     return {
       ok: false,
       // 42501 and 22023 carry the database's own plain sentence.
       error:
         error && ["42501", "22023"].includes(error.code)
-          ? `${error.message}.`
+          ? stop(error.message)
           : "The hand-over could not be checked or done. Nothing was moved. Try again in a moment.",
     };
-  if (!check) revalidatePath("/", "layout");
   return { ok: true, kinds: (data as { kinds: KindResult[] }).kinds };
 }

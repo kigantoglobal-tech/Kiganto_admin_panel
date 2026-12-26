@@ -20,7 +20,8 @@ import {
 //    cannot go, because the next one reviews it. Without it the rest moves, with one message, and it is all
 //    in the history. The next Team Lead then has the work.
 // 3. The Business Head changes a person's role; the page shows who did it. HR marks the first one as left, and
-//    their open page asks them to sign in again; then HR takes it back.
+//    their open page asks them to sign in again; then the Business Head takes it back, because HR may not give
+//    a Team Lead's post.
 // 4. Both pages pass axe and do not scroll sideways at 375 px, also with one very long word.
 //
 // Settings (names only), as f21-people.spec.ts: NEXT_PUBLIC_SUPABASE_URL (local only),
@@ -199,6 +200,15 @@ async function signInAs(browser: Browser, who: Person): Promise<Page> {
   return page;
 }
 
+/** Buttons fade when they are switched on again; axe would measure the fading colour. */
+async function settled(page: Page) {
+  await page.evaluate(async () => {
+    await Promise.all(
+      document.getAnimations().map((a) => a.finished.catch(() => null)),
+    );
+  });
+}
+
 async function fitsPhone(page: Page, where: string) {
   await page.setViewportSize({ width: 375, height: 812 });
   await expect
@@ -282,6 +292,8 @@ test.describe("P4-T09 handover, and people and roles (F24)", () => {
     await expect(
       hr.getByRole("region", { name: "Who changed what" }),
     ).toContainText(HR.name);
+    await hr.reload();
+    await expect(leaving.getByText(/Access ends by itself/)).toBeVisible();
     await expectNoAxeViolations(hr, "people and roles");
     await fitsPhone(hr, "people and roles, one person");
     await hr.goto("/admin/people-roles?q=E2E79");
@@ -331,11 +343,15 @@ test.describe("P4-T09 handover, and people and roles (F24)", () => {
         },
       ),
     ).toBe("2");
-    await blocked.getByRole("button", { name: /^Keep with/ }).click();
+    await blocked.getByRole("button", { name: /^Take back/ }).click();
     await head.getByRole("button", { name: "Check", exact: true }).click();
     await expect(
       head.getByRole("heading", { name: "Checked: all of it can move" }),
     ).toBeVisible();
+    await expect(
+      head.getByRole("button", { name: "Hand over", exact: true }),
+    ).toBeEnabled();
+    await settled(head);
     await expectNoAxeViolations(head, "handover, checked");
     await head.getByRole("button", { name: "Hand over", exact: true }).click();
     await expect(
@@ -364,7 +380,6 @@ test.describe("P4-T09 handover, and people and roles (F24)", () => {
     await expect(
       head.getByRole("region", { name: "Who changed what" }),
     ).toContainText("Role: Employee to Talent");
-    await head.context().close();
 
     // ---- the exit, and back
     const leaver = await signInAs(browser, LEAVER);
@@ -389,8 +404,17 @@ test.describe("P4-T09 handover, and people and roles (F24)", () => {
         .getByRole("link", { name: LEAVER.name }),
     ).toBeVisible();
     await hr.goto(`/admin/people-roles?person=${LEAVER.id}`);
-    await hr.getByRole("button", { name: "They work here again" }).click();
-    await expect(hr.getByText("Taken back. They can sign in.")).toBeVisible();
+    // A Team Lead's post is not HR's to give back (docs/04 §7).
+    await expect(
+      hr.getByText(/Only the Business Head or the Founder brings them back/),
+    ).toBeVisible();
+    await expect(
+      hr.getByRole("button", { name: "They work here again" }),
+    ).toHaveCount(0);
     await hr.context().close();
+    await head.goto(`/admin/people-roles?person=${LEAVER.id}`);
+    await head.getByRole("button", { name: "They work here again" }).click();
+    await expect(head.getByText("Taken back. They can sign in.")).toBeVisible();
+    await head.context().close();
   });
 });

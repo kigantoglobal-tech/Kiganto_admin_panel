@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import type { z } from "zod";
+import { stop } from "@/app/(app)/handover/_lib/model";
 import type { PeopleFormState } from "@/app/(app)/people/actions";
 import { revokeGrant } from "@/components/access/actions";
 import { requireMe } from "@/lib/auth/require-me";
@@ -40,7 +41,7 @@ function refused(
     !TECHNICAL.test(error.message)
   )
     return {
-      error: `${error.message}.`,
+      error: stop(error.message),
       values,
       ...(error.details === "stale" ? { stale: true } : {}),
     };

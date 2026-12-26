@@ -125,6 +125,22 @@ describe("ExitForm", () => {
     expect(screen.queryByRole("button", { name: /staying|again/ })).toBeNull();
   });
 
+  it("HR is told who brings back somebody in a post", () => {
+    render(
+      <ExitForm
+        id="p1"
+        name="Dev T."
+        current={{ exit_on: "2025-01-04", employment_status: "exited" }}
+        work=""
+        bringsBack={false}
+      />,
+    );
+    expect(
+      screen.getByText(/Only the Business Head or the Founder/),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: /again/ })).toBeNull();
+  });
+
   it("takes a last day or an exit back", async () => {
     actions.saveExit.mockResolvedValue({
       saved: true,

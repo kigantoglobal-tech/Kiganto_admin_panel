@@ -158,3 +158,89 @@ M docs/02-system-design-flows.md
 ?? web/src/app/(app)/admin/people-roles/
 ?? web/src/app/(app)/handover/
 ```
+
+---
+
+# Round 2 (after the combined review and the first CI run)
+
+From 597e13a. Both migrations were changed in place. Nothing committed. The browser spec has not been run here. This round replaces what round 1 says about 300 things at a time, about HR taking any exit back, and about future interviews.
+
+**Types must be regenerated**: `hand_over` has a fourth argument, `p_before`. The web typechecks without it.
+
+## Each point
+
+| Point | What changed | Test that fails without it |
+|---|---|---|
+| M-1 | The receiver's membership ends on the same last day. The list says from when and until when. A membership that has not started passes over whole, so nobody keeps a day of it | 02: 4 tests |
+| M-2 | Someone who has lost access comes back as anything but employee, sales executive or talent only through the Business Head or the Founder, also by a direct write (trigger `people_51_return`). Units and departments to oversee end with an exit, at the latest on the way back. The page tells HR who does it. A last day still ahead HR takes back for anyone it may change | 01: 9 tests; web: 2 |
+| M-3 | At most 100 in one call. The page sends parts: the first of 25, the next ones aimed at 2 seconds. It says "Handed over 50 of 320". A part stopped by the clock is sent again, half as large; if that fails too, it says how many of what were handed over, and the rest stays in the plan. A receiver still gets one message: the next parts bring the unread one up to date | `parts.test`: 8; `HandoverBoard.test`; `actions.test`; 02: 3 |
+| M-4 | What an earlier kind of the same hand-over took along counts as moved, or goes on to the person chosen for it | 02: 4 (one deal in onboarding, one item of another deal) |
+| L-1 | A closed account does not count as somebody who can sign in. A ban left behind by an exit is lifted although the status is already right | 01: 4 |
+| L-2 | One lock for every change of a manager, and a check all the way up (trigger `people_52_no_circle`), so a direct write is covered too | 01: 2; two connections below |
+| L-3 | Receivers and records are locked before anything is read | 02: 3; two connections below |
+| L-4 | `finish_handover` refuses unless a hand-over has just run | 02: 1 |
+| L-5 | Both rules have tests | 02: 3; 01: 1 |
+| L-6 | "The first 300 are shown. Hand these over and the next ones appear." | web |
+| L-7 | Blocked tasks and blockers that wait for the person are kinds of their own and move. Decisions and requisitions they raised are listed. Joiner sheets in draft and other meetings are named in F24 | 02: counts and rights |
+| L-8 | The list says who is on approved leave and until when, through `team_away`, so only to those who may see it and never why | `data.test`, `HandoverBoard.test` |
+| L-9 | One full stop | `model.test`, `actions.test`, `HandoverBoard.test` |
+| CI, line 339 | "Take back" and "End" begin their name with the words on them; a test checks every button and link of the board | `HandoverBoard.test` |
+
+**Browser spec**, read to the end again. Changed: "Take back"; the page is loaded again before axe after a save; axe waits until the buttons have stopped fading; HR is no longer the one who brings the Team Lead back (M-2), the Business Head does.
+
+## Hiring (P4-T07)
+
+Built now. A kind whose table does not exist is left out, so nothing has to be added after the merge.
+
+- **Interviews they booked** can be ticked: they are called off through `cancel_interview` and wait to be booked again. The plan says "Called off, to be booked again".
+- **Interviews to take part in** and **requisitions they raised** are listed only.
+- **Candidates** go to Talent or the Business Head, as P4-T07's guard has it. Until the merge HR can still move them too.
+- `handover/03_hiring` tests this. Without the tables it holds one test. I ran it and the other two files on a database with P4-T07's migration from p1-foundation applied on top: all pass.
+
+## Time (M-3), check of tasks on this PC, seconds
+
+| Who | 25 | 100 |
+|---|---|---|
+| Business Head | 0.35 | 1.5 |
+| Team Lead | 0.5 | 2.2 |
+| Digital Marketing Head | 0.5 | 2.1 |
+| Operations Head | 1.0 to 1.3 | 3.7 to 3.9 |
+
+For the Operations Head the first part of 25 makes the next one about 40, so no part reaches 3 seconds. Ten other databases were running.
+
+## Commands run and real output
+
+```
+kdb, fresh `up`: handover, people, person and joiner setup, onboarding, brands, lead intake, audit, auth, access, schema, alerts, rls
+kdb summary: files=88 tests=11338 failed_files=1
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1      <- the known stand-in gap, #10
+
+the same database with P4-T07's migration on top:
+ok handover/01_people_changes.test.sql plan=83 ok=83
+ok handover/02_handover.test.sql plan=79 ok=79
+ok handover/03_hiring.test.sql plan=11 ok=11
+
+Mutant 1, what an earlier kind took along is forgotten:   02: 69, 70, 71 fail
+Mutant 2, a report moves without the rules:               02: 77, 78 fail
+
+two connections: a circle of managers      second refused: "Race 1 reports to Race 2, so it cannot be the other way round"
+                 the receiver leaves       second refused: "Race 2 no longer works here"
+                 the same task twice       second refused: "It is not with them any more: ..."
+
+typecheck      ok
+eslint         ok (the changed files)
+vitest         Test Files 23 passed (23), Tests 355 passed (355)   (handover, people-roles, people, nav, auth, client values)
+clientserver.py found 0 | clientconst.py found 0 | linkscan.py 1, the false alarm of round 1
+format:check   All matched files use Prettier code style!
+```
+
+## Worth knowing
+
+- **"Each kind as a whole" over several parts.** The check covers all parts first, and a kind with a problem in any part is not sent at all. If something changes between the check and the hand-over, a kind can move in part; the page then names what stayed.
+- A check of a later part first repeats up to 100 moves of the kinds later ones build on (leads, managers, Account Managers, teams). With more than 100 of those in one plan, a check may refuse something that would work after they have gone.
+- The email or push about a large hand-over may carry the count of the first part; the bell shows the full one.
+
+## Not done
+
+- The full web test, `kdb.sh all`, `pnpm build` and the browser spec were not run.
+- Screen and keyboard were not tried in a running app.

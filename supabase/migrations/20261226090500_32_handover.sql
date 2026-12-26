@@ -6,7 +6,7 @@
 --   public.handover_people()          the people whose work the caller may hand over, with how much is open
 --   public.handover_sections(person)  the kinds and how many of each, counted by the system
 --   public.handover_records(person)   the records themselves, read as the caller (RLS)
---   public.hand_over(person, moves, check)   moves them, as the caller
+--   public.hand_over(person, moves, check, before)   moves them, as the caller
 --
 -- The moves are ordinary writes by the signed-in person: SECURITY INVOKER, one UPDATE per record, so every policy
 -- and every guard that holds for a single change holds here too (rights, who may review what, who may own what).
@@ -87,17 +87,18 @@ revoke insert, update on public.handovers from authenticated, anon;
 -- =====================================================================================================
 -- Constants only; nothing a caller sends ever becomes part of the SQL. r is the row. Moves run in this order, so a
 -- new lead, manager, Account Manager or project member is in place before the work that asks for one.
+-- A kind whose table is not there (interviews, before P4-T07) is left out.
 --   how   set      the column names the receiver
 --         member   a brand membership ends today and the receiver gets their own from today (never deleted)
 --         report   the person reports to the receiver
---         end      a cover ends; nobody receives it
+--         end      a cover ends, or a booked interview is called off and waits to be booked again; nobody receives it
 --         follow   moves by itself with something else, listed so that nobody looks for it
 --   roles          who may receive it (empty: anyone who works here), where the panel's own forms offer only these
 create or replace function private.handover_kinds()
   returns table (pos int, kind text, one text, many text, how text, tbl text, col text, holder text, open text,
                  label text, detail text, link text, page text, roles public.app_role[], who text)
-  language sql immutable set search_path = public, pg_temp as $$
-  values
+  language sql stable set search_path = public, pg_temp as $$
+  select v.* from (values
     (10, 'department', 'department to lead', 'departments to lead', 'set', 'departments', 'lead_person_id', null, 'true',
      'r.name', null, null, '/people', null::public.app_role[],
      'The Founder or the Business Head sets who leads a department.'),
@@ -122,7 +123,7 @@ create or replace function private.handover_kinds()
      'The Head of Sales, the Business Head or the Founder names a brand''s Account Manager.'),
     (50, 'brand_member', 'brand team membership', 'brand team memberships', 'member', 'brand_members', 'person_id', null,
      '(r.to_date is null or r.to_date > work.local_date(now()))',
-     '(select b.name from public.brands b where b.id = r.brand_id)', 'replace(r.role_on_brand::text, ''_'', '' '')',
+     '(select b.name from public.brands b where b.id = r.brand_id)', 'replace(r.role_on_brand::text, ''_'', '' '') || case when r.from_date > work.local_date(now()) then '', from '' || to_char(r.from_date, ''DD Mon'') else '''' end || coalesce('', until '' || to_char(r.to_date, ''DD Mon YYYY''), '''')',
      '(select ''/brands/'' || b.slug from public.brands b where b.id = r.brand_id)', '/brands',
      '{business_head,digital_marketing_head,operations_head,sales_head,sales_exec,sales_ops,account_manager,team_lead,employee}',
      'The brand''s Account Manager, the Head of Sales, the Business Head, or a Team Lead or head for their own people changes a brand''s team.'),
@@ -199,8 +200,17 @@ create or replace function private.handover_kinds()
     (260, 'blocker', 'blocker', 'blockers', 'set', 'blockers', 'owner_id', null, 'r.status = ''open''',
      'coalesce(left(r.impact, 120), ''Blocker'')', null, '''/blockers/'' || r.id', '/blockers', null,
      'The Team Lead or head of the work that is blocked moves a blocker.'),
+    (261, 'unblock_task', 'blocked task waiting for them', 'blocked tasks waiting for them', 'set', 'tasks', 'blocked_needed_from', null, 'r.status = ''blocked''',
+     'r.key || '' '' || r.title', 'left(r.blocked_reason, 120)', '''/tasks/'' || r.key', '/tasks', null,
+     'The person who does the task, the Team Lead or head of its department, the brand''s Account Manager or the Business Head says who can unblock it.'),
+    (262, 'unblock_blocker', 'blocker waiting for them', 'blockers waiting for them', 'set', 'blockers', 'needed_from_id', null, 'r.status = ''open''',
+     'coalesce(left(r.impact, 120), ''Blocker'')', null, '''/blockers/'' || r.id', '/blockers', null,
+     'The Team Lead or head of the work that is blocked, or whoever raised the blocker, says who is needed.'),
     (270, 'decision', 'decision to take', 'decisions to take', 'set', 'decisions', 'decider_id', null, 'r.status = ''open''',
      'r.title', null, '''/decisions/'' || r.id', '/decisions', '{founder,business_head}', 'The Founder or the Business Head chooses who decides.'),
+    (271, 'decision_raised', 'open decision they raised', 'open decisions they raised', 'follow', 'decisions', null, 'r.owner_id', 'r.status = ''open''',
+     'r.title', null, '''/decisions/'' || r.id', '/decisions', null,
+     'A decision keeps the name of whoever raised it, and is taken by the Founder or the Business Head all the same.'),
     (280, 'performance_review', 'performance review to write', 'performance reviews to write', 'set', 'performance_reviews', 'reviewer_id', null,
      'r.status = ''draft''', '(select coalesce(p.display_name, p.full_name) from public.people p where p.id = r.person_id)', 'r.cycle', null, '/people',
      '{digital_marketing_head,sales_head,team_lead,hr}', 'HR chooses who writes a performance review.'),
@@ -208,7 +218,25 @@ create or replace function private.handover_kinds()
      'r.item', '(select coalesce(p.display_name, p.full_name) from public.people p where p.id = r.person_id)', '''/people/'' || r.person_id || ''?tab=joining''',
      '/people', null, 'HR moves a joiner checklist item.'),
     (300, 'candidate', 'candidate', 'candidates', 'set', 'candidates', 'owner_id', null, 'r.stage not in (''joined'', ''rejected'', ''withdrawn'')',
-     'r.name', 'r.stage::text', null, '/hiring', '{talent,hr}', 'HR or Talent moves a candidate.'),
+     'r.name', 'r.stage::text', 'case when to_regclass(''public.interviews'') is not null then ''/hiring/candidates/'' || r.id end', '/hiring',
+     '{talent,business_head}', 'Talent or the Business Head gives a candidate to another recruiter.'),
+    (301, 'requisition', 'requisition they raised', 'requisitions they raised', 'follow', 'requisitions', null, 'r.requested_by',
+     'r.status in (''draft'', ''approved'', ''open'', ''on_hold'')', 'r.role_title', 'replace(r.status::text, ''_'', '' '')',
+     'case when to_regclass(''public.interviews'') is not null then ''/hiring/'' || r.id end', '/hiring', null,
+     'A requisition keeps the name of whoever raised it. Talent or the Business Head runs it.'),
+    (302, 'interview', 'interview they booked', 'interviews they booked', 'end', 'interviews', null,
+     '(select m.organizer_id from public.meetings m where m.id = r.meeting_id)',
+     'exists (select 1 from public.meetings m where m.id = r.meeting_id and m.status = ''scheduled'' and m.starts_at > now())',
+     '(select q.role_title || '': '' || c.name from public.candidates c join public.requisitions q on q.id = c.requisition_id where c.id = r.candidate_id)',
+     '(select to_char(m.starts_at at time zone ''Asia/Kolkata'', ''DD Mon HH24:MI'') from public.meetings m where m.id = r.meeting_id)',
+     '''/hiring/candidates/'' || r.candidate_id', '/hiring', null,
+     'An interview is called off here, and waits to be booked again by someone else. Talent, the Business Head or the hiring Team Lead does it; everyone on it is told.'),
+    (303, 'interviewer', 'interview to take part in', 'interviews to take part in', 'follow', 'interview_feedback', null, 'r.person_id',
+     '(r.sent_at is null and r.removed_at is null and exists (select 1 from public.interviews i join public.meetings m on m.id = i.meeting_id where i.id = r.interview_id and m.status = ''scheduled'' and m.starts_at > now()))',
+     '(select q.role_title || '': '' || c.name from public.interviews i join public.candidates c on c.id = i.candidate_id join public.requisitions q on q.id = c.requisition_id where i.id = r.interview_id)',
+     '(select to_char(m.starts_at at time zone ''Asia/Kolkata'', ''DD Mon HH24:MI'') from public.interviews i join public.meetings m on m.id = i.meeting_id where i.id = r.interview_id)',
+     '(select ''/hiring/candidates/'' || i.candidate_id from public.interviews i where i.id = r.interview_id)', '/hiring', null,
+     'Whoever booked the interview, Talent or the hiring Team Lead changes who takes part, on the candidate''s page.'),
     (305, 'setup_request', 'joiner approval waiting', 'joiner approvals waiting', 'follow', 'setup_requests', null, 'r.approver_id', 'r.status = ''pending''',
      '(select coalesce(p.display_name, p.full_name) from public.people p where p.id = r.person_id)', 'replace(r.kind::text, ''_'', '' '')', null, '/people', null,
      'A joiner approval stays with the person it was sent to: HR cancels it and asks again.'),
@@ -226,7 +254,9 @@ create or replace function private.handover_kinds()
     (340, 'cover_taken', 'cover for someone else', 'covers for someone else', 'end', 'delegations', null, 'r.to_person_id', 'r.ends_on >= work.local_date(now())',
      '''Covers for '' || (select coalesce(p.display_name, p.full_name) from public.people p where p.id = r.from_person_id)',
      'to_char(r.starts_on, ''DD Mon'') || '' to '' || to_char(r.ends_on, ''DD Mon'')', '''/settings/delegation''', '/settings/delegation', null,
-     'HR, the Founder or the Business Head ends a cover. The person away can choose someone else.');
+     'HR, the Founder or the Business Head ends a cover. The person away can choose someone else.')
+  ) v(pos, kind, one, many, how, tbl, col, holder, open, label, detail, link, page, roles, who)
+  where to_regclass('public.' || v.tbl) is not null;
 $$;
 comment on function private.handover_kinds() is
   'P4-T09 (docs/02 F24): every kind of record a person can hold, where it lives, when it is open, who may move and who may receive it. The list, the counts and the moves all read it.';
@@ -334,30 +364,32 @@ comment on function public.handover_records(uuid) is
 -- =====================================================================================================
 -- What the bulk page checks before a move, on top of the write's own rules: the same people the single forms
 -- offer, and the reason in plain words where the write would only say "not allowed". Null when nothing is wrong.
--- The caller has already read the record (private.hand_over_one).
-create or replace function private.handover_refusal(p_person uuid, p_kind text, p_record uuid, p_to uuid) returns text
+-- First the receiver, once for a kind; then the record, for the few kinds that need it. The caller has already read
+-- the record (private.move_records).
+create or replace function private.handover_receiver_refusal(p_person uuid, p_to uuid, p_roles public.app_role[]) returns text
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce((
+    select case
+      when t.id = p_person then 'It is already with ' || coalesce(t.display_name, t.full_name)
+      when not auth_hooks.person_has_access(t.id) then coalesce(t.display_name, t.full_name) || ' no longer works here'
+      when p_roles is not null and not (t.role = any (p_roles)) then
+        format('%s is %s. This goes to: %s', coalesce(t.display_name, t.full_name), setup.role_label(t.role),
+               (select string_agg(setup.role_label(x), ', ' order by o) from unnest(p_roles) with ordinality u(x, o)))
+      else '' end
+    from public.people t where t.id = p_to), 'Choose who takes it');
+$$;
+
+create or replace function private.handover_refusal(p_kind text, p_record uuid, p_to uuid) returns text
   language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare
-  k record;
   t public.people;
   v_name text;
 begin
-  select * into k from private.handover_kinds() x where x.kind = p_kind;
+  if p_kind not in ('department', 'task', 'task_review', 'project_member', 'brand_member', 'performance_review') then
+    return null;
+  end if;
   select * into t from public.people x where x.id = p_to;
-  if t.id is null then
-    return 'Choose who takes it';
-  end if;
   v_name := coalesce(t.display_name, t.full_name);
-  if t.id = p_person then
-    return 'It is already with ' || v_name;
-  end if;
-  if not auth_hooks.person_has_access(t.id) then
-    return v_name || ' no longer works here';
-  end if;
-  if k.roles is not null and not (t.role = any (k.roles)) then
-    return format('%s is %s. This goes to: %s', v_name, setup.role_label(t.role),
-                  (select string_agg(setup.role_label(x), ', ' order by o) from unnest(k.roles) with ordinality u(x, o)));
-  end if;
   if p_kind = 'department' then
     if t.department_id is distinct from p_record then
       return v_name || ' works in another department. A lead comes from the department itself';
@@ -392,13 +424,40 @@ end $$;
 create or replace function private.handover_reason(p_state text, p_message text, p_who text) returns text
   language sql immutable set search_path = public, pg_temp as $$
   select case
-    when p_state in ('42501', '22023', 'P0001', '23514') and p_message !~* 'row-level security|permission denied|violates'
+    when p_state in ('42501', '22023', '55000', 'P0001', '23514') and p_message !~* 'row-level security|permission denied|violates'
       then upper(left(m.t, 1)) || substr(m.t, 2)
     when p_state = '42501' then 'You cannot move this one to them. ' || p_who
     when p_state = '23505' then 'They already have it'
     else 'It could not be moved' end
   from (select btrim(regexp_replace(regexp_replace(p_message, '^[a-z_]+(\.[a-z_, ]+)?: ', ''), ' \((docs|spec|P[0-9])[^)]*\)', '', 'g')) as t) m;
 $$;
+
+-- What must not change under a hand-over, locked before anything is read: who is above whom, the receivers (a last
+-- day set at this moment waits, or is seen), and the records that are with the person now. Of two people moving the
+-- same record the second waits here and then finds it gone. Returns the ids that are with the person and open, by
+-- kind. As the owner, so that a locked row costs no policy check; what the caller may read and write is decided
+-- where it is read and written.
+create or replace function private.lock_handover(p_person uuid, p_moves jsonb) returns jsonb
+  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  k record;
+  v_ids uuid[];
+  v_held jsonb := '{}';
+begin
+  if exists (select 1 from jsonb_to_recordset(p_moves) x(kind text) where x.kind = 'report') then
+    perform private.lock_managers();
+  end if;
+  perform 1 from public.people p where p.id in (select x."to" from jsonb_to_recordset(p_moves) x("to" uuid)) order by p.id for share;
+  for k in select c.* from private.handover_kinds() c
+           where c.how <> 'follow' and c.kind in (select x.kind from jsonb_to_recordset(p_moves) x(kind text)) order by c.pos loop
+    execute format('select coalesce(array_agg(l.id), ''{}'') from (select r.id from public.%I r where r.id = any ($1) and %s = $2 and (%s) order by r.id for update of r) l',
+                   k.tbl, private.handover_holder(k.holder, k.col), k.open)
+      into v_ids
+      using (select array_agg(x.id) from jsonb_to_recordset(p_moves) x(kind text, id uuid) where x.kind = k.kind), p_person;
+    v_held := v_held || jsonb_build_object(k.kind, to_jsonb(v_ids));
+  end loop;
+  return v_held;
+end $$;
 
 -- A report's manager: the rules of /admin/people-roles (20261226090000), as the owner because people_update lets
 -- the Founder and the Business Head write nobody's row.
@@ -422,83 +481,146 @@ begin
   return n;
 end $$;
 
--- One record, as the caller. Null when it moved, else why not. Whatever it wrote before failing is undone.
-create or replace function private.hand_over_one(p_person uuid, p_kind text, p_record uuid, p_to uuid) returns text
+-- One membership of a brand: it ends today and the receiver's own starts, until the same last day if it had one. A
+-- membership that has not started yet has no history to keep, so it passes over as it is. As the caller.
+create or replace function private.hand_over_membership(p_record uuid, p_from uuid, p_to uuid) returns int
+  language plpgsql volatile security invoker set search_path = public, pg_temp as $$
+declare
+  v_today date := work.local_date(now());
+  m public.brand_members;
+  n int;
+begin
+  select * into m from public.brand_members x where x.id = p_record and x.person_id = p_from;
+  if not found then
+    return 0;
+  end if;
+  if m.from_date > v_today then
+    update public.brand_members set person_id = p_to where id = m.id;
+    get diagnostics n = row_count;
+    return n;
+  end if;
+  update public.brand_members set to_date = v_today where id = m.id;
+  get diagnostics n = row_count;
+  if n > 0 and not exists (select 1 from public.brand_members x
+                           where x.brand_id = m.brand_id and x.person_id = p_to
+                             and x.department_id is not distinct from m.department_id
+                             and (x.to_date is null or x.to_date > v_today)) then
+    insert into public.brand_members (brand_id, person_id, role_on_brand, department_id, from_date, to_date)
+    values (m.brand_id, p_to, m.role_on_brand, m.department_id, v_today, m.to_date);
+  end if;
+  return n;
+end $$;
+
+-- The records of one kind, as the caller, each through its own policies and guards. p_held: those that were with
+-- the person when the hand-over began (locked since). Returns a problem for each one that cannot move; what a
+-- refused one had written before is undone.
+create or replace function private.move_records(p_person uuid, p_kind text, p_moves jsonb, p_held uuid[]) returns jsonb
   language plpgsql volatile security invoker set search_path = public, pg_temp as $$
 declare
   k record;
-  v_look text;
-  v_held boolean;
-  v_open boolean;
+  m record;
+  v_now jsonb;
+  v_receivers jsonb := '{}';
+  v_from uuid;
   v_why text;
-  v_today date := work.local_date(now());
-  m public.brand_members;
-  n int := 0;
+  v_problems jsonb := '[]';
+  n int;
 begin
   select * into k from private.handover_kinds() x where x.kind = p_kind;
-  if not found then
-    return 'Open the page again';
-  end if;
-  v_look := format('select %s is not distinct from $2, coalesce((%s), false) from public.%I r where r.id = $1',
-                   private.handover_holder(k.holder, k.col), k.open, k.tbl);
-  execute v_look into v_held, v_open using p_record, p_person;
-  if v_held is null then
-    return 'You cannot open this record';
-  end if;
-  if not v_held then
-    return 'It is not with them any more: someone moved it since you opened the page';
-  end if;
-  if not v_open then
-    return 'It was closed since you opened the page';
-  end if;
   if k.how = 'follow' then
-    return k.who;
+    return (select jsonb_agg(jsonb_build_object('id', x.id, 'why', k.who)) from jsonb_to_recordset(p_moves) x(id uuid));
   end if;
+  execute format('select coalesce(jsonb_object_agg(r.id, jsonb_build_object(''with'', %s, ''open'', coalesce((%s), false))), ''{}'') from public.%I r where r.id = any ($1)',
+                 private.handover_holder(k.holder, k.col), k.open, k.tbl)
+    into v_now using (select array_agg(x.id) from jsonb_to_recordset(p_moves) x(id uuid));
   if k.how <> 'end' then
-    v_why := private.handover_refusal(p_person, p_kind, p_record, p_to);
-    if v_why is not null then
-      return v_why;
-    end if;
+    select coalesce(jsonb_object_agg(x.person, private.handover_receiver_refusal(p_person, x.person, k.roles)), '{}') into v_receivers
+    from (select distinct "to" as person from jsonb_to_recordset(p_moves) y("to" uuid) where "to" is not null) x;
   end if;
 
-  begin
-    if k.how = 'set' then
-      -- The person in the condition again: of two people moving the same record, the second waits for the first
-      -- and then finds nothing to move.
-      execute format('update public.%I r set %I = $3 where r.id = $1 and r.%I = $2 and (%s)', k.tbl, k.col, k.col, k.open)
-        using p_record, p_person, p_to;
-      get diagnostics n = row_count;
-    elsif k.how = 'report' then
-      n := private.hand_over_report(p_record, p_person, p_to);
-    elsif k.how = 'end' then
-      perform public.end_delegation(p_record);
-      n := 1;
-    elsif k.how = 'member' then
-      update public.brand_members r set to_date = greatest(r.from_date, v_today)
-       where r.id = p_record and r.person_id = p_person and (r.to_date is null or r.to_date > v_today)
-      returning * into m;
-      get diagnostics n = row_count;
-      if n > 0 and not exists (select 1 from public.brand_members x
-                               where x.brand_id = m.brand_id and x.person_id = p_to
-                                 and x.department_id is not distinct from m.department_id
-                                 and (x.to_date is null or x.to_date > v_today)) then
-        insert into public.brand_members (brand_id, person_id, role_on_brand, department_id, from_date)
-        values (m.brand_id, p_to, m.role_on_brand, m.department_id, greatest(m.from_date, v_today));
-      end if;
+  for m in select x.id, x."to" as person from jsonb_to_recordset(p_moves) x(id uuid, "to" uuid) order by x.id loop
+    v_from := (v_now -> m.id::text ->> 'with')::uuid;
+    v_why := case
+      when not v_now ? m.id::text then 'You cannot open this record'
+      when not m.id = any (p_held) and v_from is distinct from p_person
+        then 'It is not with them any more: someone moved it since you opened the page'
+      when not m.id = any (p_held) or not (v_now -> m.id::text ->> 'open')::boolean then 'It was closed since you opened the page'
+      when k.how <> 'end' then nullif(coalesce(v_receivers ->> m.person::text, 'Choose who takes it'), '') end;
+    -- Something moved before it in this same hand-over took it along (a brand its onboarding items): it is there
+    -- already, or it goes on from there.
+    continue when v_why is null and k.how <> 'end' and v_from = m.person;
+    if v_why is null and k.how <> 'end' then
+      v_why := private.handover_refusal(p_kind, m.id, m.person);
     end if;
-  exception
-    when serialization_failure or deadlock_detected or query_canceled then
-      raise;
-    when others then
-      return private.handover_reason(sqlstate, sqlerrm, k.who);
-  end;
-  if n > 0 then
-    return null;
-  end if;
-  execute v_look into v_held, v_open using p_record, p_person;
-  return case when not coalesce(v_held, false) then 'It is not with them any more: someone moved it since you opened the page'
-              when not v_open then 'It was closed since you opened the page'
-              else 'You cannot move this one. ' || k.who end;
+    if v_why is null then
+      begin
+        n := 0;
+        if k.how = 'set' then
+          execute format('update public.%I r set %I = $3 where r.id = $1 and r.%I = $2 and (%s)', k.tbl, k.col, k.col, k.open)
+            using m.id, v_from, m.person;
+          get diagnostics n = row_count;
+        elsif k.how = 'report' then
+          n := private.hand_over_report(m.id, v_from, m.person);
+        elsif k.how = 'member' then
+          n := private.hand_over_membership(m.id, v_from, m.person);
+        elsif p_kind = 'interview' then
+          perform public.cancel_interview(m.id, (select h.version from public.interviews i, public.hiring_interviews(i.candidate_id) h
+                                                 where i.id = m.id and h.interview_id = i.id));
+          n := 1;
+        else
+          perform public.end_delegation(m.id);
+          n := 1;
+        end if;
+        if n = 0 then
+          v_why := 'You cannot move this one. ' || k.who;
+        end if;
+      exception
+        when serialization_failure or deadlock_detected or query_canceled then
+          raise;
+        when others then
+          v_why := private.handover_reason(sqlstate, sqlerrm, k.who);
+      end;
+    end if;
+    if v_why is not null then
+      v_problems := v_problems || jsonb_build_object('id', m.id, 'why', v_why);
+    end if;
+  end loop;
+  return v_problems;
+end $$;
+
+-- All kinds of a list of moves, in the order of the kinds. Each kind as a whole or not at all.
+create or replace function private.move_kinds(p_person uuid, p_moves jsonb) returns jsonb
+  language plpgsql volatile security invoker set search_path = public, pg_temp as $$
+declare
+  k record;
+  v_these jsonb;
+  v_moved int;
+  v_problems jsonb;
+  v_answer jsonb := '[]';
+  v_done jsonb := '[]';
+  v_held jsonb := private.lock_handover(p_person, p_moves);
+begin
+  for k in select c.kind, c.how from private.handover_kinds() c
+           where c.kind in (select x.kind from jsonb_to_recordset(p_moves) x(kind text)) order by c.pos loop
+    select jsonb_agg(x) into v_these from jsonb_array_elements(p_moves) x where x ->> 'kind' = k.kind;
+    v_moved := jsonb_array_length(v_these);
+    begin
+      v_problems := private.move_records(p_person, k.kind, v_these,
+        array(select u::uuid from jsonb_array_elements_text(coalesce(v_held -> k.kind, '[]')) u));
+      if v_problems <> '[]' then
+        raise exception using errcode = 'KH001', message = 'undo this kind';
+      end if;
+    exception when sqlstate 'KH001' then
+      v_moved := 0;
+    end;
+    v_answer := v_answer || jsonb_build_object('kind', k.kind, 'moved', v_moved, 'problems', v_problems);
+    if v_moved > 0 then
+      v_done := v_done || (select jsonb_agg(jsonb_build_object('kind', k.kind, 'id', x.id,
+                                                               'person', case when k.how <> 'end' then x."to" end))
+                           from jsonb_to_recordset(v_these) x(id uuid, "to" uuid));
+    end if;
+  end loop;
+  return jsonb_build_object('kinds', v_answer, 'done', v_done);
 end $$;
 
 -- While a hand-over runs, the message each single change would send to a receiver (or to who covers for them) is
@@ -517,51 +639,69 @@ create trigger notifications_05_handover before insert on public.notifications
   execute function private.hold_handover_notices();
 
 -- After the moves: the record of the hand-over, and one message for each receiver. Who may is checked before the
--- moves: a Team Lead who has just moved the last task has no reach left.
+-- moves: a Team Lead who has just moved the last task has no reach left. So hand_over says for whom it finished, and
+-- without that nothing is written.
+-- A large hand-over comes in parts, one call each: the first part's message is brought up to date by the next ones
+-- while it is unread and less than ten minutes old, so it stays one message.
 create or replace function private.finish_handover(p_person uuid, p_done jsonb) returns void
   language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
+  me uuid := public.current_person_id();
   r record;
+  v_first public.notifications;
+  v_title text := alerts.name_of(me) || ' handed you work from ' || alerts.name_of(p_person);
+  v_what text;
+  v_page text;
+  v_kind text;
 begin
+  if me is null or pg_catalog.current_setting('kiganto.handover_done', true) is distinct from p_person::text then
+    raise exception using errcode = '42501', message = 'finish_handover: only a hand-over is finished here';
+  end if;
   insert into public.handovers (person_id, to_person_id, kind, record_ids)
   select p_person, d.person, d.kind, array_agg(d.id order by d.id)
   from jsonb_to_recordset(p_done) d(kind text, id uuid, person uuid)
   group by d.kind, d.person;
 
-  for r in
-    select x.person, string_agg(x.n || ' ' || case when x.n = 1 then x.one else x.many end, ', ' order by x.pos) as what,
-           (array_agg(x.page order by x.pos))[1] as page,
-           bool_or(x.kind = 'issue') as issue, bool_or(x.kind = 'remark') as remark
-    from (select d.person, k.kind, k.pos, k.one, k.many, k.page, count(*) as n
-          from jsonb_to_recordset(p_done) d(kind text, id uuid, person uuid)
-          join private.handover_kinds() k on k.kind = d.kind
-          where d.person is not null
-          group by 1, 2, 3, 4, 5, 6) x
-    group by x.person
-  loop
-    perform setup.tell(r.person, case when r.issue then 'issue_assigned' when r.remark then 'remark_assigned' else 'task_assigned' end,
-      alerts.name_of(public.current_person_id()) || ' handed you work from ' || alerts.name_of(p_person),
-      -- "person reporting to them" reads wrongly to the new manager.
-      replace(r.what, ' reporting to them', ' to manage') || '.', r.page);
+  for r in select distinct d.person from jsonb_to_recordset(p_done) d(person uuid) where d.person is not null order by 1 loop
+    select n.* into v_first from public.notifications n
+    where n.recipient_id = r.person and n.actor_id = me and n.title = left(v_title, 200) and n.read_at is null
+      and n.created_at > now() - interval '10 minutes'
+      and exists (select 1 from public.handovers h where h.person_id = p_person and h.to_person_id = r.person
+                    and h.created_by = me and h.created_at = n.created_at)
+    order by n.created_at desc limit 1 for update;
+    select string_agg(x.n || ' ' || case when x.n = 1 then x.one else x.many end, ', ' order by x.pos),
+           (array_agg(x.page order by x.pos))[1],
+           case when bool_or(x.kind = 'issue') then 'issue_assigned' when bool_or(x.kind = 'remark') then 'remark_assigned' else 'task_assigned' end
+      into v_what, v_page, v_kind
+    from (select k.kind, k.pos, k.one, k.many, k.page, sum(cardinality(h.record_ids)) as n
+          from public.handovers h join private.handover_kinds() k on k.kind = h.kind
+          where h.person_id = p_person and h.to_person_id = r.person and h.created_by = me
+            and h.created_at >= coalesce(v_first.created_at, now())
+          group by 1, 2, 3, 4, 5) x;
+    -- "person reporting to them" reads wrongly to the new manager.
+    v_what := replace(v_what, ' reporting to them', ' to manage') || '.';
+    if v_first.id is null then
+      perform setup.tell(r.person, v_kind, v_title, v_what, v_page);
+    else
+      update public.notifications set body = left(v_what, 280) where id = v_first.id;
+    end if;
   end loop;
 end $$;
 
--- p_moves  [{"kind": "task", "id": "...", "to": "..."}, ...], at most 300. "to" is empty for a cover that ends.
--- p_check  true: do everything, say what would happen, and undo it. The answer comes from the very same rules.
+-- p_moves   [{"kind": "task", "id": "...", "to": "..."}, ...], at most 100. "to" is empty for a cover that ends.
+-- p_check   true: do everything, say what would happen, and undo it. The answer comes from the very same rules.
+-- p_before  for a check only: the moves of earlier parts that later ones build on (a new lead, a new Account
+--           Manager), done first and not reported. The page sends more than fits in one call in parts, because the
+--           Data API stops a statement after 8 seconds.
 -- Each kind moves as a whole or not at all: one record that cannot move keeps its kind where it is, and every
 -- record that stood in the way is named with the reason. The other kinds still move.
 -- Returns {"kinds": [{"kind": "task", "moved": 3, "problems": [{"id": "...", "why": "..."}]}]}.
-create or replace function public.hand_over(p_person_id uuid, p_moves jsonb, p_check boolean)
+create or replace function public.hand_over(p_person_id uuid, p_moves jsonb, p_check boolean, p_before jsonb default '[]')
   returns jsonb
   language plpgsql volatile security invoker set search_path = public, pg_temp as $$
 declare
-  k record;
-  m record;
-  v_why text;
-  v_moved int;
-  v_problems jsonb;
-  v_answer jsonb := '[]';
-  v_done jsonb := '[]';
+  v_all jsonb;
+  v_result jsonb;
 begin
   if private.handover_reach(p_person_id) is null then
     raise exception using errcode = '42501', message = 'You cannot hand over this person''s work';
@@ -569,46 +709,26 @@ begin
   if p_check is null or jsonb_typeof(p_moves) is distinct from 'array' or jsonb_array_length(p_moves) = 0 then
     raise exception using errcode = '22023', message = 'Choose what to hand over, and to whom';
   end if;
-  if jsonb_array_length(p_moves) > 300 then
-    raise exception using errcode = '22023', message = 'Hand over at most 300 things at a time';
+  if jsonb_typeof(p_before) is distinct from 'array' or (not p_check and p_before <> '[]') then
+    raise exception using errcode = '22023', message = 'Open the page again';
   end if;
-  if exists (select 1 from jsonb_to_recordset(p_moves) x(kind text, id uuid, "to" uuid)
+  if jsonb_array_length(p_moves) > 100 or jsonb_array_length(p_before) > 100 then
+    raise exception using errcode = '22023', message = 'Hand over at most 100 things at a time';
+  end if;
+  v_all := p_before || p_moves;
+  if exists (select 1 from jsonb_to_recordset(v_all) x(kind text, id uuid, "to" uuid)
              where x.id is null or x.kind is null or not exists (select 1 from private.handover_kinds() c where c.kind = x.kind))
-     or exists (select 1 from jsonb_to_recordset(p_moves) x(kind text, id uuid, "to" uuid) group by x.kind, x.id having count(*) > 1) then
+     or exists (select 1 from jsonb_to_recordset(v_all) x(kind text, id uuid, "to" uuid) group by x.kind, x.id having count(*) > 1) then
     raise exception using errcode = '22023', message = 'Open the page again';
   end if;
 
   perform set_config('kiganto.handover', coalesce((select string_agg(distinct x."to"::text, ',')
-    from jsonb_to_recordset(p_moves) x(kind text, id uuid, "to" uuid)), ''), true);
+    from jsonb_to_recordset(v_all) x("to" uuid)), ''), true);
   begin
-    for k in select c.kind, c.how from private.handover_kinds() c
-             where c.kind in (select x.kind from jsonb_to_recordset(p_moves) x(kind text)) order by c.pos loop
-      v_moved := 0;
-      v_problems := '[]';
-      begin
-        -- One order for everyone, so two hand-overs at once wait for each other instead of blocking each other.
-        for m in select x.id, x."to" as person from jsonb_to_recordset(p_moves) x(kind text, id uuid, "to" uuid)
-                 where x.kind = k.kind order by x.id loop
-          v_why := private.hand_over_one(p_person_id, k.kind, m.id, m.person);
-          if v_why is null then
-            v_moved := v_moved + 1;
-          else
-            v_problems := v_problems || jsonb_build_object('id', m.id, 'why', v_why);
-          end if;
-        end loop;
-        if v_problems <> '[]' then
-          raise exception using errcode = 'KH001', message = 'undo this kind';
-        end if;
-      exception when sqlstate 'KH001' then
-        v_moved := 0;
-      end;
-      v_answer := v_answer || jsonb_build_object('kind', k.kind, 'moved', v_moved, 'problems', v_problems);
-      if v_moved > 0 then
-        v_done := v_done || (select jsonb_agg(jsonb_build_object('kind', k.kind, 'id', x.id,
-                                                                 'person', case when k.how <> 'end' then x."to" end))
-                             from jsonb_to_recordset(p_moves) x(kind text, id uuid, "to" uuid) where x.kind = k.kind);
-      end if;
-    end loop;
+    if p_before <> '[]' then
+      perform private.move_kinds(p_person_id, p_before);
+    end if;
+    v_result := private.move_kinds(p_person_id, p_moves);
     if p_check then
       raise exception using errcode = 'KH002', message = 'only checking';
     end if;
@@ -616,22 +736,26 @@ begin
     null;
   end;
   perform set_config('kiganto.handover', '', true);
-  if not p_check and v_done <> '[]' then
-    perform private.finish_handover(p_person_id, v_done);
+  if not p_check and v_result -> 'done' <> '[]' then
+    perform set_config('kiganto.handover_done', p_person_id::text, true);
+    perform private.finish_handover(p_person_id, v_result -> 'done');
+    perform set_config('kiganto.handover_done', '', true);
   end if;
-  return jsonb_build_object('kinds', v_answer);
+  return v_result - 'done';
 end $$;
-comment on function public.hand_over(uuid, jsonb, boolean) is
-  'P4-T09 (docs/02 F24): moves what a person holds to others, as the caller, each record through its own policies and guards; each kind all or nothing, with the reason per record; p_check runs it and undoes it. One message per receiver.';
+comment on function public.hand_over(uuid, jsonb, boolean, jsonb) is
+  'P4-T09 (docs/02 F24): moves what a person holds to others, as the caller, each record through its own policies and guards; each kind all or nothing, with the reason per record; p_check runs it and undoes it. At most 100 in a call; one message per receiver, also over several calls.';
 
-revoke all on function private.handover_refusal(uuid, text, uuid, uuid), private.handover_reason(text, text, text),
-  private.hand_over_report(uuid, uuid, uuid), private.hand_over_one(uuid, text, uuid, uuid),
+revoke all on function private.handover_receiver_refusal(uuid, uuid, public.app_role[]), private.handover_refusal(text, uuid, uuid),
+  private.handover_reason(text, text, text), private.lock_handover(uuid, jsonb), private.hand_over_report(uuid, uuid, uuid),
+  private.hand_over_membership(uuid, uuid, uuid), private.move_records(uuid, text, jsonb, uuid[]), private.move_kinds(uuid, jsonb),
   private.hold_handover_notices(), private.finish_handover(uuid, jsonb) from public, anon, authenticated;
 -- Called from the invoker functions; schema private is not in the Data API.
-grant execute on function private.handover_refusal(uuid, text, uuid, uuid), private.handover_reason(text, text, text),
-  private.hand_over_report(uuid, uuid, uuid), private.hand_over_one(uuid, text, uuid, uuid),
+grant execute on function private.handover_receiver_refusal(uuid, uuid, public.app_role[]), private.handover_refusal(text, uuid, uuid),
+  private.handover_reason(text, text, text), private.lock_handover(uuid, jsonb), private.hand_over_report(uuid, uuid, uuid),
+  private.hand_over_membership(uuid, uuid, uuid), private.move_records(uuid, text, jsonb, uuid[]), private.move_kinds(uuid, jsonb),
   private.finish_handover(uuid, jsonb) to authenticated;
 revoke all on function public.handover_people(), public.handover_sections(uuid), public.handover_records(uuid),
-  public.hand_over(uuid, jsonb, boolean) from public, anon;
+  public.hand_over(uuid, jsonb, boolean, jsonb) from public, anon;
 grant execute on function public.handover_people(), public.handover_sections(uuid), public.handover_records(uuid),
-  public.hand_over(uuid, jsonb, boolean) to authenticated;
+  public.hand_over(uuid, jsonb, boolean, jsonb) to authenticated;

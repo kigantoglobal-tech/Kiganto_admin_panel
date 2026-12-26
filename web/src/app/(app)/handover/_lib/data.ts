@@ -111,19 +111,29 @@ export async function loadReceivers(
 ): Promise<Receiver[] | null> {
   await requireMe();
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("people")
-    .select("id, full_name, display_name, role")
-    .neq("employment_status", "exited")
-    .neq("id", personId)
-    .or(`exit_on.is.null,exit_on.gte.${istDateKey(new Date())}`)
-    .order("full_name")
-    .limit(PAGE);
-  if (error || !data) return null;
-  return data.map((p) => ({
+  const today = istDateKey(new Date());
+  const [people, away] = await Promise.all([
+    supabase
+      .from("people")
+      .select("id, full_name, display_name, role")
+      .neq("employment_status", "exited")
+      .neq("id", personId)
+      .or(`exit_on.is.null,exit_on.gte.${today}`)
+      .order("full_name")
+      .limit(PAGE),
+    // Answers only for whom the reader may see it (docs/04 §6), never why.
+    supabase.rpc("team_away", { p_from: today, p_to: today }),
+  ]);
+  if (people.error || !people.data || away.error) return null;
+  const until = new Map<string, string>();
+  for (const a of (away.data ?? []) as { person_id: string; to_date: string }[])
+    if (a.to_date > (until.get(a.person_id) ?? ""))
+      until.set(a.person_id, a.to_date);
+  return people.data.map((p) => ({
     id: p.id,
     name: p.display_name || p.full_name,
     role: p.role,
+    awayUntil: until.get(p.id) ?? null,
   }));
 }
 

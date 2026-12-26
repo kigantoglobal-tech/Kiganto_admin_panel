@@ -56,6 +56,11 @@ export function setsPlace(viewer: AppRole, now: AppRole): boolean {
   );
 }
 
+/** Who brings somebody back after an exit: for a post HR may not give, the Business Head or the Founder. */
+export function bringsBack(viewer: AppRole, role: AppRole): boolean {
+  return viewer !== "hr" || BASIC.includes(role);
+}
+
 export interface Unit {
   id: string;
   name: string;

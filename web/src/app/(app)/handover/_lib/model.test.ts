@@ -8,6 +8,7 @@ import {
   movesOf,
   openTotal,
   planText,
+  stop,
 } from "./model";
 
 const id = (n: number) =>
@@ -101,7 +102,27 @@ describe("a hand-over plan", () => {
     expect(countText(1, sections[0]!)).toBe("1 task");
   });
 
-  it("sends only ids, a known shape and at most 300 moves", () => {
+  it("ends a sentence with one full stop", () => {
+    expect([stop("It moves"), stop("It moves."), stop("Really? ")]).toEqual([
+      "It moves.",
+      "It moves.",
+      "Really?",
+    ]);
+  });
+
+  it("tells an interview that is called off from a cover that ends", () => {
+    const interviews = section("interview", "end", [6]);
+    const moves = [
+      { kind: "interview", id: id(6), to: null },
+      { kind: "cover", id: id(4), to: null },
+    ];
+    expect(planText(moves, [interviews, ...sections], [])).toEqual([
+      { who: "Called off, to be booked again", what: "1 interview" },
+      { who: "Ends today", what: "1 cover" },
+    ]);
+  });
+
+  it("sends only ids, a known shape and at most 100 moves", () => {
     const move = { kind: "task", id: id(1), to: id(90) };
     const ok = { person: id(9), moves: [move], check: true };
     expect(handOverSchema.safeParse(ok).success).toBe(true);
@@ -110,7 +131,7 @@ describe("a hand-over plan", () => {
       { ...ok, moves: [] },
       { ...ok, moves: [{ ...move, kind: "task; drop" }] },
       { ...ok, moves: [{ ...move, to: "Ravi" }] },
-      { ...ok, moves: Array(301).fill(move) },
+      { ...ok, moves: Array(101).fill(move) },
     ])
       expect(handOverSchema.safeParse(bad).success).toBe(false);
   });

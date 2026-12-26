@@ -46,6 +46,8 @@ export interface Receiver {
   id: string;
   name: string;
   role: AppRole;
+  /** The last day of approved leave they are on now, for those who may see it. */
+  awayUntil?: string | null;
 }
 
 export interface Move {
@@ -62,24 +64,28 @@ export interface KindResult {
 }
 
 export type HandOverResult =
-  { ok: true; kinds: KindResult[] } | { ok: false; error: string };
+  | { ok: true; kinds: KindResult[] }
+  /** slow: the database stopped it by the clock, and nothing of it was kept. */
+  | { ok: false; error: string; slow?: boolean };
 
-/** What the database takes in one go. */
-export const MOVE_LIMIT = 300;
+/** What the database takes in one go; the board sends more in parts (parts.ts). */
+export const MOVE_LIMIT = 100;
+/** How many of a kind the page shows at a time. */
+export const SHOWN_LIMIT = 300;
+
+const moveSchema = z.object({
+  kind: z.string().regex(/^[a-z_]{1,40}$/),
+  id: z.guid(),
+  to: z.guid().nullable(),
+});
 
 export const handOverSchema = z.object({
   person: z.guid(),
-  moves: z
-    .array(
-      z.object({
-        kind: z.string().regex(/^[a-z_]{1,40}$/),
-        id: z.guid(),
-        to: z.guid().nullable(),
-      }),
-    )
-    .min(1)
-    .max(MOVE_LIMIT),
+  moves: z.array(moveSchema).min(1).max(MOVE_LIMIT),
   check: z.boolean(),
+  /** Moves of earlier parts that a check builds on. */
+  before: z.array(moveSchema).max(MOVE_LIMIT).default([]),
+  last: z.boolean().default(true),
 });
 
 export function countText(
@@ -156,18 +162,31 @@ export function planText(
   sections: readonly HandoverSection[],
   receivers: readonly Receiver[],
 ): { who: string; what: string }[] {
-  const people = [...new Set(moves.map((m) => m.to))];
-  return people.map((to) => ({
-    who: to
-      ? (receivers.find((r) => r.id === to)?.name ?? "Someone else")
-      : "Ends today",
+  // An interview is called off to be booked again; a cover ends.
+  const groupOf = (m: Move) =>
+    m.to ?? (m.kind === "interview" ? "called off" : "ends");
+  const groups = [...new Set(moves.map(groupOf))];
+  return groups.map((to) => ({
+    who:
+      to === "ends"
+        ? "Ends today"
+        : to === "called off"
+          ? "Called off, to be booked again"
+          : (receivers.find((r) => r.id === to)?.name ?? "Someone else"),
     what: sections
       .flatMap((s) => {
-        const n = moves.filter((m) => m.kind === s.kind && m.to === to).length;
+        const n = moves.filter(
+          (m) => m.kind === s.kind && groupOf(m) === to,
+        ).length;
         return n > 0 ? [countText(n, s)] : [];
       })
       .join(", "),
   }));
+}
+
+/** One full stop at the end, whether the database's sentence has it or not. */
+export function stop(text: string): string {
+  return /[.!?]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`;
 }
 
 export function sentence(text: string): string {

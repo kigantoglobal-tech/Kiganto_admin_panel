@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState } from "react";
 import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
 import { Button } from "@/components/ui/button";
 import { roleLabel } from "@/lib/enums";
+import { formatDate } from "@/lib/format";
 import { handOver } from "../actions";
 import {
   assign,
@@ -13,13 +14,15 @@ import {
   keyOf,
   type KindResult,
   type Move,
-  MOVE_LIMIT,
   movesOf,
   type Plan,
   planText,
   type Receiver,
   sentence,
+  SHOWN_LIMIT,
+  stop,
 } from "../_lib/model";
+import { FIRST_PART, howFar, inParts, movableOf } from "../_lib/parts";
 
 /**
  * Everything one person holds, by kind (docs/02 F24). Tick records, choose
@@ -44,9 +47,12 @@ export function HandoverBoard({
   const [answer, setAnswer] = useState<{
     kinds: KindResult[];
     check: boolean;
+    stopped: boolean;
     moves: string;
   } | null>(null);
-  const [busy, start] = useTransition();
+  const [progress, setProgress] = useState("");
+  // Not a transition: that would hold back the progress until the end.
+  const [busy, setBusy] = useState(false);
   const result = useRef<HTMLHeadingElement>(null);
 
   const moves = movesOf(plan, sections);
@@ -73,7 +79,7 @@ export function HandoverBoard({
         .filter(([key]) => plan[key] && plan[key].to === asked.get(key)),
     ),
   );
-  const tooMany = moves.length > MOVE_LIMIT;
+  const chosen = receivers.find((r) => r.id === receiverId);
 
   function tick(keys: readonly string[], on: boolean) {
     const next = new Set(ticked);
@@ -112,37 +118,60 @@ export function HandoverBoard({
     setNote("");
   }
 
-  function run(check: boolean) {
+  async function run(check: boolean) {
     setError("");
     setNote("");
-    start(async () => {
-      const sent: Move[] = moves;
-      const next = await handOver({ person: person.id, moves: sent, check });
-      if (!next.ok) {
-        setAnswer(null);
-        setError(next.error);
-        return;
-      }
-      setAnswer({ kinds: next.kinds, check, moves: JSON.stringify(sent) });
-      if (!check) {
-        const gone = new Set(
-          next.kinds.filter((k) => k.moved > 0).map((k) => k.kind),
-        );
-        setPlan((was) =>
-          Object.fromEntries(
-            Object.entries(was).filter(([, move]) => !gone.has(move.kind)),
-          ),
-        );
-      }
-      // The answer replaces what was pressed; focus goes to it.
-      setTimeout(() => result.current?.focus(), 0);
+    // Only what the check found able to move: a kind with a problem stays.
+    const sent = check ? moves : movableOf(moves, answer?.kinds ?? []);
+    setBusy(true);
+    const next = await inParts(
+      sent,
+      check,
+      ({ moves: part, before, last }) =>
+        handOver({ person: person.id, moves: part, check, before, last }),
+      (done, total) =>
+        setProgress(
+          total > FIRST_PART
+            ? `${check ? "Checked" : "Handed over"} ${done} of ${total}`
+            : "",
+        ),
+    );
+    setProgress("");
+    setBusy(false);
+    if (!check) {
+      const gone = new Set(next.done.map((m) => keyOf(m.kind, m.id)));
+      setPlan((was) =>
+        Object.fromEntries(
+          Object.entries(was).filter(([key]) => !gone.has(key)),
+        ),
+      );
+    }
+    if (next.error)
+      setError(
+        check
+          ? `${next.error} Nothing was moved.`
+          : `${next.error} ${howFar(next.done, sent.length, sections)}`,
+      );
+    if (next.error && check) return setAnswer(null);
+    setAnswer({
+      kinds: next.error
+        ? next.kinds.filter((k) => k.problems.length > 0)
+        : next.kinds,
+      check,
+      stopped: next.error !== undefined,
+      moves: JSON.stringify(sent),
     });
+    if (next.error) return;
+    // The answer replaces what was pressed; focus goes to it.
+    setTimeout(() => result.current?.focus(), 0);
   }
 
   const goes = (move: Move) =>
     move.to
       ? `Goes to ${receivers.find((r) => r.id === move.to)?.name ?? "someone else"}`
-      : "Will end";
+      : move.kind === "interview"
+        ? "Will be called off"
+        : "Will end";
 
   return (
     <div className="flex flex-col gap-5">
@@ -169,7 +198,7 @@ export function HandoverBoard({
                 <option value="">Choose a person</option>
                 {receivers.map((r) => (
                   <option key={r.id} value={r.id}>
-                    {`${r.name} (${roleLabel(r.role)})`}
+                    {`${r.name} (${roleLabel(r.role)}${r.awayUntil ? `, on leave until ${formatDate(r.awayUntil)}` : ""})`}
                   </option>
                 ))}
               </select>
@@ -193,8 +222,13 @@ export function HandoverBoard({
                 : "Untick everything"}
             </Button>
           </div>
+          {chosen?.awayUntil ? (
+            <p className="text-sm">
+              {`${chosen.name} is on leave until ${formatDate(chosen.awayUntil)}, so this would wait until then.`}
+            </p>
+          ) : null}
           <p role="status" className="text-sm empty:hidden">
-            {note}
+            {progress || note}
           </p>
 
           {moves.length > 0 ? (
@@ -210,7 +244,7 @@ export function HandoverBoard({
                 <Button
                   type="button"
                   variant={checked ? "outline" : "default"}
-                  disabled={busy || tooMany}
+                  disabled={busy}
                   onClick={() => run(true)}
                 >
                   {busy ? "Working" : "Check"}
@@ -226,9 +260,7 @@ export function HandoverBoard({
               </div>
               {!checked ? (
                 <p className="text-muted-foreground text-xs">
-                  {tooMany
-                    ? `At most ${MOVE_LIMIT} things at a time: hand over these in parts.`
-                    : "Check first. Nothing moves until you press Hand over."}
+                  Check first. Nothing moves until you press Hand over.
                 </p>
               ) : null}
             </div>
@@ -253,7 +285,6 @@ export function HandoverBoard({
         <Section
           key={section.kind}
           section={section}
-          person={person.name}
           ticked={ticked}
           tick={tick}
           plan={plan}
@@ -273,17 +304,21 @@ function Answer({
   headingRef,
   old,
 }: {
-  answer: { kinds: KindResult[]; check: boolean };
+  answer: { kinds: KindResult[]; check: boolean; stopped: boolean };
   word: (kind: string) => HandoverSection | undefined;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
   old: boolean;
 }) {
-  if (old) return null;
+  if (old || answer.kinds.length === 0) return null;
   const line = (k: KindResult) => {
     const s = word(k.kind) ?? { one: k.kind, many: k.kind };
     if (k.problems.length === 0)
       return `${countText(k.moved, s)}: ${answer.check ? "can move" : "handed over"}.`;
-    return `${sentence(s.many)}: none ${answer.check ? "can move" : "moved"}, because ${countText(k.problems.length, s)} cannot. The reason is beside each one below. Change or take back those, then check again.`;
+    const rest =
+      k.moved > 0
+        ? `${countText(k.moved, s)}: handed over. The others did not move`
+        : `${sentence(s.many)}: none ${answer.check ? "can move" : "moved"}`;
+    return `${rest}, because ${countText(k.problems.length, s)} cannot. The reason is beside each one below. Change or take back those, then check again.`;
   };
   const stopped = answer.kinds.some((k) => k.problems.length > 0);
   return (
@@ -294,7 +329,9 @@ function Answer({
             ? "Checked: some of it cannot move"
             : "Checked: all of it can move"
           : stopped
-            ? "Handed over, except what is named here"
+            ? answer.stopped
+              ? "What could not move"
+              : "Handed over, except what is named here"
             : "Handed over"}
       </h3>
       <ul className="flex list-disc flex-col gap-1 pl-5">
@@ -307,7 +344,7 @@ function Answer({
           </li>
         ))}
       </ul>
-      {!answer.check ? (
+      {!answer.check && !answer.stopped ? (
         <p>Each person who took something over gets one message about it.</p>
       ) : null}
     </div>
@@ -316,7 +353,6 @@ function Answer({
 
 function Section({
   section,
-  person,
   ticked,
   tick,
   plan,
@@ -326,7 +362,6 @@ function Section({
   busy,
 }: {
   section: HandoverSection;
-  person: string;
   ticked: ReadonlySet<string>;
   tick: (keys: readonly string[], on: boolean) => void;
   plan: Plan;
@@ -370,7 +405,9 @@ function Section({
         <p className="text-sm">
           {records.length === 0
             ? `You cannot open ${hidden === 1 ? "it" : "them"}, so ${hidden === 1 ? "it is" : "they are"} not named here.`
-            : `${hidden} more that you cannot open, so ${hidden === 1 ? "it is" : "they are"} not named here.`}
+            : records.length >= SHOWN_LIMIT
+              ? `The first ${SHOWN_LIMIT} are shown. Hand these over and the next ones appear.`
+              : `${hidden} more that you cannot open, so ${hidden === 1 ? "it is" : "they are"} not named here.`}
         </p>
       ) : null}
       {records.length > 0 ? (
@@ -421,7 +458,7 @@ function Section({
                       size="sm"
                       variant="ghost"
                       disabled={busy}
-                      aria-label={`Keep with ${person}: ${record.label}`}
+                      aria-label={`Take back ${record.label}`}
                       onClick={() => keep(key)}
                     >
                       Take back
@@ -439,7 +476,7 @@ function Section({
                 ) : null}
                 {why ? (
                   <p className="text-status-critical w-full break-words">
-                    {why}.
+                    {stop(why)}
                   </p>
                 ) : null}
               </li>

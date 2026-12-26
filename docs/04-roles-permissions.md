@@ -56,7 +56,7 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 | Content, ads, SEO, influencer, studio⁸ | R | R | S W | S | R | — | — | S | S W | S W | — | — | — | — |
 | Daily updates | R | R | S | S | S | O W | O W | O W, brand lines⁵ | S | O W | submitted or missing | O W | O W | — |
 | Weekly summaries | R | R | S | S | S | — | — | — | S W | — | — | — | — | — |
-| People directory | R | R | R | R | R | R | R | R | R | R | RW | R | R | R |
+| People directory¹⁸ | RW | RW | R | R | R | R | R | R | R | R | RW | R | R | R |
 | People private | flag only | — | — | — | — | — | — | — | — | — | RW | — | — | — |
 | People costs | R | R | — | — | — | — | — | — | — | — | RW¹ | — | RW | — |
 | KPIs and targets | RW | RW | S | S | S | O | O | O | S W targets | O | R, no money⁹ | O | O | — |
@@ -89,6 +89,8 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 ⁸ User decisions, 2026-12-25 (P3-T08 round 2), Studio only. No read or write right is widened. (a) An item leaves internal review only when someone who has neither owned it since production started nor put in final files has approved its files as they are now: a Team Lead who works on an item needs another reviewer. The same people do not check its handover. The Business Head and the Founder may approve their own. New files, or going back to Changes, void the approval; from client review on only the lead changes the files, and nobody does once they are handed over. (b) The client's answer is recorded at client review by the brand's Account Manager, the Business Head, the Founder, or an active delegate who covers the Account Manager's approvals (F17), as far as the cover rules already allow it: only a reviewer who reads the brand's Studio items and did not work on this one. A cover gives no new read access: someone who covers approvals but does not read the brand cannot record it. It is optional before delivery, and the page says when it is missing. (c) The Account Manager and the Digital Marketing Head have the Studio menu link and see there what they could already read. The Business Head and the Founder get the writing itself with P2-T11: until then `can_edit_brand_work` and `can_review` decide as before.
 
 ⁹ 2026-12-26, coordinator's choice, told to the user (P4-T01 review M-5): HR reads every scorecard except the KPIs made of money, because HR reads no deals, contracts or ad accounts. Money is a KPI in rupees (`kpi_definitions.unit = 'inr'`: FND-04, SAL-06, ADS-03, ADS-04) or a ratio of two amounts (ADS-02, ADS-05). The rule covers the number, its breakdown, its records and its target (`can_see_kpi`). Rates and counts stay: HR needs them for appraisals.
+
+¹⁸ 2026-12-26, P4-T09: the Founder and the Business Head write a person's role, unit, department, manager and last working day through Admin, People and roles, HR within its limits; the table is in §7. The other fields of the record stay HR's. Nobody changes their own. HR takes an exit back only for the roles it may give, because coming back gives everything the post gives (review M-2).
 
 ## 4. How RLS is written
 
@@ -180,10 +182,10 @@ Access is never granted by hand for a role's normal reach. Adding a person with 
 |---|---|---|
 | Founder | everyone but themselves | none |
 | Business Head | everyone below the Founder and the Business Head, but themselves | never makes a Founder or Business Head |
-| HR | the same people as the Business Head | roles only between employee, sales executive and talent; the manager only of those three, chosen from the managing posts and never themselves or someone below them; never moves a Team Lead to another department or a unit head to another unit |
+| HR | the same people as the Business Head | roles only between employee, sales executive and talent; the manager only of those three, chosen from the managing posts and never themselves or someone below them; never moves a Team Lead to another department or a unit head to another unit; after an exit brings back only those three roles |
 | Portal Admin | reads the page | changes nobody (§1) |
 
-For everyone: a department belongs to its unit, a manager works here and does not report to the person, and the last Founder and the last Portal Admin who can sign in keep their role and access. Units and departments for an Operations Head to oversee are given by the Business Head or the Founder. Each change shows who made it and when; who is on notice is hidden from the Portal Admin (§6), and access from HR.
+For everyone: a department belongs to its unit, a manager works here and does not report to the person, however many levels below, and the last Founder and the last Portal Admin who can sign in keep their role and access. Units and departments for an Operations Head to oversee are given by the Business Head or the Founder. Each change shows who made it and when; who is on notice is hidden from the Portal Admin (§6), and access from HR.
 
 **Handing over work** (F24, `/handover`) gives nobody a right: every record moves as a single change by the same person would. HR therefore moves people, joiner items, candidates, performance reviews and covers, and sees only the number of tasks, brands and deals.
 

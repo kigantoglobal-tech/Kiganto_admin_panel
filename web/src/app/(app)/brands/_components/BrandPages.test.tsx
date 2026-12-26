@@ -8,7 +8,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BrandHeaderData, BrandRecord } from "../_lib/brand-data";
 import { brandTabs } from "../_lib/brand";
-import { HealthForm } from "./BrandForms";
+import { ContactForm, HealthForm } from "./BrandForms";
 import { BrandAlerts, BrandHeader } from "./BrandHeader";
 import { HistoryList } from "./BrandHistory";
 import { LinkList } from "./BrandLinks";
@@ -18,10 +18,14 @@ import { BrandTabs } from "./BrandParts";
 
 vi.mock("../actions", () => ({
   addMember: vi.fn(),
+  createBrand: vi.fn(),
   endMember: vi.fn(),
   reviewHealth: vi.fn(),
+  saveBrand: vi.fn(),
   saveContact: vi.fn(),
   saveLink: vi.fn(),
+  setContactArchived: vi.fn(),
+  setLinkArchived: vi.fn(),
 }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("next/navigation", () => ({
@@ -53,6 +57,8 @@ const BRAND: BrandRecord = {
   drive_folder_url: null,
   notes: null,
   manager: "Harish T.",
+  account_manager_id: "p8",
+  updated_at: "2026-03-01T05:00:00.123456+00:00",
 };
 const DATA: BrandHeaderData = {
   services: ["SEO", "Social media"],
@@ -167,7 +173,9 @@ describe("the alert strip", () => {
 
 describe("health", () => {
   it("asks for the reason only for amber and red", () => {
-    render(<HealthForm brandId="b1" health="green" reason={null} />);
+    render(
+      <HealthForm brand={{ ...BRAND, health: "green", health_reason: null }} />,
+    );
     expect(screen.queryByLabelText("Reason")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: "Red" }));
     expect(screen.getByLabelText("Reason")).toBeRequired();
@@ -176,7 +184,7 @@ describe("health", () => {
   });
 
   it("keeps the stored reason for its own colour, and asks a new colour for a new one", () => {
-    render(<HealthForm brandId="b1" health="amber" reason="Late approvals" />);
+    render(<HealthForm brand={{ ...BRAND, health: "amber" }} />);
     expect(screen.getByLabelText("Reason")).toHaveValue("Late approvals");
     fireEvent.click(screen.getByRole("radio", { name: "Red" }));
     expect(screen.getByLabelText("Reason")).toHaveValue("");
@@ -207,6 +215,7 @@ describe("contacts", () => {
     receives_daily_report: false,
     whatsapp_opt_in: false,
     whatsapp_opt_in_at: null,
+    updated_at: "v1",
   };
   it("tells a hidden detail from one that was not given", () => {
     const { rerender } = render(
@@ -228,6 +237,55 @@ describe("contacts", () => {
     );
     expect(screen.getAllByText("Not shown to you")).toHaveLength(2);
     expect(screen.queryByText("Edit Test Contact")).not.toBeInTheDocument();
+    expect(screen.queryByText("Archive Test Contact")).not.toBeInTheDocument();
+  });
+
+  const other = { ...contact, id: "c2", name: "Second", is_primary: false };
+  const show = (contacts: (typeof contact)[]) => {
+    cleanup();
+    render(<Contacts brandId="b1" contacts={contacts} seesDetails mayEdit />);
+  };
+  const archive = (name: string) =>
+    screen.getByRole("form", { name: `Archive ${name}`, hidden: true });
+
+  it("asks who takes over from the only day-to-day contact, and only then", () => {
+    show([contact, other]);
+    const next = within(archive("Test Contact")).getByLabelText(
+      "New day-to-day contact",
+    );
+    expect(next).toBeRequired();
+    expect(within(next).getByText("Second")).toBeInTheDocument();
+    expect(within(next).queryByText("Test Contact")).not.toBeInTheDocument();
+    expect(archive("Second").querySelector("select")).toBeNull();
+    show([contact, { ...other, is_primary: true }]);
+    expect(archive("Test Contact").querySelector("select")).toBeNull();
+  });
+
+  it("asks to confirm that the brand will have no contact", () => {
+    show([contact]);
+    expect(
+      within(archive("Test Contact")).getByLabelText(
+        "The brand will have no client contact",
+      ),
+    ).toBeRequired();
+    show([contact, other]);
+    expect(archive("Test Contact").querySelector("[type=checkbox]")).toBeNull();
+  });
+
+  it("says when no day-to-day contact is set", () => {
+    show([other]);
+    expect(
+      screen.getByText(/No day-to-day contact is set/),
+    ).toBeInTheDocument();
+    show([contact]);
+    expect(screen.queryByText(/No day-to-day contact/)).not.toBeInTheDocument();
+  });
+
+  it("ticks the day-to-day box on the first contact of a brand", () => {
+    const { rerender } = render(<ContactForm brandId="b1" startsPrimary />);
+    expect(screen.getByLabelText("Day-to-day contact")).toBeChecked();
+    rerender(<ContactForm key="2" brandId="b1" />);
+    expect(screen.getByLabelText("Day-to-day contact")).not.toBeChecked();
   });
 });
 
@@ -273,6 +331,16 @@ describe("members", () => {
       rows[1].querySelector<HTMLInputElement>('input[name="ended"]')?.value,
     ).toBe("2026-01-31");
     expect(rows[0].querySelector('input[name="ended"]')).toBeNull();
+    // A last day that has passed moves only to another day before today (N-1).
+    expect(rows[1].querySelector('input[name="to_date"]')).toHaveAttribute(
+      "max",
+      "2026-03-09",
+    );
+    expect(rows[1]).toHaveTextContent("another day before today");
+    expect(rows[0]).not.toHaveTextContent("another day before today");
+    expect(rows[0].querySelector('input[name="to_date"]')).not.toHaveAttribute(
+      "max",
+    );
   });
 });
 
@@ -287,6 +355,7 @@ describe("links", () => {
             kind: "drive_folder",
             label: "Creatives",
             url: "https://drive.example/x",
+            updated_at: "v1",
           },
         ]}
         mayEdit={false}
@@ -308,6 +377,41 @@ describe("history", () => {
       "Data incomplete: SOW versions could not be loaded",
     );
     expect(screen.queryByText("No history yet")).not.toBeInTheDocument();
+  });
+
+  it("offers to bring back what is still archived, to who may edit", () => {
+    const history = {
+      events: [
+        {
+          id: "1",
+          kind: "contact" as const,
+          at: "2026-03-01T05:00:00Z",
+          text: "Contact archived: Ravi",
+          archived: { kind: "contact" as const, id: "c1", name: "Ravi" },
+        },
+        {
+          id: "2",
+          kind: "link" as const,
+          at: "2026-02-01T05:00:00Z",
+          text: "Link archived: Creatives",
+          detail: "https://drive.example/a-very-long-address",
+        },
+      ],
+      failed: [],
+      cut: false,
+    };
+    const { rerender } = render(<HistoryList history={history} />);
+    expect(screen.getByText("Contact archived: Ravi")).toBeInTheDocument();
+    // One long word: without this it scrolls a phone sideways (review L-6).
+    expect(screen.getByText(/a-very-long-address/)).toHaveClass(
+      "wrap-anywhere",
+    );
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    rerender(<HistoryList history={history} mayEdit />);
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    expect(
+      screen.getByRole("button", { name: "Bring back Ravi" }),
+    ).toBeInTheDocument();
   });
 });
 

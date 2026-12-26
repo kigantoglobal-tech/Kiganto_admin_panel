@@ -5,15 +5,21 @@ import type { Me } from "@/lib/auth/me";
 import { ENUM_VALUES, enumLabel } from "@/lib/enums";
 import { formatDate, formatDateTime, MISSING_LABEL } from "@/lib/format";
 import { istToday } from "../../updates/_lib/dates";
-import { assignsInArea, isHealthStale } from "../_lib/brand";
+import {
+  assignsInArea,
+  isHealthStale,
+  setsAccountManager,
+} from "../_lib/brand";
 import {
   type BrandContact,
   type BrandMember,
   type BrandRecord,
+  loadAccountManagers,
   loadContacts,
   loadMembers,
   loadPeopleOptions,
 } from "../_lib/brand-data";
+import { ArchiveContactForm, EditBrandForm } from "./BrandEditForms";
 import {
   ContactForm,
   Disclosure,
@@ -34,10 +40,12 @@ export async function BrandOverview({
   mayEdit: boolean;
 }) {
   const mayAssign = mayEdit || assignsInArea(me.role);
-  const [contacts, members, people] = await Promise.all([
+  const setsManager = mayEdit && setsAccountManager(me.role);
+  const [contacts, members, people, managers] = await Promise.all([
     loadContacts(me, brand.id),
     loadMembers(me, brand.id),
     mayAssign ? loadPeopleOptions(me) : null,
+    setsManager ? loadAccountManagers(me) : null,
   ]);
   return (
     <>
@@ -66,8 +74,18 @@ export async function BrandOverview({
             ],
           ]}
         />
+        {!mayEdit ? null : setsManager && managers === null ? (
+          <p role="alert" className="text-status-critical text-sm">
+            The Account Managers could not be loaded, so the brand cannot be
+            edited just now.
+          </p>
+        ) : (
+          <Disclosure label="Edit the brand">
+            <EditBrandForm key={brand.id} brand={brand} managers={managers} />
+          </Disclosure>
+        )}
       </Panel>
-      <Panel id="brand-contacts" title="Client contacts">
+      <Panel id="brand-contacts" title="Client contacts" announces={mayEdit}>
         {contacts === null ? (
           <ErrorState description="The client contacts could not be loaded. Try again in a moment." />
         ) : (
@@ -80,7 +98,13 @@ export async function BrandOverview({
         )}
         {mayEdit ? (
           <Disclosure label="Add a contact">
-            <ContactForm brandId={brand.id} />
+            <ContactForm
+              brandId={brand.id}
+              startsPrimary={
+                contacts !== null &&
+                !contacts.contacts.some((c) => c.is_primary)
+              }
+            />
           </Disclosure>
         ) : null}
       </Panel>
@@ -144,11 +168,7 @@ export function Health({
       ) : null}
       {mayEdit ? (
         <Disclosure label="Review health">
-          <HealthForm
-            brandId={brand.id}
-            health={brand.health}
-            reason={brand.health_reason}
-          />
+          <HealthForm brand={brand} />
         </Disclosure>
       ) : null}
     </Panel>
@@ -186,7 +206,8 @@ export function Contacts({
     );
   // A hidden detail is never shown as "not given" (G-10).
   const missing = seesDetails ? "Not given" : "Not shown to you";
-  return (
+  const daily = contacts.filter((c) => c.is_primary);
+  const list = (
     <ul
       className="bg-card divide-y rounded-xl border"
       aria-label="Client contacts"
@@ -220,7 +241,7 @@ export function Contacts({
               <span className="text-muted-foreground">{missing}</span>
             )}
           </p>
-          <p className="text-muted-foreground text-xs">
+          <p className="text-muted-foreground text-xs" data-contact-marks="">
             {[
               ...MARKS.filter(([key]) => c[key] === true).map(([, l]) => l),
               c.whatsapp_opt_in
@@ -233,13 +254,41 @@ export function Contacts({
             ].join(" · ")}
           </p>
           {mayEdit ? (
-            <Disclosure label={`Edit ${c.name}`}>
-              <ContactForm brandId={brandId} contact={c} />
-            </Disclosure>
+            <>
+              <Disclosure label={`Edit ${c.name}`}>
+                <ContactForm brandId={brandId} contact={c} />
+              </Disclosure>
+              <Disclosure label={`Archive ${c.name}`}>
+                <ArchiveContactForm
+                  id={c.id}
+                  name={c.name}
+                  successors={
+                    contacts.length > 1 &&
+                    daily.length === 1 &&
+                    daily[0].id === c.id
+                      ? contacts
+                          .filter((other) => other.id !== c.id)
+                          .map((other) => ({ id: other.id, label: other.name }))
+                      : null
+                  }
+                  last={contacts.length === 1}
+                />
+              </Disclosure>
+            </>
           ) : null}
         </li>
       ))}
     </ul>
+  );
+  if (daily.length > 0) return list;
+  return (
+    <>
+      <p className="text-sm">
+        No day-to-day contact is set.
+        {mayEdit ? " Edit a contact and tick that box." : ""}
+      </p>
+      {list}
+    </>
   );
 }
 

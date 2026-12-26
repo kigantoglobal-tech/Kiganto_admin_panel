@@ -359,6 +359,7 @@ create table public.studio_categories (
   id uuid default gen_random_uuid() primary key,
   code text not null unique,
   name text not null,
+  active boolean default true not null,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -369,6 +370,7 @@ comment on table public.studio_categories is 'The 28 Studio production categorie
 comment on column public.studio_categories.id is 'Primary key [filled by: sys]';
 comment on column public.studio_categories.code is 'e.g. product_photography [filled by: tl]';
 comment on column public.studio_categories.name is 'Display name [filled by: tl]';
+comment on column public.studio_categories.active is 'Offered on new items; false keeps the category on old items only (nothing is deleted) [filled by: tl]';
 comment on column public.studio_categories.created_at is 'Created [filled by: sys]';
 comment on column public.studio_categories.created_by is 'Creator [filled by: sys]';
 comment on column public.studio_categories.updated_at is 'Last change [filled by: sys]';
@@ -406,7 +408,7 @@ create table public.brands (
 alter table public.brands enable row level security;
 comment on table public.brands is 'Every client brand and Kiganto''s own internal brands.';
 comment on column public.brands.id is 'Primary key [filled by: sys]';
-comment on column public.brands.slug is 'URL key, e.g. urban-threads [filled by: am, sales_head]';
+comment on column public.brands.slug is 'URL key, e.g. urban-threads. Made from the name when left blank; a new name keeps it, so old links work [filled by: am, sales_head]';
 comment on column public.brands.name is 'Brand name [filled by: am, sales_head]';
 comment on column public.brands.legal_name is 'For invoices [filled by: am, finance]';
 comment on column public.brands.kind is 'client or internal [filled by: sales_head, bh]';
@@ -447,6 +449,8 @@ create table public.brand_contacts (
   receives_daily_report boolean default false,
   whatsapp_opt_in boolean default false,
   whatsapp_opt_in_at timestamptz,
+  archived_at timestamptz,
+  archived_by uuid,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -467,6 +471,8 @@ comment on column public.brand_contacts.is_approver is 'Approves creatives [fill
 comment on column public.brand_contacts.receives_daily_report is 'Gets the 7:30 report [filled by: am]';
 comment on column public.brand_contacts.whatsapp_opt_in is 'Agreed to WhatsApp messages (record when) [filled by: am]';
 comment on column public.brand_contacts.whatsapp_opt_in_at is 'When consent was given [filled by: am]';
+comment on column public.brand_contacts.archived_at is 'When the contact was archived (kept, never deleted). Archived contacts receive nothing: every reader leaves them out [filled by: sys]';
+comment on column public.brand_contacts.archived_by is 'Who archived it [filled by: sys]';
 comment on column public.brand_contacts.created_at is 'Created [filled by: sys]';
 comment on column public.brand_contacts.created_by is 'Creator [filled by: sys]';
 comment on column public.brand_contacts.updated_at is 'Last change [filled by: sys]';
@@ -506,6 +512,8 @@ create table public.brand_links (
   kind public.link_kind not null,
   label text,
   url text not null,
+  archived_at timestamptz,
+  archived_by uuid,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -518,6 +526,8 @@ comment on column public.brand_links.brand_id is 'Brand [filled by: am, tl]';
 comment on column public.brand_links.kind is 'Which platform [filled by: am, tl]';
 comment on column public.brand_links.label is 'Button text [filled by: am, tl]';
 comment on column public.brand_links.url is 'https address only [filled by: am, tl]';
+comment on column public.brand_links.archived_at is 'When the link was archived (kept, never deleted) [filled by: sys]';
+comment on column public.brand_links.archived_by is 'Who archived it [filled by: sys]';
 comment on column public.brand_links.created_at is 'Created [filled by: sys]';
 comment on column public.brand_links.created_by is 'Creator [filled by: sys]';
 comment on column public.brand_links.updated_at is 'Last change [filled by: sys]';
@@ -1430,6 +1440,7 @@ create table public.handoffs (
   accepted_at timestamptz,
   notes_complete boolean default false,
   decline_reason text,
+  studio_item_id uuid,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -1449,6 +1460,7 @@ comment on column public.handoffs.accepted_by is 'Receiving Team Lead [filled by
 comment on column public.handoffs.accepted_at is 'When accepted [filled by: sys]';
 comment on column public.handoffs.notes_complete is 'Handed over with notes, links and next action [filled by: emp]';
 comment on column public.handoffs.decline_reason is 'Why the receiving side declined; required when declined (docs/02 F9) [filled by: tl]';
+comment on column public.handoffs.studio_item_id is 'Studio item handed over (from Studio only; same brand, delivered with its files; docs/02 F13) [filled by: tl, emp]';
 comment on column public.handoffs.created_at is 'Created [filled by: sys]';
 comment on column public.handoffs.created_by is 'Creator [filled by: sys]';
 comment on column public.handoffs.updated_at is 'Last change [filled by: sys]';
@@ -1465,6 +1477,8 @@ create table public.reviews (
   note text,
   decided_at timestamptz default now() not null,
   submitted_at timestamptz,
+  kind text default 'internal' not null,
+  files_url text,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -1482,6 +1496,8 @@ comment on column public.reviews.score is 'Optional 1-5 quality score [filled by
 comment on column public.reviews.note is 'Required for changes_requested [filled by: tl, am]';
 comment on column public.reviews.decided_at is 'When [filled by: sys]';
 comment on column public.reviews.submitted_at is 'When it was submitted (turnaround) [filled by: sys]';
+comment on column public.reviews.kind is 'internal, or client (the client''s answer to a studio item, written down for them) [filled by: sys]';
+comment on column public.reviews.files_url is 'The final files link a studio approval was given for; it must be the item''s link at that moment [filled by: sys]';
 comment on column public.reviews.created_at is 'Created [filled by: sys]';
 comment on column public.reviews.created_by is 'Creator [filled by: sys]';
 comment on column public.reviews.updated_at is 'Last change [filled by: sys]';
@@ -2341,6 +2357,10 @@ create table public.studio_items (
   rework boolean default false,
   rework_reason text,
   updated_by_name text,
+  worker_ids uuid[],
+  handover_files_url text,
+  approved_by_id uuid,
+  client_approved_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -2358,16 +2378,20 @@ comment on column public.studio_items.owner_id is 'Owner [filled by: tl]';
 comment on column public.studio_items.sow_item_id is 'SOW line it delivers [filled by: tl]';
 comment on column public.studio_items.brief_ready is 'Brief, shot list, product and resources ready [filled by: emp, tl]';
 comment on column public.studio_items.brief_ready_at is 'When [filled by: sys]';
-comment on column public.studio_items.shot_list_url is 'Shot list [filled by: emp]';
+comment on column public.studio_items.shot_list_url is 'Brief or shot list (https link) [filled by: emp]';
 comment on column public.studio_items.shoot_date is 'Shoot date [filled by: tl]';
 comment on column public.studio_items.location is 'Location [filled by: tl]';
 comment on column public.studio_items.due_on is 'Delivery due [filled by: tl]';
 comment on column public.studio_items.delivered_on is 'Delivered [filled by: emp]';
-comment on column public.studio_items.asset_url is 'Final files (Drive) [filled by: emp]';
+comment on column public.studio_items.asset_url is 'Final files (Drive, https link) [filled by: emp]';
 comment on column public.studio_items.handover_ok is 'Files named, organised and shared [filled by: tl]';
 comment on column public.studio_items.rework is 'Needed rework from internal error [filled by: tl]';
 comment on column public.studio_items.rework_reason is 'Why [filled by: tl]';
 comment on column public.studio_items.updated_by_name is 'Last person who updated (shown on the board) [filled by: sys] [computed]';
+comment on column public.studio_items.worker_ids is 'Everyone who owned it since production first started or put in final files; they do not review it or check its handover [filled by: sys]';
+comment on column public.studio_items.handover_files_url is 'The files link the Team Lead saw when they checked it; it must be the item''s link at that moment [filled by: sys]';
+comment on column public.studio_items.approved_by_id is 'Who approved the current work in internal review; empty again when it goes back or its files change [filled by: sys]';
+comment on column public.studio_items.client_approved_at is 'When the client''s approval of the current work was recorded; empty again when it goes back or its files change [filled by: sys]';
 comment on column public.studio_items.created_at is 'Created [filled by: sys]';
 comment on column public.studio_items.created_by is 'Creator [filled by: sys]';
 comment on column public.studio_items.updated_at is 'Last change [filled by: sys]';
@@ -3953,6 +3977,7 @@ alter table public.brands add foreign key (opportunity_id) references public.opp
 alter table public.brands add foreign key (created_by) references public.people(id);
 alter table public.brands add foreign key (updated_by) references public.people(id);
 alter table public.brand_contacts add foreign key (brand_id) references public.brands(id);
+alter table public.brand_contacts add foreign key (archived_by) references public.people(id);
 alter table public.brand_contacts add foreign key (created_by) references public.people(id);
 alter table public.brand_contacts add foreign key (updated_by) references public.people(id);
 alter table public.brand_members add foreign key (brand_id) references public.brands(id);
@@ -3961,6 +3986,7 @@ alter table public.brand_members add foreign key (department_id) references publ
 alter table public.brand_members add foreign key (created_by) references public.people(id);
 alter table public.brand_members add foreign key (updated_by) references public.people(id);
 alter table public.brand_links add foreign key (brand_id) references public.brands(id);
+alter table public.brand_links add foreign key (archived_by) references public.people(id);
 alter table public.brand_links add foreign key (created_by) references public.people(id);
 alter table public.brand_links add foreign key (updated_by) references public.people(id);
 alter table public.client_issues add foreign key (brand_id) references public.brands(id);
@@ -4091,6 +4117,7 @@ alter table public.handoffs add foreign key (task_id) references public.tasks(id
 alter table public.handoffs add foreign key (brand_id) references public.brands(id);
 alter table public.handoffs add foreign key (requested_by) references public.people(id);
 alter table public.handoffs add foreign key (accepted_by) references public.people(id);
+alter table public.handoffs add foreign key (studio_item_id) references public.studio_items(id);
 alter table public.handoffs add foreign key (created_by) references public.people(id);
 alter table public.handoffs add foreign key (updated_by) references public.people(id);
 alter table public.reviews add foreign key (reviewer_id) references public.people(id);
@@ -4192,6 +4219,7 @@ alter table public.studio_items add foreign key (brand_id) references public.bra
 alter table public.studio_items add foreign key (category_id) references public.studio_categories(id);
 alter table public.studio_items add foreign key (owner_id) references public.people(id);
 alter table public.studio_items add foreign key (sow_item_id) references public.sow_items(id);
+alter table public.studio_items add foreign key (approved_by_id) references public.people(id);
 alter table public.studio_items add foreign key (created_by) references public.people(id);
 alter table public.studio_items add foreign key (updated_by) references public.people(id);
 alter table public.defects add foreign key (project_id) references public.projects(id);
@@ -4378,10 +4406,12 @@ create index on public.brands (sector_id);
 create index on public.brands (account_manager_id);
 create index on public.brands (opportunity_id);
 create index on public.brand_contacts (brand_id);
+create index on public.brand_contacts (archived_by);
 create index on public.brand_members (brand_id);
 create index on public.brand_members (person_id);
 create index on public.brand_members (department_id);
 create index on public.brand_links (brand_id);
+create index on public.brand_links (archived_by);
 create index on public.client_issues (brand_id);
 create index on public.client_issues (owner_id);
 create index on public.client_issues (department_id);
@@ -4464,6 +4494,7 @@ create index on public.handoffs (task_id);
 create index on public.handoffs (brand_id);
 create index on public.handoffs (requested_by);
 create index on public.handoffs (accepted_by);
+create index on public.handoffs (studio_item_id);
 create index on public.reviews (reviewer_id);
 create index on public.daily_updates (person_id);
 create index on public.daily_update_items (daily_update_id);
@@ -4519,6 +4550,7 @@ create index on public.studio_items (brand_id);
 create index on public.studio_items (category_id);
 create index on public.studio_items (owner_id);
 create index on public.studio_items (sow_item_id);
+create index on public.studio_items (approved_by_id);
 create index on public.defects (project_id);
 create index on public.defects (owner_id);
 create index on public.releases (project_id);

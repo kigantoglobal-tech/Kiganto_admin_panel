@@ -6103,7 +6103,7 @@ isOneToOne: false
                            },
 "kpi_scorecard":
 { Args: { "p_code"?: string,"p_finished"?: boolean,"p_scope_id": string,"p_scope_type": string }; Returns: {
-              "active": boolean,"actual": number,"baseline": number,"breakdown": Json,"cadence": Database["public"]['Enums']["period_type"],"code": string,"computed_at": string,"counted": string,"data_complete": boolean,"denominator": number,"department_code": string,"direction": string,"formula": string,"hidden": boolean,"measurement_id": string,"name": string,"numerator": number,"past": Json,"period_end": string,"period_start": string,"role": Database["public"]['Enums']["app_role"],"running": boolean,"source": string,"target": number,"target_from": string,"target_scope": string,"unit": Database["public"]['Enums']["kpi_unit"],"weight": number
+              "active": boolean,"actual": number,"baseline": number,"breakdown": Json,"cadence": Database["public"]['Enums']["period_type"],"code": string,"computed_at": string,"counted": string,"data_complete": boolean,"denominator": number,"department_code": string,"direction": string,"formula": string,"hidden": boolean,"measurement_id": string,"name": string,"numerator": number,"past": Json,"period_end": string,"period_start": string,"role": Database["public"]['Enums']["app_role"],"role_target": number,"running": boolean,"source": string,"target": number,"target_from": string,"target_scope": string,"unit": Database["public"]['Enums']["kpi_unit"],"weight": number
             }[]
                            },
 "kpi_scorecards":

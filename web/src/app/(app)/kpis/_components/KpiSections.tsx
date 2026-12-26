@@ -49,7 +49,10 @@ export function KpiInputs({ code, name }: { code: string; name: string }) {
                   {humanizeEnumValue(input.table)}:{" "}
                   {humanizeEnumValue(input.column).toLowerCase()}
                 </td>
-                <td className="min-w-44 px-3 py-1.5">{input.meaning}</td>
+                <td className="min-w-44 px-3 py-1.5">
+                  {/* The spec names how money is stored; people type and read rupees. */}
+                  {input.meaning.replace(/ \(paise\)/, "")}
+                </td>
                 <td className="min-w-36 px-3 py-1.5">
                   {input.filledBy.join(", ")}
                 </td>
@@ -97,10 +100,12 @@ export function KpiRecords({
   page,
   row,
   scope,
+  finished,
 }: {
   page: RecordPage | null;
   row: KpiRow;
   scope: Scope;
+  finished: boolean;
 }) {
   if (!page)
     return (
@@ -115,7 +120,8 @@ export function KpiRecords({
       </p>
     );
   const shown = page.records.length + page.closed;
-  const base = kpiHref(row.code, scope);
+  const at = (records: number) =>
+    `${kpiHref(row.code, scope, { finished, records })}#kpi-records`;
   const older = page.from + RECORDS_PER_PAGE;
   return (
     <div className="flex flex-col gap-3 text-sm">
@@ -158,7 +164,7 @@ export function KpiRecords({
         <nav aria-label="More records" className="flex gap-4">
           {page.from > 0 ? (
             <Link
-              href={`${base}?records=${Math.max(0, page.from - RECORDS_PER_PAGE)}#kpi-records`}
+              href={at(Math.max(0, page.from - RECORDS_PER_PAGE))}
               className="text-link underline underline-offset-4"
             >
               Earlier records
@@ -166,7 +172,7 @@ export function KpiRecords({
           ) : null}
           {older < page.total ? (
             <Link
-              href={`${base}?records=${older}#kpi-records`}
+              href={at(older)}
               className="text-link underline underline-offset-4"
             >
               More records

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { ErrorState } from "@/components/data/ErrorState";
 import { KpiChip } from "@/components/data/KpiTile";
 import { NoAccess } from "@/components/data/NoAccess";
+import { FilterLink } from "@/app/(app)/tasks/_components/BlockerHandoffNav";
 import { KpiRemarkButton } from "@/components/threads/KpiRemarkButton";
 import { keyId } from "@/components/threads/model";
 import { requireMe } from "@/lib/auth/require-me";
@@ -24,10 +25,15 @@ import {
 import {
   askedScope,
   CADENCE_WORD,
+  countedText,
+  earlierRole,
   formatKpiValue,
+  isIncomplete,
+  kpiHref,
   measuredText,
   NO_VALUE,
   one,
+  openUntil,
   periodText,
   type Query,
   reasonOf,
@@ -35,6 +41,7 @@ import {
   scopeKey,
   scopeOfPath,
   scorecardHref,
+  splitGroups,
   stateOf,
   targetText,
   trendText,
@@ -84,7 +91,9 @@ export default async function KpiPage({
   const asked = parts?.length ? scopeOfPath(parts) : askedScope(query);
   const scope: Scope | null =
     asked === "own" ? { type: "person", id: me.person.id } : asked;
-  const card = scope ? await loadScorecard(scope, { code }) : null;
+  // The period is in the address too, so a tile of the last finished period leads to that one's number and records.
+  const finished = one(query.period) === "finished";
+  const card = scope ? await loadScorecard(scope, { code, finished }) : null;
   if (card === "error")
     return (
       <Page title="KPI">
@@ -120,12 +129,15 @@ export default async function KpiPage({
   const reason = reasonOf(row);
   const verdict = verdictOf(row);
   const label = `${row.name} · ${card.name}`;
+  const split = splitGroups(row);
+  const until = openUntil(row);
+  const earlier = earlierRole(row);
   return (
     <Page
       title={label}
       above={
         <Link
-          href={scorecardHref(scope)}
+          href={scorecardHref(scope, finished)}
           className="text-link w-fit text-sm underline-offset-4 hover:underline"
         >
           {scope.type === "person" && scope.id === me.person.id
@@ -134,6 +146,17 @@ export default async function KpiPage({
         </Link>
       }
     >
+      <nav aria-label="Which period" className="flex flex-wrap gap-2">
+        <FilterLink href={kpiHref(code, scope)} active={!finished}>
+          Latest period
+        </FilterLink>
+        <FilterLink
+          href={kpiHref(code, scope, { finished: true })}
+          active={finished}
+        >
+          Last finished period
+        </FilterLink>
+      </nav>
       <section
         aria-label="The number"
         data-kpi-tile={row.code}
@@ -162,8 +185,11 @@ export default async function KpiPage({
                   row.denominator,
                 )}
           </p>
-          {row.actual !== null && state !== "measured" ? (
-            <KpiChip label={NO_VALUE[state]} tone="attention" />
+          {row.actual !== null && state === "failed" ? (
+            <KpiChip label={NO_VALUE.failed} tone="attention" />
+          ) : null}
+          {isIncomplete(row) && (row.actual !== null || state === "split") ? (
+            <KpiChip label={NO_VALUE.incomplete} tone="attention" />
           ) : null}
           {verdict ? <KpiChip {...verdict} /> : null}
           {row.running ? <KpiChip label="Still running" tone="info" /> : null}
@@ -177,7 +203,36 @@ export default async function KpiPage({
             className="absolute top-3 right-3"
           />
         ) : null}
+        {earlier ? <p className="text-sm">{earlier}</p> : null}
+        {split.length > 0 ? (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {split.map((group) => (
+              <div key={group.key} className="rounded-lg border p-3 text-sm">
+                <h2 className="font-semibold">{group.label}</h2>
+                <dl className="mt-1 flex flex-col gap-1">
+                  {group.parts.map((part) => (
+                    <div
+                      key={part.label}
+                      className="flex justify-between gap-3"
+                    >
+                      <dt className="text-muted-foreground">{part.label}</dt>
+                      <dd className="font-semibold tabular-nums">
+                        {part.value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            ))}
+          </div>
+        ) : null}
         {reason ? <p className="text-sm">{reason}</p> : null}
+        {until ? (
+          <p className="text-sm">
+            Can still change until {formatDate(until)}: it follows what began in
+            this period to the end of the next one.
+          </p>
+        ) : null}
         {row.hidden ? null : (
           <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <Fact label={CADENCE_WORD[row.cadence]}>
@@ -186,8 +241,10 @@ export default async function KpiPage({
                 : "Not measured yet"}
             </Fact>
             <Fact label="Target">
-              {targetText(row)}
-              {row.target !== null && row.target_from
+              {state === "split"
+                ? "Not compared with a target"
+                : targetText(row)}
+              {state !== "split" && row.target !== null && row.target_from
                 ? `, from ${formatDate(row.target_from)}${row.target_scope === "role" ? ", set for the role" : ""}`
                 : ""}
             </Fact>
@@ -198,7 +255,7 @@ export default async function KpiPage({
             </Fact>
             <Fact label="Weight">{row.weight ?? "No weight"}</Fact>
             <Fact label="Against the period before">
-              {trendText(row) ?? "Nothing to compare yet"}
+              {trendText(row) ?? "Nothing to compare"}
             </Fact>
             <Fact label="Calculated">
               {formatDateTime(row.computed_at, { missing: "Not yet" })}
@@ -221,7 +278,7 @@ export default async function KpiPage({
         <p className="max-w-2xl text-sm">{row.formula}</p>
         {row.counted ? (
           <p className="text-muted-foreground max-w-2xl text-sm">
-            What the number is: {row.counted}
+            What the number is: {countedText(row.counted)}
           </p>
         ) : null}
         <p className="text-muted-foreground text-sm">
@@ -232,7 +289,7 @@ export default async function KpiPage({
 
       {row.hidden ? null : (
         <>
-          <KpiBreakdown row={row} />
+          {state === "split" ? null : <KpiBreakdown row={row} />}
           <Section id="kpi-trend" title="The last periods">
             {row.past.length === 0 ? (
               <p className="text-muted-foreground text-sm">
@@ -244,7 +301,12 @@ export default async function KpiPage({
           </Section>
           {row.measurement_id ? (
             <Section id="kpi-records" title="Records counted">
-              <KpiRecords page={records} row={row} scope={scope} />
+              <KpiRecords
+                page={records}
+                row={row}
+                scope={scope}
+                finished={finished}
+              />
             </Section>
           ) : null}
           <Section id="kpi-changes" title="Who set what">

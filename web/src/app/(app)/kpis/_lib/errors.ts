@@ -21,6 +21,11 @@ const KNOWN: readonly [RegExp, (found: RegExpExecArray) => string][] = [
     () =>
       "This target already counted in a finished period, so it stays. Set a new one from a later day.",
   ],
+  [
+    /this KPI counts, so it keeps a target/,
+    () =>
+      "This KPI counts, so it keeps a target and a baseline for the running period. Stop counting it first, or set another number.",
+  ],
   [/at most two years ahead/, () => "Pick a day in the next two years."],
   [/target and a baseline are 0 or more/, () => "Use numbers of 0 or more."],
   [

@@ -97,6 +97,9 @@ export default async function KpisPage({
             <ScorecardPicker
               choices={choices}
               current={scope}
+              currentName={
+                scorecard && scorecard !== "error" ? scorecard.name : null
+              }
               finished={finished}
             />
           ) : null}

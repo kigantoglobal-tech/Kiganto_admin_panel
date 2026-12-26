@@ -326,7 +326,7 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
    - **Where:** `/kpis?tab=targets`. A Team Lead sets targets there for their people and their department, not for themself, and no weights.
    - **A target** holds from a day on: from the running period at the earliest. One that already held in a finished period is not changed; a new one is added. A person's own target goes before the role's.
    - **Weights** belong to a role's KPIs or to a department's scorecard. The list adds up to 100, or is empty. They are saved together and hold from that day.
-   - **Activating** needs a weight, a target and a baseline. A KPI that counts keeps a weight; stop counting it first.
+   - **Activating** needs a weight, a target and a baseline. A KPI that counts keeps a weight, and a target with its baseline for the running period; stop counting it first.
    - **A finished period keeps** its target, its weight and whether it counted. The database enforces all of this, and refuses a form that was filled in before somebody else's change.
    - A weight is shown, not multiplied: unlike KPIs are never added up to one score.
 3. **Nightly compute (01:00 IST):**
@@ -334,6 +334,10 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
    - `data_complete` is false when an input was missing or stale;
    - a past period keeps the due dates, statuses and people it had then. So a wrong due date noticed after its day, or a duplicate cancelled after its day, still counts as missed: the panel has no way to correct it yet (P4-T01).
 4. **Click any KPI value** to see how it is measured, and from there `/kpis/<code>`: the formula, who fills each input, how the number splits, the last 12 periods, the records counted (links to those the reader may open, a count of the others) and who set what. A number from incomplete data says so and why; a period that is not over says "still running"; a KPI nobody could calculate yet says "Not measured yet".
+   - **The period** goes with the click: from "Last finished period" one comes to that period's number and records, and the page offers both.
+   - **Several numbers** (ROAS on Meta and on Google, say) are shown side by side, never added up, and not compared with a target.
+   - **"Can still change until ..."**: some KPIs follow what began in the period to the end of the next one, for example the win rate of the leads of a month.
+   - **After a change of role** the results of the last period stay on the scorecard, marked with the role they belong to, until the next period is over.
 5. **Performance reviews** take a `kpi_snapshot` at cycle start. The manager adds a score and comments. The employee sees it after it is submitted and acknowledges it.
 6. During the first two months of rollout, KPIs are reviewed monthly, then quarterly (blueprint).
 

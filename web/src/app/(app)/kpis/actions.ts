@@ -37,8 +37,12 @@ function parseTarget(text: string, unit: string): number | null {
     const paise = parseRupees(text);
     return paise !== null && paise >= 0 ? paise : null;
   }
-  const plain = text.replace(/,/g, "");
-  return /^\d{1,9}(\.\d{1,4})?$/.test(plain) ? Number(plain) : null;
+  // A comma only where it groups thousands ("1,25,000"), or "4,5" would be saved as 45.
+  return /^(\d{1,9}|\d{1,3}(,\d{3}){1,2}|\d{1,2}(,\d{2}){0,3},\d{3})(\.\d{1,4})?$/.test(
+    text,
+  )
+    ? Number(text.replace(/,/g, ""))
+    : null;
 }
 
 export async function saveTarget(

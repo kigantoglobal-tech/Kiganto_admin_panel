@@ -80,6 +80,7 @@ beforeEach(() => {
   data.loadScorecard.mockImplementation(async (scope: unknown) => ({
     scope,
     name: "Asha T.",
+    finished: false,
     tiles: [kpiRow({ past })],
   }));
   data.loadRecords.mockResolvedValue({
@@ -140,6 +141,23 @@ describe("/kpis", () => {
     );
   });
 
+  it("shows an open scorecard that is no choice in the picker, not somebody else's name", async () => {
+    data.loadChoices.mockResolvedValue([
+      choice({ scope_type: "company", scope_id: null, name: "Company" }),
+      choice({}),
+    ]);
+    await kpis({ department: OTHER });
+    const select = screen.getByLabelText("Scorecard of");
+    expect(select).toHaveValue(`department:${OTHER}`);
+    expect(select).toHaveDisplayValue("Asha T.");
+    cleanup();
+    data.loadScorecard.mockResolvedValue(null);
+    await kpis({ department: OTHER });
+    expect(screen.getByLabelText("Scorecard of")).toHaveDisplayValue(
+      "Choose one",
+    );
+  });
+
   it("finds the department a remark's Go to leads to", async () => {
     await kpis({ person: OTHER });
     expect(data.loadScorecard).toHaveBeenLastCalledWith(
@@ -183,7 +201,7 @@ describe("/kpis/[code]", () => {
     ).toBeInTheDocument();
     expect(data.loadScorecard).toHaveBeenLastCalledWith(
       { type: "department", id: OTHER },
-      { code: "FND-01" },
+      { code: "FND-01", finished: false },
     );
     expect(
       screen.getByRole("button", {
@@ -196,8 +214,59 @@ describe("/kpis/[code]", () => {
     await kpi(undefined, { thread: OTHER });
     expect(data.loadScorecard).toHaveBeenLastCalledWith(
       { type: "person", id: me.person.id },
-      { code: "FND-01" },
+      { code: "FND-01", finished: false },
     );
+  });
+
+  it("keeps to the finished period it was opened from: number, records and the way back", async () => {
+    await kpi(["person", OTHER], { period: "finished" });
+    expect(data.loadScorecard).toHaveBeenLastCalledWith(
+      { type: "person", id: OTHER },
+      { code: "FND-01", finished: true },
+    );
+    const link = (name: string | RegExp) => screen.getByRole("link", { name });
+    expect(link("Last finished period")).toHaveAttribute("aria-current");
+    expect(link("Latest period")).toHaveAttribute(
+      "href",
+      `/kpis/FND-01/person/${OTHER}`,
+    );
+    expect(link("More records")).toHaveAttribute(
+      "href",
+      `/kpis/FND-01/person/${OTHER}?period=finished&records=25#kpi-records`,
+    );
+    expect(link(/^Back to/)).toHaveAttribute(
+      "href",
+      `/kpis?person=${OTHER}&period=finished`,
+    );
+  });
+
+  it("shows several numbers side by side, and rupees in rupees", async () => {
+    data.loadScorecard.mockResolvedValue({
+      scope: { type: "person", id: OTHER },
+      name: "Asha T.",
+      finished: false,
+      tiles: [
+        kpiRow({
+          actual: null,
+          numerator: null,
+          denominator: 0,
+          target: 5,
+          counted: "Spend per lead, in paise: platform leads.",
+          breakdown: [
+            { by: "status", key: "split_only", num: 1 },
+            { by: "roas", key: "google", num: 1.5 },
+          ],
+          past: [
+            { ...past[1], value: null, num: null, target: null, split: true },
+          ],
+        }),
+      ],
+    });
+    await kpi(["person", OTHER]);
+    expect(screen.getByRole("heading", { name: "Google" })).toBeVisible();
+    expect(screen.getByText("Not compared with a target")).toBeVisible();
+    expect(screen.queryByText("Nothing due")).not.toBeInTheDocument();
+    expect(screen.getByText(/Spend per lead: platform leads/)).toBeVisible();
   });
 
   it("shows what it reads with who fills it, from the spec", async () => {

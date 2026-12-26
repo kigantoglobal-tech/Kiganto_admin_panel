@@ -156,3 +156,68 @@ The SQL inside the e2e spec (fixtures, measurements, project, cleanup) was run o
 ?? web/src/app/(app)/tech/_components/AddMilestone.tsx
 ?? web/src/components/data/KpiTile.tsx
 ```
+
+---
+
+# Round 2 (2026-12-26)
+
+After the combined review (FAIL on M-1 and M-2 only). The two migrations were changed in place. Where this section and round 1 differ, this section is right.
+
+| Point | What was done | Test that fails without it |
+|---|---|---|
+| **M-1** | The period is in the address: a tile of the last finished period leads to that period's number, target, split and records; "More records" and the way back keep it; the page offers both periods | `ScorecardTiles.test`, `pages.test`; F19 |
+| **M-2** | The last entry of `past` has the target the number has, also right after it was saved | `05_pages` 56 (mutant 1) |
+| **L-1** | What was measured for a person in the running or last finished period stays on the scorecard after a change of role, or of department for a Team Lead: source `earlier`, shown as "As Employee". HR gets no figure of a money KPI there either. Older ones open by their code | `05_pages` 13 to 18 (mutant 2) |
+| **S-1** | The only target with a baseline of a KPI that counts is not moved to a later period, and its baseline not taken off | `05_pages`, the last 4 before the grants |
+| **L-2** | Compared only with the period right before; the line has a gap where periods are missing | `model.test` |
+| **L-3** | A comma only where it groups thousands: "4,5" is refused | `actions.test` |
+| **L-4** | The Targets tab reads what counts and the weight as they are now, and the role's target of today (`role_target`, new in `kpi_scorecard`) | `05_pages` 57, `targets-data.test` |
+| **L-5** | An open scorecard that is no choice is named in the picker; with none open it says "Choose one" | `pages.test` |
+| **L-6** | "in paise" is left out of the engine's words, and of the meaning of an input | `model.test`, `pages.test` |
+| **L-7** | The number stands right of a dot near the left edge | `KpiTrend.test` |
+| **L-8** | Ratios show up to four decimals | `model.test` |
+| **L-9** | An ad account leads to `/agency/ads/<id>` | `05_pages` |
+
+Found on the way: a target of one period alone was not drawn, though the caption spoke of the dashed line. It is a short dash now, and the caption names the period (`KpiTrend.test`).
+
+## From the formulas
+
+- **`status:split_only`** (P4-T03): "Several numbers", with the parts side by side, one block for each platform or metric. On the tile the first number of up to three of them. No target, no "Nothing due", no comparison; what was left out is still said. A value with a `den` reads "930 against 465"; `reached_target` reads "1 of 2".
+- **`status:still_open`** (P4-T02): I used this key. It is the name in P4-T02's uncommitted `20261226150000` (`kpi.commercial_tidy`), read on 26 Dec; if it changes there, `openUntil` in `kpis/_lib/model.ts` must follow. The tile and the page say "Can still change until <date>". The row does not hold the date, so it is the end of the next period of the KPI's cadence. That is what P4-T02 uses: the end of the next month, and for AM-04 the end of the next week.
+- `left_out` (P4-T03) and `not_counted` (P4-T02) are added to the reason: "Left out: 2 no budget."
+
+## Browser test
+
+"Team Lead" instead of "Employee"; locators by text and by tile take only the visible copy; axe on the Targets tab runs where no button was pressed. New: from last week's tile to last week's number and back to the running one, with the target in the table. I read it to the end once more. It has **not run**.
+
+**Types must be regenerated: yes.** `kpi_scorecard` returns one more column, `role_target`. The code compiles before that.
+
+Files touched beside round 1's: `docs/02` F19 and `docs/09`, a few more lines. No footnote in docs/04 was needed.
+
+## Commands and real output
+
+Private kdb `t404`, on a fresh `up` of the final tree (110 migrations): `kpis/*`, `threads/*`, `rls/*`, `schema/*`:
+
+```
+kdb summary: files=65 tests=9291 failed_files=0
+ok kpis/05_pages.test.sql plan=74 ok=74 not_ok=0 errors=0
+ok threads/13_kpi_remarks.test.sql plan=20 ok=20 not_ok=0 errors=0
+removed kdb-t404
+```
+
+Web: typecheck, lint and format:check exit 0. Tests of `kpis`, `projects`, `tech`, `components`, `lib/auth` and `client-values`:
+
+```
+ Test Files  55 passed (55)
+      Tests  580 passed (580)
+```
+
+`linkscan.py`, `clientserver.py` and `clientconst.py`: 0. `python spec/spec.py`: no diff.
+
+**Mutants** (2, both caught by `05_pages`): `past` with the stored target of the running period (1 test); the scorecard without the earlier role's KPIs (3 tests).
+
+## Not done
+
+- The browser test, `kdb.sh all` and `pnpm build` were not run here.
+- `split_only` and `still_open` were tested on made-up rows, not together with the migrations of P4-T02 and P4-T03.
+- `/agency/ads/<id>` is on p1-foundation, not on this branch yet, so the link was not followed.

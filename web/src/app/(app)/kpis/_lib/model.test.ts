@@ -3,8 +3,14 @@ import { describe, expect, it } from "vitest";
 import {
   askedScope,
   breakdownGroups,
+  countedText,
+  earlierRole,
+  formatKpiValue,
+  isIncomplete,
   kpiHref,
   linePath,
+  NO_VALUE,
+  openUntil,
   measuredText,
   parseWeight,
   periodOf,
@@ -12,6 +18,7 @@ import {
   reasonOf,
   scopeOfPath,
   scorecardHref,
+  splitGroups,
   stateOf,
   targetText,
   trendText,
@@ -32,6 +39,9 @@ describe("addresses", () => {
       "/kpis/OPS-04/company",
     );
     expect(scopeOfPath(["company"])).toEqual({ type: "company", id: null });
+    expect(kpiHref("OPS-04", scope, { finished: true, records: 25 })).toBe(
+      `/kpis/OPS-04/department/${ID}?period=finished&records=25`,
+    );
     expect(scorecardHref(scope, true)).toBe(
       `/kpis?department=${ID}&period=finished`,
     );
@@ -146,9 +156,9 @@ describe("target and trend", () => {
   });
 
   it("compares with the period before, and never with a missing number", () => {
-    const at = (value: number | null) => ({
-      start: "2026-12-07",
-      end: "2026-12-13",
+    const at = (value: number | null, start = "2026-12-14") => ({
+      start,
+      end: periodOf("week", start).end,
       num: value,
       den: 6,
       value,
@@ -156,12 +166,19 @@ describe("target and trend", () => {
       complete: value !== null,
       failed: false,
     });
-    expect(trendText(kpiRow({ past: [at(3), at(4)] }))).toBe("Up from 3 of 6");
-    expect(trendText(kpiRow({ past: [at(4), at(4)] }))).toBe(
+    const before = "2026-12-07";
+    expect(trendText(kpiRow({ past: [at(3, before), at(4)] }))).toBe(
+      "Up from 3 of 6",
+    );
+    expect(trendText(kpiRow({ past: [at(4, before), at(4)] }))).toBe(
       "Same as before: 4 of 6",
     );
-    expect(trendText(kpiRow({ past: [at(null), at(4)] }))).toBeNull();
+    expect(trendText(kpiRow({ past: [at(null, before), at(4)] }))).toBeNull();
     expect(trendText(kpiRow({ past: [at(4)] }))).toBeNull();
+    // Two months earlier is not the period before.
+    expect(
+      trendText(kpiRow({ past: [at(3, "2026-10-12"), at(4)] })),
+    ).toBeNull();
   });
 });
 
@@ -191,11 +208,114 @@ it("adds weights exactly", () => {
   );
 });
 
-it("draws a missing value as a gap, not as 0", () => {
-  const path = linePath(
-    [1, null, 2, 3],
-    (i) => i,
-    (v) => v,
+it("draws a missing value, and a period that is not there, as a gap", () => {
+  const at = (start: string, value: number | null) => ({
+    start,
+    end: start,
+    num: null,
+    den: null,
+    value,
+    target: null,
+    complete: true,
+    failed: false,
+  });
+  const draw = (...past: ReturnType<typeof at>[]) =>
+    linePath(
+      past,
+      (p) => p.value,
+      (i) => i,
+      (v) => v,
+    );
+  expect(
+    draw(
+      at("2026-12-01", 1),
+      at("2026-12-02", null),
+      at("2026-12-03", 2),
+      at("2026-12-04", 3),
+    ),
+  ).toBe("M0.0 1.0M2.0 2.0L3.0 3.0");
+  expect(draw(at("2026-11-30", 1), at("2026-12-01", 2))).toContain("L");
+  expect(draw(at("2026-11-29", 1), at("2026-12-01", 2))).toBe(
+    "M0.0 1.0M1.0 2.0",
   );
-  expect(path).toBe("M0.0 1.0M2.0 2.0L3.0 3.0");
+});
+
+describe("a KPI of several numbers (split_only)", () => {
+  const row = kpiRow({
+    code: "ADS-05",
+    unit: "ratio",
+    active: true,
+    target: 3,
+    actual: null,
+    numerator: null,
+    denominator: 0,
+    data_complete: false,
+    breakdown: [
+      { by: "status", key: "split_only", num: 1 },
+      { by: "roas", key: "google", num: 0.9964 },
+      { by: "revenue", key: "google", num: 900_000, unit: "inr" },
+      { by: "roas", key: "meta", num: 4 },
+      { by: "reach", key: "meta", num: 1550, den: 1600 },
+      { by: "left_out", key: "no_budget", num: 2 },
+    ],
+  });
+
+  it("shows its parts side by side, never nothing due, and is not judged by a target", () => {
+    expect(stateOf(row)).toBe("split");
+    expect(NO_VALUE[stateOf(row)]).toBe("Several numbers");
+    expect(verdictOf(row)).toBeNull();
+    expect(
+      splitGroups(row).map((g) => [
+        g.label,
+        g.parts.map((p) => `${p.label} ${p.value}`),
+      ]),
+    ).toEqual([
+      ["Google", ["Roas 0.9964", "Revenue ₹9,000"]],
+      ["Meta", ["Roas 4", "Reach 1,550 against 1,600"]],
+    ]);
+  });
+
+  it("says when something was left out, and what", () => {
+    expect(isIncomplete(row)).toBe(true);
+    expect(reasonOf(row)).toMatch(
+      /never added up to one.*left out.*Left out: 2 no budget\.$/,
+    );
+    expect(isIncomplete({ ...row, data_complete: true })).toBe(false);
+  });
+});
+
+it("knows until when a cohort number can still change", () => {
+  const month = kpiRow({
+    cadence: "month",
+    period_start: "2026-11-01",
+    period_end: "2026-11-30",
+    breakdown: [{ by: "status", key: "still_open", num: 1 }],
+  });
+  expect(openUntil(month)).toBe("2026-12-31");
+  expect(stateOf(month)).toBe("measured");
+  expect(breakdownGroups(month.breakdown)).toEqual([]);
+  expect(openUntil({ ...month, breakdown: null })).toBeNull();
+});
+
+it("names the role a KPI of an earlier role belongs to", () => {
+  expect(earlierRole(kpiRow())).toBeNull();
+  expect(earlierRole(kpiRow({ source: "earlier", role: "employee" }))).toBe(
+    "As Employee",
+  );
+  expect(
+    earlierRole(
+      kpiRow({
+        source: "earlier",
+        role: "team_lead",
+        department_code: "social_media",
+      }),
+    ),
+  ).toMatch(/^As Team Lead, Social media$/i);
+});
+
+it("keeps the decimals that tell a ratio from its target, and paise out of the words", () => {
+  expect(formatKpiValue(0.996, "ratio")).toBe("0.996");
+  expect(countedText("Expected monthly value of open deals, in paise.")).toBe(
+    "Expected monthly value of open deals.",
+  );
 });

@@ -1,8 +1,13 @@
 // @vitest-environment node
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { kpiRow } from "../_lib/testing";
 import { type ListChoice, loadTargets, targetChoices } from "./targets-data";
 
 vi.mock("@/lib/auth/require-me", () => ({ requireMe: async () => ({}) }));
+const loadScorecard = vi.fn();
+vi.mock("./scorecard-data", () => ({
+  loadScorecard: (...args: unknown[]) => loadScorecard(...args),
+}));
 const rows: Record<string, unknown[]> = {
   departments: [{ code: "seo", name: "SEO" }],
   kpi_definitions: [],
@@ -117,4 +122,39 @@ it("offers roles and department scorecards to the Founder and the Business Head,
     "SEO",
     "Jai T. (Employee)",
   ]);
+});
+
+it("shows a person's list as it is now, not as in the scorecard's latest period, and without an earlier role", async () => {
+  // OPS-03 is measured by the day: its latest period is yesterday, from before anything was set.
+  loadScorecard.mockResolvedValue({
+    scope: {},
+    name: "Asha T.",
+    finished: false,
+    tiles: [
+      kpiRow({
+        code: "OPS-03",
+        cadence: "day",
+        active: false,
+        weight: null,
+        target: null,
+        role_target: 3,
+      }),
+      kpiRow({ code: "EMP-01", source: "earlier" }),
+    ],
+  });
+  rows.kpi_definitions = [{ code: "OPS-03", active: true, weight: 100 }];
+  rows.kpi_targets = [];
+  const list = await loadTargets({
+    key: "person:a0000000-0000-4000-8000-000000000001",
+    label: "Asha T.",
+    group: "People",
+  });
+  expect(list?.rows).toHaveLength(1);
+  expect(list?.rows[0]).toMatchObject({
+    code: "OPS-03",
+    active: true,
+    weight: 100,
+    inherited: 3,
+    current: null,
+  });
 });

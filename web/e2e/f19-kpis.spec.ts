@@ -2,6 +2,7 @@ import {
   type APIRequestContext,
   type Browser,
   expect,
+  type Locator,
   type Page,
   test,
 } from "@playwright/test";
@@ -231,6 +232,14 @@ async function newPage(browser: Browser) {
   return context.newPage();
 }
 
+/**
+ * Next keeps the page that was left in the document, hidden, so a locator by
+ * attribute or text can find both copies.
+ */
+const seen = (locator: Locator) => locator.filter({ visible: true });
+const tileOf = (page: Page, code: string) =>
+  seen(page.locator(`[data-kpi-tile="${code}"]`));
+
 const form = (page: Page, name: string) =>
   page.getByRole("form", { name, exact: true });
 
@@ -292,14 +301,14 @@ test.describe("F19 KPIs, targets and weights", () => {
 
     // 1. Nothing is set: tracking only, with its period and no target.
     await talent.goto("/kpis");
-    const tile = talent.locator('[data-kpi-tile="TAL-01"]');
+    const tile = tileOf(talent, "TAL-01");
     await expect(tile.getByText("50%", { exact: true })).toBeVisible();
     await expect(tile.getByText("Tracking only")).toBeVisible();
     await expect(tile.getByText(/still running/)).toBeVisible();
     await expect(tile.getByText("Down from 75%")).toBeVisible();
     await expect(tile.getByText(/No target/)).toBeVisible();
     await expect(
-      talent.locator('[data-kpi-tile="TAL-02"]').getByText("Not measured yet"),
+      tileOf(talent, "TAL-02").getByText("Not measured yet"),
     ).toBeVisible();
     await expect(
       talent.getByRole("link", { name: "Targets and weights" }),
@@ -338,7 +347,6 @@ test.describe("F19 KPIs, targets and weights", () => {
     const target = row.getByRole("form", { name: /^Target of/ });
     await target.getByLabel("Target in percent", { exact: true }).fill("80");
     await target.getByLabel("Baseline in percent", { exact: true }).fill("70");
-    await expectNoAxeViolations(head, "/kpis?tab=targets");
     await target.getByRole("button", { name: "Save target" }).click();
     await expect.poll(() => targetsOf("TAL-01", "role")).toBe("80:70");
     await start.click();
@@ -349,6 +357,8 @@ test.describe("F19 KPIs, targets and weights", () => {
     const olderRow = older.locator('[data-target-row="TAL-01"]');
     await olderRow.getByText("Set a target", { exact: true }).click();
     const olderForm = olderRow.getByRole("form", { name: /^Target of/ });
+    // Checked here, where nothing was pressed yet: a button that is just off is still fading.
+    await expectNoAxeViolations(older, "/kpis?tab=targets");
     await olderForm.getByLabel("Target in percent", { exact: true }).fill("10");
     await olderForm.getByRole("button", { name: "Save target" }).click();
     await expect(olderForm.getByRole("alert")).toContainText(
@@ -366,6 +376,26 @@ test.describe("F19 KPIs, targets and weights", () => {
     await expect(talent).toHaveURL(/period=finished/);
     await expect(tile.getByText("75%", { exact: true })).toBeVisible();
     await expect(tile.getByText("Tracking only")).toBeVisible();
+    // The tile of last week leads to last week, not to the running one.
+    await tile.getByRole("button", { expanded: false }).click();
+    await tile.getByRole("link", { name: /^What / }).click();
+    await expect(talent).toHaveURL(
+      (url) =>
+        url.pathname === `/kpis/TAL-01/person/${TALENT.person}` &&
+        url.searchParams.get("period") === "finished",
+    );
+    const number = talent.getByRole("region", { name: "The number" });
+    await expect(number.getByText("75%", { exact: true })).toBeVisible();
+    await talent
+      .getByRole("navigation", { name: "Which period" })
+      .getByRole("link", { name: "Latest period" })
+      .click();
+    await expect(number.getByText("50%", { exact: true })).toBeVisible();
+    await expect(
+      talent.getByRole("table", { name: /period by period/ }).getByRole("row", {
+        name: /50%/,
+      }),
+    ).toContainText("80%");
     await expectFitsPhone(talent, "/kpis");
     await expectFitsPhone(head, "/kpis?tab=targets&for=role:talent");
   });
@@ -394,7 +424,7 @@ test.describe("F19 KPIs, targets and weights", () => {
         name: `${MEMBER.display}'s scorecard`,
       }),
     ).toBeVisible();
-    const tile = lead.locator('[data-kpi-tile="EMP-01"]');
+    const tile = tileOf(lead, "EMP-01");
     await expect(tile.getByText("Tracking only")).toBeVisible();
     await expect(tile.getByText("Data incomplete")).toBeVisible();
     await tile.getByRole("button", { expanded: false }).click();
@@ -405,15 +435,19 @@ test.describe("F19 KPIs, targets and weights", () => {
     // 2. What it is made of.
     await expect(
       lead.getByRole("table", { name: /and who fills it$/ }),
-    ).toContainText("Employee");
+    ).toContainText("Team Lead");
     await expect(
       lead.getByRole("table", { name: /period by period/ }),
     ).toContainText("40%");
     await expect(lead.getByRole("img", { name: /2 periods/ })).toBeVisible();
     await expect(
-      lead.getByText(/1 of these you may not open, so they are only counted/),
+      seen(
+        lead.getByText(/1 of these you may not open, so they are only counted/),
+      ),
     ).toBeVisible();
-    await expect(lead.getByText(/Some records were left out/)).toBeVisible();
+    await expect(
+      seen(lead.getByText(/Some records were left out/)),
+    ).toBeVisible();
     await expectNoAxeViolations(lead, "/kpis/[code]");
     await expectFitsPhone(lead, path);
 

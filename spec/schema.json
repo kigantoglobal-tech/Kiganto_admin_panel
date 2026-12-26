@@ -13496,7 +13496,7 @@
    "module": "Performance ads",
    "purpose": "Daily metrics per account and campaign. Ratios are always sum over sum.",
    "nk": null,
-   "when": "Hourly for today, daily backfill of 7 days",
+   "when": "Hourly for today; every night the last 7 days again (Meta) or 31 (Google)",
    "rls": "Same as the ad account.",
    "bare": true,
    "columns": [
@@ -13695,6 +13695,20 @@
       "integ.meta"
      ],
      "desc": "Meta frequency",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "search_impression_share",
+     "type": "numeric(5,4)",
+     "sql": "numeric(5,4)",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "integ.google_ads"
+     ],
+     "desc": "Google Search: share of the possible impressions, 0 to 1 (0.0999: under 10%). Shown per day, never averaged",
      "imp": false,
      "pii": false
     },
@@ -27714,6 +27728,20 @@
       "sys"
      ],
      "desc": "Of those, how many failed",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "operations",
+     "type": "int",
+     "sql": "int",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Requests that count against the provider's daily limit (Google Ads)",
      "imp": false,
      "pii": false
     },

@@ -130,6 +130,7 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/kpis` | Scorecards (me, my team, unit, company): `?person=`, `?department=`, `?unit=`, `?company=1`; `?period=finished`; **Targets and weights** tab (`?tab=targets`) | all, scoped; targets: Founder, BH, TL |
 | `/kpis/[code]/[person, department, unit]/[id]`, `/kpis/[code]/company` | One KPI on one scorecard, for the latest or the last finished period (`?period=finished`): formula, inputs and who fills them, split, trend with its table, records counted, who set what. Without the scorecard it is one's own | scoped |
 | `/people`, `/people/[id]` | Directory; profile; HR tabs; **Joiners** tab and the New joiner side panel (`?joiner=<id>`, §8) | all; HR |
+| `/people/holidays` | Holidays by year (`?year=`) and what a holiday changes; HR adds, changes and removes | all; HR |
 | `/hiring` | Requisitions, candidates | Talent, TL, HR |
 | `/decisions` | Decision register | TL and above |
 | `/handover`, `/handover?person=` | People whose work can be handed over; everything one person holds, bulk reassignment with a check (F24) | whoever manages people, HR, Founder, BH |

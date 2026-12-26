@@ -395,6 +395,7 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 - **HR requests** are queries with an SLA: `settings.hr_request_sla_working_hours`, 18 working hours until it is decided (Q-09).
 - **A leave request** should be decided within `settings.leave_request_sla_working_hours`, 18 working hours until it is decided (Q-09); KPI HR-03 measures it.
 - **Policies** are assigned by HR and acknowledged by the person only.
+- **Holidays** (`/people/holidays`): everyone reads the list by year. HR adds, changes and removes days, or loads `holidays.csv` for a whole year. A holiday is no working day for anyone: no daily update is asked for, and due times, SLAs, alert steps and KPIs that count working time skip it. Due times that are already set do not move. A holiday that has passed stays as it is. A removed one is marked, never deleted; nobody reads it and nothing counts it.
 - **Hiring** (`/hiring`, for Talent, HR, the department's Team Lead, the Founder and the Business Head):
   1. a Team Lead raises a requisition (Talent and the Business Head may too); `capacity_overload` for 2 weeks pre-fills one with the department, the usual role and how many people are overloaded, never who;
   2. the Founder or Business Head approves, their own too (user decision, 2026-12-26), and nobody else. The history keeps who raised it, who changed the department, role or reason, and who approved it; the Founder is told when the Business Head approves what they raised or changed. What was approved stays; a change is a new requisition;
@@ -444,6 +445,10 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 - **Admin, Imports:** upload a CSV built from `templates/import/<table>.csv`.
 - **Validation:** every row is validated (types, enums, references by email, slug or code, money in rupees) and every error is shown with its row and column. Nothing is written until every row passes. It is then applied in one transaction and recorded in `imports`.
 - **Load order:** the order in `templates/import/README.md`.
+- **Contracts of clients from before the panel** (`contracts.csv`, then `contract_services.csv`; the Business Head or the Head of Sales, once at go-live):
+  - a contract has no deal, so it comes in with the status it has now and needs its number, by which a service names it;
+  - refused: a number that is there already, a client whose live contract came from a deal, an active or paused contract whose term is over, a service on a contract that was not loaded this way;
+  - nobody gets a message. `contracts.imported_on` is the day; `invoice_not_sent` counts from the month after it, and Billing shows the contract at once. `renewal_due` fires only for a contract that does renew within 30 days.
 
 ### F26. AI and Tech delivery
 
@@ -527,7 +532,8 @@ All times IST. The jobs run as pg_cron in Postgres; the ones that call outside A
 | `dispatch` (edge) | every minute | Push, email and WhatsApp sends |
 | `digest` (edge) | 09:00 | Morning digest email |
 | `sync-meta`, `sync-google-ads` (edge) | hourly; nightly 01:30 to 05:30, the last days again (docs/08) | Ad accounts, campaigns, metrics, intraday spend |
-| `sync-social`, `sync-seo` (edge) | 02:00 | Instagram, Facebook, YouTube, LinkedIn, GSC, GA4 |
+| `sync-social` (edge) | nightly, in several runs: Meta 01:47 to 09:27, YouTube and LinkedIn 02:03 to 04:23 | Instagram, Facebook, YouTube, LinkedIn |
+| `sync-seo` (edge) | nightly, in several runs: 01:33 to 04:29 | GSC, GA4 |
 | `sync-calendar` (edge) | every 15 min, plus push notifications | Meetings and conflicts |
 | `sync-sheets` (edge) | — (parked, F28) | Each person's Google Sheet into `work_sheet_rows` and daily updates (F28; not built: panel only) |
 | `sync-finance` (edge) | every 15 min | Invoices and payments from Finance Invoice |
@@ -538,5 +544,7 @@ All times IST. The jobs run as pg_cron in Postgres; the ones that call outside A
 | `tasks.create_recurring()` | 00:15 | Recurring tasks 7 days ahead |
 | `alerts.run('daily')` people rules | 10:00 | `joiner_not_signed_in`, `setup_incomplete`, `joining_documents_due` |
 | `private.open_competitor_snapshots()` | Monday 06:00 | An empty snapshot per competitor, for the team to count (F23) |
-| `threads.auto_resolve()` | hourly | Done-check older than 3 working days |
-| `housekeeping` | 04:00 | Expire grants and delegations, purge push subscriptions, retention |
+| `threads.auto_resolve()` | hourly | Done-check older than `settings.remark_auto_resolve_working_days` (3) |
+| `private.clear_old_candidates()` | 02:45 | Retention: clears candidates who were not hired, 12 months after closing |
+| `private.remove_old_rows()` | 04:00 | Retention (Q-30): notifications older than 12 months, read or not, and hourly ad spend older than 90 days, in batches. Never the totals per day, never the audit log |
+| `housekeeping` | 04:00 | Expire grants and delegations, purge push subscriptions |

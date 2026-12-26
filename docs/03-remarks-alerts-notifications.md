@@ -62,7 +62,7 @@ stateDiagram-v2
   answered --> open: raiser replies again
   open --> done_check: owner marks done
   answered --> done_check: owner marks done
-  done_check --> resolved: raiser confirms (or 3 working days pass)
+  done_check --> resolved: raiser confirms (or 3 working days pass, a setting)
   done_check --> reopened: raiser says not done
   reopened --> done_check: owner marks done
   open --> resolved: raiser resolves
@@ -75,7 +75,7 @@ Rules:
 
 - **Overdue** is computed: `due_at < now()` and status is `open` or `reopened`. Replying moves it to `answered`, which stops the overdue clock. It is not resolved.
 - **Who can resolve:** the raiser, or the record's owner's manager. ClickUp only lets the commenter or assignee resolve, and users report getting stuck with nobody able to close. We add the manager.
-- **Auto-resolve:** `done_check` with no response from the raiser for 3 working days resolves, with a system message saying so.
+- **Auto-resolve:** `done_check` with no response from the raiser for `settings.remark_auto_resolve_working_days` (1 to 30, default 3) resolves, with a system message saying so and after how long.
 - **Nothing is deleted.** An edit keeps `original_body`. Removing a message leaves "message removed" and the audit log keeps the text.
 - **Note threads** never go overdue and never notify except on @mention.
 
@@ -365,7 +365,7 @@ The full rule list (46 rules) with owner, escalation, schedule and auto-clear co
   3. auto-resolves the ones gone;
   4. applies escalation;
   5. calls `notify()` for each new or escalated alert.
-- **Rules that depend on synced data** (ads, social, SEO) run after the sync job that feeds them, so an alert is never raised on stale data. If the source is stale, the rule is skipped and `integration_stale` fires instead. Skipped means that nothing new is raised; an alert that is open already stays while the last figures that were read still say so, because "not read" is not "back to normal".
+- **Rules that depend on synced data** (ads, social, SEO) run after the sync job that feeds them, so an alert is never raised on stale data. If the job a rule reads from is stale, the rule is skipped and `integration_stale` fires instead. Skipped means that nothing new is raised; an alert that is open already stays while the last figures that were read still say so, because "not read" is not "back to normal".
 - **The ads rules** (P3-T04) look at accounts that were read at least once, are not archived, and whose brand has not left; the rules about money only at accounts in rupees.
   - They go by the last read of the account itself, not by the whole source: one account that cannot be read says nothing about the others, and must not silence their alerts. Only `creative_fatigue` also waits for the source.
   - `ad_spend_cap` opens at 85%, for each account and day of the account. At 100% another alert takes its place, so there is one alert at a time; its owner and the Digital Marketing Head are told at once. While an account is not read, 100% still takes the place of an open 85%, because a day's spend does not go down again.
@@ -441,7 +441,7 @@ The QA agent must automate each of these as a Playwright or pgTAP test before th
 | N4 | Assigning a remark creates exactly one notification for the assignee, none for the actor; the bell updates within 2 seconds without reload. |
 | N5 | Five replies within 10 minutes show as one grouped line in the inbox. |
 | N6 | A thread past `due_at` shows a red badge; a reply moves it to answered and clears overdue. |
-| N7 | Done-check then 3 working days with no raiser action → resolved, with a system message. |
+| N7 | Done-check then the working days of the setting (3) with no raiser action → resolved, with a system message. |
 | N8 | A rule that stays true across 4 runs creates 1 alert, not 4; when false it auto-resolves. |
 | N9 | Escalation adds the manager after the configured hours and keeps the owner. |
 | N10 | High alert snooze is capped at 24 hours in the UI and the database. |

@@ -61,6 +61,7 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 | People private | flag only | — | — | — | — | — | — | — | — | — | RW | — | — | — |
 | People costs | R | R | — | — | — | — | — | — | — | — | RW¹ | — | RW | — |
 | KPIs and targets | RW | RW | S | S | S | O | O | O | S W targets | O | R, no money⁹ | O | O | — |
+| Holidays | R | R | R | R | R | R | R | R | R | R | RW | R | R | R |
 | Performance reviews | R | R | S | — | S | O | O | O | S W | O | RW | O | O | — |
 | Leave, HR requests | R | R | — | — | — | O | O | O | S decide | O | RW | O | O | — |
 | Hiring¹⁴ | R, approve | RW, approve | — | — | — | — | — | — | S W | — | R, offer answer and joining | RW | — | — |
@@ -68,7 +69,7 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 | Remarks | on what they can see, plus threads they are in | | | | | | | | | | | | | |
 | Alerts | R all | R all | S | S | S | O | O | O | S | O | S | S | S | integration only |
 | Settings, alert thresholds | RW | RW | — | — | — | — | — | — | — | — | — | — | — | RW (no business thresholds) |
-| Integrations, imports, sync runs | R, import brands, brand members³ | R, import brands, brand members³ | import brands, brand members³ | import brands, brand members³ | import brands, brand members³ | — | — | import brands, brand members³ | import brands, brand members³ | — | import people, people costs¹ | — | import billing, people costs | RW² |
+| Integrations, imports, sync runs | R, import brands, brand members³ | R, import brands, brand members³, contracts²¹ | import brands, brand members³ | import brands, brand members³ | import brands, brand members³, contracts²¹ | — | — | import brands, brand members³ | import brands, brand members³ | — | import people, people costs¹, holidays | — | import billing, people costs | RW² |
 | Audit log | R | — | — | — | — | — | — | — | — | — | — | — | — | R |
 
 ¹ User decision, 2026-12-23: "HR may upload `people_costs.csv` and may read `people_costs`, for now. Finance keeps both rights." HR writes people costs as Finance does (insert, update; P1-T18 round 2).
@@ -100,6 +101,8 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 ¹⁴ Defaults of P4-T07, 2026-12-26, to be confirmed by the user. (a) **Requisitions:** Team Leads raise them for their department, Talent and the Business Head for any. The Founder or the Business Head approves, their own too, and nobody else (user decision, 2026-12-26); the page and the history show who raised it and who last changed the department, role or reason, and the Founder is told when the Business Head approves their own. After approval Talent and the Business Head open, hold, fill or cancel. (b) **Candidates:** Talent and the Business Head change the details and move a candidate through every step (only HR or the Business Head says someone joined); the hiring Team Lead adds one and moves them up to the interviews or out; HR records the answer to the offer and the joining. (c) **Interviewers** are only people this row already lets see the candidate: Founder, Business Head, HR, Talent, the department's Team Lead. An employee does not interview in the panel, because they would then see personal data nobody gave them. (d) **Feedback** is each interviewer's own, sent once. Everyone who sees the candidate reads it, except an interviewer who has not sent theirs yet. (e) **The meeting** of an interview carries the role and no name, agenda, outcome or guest, because the managers of everyone on it can read a meeting; its place does not name the candidate either. Whoever may book for a candidate calls it off, whoever booked it. An interviewer on approved leave is shown as busy, never as on leave. Talent sees every interview on the Hiring page; the Calendar shows a person only the meetings they may read. (f) No candidate is named in a notification, an alert, the search or the audit log.
 
 ¹⁸ 2026-12-26, P4-T09: the Founder and the Business Head write a person's role, unit, department, manager and last working day through Admin, People and roles, HR within its limits; the table is in §7. The other fields of the record stay HR's. Nobody changes their own. HR takes an exit back only for the roles it may give, because coming back gives everything the post gives (review M-2).
+
+²¹ P5, 2026-12-27. `contracts.csv` and `contract_services.csv` load the contracts of clients from before the panel (docs/02 F25), for the two roles that write contracts in the panel. No right is widened: every row is written as the uploader. The one difference is that such a contract comes in with the status it has now, because it has no deal to become active through; outside an import a new contract still starts as a draft.
 
 ## 4. How RLS is written
 
@@ -179,7 +182,7 @@ Channels are created with `config: { private: true }`. Public channels are not u
 | Candidate email | Founder, BH, HR, Talent; not the hiring Team Lead |
 | Candidate name, stage and reasons, interviews and feedback | Founder, BH, HR, Talent, the department's Team Lead (§3 note 9). Cleared 12 months after closing when they were not hired (Q-30) |
 | Who is away | The person's team (the same department, the others under the same manager, their direct manager, everyone below them) and HR, Founder, BH: the name and the days of approved leave, about a month back at most, never the kind or the reason (function `team_away`, P4-T06) |
-| On notice, on leave (`people.employment_status`) | On the People pages: HR, Founder, BH. Everyone else sees such a person as active (coordinator's decision, 2026-12-26, P4-T06 review S-4) |
+| On notice, on leave (`people.employment_status`) | On the People pages: HR, Founder, BH. Everyone else sees such a person as active. This is a rule of the pages: by a direct call to the API anyone signed in can still read the status, `exit_on` and `probation_ends_on` (open question, P5) (coordinator's decision, 2026-12-26, P4-T06 review S-4) |
 | `kpi_measurements.source_record_ids` | Nobody directly. `kpi_measurement_records(id)` gives a reader of the measurement the records they may open anyway; `kpi_measurement_record_page(id, from, limit)` also their names and how many others there are |
 | Who set a KPI's target or weight, and when | Whoever reads that KPI on that scorecard (function `kpi_changes`); the audit log itself stays the Founder's |
 | `milestones.accepted_at`, `accepted_by` | Read like the milestone; written only by the database when the project's lead side or the brand's AM accepts it, never by whoever handed it in or has owned the project since (Business Head excepted) |

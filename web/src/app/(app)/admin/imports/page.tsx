@@ -19,8 +19,9 @@ export const metadata: Metadata = { title: "Imports · Kiganto OS" };
  *   a convenience: RLS decides every read and write (G-04).
  * - The sheets offered are the ones GET /import/templates marks may_upload
  *   for this person (Portal Admin every sheet; Finance invoices,
- *   payments and people_costs; HR people, people_private and people_costs;
- *   P1-T24: the Founder, the Business Head, the Digital Marketing Head, the
+ *   payments and people_costs; HR people, people_private, people_costs
+ *   and holidays; P5: the Business Head and the Head of Sales contracts and
+ *   contract_services; P1-T24: the Founder, the Business Head, the Digital Marketing Head, the
  *   Operations Head, the Head of Sales, the Account Manager and the Team
  *   Lead brands and brand_members). Every row is written as the person, so
  *   each loads only the rows it may already write.

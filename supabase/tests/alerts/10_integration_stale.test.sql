@@ -2,7 +2,7 @@
 -- after 30, once each, cleared by a sync; the Portal Admin first, the Digital Marketing Head for ads data.
 -- T is Monday 2 Feb 2037 10:00 IST (Vault stamps a stored token itself, so T must lie after it). The registry entries are this test's own.
 begin;
-select plan(38);
+select plan(39);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create function pg_temp.t(h numeric) returns timestamptz language sql immutable as $$
@@ -62,6 +62,7 @@ insert into public.sync_runs (provider, job, connection_id, status, started_at, 
   ('meta', 't.meta.hourly', 'c3020000-0000-4000-8000-000000000001', 'failed', pg_temp.t(3), pg_temp.t(3), 'http_503');
 select is(pg_temp.run(3.1) ->> 'raised', '1', 'an hourly source over 3 hours: one alert; a failed run does not count as a sync; the daily ones are fine');
 select is(alerts.source_stale('meta', pg_temp.t(3.1)), true, 'source_stale: the rules that read Meta data skip now');
+select is(array[alerts.source_stale('t.meta.hourly', pg_temp.t(3.1)), alerts.source_stale('t.meta.daily', pg_temp.t(3.1))], '{t,f}', 'and by job: the hourly one is late, a rule that reads the daily one goes on');
 select is((select concat_ws(' | ', right(owner_id::text, 2), severity, title, detail, link_path, record_type, brand_id)
            from pg_temp.live('c3020000-0000-4000-8000-000000000001')),
   '14 | high | Data out of date: Meta | Last successful sync 02 Feb 10:00. Figures from it may be old. | /admin/integrations | integration_connection',

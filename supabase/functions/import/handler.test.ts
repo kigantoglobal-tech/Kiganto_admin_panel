@@ -36,7 +36,7 @@ const PEOPLE = {
   [EMP]: { id: "a0000000-0000-4000-8000-000000000010", role: "employee" },
 };
 const ALLOWED: Record<string, string[]> = {
-  hr: ["people", "people_private", "people_costs"],
+  hr: ["people", "people_private", "people_costs", "holidays"],
   finance: ["invoices", "payments", "people_costs"],
   account_manager: ["brands", "brand_members"],
 };
@@ -497,7 +497,7 @@ Deno.test("templates: 41 sheets in load order; may_upload follows the caller's r
     return b.sheets.filter((s: { may_upload: boolean }) => s.may_upload).map((s: { sheet: string }) => s.sheet);
   };
   assertEquals(await mayUpload(FIN), ["people_costs", "invoices", "payments"]);
-  assertEquals(await mayUpload(HR), ["people", "people_private", "people_costs"]);
+  assertEquals(await mayUpload(HR), ["holidays", "people", "people_private", "people_costs"]);
   // P1-T24: the Account Manager is offered the two brand sheets; an employee none.
   assertEquals(await mayUpload(AM), ["brands", "brand_members"]);
   assertEquals(await mayUpload(EMP), []);
@@ -508,12 +508,12 @@ Deno.test("SHEETS_BY_ROLE mirrors private.import_may_load: P1-T24 brand sheets f
   assertEquals(JSON.parse(JSON.stringify(SHEETS_BY_ROLE)), {
     portal_admin: "all",
     finance: ["invoices", "payments", "people_costs"],
-    hr: ["people", "people_private", "people_costs"],
+    hr: ["people", "people_private", "people_costs", "holidays"],
     founder: brand,
-    business_head: brand,
+    business_head: [...brand, "contracts", "contract_services"],
     digital_marketing_head: brand,
     operations_head: brand,
-    sales_head: brand,
+    sales_head: [...brand, "contracts", "contract_services"],
     account_manager: brand,
     team_lead: brand,
   });

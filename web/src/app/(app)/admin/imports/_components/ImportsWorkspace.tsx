@@ -417,7 +417,8 @@ export function ImportsWorkspace({
                 <li>
                   Columns ending in _email, _slug or _code refer to another
                   record: a person by work email, a brand by slug, a unit or
-                  department by code.
+                  department by code. contract_number names a contract by its
+                  number.
                 </li>
                 <li>
                   At most {rowsText(2_000)} ({rowsText(150)} for people) and
@@ -431,6 +432,18 @@ export function ImportsWorkspace({
                   brands that already have a contract with a service of their
                   unit or department, so until contracts are entered the
                   Business Head loads brand_members.csv.
+                </li>
+                <li>
+                  Contracts of clients from before the panel: load
+                  contracts.csv, then contract_services.csv. Each contract needs
+                  its number and the status it has now. If it is active or
+                  paused, give the end it has now, or leave the end and the term
+                  empty when it runs on. Clients whose contract came from a deal
+                  in the panel are refused. Nobody gets a message.
+                </li>
+                <li>
+                  Holidays: one row for each day. A day that is on the list
+                  already is refused, so leave it out.
                 </li>
                 <li>
                   Never put passwords, bank, card, PAN or Aadhaar numbers in any

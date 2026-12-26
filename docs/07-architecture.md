@@ -145,8 +145,8 @@ Business logic in TypeScript is limited to formatting, forms and integration map
   - salary, bank and ID numbers are kept out of the panel;
   - personal fields live in `people_private` (HR only).
 - **Consent:** WhatsApp messages to client contacts only with a recorded opt-in (`whatsapp_opt_in`, `whatsapp_opt_in_at`).
-- **Retention** (proposed, Q-30):
-  - notifications for 12 months;
+- **Retention** (proposed, Q-30; nightly jobs, docs/02):
+  - notifications for 12 months, read or not;
   - `audit_log` for 7 years (finance overlap);
   - `ad_spend_intraday` for 90 days;
   - candidates not hired, 12 months after closing.

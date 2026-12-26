@@ -440,7 +440,9 @@ describe("the summary box", () => {
     expect(await screen.findByText("Theirs")).toBeTruthy();
     expect(save).toHaveBeenCalledWith({ id: ID, summary: "Old", was: "Old" });
     expect(state()).toBe("unsaved");
-    expect(await screen.findByRole("button", { name: "Approve" })).toHaveProperty("disabled", true); // "Approving" until the answer is in
+    expect(
+      await screen.findByRole("button", { name: "Approve" }),
+    ).toHaveProperty("disabled", true); // "Approving" until the answer is in
     fireEvent.click(screen.getByRole("button", { name: "Use the newer text" }));
     expect(box().value).toBe("Theirs");
   });

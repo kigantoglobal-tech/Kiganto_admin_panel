@@ -165,7 +165,7 @@ end $$;
 select is((select role::text from public.people where id = pg_temp.me()), 'founder', 'the signed-in person holds the role of this file');
 
 -- ==== 1. The seed alone (docs/04 §8 item 1) ====================================================
-select is((pg_temp.seen(pg_temp.me()))::text, 'access_grants=2 alert_rules=all allowed_email_domains=all audit_log=some brand_members=13 brands=6 business_units=all departments=all kpi_definitions=all opportunities=8 people=14 role_profiles=all services=all settings=all sheet_template_columns=all sheet_templates=all tasks=40 opportunities_public=8',
+select is((pg_temp.seen(pg_temp.me()))::text, 'access_grants=2 alert_rules=all allowed_email_domains=all audit_log=some brand_members=13 brands=6 business_units=all departments=all kpi_definitions=all opportunities=8 opportunity_stage_history=8 people=14 role_profiles=all services=all settings=all sheet_template_columns=all sheet_templates=all tasks=40 opportunities_public=8',
   '§8.1 rows read per table and view of public, seed only (reference tables: all = every row)');
 select is((pg_temp.value(pg_temp.me(), 'select string_agg(slug, '' '' order by slug) from public.brands'))::text, 'demo-foods demo-internal-lab mock-motors placeholder-fitness sample-skincare test-threads',
   '§8.1 brands, by slug');
@@ -630,8 +630,8 @@ select is((pg_temp.run_as(pg_temp.me(), 'select 1 from public.thread_messages'))
   '§8.5 Postgres Changes on thread_messages: the rows this role can select');
 select is((pg_temp.run_as(pg_temp.me(), 'select 1 from public.message_reactions'))::text, '0',
   '§8.5 Postgres Changes on message_reactions: the rows this role can select');
-select is((pg_temp.run_as(pg_temp.me(), 'select 1 from public.notifications'))::text, '0',
-  '§8.5 Postgres Changes on notifications: the rows this role can select');
+select is((pg_temp.run_as(pg_temp.me(), 'select 1 from public.notifications'))::text, '5',
+  '§8.5 Postgres Changes on notifications: the rows this role can select [P2-T02 deal_amount: the 4 fixture proposals, and contract K7, whose deal OPP-0004 has no proposal price]');
 select is((pg_temp.run_as(pg_temp.me(), 'select 1 from public.notifications where recipient_id is distinct from public.current_person_id()'))::text, '0',
   '§8.5 notifications of anyone else: none');
 select is((pg_temp.run_as(pg_temp.me(), 'select 1 where public.can_use_realtime_topic(''thread:07070000-0000-4000-8000-000000000001'')'))::text, '1',

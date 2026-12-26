@@ -148,8 +148,8 @@ select is(pg_temp.not_selectable('contract_services'), '{monthly_fee,one_time_fe
   'contract_services: every column but monthly_fee and one_time_fee is selectable');
 select is(pg_temp.not_selectable('opportunities'), '{contact_email,contact_phone}'::text[],
   'opportunities: every column but contact_email and contact_phone is selectable');
-select is(pg_temp.not_selectable('proposals'), '{value,monthly_value}'::text[],
-  'proposals: every column but value and monthly_value is selectable');
+select is(pg_temp.not_selectable('proposals'), '{value,monthly_value,below_billing_rule}'::text[],
+  'proposals: every column but value, monthly_value and below_billing_rule is selectable (P2-T02: the flag gives the price away)');
 select is(pg_temp.not_selectable('projects'), '{value}'::text[],
   'projects: every column but value is selectable (P1-T14 round 2: value for the Team Lead and above and Finance, view projects_public)');
 select is(pg_temp.not_selectable('people'), '{auth_user_id}'::text[],
@@ -194,7 +194,7 @@ select ok(
 -- ---- the accessors behind the views ------------------------------------------------------------------
 select is(
   (select count(*)::int from pg_proc p where p.pronamespace = 'private'::regnamespace and p.proname like '%\_hidden'),
-  16, 'sixteen accessors in schema private, one per view (seven from P1-T03, eight from P1-T04, one from P1-T14)');
+  17, 'seventeen accessors in schema private (seven from P1-T03, eight from P1-T04, one from P1-T14, proposal_below_hidden from P2-T02)');
 select is_empty(
   $$ select p.oid::regprocedure::text from pg_proc p
      where p.pronamespace = 'private'::regnamespace and p.proname like '%\_hidden'

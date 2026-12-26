@@ -1,0 +1,269 @@
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Saved } from "../_lib/errors";
+import { DRAFT_EVERY, RecordForm } from "./RecordForm";
+import { SowApproval } from "./SowApproval";
+import { StageMover } from "./StageMover";
+
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+
+beforeEach(() => refresh.mockReset());
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+const FIELDS = [
+  {
+    name: "source",
+    label: "Source",
+    type: "select" as const,
+    options: [
+      { value: "website", label: "Website" },
+      { value: "referral", label: "Referral" },
+      { value: "event", label: "Event" },
+    ],
+  },
+  { name: "city", label: "City" },
+];
+
+function form(action: () => Promise<Saved>, extra = {}) {
+  return (
+    <RecordForm
+      title="Details"
+      fields={FIELDS}
+      initial={{ source: "website", city: "Pune" }}
+      base="b1"
+      action={action}
+      submitLabel="Save"
+      {...extra}
+    />
+  );
+}
+const fill = () => {
+  fireEvent.change(screen.getByLabelText("Source"), {
+    target: { value: "event" },
+  });
+  fireEvent.change(screen.getByLabelText("City"), {
+    target: { value: "Kochi" },
+  });
+};
+const save = () =>
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+describe("RecordForm", () => {
+  it("keeps the chosen option and the text after a refused save, and says where to go", async () => {
+    const action = vi.fn(async (): Promise<Saved> => ({
+      ok: false,
+      error: "Complete the C1 form first.",
+      fields: { city: "Add a real city." },
+      next: { label: "Go to calls", href: "#calls" },
+    }));
+    render(form(action));
+    fill();
+    save();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Complete the C1 form first.",
+    );
+    expect(screen.getByLabelText("Source")).toHaveValue("event");
+    expect(screen.getByLabelText("City")).toHaveValue("Kochi");
+    expect(screen.getByLabelText("City")).toHaveAccessibleDescription(
+      "Add a real city.",
+    );
+    expect(screen.getByRole("link", { name: "Go to calls" })).toHaveAttribute(
+      "href",
+      "#calls",
+    );
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("keeps the chosen option after a successful save", async () => {
+    const action = vi.fn(async (): Promise<Saved> => ({
+      ok: true,
+      message: "Done.",
+      base: "b2",
+    }));
+    render(form(action));
+    fill();
+    save();
+    expect(await screen.findByText("Done.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Source")).toHaveValue("event");
+    expect(action).toHaveBeenCalledWith(
+      { source: "event", city: "Kochi" },
+      "b1",
+    );
+    // The next save goes on from the version this one made.
+    // The button reads "Saving" until the first save is all the way through.
+    await screen.findByRole("button", { name: "Save" });
+    save();
+    await waitFor(() => expect(action).toHaveBeenCalledTimes(2));
+    expect(action).toHaveBeenLastCalledWith(expect.anything(), "b2");
+  });
+
+  it("keeps the text when the save fails altogether", async () => {
+    render(
+      form(async () => {
+        throw new Error("network");
+      }),
+    );
+    fill();
+    save();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "What you typed is still here.",
+    );
+    expect(screen.getByLabelText("City")).toHaveValue("Kochi");
+  });
+
+  it("saves a draft 5 seconds after a change", async () => {
+    vi.useFakeTimers();
+    const draft = vi.fn(async (): Promise<Saved> => ({ ok: true, base: "b2" }));
+    render(form(vi.fn(), { draft }));
+    fill();
+    await act(() => vi.advanceTimersByTimeAsync(DRAFT_EVERY - 100));
+    expect(draft).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(draft).toHaveBeenCalledExactlyOnceWith(
+      { source: "event", city: "Kochi" },
+      "b1",
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Draft saved at");
+  });
+});
+
+describe("StageMover", () => {
+  const checks = [
+    { stage: "contacted" as const, blocked: null },
+    {
+      stage: "onboarding" as const,
+      blocked: "SOW version 1 is not approved yet.",
+    },
+    { stage: "lost" as const, blocked: null },
+  ];
+
+  it("says why a stage is not ready and where to fix it", () => {
+    render(<StageMover stage="lead" checks={checks} action={vi.fn()} />);
+    expect(screen.getByLabelText("Move to")).toHaveValue("contacted");
+    fireEvent.change(screen.getByLabelText("Move to"), {
+      target: { value: "onboarding" },
+    });
+    expect(
+      screen.getByText(/Not ready yet: SOW version 1 is not approved yet\./),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Go to SOW" })).toHaveAttribute(
+      "href",
+      "#sow",
+    );
+  });
+
+  it("keeps the stage, the note and the reason after a refusal", async () => {
+    const action = vi.fn(async (): Promise<Saved> => ({
+      ok: false,
+      error: "Not yet.",
+    }));
+    render(<StageMover stage="lead" checks={checks} action={action} />);
+    fireEvent.change(screen.getByLabelText("Move to"), {
+      target: { value: "lost" },
+    });
+    fireEvent.change(screen.getByLabelText("Note"), {
+      target: { value: "Spoke today" },
+    });
+    fireEvent.change(screen.getByLabelText("Why was it lost? (required)"), {
+      target: { value: "Chose a rival" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Move deal" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Not yet.");
+    expect(action).toHaveBeenCalledWith({
+      stage: "lost",
+      note: "Spoke today",
+      lost_reason: "Chose a rival",
+      nurture_until: "",
+    });
+    expect(screen.getByLabelText("Move to")).toHaveValue("lost");
+    expect(screen.getByLabelText("Note")).toHaveValue("Spoke today");
+    expect(screen.getByLabelText("Why was it lost? (required)")).toHaveValue(
+      "Chose a rival",
+    );
+  });
+});
+
+describe("SowApproval", () => {
+  const seen = { monthly_value: 12_500_000, start_on: "2026-02-01" };
+  const approve = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Approve SOW" }));
+
+  it("sends back exactly the values on the screen", async () => {
+    const action = vi.fn(async () => ({ ok: true as const }));
+    render(<SowApproval seen={seen} names={{}} action={action} />);
+    expect(screen.getByText(/1,25,000/)).toBeInTheDocument();
+    approve();
+    expect(await screen.findByText("SOW approved.")).toBeInTheDocument();
+    expect(action).toHaveBeenCalledExactlyOnceWith(seen);
+  });
+
+  it("shows the new values after a change, and approves them only on a new click", async () => {
+    const now = { ...seen, monthly_value: 9_000_000 };
+    const action = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, error: "This SOW changed.", now })
+      .mockResolvedValueOnce({ ok: true });
+    render(<SowApproval seen={seen} names={{}} action={action} />);
+    approve();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This SOW changed.",
+    );
+    expect(screen.getByText(/90,000/)).toBeInTheDocument();
+    expect(screen.queryByText(/1,25,000/)).toBeNull();
+    expect(screen.getAllByText(/· Changed/)).toHaveLength(1);
+    expect(action).toHaveBeenCalledTimes(1);
+    await screen.findByRole("button", { name: "Approve SOW" });
+    approve();
+    expect(await screen.findByText("SOW approved.")).toBeInTheDocument();
+    expect(action).toHaveBeenLastCalledWith(now);
+  });
+
+  it("makes a contract that is not at the approved price or term stand out", () => {
+    render(
+      <SowApproval
+        seen={{
+          ...seen,
+          contract_fee_differs: true,
+          contract_term_differs: false,
+        }}
+        names={{}}
+        action={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/^Different: the contract fee/)).toHaveClass(
+      "text-status-critical",
+      "font-semibold",
+    );
+    expect(screen.getByText("No difference")).not.toHaveClass(
+      "text-status-critical",
+    );
+  });
+
+  it("does not swap the values when the page refreshes behind it", async () => {
+    const action = vi.fn(async () => ({ ok: true as const }));
+    const { rerender } = render(
+      <SowApproval seen={seen} names={{}} action={action} />,
+    );
+    rerender(
+      <SowApproval
+        seen={{ ...seen, monthly_value: 9_000_000 }}
+        names={{}}
+        action={action}
+      />,
+    );
+    expect(screen.getByText(/1,25,000/)).toBeInTheDocument();
+    approve();
+    await waitFor(() => expect(action).toHaveBeenCalledWith(seen));
+  });
+});

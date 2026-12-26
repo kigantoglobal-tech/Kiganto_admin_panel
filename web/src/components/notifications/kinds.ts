@@ -292,6 +292,16 @@ export const NOTIFICATION_KINDS: readonly KindSpec[] = [
     text: "Your role or department changed; new steps are waiting",
   },
   {
+    kind: "deal_amount",
+    label: "Deal amount",
+    priority: "normal",
+    push: true,
+    email: "if_unread",
+    whatsapp: false,
+    can_mute: false,
+    text: "A deal has an amount, or its amount changed",
+  },
+  {
     kind: "setup_request",
     label: "Setup request",
     priority: "high",

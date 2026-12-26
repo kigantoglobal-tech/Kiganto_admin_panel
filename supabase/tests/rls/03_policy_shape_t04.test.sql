@@ -316,9 +316,9 @@ select is(
         'meeting_participants.external_email', 'opportunities.contact_email', 'opportunities.contact_phone',
         'people.auth_user_id', 'people_costs.monthly_cost', 'people_private.date_of_birth',
         'people_private.documents_due_on', 'people_private.emergency_contact', 'people_private.personal_email',
-        'people_private.personal_phone', 'projects.value', 'proposals.monthly_value', 'proposals.value', 'work_sheets.google_file_id',
+        'people_private.personal_phone', 'projects.value', 'proposals.below_billing_rule', 'proposals.monthly_value', 'proposals.value', 'work_sheets.google_file_id',
         'work_sheets.url'],
-  'hidden columns: exactly these 35 are not selectable by authenticated (projects.value added by P1-T14 round 2)');
+  'hidden columns: exactly these 36 are not selectable by authenticated (projects.value added by P1-T14 round 2, proposals.below_billing_rule by P2-T02)');
 select is_empty(
   $$ select c.relname || '.' || a.attname
      from pg_attribute a join pg_class c on c.oid = a.attrelid
@@ -406,7 +406,7 @@ select is(
   array['contract_services.monthly_fee', 'contract_services.one_time_fee', 'contracts.monthly_fee', 'contracts.one_time_fee',
         'contracts.performance_terms', 'daily_updates.blocker', 'daily_updates.completed', 'daily_updates.dept_fields',
         'daily_updates.in_progress', 'daily_updates.next_step', 'daily_updates.no_blocker', 'daily_updates.pending',
-        'projects.value', 'proposals.monthly_value', 'proposals.value', 'work_sheets.google_file_id', 'work_sheets.url'],
+        'projects.value', 'proposals.below_billing_rule', 'proposals.monthly_value', 'proposals.value', 'work_sheets.google_file_id', 'work_sheets.url'],
   -- projects.value (P1-T14 round 2): money the Founder reads on the table too; the Portal Admin's audit
   -- tables do not include projects.
   'audit: hidden columns left readable in the trail are exactly the Founder allowlist (fees, values, daily update content, sheet links)');

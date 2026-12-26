@@ -50,7 +50,7 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 | Brands | RW | RW | S, assign⁴ | S, assign⁴ | RW | — | R | S W | S, assign⁴ | S | — | — | R | — |
 | Sales pipeline | R | RW | — | — | RW | O W | RW | S W | brief only | — | — | — | R | — |
 | Contracts and fees | R | RW | — | — | RW | — | — | S | — | — | — | — | RW | — |
-| SOW | R | R | S | S | R | — | — | S W | S W | S | — | — | R | — |
+| SOW⁷ | R, approve | R, approve | S | S | R | — | — | S W | S W | S | — | — | R | — |
 | Invoices and payments | R | R | — | — | R | — | — | S, mark sent⁶ | — | — | — | — | RW | — |
 | Tasks and projects | R | RW | S W | S W | S | O | O | S W | S W | O W | — | — | — | — |
 | Content, ads, SEO, influencer, studio | R | R | S W | S | R | — | — | S | S W | S W | — | — | — | — |
@@ -81,6 +81,8 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 ⁵ User decision, 2026-12-24 ("brand lines only"): the Account Manager is the bridge between sales, the company and the brand. For each brand they manage (`brands.account_manager_id`), they see who is assigned (`brand_members`, current and past), every task's status and history on the brand (already in "Tasks and projects S W"), and, per person and day, the daily update lines logged to that brand: the linked task, the hours, the person and `work_date`, and whether the day's update was submitted ("Update not submitted" when it was not, G-10). They never see the rest of the daily update: not `completed`, `in_progress`, `pending`, `blocker`, `next_step`, `dept_fields`, `submitted_at` or `is_late`, not lines for other brands, not lines with no brand. This is a read-only, brand-scoped path, the `security definer` function `public.brand_work_lines(brand, from, to)` (P1-T26); the `daily_updates` and `daily_update_items` policies are not widened. It serves the brand's AM, the Founder and the Business Head only; the Head of Sales, other AMs, Team Leads, employees and every other role get nothing from it. A line on a task the AM cannot read shows without the task. Days with no update owed (day off, holiday, approved leave, before joining) read "No update due", without the reason.
 
 ⁶ 2026-12-25, coordinator's choice, told to the user (P2-T06 security review M-1): the Account Manager reads the invoices and payments of their own brands and marks an invoice sent. They may take "sent" back until the due date has passed (India time); after that only Finance does, because it would restart the unpaid alert (coordinator's decision, 2026-12-25, R-2). While it is not sent they may also correct its month, contract or brand. Adding an invoice, its amounts, voiding it or bringing it back, credit notes and payments are Finance's (`private.writes_billing()`). Before this the row said "S W".
+
+⁷ User decision, 2026-12-25 (Q-15): the Business Head and the Founder approve any SOW, one they wrote themselves included; nobody else approves one (function `approve_sow`). The amount of a deal is not approved by anyone. The SOW is read by delivery teams, so it holds no price: the approver sees the price and the contract's fee and term through `sow_approval_values`, which answers only those two. Keep prices out of the SOW file too, because everyone who reads the SOW can open its link.
 
 ## 4. How RLS is written
 
@@ -146,7 +148,7 @@ Channels are created with `config: { private: true }`. Public channels are not u
 
 | Data | Visible to |
 |---|---|
-| Contract and proposal fees (`monthly_fee`, `value`) | Founder, BH, Head of Sales, Finance, the brand's AM. Delivery teams see service names only (view `contract_services_public`) |
+| Contract and proposal fees (`monthly_fee`, `value`), and whether they are below the billing minimum | Founder, BH, Head of Sales, Finance, the brand's AM. Delivery teams see service names only (view `contract_services_public`) |
 | Client contact email and phone | Brand members except `observer` role, AM, Head of Sales |
 | Creator contact fields | Influencer department, DMH |
 | `people.work_phone` | Everyone signed in (needed for WhatsApp alerts); personal phone in `people_private` |

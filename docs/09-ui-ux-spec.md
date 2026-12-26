@@ -135,6 +135,9 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/handover` | Bulk reassignment (F24) | TL, HR |
 | `/settings` | My notifications, quiet hours, push, theme | all |
 | `/admin/*` | `settings`, `alert-rules`, `role-profiles`, `integrations`, `imports`, `sync-runs`, `audit`, `people-roles` | Admin, Founder, BH |
+| `/admin/settings` | Every key of `settings` by subject, read from the database: meaning, a field that fits, limits, what it affects, the last change and earlier ones. A key without words of its own shows under Other, with its description and fields made from its value | Admin, Founder, BH |
+| `/admin/alert-rules` | Every rule: what it watches, whether it runs, on or off, severity, thresholds, a sentence saying who is told and when, open alerts, changes. `?rule=<code>` opens one | Admin, Founder, BH |
+| `/admin/audit` | Read only: who, what, from, to, newest first, 50 on a page. The search (`record`, `person`, `table`, `action`, `from`, `to`, days in India) is in the URL | Admin, Founder |
 | `/no-access` | Request access panel (F17) | all |
 
 ## 5. Key components

@@ -153,7 +153,7 @@ select is(pg_temp.matrix($q$ update public.settings set value = '{"start": "09:3
   pg_temp.want('1 1 0 0 0 0 0 0 0 0 0 0 0 0'), 'settings.working_hours: only the Founder and the Business Head');
 select is(pg_temp.matrix($q$ update public.settings set value = '"Asia/Kolkata"' where key = 'timezone' $q$),
   pg_temp.want('1 1 0 0 0 0 0 0 0 0 0 0 0 0'), 'settings.timezone: only the Founder and the Business Head');
-select is(pg_temp.matrix($q$ update public.settings set value = '"x"' where key = 'billing_rules' $q$),
+select is(pg_temp.matrix($q$ update public.settings set value = '{"min_monthly_per_category_paise": 4000000, "min_per_deed_paise": 10000000}' where key = 'billing_rules' $q$),
   pg_temp.want('1 1 0 0 0 0 0 0 0 0 0 0 0 0'), 'settings.billing_rules: Founder, Business Head');
 -- The Portal Admin's keys: joiner_tools, notification_email_delay_min, people_sheets_folder,
 -- sheet_sync_minutes.

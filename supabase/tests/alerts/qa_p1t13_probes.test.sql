@@ -627,8 +627,8 @@ select is(pg_temp.setp(1, 'task_overdue', '{"tl_after_days": 4}'), '22023', 'par
 select is(pg_temp.setp(1, 'task_overdue', '{"tl_after_days": 4, "top_after_days": 8, "x": 1}'), '22023', 'params: an extra key');
 select is(pg_temp.setp(1, 'task_overdue', '{"tl_after_days": "4", "top_after_days": 8}'), '22023', 'params: a number as text');
 select is(pg_temp.setp(1, 'task_overdue', '{"tl_after_days": 0, "top_after_days": 8}'), '22023', 'params: zero');
-select is(pg_temp.setp(1, 'task_overdue', '{"tl_after_days": 1, "top_after_days": 10000000}'), '1', 'params: 1 and 10,000,000 are the bounds');
-select is(pg_temp.setp(1, 'task_overdue', '{"tl_after_days": 1, "top_after_days": 10000001}'), '22023', 'params: above 10,000,000');
+select is(pg_temp.setp(1, 'task_overdue', '{"tl_after_days": 1, "top_after_days": 365}'), '1', 'params: 1 and 365 days are the bounds (P4-T11)');
+select is(pg_temp.setp(1, 'task_overdue', '{"tl_after_days": 1, "top_after_days": 366}'), '22023', 'params: above 365 days');
 select is(pg_temp.setp(1, 'task_overdue', '{"tl_after_days": 1.5, "top_after_days": 8}'), '22023', 'params: not whole');
 select is(pg_temp.setp(1, 'task_overdue', '{"tl_after_days": -1, "top_after_days": 8}'), '22023', 'params: negative');
 select is(pg_temp.try(pg_temp.p(1), 'update public.alert_rules set params = null where code = ''task_overdue'''), '22023', 'params: null');

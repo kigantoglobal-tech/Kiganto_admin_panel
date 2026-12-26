@@ -151,6 +151,14 @@ The workflow's first step refuses to touch a database that does not say `staging
 2. Do **not** set `LIVE_CALLS`. Without it every email, push and WhatsApp send on staging is mocked: the staging people are fictional `kigantoglobal.test` addresses. It is one switch for the whole project: turning it on for email also turns on every sync that has a token in Vault (docs/08).
 3. `CRON_SECRET` and the Vault value in step 7 must always be the same; change them together.
 
+#### Lead intake (optional)
+
+The website form and Meta lead ads (P2-T09, [docs/08](08-integrations.md#lead-intake-website-form-and-meta-lead-ads)). Without these secrets the function refuses every caller; nothing else depends on it. Names only here; make each value as for `CRON_SECRET`, with a different value for each.
+
+1. **Website form:** `WEBSITE_LEAD_SECRET`. Give the same value to the website's server, through the password manager. The address is `https://<project reference>.supabase.co/functions/v1/lead-intake/website`.
+2. **Meta lead ads:** `META_APP_SECRET` (Meta app, **App settings**, **Basic**), `META_LEADS_VERIFY_TOKEN`, and `META_LEADS_PAGE_IDS` = the ids of Kiganto's own Facebook pages, with commas between them (not a secret; no client pages). In the Meta app, **Webhooks**, **Page**, field `leadgen`: callback address `https://<project reference>.supabase.co/functions/v1/lead-intake/meta` and the same verify token.
+3. **Reading the Meta leads, production only:** `META_LEADS_ACCESS_TOKEN` (a page token with `leads_retrieval`) and `LIVE_CALLS` = `1`. `LIVE_CALLS` also turns on email, push and Google Calendar where their own secrets are set.
+
 ### 7. Vault secrets
 
 1. Supabase, **Integrations**, **Vault**, **Secrets**, **Add new secret**, twice:
@@ -191,6 +199,7 @@ docs/10 step 8.8 may already have turned Google on in the staging project, befor
 
    Then read the `FAIL` line: it names the setting and the step of this page. Common ones:
    - `WARN db no kiganto cron jobs`: the background jobs were not scheduled (for example `app.environment` was set after the first push). In the **SQL Editor** run `select private.schedule_kiganto_jobs(); select private.schedule_sync_jobs();` (safe to run again; it replaces the jobs), then **Re-run all jobs**.
+   - In the same case, also run `select private.schedule_kpi_job();` in the **SQL Editor**: it schedules the nightly KPI job (01:00 IST). Safe to run again.
    - In the same case, also run `select private.schedule_competitor_job();`: it schedules the weekly competitor snapshots (Monday 06:00 IST). Safe to run again.
    - In the same case, also run `select private.schedule_client_report_jobs();`: it schedules the client reports (every 5 minutes) and the monthly drafts (06:11 IST). Safe to run again.
    - "Not set: ..." names a GitHub secret or variable that is missing or misspelt: add it (step 4), then **Re-run failed jobs**.

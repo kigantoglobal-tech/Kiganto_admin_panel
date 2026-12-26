@@ -4,6 +4,7 @@ import { ErrorState } from "@/components/data/ErrorState";
 import type { Me } from "@/lib/auth/me";
 import { ENUM_VALUES, enumLabel } from "@/lib/enums";
 import { formatDate, formatDateTime, MISSING_LABEL } from "@/lib/format";
+import { DeliverablesSection } from "../[slug]/_components/Deliverables";
 import { IssuesSection } from "../[slug]/_components/Issues";
 import { istToday } from "../../updates/_lib/dates";
 import {
@@ -36,11 +37,14 @@ export async function BrandOverview({
   brand,
   mayEdit,
   issueParam,
+  lineParam,
 }: {
   me: Me;
   brand: BrandRecord;
   mayEdit: boolean;
   issueParam?: string;
+  /** ?line=<SOW line id> (P2-T04). */
+  lineParam?: string;
 }) {
   const mayAssign = mayEdit || assignsInArea(me.role);
   const setsManager = mayEdit && setsAccountManager(me.role);
@@ -53,7 +57,7 @@ export async function BrandOverview({
   return (
     <>
       <Health brand={brand} mayEdit={mayEdit} />
-      {/* P2-T04: the "This month" deliverables strip goes here (_components/Deliverables*). */}
+      <DeliverablesSection brand={brand} lineParam={lineParam} />
       <IssuesSection brand={brand} mayEdit={mayEdit} issueParam={issueParam} />
       <Panel id="brand-about" title="About the brand">
         <Facts

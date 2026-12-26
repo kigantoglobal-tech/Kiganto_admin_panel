@@ -1,0 +1,327 @@
+import { Users } from "lucide-react";
+import Link from "next/link";
+import { istToday, UUID } from "@/app/(app)/decisions/_lib/registers";
+import { loadAlertBadges } from "@/app/(app)/tasks/_shared/alert-badges";
+import { EmptyState } from "@/components/data/EmptyState";
+import { ErrorState } from "@/components/data/ErrorState";
+import { requireMe } from "@/lib/auth/require-me";
+import { APP_ROLES } from "@/lib/enums";
+import {
+  HR_LIMIT,
+  LEAVE_LIMIT,
+  loadDirectory,
+  loadHrRequests,
+  loadLeave,
+  loadOtherHr,
+  loadPolicies,
+  loadSwitches,
+  PEOPLE_LIMIT,
+} from "../_lib/data";
+import {
+  type DirectoryFilters,
+  filterDirectory,
+  policySummaries,
+  seesLeavers,
+} from "../_lib/model";
+import { AskHrForm, AskLeaveForm, AssignPolicyForm } from "./PeopleForms";
+import {
+  Card,
+  DirectoryFilterForm,
+  DirectoryTable,
+  HrRequestList,
+  LeaveList,
+  MyPolicies,
+  PolicyProgress,
+} from "./PeopleParts";
+
+/** The tabs of /people. Each reads as the signed-in person; RLS decides the rows (docs/04 §3). */
+
+function Failed({ what }: { what: string }) {
+  return (
+    <ErrorState
+      description={`${what} could not be loaded. Nothing was changed. Try again in a moment.`}
+    />
+  );
+}
+
+function Cut({ children }: { children: string }) {
+  return (
+    <p role="status" className="text-muted-foreground text-sm">
+      {children}
+    </p>
+  );
+}
+
+const TAKEN_OVER =
+  "This is handled in HRMS now. What was asked here before stays below.";
+
+export async function DirectoryTab({
+  asked,
+}: {
+  asked: Record<keyof DirectoryFilters, string>;
+}) {
+  const me = await requireMe();
+  const directory = await loadDirectory();
+  if (directory === null) return <Failed what="The people directory" />;
+  const leavers = seesLeavers(me.role);
+  const filters: DirectoryFilters = {
+    q: asked.q.slice(0, 80),
+    department: UUID.test(asked.department) ? asked.department : "",
+    role: (APP_ROLES as readonly string[]).includes(asked.role)
+      ? asked.role
+      : "",
+    status:
+      ["onboarding", "active"].includes(asked.status) ||
+      (leavers && ["on_leave", "notice", "exited"].includes(asked.status))
+        ? asked.status
+        : "",
+  };
+  const rows = filterDirectory(directory.rows, filters);
+  const badges = me.role === "hr";
+  const alerts = badges
+    ? await loadAlertBadges(
+        "person",
+        rows.map((r) => r.id),
+      )
+    : new Map();
+  return (
+    <div className="flex flex-col gap-4">
+      <DirectoryFilterForm
+        filters={filters}
+        departments={directory.departments}
+        leavers={leavers}
+      />
+      <p role="status" className="text-muted-foreground text-sm">
+        {rows.length === 1 ? "1 person" : `${rows.length} people`}
+        {directory.cut
+          ? `. Only the first ${PEOPLE_LIMIT} people were read, so some may be missing.`
+          : ""}
+      </p>
+      {rows.length === 0 ? (
+        <EmptyState title="Nobody matches" icon={Users}>
+          Change the search or{" "}
+          <Link href="/people" className="text-link underline">
+            show everyone
+          </Link>
+          .
+        </EmptyState>
+      ) : (
+        <DirectoryTable rows={rows} alerts={alerts} badges={badges} />
+      )}
+    </div>
+  );
+}
+
+/** docs/02 F21: a person asks, their manager or HR decides. No balances: HRMS has them (Q-09). */
+export async function LeaveTab() {
+  const me = await requireMe();
+  const [mine, waiting, decided, on] = await Promise.all([
+    loadLeave({ person: me.person.id }),
+    loadLeave("waiting"),
+    loadLeave("decided"),
+    loadSwitches(),
+  ]);
+  const badges = me.role === "hr";
+  const today = istToday();
+  const others =
+    waiting === null ||
+    decided === null ||
+    waiting.rows.length + decided.rows.length > 0;
+  return (
+    <div className="flex flex-col gap-5">
+      {others ? (
+        <Card id="leave-waiting" title="Waiting for a decision">
+          {waiting === null ? (
+            <Failed what="The waiting requests" />
+          ) : (
+            <>
+              <LeaveList
+                rows={waiting.rows}
+                own={false}
+                hr={badges}
+                today={today}
+                badges={badges}
+                empty="Nothing is waiting."
+              />
+              {waiting.cut ? (
+                <Cut>{`Only the first ${LEAVE_LIMIT} are shown.`}</Cut>
+              ) : null}
+            </>
+          )}
+        </Card>
+      ) : null}
+      <Card id="leave-ask" title="Ask for leave">
+        {on.leave ? (
+          <>
+            <p className="text-muted-foreground max-w-prose text-sm">
+              Your manager decides. While you are away someone can cover for
+              you:{" "}
+              <Link
+                href="/settings/delegation"
+                className="text-link underline underline-offset-4"
+              >
+                set up cover
+              </Link>
+              . Leave balances are in HRMS, not here.
+            </p>
+            <AskLeaveForm />
+          </>
+        ) : (
+          <p className="text-sm">{TAKEN_OVER}</p>
+        )}
+      </Card>
+      <Card id="leave-mine" title="My leave">
+        {mine === null ? (
+          <Failed what="Your leave" />
+        ) : (
+          <LeaveList
+            rows={mine.rows}
+            own
+            hr={badges}
+            today={today}
+            badges={false}
+            empty="You have not asked for leave here."
+          />
+        )}
+      </Card>
+      {others ? (
+        <Card id="leave-decided" title="Decided">
+          {decided === null ? (
+            <Failed what="The decided requests" />
+          ) : (
+            <>
+              <LeaveList
+                rows={decided.rows}
+                own={false}
+                hr={badges}
+                today={today}
+                badges={badges}
+                empty="Nothing decided yet."
+              />
+              {decided.cut ? (
+                <Cut>{`Only the latest ${LEAVE_LIMIT} are shown.`}</Cut>
+              ) : null}
+            </>
+          )}
+        </Card>
+      ) : null}
+    </div>
+  );
+}
+
+export async function HrRequestsTab() {
+  const me = await requireMe();
+  const answers = me.role === "hr";
+  const reads = answers || ["founder", "business_head"].includes(me.role);
+  const [mine, others, on, otherHr] = await Promise.all([
+    loadHrRequests("mine"),
+    reads ? loadHrRequests("others") : null,
+    loadSwitches(),
+    loadOtherHr(),
+  ]);
+  const now = new Date();
+  return (
+    <div className="flex flex-col gap-5">
+      {reads ? (
+        <Card id="hr-others" title="Requests to HR">
+          {others === null ? (
+            <Failed what="The requests to HR" />
+          ) : (
+            <>
+              <HrRequestList
+                rows={others.rows}
+                own={false}
+                canAnswer={answers}
+                now={now}
+                empty="No requests."
+              />
+              {others.cut ? (
+                <Cut>{`Only the first ${HR_LIMIT} open ones are shown.`}</Cut>
+              ) : null}
+            </>
+          )}
+        </Card>
+      ) : null}
+      <Card id="hr-ask" title="Ask HR">
+        {!on.hr_requests ? (
+          <p className="text-sm">{TAKEN_OVER}</p>
+        ) : otherHr === false ? (
+          <p className="text-sm">
+            {answers
+              ? "You are the only HR person here, and nobody answers their own request. Ask the Business Head."
+              : "There is no HR person here who could answer. Ask the Business Head."}
+          </p>
+        ) : (
+          <AskHrForm />
+        )}
+      </Card>
+      <Card id="hr-mine" title="My requests">
+        {mine === null ? (
+          <Failed what="Your requests" />
+        ) : (
+          <HrRequestList
+            rows={mine.rows}
+            own
+            canAnswer={false}
+            now={now}
+            empty="You have not asked HR anything here."
+          />
+        )}
+      </Card>
+    </div>
+  );
+}
+
+export async function PoliciesTab() {
+  const me = await requireMe();
+  const isHr = me.role === "hr";
+  const [mine, all, directory] = await Promise.all([
+    loadPolicies("mine"),
+    isHr ? loadPolicies("all") : null,
+    isHr ? loadDirectory() : null,
+  ]);
+  const lines = all ? policySummaries(all.rows) : [];
+  return (
+    <div className="flex flex-col gap-5">
+      <Card id="policies-mine" title="My policies">
+        {mine === null ? (
+          <Failed what="Your policies" />
+        ) : (
+          <MyPolicies rows={mine.rows} />
+        )}
+      </Card>
+      {isHr ? (
+        <>
+          <Card id="policies-all" title="Who has acknowledged">
+            {all === null ? (
+              <Failed what="The policies" />
+            ) : (
+              <>
+                <PolicyProgress lines={lines} />
+                {all.cut ? (
+                  <Cut>
+                    Not every assignment was read, so these counts are
+                    incomplete.
+                  </Cut>
+                ) : null}
+              </>
+            )}
+          </Card>
+          <Card id="policies-assign" title="Assign a policy">
+            {directory === null ? (
+              <Failed what="The people to choose from" />
+            ) : (
+              <AssignPolicyForm
+                known={lines.map((l) => l.policy)}
+                departments={directory.departments}
+                people={directory.rows
+                  .filter((p) => p.status !== "exited")
+                  .map((p) => ({ id: p.id, name: p.name }))}
+              />
+            )}
+          </Card>
+        </>
+      ) : null}
+    </div>
+  );
+}

@@ -51,10 +51,13 @@ export async function loadPipeline(
   await requireMe();
   const stages = SHOWS.find((item) => item.id === show)?.stages ?? [];
   const db = await createClient();
-  const { data, error } = await db
+  let query = db
     .from("opportunities")
     .select(PIPELINE_COLUMNS)
-    .in("stage", [...stages])
+    .in("stage", [...stages]);
+  // A marked duplicate (P2-T09) is not an open deal; it stays under All.
+  if (show === "open") query = query.is("duplicate_of", null);
+  const { data, error } = await query
     .order("stage_entered_at", { ascending: true })
     .order("code", { ascending: true })
     .limit(PIPELINE_LIMIT + 1);

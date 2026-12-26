@@ -1265,14 +1265,14 @@ isOneToOne: false
                   ]
                 },"creator_outreach": {
                   Row: {
-                    "at": string,"brand_id": string | null,"by_id": string | null,"campaign_id": string | null,"channel": Database["public"]['Enums']["contact_channel"] | null,"created_at": string,"created_by": string | null,"creator_id": string,"id": string,"outcome": string | null,"responded": boolean | null,"responded_at": string | null,"updated_at": string,"updated_by": string | null
+                    "at": string,"brand_id": string | null,"by_id": string | null,"campaign_id": string | null,"channel": Database["public"]['Enums']["contact_channel"] | null,"created_at": string,"created_by": string | null,"creator_id": string,"follow_up_on": string | null,"id": string,"outcome": string | null,"responded": boolean | null,"responded_at": string | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "at"?: string,"brand_id"?: string | null,"by_id"?: string | null,"campaign_id"?: string | null,"channel"?: Database["public"]['Enums']["contact_channel"] | null,"created_at"?: string,"created_by"?: string | null,"creator_id": string,"id"?: string,"outcome"?: string | null,"responded"?: boolean | null,"responded_at"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                    "at"?: string,"brand_id"?: string | null,"by_id"?: string | null,"campaign_id"?: string | null,"channel"?: Database["public"]['Enums']["contact_channel"] | null,"created_at"?: string,"created_by"?: string | null,"creator_id": string,"follow_up_on"?: string | null,"id"?: string,"outcome"?: string | null,"responded"?: boolean | null,"responded_at"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "at"?: string,"brand_id"?: string | null,"by_id"?: string | null,"campaign_id"?: string | null,"channel"?: Database["public"]['Enums']["contact_channel"] | null,"created_at"?: string,"created_by"?: string | null,"creator_id"?: string,"id"?: string,"outcome"?: string | null,"responded"?: boolean | null,"responded_at"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                    "at"?: string,"brand_id"?: string | null,"by_id"?: string | null,"campaign_id"?: string | null,"channel"?: Database["public"]['Enums']["contact_channel"] | null,"created_at"?: string,"created_by"?: string | null,"creator_id"?: string,"follow_up_on"?: string | null,"id"?: string,"outcome"?: string | null,"responded"?: boolean | null,"responded_at"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {

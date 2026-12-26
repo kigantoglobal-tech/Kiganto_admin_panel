@@ -1,7 +1,54 @@
 import Link from "next/link";
+import {
+  healthSummary,
+  integrationsAccess,
+  type Tone,
+} from "@/app/(app)/admin/integrations/_lib/integrations";
+import { loadIntegrations } from "@/app/(app)/admin/integrations/_lib/load";
+import { loadRunsSummary } from "@/app/(app)/admin/sync-runs/_lib/load";
+import { readsSyncRuns } from "@/app/(app)/admin/sync-runs/_lib/runs";
 import { requireMe } from "@/lib/auth/require-me";
-import { HomeSection, NotAvailableTile, TileRow } from "./parts";
+import { cn } from "@/lib/utils";
+import { HomeSection, TileRow } from "./parts";
 import { type HomeContext, MyAlertsSection, MyTasksSection } from "./sections";
+
+const TONES: Readonly<Record<Tone, string>> = {
+  ok: "text-status-ok",
+  attention: "text-status-attention",
+  critical: "text-status-critical",
+  neutral: "text-muted-foreground",
+};
+
+/** A state in words with its page: the same words and data as the page itself. */
+function StateTile({
+  label,
+  href,
+  text,
+  note,
+  tone,
+}: {
+  label: string;
+  href: string;
+  text: string;
+  note?: string;
+  tone: Tone;
+}) {
+  return (
+    <Link
+      href={href}
+      data-tile={label}
+      className="hover:bg-muted focus-visible:ring-ring/50 flex min-w-[7.5rem] flex-1 flex-col gap-0.5 rounded-lg border px-3 py-2 outline-none focus-visible:ring-3"
+    >
+      <span className={cn("text-base font-medium", TONES[tone])}>{text}</span>{" "}
+      <span className="text-sm">{label}</span>{" "}
+      {note ? (
+        <span className="text-muted-foreground text-xs">{note}</span>
+      ) : null}
+    </Link>
+  );
+}
+
+const NOT_LOADED = { text: "Not loaded", tone: "neutral" } as const;
 
 /**
  * The Portal Admin home (docs/04 §2): integration health, sync runs,
@@ -9,32 +56,62 @@ import { type HomeContext, MyAlertsSection, MyTasksSection } from "./sections";
  * records (docs/04 §1), so there are no updates or team work here. Under D9
  * they may still be assigned a task ("own": My tasks only), so v1 shows
  * their own tasks, the alerts the engine raised for them (access requests
- * among them) and the imports page; integration health and sync runs come
- * with their modules.
+ * among them) and the imports page. The two tiles read what the integrations
+ * and sync runs pages read (P3-T01); a role that may not open a page (a
+ * Portal Admin may set any home_page) gets no tile for it.
  */
 export async function AdminHome({ ctx }: { ctx: HomeContext }) {
-  await requireMe();
+  const me = await requireMe();
+  const [integrations, runs] = await Promise.all([
+    integrationsAccess(me.role) === "none" ? undefined : loadIntegrations(),
+    readsSyncRuns(me.role) ? loadRunsSummary(ctx.now) : undefined,
+  ]);
+  const health = integrations?.connections
+    ? healthSummary(integrations.connections, integrations.health)
+    : NOT_LOADED;
   return (
     <div className="flex flex-col gap-4" data-home="admin">
       <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <MyTasksSection ctx={ctx} />
         <MyAlertsSection ctx={ctx} />
       </div>
-      <HomeSection
-        id="admin-tools"
-        title="Portal tools"
-        description="Integration health and sync runs show here once the integrations are connected."
-      >
-        <TileRow label="Portal measures not available yet">
-          <NotAvailableTile
-            label="Integration health"
-            note="Fills in when integrations are connected."
-          />
-          <NotAvailableTile
-            label="Sync runs"
-            note="Fills in when the first sync runs."
-          />
-        </TileRow>
+      <HomeSection id="admin-tools" title="Portal tools">
+        {integrations !== undefined || runs !== undefined ? (
+          <TileRow label="Integrations and sync runs">
+            {integrations !== undefined ? (
+              <StateTile
+                label="Integration health"
+                href="/admin/integrations"
+                text={health.text}
+                tone={health.tone}
+                note={
+                  "connected" in health && health.connected > 0
+                    ? `${health.connected} ${health.connected === 1 ? "source" : "sources"} set up`
+                    : undefined
+                }
+              />
+            ) : null}
+            {runs !== undefined ? (
+              <StateTile
+                label="Sync runs"
+                href="/admin/sync-runs"
+                {...(runs === null
+                  ? NOT_LOADED
+                  : !runs.any
+                    ? { text: "No sync has run yet", tone: "neutral" }
+                    : runs.failed > 0
+                      ? {
+                          text: `${runs.failed} failed in the last 24 hours`,
+                          tone: "attention",
+                        }
+                      : {
+                          text: "None failed in the last 24 hours",
+                          tone: "ok",
+                        })}
+              />
+            ) : null}
+          </TileRow>
+        ) : null}
         <p className="text-sm">
           <Link
             href="/admin/imports"

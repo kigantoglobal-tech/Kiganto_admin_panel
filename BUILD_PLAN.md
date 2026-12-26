@@ -121,7 +121,7 @@ Checkbox key: `[ ]` todo, `[~]` in progress, `[x]` done, `[!]` blocked (reason i
 
 | | ID | Task | Owner | Needs | Writes | Done when |
 |---|---|---|---|---|---|---|
-| [ ] | P3-T01 | Integration framework: connector runner, Vault access, `/admin/integrations`, `/admin/sync-runs`, `integration_stale` | integrations-engineer | G-2 | `supabase/functions/_shared/{connector,runner,vault}.ts`, `web/src/app/(app)/admin/{integrations,sync-runs}/**` | A fixture connector run writes `sync_runs`; a stale source raises the alert |
+| [x] | P3-T01 | Integration framework: connector runner, Vault access, `/admin/integrations`, `/admin/sync-runs`, `integration_stale` | integrations-engineer | G-2 | `supabase/functions/_shared/{connector,runner,vault}.ts`, `web/src/app/(app)/admin/{integrations,sync-runs}/**` | A fixture connector run writes `sync_runs`; a stale source raises the alert |
 | [ ] | P3-T02 | `sync-meta`: accounts, campaigns, ads, insights (hourly plus 7-day backfill), intraday spend, connection status mapping | integrations-engineer | T01, Q-24, Q-26 | `supabase/functions/sync-meta/**` | Fixture tests for mapping, pagination and rate limit backoff; error 190 sets `token_expired` |
 | [ ] | P3-T03 ∥ | `sync-google-ads` with `login-customer-id`, SearchStream, micros → paise | integrations-engineer | T01, Q-23 | `supabase/functions/sync-google-ads/**` | Fixture tests; operation count per run logged |
 | [ ] | P3-T04 | Ads UI: `/agency/ads`, the brand Ads tab, caps and targets, change log, tracking checks; ads alert rules | db-engineer + frontend-engineer | T02 | `*_09_alert_rules_ads.sql`, `web/src/app/(app)/agency/ads/**` | F12 e2e; the 85% and 100% cap alerts; ROAS is sum over sum (unit test) |

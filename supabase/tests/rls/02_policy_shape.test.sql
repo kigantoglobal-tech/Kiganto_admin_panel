@@ -151,6 +151,7 @@ select is(
         'imports.guard_columns -> guard_columns',
         'imports.guard_imports -> guard_imports',
         'influencer_campaigns.guard_influencer_campaigns -> guard_influencer_campaigns',
+        'integration_connections.guard_columns -> guard_integration_connections',  -- P3-T01
         'invoices.guard_columns -> guard_columns',
         'invoices.guard_invoices -> guard_invoices',
         'leave_requests.guard_request_decisions -> guard_request_decisions',

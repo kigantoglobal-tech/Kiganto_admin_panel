@@ -217,11 +217,11 @@ select is(pg_temp.matrix('update public.attachments set name = name'), pg_temp.e
 -- integrations, sync runs, imports
 -- =====================================================================================================
 select is(pg_temp.matrix('select 1 from public.integration_connections'),
-  pg_temp.want('1 0 0 0 0 0 0 0 0 0 0 0 0 1'), 'integration_connections: the Founder and the Portal Admin (spec)');
-select is(pg_temp.matrix($q$ insert into public.integration_connections (provider, account_ref) values ('meta', 't04-meta') returning id $q$),
+  pg_temp.want('1 1 0 0 0 0 0 0 0 0 0 0 0 1'), 'integration_connections: the Founder, the Business Head (user decision 2026-12-25) and the Portal Admin');
+select is(pg_temp.matrix($q$ insert into public.integration_connections (provider, account_ref) values ('meta', '1234567') returning id $q$),
   pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1'), 'integration_connections insert: the Portal Admin');
-select is(pg_temp.matrix($q$ update public.integration_connections set last_error = 'token expired' where id = '23000000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 0 0 0 0 0 1'), 'integration_connections update: the Portal Admin');
+select is(pg_temp.matrix($q$ update public.integration_connections set account_ref = 't04@kigantoglobal.test' where id = '23000000-0000-4000-8000-000000000001' $q$),
+  pg_temp.want('0 0 0 0 0 0 0 0 0 0 0 0 0 1'), 'integration_connections update: the Portal Admin (last_error is the system''s since P3-T01)');
 select is(pg_temp.matrix('select 1 from public.sync_runs'),
   pg_temp.want('1 1 0 0 0 0 0 0 0 0 0 0 0 1'), 'sync_runs: Founder, BH, the Portal Admin');
 select is(pg_temp.matrix($q$ insert into public.sync_runs (provider, job) values ('meta', 'x') $q$),

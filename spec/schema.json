@@ -15650,7 +15650,7 @@
       "emp",
       "tl"
      ],
-     "desc": "Profile link",
+     "desc": "Profile link (https)",
      "imp": true,
      "pii": false
     },
@@ -16035,7 +16035,7 @@
      "by": [
       "sys"
      ],
-     "desc": "When",
+     "desc": "When it was logged",
      "imp": false,
      "pii": false
     },
@@ -16091,7 +16091,21 @@
      "by": [
       "emp"
      ],
-     "desc": "Result",
+     "desc": "Result; closes the contact",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "follow_up_on",
+     "type": "date",
+     "sql": "date",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "emp"
+     ],
+     "desc": "When to contact again; empty once there is an outcome",
      "imp": false,
      "pii": false
     },
@@ -16295,7 +16309,7 @@
      "by": [
       "tl"
      ],
-     "desc": "planning, live, done",
+     "desc": "planning, live, done, cancelled",
      "imp": false,
      "pii": false
     },
@@ -16507,7 +16521,7 @@
      "by": [
       "emp"
      ],
-     "desc": "Live post",
+     "desc": "Live post (https link)",
      "imp": false,
      "pii": false
     },
@@ -16565,7 +16579,7 @@
       "emp",
       "tl"
      ],
-     "desc": "Signed agreement",
+     "desc": "Signed agreement (https link)",
      "imp": false,
      "pii": false
     },
@@ -16688,7 +16702,15 @@
      "pii": false
     }
    ],
-   "keys": []
+   "keys": [
+    {
+     "kind": "unique",
+     "columns": [
+      "campaign_id",
+      "creator_id"
+     ]
+    }
+   ]
   },
   {
    "name": "studio_items",
@@ -26627,7 +26649,7 @@
    "purpose": "Company-level connections. Secrets live in Supabase Vault; only the reference is here.",
    "nk": null,
    "when": "Once per provider",
-   "rls": "Portal Admin, Founder.",
+   "rls": "Portal Admin; Founder and Business Head read.",
    "bare": false,
    "columns": [
     {
@@ -26698,7 +26720,7 @@
      "fk": null,
      "default": null,
      "by": [
-      "admin"
+      "sys"
      ],
      "desc": "Granted scopes",
      "imp": false,
@@ -26714,7 +26736,21 @@
      "by": [
       "admin"
      ],
-     "desc": "Vault secret name (never the secret)",
+     "desc": "Vault secret name, integ_<provider> or integ_<provider>_... (never the secret)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "token_expires_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "admin"
+     ],
+     "desc": "When the token stops working, if it does",
      "imp": false,
      "pii": false
     },
@@ -26729,6 +26765,20 @@
       "sys"
      ],
      "desc": "Who",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "connected_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When this secret name was set; lateness counts from here",
      "imp": false,
      "pii": false
     },
@@ -26955,6 +27005,48 @@
      "pii": false
     },
     {
+     "name": "rows_failed",
+     "type": "int",
+     "sql": "int",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Read but not usable",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "targets_total",
+     "type": "int",
+     "sql": "int",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Accounts, pages or sites to read",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "targets_failed",
+     "type": "int",
+     "sql": "int",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Of those, how many failed",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "error",
      "type": "text",
      "sql": "text",
@@ -26964,7 +27056,107 @@
      "by": [
       "sys"
      ],
-     "desc": "Error",
+     "desc": "First error, a short code (never a provider's text)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "connection_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "integration_connections",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The connection it ran for; one running run each",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "lease_until",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "A running run past this has died",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "resume",
+     "type": "jsonb",
+     "sql": "jsonb",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Where the next run goes on (accounts, windows, pages); empty when complete. Nobody signed in reads it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "has_more",
+     "type": "boolean",
+     "sql": "boolean",
+     "flags": [
+      "gen"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Something is left for the next run",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "up_to_date",
+     "type": "boolean",
+     "sql": "boolean",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "False while an account is unread since the last good sync",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "complete_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Every account was read up to this time",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "secret_ref",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The Vault name the run started with. Nobody signed in reads it",
      "imp": false,
      "pii": false
     },

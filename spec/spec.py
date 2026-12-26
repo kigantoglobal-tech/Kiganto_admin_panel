@@ -958,7 +958,7 @@ T("creators", "Influencers", "Creator database across 28 sectors.", """
 name: text req imp @emp/tl -- Creator name
 handle: text req imp @emp/tl -- @handle
 platform: enum:social_platform req imp @emp/tl -- Main platform
-profile_url: text imp @emp/tl -- Profile link
+profile_url: text imp @emp/tl -- Profile link (https)
 sector_id: uuid req fk:sectors imp @emp/tl -- One of the 28 sectors
 categories: text[] imp @emp/tl -- Niche tags
 city: text imp @emp/tl -- City
@@ -979,11 +979,12 @@ creator_id: uuid req fk:creators @emp -- Creator
 brand_id: uuid fk:brands @emp -- Brand
 campaign_id: uuid fk:influencer_campaigns @emp -- Campaign
 by_id: uuid fk:people @sys -- Who contacted
-at: timestamptz req def:now() @sys -- When
+at: timestamptz req def:now() @sys -- When it was logged
 channel: enum:contact_channel @emp -- How
 responded: boolean def:false @emp -- Replied
 responded_at: timestamptz @emp -- When
-outcome: text @emp -- Result
+outcome: text @emp -- Result; closes the contact
+follow_up_on: date @emp -- When to contact again; empty once there is an outcome
 """, when="Every outreach", rls="Influencer department.")
 
 T("influencer_campaigns", "Influencers", "A brand's creator campaign.", """
@@ -994,7 +995,7 @@ budget: money @tl -- Paise
 start_on: date @tl -- Start
 end_on: date @tl -- End
 owner_id: uuid fk:people @tl -- Owner
-status: text def:'planning' @tl -- planning, live, done
+status: text def:'planning' @tl -- planning, live, done, cancelled
 """, when="Per campaign", rls="Brand visibility; Influencer department.")
 
 T("campaign_creators", "Influencers", "Creators in a campaign, from shortlist to paid, with rights.", """
@@ -1005,11 +1006,11 @@ fee: money @tl -- Agreed fee (paise)
 deliverables: text @emp/tl -- What they post
 due_on: date @emp/tl -- Content due
 received_on: date @emp -- Content received
-live_url: text @emp -- Live post
+live_url: text @emp -- Live post (https link)
 disclosure_ok: boolean @tl -- Ad disclosure present
 approved: boolean @tl -- Approved against brief
 usage_rights_until: date @emp/tl -- Rights expiry
-rights_doc_url: text @emp/tl -- Signed agreement
+rights_doc_url: text @emp/tl -- Signed agreement (https link)
 reach: bigint @emp/integ.meta -- Reach
 engagements: bigint @emp/integ.meta -- Engagements
 clicks: bigint @emp -- Clicks
@@ -1589,12 +1590,14 @@ T("integration_connections", "Platform", "Company-level connections. Secrets liv
 provider: enum:provider req @admin -- Which system
 account_ref: text @admin -- Business Manager id, MCC id, sender address
 status: enum:connection_status def:'request_sent' @sys -- Health
-scopes: text[] @admin -- Granted scopes
-secret_ref: text @admin -- Vault secret name (never the secret)
+scopes: text[] @sys -- Granted scopes
+secret_ref: text @admin -- Vault secret name, integ_<provider> or integ_<provider>_... (never the secret)
+token_expires_at: timestamptz @admin -- When the token stops working, if it does
 connected_by: uuid fk:people @sys -- Who
+connected_at: timestamptz @sys -- When this secret name was set; lateness counts from here
 last_ok_at: timestamptz @sys -- Last success
 last_error: text @sys -- Last error
-""", when="Once per provider", rls="Portal Admin, Founder.")
+""", when="Once per provider", rls="Portal Admin; Founder and Business Head read.")
 
 T("sync_runs", "Platform", "Every sync job run.", """
 provider: enum:provider req @sys -- Source
@@ -1604,7 +1607,17 @@ finished_at: timestamptz @sys -- End
 status: enum:run_status req def:'running' @sys -- Result
 rows_in: int @sys -- Read
 rows_upserted: int @sys -- Written
-error: text @sys -- Error
+rows_failed: int @sys -- Read but not usable
+targets_total: int @sys -- Accounts, pages or sites to read
+targets_failed: int @sys -- Of those, how many failed
+error: text @sys -- First error, a short code (never a provider's text)
+connection_id: uuid fk:integration_connections @sys -- The connection it ran for; one running run each
+lease_until: timestamptz @sys -- A running run past this has died
+resume: jsonb @sys -- Where the next run goes on (accounts, windows, pages); empty when complete. Nobody signed in reads it
+has_more: boolean gen @sys -- Something is left for the next run
+up_to_date: boolean @sys -- False while an account is unread since the last good sync
+complete_at: timestamptz @sys -- Every account was read up to this time
+secret_ref: text @sys -- The Vault name the run started with. Nobody signed in reads it
 """, when="Automatic", rls="Portal Admin, Founder, Business Head.")
 
 T("imports", "Platform", "CSV imports from the templates in templates/import.", """
@@ -1674,6 +1687,7 @@ UNIQUES = {
     "people_costs": [("unique", "person_id effective_from")],
     "seo_keywords": [("unique", "site_id keyword")],
     "creators": [("unique", "platform handle")],
+    "campaign_creators": [("unique", "campaign_id creator_id")],
     "ad_accounts": [("unique", "platform external_id")],
     "ad_campaigns": [("unique", "ad_account_id external_id")],
     "ad_creatives": [("unique", "ad_account_id external_ad_id")],
@@ -2297,6 +2311,20 @@ SERVICES = [  # unit, department, code, name, deliverable unit
     ("ai_studio", "ai", "workflow_automation", "Workflow automation", "milestones"),
     ("ai_studio", "ai", "ai_consulting", "AI consulting", "hours"),
 ]
+# TODO(Q-16): a DRAFT of the 28 sectors (the prototype's list), used by brands, leads and the creator database,
+# until the real list is confirmed. Change a line here before go-live. Seeded once (on conflict do nothing), so a
+# name the Portal Admin changes stays; nothing is deleted (G-02).
+SECTORS = [  # code, name
+    ("beauty", "Beauty"), ("fashion", "Fashion"), ("food", "Food"), ("fitness_sports", "Fitness and sports"),
+    ("wellness", "Wellness"), ("tech_gadgets", "Tech and gadgets"), ("home_decor", "Home and decor"), ("travel", "Travel"),
+    ("parenting", "Parenting"), ("finance", "Finance"), ("education", "Education"), ("health", "Health"),
+    ("automotive", "Automotive"), ("gaming", "Gaming"), ("comedy", "Comedy"), ("music", "Music"),
+    ("lifestyle", "Lifestyle"), ("jewellery", "Jewellery"), ("real_estate", "Real estate"), ("pets", "Pets"),
+    ("books", "Books"), ("art_design", "Art and design"), ("business", "Business"), ("photography", "Photography"),
+    ("sustainability", "Sustainability"), ("regional", "Regional"), ("weddings", "Weddings"),
+    ("entertainment", "Entertainment"),
+]
+assert len(SECTORS) == 28 and len({c for c, _ in SECTORS}) == 28
 # TODO(Q-17): a DRAFT of the 28 Studio categories, until the list is confirmed. Seeded once (on conflict do
 # nothing), so names the Studio Team Lead changes at /studio/categories stay. Change a line here, or there.
 STUDIO_CATEGORIES = [  # code, name
@@ -2464,6 +2492,9 @@ def write_reference_sql():
     for unit, dept, code, name, du in SERVICES:
         L.append(f"insert into public.services (unit_id, department_id, code, name, deliverable_unit, min_monthly_fee) select u.id, d.id, {q(code)}, {q(name)}, {q(du)}, 3500000 from public.business_units u, public.departments d where u.code = {q(unit)} and d.code = {q(dept)} on conflict (code) do update set name = excluded.name, unit_id = excluded.unit_id, department_id = excluded.department_id, deliverable_unit = excluded.deliverable_unit;\n")
     L.append("\n")
+    L.append("-- TODO(Q-16): draft list, to be confirmed. Never overwrites a name changed since.\n")
+    for code, name in SECTORS:
+        L.append(f"insert into public.sectors (code, name) values ({q(code)}, {q(name)}) on conflict (code) do nothing;\n")
     L.append("-- TODO(Q-17): draft list, to be confirmed. Never overwrites a name changed in the panel.\n")
     for code, name in STUDIO_CATEGORIES:
         L.append(f"insert into public.studio_categories (code, name) values ({q(code)}, {q(name)}) on conflict (code) do nothing;\n")

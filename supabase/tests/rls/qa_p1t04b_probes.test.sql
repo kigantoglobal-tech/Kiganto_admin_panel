@@ -139,7 +139,7 @@ create function pg_temp.newval(t text, c text, alt uuid) returns text language s
     when a.atttypid in ('int'::regtype, 'bigint'::regtype, 'smallint'::regtype, 'numeric'::regtype) then format('coalesce(%I, 0) + 1', c)
     when a.atttypid = 'text[]'::regtype then format('coalesce(%I, ''{}'') || ''qa''::text', c)
     when a.atttypid = 'boolean'::regtype then format('not coalesce(%I, false)', c)
-    when a.atttypid = 'date'::regtype then format('coalesce(%I, current_date) + 1', c)
+    when a.atttypid = 'date'::regtype then format('coalesce(%I, work.local_date(now())) + 1', c)
     when a.atttypid = 'timestamptz'::regtype then format('coalesce(%I, now()) - interval ''3 days''', c)
     when a.atttypid = 'jsonb'::regtype then '''{"qa": 1}''::jsonb'
     when a.atttypid = 'uuid[]'::regtype then format('array[%L]::uuid[]', alt)

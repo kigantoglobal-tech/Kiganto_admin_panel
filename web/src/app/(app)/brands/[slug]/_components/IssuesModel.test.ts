@@ -4,6 +4,7 @@ import {
   isoToIstInput,
   issueErrorMessage,
   istInputToIso,
+  keepsItsTime,
   closersText,
   movesOf,
   responseText,
@@ -66,7 +67,16 @@ describe("responseText", () => {
       late: true,
     });
   });
-  it("does not call a cancelled issue late", () => {
+  it("says that an issue was already late when it was cancelled", () => {
+    const at = (updated_at: string) =>
+      responseText({ ...ISSUE, status: "cancelled", updated_at }, NOW);
+    expect(at("2027-01-04T06:31:00Z")).toEqual({
+      text: "Cancelled before an answer, late: it was due Mon 4 Jan, 12:00 pm",
+      late: true,
+    });
+    expect(at("2027-01-04T06:29:00Z").text).toBe("Cancelled before an answer");
+  });
+  it("does not call one cancelled in time late, however long ago", () => {
     expect(
       responseText(
         { ...ISSUE, status: "cancelled" },
@@ -96,6 +106,24 @@ describe("movesOf", () => {
     expect(movesOf({ ...reopened, status: "responded" })).toEqual(["resolved"]);
     expect(movesOf({ ...reopened, status: "resolved" })).toEqual(["open"]);
     expect(movesOf({ ...ISSUE, status: "cancelled" })).toEqual(["open"]);
+  });
+});
+
+describe("keepsItsTime", () => {
+  it("is true only for a cancelled issue nobody ever answered", () => {
+    const answered = {
+      opened_at: ISSUE.raised_on,
+      due_at: ISSUE.due_at,
+      responded_at: "2027-01-04T05:30:00Z",
+      resolved_at: null,
+      status: "resolved" as const,
+    };
+    const cancelled = { ...ISSUE, status: "cancelled" as const };
+    expect(keepsItsTime(cancelled)).toBe(true);
+    expect(keepsItsTime({ ...cancelled, earlier_rounds: [answered] })).toBe(
+      false,
+    );
+    expect(keepsItsTime({ ...ISSUE, status: "resolved" })).toBe(false);
   });
 });
 

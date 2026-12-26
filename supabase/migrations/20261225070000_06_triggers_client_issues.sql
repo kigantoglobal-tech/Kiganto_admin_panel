@@ -10,9 +10,8 @@
 -- due_at     raised_on plus the working hours settings.client_issue_sla_hours gives the severity
 --            (work.add_working_hours, G-09). The company calendar, not the owner's: the client waits the
 --            same whoever answers, and reassigning does not move the time. Worked out when the issue is
---            logged, when raised_on or the severity changes before the answer, and when it is reopened (from
---            that moment). A later change
---            of the setting or of the holidays does not move issues already logged.
+--            logged, when raised_on or the severity changes before the answer, and when it is reopened after an
+--            answer (from that moment). A later change of the setting or of the holidays does not move issues already logged.
 -- status     open       logged, or reopened
 --            responded  the client got a first answer (responded_at)
 --            resolved   closed (resolved_at); an issue answered and solved at once goes straight here
@@ -23,6 +22,9 @@
 -- it, responded_at and resolved_at are empty, and the times of the round before go to earlier_rounds, which
 -- only this trigger writes. So a reopened issue is due again and can alert again, and its first answer stays
 -- on record. AM-07, which measures answers against due_at, must count the earlier rounds too.
+-- Reopening a cancelled issue that nobody ever answered only undoes the cancelling (round 3, coordinator's
+-- decision): no new round, the same due_at, and its alert goes on where it was (alerts.run). Otherwise
+-- cancelling and reopening would give a late issue new time.
 -- A new owner is told (issue_assigned), unless they assigned themself.
 -- Once due_at has passed, no change of the severity or raised_on may move it later: that would turn a late
 -- answer into one in time (AM-07) and clear its alert. Only a reopening starts the time again.
@@ -173,6 +175,11 @@ begin
         raise exception using errcode = '22023',
           message = 'The client was already answered, so the time it was raised and the severity stay as they were';
       end if;
+      -- Logged means already raised; else raised_on could be moved to now before each due time, for ever.
+      if new.raised_on is distinct from old.raised_on and new.raised_on > old.created_at then
+        raise exception using errcode = '22023',
+          message = 'The client raised it before it was logged';
+      end if;
       if old.reopened_at is not null and new.raised_on is distinct from old.raised_on then
         raise exception using errcode = '22023',
           message = 'The issue was reopened, so the time it was raised stays as it was';
@@ -222,13 +229,16 @@ begin
         new.responded_at := old.responded_at;
         new.resolved_at := old.resolved_at;
       elsif old.status in ('resolved', 'cancelled') and new.status = 'open' then
-        null;  -- a new round, below
+        null;  -- below
       else
         raise exception using errcode = '22023',
           message = format('An issue cannot go from %s to %s', old.status, new.status);
       end if;
     end if;
-    if old.status in ('resolved', 'cancelled') and new.status = 'open' then
+    if old.status = 'cancelled' and new.status = 'open' and not v_answered then
+      new.responded_at := null;   -- the cancelling is undone: the due time stays
+      new.resolved_at := null;
+    elsif old.status in ('resolved', 'cancelled') and new.status = 'open' then
       new.earlier_rounds := coalesce(old.earlier_rounds, '[]') || jsonb_build_array(jsonb_build_object(
         'opened_at', v_opened, 'due_at', old.due_at, 'responded_at', old.responded_at,
         'resolved_at', old.resolved_at, 'status', old.status));

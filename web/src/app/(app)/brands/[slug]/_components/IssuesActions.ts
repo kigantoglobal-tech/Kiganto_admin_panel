@@ -19,6 +19,8 @@ export interface IssueFormState {
   fields?: Record<string, string>;
   values?: Record<string, string>;
   saved?: boolean;
+  /** After an edit: the version it made, which the open form goes on from. */
+  updated_at?: string;
 }
 
 const optionalId = z
@@ -129,11 +131,11 @@ export async function editIssue(
     .update(patch)
     .eq("id", issueId)
     .eq("updated_at", updated_at)
-    .select("id");
+    .select("id, updated_at");
   if (error) return { error: issueErrorMessage(error), values };
   if (!data?.length) return { error: NOT_CHANGED, values };
   revalidatePath("/brands/[slug]", "page");
-  return { saved: true };
+  return { saved: true, updated_at: data[0].updated_at };
 }
 
 /** Answered, resolved, reopened or cancelled. Only from the status the person saw. */

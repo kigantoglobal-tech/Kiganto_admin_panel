@@ -8,7 +8,9 @@
 -- Section A adds two escalation targets. Changed there (create or replace, no other rule names them):
 --   alerts.targets_known()  + account_manager, delivery_head
 --   alerts.targets_on_brand()  new: alerts.targets plus those two, worked out for the alert's brand
---   alerts.run()            10's text; its two calls of alerts.targets now pass the alert's brand
+--   alerts.brand_lead()     new: who looks after the alert's brand
+--   alerts.run()            10's text; its two calls of alerts.targets now pass the alert's brand, and a client
+--                           issue whose cancelling was undone goes on with its alert instead of a new one
 -- A later migration that re-creates alerts.run or alerts.targets_known must start from this text.
 --
 -- What alert text may say (09_alert_rules_work header): the rule's own words, people's names and times. Not
@@ -18,12 +20,31 @@
 -- =====================================================================================================
 -- A. Two escalation targets
 -- =====================================================================================================
---   account_manager  the Account Manager of the alert's brand
+--   account_manager  the Account Manager of the alert's brand, or who stands in: see brand_lead
 --   delivery_head    the Digital Marketing Head or the Operations Head (docs/04 §1): see targets_on_brand
 create or replace function alerts.targets_known() returns text[]
   language sql immutable set search_path = public, pg_temp as $$
   select '{manager,team_lead,unit_head,account_manager,delivery_head,operations_head,digital_marketing_head,sales_head,hr,business_head,founder}'::text[];
 $$;
+
+-- The brand's Account Manager when they can open the brand and have a login; else at once the Head of Sales, the
+-- Business Head or the Founder, the first who can. When nobody there has signed in yet, the holder of the role,
+-- so that a late issue still has an alert.
+create or replace function alerts.brand_lead(p_brand uuid) returns uuid
+  language sql volatile security definer set search_path = public, pg_temp as $$
+  select coalesce(
+    (select p.id
+     from public.brands b
+     join public.people p on p.id = b.account_manager_id or p.role in ('sales_head', 'business_head', 'founder')
+     where b.id = p_brand and auth_hooks.person_has_access(p.id) and threads.person_sees(p.id, 'brand', b.id, null)
+     order by p.id = b.account_manager_id desc nulls last,
+              case p.role when 'sales_head' then 1 when 'business_head' then 2 else 3 end,
+              (p.employment_status = 'active') desc, p.joined_on nulls last, p.id
+     limit 1),
+    setup.holder('sales_head'), setup.holder('business_head'), setup.holder('founder'));
+$$;
+comment on function alerts.brand_lead(uuid) is
+  'P2-T07: who an alert on this brand goes to when its owner cannot act: the Account Manager if they can open the brand and have a login, else the Head of Sales, the Business Head or the Founder.';
 
 -- alerts.targets_on_brand answers both. Which head runs delivery (Agency: the Digital Marketing Head; Studio,
 -- AI Studio or Tech: the Operations Head) is read from the first of these that points to one of those units:
@@ -75,7 +96,7 @@ create or replace function alerts.targets_on_brand(p_targets text[], p_owner uui
   select coalesce(array_agg(distinct x.person order by x.person), '{}')
   from (select unnest(alerts.targets(p_targets, p_owner, p_department)) as person
         union all
-        select b.account_manager_id from public.brands b
+        select alerts.brand_lead(b.id) from public.brands b
         where b.id = p_brand and 'account_manager' = any (p_targets)
         union all
         select h.id from heads h where h.place = 1) x
@@ -114,6 +135,7 @@ declare
   v_reopened int := 0;
   v_escalated int := 0;
   v_rules int := 0;
+  v_back boolean;
 begin
   if p_schedule is null or p_schedule not in ('15m', 'hourly', 'daily', 'all') then
     raise exception using errcode = '22023', message = 'alerts.run: schedule is 15m, hourly, daily or all';
@@ -153,7 +175,18 @@ begin
       v_keys := v_keys || h.dedupe_key;
       select * into a from public.alerts x
       where x.dedupe_key = h.dedupe_key and x.state in ('open', 'acknowledged', 'snoozed') for update;
-      if not found then
+      v_back := false;
+      if not found and r.code = 'client_issue_sla' then
+        -- Late since this due time and cleared meanwhile: the issue was cancelled and that was undone. The same
+        -- alert goes on, with its level and its time. A new response time has a later due_at, so a new alert.
+        update public.alerts x set state = 'open', resolved_at = null, resolved_by = null, resolution_note = null
+        where x.id = (select y.id from public.alerts y join public.client_issues i on i.id = h.record_id
+                      where y.dedupe_key = h.dedupe_key and y.state = 'auto_resolved' and y.first_seen_at >= i.due_at
+                      order by y.first_seen_at desc limit 1)
+        returning * into a;
+        v_back := found;
+      end if;
+      if a.id is null then
         v_id := gen_random_uuid();
         insert into public.alerts (id, rule_code, dedupe_key, record_type, record_id, brand_id, department_id,
                                    owner_id, rule_owner_id, severity, title, detail, link_path, link_query, state,
@@ -171,6 +204,13 @@ begin
         -- The owner the rule names, unless a person handed this alert to someone (that stays).
         v_owner := case when exists (select 1 from public.alert_events e where e.alert_id = a.id and e.kind = 'handed_over')
                         then a.owner_id else h.owner_id end;
+        if v_back then
+          perform alerts.log(a.id, 'reopened', 'The issue is open again with the same due time.', p_now);
+          if v_owner = a.owner_id then
+            perform alerts.tell(a, 'alert_raised', 'owner', array[a.owner_id], 'Still open: ' || a.title);
+          end if;
+          v_reopened := v_reopened + 1;
+        end if;
         -- rule_owner_id always follows the rule (M-1): the ladder works from it.
         if (a.severity, a.title, a.detail, a.link_path, a.link_query, a.brand_id, a.department_id, a.owner_id,
             a.rule_owner_id)
@@ -308,9 +348,9 @@ comment on function alerts.registry_client_issues() is
   'The client issue rule (P2-T07): code, run bucket, first responders besides the owner, default escalation ladder, clear note.';
 
 -- client_issue_sla: an open issue nobody has answered at its due_at. Owner: who answers it while they can open
--- the brand, else the brand's Account Manager, else the Head of Sales, the Business Head or the Founder (who
--- open every brand), so an issue is never late without an alert. A reopened issue is due again
--- from the moment it was reopened, so it can raise again.
+-- the brand, else alerts.brand_lead: the brand's Account Manager, the Head of Sales, the Business Head or the
+-- Founder, so an issue is never late without an alert. An issue reopened after an answer is due again from
+-- that moment, so it can raise again.
 create or replace function alerts.rule_client_issue_sla(p_now timestamptz default now()) returns setof alerts.hit
   language sql stable security definer set search_path = public, pg_temp as $$
   select ('client_issue_sla:' || i.id)::text, 'client_issue'::text, i.id, o.owner,
@@ -324,12 +364,11 @@ create or replace function alerts.rule_client_issue_sla(p_now timestamptz defaul
   cross join lateral (
     select case when auth_hooks.person_has_access(i.owner_id)
                      and threads.person_sees(i.owner_id, 'brand', i.brand_id, null) then i.owner_id
-                when auth_hooks.person_has_access(b.account_manager_id) then b.account_manager_id
-                else coalesce(setup.holder('sales_head'), setup.holder('business_head'), setup.holder('founder')) end as owner) o
+                else alerts.brand_lead(b.id) end as owner) o
   where i.status = 'open' and i.responded_at is null and i.due_at <= p_now;
 $$;
 
-revoke all on function alerts.targets_known(),
+revoke all on function alerts.targets_known(), alerts.brand_lead(uuid),
   alerts.targets_on_brand(text[], uuid, uuid, uuid), alerts.run(text, timestamptz, text),
   alerts.registry_client_issues(), alerts.rule_client_issue_sla(timestamptz)
   from public, anon, authenticated, service_role;

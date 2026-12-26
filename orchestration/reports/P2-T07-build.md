@@ -364,3 +364,86 @@ $ git status --short
  M web/src/app/(app)/brands/[slug]/_components/IssuesModel.ts
 ?? web/src/app/(app)/brands/[slug]/_components/IssuesData.test.ts
 ~~~
+
+# Round 3: after the re-check
+
+On top of 4c7672b, not committed. Both migrations changed in place; the notification kinds block is untouched. No
+browser was used.
+
+| Point | What was done | Test |
+|---|---|---|
+| R-1 | The edit form keeps its fields and their version from when it was opened. Only the person's own save moves them on: `editIssue` returns the new `updated_at`. The move form had the same fault with the status and now keeps it too. The log form has no version | IssuesForms: the open form re-rendered with a newer issue (one other field, own text, both picked an owner), own save followed by someone else's; IssuesActions |
+| R-2 | Reopening a cancelled issue that was never answered undoes the cancelling: same due time, no new round. Its cleared alert opens again, with the level and the first time it had; the owner is told once "Still open". An answered or closed issue restarts as before | triggers, alerts/09 (one alert, level 2, no second escalation) |
+| R-2, page | A cancelled issue that was already late says "Cancelled before an answer, late: it was due ...". The reopen form says which of the two happens to the time | IssuesModel, IssuesForms |
+| R-3 | Hint: "Once that time has passed, it cannot be set lower." | IssuesForms |
+| R-4 | A `raised_on` later than `created_at` is refused | triggers |
+| R-5 | New `alerts.brand_lead`: the Account Manager only if they can open the brand and have a login, else at once the Head of Sales, the Business Head, the Founder. Used for the alert's owner and for the first escalation step | alerts/09: no login, changed role, Head of Sales without a login too |
+
+## To know
+
+- An issue cancelled before its due time and reopened after it is late at once; its alert is then a new one, because
+  there was none before.
+- After undoing a cancelling, the page shows no "Reopened" line, since the time did not start again. The audit log has
+  both changes.
+- `alerts.run` has one more step, for this rule only: a cleared alert goes on when the issue is late by the same due
+  time. This also holds when the rule was switched off and on again.
+- Tests changed because they expected the old behaviour: "a reopened late issue still gets a new response time" and
+  "2 raised, answered before or not".
+- **Types need no regeneration**: no public function, table or column changed.
+- Shared file: `docs/02` F14, the lines on reopening and on the time raised.
+
+## Checks
+
+~~~
+ok: 114 tables, 1609 columns, 74 enums, 117 KPIs, 45 alert rules, 29 notification kinds, 41 import templates, 2538 schema tests
+typecheck exit 0
+lint exit 0
+format:check exit 0
+test exit 0
+$ eslint
+ Test Files  113 passed (113)
+      Tests  1643 passed (1643)
+kdb kdb-t07 ready: 80 migrations from /c/Users/vasum/Downloads/Kigant0_admin_panel/Kiganto_OS_handover/Kiganto_OS_handover/wt/p2-t07
+kdb summary: files=63 tests=9391 failed_files=0
+kdb kdb-t07 ready: 80 migrations from /c/Users/vasum/Downloads/Kigant0_admin_panel/Kiganto_OS_handover/Kiganto_OS_handover/wt/p2-t07
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+not ok 10 - sign-out: the session's refresh tokens went with it
+# Failed test 10: "sign-out: the session's refresh tokens went with it"
+#         have: 1
+#         want: 0
+# Looks like you failed 1 test of 41
+kdb summary: files=115 tests=12084 failed_files=1
+removed kdb-t07
+(session_check #10 is the known gap of the stand-in database)
+~~~
+
+Order above: web checks; then triggers/client_issues, alerts/, schema/ and rls/ on a fresh database; then every file on
+another fresh one. `python spec/spec.py` leaves no diff. `pnpm build` was not run. The e2e spec is unchanged.
+
+Mutants, 2, both caught, originals restored:
+
+~~~
+== an answered round's alert goes on too
+not ok 24 - and then alerts again
+not ok 31 - a new episode, from the time it was reopened
+== version from the page
+ FAIL  IssuesForms.test.tsx > after someone else's change and a refresh, the open form still saves only on the version it was filled from
+ FAIL  IssuesForms.test.tsx > sends the version it shows; refused values keep the version they were typed on
+ FAIL  IssuesForms.test.tsx > shows and sends what is stored after a save
+~~~
+
+~~~
+$ git status --short
+ M docs/02-system-design-flows.md
+ M orchestration/reports/P2-T07-build.md
+ M supabase/migrations/20261225070000_06_triggers_client_issues.sql
+ M supabase/migrations/20261225071000_09_alert_rules_client_issues.sql
+ M supabase/tests/alerts/09_client_issue_rule.test.sql
+ M supabase/tests/triggers/client_issues.test.sql
+ M web/src/app/(app)/brands/[slug]/_components/IssuesActions.test.ts
+ M web/src/app/(app)/brands/[slug]/_components/IssuesActions.ts
+ M web/src/app/(app)/brands/[slug]/_components/IssuesForms.test.tsx
+ M web/src/app/(app)/brands/[slug]/_components/IssuesForms.tsx
+ M web/src/app/(app)/brands/[slug]/_components/IssuesModel.test.ts
+ M web/src/app/(app)/brands/[slug]/_components/IssuesModel.ts
+~~~

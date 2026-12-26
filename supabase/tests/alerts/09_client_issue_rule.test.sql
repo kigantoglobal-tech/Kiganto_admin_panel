@@ -2,7 +2,7 @@
 -- issue's owner, climbs to the brand's Account Manager and then the delivery head, clears on the answer; and
 -- the two escalation targets it adds. Fictional rows only, inside a rolled-back transaction.
 begin;
-select plan(52);
+select plan(62);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 -- People by role (seed): 01 founder, 02 bh, 03 dmh, 04 oh, 05 hos, 06 exec, 07 ops, 08 am, 09 tl (social
@@ -110,11 +110,22 @@ select is((select state || ' ' || resolution_note from public.alerts where recor
   'auto_resolved Cleared: the client was answered, or the issue was cancelled or given more time.', 'with the rule''s note');
 update public.client_issues set status = 'resolved', resolved_at = '2027-02-02 12:10+05:30' where id = '77000000-0000-4000-8000-000000000001';
 -- Reopened on Tuesday at 12:15 (the trigger writes the real time, so the test moves it): critical, due 14:15.
-update public.client_issues set status = 'open' where id in ('77000000-0000-4000-8000-000000000001', '77000000-0000-4000-8000-000000000003');
+update public.client_issues set status = 'open' where id = '77000000-0000-4000-8000-000000000001';
 update public.client_issues set reopened_at = '2027-02-02 12:15+05:30', due_at = private.client_issue_due('2027-02-02 12:15+05:30', severity)
-where id in ('77000000-0000-4000-8000-000000000001', '77000000-0000-4000-8000-000000000003');
-select is(pg_temp.run('2027-02-02 14:00'), '0 raised, 0 cleared', 'a reopened issue has its new response time first');
-select is(pg_temp.run('2027-02-02 14:15'), '2 raised, 0 cleared', 'and then alerts again, answered before or not');
+where id = '77000000-0000-4000-8000-000000000001';
+select is(pg_temp.run('2027-02-02 14:00'), '0 raised, 0 cleared', 'an issue reopened after an answer has its new response time first');
+select is(pg_temp.run('2027-02-02 14:15'), '1 raised, 0 cleared', 'and then alerts again');
+-- Issue 3 was cancelled without an answer, at level 2: reopening undoes that.
+update public.client_issues set status = 'open' where id = '77000000-0000-4000-8000-000000000003';
+select is(pg_temp.run('2027-02-02 14:30'), '0 raised, 0 cleared', 'cancelled, never answered, reopened: no new alert');
+select is((select count(*) || ' ' || min(state::text || ' level ' || escalation_level || to_char(first_seen_at at time zone 'Asia/Kolkata', ' DD HH24:MI') || coalesce(resolution_note, ''))
+           from public.alerts where record_id = '77000000-0000-4000-8000-000000000003'), '1 open level 2 01 12:00', 'the same alert goes on, with its level and its time');
+select is((select e.note from public.alert_events e join public.alerts a on a.id = e.alert_id
+           where a.record_id = '77000000-0000-4000-8000-000000000003' and e.kind = 'reopened'), 'The issue is open again with the same due time.', 'its history says why');
+select is(pg_temp.told(3, 'alert_escalated'), '03 high', 'nobody is told of an escalation twice');
+select is((select count(*)::int from public.notifications x join public.alerts a on a.id = x.alert_id
+           where a.record_id = '77000000-0000-4000-8000-000000000003' and x.title like 'Still open: %' and x.recipient_id = pg_temp.p(8)), 1, 'its owner is told once that it is still open');
+select is(pg_temp.run('2027-02-02 14:45'), '0 raised, 0 cleared', 'and it stays that one alert');
 select is((select detail || ' level ' || escalation_level from pg_temp.live(1)), 'Reopened 02 Feb 12:15, answer due 02 Feb 14:15. Waiting on Jai T.. level 0',
   'a new episode, from the time it was reopened');
 select is(pg_temp.run('2027-02-03 10:00'), '1 raised, 0 cleared', 'the low one after two working days');
@@ -150,6 +161,22 @@ select is(alerts.targets('{delivery_head,account_manager}', pg_temp.p(9), null),
 select is((select array_agg(x order by x) from unnest(alerts.targets_on_brand('{account_manager,manager}', pg_temp.p(9), null, pg_temp.b(1))) x),
   array[pg_temp.p(3), pg_temp.p(8)], 'account_manager joins the other targets of a step');
 select is(alerts.targets_on_brand('{manager}', pg_temp.p(9), null, pg_temp.b(1)), alerts.targets('{manager}', pg_temp.p(9), null), 'and is added only when a step names it');
+
+-- ---------------------------------------------------------------- an Account Manager who cannot act
+-- Issue 4, placeholder-fitness, is the Account Manager's own; the Digital Marketing Head's step comes later.
+create function pg_temp.lead() returns text language sql volatile as $$
+  select (select right(owner_id::text, 2) from alerts.rule_client_issue_sla('2027-02-05 10:00+05:30') where record_id = '77000000-0000-4000-8000-000000000004')
+         || ' ' || (select string_agg(right(x::text, 2), ',') from unnest(alerts.targets_on_brand('{account_manager}', pg_temp.p(9), null, pg_temp.b(5))) x);
+$$;
+select is(pg_temp.lead(), '08 08', 'the Account Manager');
+update public.people set auth_user_id = null where id = pg_temp.p(8);
+select is(pg_temp.lead(), '05 05', 'who has no login: at once the Head of Sales, as owner and as first step');
+update public.people set auth_user_id = id, role = 'employee' where id = pg_temp.p(8);
+select is(pg_temp.lead(), '05 05', 'who no longer opens the brand: the same');
+update public.people set auth_user_id = null where role = 'sales_head';
+select is(pg_temp.lead(), '02 02', 'nor has the Head of Sales a login: the Business Head');
+update public.people set auth_user_id = id where role = 'sales_head';
+update public.people set role = 'account_manager' where id = pg_temp.p(8);
 
 -- ---------------------------------------------------------------- the owner has left
 update public.brand_members set to_date = current_date - 1 where person_id = pg_temp.p(10) and brand_id = pg_temp.b(1);

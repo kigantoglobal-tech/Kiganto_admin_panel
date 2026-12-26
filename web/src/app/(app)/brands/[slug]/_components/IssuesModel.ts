@@ -91,6 +91,20 @@ export const MOVE_LABEL: Readonly<Record<IssueMove, string>> = {
   cancelled: "Cancel issue",
 };
 
+/**
+ * Never answered: reopening only undoes the cancelling, and the time to
+ * answer goes on as it was (docs/02 F14).
+ */
+export function keepsItsTime(
+  issue: Pick<IssueRow, "status" | "responded_at" | "earlier_rounds">,
+): boolean {
+  return (
+    issue.status === "cancelled" &&
+    !issue.responded_at &&
+    !issue.earlier_rounds.some((round) => round.responded_at)
+  );
+}
+
 /** What is said once a move is saved: the issue itself may now be in the other list. */
 export const MOVE_DONE: Readonly<Record<IssueMove, string>> = {
   responded: "is marked answered and stays open to solve.",
@@ -111,7 +125,8 @@ function late(due: string | null, at: Date): boolean {
 
 /** The response time in words. A missing due time says so (G-10). */
 export function responseText(
-  issue: Pick<IssueRow, "status" | "due_at" | "responded_at">,
+  issue: Pick<IssueRow, "status" | "due_at" | "responded_at"> &
+    Partial<Pick<IssueRow, "updated_at">>,
   now: Date,
 ): TimeText {
   if (issue.responded_at) {
@@ -132,7 +147,14 @@ export function responseText(
     };
   }
   if (issue.status === "cancelled") {
-    return { text: "Cancelled before an answer", late: false };
+    // A cancelled issue does not change any more, so its last change is the
+    // cancelling: one that was already late then says so.
+    return issue.updated_at && late(issue.due_at, new Date(issue.updated_at))
+      ? {
+          text: `Cancelled before an answer, late: it was due ${formatDateTime(issue.due_at, { now })}`,
+          late: true,
+        }
+      : { text: "Cancelled before an answer", late: false };
   }
   if (!issue.due_at) return { text: "Response time not set", late: false };
   const due = formatDateTime(issue.due_at, { now });

@@ -26,6 +26,7 @@ import {
   type IssueMove,
   type IssueRow,
   isoToIstInput,
+  keepsItsTime,
   MOVE_DONE,
   MOVE_LABEL,
   movesOf,
@@ -377,8 +378,16 @@ const MOVE_TEXT: Readonly<Record<IssueMove, string>> = {
   cancelled: "Only for an issue logged by mistake. It stays in the list.",
 };
 
+const KEEPS_TIME =
+  "The issue goes back to open with the time to answer it had, because nobody answered the client.";
+
+const moveDone = (issue: IssueRow, move: IssueMove) =>
+  move === "open" && keepsItsTime(issue)
+    ? "is open again, with the time to answer it had."
+    : MOVE_DONE[move];
+
 function MoveForm({
-  issue,
+  issue: current,
   move,
   onSaved,
 }: {
@@ -387,11 +396,16 @@ function MoveForm({
   onSaved: () => void;
 }) {
   const notify = useContext(Notify);
+  // The issue as the person saw it when they opened this form. A refresh of
+  // the page changes neither the text nor the status it is saved from.
+  const [issue] = useState(current);
   const [state, action, pending] = useActionState<IssueFormState, FormData>(
     async (previous, formData) => {
       const next = await moveIssue(previous, formData);
       if (next.saved) {
-        notify(`Saved. “${shortSummary(issue.summary)}” ${MOVE_DONE[move]}`);
+        notify(
+          `Saved. “${shortSummary(issue.summary)}” ${moveDone(issue, move)}`,
+        );
         onSaved();
       }
       return next;
@@ -411,7 +425,9 @@ function MoveForm({
       <input type="hidden" name="id" value={issue.id} />
       <input type="hidden" name="from" value={issue.status} />
       <input type="hidden" name="to" value={move} />
-      <p className="text-sm">{MOVE_TEXT[move]}</p>
+      <p className="text-sm">
+        {move === "open" && keepsItsTime(issue) ? KEEPS_TIME : MOVE_TEXT[move]}
+      </p>
       {asksTime ? (
         <Field
           id={`${base}-at`}
@@ -442,7 +458,7 @@ function MoveForm({
 }
 
 function EditForm({
-  issue,
+  issue: current,
   owners,
   departments,
 }: {
@@ -450,12 +466,37 @@ function EditForm({
   owners: OwnerOption[];
   departments: Option[];
 }) {
-  const [state, action, pending] = useActionState<IssueFormState, FormData>(
-    editIssue,
-    {},
+  // The fields and the version they belong to, from when the form was opened.
+  // A refresh of the page changes neither: a newer version under older fields
+  // would undo someone else's change. Only the person's own save moves on.
+  const [issue] = useState(current);
+  const [state, action, pending] = useActionState<
+    IssueFormState & { stored: Record<string, string> },
+    FormData
+  >(
+    async (previous, formData) => {
+      const next = await editIssue(previous, formData);
+      const stored = { ...previous.stored };
+      if (next.saved) {
+        for (const [name, value] of formData.entries()) {
+          if (typeof value === "string") stored[name] = value;
+        }
+        if (next.updated_at) stored.updated_at = next.updated_at;
+      }
+      return { ...next, stored };
+    },
+    {
+      stored: {
+        updated_at: issue.updated_at,
+        owner_id: issue.owner?.id ?? "",
+        department_id: issue.department?.id ?? "",
+        severity: issue.severity,
+        summary: issue.summary,
+      },
+    },
   );
   const base = useId();
-  const v = state.values ?? {};
+  const v = state.values ?? state.stored;
   const f = state.fields ?? {};
   return (
     <form
@@ -464,12 +505,7 @@ function EditForm({
       className="bg-card flex max-w-xl flex-col gap-4 rounded-xl border p-4"
     >
       <input type="hidden" name="id" value={issue.id} />
-      {/* Refused values stay with the version they were typed on. */}
-      <input
-        type="hidden"
-        name="updated_at"
-        value={v.updated_at ?? issue.updated_at}
-      />
+      <input type="hidden" name="updated_at" value={state.stored.updated_at} />
       <Field
         id={`${base}-owner`}
         label="Who answers"
@@ -479,7 +515,7 @@ function EditForm({
         <Choice
           id={`${base}-owner`}
           name="owner_id"
-          value={v.owner_id ?? issue.owner?.id ?? ""}
+          value={v.owner_id ?? ""}
           empty="Not assigned"
           options={withCurrent(people(owners), issue.owner)}
         />
@@ -492,7 +528,7 @@ function EditForm({
         <Choice
           id={`${base}-department`}
           name="department_id"
-          value={v.department_id ?? issue.department?.id ?? ""}
+          value={v.department_id ?? ""}
           empty="No department"
           options={withCurrent(departments, issue.department)}
         />
@@ -502,11 +538,11 @@ function EditForm({
           id={`${base}-severity`}
           label="Severity"
           error={f.severity}
-          hint="Changing it moves the time to answer."
+          hint="Changing it moves the time to answer. Once that time has passed, it cannot be set lower."
         >
           <SeveritySelect
             id={`${base}-severity`}
-            value={v.severity ?? issue.severity}
+            value={v.severity ?? state.stored.severity}
           />
         </Field>
       ) : null}
@@ -521,7 +557,7 @@ function EditForm({
           required
           maxLength={2000}
           rows={3}
-          defaultValue={v.summary ?? issue.summary}
+          defaultValue={v.summary ?? ""}
           className={INPUT}
         />
       </Field>

@@ -142,6 +142,14 @@ describe("editIssue", () => {
     expect(state.error).toMatch(/^Nothing was saved: the issue changed/);
     expect(state.values).toEqual(edit);
   });
+  it("returns the version it made, for the form that stays open", async () => {
+    const made = "2027-01-04T06:00:00.000001+00:00";
+    result = { data: [{ id: ISSUE, updated_at: made }], error: null };
+    expect(await editIssue({}, form(edit))).toEqual({
+      saved: true,
+      updated_at: made,
+    });
+  });
   it("saves nothing without that version", async () => {
     expect(
       (await editIssue({}, form({ ...edit, updated_at: "" }))).saved,

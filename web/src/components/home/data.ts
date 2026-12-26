@@ -1,14 +1,14 @@
 import { requireMe } from "@/lib/auth/require-me";
 import type { EnumValue } from "@/lib/enums";
 import { createClient } from "@/lib/supabase/server";
+import type { KpiRow } from "@/app/(app)/kpis/_lib/model";
 import {
   type BoardStatusRow,
   FINISHED_TASK_STATUSES,
-  GRID_UNITS,
-  type GridUnit,
   OPEN_ALERT_STATES,
   WAITING_APPROVAL_STATUSES,
 } from "./model";
+import type { TileId } from "./tiles";
 
 /**
  * Reads for the role home pages (P1-T19), as the signed-in person (G-04,
@@ -259,87 +259,115 @@ export async function loadBoardRows(
   }));
 }
 
-// ---------------------------------------------------------------- units
+// ---------------------------------------------------------------- numbers and their records (P4-T10)
 
-export interface UnitCard {
-  code: GridUnit;
-  name: string;
-  tagline: string | null;
-  /** Not finished and due before now, in the unit (tasks.unit_id). */
-  overdueTasks: number;
-  /** Open alerts whose department is in the unit, by severity. */
-  alerts: Record<EnumValue<"severity">, number>;
+export interface TileNumbers {
+  n: number;
+  /** Paise or percent; null when no record has one. */
+  amount: number | null;
+  /** Records without their amount or reading: said, never a 0 (G-10). */
+  missing: number;
+  /** When the one that waits longest began, or is due. */
+  oldest: string | null;
+}
+export type TileAnswer = TileNumbers & { keys: Record<string, TileNumbers> };
+
+export interface HomeRecord {
+  type: string;
+  id: string;
+  key: string | null;
+  at: string | null;
+  amount: number | null;
+  missing: boolean;
+  who: string | null;
+  label: string | null;
+  path: string | null;
 }
 
-/** Rows read for the unit counts; past this the grid says the counts are incomplete. */
-export const GRID_ROW_LIMIT = 5000;
+export interface HomePlace {
+  id: string;
+  code: string;
+  name: string;
+  tagline?: string | null;
+}
+
+export interface SectionAnswer {
+  /** A tile that is not the person's, or waits for its module, is not here. */
+  tiles: Partial<Record<TileId, TileAnswer>>;
+  rows: HomeRecord[];
+  units: HomePlace[] | null;
+  departments: HomePlace[] | null;
+}
+
+export interface RecordsAnswer {
+  total: number;
+  amount: number | null;
+  missing: number;
+  from: number;
+  rows: HomeRecord[];
+}
+export const RECORDS_PER_PAGE = 25;
+
+export interface HomeKpi {
+  scope: "unit" | "department" | "company";
+  scope_code: string | null;
+  scope_id: string | null;
+  code: string;
+  name: string;
+  /** A row of the scorecard; null when nothing was measured yet. */
+  kpi: KpiRow | null;
+}
 
 /**
- * The Founder and Business Head grid (docs/04 §2): the four units, with the
- * work counts that exist today (overdue tasks, open alerts by severity).
- * Health, pipeline, revenue booked and the KPI scorecards come with P4 and
- * are shown as not available yet, never as a number.
+ * The functions of 20261226100000_33_home.sql, newer than the generated types.
+ * TODO: call supabase.rpc directly once database.ts is regenerated.
  */
-export async function loadUnitGrid(now: Date): Promise<{
-  units: UnitCard[];
-  /** Open alerts with no department, or a department outside the four units. */
-  alertsOutsideUnits: number;
-  truncated: boolean;
-} | null> {
-  await requireMe();
+async function homeRpc<T>(
+  name: "home_section" | "home_records" | "home_kpis",
+  args: Record<string, unknown>,
+): Promise<{ ok: true; data: T | null } | { ok: false }> {
   const supabase = await createClient();
-  const [units, tasks, alerts] = await Promise.all([
-    supabase
-      .from("business_units")
-      .select("id, code, name, tagline, sort")
-      .in("code", [...GRID_UNITS])
-      .order("sort", { ascending: true }),
-    supabase
-      .from("tasks")
-      .select("unit_id")
-      .not("status", "in", FINISHED)
-      .lt("due_at", now.toISOString())
-      .limit(GRID_ROW_LIMIT),
-    supabase
-      .from("alerts")
-      .select("severity, department:departments(unit_id)")
-      .in("state", [...OPEN_ALERT_STATES])
-      .limit(GRID_ROW_LIMIT),
-  ]);
-  if (units.error || tasks.error || alerts.error) return null;
-  const byId = new Map<string, UnitCard>();
-  const cards: UnitCard[] = [];
-  for (const unit of units.data ?? []) {
-    const card: UnitCard = {
-      code: unit.code as GridUnit,
-      name: unit.name,
-      tagline: unit.tagline ?? null,
-      overdueTasks: 0,
-      alerts: { critical: 0, high: 0, medium: 0, low: 0 },
-    };
-    byId.set(unit.id, card);
-    cards.push(card);
-  }
-  for (const task of tasks.data ?? []) {
-    const card = task.unit_id ? byId.get(task.unit_id) : undefined;
-    if (card) card.overdueTasks += 1;
-  }
-  let outside = 0;
-  for (const alert of (alerts.data ?? []) as unknown as {
-    severity: EnumValue<"severity">;
-    department: { unit_id: string } | null;
-  }[]) {
-    const card = alert.department
-      ? byId.get(alert.department.unit_id)
-      : undefined;
-    if (card && alert.severity in card.alerts) card.alerts[alert.severity] += 1;
-    else outside += 1;
-  }
-  return {
-    units: cards,
-    alertsOutsideUnits: outside,
-    truncated:
-      (tasks.data ?? []).length >= GRID_ROW_LIMIT ||
-      (alerts.data ?? []).length >= GRID_ROW_LIMIT,
-  };
+  const { data, error } = await supabase.rpc(name as never, args as never);
+  return error ? { ok: false } : { ok: true, data: data as T | null };
+}
+
+/** One section: its numbers, and the first rows of one of its lists. null: it could not be read. */
+export async function loadSection(
+  tiles: readonly TileId[],
+  list?: { tile: TileId; key?: string; rows?: number },
+): Promise<SectionAnswer | null> {
+  await requireMe();
+  const answer = await homeRpc<SectionAnswer>("home_section", {
+    p_tiles: [...tiles],
+    p_list: list?.tile ?? null,
+    p_key: list?.key ?? null,
+    p_rows: list?.rows ?? LIST_ROWS,
+  });
+  return answer.ok ? answer.data : null;
+}
+
+/** A page of the records behind a number; "none" when the number is not the person's. null: it could not be read. */
+export async function loadRecords(
+  tile: TileId,
+  key: string | null,
+  from: number,
+): Promise<RecordsAnswer | "none" | null> {
+  await requireMe();
+  const answer = await homeRpc<RecordsAnswer>("home_records", {
+    p_tile: tile,
+    p_key: key,
+    p_from: from,
+    p_limit: RECORDS_PER_PAGE,
+  });
+  if (!answer.ok) return null;
+  return answer.data ?? "none";
+}
+
+/** Some KPIs of several scorecards; only those the person may open come back. null: they could not be read. */
+export async function loadKpis(
+  wanted: readonly { scope: "unit" | "department"; of: string; code: string }[],
+): Promise<HomeKpi[] | null> {
+  await requireMe();
+  const answer = await homeRpc<HomeKpi[]>("home_kpis", { p_wanted: wanted });
+  return answer.ok ? (answer.data ?? []) : null;
 }

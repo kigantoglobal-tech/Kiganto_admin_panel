@@ -3,6 +3,7 @@ import type { EnumValue } from "@/lib/enums";
 import { isUuid } from "@/lib/deeplink";
 import { createClient } from "@/lib/supabase/server";
 import { istToday } from "../../updates/_lib/dates";
+import type { BrandDelivery } from "./brand";
 import {
   buildHistory,
   type HistoryEvent,
@@ -43,6 +44,8 @@ export interface BrandListRow {
   manager: string | null;
   /** null: could not be loaded, which is not the same as none (G-10). */
   services: string[] | null;
+  /** This month's SOW lines: "none", "hidden" from Sales Ops, null when not loaded. */
+  delivery: BrandDelivery | "none" | "hidden" | null;
 }
 
 export const BRAND_LIMIT = 500;
@@ -79,9 +82,8 @@ const SERVICE_COLUMNS = "brand_id, contract_id, service_name, end_on";
 export async function loadBrands(
   me: Me,
 ): Promise<{ brands: BrandListRow[]; cut: boolean } | null> {
-  void me; // only proof that requireMe() has run
   const supabase = await createClient();
-  const [brands, services, closed] = await Promise.all([
+  const [brands, services, closed, delivery] = await Promise.all([
     supabase
       .from("brands")
       .select(
@@ -99,8 +101,17 @@ export async function loadBrands(
       .select("id")
       .in("status", ["ended", "cancelled"])
       .limit(1000),
+    // P4-T10, newer than the generated types. TODO: drop the casts once database.ts is regenerated.
+    supabase.rpc("brands_delivery" as never),
   ]);
   if (brands.error) return null;
+  const month = new Map(
+    (
+      (delivery.data ?? []) as unknown as (BrandDelivery & {
+        brand_id: string;
+      })[]
+    ).map(({ brand_id, ...lines }) => [brand_id, lines]),
+  );
   const rows = (brands.data ?? []) as unknown as (Omit<
     BrandListRow,
     "manager" | "services"
@@ -122,6 +133,12 @@ export async function loadBrands(
         services.error || closed.error
           ? null
           : liveServices(byBrand.get(b.id) ?? [], today, shut),
+      delivery:
+        me.role === "sales_ops"
+          ? "hidden"
+          : delivery.error
+            ? null
+            : (month.get(b.id) ?? "none"),
     })),
   };
 }

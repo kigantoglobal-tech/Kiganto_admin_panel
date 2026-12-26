@@ -188,3 +188,36 @@ export function brandErrorMessage(
     return "Some details are missing or not valid. Check the form and try again.";
   return "This could not be saved. Try again in a moment.";
 }
+
+/** How this month's SOW lines of a brand stand (P2-T04, public.brands_delivery). */
+export interface BrandDelivery {
+  behind: number;
+  open: number;
+  done: number;
+  not_counted: number;
+}
+
+/**
+ * The words of a brand's delivery on /brands (P4-T10). "none": no line this
+ * month; null: it could not be loaded; "hidden": Sales Ops do not see the SOW
+ * (docs/04 §3). Nothing to say is null.
+ */
+export function deliveryText(
+  delivery: BrandDelivery | "none" | "hidden" | null,
+  kind: string,
+): { text: string; behind: boolean } | null {
+  if (delivery === "hidden") return null;
+  if (delivery === null)
+    return { text: "This month's delivery could not be loaded", behind: false };
+  if (delivery === "none")
+    return isInternal(kind)
+      ? null
+      : { text: "No deliverables this month", behind: false };
+  const { behind, open, done, not_counted } = delivery;
+  const parts = [
+    `${done} of ${behind + open + done + not_counted} done`,
+    behind > 0 ? `${behind} behind` : "",
+    not_counted > 0 ? `${not_counted} not counted yet` : "",
+  ].filter(Boolean);
+  return { text: `This month: ${parts.join(", ")}`, behind: behind > 0 };
+}

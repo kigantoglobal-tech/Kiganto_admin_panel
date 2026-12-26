@@ -25,9 +25,11 @@ A person has one role. Extra reach comes from `access_grants` (unit, department,
 
 ## 2. Home page per role
 
+What each number counts is in `private.home_facts`, and which role has it in `private.home_tiles()` (note ¹⁷).
+
 | Role | Home shows |
 |---|---|
-| Founder, Business Head | Symmetric four-unit grid (Agency, Studio, AI Studio, Tech): health, overdue, alerts by severity, pipeline, revenue booked, decisions waiting. Below: needs attention, KPI scorecards by unit |
+| Founder, Business Head | Symmetric four-unit grid (Agency, Studio, AI Studio, Tech): a few KPIs with the way to the unit's scorecard, health of its client brands, overdue tasks, alerts by severity, pipeline, monthly fees booked. Below: what waits for my decision, by kind; what changed in the last 7 days; work across the company; decisions past their date; weekly summaries |
 | Digital Marketing Head | Agency departments side by side, Agency brands by health, ad spend against cap today, reports due |
 | Operations Head | Delivery board across granted units: overdue, blockers by age, handoffs waiting, weekly summaries status |
 | Head of Sales | Pipeline by stage with days in stage, calls this week without owner, proposals waiting, SOWs not signed, invoices not sent |
@@ -38,7 +40,7 @@ A person has one role. Extra reach comes from `access_grants` (unit, department,
 | HR | People changes, joiners, leave waiting, HR requests, appraisal progress |
 | Talent | Requisitions and pipeline |
 | Finance | Invoices to send, unpaid, payments received |
-| Portal Admin | Integration health, sync runs, imports, users without a role |
+| Portal Admin | Integration health, sync runs, imports, people who never signed in or have no department (a user without a role cannot exist: `people.role` is required) |
 
 ## 3. Module access matrix
 
@@ -46,7 +48,7 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 
 | Module | Founder | BH | DMH | Ops | Sales head | Sales | Sales ops | AM | TL | Emp | HR | Talent | Finance | Admin |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Home dashboards | R | R | S | S | S | O | S | S | S | O | S | S | S | S |
+| Home dashboards¹⁷ | R | R | S | S | S | O | S | S | S | O | S | S | S | S |
 | Brands | RW | RW | S, assign⁴ | S, assign⁴ | RW | — | R | S W | S, assign⁴ | S | — | — | R | — |
 | Sales pipeline | R | RW | — | — | RW | O W | RW | S W | brief only | — | — | — | R | — |
 | Contracts and fees | R | RW | — | — | RW | — | — | S | — | — | — | — | RW | — |
@@ -98,6 +100,8 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 ¹⁴ Defaults of P4-T07, 2026-12-26, to be confirmed by the user. (a) **Requisitions:** Team Leads raise them for their department, Talent and the Business Head for any. The Founder or the Business Head approves, their own too, and nobody else (user decision, 2026-12-26); the page and the history show who raised it and who last changed the department, role or reason, and the Founder is told when the Business Head approves their own. After approval Talent and the Business Head open, hold, fill or cancel. (b) **Candidates:** Talent and the Business Head change the details and move a candidate through every step (only HR or the Business Head says someone joined); the hiring Team Lead adds one and moves them up to the interviews or out; HR records the answer to the offer and the joining. (c) **Interviewers** are only people this row already lets see the candidate: Founder, Business Head, HR, Talent, the department's Team Lead. An employee does not interview in the panel, because they would then see personal data nobody gave them. (d) **Feedback** is each interviewer's own, sent once. Everyone who sees the candidate reads it, except an interviewer who has not sent theirs yet. (e) **The meeting** of an interview carries the role and no name, agenda, outcome or guest, because the managers of everyone on it can read a meeting; its place does not name the candidate either. Whoever may book for a candidate calls it off, whoever booked it. An interviewer on approved leave is shown as busy, never as on leave. Talent sees every interview on the Hiring page; the Calendar shows a person only the meetings they may read. (f) No candidate is named in a notification, an alert, the search or the audit log.
 
 ¹⁸ 2026-12-26, P4-T09: the Founder and the Business Head write a person's role, unit, department, manager and last working day through Admin, People and roles, HR within its limits; the table is in §7. The other fields of the record stay HR's. Nobody changes their own. HR takes an exit back only for the roles it may give, because coming back gives everything the post gives (review M-2).
+
+¹⁷ Builder's defaults of P4-T10, 2026-12-26, to be confirmed by the user. (a) A number on a home counts only records its reader may open (RLS), and clicking it lists exactly those (`/home/<number>`). A number of another role is not answered, not as 0 either, and its list is closed by address too. (b) No right is widened; the homes show less than the matrix allows: amounts of money only to the Founder, the Business Head, the Head of Sales (pipeline) and Finance (billing); leave, HR requests, joiners and people on notice only to HR; candidates only to Talent. (c) What waits for my decision: only what the person decides themselves or covers for someone (F17). A leave request is shown to the person's direct manager, not to everyone above; a SOW in review to the Business Head and the Founder; a budget plan in draft to both who may approve it. (d) Pipeline by unit follows the services a deal asks for, and a deal for two units is in both with its whole expected value. Monthly fees booked are the lines that run today of active client contracts; one-time fees are not added. (e) "The last 7 days" is today and the 6 days before it, for the Founder and the Business Head.
 
 ## 4. How RLS is written
 

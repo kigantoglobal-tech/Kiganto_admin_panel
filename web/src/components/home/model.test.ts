@@ -66,11 +66,12 @@ describe("countTasks", () => {
     { status: "cancelled", due_at: "2026-12-01T13:00:00Z" },
   ];
 
-  it("counts open, overdue, due later today and waiting for approval", () => {
+  it("counts open, overdue, due later today, due later this week and waiting for approval", () => {
     expect(countTasks(rows, now, today)).toEqual({
       open: 6,
       overdue: 2,
       dueToday: 2,
+      dueWeek: 2,
       waitingApproval: 2,
     });
   });

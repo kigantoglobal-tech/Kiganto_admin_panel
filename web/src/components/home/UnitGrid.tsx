@@ -1,28 +1,179 @@
+import Link from "next/link";
+import {
+  kpiHref,
+  measuredText,
+  NO_VALUE,
+  stateOf,
+  verdictOf,
+} from "@/app/(app)/kpis/_lib/model";
+import { KpiRemarkButton } from "@/components/threads/KpiRemarkButton";
 import { keyId } from "@/components/threads/model";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { requireMe } from "@/lib/auth/require-me";
-import { loadUnitGrid } from "./data";
-import { plural } from "./model";
-import { CountTile, NotAvailableTile, NotLoaded, TileRow } from "./parts";
+import {
+  type HomeKpi,
+  type HomePlace,
+  loadKpis,
+  loadSection,
+  type SectionAnswer,
+  type TileNumbers,
+} from "./data";
+import { type GridUnit, isGridUnit, SEVERITIES } from "./model";
+import { CountTile, NotLoaded, TileRow } from "./parts";
 import type { HomeContext } from "./sections";
+import { type TileId, tileHref, wordsOf } from "./tiles";
+import { tileNote } from "./TileSection";
 
 /**
- * The Founder and Business Head four-unit grid (docs/04 §2), symmetric:
- * Agency, Studio, AI Studio and Tech as cards. P1-T19 fills only the work
- * counts that exist today (overdue tasks; open alerts by severity, from the
- * alert engine's rows). Health, pipeline, revenue booked and the unit KPI
- * scorecards are P4's: each is a placeholder that says so, never a number.
+ * The Founder and Business Head four-unit grid (docs/04 §2), the same card for
+ * Agency, Studio, AI Studio and Tech: a few KPIs, the health of its client
+ * brands, overdue work, open alerts by severity, pipeline and monthly fees.
+ * Every number opens the list of exactly its records.
  *
  * A unit is not a remark record type (spec threads.record_type), so a unit
  * card's remarks sit on the Founder and Business Head's own page "reviews"
  * (threads.pages(), link "/"), anchored to the unit: unit:<code>.
  */
 
-const P4_NOTE = "Fills in when unit KPIs are measured.";
+interface Wanted {
+  scope: "unit" | "department";
+  of: string;
+  code: string;
+}
+
+/**
+ * The few KPIs a card shows: delivery on time and work right the first time
+ * for every unit, and one of the unit's own.
+ * TODO(user question, 2026-12-26): which KPIs tell the Founder most.
+ * The own ones of Studio, AI Studio and Tech are measured once P4-T03 is
+ * merged; then take the comment signs away. Until then a card would only say
+ * "Not measured yet".
+ */
+export const UNIT_KPIS: Readonly<Record<GridUnit, readonly Wanted[]>> = {
+  agency: [
+    { scope: "unit", of: "agency", code: "BH-01" },
+    { scope: "unit", of: "agency", code: "FND-05" },
+    { scope: "unit", of: "agency", code: "DMH-06" },
+  ],
+  studio: [
+    { scope: "unit", of: "studio", code: "BH-01" },
+    { scope: "unit", of: "studio", code: "FND-05" },
+    // { scope: "department", of: "studio", code: "STU-01" },
+  ],
+  ai_studio: [
+    { scope: "unit", of: "ai_studio", code: "BH-01" },
+    { scope: "unit", of: "ai_studio", code: "FND-05" },
+    // { scope: "department", of: "ai", code: "AI-04" },
+  ],
+  tech: [
+    { scope: "unit", of: "tech", code: "BH-01" },
+    { scope: "unit", of: "tech", code: "FND-05" },
+    // { scope: "department", of: "tech", code: "TEC-04" },
+  ],
+};
+
+const TILES = [
+  "unit-overdue",
+  "unit-alerts",
+  "unit-brands",
+  "unit-pipeline",
+  "unit-revenue",
+] as const satisfies readonly TileId[];
+
+const NONE: TileNumbers = { n: 0, amount: null, missing: 0, oldest: null };
+
+/** What a unit has of a tile: of one key, or of every "unit:part" key added up. null: the tile was not answered. */
+export function ofUnit(
+  answer: SectionAnswer,
+  tile: TileId,
+  unit: string,
+): TileNumbers | null {
+  const keys = answer.tiles[tile]?.keys;
+  if (!keys) return null;
+  return Object.entries(keys)
+    .filter(([key]) => key === unit || key.startsWith(`${unit}:`))
+    .reduce((sum, [, v]) => ({ ...sum, n: sum.n + v.n }), {
+      ...NONE,
+      ...keys[unit],
+      n: 0,
+    });
+}
+
+const HEALTH = ["red", "amber", "not_reviewed", "green"] as const;
+
+function KpiLine({ item, unit }: { item: HomeKpi; unit: HomePlace }) {
+  const scope = { type: item.scope, id: item.scope_id };
+  const state = item.kpi ? stateOf(item.kpi) : "not_measured";
+  const verdict = item.kpi ? verdictOf(item.kpi) : null;
+  const value =
+    item.kpi && item.kpi.actual !== null
+      ? measuredText(
+          item.kpi.actual,
+          item.kpi.unit,
+          item.kpi.numerator,
+          item.kpi.denominator,
+        )
+      : null;
+  return (
+    <li
+      data-unit-kpi={`${unit.code}:${item.code}`}
+      data-remark-anchor={keyId({
+        recordType: "kpi",
+        recordId: item.scope_id,
+        pageKey: null,
+        anchor: `kpi:${item.code}`,
+      })}
+      className="flex items-start justify-between gap-2 py-1.5"
+    >
+      <div className="flex min-w-0 flex-col">
+        <Link
+          href={kpiHref(item.code, scope)}
+          className="text-link text-sm underline-offset-4 hover:underline"
+        >
+          {item.name}
+        </Link>
+        <span className="text-muted-foreground text-xs">
+          {value === null
+            ? NO_VALUE[state]
+            : [
+                state === "incomplete" || state === "failed"
+                  ? NO_VALUE[state]
+                  : null,
+                verdict?.label,
+                item.kpi?.running ? "still running" : null,
+              ]
+                .filter(Boolean)
+                .join(", ")}
+        </span>
+      </div>
+      <span className="flex items-center gap-1">
+        {value === null ? null : (
+          <span className="text-sm font-semibold tabular-nums">{value}</span>
+        )}
+        {item.scope_id ? (
+          <KpiRemarkButton
+            ownerId={item.scope_id}
+            code={item.code}
+            label={`${item.name} · ${unit.name}`}
+            startPageKey="reviews"
+          />
+        ) : null}
+      </span>
+    </li>
+  );
+}
 
 export async function UnitGrid({ ctx }: { ctx: HomeContext }) {
   await requireMe();
-  const grid = await loadUnitGrid(ctx.now);
+  const [answer, kpis] = await Promise.all([
+    loadSection(TILES),
+    loadKpis(Object.values(UNIT_KPIS).flat()),
+  ]);
+  // Answered, but not for this role: somebody else pointed at this layout.
+  if (answer && !answer.units) return null;
+  const outside = answer
+    ? TILES.map((tile) => ({ tile, value: ofUnit(answer, tile, "other") }))
+    : [];
   return (
     <section
       aria-labelledby="home-units"
@@ -34,13 +185,13 @@ export async function UnitGrid({ ctx }: { ctx: HomeContext }) {
           Business units
         </h2>
         <p className="text-muted-foreground text-sm">
-          Work counts across each unit. Health, pipeline and revenue show here
-          once they are measured.
+          A brand or deal that needs two units is in both cards, so the cards do
+          not add up to one total. Open a number to see what it counts.
         </p>
       </div>
-      {!grid ? (
-        <NotLoaded what="The unit counts" />
-      ) : grid.units.length === 0 ? (
+      {!answer?.units ? (
+        <NotLoaded what="The unit numbers" />
+      ) : answer.units.length === 0 ? (
         <p className="text-muted-foreground text-sm">
           No business units are set up yet.
         </p>
@@ -50,87 +201,38 @@ export async function UnitGrid({ ctx }: { ctx: HomeContext }) {
             aria-label="Business units"
             className="grid gap-3 md:grid-cols-2 2xl:grid-cols-4"
           >
-            {grid.units.map((unit) => {
-              const alertsOpen =
-                unit.alerts.critical +
-                unit.alerts.high +
-                unit.alerts.medium +
-                unit.alerts.low;
-              const anchor = `unit:${unit.code}`;
-              return (
-                <li
-                  key={unit.code}
-                  data-unit={unit.code}
-                  data-remark-anchor={keyId({
-                    recordType: "page",
-                    recordId: null,
-                    pageKey: "reviews",
-                    anchor,
-                  })}
-                  className="bg-card group/badge flex flex-col gap-3 rounded-xl border p-4"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h3 className="text-base font-semibold">{unit.name}</h3>
-                      {unit.tagline ? (
-                        <p className="text-muted-foreground text-xs">
-                          {unit.tagline}
-                        </p>
-                      ) : null}
-                    </div>
-                    <ThreadBadge
-                      recordType="page"
-                      recordId={null}
-                      pageKey="reviews"
-                      anchor={anchor}
-                      label={unit.name}
-                      startPageKey="reviews"
-                      goTo="/"
-                      place="Business units · Home"
-                    />
-                  </div>
-                  <TileRow label={`${unit.name} work`}>
-                    {/* No link: /tasks has no unit filter yet (P1-T14's page), and the
-                        team view would list every unit's tasks under this
-                        unit's number. TODO(P1-T14): link /tasks?view=team&unit=<code>
-                        once the task list filters by unit. */}
-                    <CountTile
-                      label="Overdue tasks"
-                      value={unit.overdueTasks}
-                      countKey={`unit-${unit.code}-overdue`}
-                      tone="critical"
-                      more={grid.truncated}
-                    />
-                    <CountTile
-                      label="Open alerts"
-                      value={alertsOpen}
-                      countKey={`unit-${unit.code}-alerts`}
-                      tone="attention"
-                      more={grid.truncated}
-                    />
-                  </TileRow>
-                  <p
-                    className="text-muted-foreground text-xs"
-                    data-unit-alerts={unit.code}
-                  >
-                    Open alerts by severity: {unit.alerts.critical} critical,{" "}
-                    {unit.alerts.high} high, {unit.alerts.medium} medium,{" "}
-                    {unit.alerts.low} low.
-                  </p>
-                  <TileRow label={`${unit.name} measures not available yet`}>
-                    <NotAvailableTile label="Health" note={P4_NOTE} />
-                    <NotAvailableTile label="Pipeline" note={P4_NOTE} />
-                    <NotAvailableTile label="Revenue booked" note={P4_NOTE} />
-                  </TileRow>
-                </li>
-              );
-            })}
+            {answer.units.map((unit) => (
+              <UnitCard
+                key={unit.code}
+                unit={unit}
+                answer={answer}
+                kpis={kpis}
+                now={ctx.now}
+              />
+            ))}
           </ul>
-          {grid.alertsOutsideUnits > 0 ? (
-            <p className="text-muted-foreground text-xs" data-alerts-outside="">
-              {plural(grid.alertsOutsideUnits, "open alert")} belong to shared
-              functions or to no department, so they are not in a unit card.
-            </p>
+          {outside.some(({ value }) => value && value.n > 0) ? (
+            <div className="flex flex-col gap-1.5" data-outside-units="">
+              <h3 className="text-sm font-medium">Outside the four units</h3>
+              <p className="text-muted-foreground text-xs">
+                Shared functions, and records that name no service or
+                department.
+              </p>
+              <TileRow label="Outside the four units">
+                {outside.map(({ tile, value }) =>
+                  value && value.n > 0 ? (
+                    <CountTile
+                      key={tile}
+                      label={wordsOf(tile).title.replace(" by unit", "")}
+                      value={value.n}
+                      href={tileHref(tile, "other")}
+                      countKey={`${tile}:other`}
+                      note={tileNote(tile, value, ctx.now)}
+                    />
+                  ) : null,
+                )}
+              </TileRow>
+            </div>
           ) : null}
         </>
       )}
@@ -138,21 +240,128 @@ export async function UnitGrid({ ctx }: { ctx: HomeContext }) {
   );
 }
 
-/** KPI scorecards by unit (docs/04 §2, below the grid): P4. */
-export function UnitScorecardsPlaceholder() {
+function UnitCard({
+  unit,
+  answer,
+  kpis,
+  now,
+}: {
+  unit: HomePlace;
+  answer: SectionAnswer;
+  kpis: HomeKpi[] | null;
+  now: Date;
+}) {
+  const anchor = `unit:${unit.code}`;
+  const of = (tile: TileId) => ofUnit(answer, tile, unit.code);
+  const alerts = answer.tiles["unit-alerts"]?.keys;
+  const brands = answer.tiles["unit-brands"]?.keys;
+  const wanted = isGridUnit(unit.code) ? UNIT_KPIS[unit.code] : [];
+  const own = (kpis ?? []).filter((item) =>
+    wanted.some(
+      (w) =>
+        w.scope === item.scope &&
+        w.of === item.scope_code &&
+        w.code === item.code,
+    ),
+  );
+  const money = (tile: "unit-pipeline" | "unit-revenue", label: string) => {
+    const value = of(tile);
+    return (
+      <CountTile
+        label={label}
+        value={value?.n ?? null}
+        href={tileHref(tile, unit.code)}
+        countKey={`${tile}:${unit.code}`}
+        note={value ? tileNote(tile, value, now) : null}
+      />
+    );
+  };
   return (
-    <section
-      aria-labelledby="home-unit-kpis"
-      data-home-section="unit-kpis"
-      className="flex flex-col gap-2 rounded-xl border border-dashed p-4"
+    <li
+      data-unit={unit.code}
+      data-remark-anchor={keyId({
+        recordType: "page",
+        recordId: null,
+        pageKey: "reviews",
+        anchor,
+      })}
+      className="bg-card group/badge flex flex-col gap-3 rounded-xl border p-4"
     >
-      <h2 id="home-unit-kpis" className="text-base font-semibold">
-        KPI scorecards by unit
-      </h2>
-      <p className="text-muted-foreground text-sm">
-        Not available yet. Each unit&apos;s scorecard shows here once its KPIs
-        are measured. Until then, open KPIs for the scorecards that exist.
-      </p>
-    </section>
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <h3 className="text-base font-semibold">{unit.name}</h3>
+          {unit.tagline ? (
+            <p className="text-muted-foreground text-xs">{unit.tagline}</p>
+          ) : null}
+          <Link
+            href={`/kpis?unit=${unit.id}`}
+            aria-label={`Scorecard of ${unit.name}`}
+            className="text-link text-xs underline underline-offset-4"
+          >
+            Scorecard
+          </Link>
+        </div>
+        <ThreadBadge
+          recordType="page"
+          recordId={null}
+          pageKey="reviews"
+          anchor={anchor}
+          label={unit.name}
+          startPageKey="reviews"
+          goTo="/"
+          place="Business units · Home"
+        />
+      </div>
+      {kpis === null ? (
+        <NotLoaded what="The KPIs" />
+      ) : (
+        <ul aria-label={`KPIs of ${unit.name}`} className="divide-y">
+          {own.map((item) => (
+            <KpiLine key={item.code} item={item} unit={unit} />
+          ))}
+        </ul>
+      )}
+      <TileRow label={`${unit.name} work`}>
+        <CountTile
+          label="Overdue tasks"
+          value={of("unit-overdue")?.n ?? null}
+          href={tileHref("unit-overdue", unit.code)}
+          countKey={`unit-overdue:${unit.code}`}
+          tone="critical"
+        />
+        <CountTile
+          label="Open alerts"
+          value={of("unit-alerts")?.n ?? null}
+          href={tileHref("unit-alerts", unit.code)}
+          countKey={`unit-alerts:${unit.code}`}
+          tone="attention"
+          note={
+            alerts
+              ? SEVERITIES.map(
+                  (s) => `${alerts[`${unit.code}:${s}`]?.n ?? 0} ${s}`,
+                ).join(", ")
+              : null
+          }
+        />
+      </TileRow>
+      <TileRow label={`${unit.name} clients`}>
+        <CountTile
+          label="Client brands"
+          value={of("unit-brands")?.n ?? null}
+          href={tileHref("unit-brands", unit.code)}
+          countKey={`unit-brands:${unit.code}`}
+          note={
+            brands && (of("unit-brands")?.n ?? 0) > 0
+              ? HEALTH.flatMap((h) => {
+                  const n = brands[`${unit.code}:${h}`]?.n ?? 0;
+                  return n > 0 ? [`${n} ${h.replace("_", " ")}`] : [];
+                }).join(", ")
+              : null
+          }
+        />
+        {money("unit-pipeline", "Deals in the pipeline")}
+        {money("unit-revenue", "Contract lines booked")}
+      </TileRow>
+    </li>
   );
 }

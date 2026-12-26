@@ -427,6 +427,7 @@ describe("the list", () => {
       health_updated_at: null,
       manager: "Harish T.",
       services: [],
+      delivery: "none" as const,
       alerts: { recordId: "b1", open: 1, severity: "high" } as never,
     };
     const { rerender } = render(<BrandList brands={[row]} />);
@@ -443,5 +444,19 @@ describe("the list", () => {
     rerender(<BrandList brands={[{ ...row, services: null }]} />);
     expect(item).toHaveTextContent("Services could not be loaded");
     expect(item).not.toHaveTextContent("No services recorded");
+    // Kiganto's own brand has no SOW, so there is nothing to say.
+    expect(item.querySelector("[data-delivery]")).toBeNull();
+    rerender(
+      <BrandList
+        brands={[
+          {
+            ...row,
+            kind: "client",
+            delivery: { behind: 1, open: 1, done: 2, not_counted: 0 },
+          },
+        ]}
+      />,
+    );
+    expect(item).toHaveTextContent("This month: 2 of 4 done, 1 behind");
   });
 });

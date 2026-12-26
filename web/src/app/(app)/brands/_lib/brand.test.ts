@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   brandErrorMessage,
   brandTabs,
+  deliveryText,
   isHealthStale,
   isHttpsAddress,
   pickTab,
@@ -291,5 +292,29 @@ describe("the history", () => {
     );
     expect(by.get("member:m2")?.text).toContain("Someone you cannot see");
     expect(by.get("decision-made:d1")?.detail).toBe("Pause for a week");
+  });
+});
+
+describe("this month's delivery on /brands", () => {
+  const lines = { behind: 0, open: 1, done: 2, not_counted: 0 };
+  it("counts lines, and says what is behind or not counted yet", () => {
+    expect(deliveryText(lines, "client")).toEqual({
+      text: "This month: 2 of 3 done",
+      behind: false,
+    });
+    expect(
+      deliveryText({ ...lines, behind: 1, not_counted: 2 }, "client"),
+    ).toEqual({
+      text: "This month: 2 of 6 done, 1 behind, 2 not counted yet",
+      behind: true,
+    });
+  });
+  it("tells none, not loaded and hidden apart (G-10)", () => {
+    expect(deliveryText("none", "client")?.text).toBe(
+      "No deliverables this month",
+    );
+    expect(deliveryText("none", "internal")).toBeNull();
+    expect(deliveryText(null, "client")?.text).toMatch(/could not be loaded/);
+    expect(deliveryText("hidden", "client")).toBeNull();
   });
 });

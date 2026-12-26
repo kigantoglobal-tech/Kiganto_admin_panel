@@ -108,6 +108,7 @@ export function projectSteps(
   );
 }
 
+/** Every project, not only AI and Tech (docs/02 F8; 20261226091000). */
 const MILESTONE_NEXT: Readonly<
   Record<MilestoneStatus, readonly MilestoneStatus[]>
 > = {
@@ -118,6 +119,17 @@ const MILESTONE_NEXT: Readonly<
   accepted: ["changes_requested"],
   missed: ["in_progress", "submitted", "cancelled"],
   cancelled: ["planned"],
+};
+
+/** What the button of each step says, on every project's page. */
+export const MILESTONE_STEP_LABEL: Readonly<Record<MilestoneStatus, string>> = {
+  planned: "Back to planned",
+  in_progress: "In progress",
+  submitted: "Hand in",
+  accepted: "Accept",
+  changes_requested: "Ask for changes",
+  missed: "Mark missed",
+  cancelled: "Cancel",
 };
 
 export interface Rights {

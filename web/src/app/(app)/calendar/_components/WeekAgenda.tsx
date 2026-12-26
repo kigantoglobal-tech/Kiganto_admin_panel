@@ -6,7 +6,12 @@ import { addDays, dayRange } from "@/app/(app)/updates/_lib/dates";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { formatDate, formatDateTime, istDateKey } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { type CalendarStatus, meetNote, type MeetingRow } from "../_lib/data";
+import {
+  type Away,
+  type CalendarStatus,
+  meetNote,
+  type MeetingRow,
+} from "../_lib/data";
 import { KIND_LABEL, timeRange } from "../_lib/schema";
 
 /** Says plainly whether Google Calendar is connected (docs/02 F16; no pretending). */
@@ -81,12 +86,15 @@ export function WeekAgenda({
   rows,
   alerts,
   status,
+  away = [],
 }: {
   week: string;
   today: string;
   rows: MeetingRow[];
   alerts: Map<string, AlertBadgeCount>;
   status: CalendarStatus | null;
+  /** The team's approved leave: who, never why (P4-T06). */
+  away?: Away[];
 }) {
   return (
     <div className="flex flex-col gap-4">
@@ -97,6 +105,7 @@ export function WeekAgenda({
             Date.parse(m.starts_at) < from + 86_400_000 &&
             Date.parse(m.ends_at) > from,
         );
+        const gone = away.filter((a) => a.from_date <= day && a.to_date >= day);
         return (
           <section key={day} aria-labelledby={`day-${day}`}>
             <h2
@@ -109,6 +118,12 @@ export function WeekAgenda({
               {formatDate(`${day}T12:00:00+05:30`)}
               {day === today ? " (today)" : ""}
             </h2>
+            {gone.length > 0 ? (
+              <p data-away={day} className="py-2 text-sm">
+                <span className="font-medium">Away:</span>{" "}
+                {[...new Set(gone.map((a) => a.person_name))].join(", ")}
+              </p>
+            ) : null}
             {meetings.length === 0 ? (
               <p className="text-muted-foreground py-2 text-sm">No meetings</p>
             ) : (

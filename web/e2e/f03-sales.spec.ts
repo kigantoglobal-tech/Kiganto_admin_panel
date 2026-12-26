@@ -163,6 +163,13 @@ function removeDealData() {
     `create temp table e2e203_deals as select id from public.opportunities where company_name = :'company';
      create temp table e2e203_threads as select id from public.threads
        where record_type = 'opportunity' and record_id in (select id from e2e203_deals);
+     -- The brand and the checklist the onboarding made (P2-T05).
+     create temp table e2e203_brands as select id from public.brands where opportunity_id in (select id from e2e203_deals);
+     delete from public.onboarding_items where opportunity_id in (select id from e2e203_deals);
+     delete from public.platform_access where brand_id in (select id from e2e203_brands);
+     delete from public.brand_members where brand_id in (select id from e2e203_brands);
+     delete from public.brand_contacts where brand_id in (select id from e2e203_brands);
+     delete from public.brand_links where brand_id in (select id from e2e203_brands);
      delete from public.notifications where thread_id in (select id from e2e203_threads)
         or (record_type = 'opportunity' and record_id in (select id from e2e203_deals))
         or recipient_id in (:'a', :'b', :'c');
@@ -179,6 +186,8 @@ function removeDealData() {
      delete from public.growth_plans where opportunity_id in (select id from e2e203_deals);
      delete from public.calls where opportunity_id in (select id from e2e203_deals);
      delete from public.opportunity_stage_history where opportunity_id in (select id from e2e203_deals);
+     update public.opportunities set brand_id = null where id in (select id from e2e203_deals);
+     delete from public.brands where id in (select id from e2e203_brands);
      delete from public.opportunities where id in (select id from e2e203_deals);`,
     { company: COMPANY, a: AM.person, b: BH.person, c: EXEC.person },
   );
@@ -562,8 +571,31 @@ test.describe("F3 sales", () => {
     await expect(sow.getByRole("button", { name: /^Take off/ })).toHaveCount(0);
 
     // 12. Signed and approved: the deal goes to onboarding and on to active, and the history has every step.
-    // The onboarding checklist (P2-T05) is not in the database yet; once it gates "active", tick it here first.
     await moveTo(am, code, "Onboarding", "onboarding");
+    // The onboarding checklist (P2-T05): the records close four items, the Account Manager ticks the other six.
+    localSql(
+      `insert into public.brand_contacts (brand_id, name, is_primary, is_approver, receives_daily_report)
+       select brand_id, 'E2E203 Contact', true, true, true from public.opportunities where code = :'code';
+       insert into public.brand_links (brand_id, kind, url)
+       select brand_id, 'drive_folder', 'https://drive.example/e2e203' from public.opportunities where code = :'code';
+       update public.platform_access set status = 'connected'
+       where brand_id = (select brand_id from public.opportunities where code = :'code');`,
+      { code },
+    );
+    await am.reload();
+    for (const name of [
+      "Commercials",
+      "Goals",
+      "Timeline",
+      "Reporting cadence",
+      "Kickoff",
+      "Final review",
+    ]) {
+      await am.getByRole("button", { name: `Mark as done: ${name}` }).click();
+      await expect(
+        am.getByRole("button", { name: `Mark as done: ${name}` }),
+      ).toHaveCount(0);
+    }
     await moveTo(am, code, "Active", "active");
     expect(
       localSql(

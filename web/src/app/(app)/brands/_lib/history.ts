@@ -3,7 +3,7 @@ import { enumLabel, type EnumValue } from "@/lib/enums";
 /**
  * The History tab (docs/02 F7): every remark, decision, stage change, SOW
  * version, member change and alert on the brand, and (P2-T10) every change of
- * health and of Account Manager and every contact or link archived, newest
+ * health, of status (P2-T05) and of Account Manager and every contact or link archived, newest
  * first. This module turns the rows the database returned into one list;
  * brand-data.ts reads them.
  */
@@ -16,6 +16,7 @@ export const HISTORY_KINDS = [
   "member",
   "alert",
   "health",
+  "status",
   "manager",
   "contact",
   "link",
@@ -30,6 +31,7 @@ export const HISTORY_LABEL: Readonly<Record<HistoryKind, string>> = {
   member: "Member change",
   alert: "Alert",
   health: "Health",
+  status: "Brand status",
   manager: "Account Manager",
   contact: "Client contact",
   link: "Link",
@@ -286,6 +288,21 @@ export function buildHistory(
         at: c.at,
         text: `Health changed from ${colour(c.old_value)} to ${colour(c.new_value)}`,
         detail: c.detail,
+        who: c.who,
+      });
+    } else if (c.what === "status") {
+      const status = (value: string | null) =>
+        value
+          ? enumLabel(
+              "brand_status",
+              value as EnumValue<"brand_status">,
+            ).toLowerCase()
+          : "not set";
+      events.push({
+        id,
+        kind: "status",
+        at: c.at,
+        text: `Status changed from ${status(c.old_value)} to ${status(c.new_value)}`,
         who: c.who,
       });
     } else if (c.what === "account_manager") {

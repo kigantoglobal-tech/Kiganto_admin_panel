@@ -535,6 +535,11 @@
     "sync-calendar": {
       "verify_jwt": false
     },
+    // lead-intake (P2-T09) is called by the website's server and by Meta, who have no panel sign-in. Each
+    // route checks its own signature over the body and refuses everything else.
+    "lead-intake": {
+      "verify_jwt": false
+    },
     // sync-meta (P3-T02) is called the same way, by private.call_sync_job.
     "sync-meta": {
       "verify_jwt": false

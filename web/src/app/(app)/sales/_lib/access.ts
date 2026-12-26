@@ -14,6 +14,8 @@ export interface SalesAccess {
   edit: boolean;
   /** Names the lead owner (spec: Sales Ops and the Head of Sales). */
   assignOwner: boolean;
+  /** Sees the leads that wait for an owner: who assigns them, and the Founder, who reads. */
+  seesRouting: boolean;
   /** Names the Account Manager (guard_account_manager). */
   assignManager: boolean;
   /** Contact email and phone of a lead. */
@@ -49,6 +51,7 @@ export function salesAccess(role: AppRole): SalesAccess {
     see: edit || has(role, ["founder", "finance"]),
     edit,
     assignOwner: lead || role === "sales_ops",
+    seesRouting: top || lead || role === "sales_ops",
     assignManager: lead,
     seesContacts: edit || role === "founder",
     seesPrices: prices,

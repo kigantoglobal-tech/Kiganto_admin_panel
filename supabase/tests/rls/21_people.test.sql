@@ -297,7 +297,7 @@ select is(pg_temp.matrix($q$ insert into public.hr_requests (person_id, summary)
 select is(pg_temp.matrix($q$ insert into public.hr_requests (person_id, summary) values ('a0000000-0000-4000-8000-000000000010', 'x') returning id $q$),
   pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501 42501'),
   'hr_requests insert for the Employee: only the Employee');
-select is(pg_temp.matrix($q$ update public.hr_requests set due_at = now() where id = '21300000-0000-4000-8000-000000000001' $q$),
+select is(pg_temp.matrix($q$ update public.hr_requests set status = 'open' where id = '21300000-0000-4000-8000-000000000001' $q$),
   pg_temp.want('0 0 0 0 0 0 0 0 0 1 1 0 0 0'), 'hr_requests update (HQ1, still open): the person and HR');
 -- No self-approval: filed only as open; on their own row a person sets only open or cancelled.
 select is(pg_temp.matrix($q$ insert into public.hr_requests (person_id, summary, status) values (public.current_person_id(), 'x', 'resolved') returning id $q$),
@@ -334,7 +334,7 @@ select is(pg_temp.matrix($q$ insert into public.policy_acknowledgements (person_
     values ('a0000000-0000-4000-8000-000000000010', 'IT policy', '2026-12-22') returning id $q$),
   pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501'), 'policy_acknowledgements insert: HR');
 select is(pg_temp.matrix($q$ update public.policy_acknowledgements set acknowledged_at = now() where id = '21500000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 0 1 1 0 0 0'), 'policy_acknowledgements update: the employee, HR');
+  pg_temp.want('0 0 0 0 0 0 0 0 0 1 42501 0 0 0'), 'policy_acknowledgements update: only the employee acknowledges, not HR for them (P4-T06, spec @emp)');
 
 select is(pg_temp.matrix($q$ insert into public.role_profiles (role, home_page, get_started_steps, joiner_items)
     values ('employee', '/x', '[]', '[]') $q$),

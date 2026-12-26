@@ -1062,6 +1062,7 @@ comment on column public.proposal_follow_ups.updated_by is 'Last changed by [fil
 create table public.onboarding_items (
   id uuid default gen_random_uuid() primary key,
   brand_id uuid not null,
+  opportunity_id uuid,
   item_code text not null,
   label text not null,
   owner_id uuid,
@@ -1074,24 +1075,57 @@ create table public.onboarding_items (
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
   updated_by uuid default current_person_id(),
-  unique nulls not distinct (brand_id, item_code)
+  unique nulls not distinct (brand_id, opportunity_id, item_code)
 );
 alter table public.onboarding_items enable row level security;
 comment on table public.onboarding_items is 'Client onboarding checklist (blueprint 6.3). Not applicable needs a reason.';
 comment on column public.onboarding_items.id is 'Primary key [filled by: sys]';
 comment on column public.onboarding_items.brand_id is 'Brand [filled by: sys]';
+comment on column public.onboarding_items.opportunity_id is 'The deal this onboarding belongs to; a second deal of the brand has its own checklist [filled by: sys]';
 comment on column public.onboarding_items.item_code is 'signed_scope, commercials, contacts, goals, assets_access, owners_assigned, timeline, cadence, kickoff, final_review [filled by: sys]';
 comment on column public.onboarding_items.label is 'Checklist text [filled by: sys]';
 comment on column public.onboarding_items.owner_id is 'Who does it [filled by: am]';
 comment on column public.onboarding_items.due_on is 'Due [filled by: am]';
 comment on column public.onboarding_items.status is 'pending, done, not_applicable [filled by: am, tl]';
 comment on column public.onboarding_items.na_reason is 'Required for not_applicable [filled by: am]';
-comment on column public.onboarding_items.done_by is 'Who ticked it [filled by: sys]';
+comment on column public.onboarding_items.done_by is 'Who closed it (done or not applicable); empty when the panel read it from the records [filled by: sys]';
 comment on column public.onboarding_items.done_at is 'When [filled by: sys]';
 comment on column public.onboarding_items.created_at is 'Created [filled by: sys]';
 comment on column public.onboarding_items.created_by is 'Creator [filled by: sys]';
 comment on column public.onboarding_items.updated_at is 'Last change [filled by: sys]';
 comment on column public.onboarding_items.updated_by is 'Last changed by [filled by: sys]';
+
+create table public.platform_access (
+  id uuid default gen_random_uuid() primary key,
+  brand_id uuid not null,
+  platform text not null,
+  status text default 'not_requested' not null,
+  not_needed_reason text,
+  requested_at timestamptz,
+  requested_by uuid,
+  connected_at timestamptz,
+  connected_by uuid,
+  created_at timestamptz default now() not null,
+  created_by uuid default current_person_id(),
+  updated_at timestamptz default now() not null,
+  updated_by uuid default current_person_id(),
+  unique nulls not distinct (brand_id, platform)
+);
+alter table public.platform_access enable row level security;
+comment on table public.platform_access is 'Access to the client''s accounts, one row per platform: partner or manager access only, never a password (G-07).';
+comment on column public.platform_access.id is 'Primary key [filled by: sys]';
+comment on column public.platform_access.brand_id is 'Brand [filled by: sys, am]';
+comment on column public.platform_access.platform is 'meta_business, google_ads, google_analytics, search_console, youtube, linkedin [filled by: sys, am]';
+comment on column public.platform_access.status is 'not_requested, request_sent, connected, not_needed [filled by: am]';
+comment on column public.platform_access.not_needed_reason is 'Required for not_needed [filled by: am]';
+comment on column public.platform_access.requested_at is 'When the request was sent [filled by: sys]';
+comment on column public.platform_access.requested_by is 'Who sent it [filled by: sys]';
+comment on column public.platform_access.connected_at is 'When the access was confirmed [filled by: sys]';
+comment on column public.platform_access.connected_by is 'Who confirmed it [filled by: sys]';
+comment on column public.platform_access.created_at is 'Created [filled by: sys]';
+comment on column public.platform_access.created_by is 'Creator [filled by: sys]';
+comment on column public.platform_access.updated_at is 'Last change [filled by: sys]';
+comment on column public.platform_access.updated_by is 'Last changed by [filled by: sys]';
 
 create table public.invoices (
   id uuid default gen_random_uuid() primary key,
@@ -1285,7 +1319,7 @@ comment on column public.milestones.status is 'Lifecycle [filled by: tl, emp]';
 comment on column public.milestones.acceptance_criteria is 'How it is accepted [filled by: tl]';
 comment on column public.milestones.accepted_by is 'Reviewer or client proxy [filled by: tl, am]';
 comment on column public.milestones.accepted_at is 'When accepted [filled by: sys]';
-comment on column public.milestones.accept_barred_ids is 'Who handed it in, or owned the project then or since; they do not accept it (AI and Tech) [filled by: sys]';
+comment on column public.milestones.accept_barred_ids is 'Who handed it in, or owned the project then or since; they do not accept it [filled by: sys]';
 comment on column public.milestones.created_at is 'Created [filled by: sys]';
 comment on column public.milestones.created_by is 'Creator [filled by: sys]';
 comment on column public.milestones.updated_at is 'Last change [filled by: sys]';
@@ -2819,6 +2853,7 @@ create table public.kpi_measurements (
   target_value numeric,
   source_record_ids uuid[],
   data_complete boolean,
+  breakdown jsonb,
   computed_at timestamptz default now() not null,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
@@ -2840,6 +2875,7 @@ comment on column public.kpi_measurements.actual_value is 'Value [filled by: sys
 comment on column public.kpi_measurements.target_value is 'Target in force [filled by: sys]';
 comment on column public.kpi_measurements.source_record_ids is 'Records counted [filled by: sys]';
 comment on column public.kpi_measurements.data_complete is 'False when inputs were missing or stale [filled by: sys]';
+comment on column public.kpi_measurements.breakdown is 'The number split up: [{"by", "key", "num", "den", "unit"}], fixed keys only, no names; {"by": "status", "key": "not_calculated"} when the last run failed [filled by: sys]';
 comment on column public.kpi_measurements.computed_at is 'When [filled by: sys]';
 comment on column public.kpi_measurements.created_at is 'Created [filled by: sys]';
 comment on column public.kpi_measurements.created_by is 'Creator [filled by: sys]';
@@ -4136,10 +4172,16 @@ alter table public.proposal_follow_ups add foreign key (proposal_id) references 
 alter table public.proposal_follow_ups add foreign key (created_by) references public.people(id);
 alter table public.proposal_follow_ups add foreign key (updated_by) references public.people(id);
 alter table public.onboarding_items add foreign key (brand_id) references public.brands(id);
+alter table public.onboarding_items add foreign key (opportunity_id) references public.opportunities(id);
 alter table public.onboarding_items add foreign key (owner_id) references public.people(id);
 alter table public.onboarding_items add foreign key (done_by) references public.people(id);
 alter table public.onboarding_items add foreign key (created_by) references public.people(id);
 alter table public.onboarding_items add foreign key (updated_by) references public.people(id);
+alter table public.platform_access add foreign key (brand_id) references public.brands(id);
+alter table public.platform_access add foreign key (requested_by) references public.people(id);
+alter table public.platform_access add foreign key (connected_by) references public.people(id);
+alter table public.platform_access add foreign key (created_by) references public.people(id);
+alter table public.platform_access add foreign key (updated_by) references public.people(id);
 alter table public.invoices add foreign key (brand_id) references public.brands(id);
 alter table public.invoices add foreign key (contract_id) references public.contracts(id);
 alter table public.invoices add foreign key (sent_by) references public.people(id);
@@ -4539,8 +4581,12 @@ create index on public.proposals (prepared_by);
 create index on public.proposals (approver_id);
 create index on public.proposal_follow_ups (proposal_id);
 create index on public.onboarding_items (brand_id);
+create index on public.onboarding_items (opportunity_id);
 create index on public.onboarding_items (owner_id);
 create index on public.onboarding_items (done_by);
+create index on public.platform_access (brand_id);
+create index on public.platform_access (requested_by);
+create index on public.platform_access (connected_by);
 create index on public.invoices (brand_id);
 create index on public.invoices (contract_id);
 create index on public.invoices (sent_by);

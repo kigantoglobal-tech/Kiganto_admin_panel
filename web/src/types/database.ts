@@ -6276,7 +6276,7 @@ isOneToOne: false
 { Args: { "p_request_id": string }; Returns: Json
                            },
 "social_sync_done":
-{ Args: { "p_error"?: string,"p_read_to": string,"p_social_account_id": string,"p_status"?: string }; Returns: undefined
+{ Args: { "p_error"?: string,"p_note"?: string,"p_read_to": string,"p_social_account_id": string,"p_status"?: string }; Returns: undefined
                            },
 "social_sync_targets":
 { Args: { "p_provider": string }; Returns: {

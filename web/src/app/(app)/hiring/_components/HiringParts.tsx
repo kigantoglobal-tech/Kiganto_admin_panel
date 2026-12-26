@@ -14,6 +14,7 @@ import {
   interviewWord,
   RECOMMENDATION_LABEL,
   type Requisition,
+  type RequisitionEvent,
   type Stage,
   stageAge,
   STEPS,
@@ -156,6 +157,41 @@ export function RequisitionTable({ rows }: { rows: Requisition[] }) {
         </tbody>
       </table>
     </div>
+  );
+}
+
+const EVENT: Readonly<Record<RequisitionEvent["kind"], string>> = {
+  raised: "Raised",
+  changed: "Changed what is asked for",
+  adjusted: "Changed the skills or the urgency",
+  moved: "Moved",
+};
+
+/** Who raised it, who changed what, and who approved it (docs/02 F21). */
+export function RequisitionHistory({ rows }: { rows: RequisitionEvent[] }) {
+  if (rows.length === 0) return <Note>Nothing is recorded yet.</Note>;
+  return (
+    <ol className="divide-y">
+      {rows.map((e) => (
+        <li
+          key={e.id}
+          data-event={e.kind}
+          className="flex flex-col gap-0.5 py-2 text-sm"
+        >
+          <span>
+            {e.kind === "moved" && e.to_status
+              ? enumLabel("requisition_status", e.to_status)
+              : EVENT[e.kind]}
+          </span>
+          <span className="text-muted-foreground text-xs">
+            {formatDateTime(e.at)} · {e.person?.name ?? "Not recorded"}
+          </span>
+          {e.details ? (
+            <span className="break-words whitespace-pre-line">{e.details}</span>
+          ) : null}
+        </li>
+      ))}
+    </ol>
   );
 }
 

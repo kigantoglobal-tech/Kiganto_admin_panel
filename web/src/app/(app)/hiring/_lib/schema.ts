@@ -96,6 +96,11 @@ export const moveSchema = z.object({
   day: optionalDay,
 });
 
+export const cancelInterviewSchema = z.object({
+  id,
+  version: z.string().min(1, AGAIN),
+});
+
 export const askInterviewSchema = z.object({
   id,
   day: optionalDay.refine((v) => v !== null, "Pick a date."),
@@ -150,7 +155,18 @@ const KNOWN: readonly [RegExp, string][] = [
   ],
   [/changed since you opened|moved since you opened/, STALE],
   [/already decided/, "This was already decided. Look at it again."],
-  [/decides their own/, "Someone else decides the requisition you raised."],
+  [
+    /filled once someone accepted/,
+    "Mark it filled once someone accepted. Record the answer to every open offer first.",
+  ],
+  [
+    /do not name the candidate/,
+    "Do not name the candidate in the place or the reason: people who may not see them read it.",
+  ],
+  [
+    /has started or is not booked/,
+    "This interview has started or is no longer booked.",
+  ],
   [
     /stay as approved/,
     "The department, role and reason stay as approved. Raise a new requisition to change them.",

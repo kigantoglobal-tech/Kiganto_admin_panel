@@ -240,9 +240,16 @@ async function moveTo(
   more: (form: Locator) => Promise<void> = async () => {},
 ) {
   const form = page.getByRole("form", { name: "Move the candidate" });
-  await form.getByLabel("Move to", { exact: true }).selectOption({ label: to });
+  const step = form.getByLabel("Move to", { exact: true });
+  const move = form.getByRole("button", { name: "Move", exact: true });
+  // The page may still be waking up: a choice made before that is not seen, and the button stays off.
+  await expect(async () => {
+    await step.selectOption("");
+    await step.selectOption({ label: to });
+    await expect(move).toBeEnabled({ timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
   await more(form);
-  await form.getByRole("button", { name: "Move", exact: true }).click();
+  await move.click();
   await expect(chip(page, to)).toBeVisible();
 }
 
@@ -312,6 +319,7 @@ test.describe("P4-T07 hiring (F21)", () => {
     await fits(head, "requisition to approve");
     await head.getByRole("button", { name: `Approve, ${ROLE}` }).click();
     await expect(chip(head, "Approved")).toBeVisible();
+    await expect(head.locator("[data-event]")).toHaveCount(2);
 
     // 2. Talent opens it and adds a candidate.
     const talent = await signInAs(browser, TALENT);
@@ -382,7 +390,17 @@ test.describe("P4-T07 hiring (F21)", () => {
     await book.getByRole("button", { name: "Book the interview" }).click();
     const booked = talent.locator('[data-interview][data-status="scheduled"]');
     await expect(booked).toContainText("Booked");
+    await expect(booked).toContainText("Tell the candidate yourself");
     await booked.getByRole("link", { name: "Open in the calendar" }).click();
+    await expect(
+      talent.getByRole("heading", {
+        level: 1,
+        name: `Interview: ${ROLE}`,
+        exact: true,
+      }),
+    ).toBeVisible();
+    // Loaded anew: after a click the page before is still in the document, unseen, with the name in it.
+    await talent.goto(new URL(talent.url()).pathname);
     await expect(
       talent.getByRole("heading", {
         level: 1,

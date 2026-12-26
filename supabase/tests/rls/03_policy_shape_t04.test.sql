@@ -41,7 +41,7 @@ insert into t04_tables values
   ('client_reports', 'insight'),
   ('decisions', 'management'), ('kpi_definitions', 'management'), ('kpi_targets', 'management'),
   ('kpi_measurements', 'management'), ('performance_reviews', 'management'),
-  ('requisitions', 'people'), ('candidates', 'people'), ('candidate_stages', 'people'), ('interviews', 'people'), ('interview_feedback', 'people'), ('leave_requests', 'people'), ('hr_requests', 'people'),
+  ('requisitions', 'people'), ('requisition_events', 'people'), ('candidates', 'people'), ('candidate_stages', 'people'), ('interviews', 'people'), ('interview_feedback', 'people'), ('leave_requests', 'people'), ('hr_requests', 'people'),
   ('employee_onboarding_items', 'people'), ('policy_acknowledgements', 'people'), ('role_profiles', 'people'),
   ('joiner_setups', 'people'), ('setup_requests', 'people'), ('sheet_templates', 'people'), ('sheet_template_columns', 'people'),
   ('work_sheets', 'people'), ('work_sheet_columns', 'people'), ('work_sheet_rows', 'people'), ('person_setup_steps', 'people'),
@@ -54,8 +54,8 @@ insert into t04_tables values
 
 select is(
   array(select module || ' ' || count(*) from t04_tables group by module order by module),
-  '{"agency 19","collab 12","insight 5","management 5","people 18","platform 7","studio 1","tech 4","work 15"}'::text[],
-  'the 82 P1-T04 tables, calendar_busy (P2-T08) and P4-T07''s three by module (P1-T03 has the other 31 of the 117)');
+  '{"agency 19","collab 12","insight 5","management 5","people 19","platform 7","studio 1","tech 4","work 15"}'::text[],
+  'the 82 P1-T04 tables, calendar_busy (P2-T08) and P4-T07''s four by module (P1-T03 has the other 31 of the 118)');
 
 -- =====================================================================================================
 -- Helpers
@@ -124,13 +124,13 @@ select is(
 select is_empty(
   $$ select t.t from t04_tables t join pg_class c on c.relname = t.t and c.relnamespace = 'public'::regnamespace
      where not c.relrowsecurity $$,
-  'RLS is on for the 86 tables');
+  'RLS is on for the 87 tables');
 select results_eq(
   $$ select t.t, coalesce((select string_agg(p.cmd, ',' order by p.cmd) from pg_policies p
                           where p.schemaname = 'public' and p.tablename = t.t), '')
      from t04_tables t order by 1 $$,
   $$ select t, 'INSERT,SELECT,UPDATE' from t04_tables order by 1 $$,
-  'each of the 86 tables has exactly one select, one insert and one update policy (258 policies)');
+  'each of the 87 tables has exactly one select, one insert and one update policy (261 policies)');
 select is_empty(
   $$ select p.tablename || '.' || p.policyname from pg_policies p join t04_tables t on t.t = p.tablename
      where p.schemaname = 'public' and (p.roles <> '{authenticated}'::name[] or p.permissive <> 'PERMISSIVE') $$,
@@ -149,10 +149,10 @@ select is_empty(
   'every public table has RLS on and a SELECT policy (no exceptions)');
 select is(
   (select count(*)::int from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')),
-  117, 'public has 117 tables (31 in P1-T03, 86 here)');
+  118, 'public has 118 tables (31 in P1-T03, 87 here)');
 select is(
-  (select count(*)::int from pg_policies where schemaname = 'public'), 351,
-  'public has 351 policies: 3 per table (93 from P1-T03, 258 here)');
+  (select count(*)::int from pg_policies where schemaname = 'public'), 354,
+  'public has 354 policies: 3 per table (93 from P1-T03, 261 here)');
 select is_empty(
   $$ with p as (
        select p.tablename || '.' || p.policyname as name,
@@ -390,8 +390,8 @@ select is_empty(
   'none of the Portal Admin''s audit tables has a hidden or personal-data column');
 select is(
   array(select s.table_name || '.' || s.column_name from audit.secret_columns() s order by 1),
-  '{candidates.name,integration_connections.secret_ref,joiner_setups.draft,people.auth_user_id,people_private.documents_due_on,push_subscriptions.auth,push_subscriptions.p256dh}'::text[],
-  'audit.secret_columns: the P1-T05 four plus people.auth_user_id, people_private.documents_due_on and candidates.name (P4-T07, Q-30)');
+  '{candidates.name,candidates.source,integration_connections.secret_ref,joiner_setups.draft,people.auth_user_id,people_private.documents_due_on,push_subscriptions.auth,push_subscriptions.p256dh}'::text[],
+  'audit.secret_columns: the P1-T05 four plus people.auth_user_id, people_private.documents_due_on candidates.name and candidates.source (P4-T07, Q-30)');
 -- Every hidden column of an audited table is masked in the trail (pii comment or secret_columns), or is
 -- on this allowlist of hidden columns the Founder (the one reader of every audit row) may read on the
 -- table. A new hidden column fails this test until it is masked or allowlisted after review.

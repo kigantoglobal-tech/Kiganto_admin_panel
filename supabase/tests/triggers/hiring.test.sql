@@ -2,7 +2,7 @@
 -- 14 seeded users. Fictional rows in a rolled-back transaction. Who reads requisitions and candidates is pinned in rls/21_people;
 -- this file pins the three new tables, what may be written, by whom, and what is told to whom.
 begin;
-select plan(147);
+select plan(183);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 
@@ -75,6 +75,10 @@ select is((select string_agg(coalesce((select private.hiring_text(t, 'X', 100)),
 create function pg_temp.txt(t text) returns text language plpgsql as $$ begin return private.hiring_text(t, 'X', 100); exception when others then return sqlstate || ' ' || sqlerrm; end $$;
 select is((select string_agg(distinct pg_temp.txt(t), ' | ') from unnest(array['CTC 6', 'asks for 6 LPA', 'salary of 40,000', 'wants 40k salary', 'expected ctc: 7.5', '6lpa', 'take-home 50000']) t),
   '22023 X: salary does not go in the panel; leave it out', 'text: a salary is refused, and never repeated');
+select is((select string_agg(t, ' | ') from unnest(array['expects 8 lakhs per annum', 'package 12 lakh', 'compensation 12 lakhs', 'Rs 40,000 per month', 'in hand 45k', 'CTC around Rs. 6 lakh', 'Asks ₹ 6,00,000 p.a.', 'now at 30k pm. Joins fast', 'salary expectation: around 7', 'fits; package of 9.5 lakh']) t
+           where pg_temp.txt(t) !~ 'salary does not go'), null, 'text: the usual ways to write a salary are refused');
+select is((select string_agg(t || ' -> ' || pg_temp.txt(t), ' | ') from unnest(array['Take-home test scored 8/10', 'take home assignment: 2 reels', 'No salary talk in round 2', 'Managed Rs. 5 lakh a month in ads', 'grew it to 5 lakh followers', 'package design, 3 years', 'ran a sales team of 12, turnover 40 lakh a year', 'CTC not asked. 2 rounds', 'load 140% for 4 weeks']) t
+           where pg_temp.txt(t) <> t), null, 'text: words about the work are not a salary');
 select is(pg_temp.txt('PAN ABCDE1234F'), '22023 X: this looks like a card, account, PAN or Aadhaar number; leave it out', 'text: P4-T06''s check for identity numbers');
 select is(pg_temp.txt(repeat('a', 101)), '22023 X: too long', 'text: not too long');
 
@@ -98,7 +102,11 @@ select is(pg_temp.act(9, format('update public.requisitions set role_title = '' 
 select is(pg_temp.act(9, format('update public.requisitions set role_title = ''Senior video editor'' where id = %L', pg_temp.i(1))), 'ok', 'requisition: a draft may still change');
 
 -- Approval: who, and only the version seen.
-create function pg_temp.dec(r int, ok boolean, note text default null) returns text language sql stable as $$
+-- volatile: several steps in one statement each see the one before.
+create function pg_temp.founder_heard(r int) returns bigint language sql volatile as $$
+  select count(*) from public.notifications where record_id = pg_temp.i(r) and recipient_id = pg_temp.p(1);
+$$;
+create function pg_temp.dec(r int, ok boolean, note text default null) returns text language sql volatile as $$
   select format('select public.decide_requisition(%L, %L, %L, %L)', x.id, x.updated_at, ok, note) from public.requisitions x where x.id = pg_temp.i(r);
 $$;
 select is(pg_temp.all14(pg_temp.dec(1, true)), '1 1 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501', 'approval: the Founder or the Business Head only');
@@ -115,12 +123,27 @@ select is(pg_temp.act(9, format('update public.requisitions set role_title = ''H
   '42501: requisitions: the department, role and reason stay as approved; raise a new one to change them', 'approval: what was approved stays');
 select is(pg_temp.act(9, format('update public.requisitions set urgency = ''urgent'' where id = %L', pg_temp.i(1))), 'ok', 'approval: the urgency may move');
 
--- Nobody decides their own; the Business Head's goes to the Founder.
+-- The Business Head and the Founder approve their own too (user decision, 2026-12-26); nobody else approves at all.
 select is(pg_temp.act(2, format('insert into public.requisitions (id, department_id, role_title, requested_by) values (%L, %L, ''Office manager'', %L)', pg_temp.i(2), pg_temp.dept('management'), pg_temp.p(2))), 'ok', 'own: the Business Head raises one');
 select is(pg_temp.told(pg_temp.i(2)), '01 decision_needed Bharat T. asks to hire: Office manager / Approve or decline it. /hiring/', 'own: the Founder is asked');
-select is(pg_temp.act(2, pg_temp.dec(2, true)), '42501: decide_requisition: nobody decides their own requisition', 'own: refused');
-select is(pg_temp.act(2, pg_temp.dec(2, false, 'No')), '42501: decide_requisition: nobody decides their own requisition', 'own: nor declined');
-select is(pg_temp.act(1, pg_temp.dec(2, false, 'Not this quarter')), 'ok', 'own: the Founder declines it');
+select is(pg_temp.act(1, pg_temp.dec(2, false, 'Not this quarter')), 'ok', 'own: the Founder may still decline it');
+select is(pg_temp.act(2, format('insert into public.requisitions (id, department_id, role_title, requested_by) values (%L, %L, ''Assistant'', %L)', pg_temp.i(4), pg_temp.dept('management'), pg_temp.p(2)))
+  || ' ' || pg_temp.act(2, pg_temp.dec(4, true)), 'ok ok', 'own: the Business Head approves what they raised');
+select is((select string_agg(title || ' / ' || coalesce(body, '-'), '; ') from public.notifications where record_id = pg_temp.i(4) and recipient_id = pg_temp.p(1) and kind = 'access_decided'),
+  'Bharat T. approved their own: Assistant / They raised it.', 'own: and the Founder is told');
+-- S-2 of the review: rewriting someone else's draft, then approving it. Allowed, and the record says so.
+select is(pg_temp.act(9, format('insert into public.requisitions (id, department_id, role_title, reason, requested_by) values (%L, %L, ''Intern'', ''Load'', %L)', pg_temp.i(5), pg_temp.dept('social_media'), pg_temp.p(9)))
+  || ' ' || pg_temp.act(2, format('update public.requisitions set role_title = ''Chief of staff'', department_id = %L, reason = ''Growth'' where id = %L', pg_temp.dept('management'), pg_temp.i(5)))
+  || ' ' || pg_temp.act(2, pg_temp.dec(5, true)), 'ok ok ok', 'changed: the Business Head rewrites a draft and approves it');
+select is(pg_temp.act(1, format('select string_agg(kind || '' '' || right(person_id::text, 2) || '' '' || coalesce(to_status::text, ''-'') || '' '' || coalesce(replace(details, E''\n'', '' | ''), ''-''), ''; '' order by at) from public.requisition_events where requisition_id = %L', pg_temp.i(5))),
+  'raised 09 draft -; changed 02 - Role: Intern to Chief of staff | Department: Social media to Management | The reason was: Load; moved 02 approved -', 'changed: the history says who raised it, who changed what, and who approved it');
+select is((select string_agg(title || ' / ' || body, '; ') from public.notifications where record_id = pg_temp.i(5) and recipient_id = pg_temp.p(1)),
+  'Bharat T. approved their own: Chief of staff / Raised by Isha T.; they changed what is asked for.', 'changed: and the Founder is told');
+select is(pg_temp.act(9, format('insert into public.requisitions (id, department_id, role_title, requested_by) values (%L, %L, ''Runner'', %L)', pg_temp.i(6), pg_temp.dept('social_media'), pg_temp.p(9)))
+  || ' ' || pg_temp.act(2, format('update public.requisitions set urgency = ''urgent'' where id = %L', pg_temp.i(6))) || ' ' || pg_temp.act(2, pg_temp.dec(6, true))
+  || ' ' || pg_temp.founder_heard(6) || ' ' || pg_temp.founder_heard(5), 'ok ok ok 0 1', 'changed: the urgency alone makes it nobody''s own');
+select is(pg_temp.all14(format('select 1 from public.requisition_events where requisition_id = %L', pg_temp.i(1))) || ' / ' || pg_temp.all14(format('insert into public.requisition_events (requisition_id, kind) values (%L, ''raised'')', pg_temp.i(1))) || ' / ' || pg_temp.all14('update public.requisition_events set person_id = null'),
+  '4 4 0 0 0 0 0 0 4 0 4 4 0 0 / ' || array_to_string(array_fill('42501'::text, array[14]), ' ') || ' / ' || array_to_string(array_fill('42501'::text, array[14]), ' '), 'history: read as the requisition, written by nobody');
 select is((select status || ' ' || coalesce(approved_by::text, '-') || ' ' || decision_note || ' ' || (closed_at = now())::text from public.requisitions where id = pg_temp.i(2)),
   'cancelled - Not this quarter true', 'decline: cancelled with the reason, nobody approved it');
 select is(pg_temp.act(2, format('update public.requisitions set urgency = ''low'' where id = %L', pg_temp.i(2))), '42501: requisitions: a closed requisition is not changed', 'decline: closed');
@@ -216,6 +239,12 @@ select is(pg_temp.act(12, pg_temp.bk(pg_temp.iv(), '{9,2}', 72)) ~ '"saved": tru
 select is((select string_agg(right(person_id::text, 2) || case when private.owes_feedback(interview_id, person_id) then ' owes' else ' off' end, ', ' order by person_id) from public.interview_feedback where interview_id = pg_temp.iv()), '02 owes, 09 owes, 11 off', 'book: whoever was taken off owes nothing');
 select is(pg_temp.act(12, format('update public.meetings set title = ''Interview: Asha'' where id = %L', (select id from m))), '42501: meetings: an interview keeps its name and has no agenda or outcome; feedback goes on the candidate', 'calendar: the name is not put in the title');
 select is(pg_temp.act(12, format('update public.meetings set agenda = ''Asha knows Premiere'' where id = %L', (select id from m))) ~ '^42501: meetings: an interview', true, 'calendar: nor in the agenda');
+select is(pg_temp.act(12, format('update public.meetings set outcome = ''Asha is a yes'' where id = %L', (select id from m))) ~ '^42501: meetings: an interview', true, 'calendar: nor in the outcome');
+select is(pg_temp.act(12, format('update public.meetings set location = ''Room 2, ask for asha'' where id = %L', (select id from m))), '22023: Place: do not name the candidate here; people who may not see them read it', 'calendar: nor in the place');
+select is(pg_temp.act(12, format('update public.meetings set location = ''Cafe, CTC 9 LPA'' where id = %L', (select id from m))), '22023: Place: salary does not go in the panel; leave it out', 'calendar: a place without a salary');
+select is(pg_temp.act(12, format('update public.meetings set conflict_reason = ''Rao cannot come later'' where id = %L', (select id from m))), '22023: Reason: do not name the candidate here; people who may not see them read it', 'calendar: nor in the reason for a clash');
+select is(pg_temp.act(12, format('select public.book_interview(%L, null, null, %L, array[%L]::uuid[])', pg_temp.i(10), jsonb_build_object('starts_at', now() + interval '300 hours', 'ends_at', now() + interval '301 hours', 'location', 'Asha''s home'), pg_temp.p(9))) || ' ' || (select count(*) from public.meetings where location like '%home%'),
+  '22023: Place: do not name the candidate here; people who may not see them read it 0', 'book: nor when it is booked, and nothing is left behind');
 select is(pg_temp.act(12, format('insert into public.meeting_participants (meeting_id, external_email) values (%L, ''asha.t407@example.test'')', (select id from m))), '42501: meeting_participants: an interview has no guests; tell the candidate yourself', 'calendar: the candidate''s email is not put on the meeting');
 select is(pg_temp.act(12, format('update public.meetings set location = ''Room 3'' where id = %L', (select id from m))), 'ok', 'calendar: the place may change');
 
@@ -285,7 +314,7 @@ select is(pg_temp.mv(12, 11, 'rejected', 'screened', 'New reel'), 'ok', 'in agai
 insert into public.alerts (rule_code, dedupe_key, record_type, record_id, department_id, owner_id, severity, title, detail, link_path)
 select 'capacity_overload', 't407:' || n, 'person', pg_temp.p(n), pg_temp.dept('social_media'), pg_temp.p(9), 'low', 'Person overloaded: T407 name', 'Open work has been above 120% of the weekly capacity for 2 weeks.', '/people/x' from unnest(array[10, 9]) n;
 select is((select string_agg(n || ' ' || pg_temp.act(n, 'select string_agg(department_name || '' '' || people || '' '' || waiting, '','') from public.capacity_gaps()'), ' | ' order by n) from unnest(array[2, 9, 10, 11, 12]) n),
-  '2 Social media 2 1 | 9 Social media 2 1 | 10 ok | 11 ok | 12 ok', 'capacity: the Team Lead and the Business Head, how many people and how many requisitions run');
+  '2 Social media 2 2 | 9 Social media 2 2 | 10 ok | 11 ok | 12 ok', 'capacity: the Team Lead and the Business Head, how many people and how many requisitions run');
 select is(pg_temp.act(9, 'select to_jsonb(g)::text from public.capacity_gaps() g') ~ 'T407 name|a0000000', false, 'capacity: never who');
 
 update public.candidates set stage = 'rejected', stage_at = now() - interval '12 months' where id = pg_temp.i(11);
@@ -301,6 +330,73 @@ update public.candidates set stage = 'interview', consent_on = pg_temp.today() w
 select is(pg_temp.act(12, format('select public.book_interview(%L, null, null, %L, array[%L]::uuid[])', pg_temp.i(12), jsonb_build_object('starts_at', now() + interval '100 hours', 'ends_at', now() + interval '101 hours'), pg_temp.p(9))) ~ '"saved": true', true, 'cancel: with an interview ahead');
 select is(pg_temp.mv(12, 12, 'interview', 'withdrawn', 'Took another job'), 'ok', 'cancel: they withdraw');
 select is(pg_temp.act(12, format('select status from public.hiring_interviews(%L)', pg_temp.i(12))), 'cancelled', 'cancel: the interview ahead is called off');
+-- ================================================================ round 2: closing, taking over, two at once
+insert into public.requisitions (id, department_id, role_title, requested_by, status, closed_at)
+select pg_temp.i(r), pg_temp.dept('social_media'), 'R2 role ' || r, pg_temp.p(9), s::public.requisition_status, c
+from (values (40, 'filled', now() - interval '13 months'), (41, 'cancelled', now() - interval '13 months'), (42, 'open', null)) v(r, s, c);
+insert into public.candidates (id, requisition_id, name, stage, consent_on, offer_issued_on, offer_accepted, joining_on, owner_id) values
+  (pg_temp.i(50), pg_temp.i(40), 'Accepted T407', 'accepted', '2026-01-01', '2026-01-01', true, '2026-01-02', pg_temp.p(12)),
+  (pg_temp.i(51), pg_temp.i(40), 'Joined T407', 'joined', '2026-01-01', '2026-01-01', true, '2026-01-02', pg_temp.p(12)),
+  (pg_temp.i(52), pg_temp.i(40), 'Offered T407', 'offer', '2026-01-01', '2026-01-01', null, null, pg_temp.p(12)),
+  (pg_temp.i(53), pg_temp.i(40), 'Left over T407', 'interview', '2026-01-01', null, null, null, pg_temp.p(12)),
+  (pg_temp.i(54), pg_temp.i(41), 'Offer gone T407', 'offer', '2026-01-01', '2026-01-01', null, null, pg_temp.p(12));
+create temp table cl as select private.clear_old_candidates() as n;
+select is((select n from cl) || ' ' || (select string_agg(right(id::text, 2), ',' order by id) from public.candidates where cleared_at is not null and id >= pg_temp.i(50)),
+  '2 53,54', 'S-1: whoever accepted or joined is never cleared, nor an offer that can still be answered');
+select is(pg_temp.mv(11, 50, 'accepted', 'joined'), 'ok', 'S-1: so a joining is still recorded 13 months later');
+select is(pg_temp.mv(11, 52, 'offer', 'accepted', null, '2026-01-05') || ' ' || pg_temp.act(11, format('select public.candidate_moves(%L)::text', pg_temp.i(52))), 'ok {joined,offer,withdrawn}', 'S-1: and the answer to an offer, on a filled requisition');
+select is((select count(*)::int from public.audit_log where table_name = 'candidates' and concat_ws(' ', before::text, after::text) ~ 'Referral|LinkedIn'), 0, 'S-3: where they come from is not in the audit log');
+
+insert into public.candidates (id, requisition_id, name, stage, consent_on, owner_id)
+select pg_temp.i(n), pg_temp.i(42), 'Candidate T407 ' || n, 'interview', '2026-01-01', pg_temp.p(12) from generate_series(60, 62) n;
+insert into public.interviews (id, candidate_id, wanted_by) values (pg_temp.i(70), pg_temp.i(60), pg_temp.today() + 9);
+create function pg_temp.b2(n int, cand int, iv int, who int[], h numeric, why text default null, seen jsonb default '[]') returns text language sql stable as $$
+  select pg_temp.act(n, format('select public.book_interview(%L, %L, %L, %L, %L::uuid[], %L, %L)', pg_temp.i(cand), pg_temp.i(iv), private.interview_version(pg_temp.i(iv)),
+    jsonb_build_object('starts_at', now() + h * interval '1 hour', 'ends_at', now() + h * interval '1 hour' + interval '30 minutes', 'location', 'Room 9'),
+    (select array_agg(pg_temp.p(x)) from unnest(who) x), why, seen));
+$$;
+create function pg_temp.panel(iv int) returns text language sql stable as $$
+  select pg_temp.act(1, format($q$ select string_agg(x ->> 'name', ', ') from public.hiring_interviews() h, jsonb_array_elements(h.panel) x where h.interview_id = %L $q$, pg_temp.i(iv)));
+$$;
+select is(pg_temp.b2(12, 60, 70, '{9,12}', 500) ~ '"saved": true' and pg_temp.panel(70) = 'Isha T., Lokesh T.', true, 'Q-5: whoever books may name themselves');
+select is(pg_temp.b2(12, 60, 70, '{9}', 500) ~ '"saved": true', true, 'Q-5: and take themselves off again');
+select is(pg_temp.panel(70) || ' ' || private.owes_feedback(pg_temp.i(70), pg_temp.p(12)), 'Isha T. false', 'Q-5: then they owe no feedback');
+select is(pg_temp.b2(12, 60, 70, '{9,12}', 500) ~ '"saved": true', true, 'Q-5: and may come back');
+select is(private.owes_feedback(pg_temp.i(70), pg_temp.p(12)), true, 'Q-5: then they owe it again');
+select is(pg_temp.act(2, format('select public.cancel_interview(%L, ''old'')', pg_temp.i(70))), '55000: cancel_interview: changed since you opened it', 'Q-8: not over a change');
+select is(pg_temp.all14(format('select public.cancel_interview(%L, %L)', pg_temp.i(70), private.interview_version(pg_temp.i(70)))), '42501 1 42501 42501 42501 42501 42501 42501 1 42501 42501 1 42501 42501', 'Q-8: whoever may book calls it off, also when someone else booked it');
+update public.people set employment_status = 'exited' where id = pg_temp.p(12);
+select is(pg_temp.act(2, format('select public.cancel_interview(%L, %L)', pg_temp.i(70), private.interview_version(pg_temp.i(70)))), 'ok', 'Q-8: the one who booked it has left');
+update public.people set employment_status = 'active' where id = pg_temp.p(12);
+select is(pg_temp.act(2, format('select string_agg(status || '' '' || wanted_by, '', '' order by status) from public.hiring_interviews(%L)', pg_temp.i(60))),
+  'cancelled ' || (pg_temp.today() + 9) || ', waiting ' || (pg_temp.today() + 9), 'Q-8: it waits to be booked again, for the same day');
+select is((select count(*)::int from public.notifications where recipient_id = pg_temp.p(9) and title = 'Cancelled: Interview: R2 role 42'), 1, 'Q-8: the interviewers are told');
+
+-- Approved leave of an interviewer: busy, and no more than that.
+insert into public.interviews (id, candidate_id) values (pg_temp.i(71), pg_temp.i(61));
+insert into public.leave_requests (person_id, from_date, to_date, kind, reason, status) values (pg_temp.p(11), work.local_date(now() + interval '700 hours'), work.local_date(now() + interval '700 hours'), 'sick', 'T407 private', 'approved');
+create temp table lv as select pg_temp.b2(12, 61, 71, '{11}', 700) as r;
+select is((select r ~ '"saved": false' and r ~ '"title": null' and r !~* 'leave|sick|private' from lv), true, 'Q-8: an interviewer on leave is a clash, shown as busy and never as leave');
+select is(pg_temp.b2(12, 61, 71, '{11}', 700, 'Only day', (select r::jsonb -> 'conflicts' from lv)) ~ '"saved": true', true, 'Q-8: and booked over it with a reason, once shown');
+
+-- Closing a requisition.
+select is(pg_temp.act(12, pg_temp.st(42, 'open', 'filled')), '55000: move_requisition: filled once someone accepted, and every offer has its answer', 'Q-4: not filled with nobody hired');
+update public.candidates set stage = 'offer', offer_issued_on = '2026-01-01' where id = pg_temp.i(62);
+select is(pg_temp.act(11, format('select public.move_candidate(%L, ''offer'', ''accepted'', null, %L)', pg_temp.i(62), pg_temp.today())) || ' ' || pg_temp.act(12, pg_temp.st(42, 'open', 'filled')), 'ok ok', 'Q-4: filled once someone accepted');
+select is(pg_temp.act(12, format('select string_agg(status, '','') from public.hiring_interviews(%L)', pg_temp.i(61))) || ' ' || pg_temp.act(12, format('select string_agg(status, '','' order by status) from public.hiring_interviews(%L)', pg_temp.i(60))), 'cancelled cancelled,cancelled', 'Q-4: the others'' interviews are called off, booked or waiting');
+select is((select count(*)::int from public.notifications where record_id = pg_temp.i(42) and recipient_id = pg_temp.p(9) and title = 'Filled: R2 role 42'), 1, 'Q-4: whoever raised it is told');
+select is(pg_temp.act(12, format('select public.candidate_moves(%L)::text', pg_temp.i(61))) || ' ' || pg_temp.mv(12, 61, 'interview', 'offer'), '{submitted,rejected,withdrawn} 55000: move_candidate: the requisition is not open', 'Q-4: no step is offered that would be refused');
+
+-- Two at once cannot be shown in one transaction; what makes them wait for each other can (the race itself: build report).
+create temp table lk as select (select count(*)::int from pg_locks where locktype = 'advisory' and pid = pg_backend_pid()) as n;
+select is(pg_temp.act(9, pg_temp.fb('no', 'Again')) ~ '^42501' and (select prosrc ~ 'from public\.interviews x where x\.id = p_interview_id for update;' from pg_proc where proname = 'send_interview_feedback'), true, 'Q-3: whoever sends feedback locks the interview first');
+insert into public.requisitions (id, department_id, role_title, status) values (pg_temp.i(43), pg_temp.dept('social_media'), 'R2 role 43', 'open');
+create temp table ad as select pg_temp.act(12, pg_temp.cand(63, 43, 'One T407', 'one.t407@example.test')) as r;
+select is((select r from ad) || ' ' || ((select count(*)::int from pg_locks where locktype = 'advisory' and pid = pg_backend_pid()) - (select n from lk)), 'ok 1', 'Q-6: whoever adds an email waits for anyone else adding one there');
+update public.meetings set location = 'Room 9', conflict_reason = 'x' where id = (select meeting_id from public.interviews where id = pg_temp.i(71));
+select private.clear_candidate(pg_temp.i(61));
+select is((select coalesce(m.location, '-') || coalesce(m.conflict_reason, '-') from public.meetings m join public.interviews i on i.meeting_id = m.id where i.id = pg_temp.i(71)), '--', 'L-2: the place goes with the details');
+
 select throws_ok('select private.schedule_hiring_jobs()', '55000', null, 'the nightly job is refused outside staging and production');
 
 select * from finish();

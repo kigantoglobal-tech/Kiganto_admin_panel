@@ -116,3 +116,73 @@ The mutants and the live sessions ran before the last two changes (the booking v
 - The Calendar's "Interviews" view still shows Talent only meetings they may read. Every interview is on `/hiring`.
 - A Team Lead who only stands in for the department (cover, or extra access) can see its candidates, but is not offered as an interviewer and gets no bell message.
 - A requisition has no owner field, which TAL-01 mentions; its inputs in the spec do not use one.
+
+---
+
+# Round 2 (after the combined review)
+
+From 193b626. The migration was changed in place. Nothing committed. The browser spec has still not run: CI runs it. This round replaces what round 1 says about who may approve, about a second person moving an interview, and the counts (now 118 tables, 354 policies).
+
+## Each point
+
+| Point | What changed | Test |
+|---|---|---|
+| S-1 | The job never clears someone who accepted or joined, nor an offer that can still be answered (the requisition is not cancelled). An offer that was withdrawn or refused after all has its own 12 months. The joining of someone who accepted can be recorded whatever became of the requisition | `triggers/hiring` S-1, 3. Covers the mutant of the review |
+| S-2 (decided) | The Business Head and the Founder approve their own too; nobody else approves. New table `requisition_events`: who raised it, who changed the role, department or reason and what they said before, who approved it. The page shows who last changed them beside who raised it, and a History. The Founder is told when the Business Head approves what they raised or changed. Two older tests that said otherwise are replaced | `triggers/hiring` own and changed, 8; pages, 2; model, 1 |
+| S-3 | `candidates.source` is masked in the audit log | `triggers/hiring` S-3; `rls/03`, `triggers/audit`, `triggers/qa_p1t05_probes` |
+| Q-1 | The spec loads the meeting's address again before it reads the page | the spec itself |
+| L-1 | Read sentence by sentence: a salary word with its number, a pay word with an amount of money, or an amount for a month or a year. Not when the sentence is about advertising, sales or an audience. All examples of the review are in the test, both ways | `triggers/hiring` text, 2 |
+| L-2 | The place and the reason for a clash hold no word of the candidate's name, no salary and no identity number, here and in the calendar. The meeting page says who reads the place. Both are cleared after 12 months | `triggers/hiring` calendar, book and L-2, 5; `calendar/[id]/page.test`, 2 |
+| Q-2 | The dot is a dot | `calendar/[id]/page.test` |
+| Q-3 | Whoever sends feedback locks the interview first, so the second one sees the first | `triggers/hiring` Q-3 (that the lock is there); the race below |
+| Q-4 | Filled only once someone accepted and every offer has its answer. The others' interviews are called off and whoever raised it is told. No step is offered that would be refused | `triggers/hiring` Q-4, 5 |
+| Q-5 | An interviewer taken off is marked so, also when they stay on the meeting as the one who booked | `triggers/hiring` Q-5, 5 |
+| Q-6 | Whoever adds an email waits for anyone else adding one on that requisition | `triggers/hiring` Q-6 (that the lock is there); the race below |
+| Q-7 | "Tell the candidate yourself" stands at every booked interview, instead of in a message that went away with its form | pages, 1 |
+| Q-8 | New `cancel_interview`: whoever may book calls an interview off, whoever booked it. It then waits to be booked again for the same agreed day. An interviewer on approved leave is a clash before saving, shown as "busy" and never as leave | `triggers/hiring` Q-8, 8; actions, 1; pages |
+| Mutants | One line each: whoever accepted or joined is kept; no outcome on an interview's meeting | both caught, below |
+
+The browser spec was read from the first step to the last. Besides Q-1, one thing could have failed: a step chosen before the page has woken up is not seen, and the Move button stays off. The spec now chooses again until the button is on.
+
+## Real output
+
+```
+kdb up from this tree: 96 migrations applied on an empty database, no failure
+kdb test: hiring, people, joiner, audit, calendar/, alerts/, rls/, schema/, threads/08, delivery r3, helpers/00, search
+kdb summary: files=79 tests=10521 failed_files=0
+ok triggers/hiring.test.sql plan=183 ok=183      (was 147)
+```
+
+Two mutants and two races with two live sessions:
+
+```
+mutant: the job takes people who accepted           not ok 159, 160
+mutant: an outcome may be written on the meeting    not ok 101
+two interviewers send at the same moment            both sent, told once "All interview feedback is in"
+two people add the same email                       second: this email is already on this requisition; stored once
+```
+
+Web:
+
+```
+typecheck      ok
+lint           ok, no warnings
+format:check   All matched files use Prettier code style!
+test           Test Files 23 passed (23), Tests 342 passed (342)
+               (hiring, calendar, people, client-server, client-values, enums, nav)
+spec/spec.py   ok: 118 tables, 1700 columns; no difference on a rerun
+playwright --list e2e/f21-hiring.spec.ts   1 test in 1 file (listed, not run)
+```
+
+## Merge notes
+
+- **Types must be regenerated:** one table (`requisition_events`), one column (`interview_feedback.removed_at`), one public function (`cancel_interview`).
+- **P2-T11** gives the Founder every right on requisitions through `can_edit_requisition`. Who runs hiring (moves an approved requisition and every candidate, edits the details) is now one line, `private.runs_hiring(role)`; it needs `'founder'` too, and so do `raisesRequisitions` and `runsHiring` in `web/src/app/(app)/hiring/_lib/model.ts`.
+
+## Worth knowing
+
+- When the Business Head raises a requisition, the Founder is still asked as well: either of them may decide it.
+- Someone who withdrew after accepting is cleared 12 months after that, although they could be taken back in until then.
+- To take over someone else's interview, call it off and book it again. The person who books is the organiser in the calendar, and that does not change.
+- A salary without any usual word ("they want 45 thousand") still passes, and so does one in a sentence about advertising or sales.
+- A place is refused when it holds a word of the candidate's name of three letters or more, also by chance ("Rose Hall" for Rose).

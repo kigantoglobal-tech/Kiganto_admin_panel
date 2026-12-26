@@ -2,11 +2,11 @@
 -- No policy of requisitions or candidates changes: the Founder, the Business Head, HR, Talent and the
 -- department's Team Lead read them (docs/04 §3), and nobody else learns that a candidate exists.
 --
---   A. columns and tables      as spec/schema.sql. The three new tables are written by functions only.
+--   A. columns and tables      as spec/schema.sql. The four new tables are written by functions only.
 --   B. visibility              can_see_candidate, can_see_interview; hidden columns; the audit masks
 --   C. free text               no card, account, PAN or Aadhaar number (P4-T06) and no salary
---   D. requisitions            a draft waits for the Founder or the Business Head, never for whoever raised
---                              it; what was approved stays as it was approved
+--   D. requisitions            a draft waits for the Founder or the Business Head, their own included (user
+--                              decision, 2026-12-26); requisition_events keeps who raised, changed and approved it
 --   E. candidates              details by Talent and the Business Head; stages by move_candidate only
 --   F. interviews              a meeting named for the role, never for the candidate
 --   G. feedback                one's own, once; an interviewer reads the others' after sending it
@@ -31,6 +31,33 @@ comment on column public.requisitions.decision_note is 'Why it was declined, put
 comment on column public.requisitions.closed_at is 'When it was filled or cancelled; candidates not hired are cleared 12 months later (Q-30) [filled by: sys]';
 comment on column public.candidates.consent_on is 'When the candidate agreed that we keep their details (Q-30) [filled by: talent, tl]';
 comment on column public.candidates.cleared_at is 'When the personal details were cleared (Q-30) [filled by: sys]';
+
+create table public.requisition_events (
+  id uuid default gen_random_uuid() primary key,
+  requisition_id uuid not null,
+  kind text not null,
+  at timestamptz default now() not null,
+  person_id uuid,
+  to_status public.requisition_status,
+  details text,
+  created_at timestamptz default now() not null,
+  created_by uuid default current_person_id(),
+  updated_at timestamptz default now() not null,
+  updated_by uuid default current_person_id()
+);
+alter table public.requisition_events enable row level security;
+comment on table public.requisition_events is 'What happened to a requisition: who raised it, changed it, approved it and moved it.';
+comment on column public.requisition_events.id is 'Primary key [filled by: sys]';
+comment on column public.requisition_events.requisition_id is 'Requisition [filled by: sys]';
+comment on column public.requisition_events.kind is 'raised, changed (role, department or reason), adjusted (skills or urgency), moved [filled by: sys]';
+comment on column public.requisition_events.at is 'When [filled by: sys]';
+comment on column public.requisition_events.person_id is 'Who; empty for the system [filled by: sys]';
+comment on column public.requisition_events.to_status is 'The status it moved to [filled by: sys]';
+comment on column public.requisition_events.details is 'What it said before and after, or the reason given [filled by: sys]';
+comment on column public.requisition_events.created_at is 'Created [filled by: sys]';
+comment on column public.requisition_events.created_by is 'Creator [filled by: sys]';
+comment on column public.requisition_events.updated_at is 'Last change [filled by: sys]';
+comment on column public.requisition_events.updated_by is 'Last changed by [filled by: sys]';
 
 create table public.candidate_stages (
   id uuid default gen_random_uuid() primary key,
@@ -90,6 +117,7 @@ create table public.interview_feedback (
   recommendation text,
   notes text,
   sent_at timestamptz,
+  removed_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -104,11 +132,16 @@ comment on column public.interview_feedback.person_id is 'Interviewer [filled by
 comment on column public.interview_feedback.recommendation is 'strong_yes, yes, no, strong_no; empty until sent [filled by: founder, bh, hr, talent, tl] [restricted personal data]';
 comment on column public.interview_feedback.notes is 'What they saw [filled by: founder, bh, hr, talent, tl] [restricted personal data]';
 comment on column public.interview_feedback.sent_at is 'When it was sent; it does not change afterwards [filled by: sys]';
+comment on column public.interview_feedback.removed_at is 'When they were taken off as an interviewer (kept, never deleted) [filled by: sys]';
 comment on column public.interview_feedback.created_at is 'Created [filled by: sys]';
 comment on column public.interview_feedback.created_by is 'Creator [filled by: sys]';
 comment on column public.interview_feedback.updated_at is 'Last change [filled by: sys]';
 comment on column public.interview_feedback.updated_by is 'Last changed by [filled by: sys]';
 
+alter table public.requisition_events add foreign key (requisition_id) references public.requisitions(id);
+alter table public.requisition_events add foreign key (person_id) references public.people(id);
+alter table public.requisition_events add foreign key (created_by) references public.people(id);
+alter table public.requisition_events add foreign key (updated_by) references public.people(id);
 alter table public.candidate_stages add foreign key (candidate_id) references public.candidates(id);
 alter table public.candidate_stages add foreign key (moved_by) references public.people(id);
 alter table public.candidate_stages add foreign key (created_by) references public.people(id);
@@ -121,6 +154,8 @@ alter table public.interview_feedback add foreign key (interview_id) references 
 alter table public.interview_feedback add foreign key (person_id) references public.people(id);
 alter table public.interview_feedback add foreign key (created_by) references public.people(id);
 alter table public.interview_feedback add foreign key (updated_by) references public.people(id);
+create index on public.requisition_events (requisition_id);
+create index on public.requisition_events (person_id);
 create index on public.candidate_stages (candidate_id);
 create index on public.candidate_stages (moved_by);
 create index on public.interviews (candidate_id);
@@ -145,6 +180,10 @@ create or replace function public.can_see_interview(p_interview_id uuid) returns
 $$;
 comment on function public.can_see_interview(uuid) is 'P4-T07: an interview by id, as its candidate.';
 
+create policy requisition_events_select on public.requisition_events for select to authenticated
+  using ((select public.can_see_candidates_of(requisition_id)));
+create policy requisition_events_insert on public.requisition_events for insert to authenticated with check (false);
+create policy requisition_events_update on public.requisition_events for update to authenticated using (false) with check (false);
 create policy candidate_stages_select on public.candidate_stages for select to authenticated
   using ((select public.can_see_candidate(candidate_id)));
 create policy candidate_stages_insert on public.candidate_stages for insert to authenticated with check (false);
@@ -158,12 +197,13 @@ create policy interview_feedback_select on public.interview_feedback for select 
 create policy interview_feedback_insert on public.interview_feedback for insert to authenticated with check (false);
 create policy interview_feedback_update on public.interview_feedback for update to authenticated using (false) with check (false);
 
-revoke insert, update on public.candidate_stages, public.interviews, public.interview_feedback from authenticated, anon;
+revoke insert, update on public.requisition_events, public.candidate_stages, public.interviews, public.interview_feedback
+  from authenticated, anon;
 -- The texts are read through candidate_history and hiring_interviews, which decide who reads which.
 revoke select on public.candidate_stages, public.interview_feedback from authenticated;
 grant select (id, candidate_id, from_stage, to_stage, moved_at, moved_by, created_at, created_by, updated_at, updated_by)
   on public.candidate_stages to authenticated;
-grant select (id, interview_id, person_id, sent_at, created_at, created_by, updated_at, updated_by)
+grant select (id, interview_id, person_id, sent_at, removed_at, created_at, created_by, updated_at, updated_by)
   on public.interview_feedback to authenticated;
 grant select (consent_on, cleared_at) on public.candidates to authenticated;
 
@@ -174,7 +214,7 @@ select c.id, c.requisition_id, c.name, h.email, c.source, c.stage, c.stage_at, c
 from public.candidates c
 left join lateral private.candidates_hidden(c.id) h on true;
 
--- The audit log is kept for seven years, a candidate's details for one (Q-30): the name is masked there too.
+-- The audit log is kept for seven years, a candidate's details for one (Q-30): name and source are masked there too.
 create or replace function audit.secret_columns() returns table (table_name name, column_name name)
   language sql immutable set search_path = public, pg_temp as $$
   values ('push_subscriptions'::name, 'p256dh'::name),
@@ -183,7 +223,8 @@ create or replace function audit.secret_columns() returns table (table_name name
          ('joiner_setups', 'draft'),
          ('people', 'auth_user_id'),
          ('people_private', 'documents_due_on'),
-         ('candidates', 'name');
+         ('candidates', 'name'),
+         ('candidates', 'source');
 $$;
 select audit.attach_all();
 
@@ -207,21 +248,37 @@ comment on function private.reads_hiring(uuid, uuid) is
 -- C. Free text
 -- =====================================================================================================
 -- Trimmed, empty as null, not too long, no card, account, PAN or Aadhaar number (private.refuse_id_number) and
--- no pay: "CTC 6", "6 LPA", "salary of 40,000". A plain amount passes (an advertising budget is no salary).
+-- no pay. Read sentence by sentence, a sentence names a pay when it has
+--   1. CTC, LPA, a salary or a stipend with its number: "CTC 6", "6 LPA", "salary of 40";
+--   2. a word for pay and an amount of money: "in hand 45k", "package 12 lakh", "CTC around Rs. 6 lakh";
+--   3. an amount of money for a month or a year: "8 lakhs per annum", "Rs 40,000 per month".
+-- 2 and 3 pass when the sentence is about advertising, sales or an audience ("ran ads of 5 lakh a month"). "Take-home
+-- test 8/10" and "no salary talk in round 2" hold no amount and pass.
 create or replace function private.hiring_text(p_text text, p_what text, p_max int) returns text
   language plpgsql immutable security invoker set search_path = public, pg_temp as $$
 declare
   v text := nullif(btrim(p_text), '');
+  c_unit constant text := '[0-9][0-9.,]*\s*(k|l|lakhs?|lacs?|thousand|crores?|cr)\M';
+  c_money constant text := '((₹|\m(rs|inr|rupees))\s*[0-9]|\m' || c_unit || '|\m[0-9]{1,3}(,[0-9]{2,3})+|\m[0-9]{5,}\M)';
+  s text;
 begin
   if length(v) > p_max then
     raise exception using errcode = '22023', message = p_what || ': too long';
   end if;
   perform private.refuse_id_number(v, p_what);
-  if v ~* '(^|[^a-z])(ctc|lpa|salar(y|ies)|stipend|take[- ]?home)([^a-z][^0-9.;]{0,25})?[0-9]'
-     or v ~* '[0-9][^.;]{0,20}[^a-z.;](ctc|salar(y|ies)|stipend|take[- ]?home)($|[^a-z])'
-     or v ~* '[0-9][0-9.,]*[^a-z0-9]{0,2}(lpa|l\.p\.a)($|[^a-z])' then
-    raise exception using errcode = '22023', message = p_what || ': salary does not go in the panel; leave it out';
-  end if;
+  for s in
+    select x from regexp_split_to_table(
+      replace(regexp_replace(lower(v), '\mrs\.\s*', 'rs ', 'g'), 'l.p.a', 'lpa'), '[.;!?]+(\s+|$)|\n+') x
+  loop
+    if s ~ '\m(ctc|lpa|salar(y|ies)|stipend)\M[\s:=,-]*((expectations?|expected|of|is|was|at|around|about|approx)\M[\s:=,-]*)*[0-9]'
+       or s ~ '[0-9][0-9.,]*\s*(ctc|lpa)\M'
+       or (s !~ '\m(ads?|advertising|budgets?|spends?|campaigns?|revenue|sales|turnover|billings?|clients?|followers|views|reach|leads|traffic|visits|users|orders|subscribers|impressions)\M'
+           and ((s ~ c_money and s ~ '\m(ctc|salar(y|ies)|stipend|package|compensation|remuneration|in[- ]?hand|take[- ]?home)\M')
+                or s ~ ('((₹|\m(rs|inr|rupees))\s*[0-9][0-9.,]*(\s*(k|l|lakhs?|lacs?|thousand))?|\m' || c_unit
+                        || ')\s*(per|a|/|p\.?)\s*(month|mo|m|annum|year|yr|a)\M'))) then
+      raise exception using errcode = '22023', message = p_what || ': salary does not go in the panel; leave it out';
+    end if;
+  end loop;
   return v;
 end $$;
 comment on function private.hiring_text(text, text, int) is
@@ -247,6 +304,13 @@ begin
 end $$;
 comment on function private.tell_hiring(uuid[], text, text, text, text, text, uuid, uuid) is
   'P4-T07: a bell message about hiring, to those of the people who read this department''s hiring. Callers write the role, never a candidate''s name (docs/03).';
+
+-- Talent and the Business Head run hiring: they move an approved requisition and every candidate, and change the
+-- details. One place, so that a wider right (P2-T11) is one line.
+create or replace function private.runs_hiring(p_role public.app_role) returns boolean
+  language sql immutable security invoker set search_path = public, pg_temp as $$
+  select coalesce(p_role in ('talent', 'business_head'), false);
+$$;
 
 create or replace function private.people_with_role(p_role public.app_role, p_not uuid default null) returns uuid[]
   language sql stable security definer set search_path = public, pg_temp as $$
@@ -301,6 +365,47 @@ comment on function private.guard_requisitions() is
 create trigger guard_requisitions before insert or update on public.requisitions
   for each row execute function private.guard_requisitions();
 
+-- What happened, and by whom. Whoever approves reads here who raised it and who last changed the role, the
+-- department or the reason, also when that was themselves.
+create or replace function private.log_requisition() returns trigger
+  language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := public.current_person_id();
+  v_dept text;
+begin
+  if tg_op = 'INSERT' then
+    insert into public.requisition_events (requisition_id, kind, at, person_id, to_status)
+    values (new.id, 'raised', clock_timestamp(), coalesce(me, new.requested_by), new.status);
+    return null;
+  end if;
+  if (new.role_title, new.department_id, new.reason) is distinct from (old.role_title, old.department_id, old.reason) then
+    if new.department_id is distinct from old.department_id then
+      select 'Department: ' || a.name || ' to ' || b.name into v_dept
+      from public.departments a, public.departments b where a.id = old.department_id and b.id = new.department_id;
+    end if;
+    insert into public.requisition_events (requisition_id, kind, at, person_id, details)
+    values (new.id, 'changed', clock_timestamp(), me, concat_ws(E'\n',
+      case when new.role_title is distinct from old.role_title then 'Role: ' || old.role_title || ' to ' || new.role_title end,
+      v_dept,
+      case when new.reason is distinct from old.reason then 'The reason was: ' || coalesce(old.reason, 'not recorded') end));
+  end if;
+  if (new.skills, new.urgency) is distinct from (old.skills, old.urgency) then
+    insert into public.requisition_events (requisition_id, kind, at, person_id, details)
+    values (new.id, 'adjusted', clock_timestamp(), me, concat_ws(E'\n',
+      case when new.urgency is distinct from old.urgency then 'Urgency: ' || old.urgency || ' to ' || new.urgency end,
+      case when new.skills is distinct from old.skills then 'The skills were: ' || coalesce(old.skills, 'not recorded') end));
+  end if;
+  if new.status is distinct from old.status then
+    insert into public.requisition_events (requisition_id, kind, at, person_id, to_status, details)
+    values (new.id, 'moved', clock_timestamp(), me, new.status, new.decision_note);
+  end if;
+  return null;
+end $$;
+comment on function private.log_requisition() is
+  'P4-T07: requisition_events, by whatever path the requisition was written.';
+create trigger requisitions_60_log after insert or update on public.requisitions
+  for each row execute function private.log_requisition();
+
 -- Whoever approves is asked: the Business Head, or the Founder when the Business Head asks or is not there.
 create or replace function private.after_requisition() returns trigger
   language plpgsql security definer set search_path = public, pg_temp as $$
@@ -328,6 +433,7 @@ declare
   me uuid := public.current_person_id();
   r public.requisitions;
   v_note text := private.hiring_text(p_note, 'Reason', 500);
+  v_raised boolean;
 begin
   if me is null or public.my_role() not in ('founder', 'business_head') then
     raise exception using errcode = '42501', message = 'decide_requisition: only the Founder or the Business Head decides';
@@ -335,9 +441,6 @@ begin
   select * into r from public.requisitions x where x.id = p_id for no key update;
   if not found then
     raise exception using errcode = '22023', message = 'decide_requisition: no such requisition';
-  end if;
-  if me is not distinct from r.requested_by or me is not distinct from r.created_by then
-    raise exception using errcode = '42501', message = 'decide_requisition: nobody decides their own requisition';
   end if;
   if r.status is distinct from 'draft' then
     raise exception using errcode = '55000', message = 'decide_requisition: already decided';
@@ -361,10 +464,21 @@ begin
     perform private.tell_hiring(private.people_with_role('talent', r.requested_by), 'access_decided',
       'New approved requisition: ' || r.role_title, 'Open it and start looking for candidates.',
       '/hiring/' || r.id, 'requisition', r.id, r.department_id);
+    -- User decision, 2026-12-26: the Business Head and the Founder approve their own too. The Founder hears of the
+    -- Business Head's own: raised by them, or with a role, department or reason they changed.
+    v_raised := me is not distinct from r.requested_by;
+    if public.my_role() = 'business_head' and (v_raised or exists (
+         select 1 from public.requisition_events e where e.requisition_id = r.id and e.kind = 'changed' and e.person_id = me)) then
+      perform private.tell_hiring(private.people_with_role('founder'), 'access_decided',
+        alerts.name_of(me) || ' approved their own: ' || r.role_title,
+        case when v_raised then 'They raised it.'
+             else 'Raised by ' || alerts.name_of(r.requested_by) || '; they changed what is asked for.' end,
+        '/hiring/' || r.id, 'requisition', r.id, r.department_id);
+    end if;
   end if;
 end $$;
 comment on function public.decide_requisition(uuid, timestamptz, boolean, text) is
-  'P4-T07 (docs/02 F21): the Founder or the Business Head approves or declines a draft, never their own, and only as they last saw it (p_seen = updated_at). A declined one is cancelled with the reason.';
+  'P4-T07 (docs/02 F21): the Founder or the Business Head approves or declines a draft, their own too, and only as they last saw it (p_seen = updated_at). The Founder is told when the Business Head approves their own. A declined one is cancelled with the reason.';
 
 -- What is asked for or still ahead for a candidate is called off. The people on a meeting are told by meetings_after.
 create or replace function private.cancel_interviews(p_candidate_id uuid, p_booked boolean) returns void
@@ -392,7 +506,7 @@ begin
       raise exception using errcode = '42501',
         message = 'move_requisition: a draft is approved or declined by the Founder or the Business Head, or withdrawn by whoever raised it';
     end if;
-  elsif public.my_role() not in ('talent', 'business_head') then
+  elsif not private.runs_hiring(public.my_role()) then
     raise exception using errcode = '42501', message = 'move_requisition: Talent or the Business Head moves an approved requisition';
   end if;
   if r.status is distinct from p_seen then
@@ -410,15 +524,22 @@ begin
   if v_note is null and r.status <> 'draft' and p_to in ('on_hold', 'cancelled') then
     raise exception using errcode = '22023', message = 'move_requisition: say why';
   end if;
+  if p_to = 'filled' and (
+       not exists (select 1 from public.candidates c where c.requisition_id = r.id and c.stage in ('accepted', 'joined'))
+       or exists (select 1 from public.candidates c where c.requisition_id = r.id and c.stage = 'offer')) then
+    raise exception using errcode = '55000',
+      message = 'move_requisition: filled once someone accepted, and every offer has its answer';
+  end if;
   update public.requisitions
   set status = p_to, decision_note = case when p_to in ('on_hold', 'cancelled') then v_note end,
       closed_at = case when p_to in ('filled', 'cancelled') then now() end
   where id = r.id;
-  if p_to = 'cancelled' then
+  if p_to in ('filled', 'cancelled') then
     perform setup.close_notifications('requisition', r.id);
-    perform private.cancel_interviews(c.id, true) from public.candidates c
-    where c.requisition_id = r.id and c.stage is distinct from 'joined';
-    perform private.tell_hiring(array[r.requested_by], 'access_decided', 'Cancelled: hiring ' || r.role_title, null,
+    -- Nobody comes to an interview for a role that is taken or gone; meetings_after tells the people on it.
+    perform private.cancel_interviews(c.id, true) from public.candidates c where c.requisition_id = r.id;
+    perform private.tell_hiring(array[r.requested_by], 'access_decided',
+      case when p_to = 'filled' then 'Filled: ' else 'Cancelled: hiring ' end || r.role_title, null,
       '/hiring/' || r.id, 'requisition', r.id, r.department_id);
   end if;
 end $$;
@@ -460,7 +581,7 @@ begin
        is not distinct from (old.name, old.email, old.source, old.owner_id, old.consent_on) then
       return new;
     end if;
-    if coalesce(public.my_role() not in ('talent', 'business_head'), true) then
+    if not private.runs_hiring(public.my_role()) then
       raise exception using errcode = '42501', message = 'candidates: Talent or the Business Head changes the details';
     end if;
     if old.cleared_at is not null then
@@ -483,15 +604,18 @@ begin
     raise exception using errcode = '22023', message = 'candidates: the day they agreed is not in the future';
   end if;
   if new.owner_id is not null and (tg_op = 'INSERT' or new.owner_id is distinct from old.owner_id)
-     and not exists (select 1 from public.people p where p.id = new.owner_id and p.role in ('talent', 'business_head')
+     and not exists (select 1 from public.people p where p.id = new.owner_id and private.runs_hiring(p.role)
                        and p.employment_status <> 'exited') then
     raise exception using errcode = '22023', message = 'candidates: the recruiter is someone in Talent or the Business Head';
   end if;
   -- Only for those who read the emails: to anyone else the refusal would say whose address it is.
-  if new.email is not null and (tg_op = 'INSERT' or new.email is distinct from old.email) and public.can_see_candidate_contacts()
-     and exists (select 1 from public.candidates_public c
-                 where c.requisition_id = new.requisition_id and c.id <> new.id and c.email = new.email) then
-    raise exception using errcode = '23505', message = 'candidates: this email is already on this requisition';
+  if new.email is not null and (tg_op = 'INSERT' or new.email is distinct from old.email) and public.can_see_candidate_contacts() then
+    -- One at a time per requisition, so two people adding the same one cannot miss each other.
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('candidates:' || new.requisition_id));
+    if exists (select 1 from public.candidates_public c
+               where c.requisition_id = new.requisition_id and c.id <> new.id and c.email = new.email) then
+      raise exception using errcode = '23505', message = 'candidates: this email is already on this requisition';
+    end if;
   end if;
   return new;
 end $$;
@@ -522,8 +646,10 @@ create trigger candidates_70_stage after insert or update of stage on public.can
 -- Where a candidate may go from here, for this caller. One step forward or back; out at any point before
 -- joining; back in to where they were. Talent and the Business Head move everyone; the hiring Team Lead up to the
 -- interviews; HR records the answer to the offer and the joining. Only HR or the Business Head says someone joined.
-create or replace function private.next_stages(p_from public.candidate_stage, p_left public.candidate_stage,
-                                               p_role public.app_role, p_leads boolean) returns public.candidate_stage[]
+-- A step forward, or back in, needs a requisition that is approved or open; the answer to an offer one that is not
+-- cancelled; the joining of someone who accepted is recorded whatever became of the requisition.
+create or replace function private.next_stages(p_from public.candidate_stage, p_left public.candidate_stage, p_role public.app_role,
+                                               p_leads boolean, p_status public.requisition_status) returns public.candidate_stage[]
   language sql immutable security invoker set search_path = public, pg_temp as $$
   select coalesce(array_agg(x.s order by x.n), '{}')
   from unnest(case p_from
@@ -537,11 +663,15 @@ create or replace function private.next_stages(p_from public.candidate_stage, p_
                 when 'joined' then '{accepted}'
                 else array[coalesce(p_left, 'sourced')]::text end::public.candidate_stage[]) with ordinality x(s, n)
   where case
-    when p_role = 'business_head' then true
+    when private.runs_hiring(p_role) and p_role <> 'talent' then true
     when p_role = 'talent' then x.s <> 'joined' and p_from <> 'joined'
     when p_role = 'hr' then (p_from, x.s) in (('offer', 'accepted'), ('offer', 'withdrawn'), ('accepted', 'joined'),
                                               ('accepted', 'offer'), ('accepted', 'withdrawn'), ('joined', 'accepted'))
-    else p_leads and p_from not in ('offer', 'accepted', 'joined') and x.s not in ('offer', 'accepted', 'joined') end;
+    else p_leads and p_from not in ('offer', 'accepted', 'joined') and x.s not in ('offer', 'accepted', 'joined') end
+  and case
+    when x.s in ('rejected', 'withdrawn', 'joined') or x.s < p_from and p_from not in ('rejected', 'withdrawn') then true
+    when x.s = 'accepted' then p_status <> 'cancelled'
+    else p_status in ('approved', 'open') end;
 $$;
 
 create or replace function private.stage_left(p_candidate_id uuid) returns public.candidate_stage
@@ -553,7 +683,7 @@ $$;
 create or replace function public.candidate_moves(p_id uuid) returns public.candidate_stage[]
   language sql stable security definer set search_path = public, pg_temp as $$
   select private.next_stages(coalesce(c.stage, 'sourced'), private.stage_left(c.id), public.my_role(),
-                             public.can_lead_department(r.department_id))
+                             public.can_lead_department(r.department_id), r.status)
   from public.candidates c join public.requisitions r on r.id = c.requisition_id
   where c.id = p_id and c.cleared_at is null and public.can_see_requisition(r.department_id);
 $$;
@@ -587,15 +717,15 @@ begin
     raise exception using errcode = '55000', message = 'move_candidate: moved since you opened it';
   end if;
   if not coalesce(p_to = any (private.next_stages(v_from, private.stage_left(c.id), public.my_role(),
-                                                  public.can_lead_department(r.department_id))), false) then
+                                                  public.can_lead_department(r.department_id), r.status)), false) then
+    if p_to = any (private.next_stages(v_from, private.stage_left(c.id), public.my_role(),
+                                       public.can_lead_department(r.department_id), 'open')) then
+      raise exception using errcode = '55000', message = 'move_candidate: the requisition is not open';
+    end if;
     raise exception using errcode = '42501', message = 'move_candidate: not a next step for you';
   end if;
-  -- Back: to an earlier step. Coming back in after an exit is not one, but it needs the requisition open too.
+  -- Back: to an earlier step. Coming back in after an exit is not one.
   v_back := coalesce(array_position(c_steps, p_to) < array_position(c_steps, v_from), false);
-  if p_to not in ('rejected', 'withdrawn') and not v_back
-     and not (r.status in ('approved', 'open') or (p_to in ('accepted', 'joined') and r.status in ('on_hold', 'filled'))) then
-    raise exception using errcode = '55000', message = 'move_candidate: the requisition is not open';
-  end if;
   if c.consent_on is null and p_to in ('submitted', 'interview', 'offer', 'accepted', 'joined') then
     -- TODO(Q-30): the hiring manager is not asked to judge someone who has not agreed that we keep their details.
     raise exception using errcode = '22023', message = 'move_candidate: record first when they agreed that we keep their details';
@@ -765,13 +895,30 @@ create or replace function private.interview_version(p_interview_id uuid) return
               else md5(jsonb_build_array(m.starts_at, m.ends_at, m.location, m.status, array(
                 select f.person_id from public.interview_feedback f
                 join public.meeting_participants mp on mp.meeting_id = m.id and mp.person_id = f.person_id and mp.removed_at is null
-                where f.interview_id = i.id order by 1))::text) end
+                where f.interview_id = i.id and f.removed_at is null order by 1))::text) end
   from public.interviews i left join public.meetings m on m.id = i.meeting_id where i.id = p_interview_id;
 $$;
 
+-- The place, and why it is booked over a clash, are read by the managers of everyone on the meeting: no salary, no
+-- identity number, and none of the words of the candidate's name. Whoever writes them sees the candidate already.
+create or replace function private.interview_words(p_candidate_id uuid, p_text text, p_what text, p_max int) returns text
+  language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  v text := private.hiring_text(p_text, p_what, p_max);
+begin
+  if exists (select 1 from public.candidates c, regexp_split_to_table(lower(c.name), '[^[:alnum:]]+') n
+             where c.id = p_candidate_id and length(n) > 2
+               and n in (select w from regexp_split_to_table(lower(v), '[^[:alnum:]]+') w)) then
+    raise exception using errcode = '22023', message = p_what || ': do not name the candidate here; people who may not see them read it';
+  end if;
+  return v;
+end $$;
+
 -- The two halves of book_interview that need more than the caller's rights. Each checks the caller itself.
-create or replace function private.check_interview(p_candidate_id uuid, p_interview_id uuid, p_version text, p_people uuid[])
-  returns table (meeting_id uuid, title text)
+-- away: interviewers on approved leave, said as "busy" like any other clash and never as leave (docs/04 §6).
+create or replace function private.check_interview(p_candidate_id uuid, p_interview_id uuid, p_version text, p_people uuid[],
+                                                   p_from timestamptz, p_to timestamptz)
+  returns table (meeting_id uuid, title text, away jsonb)
   language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
   r public.requisitions;
@@ -805,7 +952,13 @@ begin
   if exists (select 1 from unnest(p_people) p where p is null or not private.reads_hiring(p, r.department_id)) then
     raise exception using errcode = '22023', message = 'book_interview: an interviewer is someone who may see this candidate';
   end if;
-  return query select i.meeting_id, 'Interview: ' || r.role_title;
+  return query select i.meeting_id, 'Interview: ' || r.role_title, coalesce((
+    select jsonb_agg(jsonb_build_object('person_id', x.person_id, 'busy_from', x.a, 'busy_to', x.b, 'meeting_id', null, 'title', null)
+                     order by x.a, x.person_id)
+    from (select l.person_id, greatest(p_from, l.from_date::timestamp at time zone work.time_zone()) as a,
+                 least(p_to, (l.to_date + 1)::timestamp at time zone work.time_zone()) as b
+          from public.leave_requests l where l.person_id = any (p_people) and l.status = 'approved') x
+    where x.a < x.b), '[]');
 end $$;
 
 create or replace function private.link_interview(p_candidate_id uuid, p_interview_id uuid, p_meeting_id uuid, p_people uuid[])
@@ -830,8 +983,16 @@ begin
       raise exception using errcode = '42501', message = 'book_interview: not your meeting';
     end if;
   end if;
+  -- Checked again on the stored meeting, so that a new one cannot name the candidate either.
+  perform private.interview_words(p_candidate_id, m.location, 'Place', 300),
+          private.interview_words(p_candidate_id, m.conflict_reason, 'Reason', 500)
+  from public.meetings m where m.id = p_meeting_id;
+  -- Named and not named: whoever books stays on the meeting, so the list itself says who interviews.
   insert into public.interview_feedback (interview_id, person_id)
-  select distinct v_id, p from unnest(p_people) p on conflict (interview_id, person_id) do nothing;
+  select distinct v_id, p from unnest(p_people) p
+  on conflict (interview_id, person_id) do update set removed_at = null;
+  update public.interview_feedback f set removed_at = now()
+  where f.interview_id = v_id and f.person_id <> all (p_people) and f.sent_at is null and f.removed_at is null;
   return v_id;
 end $$;
 
@@ -845,8 +1006,15 @@ create or replace function public.book_interview(p_candidate_id uuid, p_intervie
 declare
   v record;
   v_result jsonb;
+  v_from timestamptz := (p_details ->> 'starts_at')::timestamptz;
+  v_to timestamptz := (p_details ->> 'ends_at')::timestamptz;
 begin
-  select * into v from private.check_interview(p_candidate_id, p_interview_id, p_version, p_people);
+  select * into v from private.check_interview(p_candidate_id, p_interview_id, p_version, p_people, v_from, v_to);
+  if v.away <> '[]' and (nullif(btrim(p_conflict_reason), '') is null or not coalesce(p_seen, '[]') @> v.away) then
+    return jsonb_build_object('saved', false, 'conflicts', v.away || coalesce((
+      select jsonb_agg(to_jsonb(c)) from public.meeting_conflicts(
+        v_from, v_to, p_people || public.current_person_id(), v.meeting_id) c), '[]'));
+  end if;
   v_result := public.save_meeting(v.meeting_id,
     jsonb_build_object('kind', 'interview', 'title', v.title, 'starts_at', p_details -> 'starts_at', 'ends_at', p_details -> 'ends_at',
                        'location', private.hiring_text(p_details ->> 'location', 'Place', 300)),
@@ -861,17 +1029,59 @@ end $$;
 comment on function public.book_interview(uuid, uuid, text, jsonb, uuid[], text, jsonb) is
   'P4-T07 (docs/02 F16, F21): books or changes an interview as a meeting of the caller, named for the role and never for the candidate. Interviewers are people who may see the candidate (docs/04 §3).';
 
+-- Whoever may book for this candidate calls an interview off, also when the person who booked it has moved or left.
+-- It then waits to be booked again, by anyone who may, for the same agreed day.
+create or replace function public.cancel_interview(p_interview_id uuid, p_version text) returns void
+  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  i public.interviews;
+begin
+  select * into i from public.interviews x where x.id = p_interview_id for update;
+  if not found or not private.edits_candidate(i.candidate_id) then
+    raise exception using errcode = '42501', message = 'cancel_interview: Talent, the Business Head or the hiring Team Lead cancels';
+  end if;
+  if private.interview_version(i.id) is distinct from p_version then
+    raise exception using errcode = '55000', message = 'cancel_interview: changed since you opened it';
+  end if;
+  -- meetings_after tells the people on it, whoever booked it included.
+  update public.meetings m set status = 'cancelled' where m.id = i.meeting_id and m.status = 'scheduled' and m.starts_at > now();
+  if not found then
+    raise exception using errcode = '55000', message = 'cancel_interview: it has started or is not booked';
+  end if;
+  if exists (select 1 from public.candidates c where c.id = i.candidate_id and c.stage = 'interview')
+     and not exists (select 1 from public.interviews x where x.candidate_id = i.candidate_id and x.meeting_id is null and x.cancelled_at is null) then
+    insert into public.interviews (candidate_id, wanted_by) values (i.candidate_id, i.wanted_by);
+  end if;
+end $$;
+comment on function public.cancel_interview(uuid, text) is
+  'P4-T07: Talent, the Business Head or the hiring Team Lead calls off a booked interview, whoever booked it. It waits to be booked again.';
+
 -- The meeting of an interview keeps its name and carries no text about the candidate: the managers of everyone on
 -- it read the meeting, and they may not see the candidate. Their email is not added as a guest: the hiring Team Lead,
 -- who is on the meeting, may not read it (docs/04 §6).
 create or replace function private.guard_interview_meetings() returns trigger
   language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_candidate uuid;
 begin
-  if auth.uid() is not null and exists (select 1 from public.interviews i where i.meeting_id = new.id)
-     and (new.title, new.kind, new.agenda, new.outcome, new.brand_id, new.opportunity_id, new.project_id)
+  if auth.uid() is null then
+    return new;
+  end if;
+  select i.candidate_id into v_candidate from public.interviews i where i.meeting_id = new.id;
+  if not found then
+    return new;
+  end if;
+  if (new.title, new.kind, new.agenda, new.outcome, new.brand_id, new.opportunity_id, new.project_id)
          is distinct from (old.title, old.kind, old.agenda, old.outcome, old.brand_id, old.opportunity_id, old.project_id) then
     raise exception using errcode = '42501',
       message = 'meetings: an interview keeps its name and has no agenda or outcome; feedback goes on the candidate';
+  end if;
+  -- Changed in the calendar: the same rules as when it was booked here.
+  if new.location is distinct from old.location then
+    new.location := private.interview_words(v_candidate, new.location, 'Place', 300);
+  end if;
+  if new.conflict_reason is distinct from old.conflict_reason then
+    new.conflict_reason := private.interview_words(v_candidate, new.conflict_reason, 'Reason', 500);
   end if;
   return new;
 end $$;
@@ -921,7 +1131,7 @@ create or replace function private.owes_feedback(p_interview_id uuid, p_person_i
     join public.interviews i on i.id = f.interview_id
     join public.meetings m on m.id = i.meeting_id and m.status <> 'cancelled'
     join public.meeting_participants mp on mp.meeting_id = m.id and mp.person_id = f.person_id and mp.removed_at is null
-    where f.interview_id = p_interview_id and f.person_id = p_person_id and f.sent_at is null);
+    where f.interview_id = p_interview_id and f.person_id = p_person_id and f.sent_at is null and f.removed_at is null);
 $$;
 
 create or replace function public.send_interview_feedback(p_interview_id uuid, p_recommendation text, p_notes text) returns void
@@ -931,6 +1141,8 @@ declare
   v_notes text := private.hiring_text(p_notes, 'Feedback', 2000);
   i record;
 begin
+  -- One at a time per interview: of two who send at the same moment, the second sees the first and says that all is in.
+  perform 1 from public.interviews x where x.id = p_interview_id for update;
   select x.candidate_id, m.starts_at, m.organizer_id, c.cleared_at, c.owner_id, r.role_title, r.department_id into i
   from public.interviews x join public.meetings m on m.id = x.meeting_id join public.candidates c on c.id = x.candidate_id
   join public.requisitions r on r.id = c.requisition_id
@@ -982,7 +1194,7 @@ create or replace function public.hiring_interviews(p_candidate_id uuid default 
            from public.interview_feedback f
            cross join lateral (select f.sent_at is not null
                                  and (f.person_id = me.id or not private.owes_feedback(i.id, me.id)) as open) o
-           where f.interview_id = i.id
+           where f.interview_id = i.id and f.removed_at is null
              and (f.sent_at is not null or exists (select 1 from public.meeting_participants mp
                                                    where mp.meeting_id = m.id and mp.person_id = f.person_id and mp.removed_at is null))), '[]')
   from private.me() me
@@ -1021,19 +1233,23 @@ comment on function public.capacity_gaps() is
 -- =====================================================================================================
 -- J. Retention (TODO(Q-30): 12 months after closing, the default)
 -- =====================================================================================================
--- Closing is the day the candidate was rejected or withdrew, or the day the requisition closed. Whoever joined is
--- kept. The rows stay for the KPIs; who it was does not. Also the owner's procedure for a deletion request (docs/07
--- §8, docs/runbook.md in P5-T03). A cleared candidate is never moved again.
+-- Closing is the day the candidate was rejected or withdrew, or the day the requisition closed. Whoever accepted or
+-- joined is kept, and so is an offer without its answer while the requisition is not cancelled: their joining can still
+-- be recorded, and nobody may lose a colleague's details because a button was not pressed. The rows stay for the KPIs;
+-- who it was does not. Also the owner's procedure for a deletion request (docs/07 §8, docs/runbook.md in P5-T03). A
+-- cleared candidate is never moved again.
 create or replace function private.clear_candidate(p_id uuid) returns void
   language sql volatile security definer set search_path = public, pg_temp as $$
   update public.candidate_stages set note = null where candidate_id = p_id and note is not null;
   update public.interview_feedback f set notes = null from public.interviews i
   where i.candidate_id = p_id and f.interview_id = i.id and f.notes is not null;
+  update public.meetings m set location = null, conflict_reason = null from public.interviews i
+  where i.candidate_id = p_id and m.id = i.meeting_id and (m.location is not null or m.conflict_reason is not null);
   update public.candidates set name = 'Details cleared', email = null, source = null, cleared_at = now()
   where id = p_id and cleared_at is null;
 $$;
 comment on function private.clear_candidate(uuid) is
-  'P4-T07 (Q-30, docs/07 §8): clears one candidate''s name, email, source, reasons and interview notes for good; the stages and dates stay. Owner only.';
+  'P4-T07 (Q-30, docs/07 §8): clears one candidate''s name, email, source, reasons, interview notes and places for good; the stages and dates stay. Owner only.';
 
 create or replace function private.clear_old_candidates(p_now timestamptz default now()) returns int
   language plpgsql volatile security definer set search_path = public, pg_temp as $$
@@ -1043,8 +1259,10 @@ declare
 begin
   for v_id in
     select c.id from public.candidates c join public.requisitions r on r.id = c.requisition_id
-    where c.cleared_at is null and c.stage is distinct from 'joined'
-      and case when c.stage in ('rejected', 'withdrawn') then c.stage_at else r.closed_at end <= p_now - interval '12 months'
+    where c.cleared_at is null
+      and case when c.stage in ('rejected', 'withdrawn') then c.stage_at
+               when c.stage in ('accepted', 'joined') or (c.stage = 'offer' and r.status <> 'cancelled') then null
+               else r.closed_at end <= p_now - interval '12 months'
     for update of c
   loop
     perform private.clear_candidate(v_id);
@@ -1078,10 +1296,12 @@ comment on function private.schedule_hiring_jobs(boolean) is
 -- =====================================================================================================
 revoke all on function private.reads_hiring(uuid, uuid), private.hiring_text(text, text, int),
   private.tell_hiring(uuid[], text, text, text, text, text, uuid, uuid), private.people_with_role(public.app_role, uuid),
+  private.runs_hiring(public.app_role), private.log_requisition(), private.interview_words(uuid, text, text, int),
   private.guard_requisitions(), private.after_requisition(), private.cancel_interviews(uuid, boolean),
   private.guard_candidates(), private.after_candidate_stage(),
-  private.next_stages(public.candidate_stage, public.candidate_stage, public.app_role, boolean), private.stage_left(uuid),
-  private.edits_candidate(uuid), private.interview_version(uuid), private.check_interview(uuid, uuid, text, uuid[]),
+  private.next_stages(public.candidate_stage, public.candidate_stage, public.app_role, boolean, public.requisition_status),
+  private.stage_left(uuid), private.edits_candidate(uuid), private.interview_version(uuid),
+  private.check_interview(uuid, uuid, text, uuid[], timestamptz, timestamptz),
   private.link_interview(uuid, uuid, uuid, uuid[]), private.guard_interview_meetings(), private.guard_interview_guests(), private.owes_feedback(uuid, uuid),
   private.clear_candidate(uuid), private.clear_old_candidates(timestamptz), private.schedule_hiring_jobs(boolean)
   from public, anon, authenticated, service_role;
@@ -1089,18 +1309,19 @@ revoke all on function public.can_see_candidate(uuid), public.can_see_interview(
   public.decide_requisition(uuid, timestamptz, boolean, text),
   public.move_requisition(uuid, public.requisition_status, public.requisition_status, text), public.candidate_moves(uuid),
   public.move_candidate(uuid, public.candidate_stage, public.candidate_stage, text, date), public.candidate_history(uuid),
-  public.save_candidate(uuid, jsonb, jsonb), public.ask_interview(uuid, date), public.drop_interview_request(uuid),
+  public.save_candidate(uuid, jsonb, jsonb), public.ask_interview(uuid, date), public.drop_interview_request(uuid), public.cancel_interview(uuid, text),
   public.book_interview(uuid, uuid, text, jsonb, uuid[], text, jsonb), public.hiring_interviewers(uuid),
   public.send_interview_feedback(uuid, text, text), public.hiring_interviews(uuid), public.capacity_gaps()
   from public, anon;
--- The invoker guards and book_interview call these three as the signed-in person.
-grant execute on function private.hiring_text(text, text, int), private.check_interview(uuid, uuid, text, uuid[]),
+-- The invoker guards and book_interview call these four as the signed-in person.
+grant execute on function private.hiring_text(text, text, int), private.runs_hiring(public.app_role),
+  private.check_interview(uuid, uuid, text, uuid[], timestamptz, timestamptz),
   private.link_interview(uuid, uuid, uuid, uuid[]) to authenticated;
 grant execute on function public.can_see_candidate(uuid), public.can_see_interview(uuid),
   public.decide_requisition(uuid, timestamptz, boolean, text),
   public.move_requisition(uuid, public.requisition_status, public.requisition_status, text), public.candidate_moves(uuid),
   public.move_candidate(uuid, public.candidate_stage, public.candidate_stage, text, date), public.candidate_history(uuid),
-  public.save_candidate(uuid, jsonb, jsonb), public.ask_interview(uuid, date), public.drop_interview_request(uuid),
+  public.save_candidate(uuid, jsonb, jsonb), public.ask_interview(uuid, date), public.drop_interview_request(uuid), public.cancel_interview(uuid, text),
   public.book_interview(uuid, uuid, text, jsonb, uuid[], text, jsonb), public.hiring_interviewers(uuid),
   public.send_interview_feedback(uuid, text, text), public.hiring_interviews(uuid), public.capacity_gaps()
   to authenticated;

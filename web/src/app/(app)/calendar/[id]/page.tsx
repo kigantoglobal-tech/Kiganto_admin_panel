@@ -138,7 +138,7 @@ export default async function MeetingPage({
           {KIND_LABEL[meeting.kind]}
           {candidate ? (
             <>
-              {" Â· "}
+              {" · "}
               <Link
                 href={`/hiring/candidates/${candidate}`}
                 className="text-link underline underline-offset-4"
@@ -247,6 +247,13 @@ export default async function MeetingPage({
           <h2 id="change-heading" className="text-lg font-semibold">
             Change this meeting
           </h2>
+          {candidate ? (
+            <p className="max-w-2xl text-sm">
+              This is an interview. The managers of everyone on it read the
+              place: do not name the candidate there. The title, agenda and
+              guests stay as they are.
+            </p>
+          ) : null}
           {options ? (
             <MeetingForm
               // Made anew once something is saved, so an old clash does not stay on the page.

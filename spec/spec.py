@@ -1238,6 +1238,15 @@ decision_note: text @founder/bh/talent -- Why it was declined, put on hold or ca
 closed_at: timestamptz @sys -- When it was filled or cancelled; candidates not hired are cleared 12 months later (Q-30)
 """, when="When a role is needed", rls="Talent, HR, the department's Team Lead, Founder, Business Head.")
 
+T("requisition_events", "Hiring", "What happened to a requisition: who raised it, changed it, approved it and moved it.", """
+requisition_id: uuid req fk:requisitions @sys -- Requisition
+kind: text req @sys -- raised, changed (role, department or reason), adjusted (skills or urgency), moved
+at: timestamptz req def:now() @sys -- When
+person_id: uuid fk:people @sys -- Who; empty for the system
+to_status: enum:requisition_status @sys -- The status it moved to
+details: text @sys -- What it said before and after, or the reason given
+""", when="Automatic", rls="As the requisition. Written by a trigger only.")
+
 T("candidates", "Hiring", "Candidate pipeline.", """
 requisition_id: uuid req fk:requisitions @talent -- Requisition
 name: text req @talent -- Candidate
@@ -1276,6 +1285,7 @@ person_id: uuid req fk:people @sys -- Interviewer
 recommendation: text pii @founder/bh/hr/talent/tl -- strong_yes, yes, no, strong_no; empty until sent
 notes: text pii @founder/bh/hr/talent/tl -- What they saw
 sent_at: timestamptz @sys -- When it was sent; it does not change afterwards
+removed_at: timestamptz @sys -- When they were taken off as an interviewer (kept, never deleted)
 """, when="After the interview", rls="As the candidate; an interviewer reads the others' only after sending their own. Written by the panel's functions only.")
 
 T("leave_requests", "People", "Leave requests and decisions (until HRMS takes over).", """

@@ -15,6 +15,7 @@ import {
 } from "../../_components/BookInterviewForm";
 import {
   AskInterviewForm,
+  CancelInterviewButton,
   DropInterviewButton,
   EditCandidateForm,
   FeedbackForm,
@@ -313,6 +314,22 @@ function Interviews({
                 <>
                   <Fold label="Book it">{book(i)}</Fold>
                   <DropInterviewButton id={i.interview_id} />
+                </>
+              ) : null}
+              {raisesRequisitions(me.role) &&
+              i.status === "scheduled" &&
+              !started(i) ? (
+                <>
+                  <Note>
+                    Tell the candidate yourself: the panel does not write to
+                    them.
+                  </Note>
+                  <CancelInterviewButton
+                    key={i.version}
+                    id={i.interview_id}
+                    version={i.version}
+                    about={i.starts_at ? formatDateTime(i.starts_at) : ""}
+                  />
                 </>
               ) : null}
               {books &&

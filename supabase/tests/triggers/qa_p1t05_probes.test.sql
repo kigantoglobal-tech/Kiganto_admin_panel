@@ -69,7 +69,7 @@ select is(
   array(select c.relname || ':' || array_to_string(string_to_array(rtrim(encode(t.tgargs, 'escape'), '\000'), '\000'), ',')
         from pg_trigger t join pg_class c on c.oid = t.tgrelid
         where t.tgname = 'audit_row_change' and t.tgnargs > 1 order by 1),
-  array['brand_contacts:id,email,phone', 'candidate_stages:id,note', 'candidates:id,email,name', 'creators:id,contact_email,contact_phone',
+  array['brand_contacts:id,email,phone', 'candidate_stages:id,note', 'candidates:id,email,name,source', 'creators:id,contact_email,contact_phone',
         'hr_requests:id,summary', 'integration_connections:id,secret_ref', 'interview_feedback:id,recommendation,notes', 'joiner_setups:id,draft', 'leave_requests:id,reason',
         'meeting_participants:id,external_email', 'opportunities:id,contact_email,contact_phone',
         'people:id,auth_user_id', 'people_costs:id,monthly_cost',

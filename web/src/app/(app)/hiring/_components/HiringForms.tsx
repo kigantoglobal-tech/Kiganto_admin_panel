@@ -14,6 +14,7 @@ import { ENUM_VALUES, enumLabel } from "@/lib/enums";
 import {
   addCandidate,
   askInterview,
+  cancelInterview,
   decideRequisition,
   dropInterview,
   type HiringFormState,
@@ -655,6 +656,34 @@ export function DropInterviewButton({ id }: { id: string }) {
       <input type="hidden" name="id" value={id} />
       <Button type="submit" size="sm" variant="outline" disabled={pending}>
         No longer needed
+      </Button>
+      <Message state={state} />
+    </form>
+  );
+}
+
+export function CancelInterviewButton({
+  id,
+  version,
+  about,
+}: {
+  id: string;
+  version: string;
+  about: string;
+}) {
+  const [state, action, pending] = useActionState(cancelInterview, {});
+  return (
+    <form action={action} className="flex flex-wrap items-center gap-2">
+      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="version" value={version} />
+      <Button
+        type="submit"
+        size="sm"
+        variant="outline"
+        disabled={pending}
+        aria-label={`Call it off, ${about}`}
+      >
+        Call it off
       </Button>
       <Message state={state} />
     </form>

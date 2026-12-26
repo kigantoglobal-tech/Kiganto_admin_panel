@@ -21,6 +21,7 @@ import {
   NoHiring,
   NotHere,
   Note,
+  RequisitionHistory,
   TEXT_LINK,
 } from "../_components/HiringParts";
 import {
@@ -28,14 +29,17 @@ import {
   loadDepartments,
   loadRecruiters,
   loadRequisition,
+  loadRequisitionEvents,
 } from "../_lib/data";
 import {
   approvesRequisitions,
   HIRING_ROLES,
   isClosed,
+  lastChange,
   raisesRequisitions,
   readsEmails,
   type Requisition,
+  type RequisitionEvent,
   runsHiring,
   takesCandidates,
 } from "../_lib/model";
@@ -61,7 +65,8 @@ export default async function RequisitionPage({
   const writes = raisesRequisitions(me.role);
   const edits = writes && !isClosed(r.status);
   const adds = writes && takesCandidates(r.status);
-  const [departments, recruiters, candidates, out] = await Promise.all([
+  const [events, departments, recruiters, candidates, out] = await Promise.all([
+    loadRequisitionEvents(r.id),
     edits ? loadDepartments() : [],
     adds ? loadRecruiters() : [],
     loadCandidates({ requisition: r.id, out: false }),
@@ -69,6 +74,7 @@ export default async function RequisitionPage({
   ]);
   const people = candidates && out ? [...candidates.rows, ...out.rows] : null;
   const draft = r.status === "draft";
+  const changed = events ? lastChange(events) : null;
   return (
     <div className="flex flex-col gap-5">
       <header className="bg-card flex flex-wrap items-center gap-3 rounded-xl border p-4">
@@ -83,6 +89,10 @@ export default async function RequisitionPage({
             {r.department?.name ?? "Department not recorded"} · raised by{" "}
             {r.requester?.name ?? "someone not recorded"} on{" "}
             {formatDate(r.created_at)}
+            {changed
+              ? ` · role, department or reason last changed by ${changed.person?.name ?? "someone not recorded"} on ${formatDate(changed.at)}`
+              : ""}
+            {events === null ? " · who changed it could not be loaded" : ""}
           </p>
         </div>
         <StatusChip enumName="requisition_status" value={r.status} />
@@ -91,7 +101,18 @@ export default async function RequisitionPage({
         <Facts facts={facts(r)} />
       </Card>
       {draft ? (
-        <Approval r={r} approver={approvesRequisitions(me.role)} />
+        <Approval
+          r={r}
+          approver={approvesRequisitions(me.role)}
+          tellsFounder={
+            me.role === "business_head" &&
+            (r.own ||
+              (events ?? []).some(
+                (e) => e.kind === "changed" && e.person?.id === me.person.id,
+              ))
+          }
+          changed={changed}
+        />
       ) : null}
       {!draft && runsHiring(me.role) && r.status !== "cancelled" ? (
         <Card id="requisition-status" title="Status">
@@ -163,6 +184,13 @@ export default async function RequisitionPage({
           )
         ) : null}
       </Card>
+      <Card id="requisition-history" title="History">
+        {events === null ? (
+          <Note>The history could not be loaded.</Note>
+        ) : (
+          <RequisitionHistory rows={events} />
+        )}
+      </Card>
     </div>
   );
 }
@@ -190,18 +218,42 @@ function facts(r: Requisition): [string, ReactNode][] {
   ];
 }
 
-/** The Founder or the Business Head decides, never whoever raised it (docs/02 F21). */
-function Approval({ r, approver }: { r: Requisition; approver: boolean }) {
+/** The Founder or the Business Head decides, their own too; the Founder hears of the Business Head's own (docs/02 F21). */
+function Approval({
+  r,
+  approver,
+  tellsFounder,
+  changed,
+}: {
+  r: Requisition;
+  approver: boolean;
+  tellsFounder: boolean;
+  changed: RequisitionEvent | null;
+}) {
   return (
     <Card id="requisition-approval" title="Approval">
-      {approver && !r.own ? (
-        <DecideForm id={r.id} version={r.updated_at} about={r.role_title} />
+      {changed ? (
+        <p className="text-sm break-words">
+          Raised by {r.requester?.name ?? "someone not recorded"}. What is asked
+          for was last changed by{" "}
+          {changed.person?.name ?? "someone not recorded"}: see the history
+          below.
+        </p>
+      ) : null}
+      {approver ? (
+        <>
+          {tellsFounder ? (
+            <Note>
+              {r.own
+                ? "You raised it yourself."
+                : "You changed what is asked for yourself."}{" "}
+              The Founder is told when you approve it.
+            </Note>
+          ) : null}
+          <DecideForm id={r.id} version={r.updated_at} about={r.role_title} />
+        </>
       ) : (
-        <Note>
-          {r.own
-            ? "You raised it, so someone else decides: the Founder or the Business Head."
-            : "Waiting for the Founder or the Business Head."}
-        </Note>
+        <Note>Waiting for the Founder or the Business Head.</Note>
       )}
       {r.own ? (
         <RequisitionStatusForm id={r.id} status="draft" about={r.role_title} />

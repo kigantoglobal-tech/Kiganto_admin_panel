@@ -60,7 +60,7 @@ beforeEach(() => {
 it("every action asks who is signed in first", async () => {
   requireMe.mockRejectedValue(new Error("signed out"));
   const all = Object.values(actions).filter((a) => typeof a === "function");
-  expect(all).toHaveLength(11);
+  expect(all).toHaveLength(12);
   for (const action of all)
     await expect(action({}, form({}))).rejects.toThrow("signed out");
   expect(calls).toEqual([]);
@@ -296,6 +296,12 @@ describe("interviews", () => {
       ),
     ).toMatchObject({ fields: { ends: "The end must be after the start." } });
     expect(calls).toEqual([]);
+  });
+  it("calls off the booking that was seen", async () => {
+    await actions.cancelInterview({}, form({ id: ID, version: "v7" }));
+    expect(sent("rpc")).toEqual([
+      ["rpc", "cancel_interview", { p_interview_id: ID, p_version: "v7" }],
+    ]);
   });
   it("feedback needs a recommendation and words", async () => {
     expect(

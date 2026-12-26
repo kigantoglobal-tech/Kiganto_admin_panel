@@ -16,6 +16,7 @@ import {
   raisesRequisitions,
   readsEmails,
   type Requisition,
+  type RequisitionEvent,
   type Stage,
 } from "./model";
 
@@ -29,7 +30,7 @@ import {
 export const LIST_LIMIT = 500;
 
 const REQUISITION =
-  "id, role_title, skills, urgency, reason, status, requested_by, created_by, approved_at, " +
+  "id, role_title, skills, urgency, reason, status, requested_by, approved_at, " +
   "first_shortlist_on, decision_note, closed_at, created_at, updated_at, " +
   "department:departments!requisitions_department_id_fkey(id, name), " +
   `requester:people!requisitions_requested_by_fkey(${PERSON_EMBED}), ` +
@@ -41,21 +42,20 @@ type RawRequisition = Omit<
   "requester" | "approver" | "own" | "stages"
 > & {
   requested_by: string | null;
-  created_by: string | null;
   requester: PersonEmbed | null;
   approver: PersonEmbed | null;
   candidates: { stage: Stage | null }[];
 };
 
 function toRequisition(raw: RawRequisition, me: string): Requisition {
-  const { requested_by, created_by, candidates, ...rest } = raw;
+  const { requested_by, candidates, ...rest } = raw;
   return {
     ...rest,
     urgency: rest.urgency ?? "normal",
     status: rest.status ?? "draft",
     requester: person(raw.requester),
     approver: person(raw.approver),
-    own: requested_by === me || created_by === me,
+    own: requested_by === me,
     stages: (candidates ?? []).map((c) => c.stage ?? "sourced"),
   };
 }
@@ -99,6 +99,29 @@ export async function loadRequisition(
   return data
     ? toRequisition(data as unknown as RawRequisition, me.person.id)
     : null;
+}
+
+/** What happened to a requisition, newest first. */
+export async function loadRequisitionEvents(
+  id: string,
+): Promise<RequisitionEvent[] | null> {
+  const me = await requireMe();
+  if (!HIRING_ROLES.includes(me.role)) return null;
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("requisition_events")
+    .select(
+      `id, kind, at, to_status, details, person:people!requisition_events_person_id_fkey(${PERSON_EMBED})`,
+    )
+    .eq("requisition_id", id)
+    .order("at", { ascending: false })
+    .limit(LIST_LIMIT);
+  if (error || !data) return null;
+  return (
+    data as unknown as (Omit<RequisitionEvent, "person"> & {
+      person: PersonEmbed | null;
+    })[]
+  ).map((e) => ({ ...e, person: person(e.person) }));
 }
 
 /** Departments with an open capacity alert the reader sees and may hire for. */

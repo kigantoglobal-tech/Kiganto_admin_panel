@@ -16,6 +16,7 @@ import {
   approvedRequisitionSchema,
   askInterviewSchema,
   bookSchema,
+  cancelInterviewSchema,
   candidateSchema,
   type DbError,
   decideSchema,
@@ -160,7 +161,7 @@ export async function saveRequisition(
   return { saved: true, message: "Saved.", stored: change };
 }
 
-/** Approve or decline, as the version the person saw. Never one's own: the database refuses it. */
+/** Approve or decline, as the version the person saw. The Founder is told when the Business Head approves their own. */
 export async function decideRequisition(
   _previous: HiringFormState,
   formData: FormData,
@@ -305,6 +306,25 @@ export async function dropInterview(
   return { saved: true, message: "Dropped." };
 }
 
+/** Whoever may book calls one off, also when the person who booked it has left. */
+export async function cancelInterview(
+  _previous: HiringFormState,
+  formData: FormData,
+): Promise<HiringFormState> {
+  await requireMe();
+  const values = typed(formData);
+  const form = read(cancelInterviewSchema, values, values);
+  if ("state" in form) return form.state;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("cancel_interview", {
+    p_interview_id: form.data.id,
+    p_version: form.data.version,
+  });
+  if (error) return refused(error);
+  refresh();
+  return { saved: true, message: "Called off." };
+}
+
 /**
  * Books or moves an interview as a meeting of the person, like saveMeeting:
  * with a clash and no reason, or with a clash they were not shown, nothing is
@@ -356,7 +376,7 @@ export async function bookInterview(
         : undefined,
     };
   refresh();
-  return { saved: true, message: "Booked. Tell the candidate yourself." };
+  return { saved: true, message: "Booked." };
 }
 
 /** The interviewer's own words, once (docs/04 §3 note 9). */

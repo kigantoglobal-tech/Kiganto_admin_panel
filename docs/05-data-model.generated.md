@@ -2,7 +2,7 @@
 
 # Data model (Supabase Postgres)
 
-117 tables, 74 enums. Every table has row level security on. Unless marked otherwise, each table also has `id` (uuid, primary key), `created_at`, `created_by`, `updated_at` and `updated_by`, filled by the system.
+118 tables, 74 enums. Every table has row level security on. Unless marked otherwise, each table also has `id` (uuid, primary key), `created_at`, `created_by`, `updated_at` and `updated_by`, filled by the system.
 
 **Conventions.** Money is `bigint` paise (columns typed `money` below; the CSV templates use rupees with an `_inr` suffix and the importer converts). Times are `timestamptz` stored in UTC and shown in Asia/Kolkata. Dates that belong to a working day (`work_date`, `period_month`) are IST dates. Nothing is hard-deleted: records are cancelled, ended or archived, and the audit log keeps before and after values. People are linked by id, never by name.
 
@@ -103,7 +103,7 @@
 - **AI and Tech:** [`defects`](#defects), [`releases`](#releases), [`incidents`](#incidents), [`evaluations`](#evaluations)
 - **Insight:** [`competitors`](#competitors), [`competitor_snapshots`](#competitor-snapshots), [`recommendations`](#recommendations), [`budget_plans`](#budget-plans), [`client_reports`](#client-reports)
 - **Management:** [`decisions`](#decisions), [`kpi_definitions`](#kpi-definitions), [`kpi_targets`](#kpi-targets), [`kpi_measurements`](#kpi-measurements), [`performance_reviews`](#performance-reviews)
-- **Hiring:** [`requisitions`](#requisitions), [`candidates`](#candidates), [`candidate_stages`](#candidate-stages), [`interviews`](#interviews), [`interview_feedback`](#interview-feedback)
+- **Hiring:** [`requisitions`](#requisitions), [`requisition_events`](#requisition-events), [`candidates`](#candidates), [`candidate_stages`](#candidate-stages), [`interviews`](#interviews), [`interview_feedback`](#interview-feedback)
 - **People:** [`leave_requests`](#leave-requests), [`hr_requests`](#hr-requests), [`employee_onboarding_items`](#employee-onboarding-items), [`policy_acknowledgements`](#policy-acknowledgements), [`role_profiles`](#role-profiles), [`joiner_setups`](#joiner-setups), [`setup_requests`](#setup-requests), [`sheet_templates`](#sheet-templates), [`sheet_template_columns`](#sheet-template-columns), [`work_sheets`](#work-sheets), [`work_sheet_columns`](#work-sheet-columns), [`work_sheet_rows`](#work-sheet-rows), [`person_setup_steps`](#person-setup-steps)
 - **Collaboration:** [`threads`](#threads), [`thread_messages`](#thread-messages), [`thread_participants`](#thread-participants), [`message_reactions`](#message-reactions), [`notifications`](#notifications), [`notification_preferences`](#notification-preferences), [`person_settings`](#person-settings), [`push_subscriptions`](#push-subscriptions), [`alert_rules`](#alert-rules), [`alerts`](#alerts), [`alert_events`](#alert-events), [`access_requests`](#access-requests)
 - **Platform:** [`attachments`](#attachments), [`integration_connections`](#integration-connections), [`sync_runs`](#sync-runs), [`imports`](#imports), [`settings`](#settings), [`saved_views`](#saved-views), [`audit_log`](#audit-log)
@@ -1838,6 +1838,22 @@ Hiring requests, including those raised from capacity gaps.
 | `decision_note` | text |  | Founder, Business Head, Talent Management | Why it was declined, put on hold or cancelled |
 | `closed_at` | timestamptz |  | System (computed or set automatically) | When it was filled or cancelled; candidates not hired are cleared 12 months later (Q-30) |
 
+### requisition_events
+
+What happened to a requisition: who raised it, changed it, approved it and moved it.
+
+- **Updated:** Automatic
+- **Who can see it (RLS):** As the requisition. Written by a trigger only.
+
+| Column | Type | Rules | Who fills it | Meaning |
+|---|---|---|---|---|
+| `requisition_id` | uuid | required, → `requisitions` | System (computed or set automatically) | Requisition |
+| `kind` | text | required | System (computed or set automatically) | raised, changed (role, department or reason), adjusted (skills or urgency), moved |
+| `at` | timestamptz | required, default `now()` | System (computed or set automatically) | When |
+| `person_id` | uuid | → `people` | System (computed or set automatically) | Who; empty for the system |
+| `to_status` | enum requisition_status |  | System (computed or set automatically) | The status it moved to |
+| `details` | text |  | System (computed or set automatically) | What it said before and after, or the reason given |
+
 ### candidates
 
 Candidate pipeline.
@@ -1907,6 +1923,7 @@ The interviewers of an interview and what each of them said.
 | `recommendation` | text | pii | Founder, Business Head, HR, Talent Management, Team Lead (department head) | strong_yes, yes, no, strong_no; empty until sent |
 | `notes` | text | pii | Founder, Business Head, HR, Talent Management, Team Lead (department head) | What they saw |
 | `sent_at` | timestamptz |  | System (computed or set automatically) | When it was sent; it does not change afterwards |
+| `removed_at` | timestamptz |  | System (computed or set automatically) | When they were taken off as an interviewer (kept, never deleted) |
 
 ## People
 

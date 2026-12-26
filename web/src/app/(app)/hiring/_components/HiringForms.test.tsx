@@ -19,6 +19,7 @@ const actions = vi.hoisted(() => ({
   addCandidate: vi.fn(),
   askInterview: vi.fn(),
   bookInterview: vi.fn(),
+  cancelInterview: vi.fn(),
   decideRequisition: vi.fn(),
   dropInterview: vi.fn(),
   moveCandidate: vi.fn(),

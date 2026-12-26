@@ -43,7 +43,7 @@ export interface Requisition {
   department: Place | null;
   requester: Place | null;
   approver: Place | null;
-  /** Raised or filed by the reader: someone else decides it. */
+  /** Raised by the reader, who may take a draft back. */
   own: boolean;
   approved_at: string | null;
   first_shortlist_on: string | null;
@@ -54,6 +54,25 @@ export interface Requisition {
   /** The stage of each candidate on it. */
   stages: Stage[];
 }
+
+export interface RequisitionEvent {
+  id: string;
+  /** changed: the role, department or reason; adjusted: the skills or urgency. */
+  kind: "raised" | "changed" | "adjusted" | "moved";
+  at: string;
+  person: Place | null;
+  to_status: RequisitionStatus | null;
+  details: string | null;
+}
+
+/** Who last changed what was asked for, when that was after it was raised. */
+export const lastChange = (events: readonly RequisitionEvent[]) =>
+  events
+    .filter((e) => e.kind === "changed")
+    .reduce<RequisitionEvent | null>(
+      (last, e) => (last && last.at > e.at ? last : e),
+      null,
+    );
 
 export const REQUISITION_MOVES: Readonly<
   Record<RequisitionStatus, readonly RequisitionStatus[]>

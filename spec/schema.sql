@@ -2910,6 +2910,33 @@ comment on column public.requisitions.created_by is 'Creator [filled by: sys]';
 comment on column public.requisitions.updated_at is 'Last change [filled by: sys]';
 comment on column public.requisitions.updated_by is 'Last changed by [filled by: sys]';
 
+create table public.requisition_events (
+  id uuid default gen_random_uuid() primary key,
+  requisition_id uuid not null,
+  kind text not null,
+  at timestamptz default now() not null,
+  person_id uuid,
+  to_status public.requisition_status,
+  details text,
+  created_at timestamptz default now() not null,
+  created_by uuid default current_person_id(),
+  updated_at timestamptz default now() not null,
+  updated_by uuid default current_person_id()
+);
+alter table public.requisition_events enable row level security;
+comment on table public.requisition_events is 'What happened to a requisition: who raised it, changed it, approved it and moved it.';
+comment on column public.requisition_events.id is 'Primary key [filled by: sys]';
+comment on column public.requisition_events.requisition_id is 'Requisition [filled by: sys]';
+comment on column public.requisition_events.kind is 'raised, changed (role, department or reason), adjusted (skills or urgency), moved [filled by: sys]';
+comment on column public.requisition_events.at is 'When [filled by: sys]';
+comment on column public.requisition_events.person_id is 'Who; empty for the system [filled by: sys]';
+comment on column public.requisition_events.to_status is 'The status it moved to [filled by: sys]';
+comment on column public.requisition_events.details is 'What it said before and after, or the reason given [filled by: sys]';
+comment on column public.requisition_events.created_at is 'Created [filled by: sys]';
+comment on column public.requisition_events.created_by is 'Creator [filled by: sys]';
+comment on column public.requisition_events.updated_at is 'Last change [filled by: sys]';
+comment on column public.requisition_events.updated_by is 'Last changed by [filled by: sys]';
+
 create table public.candidates (
   id uuid default gen_random_uuid() primary key,
   requisition_id uuid not null,
@@ -3009,6 +3036,7 @@ create table public.interview_feedback (
   recommendation text,
   notes text,
   sent_at timestamptz,
+  removed_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -3023,6 +3051,7 @@ comment on column public.interview_feedback.person_id is 'Interviewer [filled by
 comment on column public.interview_feedback.recommendation is 'strong_yes, yes, no, strong_no; empty until sent [filled by: founder, bh, hr, talent, tl] [restricted personal data]';
 comment on column public.interview_feedback.notes is 'What they saw [filled by: founder, bh, hr, talent, tl] [restricted personal data]';
 comment on column public.interview_feedback.sent_at is 'When it was sent; it does not change afterwards [filled by: sys]';
+comment on column public.interview_feedback.removed_at is 'When they were taken off as an interviewer (kept, never deleted) [filled by: sys]';
 comment on column public.interview_feedback.created_at is 'Created [filled by: sys]';
 comment on column public.interview_feedback.created_by is 'Creator [filled by: sys]';
 comment on column public.interview_feedback.updated_at is 'Last change [filled by: sys]';
@@ -4432,6 +4461,10 @@ alter table public.requisitions add foreign key (requested_by) references public
 alter table public.requisitions add foreign key (approved_by) references public.people(id);
 alter table public.requisitions add foreign key (created_by) references public.people(id);
 alter table public.requisitions add foreign key (updated_by) references public.people(id);
+alter table public.requisition_events add foreign key (requisition_id) references public.requisitions(id);
+alter table public.requisition_events add foreign key (person_id) references public.people(id);
+alter table public.requisition_events add foreign key (created_by) references public.people(id);
+alter table public.requisition_events add foreign key (updated_by) references public.people(id);
 alter table public.candidates add foreign key (requisition_id) references public.requisitions(id);
 alter table public.candidates add foreign key (owner_id) references public.people(id);
 alter table public.candidates add foreign key (created_by) references public.people(id);
@@ -4750,6 +4783,8 @@ create index on public.performance_reviews (reviewer_id);
 create index on public.requisitions (department_id);
 create index on public.requisitions (requested_by);
 create index on public.requisitions (approved_by);
+create index on public.requisition_events (requisition_id);
+create index on public.requisition_events (person_id);
 create index on public.candidates (requisition_id);
 create index on public.candidates (owner_id);
 create index on public.candidate_stages (candidate_id);

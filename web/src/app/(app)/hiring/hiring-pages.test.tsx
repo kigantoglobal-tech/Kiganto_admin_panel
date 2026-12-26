@@ -103,6 +103,16 @@ let rpcs: Record<string, unknown>;
 beforeEach(() => {
   tables = {
     requisitions: [requisition()],
+    requisition_events: [
+      {
+        id: "e1",
+        kind: "raised",
+        at: "2027-01-01T06:00:00Z",
+        to_status: "draft",
+        details: null,
+        person: who(LEAD, "Isha"),
+      },
+    ],
     candidates: [candidate()],
     candidates_public: [{ email: EMAIL }],
     departments: [
@@ -227,7 +237,38 @@ describe("requisitions", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText("No requisition is running")).toBeNull();
   });
-  it("a draft: the Business Head decides it, but not their own; Talent waits", async () => {
+  it("a draft that the Business Head changed says so, beside who raised it, and in the history", async () => {
+    tables.requisitions = [requisition({ status: "draft", approved_at: null })];
+    tables.requisition_events = [
+      {
+        id: "e2",
+        kind: "changed",
+        at: "2027-01-02T06:00:00Z",
+        to_status: null,
+        details: "Role: Intern to Video editor",
+        person: who(ME, "Bharat"),
+      },
+      ...(tables.requisition_events ?? []),
+    ];
+    as("business_head");
+    const { container } = await show(requisitionPage());
+    expect(container.querySelector("header")?.textContent).toMatch(
+      /raised by Isha T\. on .* last changed by Bharat T\. on/,
+    );
+    expect(
+      screen.getByText(/The Founder is told when you approve it/),
+    ).toHaveTextContent("You changed what is asked for yourself.");
+    expect(
+      screen.getByRole("button", { name: "Approve, Video editor" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Role: Intern to Video editor")).toBeVisible();
+    expect(
+      [...container.querySelectorAll("[data-event]")].map((e) =>
+        e.getAttribute("data-event"),
+      ),
+    ).toEqual(["changed", "raised"]);
+  });
+  it("a draft: the Business Head decides it, their own too; Talent waits", async () => {
     tables.requisitions = [
       requisition({ status: "draft", approved_at: null, approver: null }),
     ];
@@ -242,12 +283,14 @@ describe("requisitions", () => {
     ];
     const own = await show(requisitionPage());
     expect(
-      screen.queryByRole("button", { name: "Approve, Video editor" }),
-    ).toBeNull();
+      screen.getByRole("button", { name: "Approve, Video editor" }),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Withdraw, Video editor" }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/someone else decides/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/The Founder is told when you approve it/),
+    ).toHaveTextContent("You raised it yourself.");
     own.unmount();
     tables.requisitions = [requisition({ status: "draft", approved_at: null })];
     as("talent");
@@ -376,6 +419,28 @@ describe("a candidate", () => {
     await show(candidatePage());
     expect(screen.queryByRole("form", { name: "Your feedback" })).toBeNull();
     expect(screen.getByText("Good reel")).toBeInTheDocument();
+  });
+  it("a booked interview: whoever may book calls it off, whoever booked it, and is reminded to tell the candidate", async () => {
+    tables.candidates = [candidate({ stage: "interview" })];
+    rpcs.hiring_interviews = [
+      interview({ starts_at: "2099-01-04T05:30:00Z", version: "v7" }),
+    ];
+    for (const role of HIRING_ROLES) {
+      as(role);
+      const { container, unmount } = await show(candidatePage());
+      const books = raisesRequisitions(role);
+      const button = screen.queryByRole("button", { name: /^Call it off, / });
+      expect(button !== null, role).toBe(books);
+      expect(
+        screen.queryByText(/Tell the candidate yourself/) !== null,
+        role,
+      ).toBe(books);
+      if (books)
+        expect(
+          container.querySelector('input[name="version"][value="v7"]'),
+        ).not.toBeNull();
+      unmount();
+    }
   });
   it("accepted: HR gets the way to the joiner sheet, without a name in the address", async () => {
     tables.candidates = [

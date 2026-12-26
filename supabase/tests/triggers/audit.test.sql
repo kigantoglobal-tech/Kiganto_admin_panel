@@ -37,8 +37,8 @@ select is(
         where t.tgname in ('audit_row_change', 'audit_truncate') and c.relname = any (audit.excluded_tables())
         order by 1),
   '{}'::text[], 'no excluded table has an audit trigger');
-select is((select count(*)::int from pg_trigger t where t.tgname = 'audit_row_change'), 106,
-  '106 of the 117 tables are audited');
+select is((select count(*)::int from pg_trigger t where t.tgname = 'audit_row_change'), 107,
+  '107 of the 118 tables are audited');
 -- tgtype 29 = row (1) + insert (4) + delete (8) + update (16), after.
 select is(
   array(select t.tgrelid::regclass::text from pg_trigger t where t.tgname = 'audit_row_change' and t.tgtype <> 29 order by 1),
@@ -62,9 +62,9 @@ select is(
 -- columns the audit readers may not read (people.auth_user_id, people_private.documents_due_on).
 select is(
   array(select s.table_name || '.' || s.column_name from audit.secret_columns() s order by 1),
-  array['candidates.name', 'integration_connections.secret_ref', 'joiner_setups.draft', 'people.auth_user_id',
+  array['candidates.name', 'candidates.source', 'integration_connections.secret_ref', 'joiner_setups.draft', 'people.auth_user_id',
         'people_private.documents_due_on', 'push_subscriptions.auth', 'push_subscriptions.p256dh'],
-  'the secret-like column list is exactly push_subscriptions.p256dh, auth, integration_connections.secret_ref, joiner_setups.draft, people.auth_user_id, people_private.documents_due_on and candidates.name (P4-T07)');
+  'the secret-like column list is exactly push_subscriptions.p256dh, auth, integration_connections.secret_ref, joiner_setups.draft, people.auth_user_id, people_private.documents_due_on candidates.name and candidates.source (P4-T07)');
 select is(
   array(select s.table_name || '.' || s.column_name from audit.secret_columns() s
         where not exists (select 1 from pg_attribute a

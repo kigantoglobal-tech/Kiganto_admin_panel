@@ -7,6 +7,7 @@ import {
   interviewWord,
   isMine,
   isOut,
+  lastChange,
   moveNeeds,
   owesFeedback,
   STEPS,
@@ -90,6 +91,29 @@ describe("stages", () => {
       "Waiting for approval",
     );
   });
+});
+
+it("the last change of what is asked for is the newest, whatever the order", () => {
+  const event = (
+    id: string,
+    kind: "raised" | "changed" | "adjusted",
+    at: string,
+  ) => ({
+    id,
+    kind,
+    at,
+    person: null,
+    to_status: null,
+    details: null,
+  });
+  const rows = [
+    event("a", "raised", "2027-01-01"),
+    event("c", "changed", "2027-01-03"),
+    event("b", "changed", "2027-01-02"),
+    event("d", "adjusted", "2027-01-04"),
+  ];
+  expect(lastChange(rows)?.id).toBe("c");
+  expect(lastChange(rows.slice(0, 1))).toBeNull();
 });
 
 describe("interviews", () => {

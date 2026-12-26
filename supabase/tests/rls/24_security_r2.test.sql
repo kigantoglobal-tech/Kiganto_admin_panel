@@ -371,7 +371,7 @@ insert into public.competitors (id, brand_id, name) values
 insert into public.recommendations (id, brand_id, text) values
   ('d9000000-0000-4000-8000-000000000032', 'b0000000-0000-4000-8000-000000000001', 'R3 recommendation');
 insert into public.budget_plans (id, brand_id, month, total, splits) values
-  ('d9000000-0000-4000-8000-000000000033', 'b0000000-0000-4000-8000-000000000001', '2026-12-01', 10000000, '{"meta": 60, "google": 40}');
+  ('d9000000-0000-4000-8000-000000000033', 'b0000000-0000-4000-8000-000000000001', '2026-12-01', 10000000, '[{"channel": "Meta", "share_pct": 70, "reason": "Fixture"}, {"channel": "Google", "share_pct": 30, "reason": "Fixture"}]');
 insert into public.client_reports (id, brand_id, kind, period_start, period_end, due_at) values
   ('d9000000-0000-4000-8000-000000000034', 'b0000000-0000-4000-8000-000000000001', 'monthly', '2026-11-01', '2026-11-30',
    '2026-12-05 18:30+05:30');

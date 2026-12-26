@@ -1,0 +1,738 @@
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { meFor } from "@/components/layout/testing";
+import type {
+  Defect,
+  Evaluation,
+  Incident,
+  Release,
+  TechProjectDetail,
+} from "./_lib/data";
+import { rowVersion } from "./_lib/model";
+import NewRecordPage from "./[kind]/new/page";
+import RecordPage from "./[kind]/[id]/page";
+import TechPage from "./page";
+import ProjectPage from "./projects/[code]/page";
+import NewProjectPage from "./projects/new/page";
+
+const requireMe = vi.fn();
+vi.mock("@/lib/auth/require-me", () => ({ requireMe: () => requireMe() }));
+const data = vi.hoisted(() => ({
+  loadTechProjects: vi.fn(),
+  loadProjectOptions: vi.fn(),
+  loadDefects: vi.fn(),
+  loadReleases: vi.fn(),
+  loadIncidents: vi.fn(),
+  loadEvaluations: vi.fn(),
+  loadLatestEvaluations: vi.fn(),
+  loadRecord: vi.fn(),
+  loadTechProject: vi.fn(),
+  loadRights: vi.fn(),
+  loadPeople: vi.fn(),
+  loadMilestones: vi.fn(),
+  loadMembers: vi.fn(),
+  loadFixHours: vi.fn(),
+  loadNewProjectOptions: vi.fn(),
+}));
+vi.mock("./_lib/data", () => ({
+  ...data,
+  LIST_LIMIT: 200,
+  NO_FILTERS: {
+    project: null,
+    severity: null,
+    state: null,
+    late: false,
+    metric: null,
+  },
+}));
+const server = vi.hoisted(() => ({
+  sent: [] as Record<string, string>[],
+  answer: (values: Record<string, string>): object => ({ values }),
+}));
+vi.mock("./actions", () => {
+  const action = async (_previous: object, form: FormData) => {
+    const values = Object.fromEntries(form) as Record<string, string>;
+    server.sent.push(values);
+    return server.answer(values);
+  };
+  return Object.fromEntries(
+    [
+      "createProject",
+      "saveProject",
+      "moveProject",
+      "askApproval",
+      "decideProposal",
+      "confirmDocs",
+      "addMilestone",
+      "moveMilestone",
+      "addMember",
+      "createDefect",
+      "saveDefect",
+      "moveDefect",
+      "createRelease",
+      "saveRelease",
+      "createIncident",
+      "saveIncident",
+      "createEvaluation",
+      "saveEvaluation",
+    ].map((name) => [name, action]),
+  );
+});
+vi.mock("@/app/(app)/tasks/_shared/alert-badges", () => ({
+  loadAlertBadges: async () => new Map(),
+}));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn() }),
+  notFound: () => {
+    throw new Error("NEXT_NOT_FOUND");
+  },
+}));
+vi.mock("@/components/threads/ThreadBadge", () => ({
+  ThreadBadge: (props: { label: string; anchor?: string; goTo?: string }) => (
+    <button
+      type="button"
+      aria-label={`Remarks on ${props.label}`}
+      data-anchor={props.anchor}
+      data-goto={props.goTo}
+    />
+  ),
+}));
+vi.mock("@/components/threads/PageRemarksBar", () => ({
+  PageRemarksBar: ({ pageKey }: { pageKey: string }) => (
+    <button type="button">Remarks on this page: {pageKey}</button>
+  ),
+}));
+
+const ID = "e2e68000-0000-4000-8000-000000000001";
+const PERSON = "a0000000-0000-4000-8000-000000000004";
+const NONE = {
+  can_edit: false,
+  can_work: false,
+  can_lead: false,
+  can_accept: false,
+  can_decide: false,
+};
+const LEAD = {
+  can_edit: true,
+  can_work: true,
+  can_lead: true,
+  can_accept: true,
+  can_decide: false,
+};
+const PROJECT: TechProjectDetail = {
+  id: ID,
+  code: "PRJ-0001",
+  name: "Store",
+  kind: "website",
+  status: "proposal_drafting",
+  health: null,
+  health_reason: null,
+  start_on: null,
+  target_end_on: null,
+  docs_complete: false,
+  waiting_since: null,
+  approved_at: null,
+  brand_id: ID,
+  brand: null,
+  department: { name: "Tech" },
+  unit: { code: "tech", name: "Kiganto Tech" },
+  owner: { id: PERSON, name: "Priya F." },
+  owner_id: PERSON,
+  description: null,
+  approver_id: null,
+  approver: null,
+  approved_by: null,
+  proposal_version: 3,
+  needs_approval: true,
+};
+const DEFECT: Defect = {
+  id: ID,
+  title: "Cart total is wrong",
+  severity: "critical",
+  status: "open",
+  reported_on: "2020-01-01",
+  due_on: "2020-01-02",
+  resolved_on: null,
+  owner_id: null,
+  owner: null,
+  project: { id: ID, code: "PRJ-0001", name: "Store" },
+};
+
+beforeEach(() => {
+  server.sent.length = 0;
+  server.answer = (values) => ({ values });
+  requireMe.mockReset();
+  requireMe.mockResolvedValue(meFor("team_lead", "tech"));
+  for (const load of Object.values(data)) {
+    load.mockReset();
+    load.mockResolvedValue([]);
+  }
+  data.loadRights.mockResolvedValue(NONE);
+});
+afterEach(cleanup);
+
+const list = async (params: Record<string, string> = {}) =>
+  render(await TechPage({ searchParams: Promise.resolve(params) }));
+const project = async (row: Partial<TechProjectDetail> = {}) => {
+  data.loadTechProject.mockResolvedValue({ ...PROJECT, ...row });
+  render(await ProjectPage({ params: Promise.resolve({ code: "PRJ-0001" }) }));
+};
+const defect = async (row: Partial<Defect> = {}) => {
+  data.loadRecord.mockResolvedValue({ ...DEFECT, ...row });
+  render(
+    await RecordPage({ params: Promise.resolve({ kind: "defects", id: ID }) }),
+  );
+};
+const denied = () =>
+  screen.getByRole("heading", { name: "You do not have access to this" });
+
+describe("/tech", () => {
+  it.each(["hr", "talent", "finance", "portal_admin"] as const)(
+    "is not for %s (docs/04 §3 Tasks and projects)",
+    async (role) => {
+      requireMe.mockResolvedValue(meFor(role));
+      await list();
+      expect(denied()).toBeInTheDocument();
+      expect(data.loadTechProjects).not.toHaveBeenCalled();
+    },
+  );
+
+  it("shows what is missing as missing, with a remark badge on each project", async () => {
+    data.loadTechProjects.mockResolvedValue([PROJECT]);
+    await list();
+    const row = screen.getByRole("link", { name: /PRJ-0001/ }).closest("tr")!;
+    expect(row).toHaveTextContent("not reviewed");
+    expect(row).toHaveTextContent("Brand hidden");
+    expect(row).toHaveTextContent("Not confirmed");
+    expect(
+      within(row).getByRole("button", { name: /Remarks on PRJ-0001/ }),
+    ).toHaveAttribute("data-goto", "/tech/projects/PRJ-0001");
+  });
+
+  it("reads the list and its filters from the address, and drops what it does not know", async () => {
+    await list({
+      tab: "defects",
+      project: "PRJ-0001",
+      severity: "high",
+      state: "nonsense",
+      late: "1",
+    });
+    expect(data.loadDefects).toHaveBeenCalledWith({
+      project: "PRJ-0001",
+      severity: "high",
+      state: null,
+      late: true,
+      metric: null,
+    });
+    expect(screen.getByLabelText("Severity")).toHaveValue("high");
+    expect(screen.getByLabelText("Overdue only")).toBeChecked();
+    expect(
+      screen.getByRole("heading", { name: "No defects match these filters" }),
+    ).toBeInTheDocument();
+  });
+
+  it("marks an open defect past its day as overdue and anchors its remarks to it", async () => {
+    data.loadDefects.mockResolvedValue([DEFECT]);
+    await list({ tab: "defects" });
+    const row = screen
+      .getByRole("link", { name: "Cart total is wrong" })
+      .closest("tr")!;
+    expect(row).toHaveTextContent("Overdue");
+    expect(row).toHaveTextContent("Nobody yet");
+    const badge = within(row).getByRole("button");
+    expect(badge).toHaveAttribute("data-anchor", `defect:${ID}`);
+    expect(badge).toHaveAttribute("data-goto", `/tech/defects/${ID}`);
+  });
+
+  it("says so when the list could not be loaded, which is not an empty list", async () => {
+    data.loadIncidents.mockResolvedValue(null);
+    await list({ tab: "incidents" });
+    expect(
+      screen.getByText(/The incidents could not be loaded/),
+    ).toBeInTheDocument();
+  });
+
+  it("offers the Founder, who reads projects, nothing to add", async () => {
+    requireMe.mockResolvedValue(meFor("founder"));
+    await list();
+    expect(screen.queryByRole("link", { name: /New project/ })).toBeNull();
+  });
+});
+
+describe("/tech/projects/[code]", () => {
+  it("gives a reader the facts and no form", async () => {
+    await project();
+    expect(screen.queryByRole("form")).toBeNull();
+    expect(screen.getByText("Not asked for yet")).toBeInTheDocument();
+    expect(screen.getByText("No open defects recorded.")).toBeInTheDocument();
+  });
+
+  it("lets the lead side ask for the approval, naming only people who may approve", async () => {
+    data.loadRights.mockResolvedValue(LEAD);
+    data.loadPeople.mockResolvedValue([
+      { id: PERSON, name: "Dev T.", can_fix: true, can_approve: true },
+      { id: ID, name: "Priya F.", can_fix: true, can_approve: false },
+    ]);
+    await project();
+    const ask = screen.getByRole("form", { name: "Ask for the approval" });
+    expect(
+      within(ask)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["Choose an approver", "Dev T."]);
+    expect(
+      screen.queryByRole("button", { name: "Mark the proposal sent" }),
+    ).toBeNull();
+  });
+
+  it("offers sending once it is approved, and says by whom", async () => {
+    data.loadRights.mockResolvedValue(LEAD);
+    await project({
+      status: "awaiting_approval",
+      approved_at: "2026-12-24T04:30:00Z",
+      needs_approval: false,
+      approved_by: { id: PERSON, name: "Dev T." },
+    });
+    expect(
+      screen.getByRole("button", { name: "Mark the proposal sent" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Approved by Dev T\./)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("form", { name: "Ask for the approval" }),
+    ).toBeNull();
+  });
+
+  it("gives the approver the decision and nothing of the lead's", async () => {
+    data.loadRights.mockResolvedValue({ ...NONE, can_decide: true });
+    await project({ status: "awaiting_approval" });
+    expect(
+      screen.getAllByRole("form").map((f) => f.getAttribute("aria-label")),
+    ).toEqual(["Decide on the proposal"]);
+  });
+
+  it("looks the same for a project that does not exist and one that is hidden", async () => {
+    data.loadTechProject.mockResolvedValue("missing");
+    render(await ProjectPage({ params: Promise.resolve({ code: "X" }) }));
+    expect(
+      screen.getByRole("heading", { name: "Project not found" }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("records", () => {
+  it("gives a developer the fix and the title, and not the severity", async () => {
+    data.loadRights.mockResolvedValue({ ...NONE, can_work: true });
+    await defect();
+    expect(
+      screen.getByRole("button", { name: "Mark fixed" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText("Severity")).toBeNull();
+    expect(screen.getByText("Overdue", { exact: false })).toBeInTheDocument();
+  });
+
+  it("says when a defect was closed without a fix", async () => {
+    await defect({ status: "closed" });
+    expect(screen.getByText("Closed without a fix")).toBeInTheDocument();
+  });
+
+  it("keeps every choice after a refused save, and sends it again", async () => {
+    data.loadRights.mockResolvedValue(LEAD);
+    data.loadPeople.mockResolvedValue([
+      { id: PERSON, name: "Dev T.", can_fix: true, can_approve: true },
+    ]);
+    server.answer = (values) => ({ error: "Refused", values });
+    await defect();
+    const form = screen.getByRole("form", { name: "Change the details" });
+    fireEvent.change(within(form).getByLabelText("Severity"), {
+      target: { value: "low" },
+    });
+    fireEvent.change(within(form).getByLabelText(/^Fixer/), {
+      target: { value: PERSON },
+    });
+    const save = within(form).getByRole("button", { name: "Save changes" });
+    fireEvent.click(save);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Refused");
+    await waitFor(() =>
+      expect(within(form).getByLabelText("Severity")).toHaveValue("low"),
+    );
+    fireEvent.click(within(form).getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(server.sent).toHaveLength(2));
+    expect(server.sent[1]).toEqual(server.sent[0]);
+    expect(server.sent[1]).toMatchObject({ severity: "low", owner_id: PERSON });
+  });
+
+  it("keeps a tick box as chosen after a refused save", async () => {
+    data.loadRights.mockResolvedValue(LEAD);
+    server.answer = (values) => ({ error: "Refused", values });
+    await project();
+    const form = screen.getByRole("form", { name: "Documentation" });
+    fireEvent.click(within(form).getByRole("checkbox"));
+    fireEvent.click(
+      within(form).getByRole("button", { name: "Save documentation" }),
+    );
+    await screen.findByRole("alert");
+    await waitFor(() =>
+      expect(within(form).getByRole("checkbox")).toBeChecked(),
+    );
+  });
+
+  it("asks for the project first, then shows its form to people who work on it", async () => {
+    data.loadProjectOptions.mockResolvedValue([
+      { id: "PRJ-0001", label: "PRJ-0001 · Store" },
+    ]);
+    const open = async (query: Record<string, string>) =>
+      render(
+        await NewRecordPage({
+          params: Promise.resolve({ kind: "defects" }),
+          searchParams: Promise.resolve(query),
+        }),
+      );
+    await open({});
+    expect(
+      screen.getByRole("form", { name: "Choose the project" }),
+    ).toBeInTheDocument();
+    cleanup();
+    data.loadTechProject.mockResolvedValue(PROJECT);
+    await open({ project: "PRJ-0001" });
+    expect(
+      screen.getByRole("heading", {
+        name: "You can read this project, not add to it",
+      }),
+    ).toBeInTheDocument();
+    cleanup();
+    data.loadRights.mockResolvedValue({ ...NONE, can_work: true });
+    await open({ project: "PRJ-0001" });
+    const form = screen.getByRole("form", { name: "New defect" });
+    expect(
+      within(within(form).getByLabelText(/^Fixer/))
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["Nobody yet", "Asha Test (you)"]);
+  });
+
+  it("answers an unknown kind of record with not found", async () => {
+    await expect(
+      RecordPage({ params: Promise.resolve({ kind: "secrets", id: ID }) }),
+    ).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+});
+
+describe("a form left open while the row changes (review Q-1)", () => {
+  const ref = { id: ID, code: "PRJ-0001", name: "Store" };
+  const RELEASE: Release = {
+    id: ID,
+    version: "1.0",
+    released_at: "2026-12-24T04:30:00Z",
+    rolled_back: false,
+    caused_incident: false,
+    notes: "Old notes",
+    project: ref,
+  };
+  const INCIDENT: Incident = {
+    id: ID,
+    severity: "high",
+    started_at: "2026-12-24T04:30:00Z",
+    restored_at: null,
+    cause: "Old cause",
+    release_id: null,
+    release: null,
+    project: ref,
+  };
+  const EVALUATION: Evaluation = {
+    id: ID,
+    metric: "accuracy",
+    value: 0.5,
+    target: null,
+    run_at: "2026-12-24T04:30:00Z",
+    release_id: null,
+    release: null,
+    project: ref,
+  };
+  const CASES = [
+    [
+      "projects",
+      PROJECT,
+      { description: "Scope of the Team Lead", health: "green" },
+      "description",
+      /^Project name/,
+    ],
+    ["defects", DEFECT, { severity: "low" }, "severity", "What goes wrong"],
+    ["releases", RELEASE, { notes: "New notes" }, "notes", "Version"],
+    ["incidents", INCIDENT, { severity: "low" }, "severity", /^Root cause/],
+    ["evaluations", EVALUATION, { value: 0.9 }, "value", "Metric"],
+  ] as const;
+
+  const pageOf = async (kind: string, row: object) => {
+    if (kind === "projects") {
+      data.loadTechProject.mockResolvedValue(row);
+      return ProjectPage({ params: Promise.resolve({ code: "PRJ-0001" }) });
+    }
+    data.loadRecord.mockResolvedValue(row);
+    return RecordPage({ params: Promise.resolve({ kind, id: ID }) });
+  };
+  const open = () => screen.getByRole("form", { name: "Change the details" });
+  const save = async (times: number) => {
+    fireEvent.click(
+      within(open()).getByRole("button", { name: "Save changes" }),
+    );
+    await waitFor(() => expect(server.sent).toHaveLength(times));
+    // The answer has arrived: until then every button is disabled.
+    await waitFor(() =>
+      expect(
+        within(open()).getByRole("button", { name: "Save changes" }),
+      ).toBeEnabled(),
+    );
+    return server.sent[times - 1];
+  };
+
+  it.each(CASES)(
+    "%s: keeps the version its fields were filled from",
+    async (kind, row, change, field, typedIn) => {
+      data.loadRights.mockResolvedValue(LEAD);
+      server.answer = (values) => ({ error: "Refused", stale: true, values });
+      const { rerender } = render(await pageOf(kind, row));
+      const start = within(open()).getByLabelText(typedIn);
+      fireEvent.change(start, { target: { value: "Mine" } });
+      if (kind === "projects")
+        fireEvent.change(within(open()).getByLabelText("Health"), {
+          target: { value: "green" },
+        });
+      // Someone else saves, and another form on the page refreshes it.
+      const newer = { ...row, ...change };
+      rerender(await pageOf(kind, newer));
+      const first = await save(1);
+      expect(first.seen).toBe(rowVersion(kind, row));
+      expect(first[field]).not.toBe(String(newer[field as never]));
+      await within(open()).findByRole("alert");
+      expect((await save(2)).seen).toBe(rowVersion(kind, row));
+      expect(within(open()).getByLabelText(typedIn)).toHaveValue("Mine");
+
+      // Loading the new values replaces the typed ones, with their version.
+      fireEvent.click(
+        within(open()).getByRole("button", { name: "Load the new values" }),
+      );
+      expect(within(open()).getByLabelText(typedIn)).not.toHaveValue("Mine");
+      const own = { ...newer, [field]: "own" };
+      server.answer = () => ({ saved: true, version: rowVersion(kind, own) });
+      const third = await save(3);
+      expect(third.seen).toBe(rowVersion(kind, newer));
+      expect(third[field]).toBe(String(newer[field as never]));
+
+      // The person's own save moves the version on; nobody else's does.
+      rerender(await pageOf(kind, newer));
+      expect((await save(4)).seen).toBe(rowVersion(kind, own));
+    },
+  );
+
+  it("fills the fields with what the own save stored", async () => {
+    data.loadRights.mockResolvedValue(LEAD);
+    const stored = { ...DEFECT, title: "Cart" };
+    server.answer = () => ({
+      saved: true,
+      version: rowVersion("defects", stored),
+    });
+    const { rerender } = render(await pageOf("defects", DEFECT));
+    fireEvent.change(within(open()).getByLabelText("What goes wrong"), {
+      target: { value: "  Cart  " },
+    });
+    await save(1);
+    rerender(await pageOf("defects", stored));
+    await waitFor(() =>
+      expect(within(open()).getByLabelText("What goes wrong")).toHaveValue(
+        "Cart",
+      ),
+    );
+    expect(
+      within(open()).queryByRole("button", { name: "Load the new values" }),
+    ).toBeNull();
+    expect((await save(2)).seen).toBe(rowVersion("defects", stored));
+  });
+
+  it("does not refuse itself after another form of the page saved", async () => {
+    data.loadRights.mockResolvedValue(LEAD);
+    const { rerender } = render(await pageOf("projects", PROJECT));
+    fireEvent.change(within(open()).getByLabelText(/^Project name/), {
+      target: { value: "Shop" },
+    });
+    rerender(
+      await pageOf("projects", {
+        ...PROJECT,
+        docs_complete: true,
+        status: "awaiting_approval",
+      }),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Load the new values" }),
+    ).toBeNull();
+    expect(within(open()).getByLabelText(/^Project name/)).toHaveValue("Shop");
+  });
+});
+
+describe("the approval is for what the page showed (review S-2, S-3)", () => {
+  const decide = () =>
+    screen.getByRole("form", { name: "Decide on the proposal" });
+  const waiting = { ...PROJECT, status: "awaiting_approval" as const };
+  const pageOf = async (row: TechProjectDetail) => {
+    data.loadTechProject.mockResolvedValue(row);
+    return ProjectPage({ params: Promise.resolve({ code: "PRJ-0001" }) });
+  };
+  const approve = async (times: number) => {
+    fireEvent.change(within(decide()).getByLabelText("Decision"), {
+      target: { value: "approve" },
+    });
+    fireEvent.click(
+      within(decide()).getByRole("button", { name: "Save decision" }),
+    );
+    await waitFor(() => expect(server.sent).toHaveLength(times));
+    await waitFor(() =>
+      expect(
+        within(decide()).getByRole("button", { name: "Save decision" }),
+      ).toBeEnabled(),
+    );
+    return JSON.parse(server.sent[times - 1].seen) as Record<string, unknown>;
+  };
+
+  it("sends the proposal as it was when the page opened, until the person has read the new one", async () => {
+    data.loadRights.mockResolvedValue({ ...NONE, can_decide: true });
+    const { rerender } = render(
+      await pageOf({ ...waiting, description: "Line one\nLine two" }),
+    );
+    rerender(
+      await pageOf({
+        ...waiting,
+        description: "Scope v2",
+        proposal_version: 4,
+      }),
+    );
+    expect(await approve(1)).toEqual({
+      name: "Store",
+      kind: "website",
+      brand_id: ID,
+      description: "Line one\nLine two",
+      proposal_version: 3,
+    });
+    fireEvent.click(
+      within(decide()).getByRole("button", { name: "I have read them" }),
+    );
+    expect(await approve(2)).toMatchObject({
+      description: "Scope v2",
+      proposal_version: 4,
+    });
+  });
+
+  it("tells an approver who cannot read the value that there may be one", async () => {
+    data.loadRights.mockResolvedValue({ ...NONE, can_decide: true });
+    render(await pageOf(waiting));
+    expect(screen.getByText(/a value that you cannot see/)).toBeInTheDocument();
+    cleanup();
+    requireMe.mockResolvedValue(meFor("business_head"));
+    render(await pageOf(waiting));
+    expect(screen.queryByText(/a value that you cannot see/)).toBeNull();
+  });
+});
+
+describe("on a phone (375 px)", () => {
+  it("keeps the hidden heading text inside the frame that scrolls", async () => {
+    data.loadTechProjects.mockResolvedValue([PROJECT]);
+    data.loadDefects.mockResolvedValue([DEFECT]);
+    const lists: Record<string, string>[] = [{}, { tab: "defects" }];
+    for (const params of lists) {
+      await list(params);
+      const frame = screen.getByRole("region", { name: /scrolls sideways/ });
+      expect(frame.querySelector(".sr-only")).not.toBeNull();
+      expect(frame).toHaveClass("relative", "overflow-x-auto");
+      cleanup();
+    }
+  });
+});
+
+describe("what the project page says it leaves out (review Q-6)", () => {
+  it("says so when there are more than ten, and not when there are ten", async () => {
+    const rows = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({ ...DEFECT, id: `${ID}${i}` }));
+    data.loadDefects.mockResolvedValue(rows(11));
+    await project();
+    expect(screen.getAllByRole("link", { name: DEFECT.title })).toHaveLength(
+      10,
+    );
+    expect(
+      screen.getByText(/^Showing 10, the first to be fixed\./),
+    ).toBeInTheDocument();
+    cleanup();
+    data.loadDefects.mockResolvedValue(rows(10));
+    await project();
+    expect(screen.queryByText(/^Showing 10/)).toBeNull();
+  });
+
+  it("asks the database for the newest run of each metric", async () => {
+    await project();
+    expect(data.loadLatestEvaluations).toHaveBeenCalledWith(ID);
+    expect(data.loadEvaluations).not.toHaveBeenCalled();
+  });
+
+  it("says that the rights or the people could not be loaded", async () => {
+    data.loadRights.mockResolvedValue(null);
+    await project();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /What you may change on this project could not be loaded/,
+    );
+    cleanup();
+    await defect();
+    expect(screen.getByRole("alert")).toHaveTextContent(/could not be loaded/);
+    cleanup();
+    data.loadRights.mockResolvedValue(LEAD);
+    data.loadPeople.mockResolvedValue(null);
+    await project();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /The people to choose from could not be loaded/,
+    );
+  });
+
+  it("offers no accepting to whoever handed the milestone in", async () => {
+    const milestone = {
+      id: ID,
+      name: "Beta",
+      due_on: "2027-01-15",
+      status: "submitted",
+      acceptance_criteria: null,
+      accepted_at: null,
+      accepted_by: null,
+      accept_barred_ids: [meFor("team_lead").person.id],
+    };
+    data.loadRights.mockResolvedValue(LEAD);
+    data.loadMilestones.mockResolvedValue([milestone]);
+    await project();
+    expect(screen.queryByRole("button", { name: "Accepted" })).toBeNull();
+    cleanup();
+    data.loadMilestones.mockResolvedValue([
+      { ...milestone, accept_barred_ids: [ID] },
+    ]);
+    await project();
+    expect(
+      screen.getByRole("button", { name: "Accepted" }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("/tech/projects/new", () => {
+  it("is for the people who add projects", async () => {
+    requireMe.mockResolvedValue(meFor("employee", "tech"));
+    render(await NewProjectPage());
+    expect(denied()).toBeInTheDocument();
+    expect(data.loadNewProjectOptions).not.toHaveBeenCalled();
+  });
+
+  it("starts a Tech lead on their own team, at proposal drafting", async () => {
+    data.loadNewProjectOptions.mockResolvedValue({ brands: [], owners: [] });
+    render(await NewProjectPage());
+    expect(screen.getByLabelText("Team")).toHaveValue("tech");
+    expect(screen.getByLabelText("Starts at")).toHaveValue("proposal_drafting");
+  });
+});

@@ -106,3 +106,66 @@ The unit tests found one real bug before review: after a refused save, "Load the
 - An HR request has no reply field in the spec, so the answer itself is given outside the panel.
 - No half days: the spec has no column for them.
 - An assigned policy cannot be withdrawn: the spec has no status for it.
+
+---
+
+# Round 2 (after the combined review and the first CI run)
+
+From 913b43a (p1-foundation with Studio merged in, types regenerated). Both migrations were changed in place. Nothing committed. The browser spec has still not been run here: CI runs it. This round replaces what round 1 says about links to `/handover` and `/admin/people-roles`.
+
+## Each point
+
+| Point | What changed | Test |
+|---|---|---|
+| Q-1 | One `aria-label` per button (Approve, Decline, Cancel, Start, Mark answered, "I have read it") | `PeopleForms.test`: the attribute itself, because jsdom cannot show the fault |
+| CI: `INPUT` | It came from a "use client" file, so the /people search fields got an error text as their class. It now comes from `fieldStyle.ts`, and `client-values.test.ts` scans for it; both files are the coordinator's, copied unchanged. The scan names nothing under people/ or calendar/ | `client-values.test` |
+| CI: `getByLabel("Search")` | `getByRole("searchbox", { name: "Search" })`. The other `getByLabel` calls use labels tied by id, whose text does not include options | the spec itself |
+| S-1 | Unchanged. `TODO(user question, 2026-12-26)` in `28_people` section G, with the statement to run if the answer is "HR only". The policy itself is in a merged migration, so the mark cannot sit there | none |
+| S-2 | A request HR has started does not go back to open, for the person or HR | people, 3 |
+| S-3 | Aadhaar with any one to three separators is refused. `0091` before an Indian mobile number counts as `+91`. Not every leading `00`: bank account numbers start with 00 too | people, 3 |
+| S-4 | "Notice" and "On leave" only for HR, the Founder and the Business Head. Everyone else gets "Active", in the table, the filter, the address and the profile, and no "Last working day". The loaders do it, so the real status never reaches the page | pages, 14 roles; model |
+| S-5 | `team_away` reaches back to the Monday of the week a month ago. Older weeks on the calendar say so. docs/04 now names the team as built (direct manager only) | people, 3; calendar page, 3 |
+| S-6 | Nobody ticks or unticks their own documents: not by the function, the table or the checklist. HR's own page says another HR person does it, or that there is none yet and it stays open | people, 7; pages; forms |
+| Q-2 | The alert stays open on leave and on notice | documents, 3 |
+| Q-3 | A new manager is asked about waiting leave and the old message is marked done | people, 3 |
+| Q-4 | Plain text without a link. The menu still has both links | pages, 3 roles |
+| Q-5 | No leave before joining, after the last working day or for someone who left. Leave that has started is cancelled by HR only, and not their own. HR has a Cancel button for it | people, 5; model; pages |
+| Q-6 | Unticking the documents opens the checklist item again | people, 2 |
+| Q-7 | "Personal phone: this looks like..." instead of a table name | people, 2 |
+| Q-8 | Joining tab for an item's owner; own requests named by their first words; no form when no HR person could answer; HR is asked when the manager covers for the person, and the page says who decides; a missing employment type stays "Not recorded" | people, 2; pages; forms; actions |
+| Q-9 | The three rules now have tests: emergency contact, people who left, an acknowledged policy | people |
+
+## Real output
+
+```
+kdb, affected files (triggers, calendar, delivery, alerts, rls, schema):
+kdb summary: files=77 tests=10318 failed_files=0
+
+kdb, all, on a fresh database:
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1      <- the known stand-in gap, #10
+kdb summary: files=118 tests=12547 failed_files=1
+
+Mutant 1, the own-documents rule removed:   triggers/people 4 tests fail
+Mutant 2, "Away" without a limit back:      triggers/people 2 tests fail
+
+typecheck      ok
+lint           ok
+format:check   All matched files use Prettier code style!
+test           Test Files 1 failed | 120 passed (121), Tests 1 failed | 1832 passed (1833)
+               the failure: client-values.test.ts names app/(app)/studio/page.tsx: INPUT
+spec/spec.py   no diff
+```
+
+The one web failure is expected on this branch: the merge with p1-foundation (9c90c29) fixes `studio/page.tsx`. `pnpm build` was not run in this round.
+
+`triggers/people` has 109 tests (was 74), `alerts/09_document_rules` 23 (was 20). The leave tests moved from 2027 to 2055, which has the same weekdays, so that none of them starts to fail when the date passes.
+
+## Merge notes
+
+- Types need no new run: the public functions kept their names, inputs and outputs. The new ones are in `private`.
+- New shared files: `tasks/_components/fieldStyle.ts` and `src/client-values.test.ts`, byte for byte those of 9c90c29. `BlockerForms.tsx` is untouched here.
+
+## Worth knowing
+
+- **S-4 is on the pages only.** Any signed-in person can still read `employment_status`, `exit_on` and `probation_ends_on` by a direct call, as since P1-T03. Closing that means hiding the columns, which other pages and functions read. That is more than a small change.
+- When a manager leaves, their waiting leave requests are not passed on by a message; HR sees them on the Leave tab. This belongs to Handover (P4-T09).

@@ -3,7 +3,7 @@
 -- transaction. Who reads which row is pinned in rls/21_people; this file pins what may be written, what
 -- the new functions answer to each role, and what the bell says.
 begin;
-select plan(74);
+select plan(109);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 
@@ -71,32 +71,32 @@ create function pg_temp.leave(n int, person int, f date, t date, kind text defau
 $$;
 
 -- ================================================================ C. leave: what may be asked
--- 2027-01-03 is a Sunday; working days are Mon to Sat; 2027-01-26 is made a holiday here.
-insert into public.holidays (day, name) values ('2027-01-26', 'T406 holiday') on conflict do nothing;
-select is(pg_temp.act(10, pg_temp.leave(1, 10, '2027-01-04', '2027-01-06', 'casual', '  T406 family function  ')), 'ok', 'leave: a person asks');
+-- 2055 has the weekdays of 2027 and stays ahead of today. 2055-01-03 is a Sunday; working days are Mon to Sat; 2055-01-26 is made a holiday here.
+insert into public.holidays (day, name) values ('2055-01-26', 'T406 holiday') on conflict do nothing;
+select is(pg_temp.act(10, pg_temp.leave(1, 10, '2055-01-04', '2055-01-06', 'casual', '  T406 family function  ')), 'ok', 'leave: a person asks');
 select is((select status || ' ' || coalesce(decided_by::text, '-') || ' [' || reason || ']' from public.leave_requests where id = pg_temp.i(1)),
   'pending - [T406 family function]', 'leave: it waits, undecided');
-select is(pg_temp.act(10, format('insert into public.leave_requests (id, person_id, from_date, to_date, kind, decided_by, decided_at) values (%L, %L, ''2027-02-01'', ''2027-02-01'', ''sick'', %L, now())', pg_temp.i(2), pg_temp.p(10), pg_temp.p(9))), 'ok', 'leave: a typed decider is not an error');
+select is(pg_temp.act(10, format('insert into public.leave_requests (id, person_id, from_date, to_date, kind, decided_by, decided_at) values (%L, %L, ''2055-02-01'', ''2055-02-01'', ''sick'', %L, now())', pg_temp.i(2), pg_temp.p(10), pg_temp.p(9))), 'ok', 'leave: a typed decider is not an error');
 select is((select coalesce(decided_by::text, '-') || coalesce(decided_at::text, '-') from public.leave_requests where id = pg_temp.i(2)), '--', 'leave: but is not kept');
-select is(pg_temp.act(10, pg_temp.leave(3, 10, '2027-03-05', '2027-03-04')), '22023: leave_requests: the last day is before the first day', 'leave: days in order');
-select is(pg_temp.act(10, pg_temp.leave(3, 10, '2027-03-07', '2027-03-07')), '22023: leave_requests: there is no working day in these dates', 'leave: a Sunday needs none');
-select is(pg_temp.act(10, pg_temp.leave(3, 10, '2027-01-26', '2027-01-26')), '22023: leave_requests: there is no working day in these dates', 'leave: a holiday needs none');
-select is(pg_temp.act(10, pg_temp.leave(3, 10, '2027-03-01', '2028-03-01')), '22023: leave_requests: at most a year at a time', 'leave: at most a year');
-select is(pg_temp.act(10, pg_temp.leave(3, 10, '2027-03-01', '2027-03-01', 'holiday')), '22023: leave_requests: the kind is casual, sick, earned or unpaid', 'leave: a known kind');
-select is(pg_temp.act(10, pg_temp.leave(3, 10, '2027-03-01', '2027-03-01', 'sick', 'PAN ABCDE1234F')), '22023: leave_requests.reason: this looks like a card, account, PAN or Aadhaar number; leave it out', 'leave: no identity number in the reason, and it is not repeated');
-select is(pg_temp.act(10, pg_temp.leave(3, 10, '2027-01-06', '2027-01-08')), '22023: leave_requests: these dates overlap another request', 'leave: one shared day is an overlap');
-select is(pg_temp.act(10, pg_temp.leave(3, 10, '2027-01-07', '2027-01-08')), 'ok', 'leave: the day after is not');
-select is(pg_temp.act(9, pg_temp.leave(4, 9, '2027-01-04', '2027-01-06')), 'ok', 'leave: another person may be away on the same days');
-select is(pg_temp.act(9, pg_temp.leave(5, 10, '2027-04-01', '2027-04-01')) ~ '^42501', true, 'leave: a manager does not ask for someone else');
+select is(pg_temp.act(10, pg_temp.leave(3, 10, '2055-03-05', '2055-03-04')), '22023: leave_requests: the last day is before the first day', 'leave: days in order');
+select is(pg_temp.act(10, pg_temp.leave(3, 10, '2055-03-07', '2055-03-07')), '22023: leave_requests: there is no working day in these dates', 'leave: a Sunday needs none');
+select is(pg_temp.act(10, pg_temp.leave(3, 10, '2055-01-26', '2055-01-26')), '22023: leave_requests: there is no working day in these dates', 'leave: a holiday needs none');
+select is(pg_temp.act(10, pg_temp.leave(3, 10, '2055-03-01', '2056-03-01')), '22023: leave_requests: at most a year at a time', 'leave: at most a year');
+select is(pg_temp.act(10, pg_temp.leave(3, 10, '2055-03-01', '2055-03-01', 'holiday')), '22023: leave_requests: the kind is casual, sick, earned or unpaid', 'leave: a known kind');
+select is(pg_temp.act(10, pg_temp.leave(3, 10, '2055-03-01', '2055-03-01', 'sick', 'PAN ABCDE1234F')), '22023: Reason: this looks like a card, account, PAN or Aadhaar number; leave it out', 'leave: no identity number in the reason, and it is not repeated');
+select is(pg_temp.act(10, pg_temp.leave(3, 10, '2055-01-06', '2055-01-08')), '22023: leave_requests: these dates overlap another request', 'leave: one shared day is an overlap');
+select is(pg_temp.act(10, pg_temp.leave(3, 10, '2055-01-07', '2055-01-08')), 'ok', 'leave: the day after is not');
+select is(pg_temp.act(9, pg_temp.leave(4, 9, '2055-01-04', '2055-01-06')), 'ok', 'leave: another person may be away on the same days');
+select is(pg_temp.act(9, pg_temp.leave(5, 10, '2055-04-01', '2055-04-01')) ~ '^42501', true, 'leave: a manager does not ask for someone else');
 -- Personal working days: a person who works Mon to Fri only.
 update public.people set working_days = '{1,2,3,4,5}' where id = pg_temp.p(13);
-select is(pg_temp.act(13, pg_temp.leave(6, 13, '2027-01-09', '2027-01-09')), '22023: leave_requests: there is no working day in these dates', 'leave: a Saturday off for someone who works Monday to Friday');
-select is(pg_temp.act(13, pg_temp.leave(6, 13, '2027-01-08', '2027-01-11')), 'ok', 'leave: Friday to Monday');
+select is(pg_temp.act(13, pg_temp.leave(6, 13, '2055-01-09', '2055-01-09')), '22023: leave_requests: there is no working day in these dates', 'leave: a Saturday off for someone who works Monday to Friday');
+select is(pg_temp.act(13, pg_temp.leave(6, 13, '2055-01-08', '2055-01-11')), 'ok', 'leave: Friday to Monday');
 
 -- ---------------------------------------------------------------- changing what was asked
-select is(pg_temp.all14(format('update public.leave_requests set to_date = ''2027-01-05'' where id = %L', pg_temp.i(1))),
+select is(pg_temp.all14(format('update public.leave_requests set to_date = ''2055-01-05'' where id = %L', pg_temp.i(1))),
   '42501 42501 42501 0 0 0 0 0 42501 1 1 0 0 0', 'leave: only the person and HR change the days while it waits; the line does not');
-select is(pg_temp.act(10, format('update public.leave_requests set from_date = ''2027-01-05'', to_date = ''2027-01-07'' where id = %L', pg_temp.i(1))),
+select is(pg_temp.act(10, format('update public.leave_requests set from_date = ''2055-01-05'', to_date = ''2055-01-07'' where id = %L', pg_temp.i(1))),
   '22023: leave_requests: these dates overlap another request', 'leave: a change is checked like a new one');
 select is(pg_temp.act(10, format('update public.leave_requests set reason = ''T406 wedding'' where id = %L', pg_temp.i(1))), 'ok', 'leave: a change on its own days is no overlap');
 
@@ -109,11 +109,11 @@ select is((select string_agg(u.n || ':' || (pg_temp.act(u.n, format('select can_
   'leave_facts: can_decide is exactly who the update succeeds for, role by role');
 select is(pg_temp.act(13, format('select working_days::text from public.leave_facts(array[%L]::uuid[])', pg_temp.i(6))), '2', 'leave_facts: the person''s own working days, Friday and Monday');
 select is(pg_temp.act(10, format('update public.leave_requests set status = ''approved'' where id = %L', pg_temp.i(1))) ~ '^42501', true, 'leave: nobody approves their own');
-select is(pg_temp.act(9, format('update public.leave_requests set status = ''approved'', to_date = ''2027-01-20'' where id = %L', pg_temp.i(1))),
+select is(pg_temp.act(9, format('update public.leave_requests set status = ''approved'', to_date = ''2055-01-20'' where id = %L', pg_temp.i(1))),
   '42501: leave_requests: only the person or HR changes a request, and only while it is waiting', 'leave: a manager does not stretch the days while approving');
 select is(pg_temp.act(9, format('update public.leave_requests set status = ''approved'' where id = %L', pg_temp.i(1))), 'ok', 'leave: the manager approves');
 select is((select status || ' ' || right(decided_by::text, 2) from public.leave_requests where id = pg_temp.i(1)), 'approved 09', 'leave: who decided is recorded');
-select is(pg_temp.act(10, format('update public.leave_requests set to_date = ''2027-01-05'' where id = %L', pg_temp.i(1))),
+select is(pg_temp.act(10, format('update public.leave_requests set to_date = ''2055-01-05'' where id = %L', pg_temp.i(1))),
   '42501: leave_requests: only the person or HR changes a request, and only while it is waiting', 'leave: approved days do not move');
 select is(pg_temp.act(11, format('update public.leave_requests set kind = ''sick'' where id = %L', pg_temp.i(1))) ~ '^42501', true, 'leave: nor by HR');
 
@@ -127,21 +127,21 @@ select is((select string_agg(right(recipient_id::text, 2) || ' ' || title, '; ')
 select is((select count(*)::int from public.notifications where record_type in ('leave_request', 'hr_request')
            and concat_ws(' ', title, body) ~* 'family|wedding|casual|sick|earned|unpaid'), 0, 'bell: never the reason or the kind of leave');
 update public.people set employment_status = 'exited' where id = pg_temp.p(9);
-select is(pg_temp.act(10, pg_temp.leave(7, 10, '2027-05-03', '2027-05-03')), 'ok', 'leave: asked while the manager has left');
+select is(pg_temp.act(10, pg_temp.leave(7, 10, '2055-05-03', '2055-05-03')), 'ok', 'leave: asked while the manager has left');
 select is(pg_temp.told(pg_temp.i(7)) ~ '^11 decision_needed', true, 'bell: HR is asked instead');
 update public.people set employment_status = 'active' where id = pg_temp.p(9);
 
 -- ================================================================ H. who is away
 update public.leave_requests set status = 'approved' where id in (pg_temp.i(3), pg_temp.i(4), pg_temp.i(6));   -- emp 7-8, tl 4-6, fin 8-11 Jan
 insert into public.leave_requests (person_id, from_date, to_date, kind, reason, status) values
-  (pg_temp.p(12), '2027-01-05', '2027-01-05', 'sick', 'T406 secret reason', 'approved'),
-  (pg_temp.p(5), '2027-01-05', '2027-01-05', 'casual', null, 'pending');
-select is((select string_agg(u.n || ':' || pg_temp.act(u.n, $q$ select coalesce(string_agg(right(person_id::text, 2), ' ' order by person_id), '-') from public.team_away('2027-01-04', '2027-01-10') $q$), ', ' order by u.n) from generate_series(1, 14) u(n)),
+  (pg_temp.p(12), '2055-01-05', '2055-01-05', 'sick', 'T406 secret reason', 'approved'),
+  (pg_temp.p(5), '2055-01-05', '2055-01-05', 'casual', null, 'pending');
+select is((select string_agg(u.n || ':' || pg_temp.act(u.n, $q$ select coalesce(string_agg(right(person_id::text, 2), ' ' order by person_id), '-') from public.team_away('2055-01-04', '2055-01-10') $q$), ', ' order by u.n) from generate_series(1, 14) u(n)),
   '1:09 10 12 13, 2:09 10 12 13, 3:09 10 13, 4:13, 5:13, 6:-, 7:-, 8:-, 9:09 10, 10:09 10, 11:09 10 12 13, 12:12, 13:13, 14:13',
   'team_away: everyone for the Founder, the Business Head and HR; otherwise the department, the manager, the line and those under the same manager');
-select is(pg_temp.act(10, $q$ select string_agg(a::text, ' ') from public.team_away('2027-01-04', '2027-01-10') a where right(person_id::text, 2) = '09' $q$),
-  '(' || pg_temp.p(9) || ',"Isha T.",2027-01-04,2027-01-06)', 'team_away: the name and the days, nothing else');
-select is(pg_temp.act(11, $q$ select count(*)::text from public.team_away('2027-01-01', '2027-12-31') $q$), '0', 'team_away: at most 63 days at a time');
+select is(pg_temp.act(10, $q$ select string_agg(a::text, ' ') from public.team_away('2055-01-04', '2055-01-10') a where right(person_id::text, 2) = '09' $q$),
+  '(' || pg_temp.p(9) || ',"Isha T.",2055-01-04,2055-01-06)', 'team_away: the name and the days, nothing else');
+select is(pg_temp.act(11, $q$ select count(*)::text from public.team_away('2055-01-01', '2055-12-31') $q$), '0', 'team_away: at most 63 days at a time');
 select is(pg_temp.act(10, $q$ select count(*)::text from public.leave_requests where person_id = 'a0000000-0000-4000-8000-000000000009' $q$), '0', 'team_away opens no request: the manager''s own stays hidden');
 
 -- ================================================================ D. HR requests
@@ -153,7 +153,7 @@ select is(pg_temp.all14(format('update public.hr_requests set due_at = now() + i
 select is(pg_temp.act(11, format('update public.hr_requests set summary = ''x'' where id = %L', pg_temp.i(20))) ~ '^42501', true, 'hr request: HR does not rewrite it');
 select is(pg_temp.act(10, format('update public.hr_requests set summary = '' '' where id = %L', pg_temp.i(20))), '22023: hr_requests: the request is 1 to 1,000 characters', 'hr request: not empty');
 select is(pg_temp.act(10, format('update public.hr_requests set summary = ''my aadhaar 2345 6789 0123'' where id = %L', pg_temp.i(20))),
-  '22023: hr_requests.summary: this looks like a card, account, PAN or Aadhaar number; leave it out', 'hr request: no Aadhaar number');
+  '22023: Request: this looks like a card, account, PAN or Aadhaar number; leave it out', 'hr request: no Aadhaar number');
 select is(pg_temp.told(pg_temp.i(20)) ~ '^11 decision_needed New HR request from Jai T\. / Answer by .* /people\?tab=hr-requests$', true, 'bell: HR is told, without the text');
 select is(pg_temp.act(11, format('update public.hr_requests set status = ''in_progress'' where id = %L', pg_temp.i(20))), 'ok', 'hr request: HR starts');
 select is(pg_temp.act(10, format('update public.hr_requests set summary = ''changed'' where id = %L', pg_temp.i(20))) ~ '^42501', true, 'hr request: the text is fixed once started');
@@ -161,13 +161,13 @@ select is(pg_temp.act(11, format('update public.hr_requests set status = ''resol
 select is((select string_agg(right(recipient_id::text, 2) || ' ' || title, '; ') from public.notifications where record_id = pg_temp.i(20) and done_at is null),
   '10 Your HR request was resolved', 'bell: the person is told');
 update public.settings set value = '4' where key = 'hr_request_sla_working_hours';
-select is(private.hr_request_due_at('2027-01-04 09:30+05:30'), '2027-01-04 13:30+05:30'::timestamptz, 'hr request: the setting decides');
+select is(private.hr_request_due_at('2055-01-04 09:30+05:30'), '2055-01-04 13:30+05:30'::timestamptz, 'hr request: the setting decides');
 update public.settings set value = '"soon"' where key = 'hr_request_sla_working_hours';
-select is(private.hr_request_due_at('2027-01-04 09:30+05:30'), '2027-01-05 18:30+05:30'::timestamptz, 'hr request: a setting that is no number falls back to 2 working days');
+select is(private.hr_request_due_at('2055-01-04 09:30+05:30'), '2055-01-05 18:30+05:30'::timestamptz, 'hr request: a setting that is no number falls back to 2 working days');
 
 -- ================================================================ A. the switch (Q-09)
 update public.settings set value = '{"leave": false, "hr_requests": true}' where key = 'people_requests_in_panel';
-select is(pg_temp.all14('insert into public.leave_requests (person_id, from_date, to_date, kind) values (public.current_person_id(), ''2027-06-01'', ''2027-06-01'', ''casual'')'),
+select is(pg_temp.all14('insert into public.leave_requests (person_id, from_date, to_date, kind) values (public.current_person_id(), ''2055-06-01'', ''2055-06-01'', ''casual'')'),
   '42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501', 'switch: with leave off, nobody asks here, HR and the top included');
 select is(pg_temp.act(9, format('update public.leave_requests set status = ''approved'' where id = %L', pg_temp.i(2))), 'ok', 'switch: what was asked before is still decided');
 select is(pg_temp.act(10, format('insert into public.hr_requests (person_id, summary) values (%L, ''T406'')', pg_temp.p(10))), 'ok', 'switch: HR requests are switched on their own');
@@ -191,15 +191,15 @@ select is(pg_temp.act(9, 'update public.policy_acknowledgements set policy = ''T
 
 -- ================================================================ F. the joiner checklist
 insert into public.employee_onboarding_items (id, person_id, item, category, owner_id, due_on) values
-  (pg_temp.i(30), pg_temp.p(10), 'T406 laptop', 'it', pg_temp.p(13), '2027-01-04'),
-  (pg_temp.i(31), pg_temp.p(10), 'Joining documents received', 'hr', pg_temp.p(11), '2027-01-06');
-select is(pg_temp.all14(format('update public.employee_onboarding_items set due_on = ''2027-02-01'' where id = %L', pg_temp.i(30))),
+  (pg_temp.i(30), pg_temp.p(10), 'T406 laptop', 'it', pg_temp.p(13), '2055-01-04'),
+  (pg_temp.i(31), pg_temp.p(10), 'Joining documents received', 'hr', pg_temp.p(11), '2055-01-06');
+select is(pg_temp.all14(format('update public.employee_onboarding_items set due_on = ''2055-02-01'' where id = %L', pg_temp.i(30))),
   '0 0 0 0 0 0 0 0 0 0 1 0 42501 42501', 'checklist: only HR changes an item, not its owner or the Portal Admin');
 select is(pg_temp.act(13, format('update public.employee_onboarding_items set done_at = ''2020-01-01'' where id = %L', pg_temp.i(30))), 'ok', 'checklist: its owner ticks it');
 select is((select (done_at = now())::text from public.employee_onboarding_items where id = pg_temp.i(30)), 'true', 'checklist: at the database''s time');
 
 -- ================================================================ G. private details
-update public.people set joined_on = '2027-01-04' where id = pg_temp.p(10);
+update public.people set joined_on = '2055-01-04' where id = pg_temp.p(10);
 select is(pg_temp.all14('select * from public.person_private(''a0000000-0000-4000-8000-000000000010'')'),
   '42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501', 'private: only HR reads, not the Founder, the Business Head or the person');
 create temp table v (n int, version text);
@@ -209,9 +209,112 @@ select is((select string_agg(left(pg_temp.act(u.n, format('select public.save_pe
   '42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501', 'private: nobody but HR saves, with the right version too');
 select is(pg_temp.act(11, format('select public.save_person_private(%L, %L, ''{"personal_phone": "+91 98765 43210", "emergency_contact": "T406 contact 919876543210"}'', true)', pg_temp.p(10), (select version from v where n = 1))) ~ '^[0-9a-f]{32}$', true,
   'private: HR saves, phone numbers with +91 or 91 are no Aadhaar numbers');
-select is((select personal_phone || ' ' || documents_complete || ' ' || documents_due_on from public.people_private where person_id = pg_temp.p(10)), '+91 98765 43210 true 2027-01-06', 'private: stored, with the due day from the joining date');
+select is((select personal_phone || ' ' || documents_complete || ' ' || documents_due_on from public.people_private where person_id = pg_temp.p(10)), '+91 98765 43210 true 2055-01-06', 'private: stored, with the due day from the joining date');
 select is((select done_at is not null from public.employee_onboarding_items where id = pg_temp.i(31)), true, 'private: "documents received" ticks the checklist item too');
 select is(pg_temp.act(11, format('select public.save_person_private(%L, %L, ''{"personal_phone": "+91 11111 11111"}'', false)', pg_temp.p(10), (select version from v where n = 1))),
   '55000: save_person_private: these details changed since you opened them', 'private: an old copy never overwrites a newer one');
+select is((select personal_phone from public.people_private where person_id = pg_temp.p(10)), '+91 98765 43210', 'private: and the newer one is still there');
+
+-- ================================================================ round 2 (review of 2026-12-26)
+-- S-2: HR has started, so the request does not go back to open and its text stays.
+insert into public.hr_requests (id, person_id, summary, status) values (pg_temp.i(50), pg_temp.p(10), 'T406 first text', 'in_progress');
+select is(pg_temp.act(10, format('update public.hr_requests set status = ''open'' where id = %L', pg_temp.i(50))),
+  '42501: hr_requests: a request HR has started does not go back to open', 'S-2: not back to open by the person');
+select is(pg_temp.act(11, format('update public.hr_requests set status = ''open'' where id = %L', pg_temp.i(50))) ~ '^42501', true, 'S-2: nor by HR');
+select is(pg_temp.act(10, format('update public.hr_requests set status = ''cancelled'' where id = %L', pg_temp.i(50))), 'ok', 'S-2: the person still withdraws it');
+
+-- S-3: identity numbers with other separators; phone numbers are none.
+create function pg_temp.id_check(t text) returns text language plpgsql as $$
+begin
+  perform private.refuse_id_number(t, 'X');
+  return 'taken';
+exception when sqlstate '22023' then return 'refused';
+end $$;
+select is((select string_agg(pg_temp.id_check(t), ' ' order by n) from unnest(array[
+    '2345.6789.0123', '2345  6789  0123', 'no 2345 - 6789 - 0123 end', '234567890123', '2345 6789 0123']) with ordinality x(t, n)),
+  'refused refused refused refused refused', 'S-3: an Aadhaar number with any one to three separators is refused');
+select is((select string_agg(pg_temp.id_check(t), ' ' order by n) from unnest(array[
+    '0091 98765 43210', '00919876543210', 'call 0091-98765-43210 now', '+91 98765 43210', '919876543210', '98765 43210 / 98765 43211', '24 Dec 2026 to 5 Jan 2027']) with ordinality x(t, n)),
+  'taken taken taken taken taken taken taken', 'S-3: phone numbers and dates are not');
+select is((select string_agg(pg_temp.id_check(t), ' ' order by n) from unnest(array[
+    '00121234567890', '0091 1234 5678 90', '4111 1111 1111 1111']) with ordinality x(t, n)),
+  'refused refused refused', 'S-3: a bank account that starts with 00 is still refused');
+
+-- S-5: about a month back. Rows by the owner, relative to today.
+insert into public.leave_requests (person_id, from_date, to_date, kind, status) values
+  (pg_temp.p(9), current_date - 200, current_date - 199, 'casual', 'approved'),
+  (pg_temp.p(9), current_date - 3, current_date - 2, 'casual', 'approved');
+select is(pg_temp.act(10, 'select count(*)::text from public.team_away(current_date - 220, current_date - 180)'), '0', 'S-5: not half a year back');
+select is(pg_temp.act(1, 'select count(*)::text from public.team_away(current_date - 220, current_date - 180)'), '0', 'S-5: for nobody');
+select is(pg_temp.act(10, 'select count(*)::text from public.team_away(current_date - 7, current_date)'), '1', 'S-5: last week is there');
+-- Q-9: someone who left is not named.
+update public.people set employment_status = 'exited' where id = pg_temp.p(9);
+select is(pg_temp.act(11, 'select count(*)::text from public.team_away(current_date - 7, current_date)'), '0', 'Q-9: someone who has left is not named, to HR either');
+update public.people set employment_status = 'active' where id = pg_temp.p(9);
+
+-- S-6: nobody ticks their own documents, through the function, the table or the checklist.
+insert into public.employee_onboarding_items (id, person_id, item, category, owner_id) values
+  (pg_temp.i(60), pg_temp.p(11), 'Joining documents received', 'hr', pg_temp.p(11)), (pg_temp.i(61), pg_temp.p(11), 'T406 other', 'hr', pg_temp.p(11));
+select is(pg_temp.act(11, format('select public.save_person_private(%L, %L, ''{"personal_phone": "+91 00000 40611"}'', true)', pg_temp.p(11), private.people_private_version(pg_temp.p(11)))),
+  '42501: people_private: another HR person ticks your documents', 'S-6: HR does not tick their own documents');
+select is(pg_temp.act(11, format('select public.save_person_private(%L, %L, ''{"personal_phone": "+91 00000 40611"}'', false)', pg_temp.p(11), private.people_private_version(pg_temp.p(11)))) ~ '^[0-9a-f]{32}$', true,
+  'S-6: their other details they do save');
+select is(pg_temp.act(11, format('update public.people_private set documents_complete = true where person_id = %L', pg_temp.p(11))),
+  '42501: people_private: another HR person ticks your documents', 'S-6: nor through the table');
+select is(pg_temp.act(11, format('update public.employee_onboarding_items set done_at = now() where id = %L', pg_temp.i(60))),
+  '42501: employee_onboarding_items: another HR person ticks your documents', 'S-6: nor on the checklist');
+select is(pg_temp.act(11, format('update public.employee_onboarding_items set done_at = now() where id = %L', pg_temp.i(61))), 'ok', 'S-6: any other item of their own they tick');
+update public.people set role = 'hr' where id = pg_temp.p(6);
+select is(pg_temp.act(6, format('select public.save_person_private(%L, %L, ''{"personal_phone": "+91 00000 40611"}'', true)', pg_temp.p(11), private.people_private_version(pg_temp.p(11)))) ~ '^[0-9a-f]{32}$', true,
+  'S-6: another HR person ticks them');
+select is(pg_temp.act(11, format('select public.save_person_private(%L, %L, ''{}'', false)', pg_temp.p(11), private.people_private_version(pg_temp.p(11)))) ~ '^42501', true, 'S-6: and they do not untick them either');
+update public.people set role = 'sales_exec' where id = pg_temp.p(6);
+
+-- Q-6: unticking opens the checklist item again.
+select is(pg_temp.act(11, format('select public.save_person_private(%L, %L, ''{"personal_phone": "+91 98765 43210"}'', false)', pg_temp.p(10), private.people_private_version(pg_temp.p(10)))) ~ '^[0-9a-f]{32}$', true, 'Q-6: HR unticks the documents');
+select is((select done_at from public.employee_onboarding_items where id = pg_temp.i(31)), null, 'Q-6: the checklist item is open again');
+
+-- Q-9: the emergency contact is checked too; Q-7: in plain words.
+select is(pg_temp.act(11, format('select public.save_person_private(%L, %L, ''{"emergency_contact": "T406 2345 6789 0123"}'', false)', pg_temp.p(10), private.people_private_version(pg_temp.p(10)))),
+  '22023: Emergency contact: this looks like a card, account, PAN or Aadhaar number; leave it out', 'Q-9, Q-7: an identity number in the emergency contact, named in plain words');
+select is(pg_temp.act(11, format('update public.people_private set personal_phone = ''4111 1111 1111 1111'' where person_id = %L', pg_temp.p(10))),
+  '22023: Personal phone: this looks like a card, account, PAN or Aadhaar number; leave it out', 'Q-7: the phone as well');
+
+-- Q-9: HR corrects an assignment before it is acknowledged, not after.
+insert into public.policy_acknowledgements (id, person_id, policy, assigned_on, acknowledged_at) values
+  (pg_temp.i(70), pg_temp.p(10), 'T406 signed', '2055-01-01', now()), (pg_temp.i(71), pg_temp.p(10), 'T406 unsigned', '2055-01-01', null);
+select is(pg_temp.act(11, format('update public.policy_acknowledgements set policy = ''T406 swapped'' where id = %L', pg_temp.i(70))),
+  '42501: policy_acknowledgements: only HR corrects an assignment, and only before it is acknowledged', 'Q-9: an acknowledged policy is not renamed');
+select is(pg_temp.act(11, format('update public.policy_acknowledgements set assigned_on = ''2055-02-01'' where id = %L', pg_temp.i(70))) ~ '^42501', true, 'Q-9: nor re-dated');
+select is(pg_temp.act(11, format('update public.policy_acknowledgements set policy = ''T406 corrected'' where id = %L', pg_temp.i(71))), 'ok', 'Q-9: before that HR corrects it');
+
+-- Q-3: a new manager is asked, the old one's message is done.
+update public.settings set value = '{"leave": true, "hr_requests": true}' where key = 'people_requests_in_panel';
+select is(pg_temp.act(10, pg_temp.leave(80, 10, '2055-09-01', '2055-09-02')), 'ok', 'Q-3: asked');
+update public.people set manager_id = pg_temp.p(5) where id = pg_temp.p(10);
+select is(pg_temp.told(pg_temp.i(80)) ~ '^05 decision_needed .*tab=leave; 09 decision_needed .* done$|^09 decision_needed .* done; 05 decision_needed .*tab=leave$', true, 'Q-3: the new manager is asked and the old message is done');
+update public.people set manager_id = null, employment_status = 'onboarding' where id = pg_temp.p(10);
+select is((select string_agg(right(recipient_id::text, 2), ' ') from public.notifications where record_id = pg_temp.i(80) and done_at is null), '11', 'Q-3: with no manager HR is asked');
+update public.people set manager_id = pg_temp.p(9), employment_status = 'active' where id = pg_temp.p(10);
+-- Q-8: a manager who covers for the person cannot decide, so HR is asked.
+insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on) values (pg_temp.p(10), pg_temp.p(9), current_date - 1, current_date + 1);
+select is(pg_temp.act(10, pg_temp.leave(81, 10, '2055-10-04', '2055-10-05')), 'ok', 'Q-8: asked while the manager covers for them');
+select is(pg_temp.told(pg_temp.i(81)) ~ '^11 decision_needed [^;]*$', true, 'Q-8: HR is asked, not the covering manager');
+
+-- Q-5: between joining and leaving; leave that has started is HR's.
+update public.people set joined_on = '2055-01-04', exit_on = '2055-07-07' where id = pg_temp.p(13);
+select is((select string_agg(left(pg_temp.act(13, pg_temp.leave(90, 13, d.f::date, d.t::date)), 5), ' ' order by d.n)
+           from (values (1, '1990-01-01', '1990-01-02'), (2, '2055-01-01', '2055-01-04'), (3, '2055-07-05', '2055-07-20'), (4, '2055-08-02', '2055-08-03'), (5, '2055-07-07', '2055-07-07')) d(n, f, t)),
+  '22023 22023 22023 22023 ok', 'Q-5: not before joining, not after the last working day; the last day itself is fine');
+update public.people set employment_status = 'exited' where id = pg_temp.p(13);
+select is(pg_temp.act(11, pg_temp.leave(91, 13, '2055-03-01', '2055-03-01')),
+  '22023: leave_requests: these dates are before the joining date or after the last working day', 'Q-5: HR files none for someone who has left');
+insert into public.leave_requests (id, person_id, from_date, to_date, kind, status) values
+  (pg_temp.i(92), pg_temp.p(12), work.local_date(now()), work.local_date(now()) + 1, 'casual', 'approved'),
+  (pg_temp.i(93), pg_temp.p(12), work.local_date(now()) + 20, work.local_date(now()) + 21, 'casual', 'approved'),
+  (pg_temp.i(94), pg_temp.p(11), work.local_date(now()) - 5, work.local_date(now()) - 4, 'casual', 'approved');
+select is(pg_temp.all14(format('update public.leave_requests set status = ''cancelled'' where id = %L', pg_temp.i(92))) , '42501 42501 0 0 0 0 0 0 0 0 1 42501 0 0', 'Q-5: leave that has started is cancelled by HR only');
+select is(pg_temp.act(12, format('update public.leave_requests set status = ''cancelled'' where id = %L', pg_temp.i(93))), 'ok', 'Q-5: leave still ahead by the person');
+select is(pg_temp.act(11, format('update public.leave_requests set status = ''cancelled'' where id = %L', pg_temp.i(94))), '42501: leave_requests: only HR cancels leave that has started', 'Q-5: HR not their own');
 select * from finish();
 rollback;

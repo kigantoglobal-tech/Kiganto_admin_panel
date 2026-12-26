@@ -215,6 +215,26 @@ describe("/people", () => {
     expect(screen.getByRole("link", { name: "Gone T." })).toBeVisible();
   });
 
+  it.each(APP_ROLES)("%s: who is on notice or on leave (S-4)", async (role) => {
+    as(role);
+    const sees3 = ["hr", "founder", "business_head"].includes(role);
+    tables.people = [
+      person(JAI, "Jai", { employment_status: "notice" }),
+      person(ISHA, "Isha", { employment_status: "on_leave" }),
+    ];
+    const { container } = await people();
+    const text = container.querySelector("table")?.textContent ?? "";
+    expect(/notice|on leave/i.test(text)).toBe(sees3);
+    const status = screen.getByLabelText("Status");
+    expect(/notice|on leave/i.test(status.textContent ?? "")).toBe(sees3);
+    cleanup();
+    // Asked for by hand in the address: no way to tell them apart either.
+    await people({ status: "notice" });
+    expect(
+      screen.getByText(sees3 ? "1 person" : "2 people"),
+    ).toBeInTheDocument();
+  });
+
   it("?joiner opens the panel over the Joiners tab, as before", async () => {
     as("hr");
     const { container } = await people({ joiner: "new" });
@@ -288,10 +308,49 @@ describe("leave, HR requests and policies", () => {
     });
     await people({ tab: "leave" });
     expect(screen.queryByRole("button", { name: /^Approve/ })).toBeNull();
+    expect(
+      screen.queryByText("HR or another manager decides this one."),
+    ).toBeNull();
     expect(screen.getByRole("button", { name: /^Withdraw/ })).toBeVisible();
     expect(
       screen.queryByRole("heading", { name: "Waiting for a decision" }),
     ).toBeNull();
+  });
+
+  it("a manager who may not decide is told who does (Q-8)", async () => {
+    as("team_lead", ISHA);
+    tables.leave_requests_public = [LEAVE];
+    db.rpc.mockResolvedValue({
+      data: [{ id: "l1", working_days: 2, can_decide: false }],
+      error: null,
+    });
+    await people({ tab: "leave" });
+    expect(screen.queryByRole("button", { name: /^Approve/ })).toBeNull();
+    expect(
+      screen.getByText("HR or another manager decides this one."),
+    ).toBeVisible();
+  });
+
+  it("leave that has started: the person asks HR, HR cancels it (Q-5)", async () => {
+    tables.leave_requests_public = [
+      {
+        ...LEAVE,
+        status: "approved",
+        from_date: "2020-01-01",
+        to_date: "2099-01-01",
+      },
+    ];
+    db.rpc.mockResolvedValue({ data: [], error: null });
+    as("employee", JAI);
+    await people({ tab: "leave" });
+    expect(screen.queryByRole("button", { name: /^Cancel leave/ })).toBeNull();
+    expect(screen.getByText(/This leave has started/)).toBeVisible();
+    cleanup();
+    as("hr");
+    await people({ tab: "leave" });
+    expect(
+      screen.getByRole("button", { name: /^Cancel leave, Jai T\./ }),
+    ).toBeVisible();
   });
 
   it("when HRMS has taken over, the forms are gone and the lists stay (Q-09)", async () => {
@@ -338,6 +397,30 @@ describe("leave, HR requests and policies", () => {
     expect(
       screen.queryByRole("heading", { name: "Requests to HR" }),
     ).toBeNull();
+  });
+
+  it("nobody asks HR when no HR person could answer; one's own requests are told apart (Q-8)", async () => {
+    as("hr");
+    await people({ tab: "hr-requests" });
+    expect(screen.queryByRole("form", { name: "Ask HR" })).toBeNull();
+    expect(screen.getByText(/You are the only HR person/)).toBeVisible();
+    cleanup();
+    tables.people.push(person("p-hr", "Hema", { role: "hr" }));
+    tables.hr_requests_public = [
+      REQUEST,
+      { ...REQUEST, id: "h2", summary: "A new laptop bag" },
+    ];
+    as("employee", JAI);
+    await people({ tab: "hr-requests" });
+    expect(screen.getByRole("form", { name: "Ask HR" })).toBeInTheDocument();
+    expect(
+      screen
+        .getAllByRole("button", { name: /^Withdraw/ })
+        .map((b) => b.getAttribute("aria-label")),
+    ).toEqual([
+      "Withdraw, your request: A salary letter",
+      "Withdraw, your request: A new laptop bag",
+    ]);
   });
 
   it("policies: a person acknowledges their own; HR sees who has not yet", async () => {
@@ -473,6 +556,90 @@ describe("/people/[id]", () => {
     expect(
       screen.getByText(/not all received yet, due Wed 6 Jan/),
     ).toBeVisible();
+  });
+
+  it("the owner of an item gets the Joining tab, whoever they are (Q-8)", async () => {
+    as("finance", ISHA);
+    await profile(JAI);
+    expect(screen.queryByRole("link", { name: "Joining" })).toBeNull();
+    cleanup();
+    tables.employee_onboarding_items = [
+      {
+        id: "i1",
+        item: "Card",
+        category: "hr",
+        owner_id: ISHA,
+        person_id: JAI,
+      },
+    ];
+    await profile(JAI);
+    expect(screen.getByRole("link", { name: "Joining" })).toBeVisible();
+  });
+
+  it("nobody ticks their own documents, on the checklist or in private details (S-6)", async () => {
+    tables.employee_onboarding_items = [
+      {
+        id: "i1",
+        item: "Joining documents received",
+        category: "hr",
+        owner_id: JAI,
+        person_id: JAI,
+        due_on: null,
+        done_at: null,
+      },
+    ];
+    as("hr", JAI);
+    sees = true;
+    await profile(JAI, "joining");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    cleanup();
+    await profile(JAI, "private");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.getByText(/there is no other HR person yet/)).toBeVisible();
+    cleanup();
+    tables.people.push(person("p-hr", "Hema", { role: "hr" }));
+    await profile(JAI, "private");
+    expect(
+      screen.getByText(/Another HR person ticks this for you/),
+    ).toBeVisible();
+    cleanup();
+    as("hr");
+    await profile(JAI, "joining");
+    expect(screen.getByRole("checkbox")).toBeEnabled();
+  });
+
+  it.each(["hr", "founder", "business_head"] as const)(
+    "%s: role change and leaving are said to be missing, without a dead link (Q-4)",
+    async (role) => {
+      as(role);
+      sees = true;
+      const { container } = await profile(JAI);
+      expect(
+        screen.getByText(/This cannot be done in the panel yet/),
+      ).toBeVisible();
+      const links = [...container.querySelectorAll("a")].map((a) =>
+        a.getAttribute("href"),
+      );
+      expect(links.join(" ")).not.toMatch(/handover|people-roles/);
+    },
+  );
+
+  it("a manager sees neither notice nor the last working day (S-4)", async () => {
+    tables.people = [
+      person(JAI, "Jai", {
+        employment_status: "notice",
+        exit_on: "2027-03-31",
+      }),
+    ];
+    as("team_lead", ISHA);
+    sees = true;
+    const manager = await profile(JAI);
+    expect(manager.container.innerHTML).not.toMatch(/notice|31 Mar|Last work/i);
+    cleanup();
+    as("founder");
+    await profile(JAI);
+    expect(screen.getByText("Last working day")).toBeVisible();
+    expect(screen.getByText(/31 Mar/)).toBeVisible();
   });
 
   it("someone who does not exist, or a broken address, says so", async () => {

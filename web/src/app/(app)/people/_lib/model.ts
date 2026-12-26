@@ -59,6 +59,20 @@ export function seesLeavers(role: AppRole): boolean {
   return ["hr", "founder", "business_head"].includes(role);
 }
 
+/**
+ * "On notice" and "on leave" are for HR, the Founder and the Business Head;
+ * for everyone else such a person is active (docs/04 §6, decided 2026-12-26).
+ * The loaders apply it, so the real status never reaches the page.
+ */
+export function shownStatus(
+  status: EnumValue<"employment_status">,
+  viewer: AppRole,
+): EnumValue<"employment_status"> {
+  return (status === "notice" || status === "on_leave") && !seesLeavers(viewer)
+    ? "active"
+    : status;
+}
+
 export interface PersonDetail {
   id: string;
   name: string;
@@ -75,6 +89,7 @@ export interface PersonDetail {
   employment_status: EnumValue<"employment_status">;
   employment_type: EnumValue<"employment_type"> | null;
   joined_on: string | null;
+  /** Null for whoever does not see "on notice" (shownStatus). */
   exit_on: string | null;
   work_phone: string | null;
   location: string | null;
@@ -106,6 +121,26 @@ export interface LeaveRow {
   /** The person's own working days in it; null when it could not be worked out. */
   working_days: number | null;
   can_decide: boolean;
+}
+
+/** The checklist item that follows "documents complete" (setup.role_profiles, 28_people). */
+export function isDocumentsItem(item: string): boolean {
+  return item.startsWith("Joining documents");
+}
+
+/**
+ * The button that takes a request back, if there is one: the person's own
+ * while it waits or is still ahead; once leave has started, HR's only, and
+ * never their own (guard_leave_requests decides).
+ */
+export function cancelLabel(
+  row: Pick<LeaveRow, "status" | "from_date">,
+  viewer: { own: boolean; hr: boolean; today: string },
+): "Withdraw" | "Cancel leave" | null {
+  if (viewer.own && row.status === "pending") return "Withdraw";
+  if (row.status !== "approved") return null;
+  if (viewer.own) return row.from_date > viewer.today ? "Cancel leave" : null;
+  return viewer.hr ? "Cancel leave" : null;
 }
 
 /** "Mon 4 Jan to Wed 6 Jan", or one day. */

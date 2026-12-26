@@ -49,10 +49,12 @@ export default async function CalendarPage({
   const thisWeek = mondayOf(today);
   const asked = one(params.week);
   const week = isIsoDay(asked) ? mondayOf(asked) : thisWeek;
+  // public.team_away reaches back to this Monday, about a month.
+  const tooOld = week < mondayOf(addDays(today, -31));
   const [rows, status, away] = await Promise.all([
     loadWeek(view, week),
     loadCalendarStatus(),
-    loadTeamAway(week),
+    tooOld ? [] : loadTeamAway(week),
   ]);
   const alerts = await loadAlertBadges(
     "meeting",
@@ -118,6 +120,11 @@ export default async function CalendarPage({
             <p role="status" className="text-muted-foreground text-sm">
               Not every meeting of this week fits here: only the first{" "}
               {MEETING_LIMIT} are shown.
+            </p>
+          ) : null}
+          {tooOld ? (
+            <p role="status" className="text-muted-foreground text-sm">
+              Who was away is shown for about the last month only.
             </p>
           ) : null}
           {away === null ? (

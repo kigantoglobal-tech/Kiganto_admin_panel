@@ -102,7 +102,11 @@ export const personSchema = z
       "Check the phone number.",
     ),
     location: optionalText(120),
-    employment_type: z.enum(ENUM_VALUES.employment_type),
+    /** Not recorded stays not recorded (G-10). */
+    employment_type: z
+      .string()
+      .transform((v) => (v === "" ? null : v))
+      .pipe(z.enum(ENUM_VALUES.employment_type).nullable()),
     employment_status: z.enum(
       ["onboarding", "active", "on_leave", "notice"],
       "Choose the status.",
@@ -186,6 +190,18 @@ const KNOWN: readonly [RegExp, string][] = [
     "The last day is on or after the first day.",
   ],
   [/at most a year/, "Ask for at most a year at a time."],
+  [
+    /before the joining date or after the last working day/,
+    "These dates are before the joining date or after the last working day.",
+  ],
+  [
+    /only HR cancels leave that has started/,
+    "This leave has started, so HR changes it.",
+  ],
+  [
+    /another HR person ticks your documents/,
+    "Another HR person ticks your own documents.",
+  ],
   [/leave is asked for in HRMS/, "Leave is asked for in HRMS now."],
   [/HR requests are raised in HRMS/, "Requests to HR are raised in HRMS now."],
   [

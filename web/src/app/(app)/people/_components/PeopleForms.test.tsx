@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  AcknowledgeButton,
   AskLeaveForm,
   CapacityForm,
   LeaveButtons,
@@ -131,6 +132,33 @@ describe("leave buttons", () => {
   });
 });
 
+// Q-1: in a browser an sr-only span is a block, so "Approve" + ", Jai T."
+// reads "Approve , Jai T."; jsdom does not show that. One aria-label does it.
+it("buttons carry their whole name in one aria-label, starting with the visible word", () => {
+  render(
+    <>
+      <LeaveButtons
+        id={ID}
+        seen="v1"
+        about="Jai T., Mon 4 Jan"
+        decide
+        cancel="Cancel leave"
+      />
+      <AcknowledgeButton id={ID} policy="Leave policy" />
+    </>,
+  );
+  expect(
+    screen
+      .getAllByRole("button")
+      .map((b) => [b.textContent, b.getAttribute("aria-label")]),
+  ).toEqual([
+    ["Approve", "Approve, Jai T., Mon 4 Jan"],
+    ["Decline", "Decline, Jai T., Mon 4 Jan"],
+    ["Cancel leave", "Cancel leave, Jai T., Mon 4 Jan"],
+    ["I have read it", "I have read it: Leave policy"],
+  ]);
+});
+
 describe("the record form", () => {
   it("an open form keeps the values it was filled from when a newer record arrives", async () => {
     actions.savePerson.mockImplementation(refuse);
@@ -186,6 +214,28 @@ describe("the record form", () => {
     expect(screen.getByLabelText("Capacity, points a week")).toHaveValue(null);
   });
 
+  it("an employment type that is not recorded says so, and is not saved as Full time (Q-8)", async () => {
+    actions.savePerson.mockImplementation(refuse);
+    render(
+      <PersonForm
+        id={ID}
+        current={{ ...PERSON, employment_type: null }}
+        managers={null}
+      />,
+    );
+    expect(screen.getByLabelText("Employment type")).toHaveDisplayValue(
+      "Not recorded",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save the record" }));
+    await waitFor(() => expect(actions.savePerson).toHaveBeenCalled());
+    expect(lastSent(actions.savePerson).employment_type).toBe("");
+    cleanup();
+    render(<PersonForm id={ID} current={PERSON} managers={null} />);
+    expect(screen.getByLabelText("Employment type")).not.toHaveTextContent(
+      "Not recorded",
+    );
+  });
+
   it("the Team Lead's capacity form keeps its old value too", async () => {
     actions.saveCapacity.mockImplementation(refuse);
     const { rerender } = render(
@@ -226,6 +276,33 @@ describe("the private form", () => {
     ]);
     expect(container.textContent).not.toMatch(/salary|bank|PAN|aadhaar/i);
     expect(screen.getAllByText("Not recorded yet.")).toHaveLength(3);
+  });
+
+  it("on HR's own record there is no tick, and the stored answer is sent back unchanged (S-6)", async () => {
+    actions.savePrivate.mockImplementation(refuse);
+    for (const documents_complete of [true, false]) {
+      render(
+        <PrivateForm
+          id={ID}
+          current={{ ...DETAILS, documents_complete }}
+          ownNote="Another HR person ticks this for you."
+        />,
+      );
+      expect(screen.queryByRole("checkbox")).toBeNull();
+      expect(
+        screen.getByText(/Another HR person ticks this for you\./),
+      ).toHaveTextContent(
+        documents_complete ? "received." : "not all received yet.",
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Save the private details" }),
+      );
+      await screen.findByText("Refused.");
+      expect(lastSent(actions.savePrivate).documents_complete).toBe(
+        documents_complete ? "on" : undefined,
+      );
+      cleanup();
+    }
   });
 
   it("keeps the first version under a refresh, and takes the new one after its own save", async () => {

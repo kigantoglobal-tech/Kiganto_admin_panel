@@ -237,7 +237,7 @@ test.describe("P4-T06 people (F21)", () => {
       employee.getByRole("heading", { level: 1, name: "People" }),
     ).toBeVisible();
     const find = employee.getByRole("search", { name: "Find people" });
-    await find.getByLabel("Search").fill(LEAD.name);
+    await find.getByRole("searchbox", { name: "Search" }).fill(LEAD.name);
     await find.getByRole("button", { name: "Find" }).click();
     await expect(employee).toHaveURL(/[?&]q=E2E66/);
     const table = employee.getByRole("table", { name: "People directory" });

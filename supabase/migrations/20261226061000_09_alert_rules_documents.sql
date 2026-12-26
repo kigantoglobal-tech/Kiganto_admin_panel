@@ -3,8 +3,8 @@
 --
 --   joining_documents_due  person  owner HR  daily (10:00 IST and after)
 --
--- A joiner is who P1-T20 says: onboarding, or active and welcomed (people who already worked here when
--- the panel started are neither). Due on people_private.documents_due_on, two calendar days after
+-- A joiner is who P1-T20 says: onboarding, or welcomed and still here, on leave or notice too (people who
+-- already worked here when the panel started are neither). Due on people_private.documents_due_on, two calendar days after
 -- joining. No private row counts as documents not received: missing is not complete (G-10).
 -- What the text says: the name and the joining date, never which document or any private detail. HR reads
 -- it, and the Founder and the Business Head, who read every alert (docs/04 §3). It carries no department,
@@ -33,7 +33,8 @@ create or replace function alerts.rule_joining_documents_due(p_now timestamptz d
          ('/people/' || p.id)::text, 'tab=joining'::text, null::uuid, null::uuid
   from public.people p
   left join public.people_private pp on pp.person_id = p.id
-  where (p.employment_status = 'onboarding' or (p.employment_status = 'active' and p.welcome_sent_at is not null))
+  where (p.employment_status = 'onboarding'
+         or (p.employment_status in ('active', 'on_leave', 'notice') and p.welcome_sent_at is not null))
     and p.joined_on is not null
     and pp.documents_complete is not true
     and auth_hooks.person_has_access(p.id)

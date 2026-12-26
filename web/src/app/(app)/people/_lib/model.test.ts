@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { APP_ROLES } from "@/lib/enums";
 import {
+  cancelLabel,
   daysText,
   type DirectoryRow,
   filterDirectory,
   type PolicyRow,
   policySummaries,
   responseText,
+  shownStatus,
   weekdaysText,
   workingDaysText,
 } from "./model";
@@ -56,6 +59,33 @@ describe("filterDirectory", () => {
     expect(ids({ department: "d1", role: "team_lead" })).toEqual(["p2"]);
     expect(ids({ department: "d1", status: "onboarding" })).toEqual([]);
   });
+});
+
+it("on notice and on leave are for HR, the Founder and the Business Head (S-4)", () => {
+  const seen = (status: "notice" | "on_leave" | "exited" | "onboarding") =>
+    APP_ROLES.filter((role) => shownStatus(status, role) === status);
+  expect(seen("notice")).toEqual(["founder", "business_head", "hr"]);
+  expect(seen("on_leave")).toEqual(["founder", "business_head", "hr"]);
+  expect(shownStatus("notice", "team_lead")).toBe("active");
+  expect(seen("exited")).toHaveLength(APP_ROLES.length);
+  expect(seen("onboarding")).toHaveLength(APP_ROLES.length);
+});
+
+it("cancelLabel: one's own until it starts, then HR's, and never HR's own (Q-5)", () => {
+  const today = "2027-01-05";
+  const label = (
+    status: "pending" | "approved" | "declined",
+    from_date: string,
+    own: boolean,
+    hr: boolean,
+  ) => cancelLabel({ status, from_date }, { own, hr, today });
+  expect(label("pending", "2027-01-01", true, false)).toBe("Withdraw");
+  expect(label("approved", "2027-01-06", true, false)).toBe("Cancel leave");
+  expect(label("approved", today, true, false)).toBeNull();
+  expect(label("approved", today, true, true)).toBeNull();
+  expect(label("approved", "2027-01-01", false, true)).toBe("Cancel leave");
+  expect(label("approved", "2027-01-06", false, false)).toBeNull();
+  expect(label("declined", "2027-01-06", true, true)).toBeNull();
 });
 
 describe("words", () => {

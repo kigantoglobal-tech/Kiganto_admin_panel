@@ -113,6 +113,20 @@ describe("leave", () => {
     });
   });
 
+  it.each([
+    [
+      "leave_requests: these dates are before the joining date or after the last working day",
+      "These dates are before the joining date or after the last working day.",
+    ],
+    [
+      "leave_requests: only HR cancels leave that has started",
+      "This leave has started, so HR changes it.",
+    ],
+  ])("says in plain words: %s", async (message, words) => {
+    result = { data: null, error: { code: "42501", message } };
+    expect((await askLeave({}, form(ASK))).error).toBe(words);
+  });
+
   it("decides only the version the person saw, while it waits", async () => {
     await moveLeave({}, form({ id: ID, seen: SEEN, to: "approved" }));
     expect(sent("update")).toEqual([["update", { status: "approved" }]]);
@@ -153,7 +167,7 @@ describe("HR requests and policies", () => {
       error: {
         code: "22023",
         message:
-          "hr_requests.summary: this looks like a card, account, PAN or Aadhaar number; leave it out",
+          "Request: this looks like a card, account, PAN or Aadhaar number; leave it out",
       },
     };
     const state = await askHr({}, form({ summary: "2345 6789 0123" }));
@@ -294,6 +308,19 @@ describe("the record", () => {
     expect(sent("update")).toEqual([
       ["update", { capacity_points_per_week: null }],
     ]);
+  });
+
+  it("an employment type not recorded stays so (Q-8)", async () => {
+    await savePerson(
+      {},
+      form({
+        ...FORM,
+        was: JSON.stringify({ ...WAS, employment_type: null }),
+        employment_type: "",
+        location: "X",
+      }),
+    );
+    expect(sent("update")).toEqual([["update", { location: "X" }]]);
   });
 
   it("a Team Lead's capacity goes alone", async () => {

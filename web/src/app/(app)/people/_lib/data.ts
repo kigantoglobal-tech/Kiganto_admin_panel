@@ -1,12 +1,15 @@
 import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
-import type {
-  DirectoryRow,
-  HrRequestRow,
-  LeaveRow,
-  PersonDetail,
-  Place,
-  PolicyRow,
+import {
+  type DirectoryRow,
+  type HrRequestRow,
+  isDocumentsItem,
+  type LeaveRow,
+  type PersonDetail,
+  type Place,
+  type PolicyRow,
+  seesLeavers,
+  shownStatus,
 } from "./model";
 
 /**
@@ -61,7 +64,7 @@ export interface Directory {
 }
 
 export async function loadDirectory(): Promise<Directory | null> {
-  await requireMe();
+  const me = await requireMe();
   const supabase = await createClient();
   const [people, units, departments] = await Promise.all([
     supabase
@@ -97,7 +100,7 @@ export async function loadDirectory(): Promise<Directory | null> {
             name: "Name not available",
           })
         : null,
-      status: p.employment_status,
+      status: shownStatus(p.employment_status, me.role),
       phone: p.work_phone,
       location: p.location,
     })),
@@ -114,7 +117,7 @@ const PERSON_COLUMNS =
 export async function loadPerson(
   id: string,
 ): Promise<PersonDetail | null | "error"> {
-  await requireMe();
+  const me = await requireMe();
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("people")
@@ -145,6 +148,8 @@ export async function loadPerson(
   const { unit_id, department_id, manager_id, ...rest } = row;
   return {
     ...rest,
+    employment_status: shownStatus(row.employment_status, me.role),
+    exit_on: seesLeavers(me.role) ? row.exit_on : null,
     name: row.display_name || row.full_name,
     unit: byName(units.data).get(unit_id) ?? null,
     department: department_id
@@ -159,17 +164,42 @@ export interface PersonReach {
   sees: boolean;
   /** Above them in the line. */
   manages: boolean;
+  /** Can read an item of their joining checklist, as its owner for example. */
+  items: boolean;
 }
 
 /** What the database lets the caller do with this person. Unknown counts as no. */
 export async function loadReach(id: string): Promise<PersonReach> {
   await requireMe();
   const supabase = await createClient();
-  const [sees, manages] = await Promise.all([
+  const [sees, manages, items] = await Promise.all([
     supabase.rpc("can_see_person", { p_person_id: id }),
     supabase.rpc("can_manage_person", { p_person_id: id }),
+    supabase
+      .from("employee_onboarding_items")
+      .select("id")
+      .eq("person_id", id)
+      .limit(1),
   ]);
-  return { sees: sees.data === true, manages: manages.data === true };
+  return {
+    sees: sees.data === true,
+    manages: manages.data === true,
+    items: (items.data ?? []).length > 0,
+  };
+}
+
+/** Is there an HR person besides the reader? Null when it could not be read. */
+export async function loadOtherHr(): Promise<boolean | null> {
+  const me = await requireMe();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("people")
+    .select("id")
+    .eq("role", "hr")
+    .neq("id", me.person.id)
+    .neq("employment_status", "exited")
+    .limit(1);
+  return error || !data ? null : data.length > 0;
 }
 
 /** People who may manage someone, for HR's form. */
@@ -289,10 +319,12 @@ export async function loadJoining(id: string): Promise<Joining | null> {
       owner: i.owner_id ? names(i.owner_id) : null,
       due_on: i.due_on,
       done_at: i.done_at,
+      // Nobody ticks their own documents (guard_onboarding_items).
       can_tick:
-        me.role === "hr" ||
-        i.owner_id === me.person.id ||
-        (me.role === "portal_admin" && i.category === "it"),
+        !(id === me.person.id && isDocumentsItem(i.item)) &&
+        (me.role === "hr" ||
+          i.owner_id === me.person.id ||
+          (me.role === "portal_admin" && i.category === "it")),
     })),
     steps: (steps.data ?? []).map((s) => ({
       id: s.id,

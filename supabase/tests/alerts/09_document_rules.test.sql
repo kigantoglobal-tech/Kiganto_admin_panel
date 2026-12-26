@@ -1,7 +1,7 @@
 -- P4-T06: the alert rule joining_documents_due (docs/02 F21): raised, one per person, for HR, escalated,
 -- cleared, and silent about what the documents are. People are fictional; dates are in 2027.
 begin;
-select plan(20);
+select plan(23);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create function pg_temp.p(n int) returns uuid language sql immutable as $$
@@ -83,6 +83,16 @@ select is(pg_temp.live(), '5', 'leaving clears it');
 update public.people_private set documents_complete = false where person_id = pg_temp.j(1);
 select pg_temp.run('2027-01-11 10:00+05:30');
 select is((select count(*)::int from public.alerts where dedupe_key = 'joining_documents_due:' || pg_temp.j(1)), 2, 'untick it and a new episode opens');
+
+-- Q-2 (review): on leave or on notice the documents are still owed; only then does the reason stay true.
+update public.people set employment_status = 'on_leave' where id = pg_temp.j(5);
+select pg_temp.run('2027-01-11 11:00+05:30');
+select is(pg_temp.live(), '1 5', 'on leave: still open');
+update public.people set employment_status = 'notice' where id = pg_temp.j(5);
+select pg_temp.run('2027-01-11 12:00+05:30');
+select is(pg_temp.live(), '1 5', 'on notice: still open');
+select is((select count(*)::int from public.alerts where dedupe_key = 'joining_documents_due:' || pg_temp.j(5)), 1, 'and it is the same alert');
+update public.people set employment_status = 'active' where id = pg_temp.j(5);
 
 -- A later joining date moves the due day and clears it until then.
 update public.people set joined_on = '2027-01-18' where id = pg_temp.j(1);

@@ -1,6 +1,6 @@
 import { Users } from "lucide-react";
 import Link from "next/link";
-import { UUID } from "@/app/(app)/decisions/_lib/registers";
+import { istToday, UUID } from "@/app/(app)/decisions/_lib/registers";
 import { loadAlertBadges } from "@/app/(app)/tasks/_shared/alert-badges";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
@@ -12,6 +12,7 @@ import {
   loadDirectory,
   loadHrRequests,
   loadLeave,
+  loadOtherHr,
   loadPolicies,
   loadSwitches,
   PEOPLE_LIMIT,
@@ -70,8 +71,8 @@ export async function DirectoryTab({
       ? asked.role
       : "",
     status:
-      ["onboarding", "active", "on_leave", "notice"].includes(asked.status) ||
-      (leavers && asked.status === "exited")
+      ["onboarding", "active"].includes(asked.status) ||
+      (leavers && ["on_leave", "notice", "exited"].includes(asked.status))
         ? asked.status
         : "",
   };
@@ -121,6 +122,7 @@ export async function LeaveTab() {
     loadSwitches(),
   ]);
   const badges = me.role === "hr";
+  const today = istToday();
   const others =
     waiting === null ||
     decided === null ||
@@ -136,6 +138,8 @@ export async function LeaveTab() {
               <LeaveList
                 rows={waiting.rows}
                 own={false}
+                hr={badges}
+                today={today}
                 badges={badges}
                 empty="Nothing is waiting."
               />
@@ -173,6 +177,8 @@ export async function LeaveTab() {
           <LeaveList
             rows={mine.rows}
             own
+            hr={badges}
+            today={today}
             badges={false}
             empty="You have not asked for leave here."
           />
@@ -187,6 +193,8 @@ export async function LeaveTab() {
               <LeaveList
                 rows={decided.rows}
                 own={false}
+                hr={badges}
+                today={today}
                 badges={badges}
                 empty="Nothing decided yet."
               />
@@ -205,10 +213,11 @@ export async function HrRequestsTab() {
   const me = await requireMe();
   const answers = me.role === "hr";
   const reads = answers || ["founder", "business_head"].includes(me.role);
-  const [mine, others, on] = await Promise.all([
+  const [mine, others, on, otherHr] = await Promise.all([
     loadHrRequests("mine"),
     reads ? loadHrRequests("others") : null,
     loadSwitches(),
+    loadOtherHr(),
   ]);
   const now = new Date();
   return (
@@ -234,10 +243,16 @@ export async function HrRequestsTab() {
         </Card>
       ) : null}
       <Card id="hr-ask" title="Ask HR">
-        {on.hr_requests ? (
-          <AskHrForm />
-        ) : (
+        {!on.hr_requests ? (
           <p className="text-sm">{TAKEN_OVER}</p>
+        ) : otherHr === false ? (
+          <p className="text-sm">
+            {answers
+              ? "You are the only HR person here, and nobody answers their own request. Ask the Business Head."
+              : "There is no HR person here who could answer. Ask the Business Head."}
+          </p>
+        ) : (
+          <AskHrForm />
         )}
       </Card>
       <Card id="hr-mine" title="My requests">

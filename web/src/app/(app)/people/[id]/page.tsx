@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import {
+  istToday,
   one,
   type SearchParams,
   UUID,
@@ -35,6 +36,7 @@ import {
   loadJoining,
   loadLeave,
   loadManagers,
+  loadOtherHr,
   loadPerson,
   loadPrivate,
   loadReach,
@@ -46,6 +48,7 @@ import {
   hrSetsManager,
   MANAGING_ROLES,
   type PersonDetail,
+  seesLeavers,
   weekdaysText,
 } from "../_lib/model";
 
@@ -117,7 +120,7 @@ export default async function PersonPage({
       label: "Joining",
       href: `${base}?tab=joining`,
       // The Portal Admin and an item's owner see their items (RLS).
-      show: reach.sees || me.role === "portal_admin",
+      show: reach.sees || reach.items,
     },
     {
       id: "leave",
@@ -183,7 +186,11 @@ export default async function PersonPage({
         <JoiningTab person={person} reach={reach} isHr={isHr} />
       ) : tab === "leave" ? (
         reach.sees ? (
-          <PersonLeaveTab person={person} mine={person.id === me.person.id} />
+          <PersonLeaveTab
+            person={person}
+            mine={person.id === me.person.id}
+            hr={isHr}
+          />
         ) : (
           <Refused title="This leave is not shared with you">
             Leave is for the person, their managers and HR.
@@ -191,7 +198,7 @@ export default async function PersonPage({
         )
       ) : tab === "private" ? (
         isHr ? (
-          <PrivateTab person={person} />
+          <PrivateTab person={person} own={person.id === me.person.id} />
         ) : (
           <Refused title="Private details are for HR only">
             Nobody else reads them, the Founder and the Business Head included.
@@ -250,8 +257,12 @@ async function AboutTab({
         "Probation ends",
         formatDate(person.probation_ends_on, { missing: "Not recorded" }),
       ],
-      ["Last working day", formatDate(person.exit_on, { missing: "Not set" })],
     );
+  if (seesLeavers(me.role))
+    facts.push([
+      "Last working day",
+      formatDate(person.exit_on, { missing: "Not set" }),
+    ]);
   const isHr = me.role === "hr";
   const own = person.id === me.person.id;
   const canEdit =
@@ -314,31 +325,9 @@ async function AboutTab({
       person.employment_status !== "exited" ? (
         <Card id="about-move" title="Changing role, or leaving">
           <p className="max-w-prose text-sm">
-            Neither is done here, because open work, remarks and brands move to
-            someone else first.{" "}
-            {isHr ? (
-              <>
-                Start on{" "}
-                <Link
-                  href="/handover"
-                  className="text-link underline underline-offset-4"
-                >
-                  Handover
-                </Link>
-                .
-              </>
-            ) : (
-              <>
-                Roles are changed in{" "}
-                <Link
-                  href="/admin/people-roles"
-                  className="text-link underline underline-offset-4"
-                >
-                  People and roles
-                </Link>
-                .
-              </>
-            )}
+            This cannot be done in the panel yet. Open work, remarks and brands
+            have to move to someone else first, and the page for that is still
+            to come.
           </p>
         </Card>
       ) : null}
@@ -603,9 +592,11 @@ async function JoiningTab({
 async function PersonLeaveTab({
   person,
   mine,
+  hr,
 }: {
   person: PersonDetail;
   mine: boolean;
+  hr: boolean;
 }) {
   const leave = await loadLeave({ person: person.id });
   if (leave === null)
@@ -617,6 +608,8 @@ async function PersonLeaveTab({
       <LeaveList
         rows={leave.rows}
         own={mine}
+        hr={hr}
+        today={istToday()}
         badges={false}
         named={false}
         empty="No leave was asked for here."
@@ -640,8 +633,17 @@ async function PersonLeaveTab({
   );
 }
 
-async function PrivateTab({ person }: { person: PersonDetail }) {
-  const record = await loadPrivate(person.id);
+async function PrivateTab({
+  person,
+  own,
+}: {
+  person: PersonDetail;
+  own: boolean;
+}) {
+  const [record, otherHr] = await Promise.all([
+    loadPrivate(person.id),
+    own ? loadOtherHr() : null,
+  ]);
   if (record === null)
     return (
       <ErrorState description="The private details could not be loaded. Try again in a moment." />
@@ -652,7 +654,17 @@ async function PrivateTab({ person }: { person: PersonDetail }) {
         Only HR sees this. Never enter salary, bank, PAN or Aadhaar details
         here.
       </p>
-      <PrivateForm id={person.id} current={record.details} />
+      <PrivateForm
+        id={person.id}
+        current={record.details}
+        ownNote={
+          !own
+            ? null
+            : otherHr === false
+              ? "Nobody ticks their own, and there is no other HR person yet, so this stays as it is."
+              : "Another HR person ticks this for you."
+        }
+      />
     </Card>
   );
 }

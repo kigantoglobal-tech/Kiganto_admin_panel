@@ -8,9 +8,10 @@
 --                                   there stays readable and can still be decided. Missing = on (default).
 --   B. private.refuse_id_number     no card, account, PAN or Aadhaar number in free text (G-07).
 --   C. leave_requests               dates in order, at least one of the person's working days, no overlap
---                                   with another pending or approved request; only the person (or HR)
---                                   changes what was asked, only while it is pending. Who decides stays with
---                                   the policies and guard_request_decisions (P1-T04, P1-T04b).
+--                                   with another pending or approved request, none before joining or after
+--                                   the last day; only the person (or HR) changes what was asked, only while
+--                                   it is pending; leave that has started is cancelled by HR only. Who decides
+--                                   stays with the policies and guard_request_decisions (P1-T04, P1-T04b).
 --                                   No half days (the spec has no column) and no balances (Q-09).
 --   D. hr_requests                  due_at is the database's: settings.hr_request_sla_working_hours after
 --                                   the request; only the person changes the text.
@@ -19,11 +20,12 @@
 --   F. employee_onboarding_items    whoever is not HR only ticks (P1-T04 left this open).
 --   G. people_private               documents_due_on is the database's (joined_on + 2 days). HR reads and
 --                                   saves the details through person_private and save_person_private, which
---                                   refuse a save made on an older copy.
+--                                   refuse a save made on an older copy. Nobody ticks their own documents.
 --   H. leave_facts, team_away       working days and "may I decide this"; who in my team is away, without
 --                                   the kind or the reason.
---   I. the bell                     the manager is told of a leave request, HR of an HR request, the person
---                                   of the outcome. Never the reason, the kind of leave or the text.
+--   I. the bell                     the manager (a new one too) is told of a leave request, HR of an HR
+--                                   request, the person of the outcome. Never the reason, the kind of leave
+--                                   or the text.
 --
 -- Style (P1-T04b): guards are security invoker and act only on statements run as authenticated (the Data
 -- API); seeds, migrations, service_role jobs and definer functions pass. Fixed messages, never a value.
@@ -43,13 +45,17 @@ comment on function private.in_panel(text) is
 -- B. Identity and account numbers never go into free text (G-07)
 -- =====================================================================================================
 -- private.has_account_number (P2-T06) finds cards, accounts and PAN; this adds Aadhaar (12 digits, not
--- starting with 0 or 1). A phone number written 919876543210 or +91 98765 43210 is not one.
+-- starting with 0 or 1, in one piece or 4-4-4 with one to three separators). A phone number written
+-- 919876543210, +91 98765 43210 or 0091 98765 43210 is not one. Only 0091 before a mobile number counts as
+-- +91: bank account numbers start with 00 too.
 create or replace function private.refuse_id_number(p_text text, p_what text) returns void
   language plpgsql immutable security invoker set search_path = public, pg_temp as $$
+declare
+  v text := regexp_replace(p_text, '(^|[^0-9+])0091([ -]?[6-9][0-9]{4}[ -]?[0-9]{5})(?![0-9])', '\1+91\2', 'g');
 begin
-  if private.has_account_number(p_text)
-     or p_text ~ '(^|[^0-9+])(?!91[6-9])[2-9][0-9]{11}($|[^0-9])'
-     or p_text ~ '(^|[^0-9+])[2-9][0-9]{3}[ -][0-9]{4}[ -][0-9]{4}($|[^0-9])' then
+  if private.has_account_number(v)
+     or v ~ '(^|[^0-9+])(?!91[6-9])[2-9][0-9]{11}($|[^0-9])'
+     or v ~ '(^|[^0-9+])[2-9][0-9]{3}[^0-9A-Za-z]{1,3}[0-9]{4}[^0-9A-Za-z]{1,3}[0-9]{4}($|[^0-9])' then
     raise exception using errcode = '22023',
       message = p_what || ': this looks like a card, account, PAN or Aadhaar number; leave it out';
   end if;
@@ -62,6 +68,8 @@ comment on function private.refuse_id_number(text, text) is
 -- =====================================================================================================
 create or replace function private.guard_leave_requests() returns trigger
   language plpgsql security invoker set search_path = public, pg_temp as $$
+declare
+  p record;
 begin
   if current_user <> 'authenticated' then
     return new;
@@ -73,6 +81,11 @@ begin
     new.decided_by := null;
     new.decided_at := null;
   else
+    -- Leave already taken is part of the record: HR corrects it, and nobody their own.
+    if old.status = 'approved' and new.status = 'cancelled' and old.from_date <= work.local_date(now())
+       and (public.my_role() is distinct from 'hr' or old.person_id = public.current_person_id()) then
+      raise exception using errcode = '42501', message = 'leave_requests: only HR cancels leave that has started';
+    end if;
     if (new.from_date, new.to_date, new.kind, new.reason)
        is not distinct from (old.from_date, old.to_date, old.kind, old.reason) then
       return new;
@@ -93,11 +106,16 @@ begin
   if new.to_date - new.from_date > 365 then
     raise exception using errcode = '22023', message = 'leave_requests: at most a year at a time';
   end if;
+  select x.joined_on, x.exit_on, x.employment_status into p from public.people x where x.id = new.person_id;
+  if p.employment_status = 'exited' or new.from_date < p.joined_on or new.to_date > p.exit_on then
+    raise exception using errcode = '22023',
+      message = 'leave_requests: these dates are before the joining date or after the last working day';
+  end if;
   new.reason := nullif(btrim(new.reason), '');
   if length(new.reason) > 500 then
     raise exception using errcode = '22023', message = 'leave_requests: the reason is at most 500 characters';
   end if;
-  perform private.refuse_id_number(new.reason, 'leave_requests.reason');
+  perform private.refuse_id_number(new.reason, 'Reason');
   if work.working_days_between(new.from_date - 1, new.to_date, new.person_id) < 1 then
     raise exception using errcode = '22023', message = 'leave_requests: there is no working day in these dates';
   end if;
@@ -145,6 +163,10 @@ begin
     if new.due_at is distinct from old.due_at then
       raise exception using errcode = '42501', message = 'hr_requests: due_at is set by the database (spec @sys)';
     end if;
+    -- Back to open would let the text change after HR started.
+    if old.status = 'in_progress' and new.status = 'open' then
+      raise exception using errcode = '42501', message = 'hr_requests: a request HR has started does not go back to open';
+    end if;
     if new.summary is not distinct from old.summary then
       return new;
     end if;
@@ -158,7 +180,7 @@ begin
   if new.summary = '' or length(new.summary) > 1000 then
     raise exception using errcode = '22023', message = 'hr_requests: the request is 1 to 1,000 characters';
   end if;
-  perform private.refuse_id_number(new.summary, 'hr_requests.summary');
+  perform private.refuse_id_number(new.summary, 'Request');
   return new;
 end $$;
 comment on function private.guard_hr_requests() is
@@ -262,6 +284,10 @@ begin
     raise exception using errcode = '42501',
       message = 'employee_onboarding_items: only HR changes an item; its owner ticks it';
   end if;
+  if old.done_at is null and new.done_at is not null and old.item like 'Joining documents%'
+     and old.person_id = public.current_person_id() then
+    raise exception using errcode = '42501', message = 'employee_onboarding_items: another HR person ticks your documents';
+  end if;
   if new.done_at is not null then
     new.done_at := coalesce(old.done_at, now());
   end if;
@@ -275,19 +301,28 @@ create trigger guard_onboarding_items before update on public.employee_onboardin
 -- =====================================================================================================
 -- G. Private details: HR only (docs/04 §5)
 -- =====================================================================================================
+-- TODO(user question, 2026-12-26): the Founder still reads documents_complete, one yes/no, through
+-- people_private_select (P1-T03, 20261222143629_03_rls_org; docs/04 §5). If the answer is "HR only":
+--   alter policy people_private_select on public.people_private using ((select public.my_role()) = 'hr');
+-- plus documents_complete in audit.secret_columns(), docs/04, the spec and the pins in rls/10_org.
 -- Every signed-in save, the definer functions included (auth.uid() is set then too).
 create or replace function private.guard_people_private() returns trigger
   language plpgsql security definer set search_path = public, pg_temp as $$
 begin
   if auth.uid() is not null then
     new.documents_due_on := (select p.joined_on + 2 from public.people p where p.id = new.person_id);
-    perform private.refuse_id_number(new.personal_phone, 'people_private.personal_phone');
-    perform private.refuse_id_number(new.emergency_contact, 'people_private.emergency_contact');
+    perform private.refuse_id_number(new.personal_phone, 'Personal phone');
+    perform private.refuse_id_number(new.emergency_contact, 'Emergency contact');
+    if new.person_id = public.current_person_id()
+       and coalesce(new.documents_complete, false)
+           is distinct from (case when tg_op = 'UPDATE' then coalesce(old.documents_complete, false) else false end) then
+      raise exception using errcode = '42501', message = 'people_private: another HR person ticks your documents';
+    end if;
   end if;
   return new;
 end $$;
 comment on function private.guard_people_private() is
-  'P4-T06: people_private.documents_due_on is joined_on + 2 days (spec @sys); no account or identity number in the two text fields.';
+  'P4-T06: people_private.documents_due_on is joined_on + 2 days (spec @sys); no account or identity number in the two text fields; nobody ticks their own documents.';
 create trigger guard_people_private before insert or update on public.people_private
   for each row execute function private.guard_people_private();
 
@@ -302,15 +337,20 @@ create trigger people_75_documents_due_on after update of joined_on on public.pe
   for each row when (new.joined_on is distinct from old.joined_on)
   execute function private.move_documents_due_on();
 
--- "Joining documents received" on the checklist ticks itself with the flag, so HR says it once.
+-- "Joining documents received" on the checklist follows the flag both ways, so HR says it once.
 create or replace function private.tick_joining_documents() returns trigger
   language plpgsql security definer set search_path = public, pg_temp as $$
 begin
-  perform setup.tick_item(new.person_id, 'Joining documents%');
+  if new.documents_complete then
+    perform setup.tick_item(new.person_id, 'Joining documents%');
+  elsif tg_op = 'UPDATE' and old.documents_complete then
+    update public.employee_onboarding_items set done_at = null
+     where person_id = new.person_id and item like 'Joining documents%' and done_at is not null;
+  end if;
   return null;
 end $$;
 create trigger people_private_70_tick_documents after insert or update of documents_complete on public.people_private
-  for each row when (new.documents_complete) execute function private.tick_joining_documents();
+  for each row execute function private.tick_joining_documents();
 
 -- The version is a fingerprint of the five fields the form edits (the table has no updated_at), so a moved
 -- joining date does not refuse an open form.
@@ -389,7 +429,8 @@ comment on function public.leave_facts(uuid[]) is
 
 -- docs/02 F21, spec leave_requests ("Others see only who is away"): the approved leave of the caller's
 -- team: their department, the people under the same manager, their manager and their line; everyone for
--- HR, the Founder and the Business Head. Never the kind or the reason, nor a request not approved.
+-- HR, the Founder and the Business Head. Never the kind or the reason, nor a request not approved. Not
+-- further back than the Monday of the week a month ago, so nobody collects a history of absences.
 create or replace function public.team_away(p_from date, p_to date)
   returns table (person_id uuid, person_name text, from_date date, to_date date)
   language sql stable security definer set search_path = public, pg_temp as $$
@@ -399,6 +440,7 @@ create or replace function public.team_away(p_from date, p_to date)
   join public.leave_requests l on l.status = 'approved' and l.from_date <= p_to and l.to_date >= p_from
   join public.people p on p.id = l.person_id
   where p_to - p_from between 0 and 62
+    and l.to_date >= date_trunc('week', work.local_date(now()) - 31)::date
     and auth_hooks.person_has_access(p.id)
     and (me.role in ('hr', 'founder', 'business_head')
          or p.department_id = mine.department_id
@@ -408,7 +450,7 @@ create or replace function public.team_away(p_from date, p_to date)
   order by l.from_date, 2, p.id;
 $$;
 comment on function public.team_away(date, date) is
-  'P4-T06 (docs/02 F21): who in the caller''s team is on approved leave between two days (at most 63): the name and the days, never the kind or the reason.';
+  'P4-T06 (docs/02 F21): who in the caller''s team is on approved leave between two days (at most 63, and about a month back): the name and the days, never the kind or the reason.';
 
 -- =====================================================================================================
 -- I. The bell (kinds decision_needed and access_decided, as the joiner approvals use them)
@@ -430,6 +472,51 @@ create or replace function private.hr_people(p_not uuid) returns uuid[]
   where p.role = 'hr' and p.id is distinct from p_not and auth_hooks.person_has_access(p.id);
 $$;
 
+-- "24 Dec to 26 Dec", or one day.
+create or replace function private.leave_days_text(p_from date, p_to date) returns text
+  language sql immutable set search_path = public, pg_temp as $$
+  select alerts.day_text(p_from) || case when p_to > p_from then ' to ' || alerts.day_text(p_to) else '' end;
+$$;
+
+-- Asks whoever decides: the person's manager; HR when there is none with access, or while the manager covers
+-- for the person (they cannot decide then, can_decide_request_of).
+create or replace function private.ask_for_leave_decision(p_id uuid) returns void
+  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  l public.leave_requests;
+  v_manager uuid;
+begin
+  select * into l from public.leave_requests x where x.id = p_id;
+  select p.manager_id into v_manager from public.people p where p.id = l.person_id;
+  if not coalesce(auth_hooks.person_has_access(v_manager), false)
+     or exists (select 1 from public.delegations d join public.people m on m.id = d.to_person_id
+                where d.from_person_id = l.person_id and d.to_person_id = v_manager
+                  and m.role not in ('founder', 'business_head')
+                  and work.local_date(now()) between d.starts_on and d.ends_on) then
+    v_manager := null;
+  end if;
+  perform private.tell_people_request(
+    case when v_manager is null then private.hr_people(l.person_id) else array[v_manager] end,
+    'decision_needed', alerts.name_of(l.person_id) || ' asked for leave',
+    private.leave_days_text(l.from_date, l.to_date) || '. Approve or decline it.', 'leave', 'leave_request', l.id);
+end $$;
+
+-- A new manager takes over the requests that wait: the old message is done, the new manager is asked.
+create or replace function private.after_manager_change() returns trigger
+  language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_id uuid;
+begin
+  for v_id in select l.id from public.leave_requests l where l.person_id = new.id and l.status = 'pending' order by l.from_date loop
+    perform setup.close_notifications('leave_request', v_id);
+    perform private.ask_for_leave_decision(v_id);
+  end loop;
+  return null;
+end $$;
+create trigger people_75_leave_decider after update of manager_id on public.people
+  for each row when (new.manager_id is distinct from old.manager_id)
+  execute function private.after_manager_change();
+
 create or replace function private.after_people_request() returns trigger
   language plpgsql security definer set search_path = public, pg_temp as $$
 declare
@@ -441,22 +528,14 @@ begin
     return null;   -- a seed, a migration or a job
   end if;
   if tg_table_name = 'leave_requests' then
-    v_days := alerts.day_text(new.from_date)
-              || case when new.to_date > new.from_date then ' to ' || alerts.day_text(new.to_date) else '' end;
-    -- The person's manager; HR when there is none with access (HR decides leave too).
-    select p.manager_id into v_manager from public.people p where p.id = new.person_id;
-    if not coalesce(auth_hooks.person_has_access(v_manager), false) then
-      v_manager := null;
-    end if;
+    v_days := private.leave_days_text(new.from_date, new.to_date);
     if tg_op = 'INSERT' then
-      perform private.tell_people_request(
-        case when v_manager is null then private.hr_people(new.person_id) else array[v_manager] end,
-        'decision_needed', alerts.name_of(new.person_id) || ' asked for leave', v_days || '. Approve or decline it.',
-        'leave', 'leave_request', new.id);
+      perform private.ask_for_leave_decision(new.id);
     elsif new.status is distinct from old.status then
       perform setup.close_notifications('leave_request', new.id);
       perform private.tell_people_request(array[new.person_id], 'access_decided',
         'Your leave was ' || new.status, v_days, 'leave', 'leave_request', new.id);
+      select p.manager_id into v_manager from public.people p where p.id = new.person_id;
       if old.status = 'approved' and new.person_id = me and v_manager is not null then
         perform private.tell_people_request(array[v_manager], 'access_decided',
           alerts.name_of(me) || ' cancelled their leave', v_days, 'leave', 'leave_request', new.id);
@@ -488,7 +567,8 @@ revoke all on function private.in_panel(text), private.refuse_id_number(text, te
   private.guard_onboarding_items(), private.guard_people_private(), private.move_documents_due_on(),
   private.tick_joining_documents(), private.people_private_version(uuid),
   private.tell_people_request(uuid[], text, text, text, text, text, uuid), private.hr_people(uuid),
-  private.after_people_request(),
+  private.after_people_request(), private.leave_days_text(date, date), private.ask_for_leave_decision(uuid),
+  private.after_manager_change(),
   public.assign_policy(text, uuid, uuid), public.person_private(uuid),
   public.save_person_private(uuid, text, jsonb, boolean), public.leave_facts(uuid[]), public.team_away(date, date)
   from public, anon, authenticated;

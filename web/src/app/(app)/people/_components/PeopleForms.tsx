@@ -2,8 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useActionState, useState } from "react";
-import { Field, INPUT } from "@/app/(app)/tasks/_components/BlockerForms";
+import { Field } from "@/app/(app)/tasks/_components/BlockerForms";
 import { FormSelect } from "@/components/forms/FormSelect";
+import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
 import { Button } from "@/components/ui/button";
 import { ENUM_VALUES, enumLabel } from "@/lib/enums";
 import {
@@ -145,9 +146,9 @@ function MoveButtons({
           size="sm"
           variant={m.primary ? "default" : "outline"}
           disabled={pending}
+          aria-label={`${m.label}, ${about}`}
         >
           {m.label}
-          <span className="sr-only">, {about}</span>
         </Button>
       ))}
       <Message state={state} />
@@ -267,9 +268,13 @@ export function AcknowledgeButton({
       aria-label={`Acknowledge ${policy}`}
     >
       <input type="hidden" name="id" value={id} />
-      <Button type="submit" size="sm" disabled={pending}>
+      <Button
+        type="submit"
+        size="sm"
+        disabled={pending}
+        aria-label={`I have read it: ${policy}`}
+      >
         I have read it
-        <span className="sr-only">: {policy}</span>
       </Button>
       <Message state={state} />
     </form>
@@ -408,11 +413,12 @@ export function PersonForm({
             <FormSelect
               id="person-employment_type"
               name="employment_type"
-              defaultValue={
-                v?.employment_type ?? start.employment_type ?? "full_time"
-              }
+              defaultValue={v?.employment_type ?? text(start.employment_type)}
               className={INPUT}
             >
+              {start.employment_type === null ? (
+                <option value="">Not recorded</option>
+              ) : null}
               {ENUM_VALUES.employment_type.map((value) => (
                 <option key={value} value={value}>
                   {enumLabel("employment_type", value)}
@@ -560,9 +566,12 @@ export function CapacityForm({
 export function PrivateForm({
   id,
   current,
+  ownNote = null,
 }: {
   id: string;
   current: PrivateDetails;
+  /** On HR's own record: who ticks the documents, in place of the tick box. */
+  ownNote?: string | null;
 }) {
   const filled = useFilled(current);
   const [state, action, pending] = useFilledAction(savePrivate, filled);
@@ -598,16 +607,29 @@ export function PrivateForm({
         {input("personal_phone", "Personal phone", "tel")}
         {input("date_of_birth", "Date of birth", "date")}
         {input("emergency_contact", "Emergency contact, name and number")}
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            name="documents_complete"
-            defaultChecked={
-              v ? v.documents_complete === "on" : start.documents_complete
-            }
-          />
-          All joining documents are received
-        </label>
+        {ownNote === null ? (
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              name="documents_complete"
+              defaultChecked={
+                v ? v.documents_complete === "on" : start.documents_complete
+              }
+            />
+            All joining documents are received
+          </label>
+        ) : (
+          <>
+            {start.documents_complete ? (
+              <input type="hidden" name="documents_complete" value="on" />
+            ) : null}
+            <p className="text-sm">
+              Joining documents:{" "}
+              {start.documents_complete ? "received" : "not all received yet"}.{" "}
+              {ownNote}
+            </p>
+          </>
+        )}
       </div>
       <Message state={state} />
       <FilledNotice filled={filled} state={state} />

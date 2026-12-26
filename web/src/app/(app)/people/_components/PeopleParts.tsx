@@ -1,19 +1,20 @@
 import { Search } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { INPUT } from "@/app/(app)/tasks/_components/BlockerForms";
 import { FilterLink } from "@/app/(app)/tasks/_components/BlockerHandoffNav";
 import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
 import type { AlertBadgeCount } from "@/app/(app)/tasks/_shared/alert-badges";
 import { EmptyState } from "@/components/data/EmptyState";
 import { StatusChip } from "@/components/data/StatusChip";
 import { FormSelect } from "@/components/forms/FormSelect";
+import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
 import { keyId } from "@/components/threads/model";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { Button } from "@/components/ui/button";
-import { APP_ROLES, enumLabel, roleLabel } from "@/lib/enums";
+import { APP_ROLES, ENUM_VALUES, enumLabel, roleLabel } from "@/lib/enums";
 import { formatDate, formatDateTime } from "@/lib/format";
 import {
+  cancelLabel,
   daysText,
   type DirectoryFilters,
   type DirectoryRow,
@@ -181,18 +182,14 @@ export function DirectoryFilterForm({
           className={`${INPUT} font-normal`}
         >
           <option value="">Everyone here now</option>
-          {(["onboarding", "active", "on_leave", "notice"] as const).map(
-            (status) => (
-              <option key={status} value={status}>
-                {enumLabel("employment_status", status)}
-              </option>
-            ),
-          )}
-          {leavers ? (
-            <option value="exited">
-              {enumLabel("employment_status", "exited")}
+          {(leavers
+            ? ENUM_VALUES.employment_status
+            : (["onboarding", "active"] as const)
+          ).map((status) => (
+            <option key={status} value={status}>
+              {enumLabel("employment_status", status)}
             </option>
-          ) : null}
+          ))}
         </FormSelect>
       </label>
       <Button type="submit" variant="outline">
@@ -298,12 +295,18 @@ export function DirectoryTable({
 export function LeaveList({
   rows,
   own,
+  hr,
+  today,
   badges,
   named = true,
   empty,
 }: {
   rows: LeaveRow[];
   own: boolean;
+  /** The viewer is HR: they cancel other people's leave, also once it has started. */
+  hr: boolean;
+  /** Today in India, YYYY-MM-DD. */
+  today: string;
   badges: boolean;
   /** False on the person's own profile, where the name is the heading. */
   named?: boolean;
@@ -350,14 +353,21 @@ export function LeaveList({
               seen={row.updated_at}
               about={about}
               decide={!own && row.can_decide}
-              cancel={
-                own && row.status === "pending"
-                  ? "Withdraw"
-                  : own && row.status === "approved"
-                    ? "Cancel leave"
-                    : null
-              }
+              cancel={cancelLabel(row, { own, hr, today })}
             />
+            {!own && row.status === "pending" && !row.can_decide ? (
+              <p className="text-muted-foreground">
+                HR or another manager decides this one.
+              </p>
+            ) : null}
+            {own &&
+            row.status === "approved" &&
+            row.from_date <= today &&
+            row.to_date >= today ? (
+              <p className="text-muted-foreground">
+                This leave has started. Ask HR if it has to change.
+              </p>
+            ) : null}
           </li>
         );
       })}
@@ -366,6 +376,12 @@ export function LeaveList({
 }
 
 // -------------------------------------------------------------- HR requests
+
+/** The first words, to tell one's own requests apart in a button's name. */
+function shortText(text: string | null): string {
+  const line = (text ?? "").replace(/\s+/g, " ").trim();
+  return line.length > 60 ? `${line.slice(0, 57)}...` : line;
+}
 
 export function HrRequestList({
   rows,
@@ -430,7 +446,11 @@ export function HrRequestList({
               <HrRequestButtons
                 id={row.id}
                 seen={row.updated_at}
-                about={own ? "your request" : `request of ${row.person.name}`}
+                about={
+                  own
+                    ? `your request: ${shortText(row.summary)}`
+                    : `request of ${row.person.name}`
+                }
                 status={row.status}
                 mine={own}
               />

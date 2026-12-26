@@ -297,8 +297,8 @@ select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000011',
         where id = '26500000-0000-4000-8000-000000000001' $q$),
   '42501', 'M-3: nor hand PS to the DMH with a new score');
 select is(pg_temp.matrix($q$ update public.performance_reviews set score = 4.0 where id = '26500000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('1 1 0 0 0 0 0 0 1 42501 42501 0 0 0'),
-  'M-3: after submission only the stored reviewer (TL) changes PS''s score; not the Employee or HR (P2-T11: the Founder and the Business Head too)');
+  pg_temp.want('42501 42501 0 0 0 0 0 0 1 42501 42501 0 0 0'),
+  'M-3: after submission only the stored reviewer (TL) changes PS''s score; not the Employee or HR, nor the Founder or the Business Head, who take it back to draft and submit it as their own (P2-T11)');
 
 -- =====================================================================================================
 -- D-2 [N27]: uploads follow docs/04 §3 (LOG.md P1-T04 round 2 decisions): the Portal Admin any sheet,

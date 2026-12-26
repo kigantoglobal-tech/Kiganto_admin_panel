@@ -195,8 +195,8 @@ const KNOWN: readonly [RegExp, string][] = [
     "These dates are before the joining date or after the last working day.",
   ],
   [
-    /only HR cancels leave that has started/,
-    "This leave has started, so HR changes it.",
+    /only HR, the Business Head or the Founder cancels leave that has started/,
+    "This leave has started, so HR, the Business Head or the Founder changes it.",
   ],
   [
     /another HR person ticks your documents/,

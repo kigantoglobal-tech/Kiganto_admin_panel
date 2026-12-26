@@ -1,6 +1,6 @@
 # P2-T11 build report, round 1
 
-Full rights for the Business Head and the Founder (user decision, 2026-12-25). Branch p2-t11, made from train-2. Nothing is committed.
+Full rights for the Business Head and the Founder (user decision, 2026-12-25). Branch p2-t11, made from train-2. Committed as `de7e4af`; round 2, part one, is at the end.
 
 **For the merge**
 
@@ -171,3 +171,102 @@ python spec/spec.py                  no further change
 - `/admin/audit`, `/agency/content`, `/agency/ads`, `/hiring`, `/handover`, `/reports` are not in this branch.
 - The recurring task job still skips a department the Founder leads.
 - LOG.md and BUILD_PLAN.md are the coordinator's.
+
+## Round 2, part one
+
+The review (`P2-T11-review.md`) said FAIL with three Mediums. M-1, the notice of M-3 and the Lows are done here. M-2 (modules of the newer branches) is part two. Round 1 is committed as `de7e4af`; this part is not committed. Same migration, edited in place; no new kind, no public signature, so no new types.
+
+### What changed
+
+| Finding | Now |
+| --- | --- |
+| M-1 | An audit entry with any image of a performance review about the reader that is not `submitted` or `acknowledged` is closed to that reader, the Founder included: in `audit_log_select` (`performance_reviews` is one of the tables it asks about) and in `can_read_audit_content`. An entry is read as a whole, so the step from draft to submitted stays closed too, because it shows the draft. The other one of the two reads all of it. |
+| M-3 | `private.tell_the_other_one()`, on `allowed_email_domains` (added, or renamed) and `people` (added as, or made, HR, Portal Admin, Business Head or Founder). The other one gets `role_changed` (high, cannot be muted, email at once), linking to the person or to `/admin/audit?table=allowed_email_domains`. It hangs on the tables, so add, import, joiner sheet, `set_person_role` and later paths all send it. Both tables were in the audit log already; a test holds that. |
+| L-1 | Who creates a joiner sheet is its approver; an earlier approver's no and note go away. |
+| L-2 | Whoever of the two submits a review becomes its reviewer. |
+| L-3 | `private.manager_fits` refuses someone who has left; the message says "must work here". |
+| Q-1 | Both save a task template without a department. |
+| Q-2, Q-3 | The page knows the database's present sentence about started leave, and the test feeds that sentence. Without an HR person the two read "There is no HR person here", with the other one's title. |
+| Surviving mutants | Tests for "neither starts a review of themselves" and "a verdict on an HR record stays out of their audit log". |
+
+**A consequence of L-2:** after submission the score belongs to whoever submitted. The other one no longer changes it in that name; they take it back to draft and submit it as their own. `rls/26_security_r3` #34 now says so. (With P4-T05 a shared review is frozen and corrected with a new version.)
+
+**One addition to M-3:** changing the work email of one of these four before they first sign in is told as well, since that also decides who gets the account.
+
+TODO(user question, 2026-12-26): should one of the two need the other's approval for a new sign-in domain, or for making somebody HR, Portal Admin, Business Head or Founder? No approval is built.
+
+### Found in another branch: review texts would be written to the audit log
+
+Not from this branch, but it needs a fix when P4-T05 is merged. `20261226051000_33_performance_reviews.sql` adds seven review columns to `audit.secret_columns()`. `20261226070000_31_hiring.sql` runs after it, replaces the whole function with its own list and attaches the triggers again. On a fresh build of `p4-t05` plus this migration the function names no review column, so scores and texts go into the log unmasked, and three of its tests fail (`triggers/performance_reviews` #97 and #98, `triggers/audit` #9). This migration does not touch that function. Moving P4-T05's patch into a migration after hiring's solves it.
+
+### With P4-T05
+
+Scratch copy of `p4-t05` (6a20ad2) plus this migration, 127 migrations: every line this one looks for is found. `access/04` 123 of 123, and four probes more: a `cancelled` review about the reader is closed in the log, and the submitter is the reviewer. `access/03` 337 of 347: the ten are rows of `content_items`, `qc_templates`, `social_accounts` and `kpi_definitions` from newer branches and the summary row, all for part two.
+
+### What still names a role without the two
+
+Run it on the joined database with `kdb.sh psql`. `knows_the_two = false` comes first and is the list to read: nothing in that function or policy asks for the two.
+
+- For functions it shows the lines that name a role and neither name both nor call a helper. A policy is always shown, with `using` and `with check` apart.
+- It covers every role, not only the four asked for. There is no role `delivery_manager` in `app_role`; it is in the pattern anyway.
+- It is a list to read, not a list of faults. A name can be data ("who leads this team"), and rights can come from a function the policy calls. A line with `true` can still hold a gap.
+
+```sql
+-- Which functions and policies still decide by a role's name without the two. Read each line that is new since the
+-- list below it; "needs" is private.holds(...) in place of the role, unless the reason in the list fits.
+with roles as (
+  select '''(hr|team_lead|delivery_manager|portal_admin|digital_marketing_head|operations_head|account_manager|finance|talent|sales_head|sales_exec|sales_ops)''' as re
+), texts as (
+  select 'function' as what, p.oid::regprocedure::text as name,
+         regexp_replace(regexp_replace(p.prosrc, '/\*.*?\*/', '', 'g'), '--[^\n]*', '', 'g') as body
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname in ('public', 'private', 'setup', 'access', 'threads', 'alerts', 'tasks', 'kpi', 'imports', 'auth_hooks')
+    and p.prokind = 'f' and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
+  union all
+  select 'policy', tablename || ' ' || policyname || ' (' || c.part || ')', c.expr
+  from pg_policies cross join lateral (values ('using', qual), ('with check', with_check)) c(part, expr)
+  where schemaname in ('public', 'storage', 'realtime') and c.expr is not null
+), lines as (
+  -- In a function: the lines that name a role. A line that names both of the two, or asks one of the helpers, answers
+  -- for them. A policy is one line, so it is always listed; the column knows_the_two says whether it asks at all.
+  select t.what, t.name, btrim(l.line) as line, t.body
+  from texts t cross join roles cross join lateral regexp_split_to_table(t.body, E'\n') l(line)
+  where l.line ~ roles.re
+    and (t.what = 'policy'
+         or l.line !~ 'private\.holds\(|is_top\(\)|approves_own\(' and not (l.line ~ '''founder''' and l.line ~ '''business_head'''))
+)
+select what, name, count(*) as lines,
+       (body ~ 'private\.holds\(|is_top\(\)|approves_own\(|''(founder|business_head)''(::app_role)?, ''(founder|business_head)''')::text as knows_the_two,
+       string_agg(left(line, 150), ' // ' order by line) as lines_to_read
+from lines group by what, name, body order by knows_the_two, what, name;
+```
+
+This branch: 254 rows (148 functions, 106 policy parts), 96 of them `false` (79 and 17). With P4-T05 and what it holds of the main branch: 314 rows, 145 `false`. The 49 new ones are where part two starts:
+
+- to read first: `move_candidate`, `use_qc_template`, `content_item_reviewers`, `performance_review_kpis`, `private.guard_candidates`, `private.guard_qc_templates`, `private.guard_social_accounts`, `private.handover_refusal`, `private.keep_last_holder`, `private.next_stages`
+- who is told: `alerts.social_owner`, `alerts.tell_ads_head`, `alerts.rule_ad_account_disconnected`
+- 36 `kpi.*` functions, which say whose number it is
+
+Left on purpose among the `false` of this branch: `people_private` (table, `person_private`, `save_person_private`, `joiner_private_status`, `save_joiner_private`) stays with HR.
+
+### Commands and output
+
+```
+kdb.sh up t211 (final migration)      112 migrations
+access/03 347 ok, access/04 123 ok (29 new)
+127 other files (rls, triggers, alerts, delivery, integrations, auth, schema,
+  kpis, imports, threads/10, access/01-02 and more): 126 ok
+  auth/session_check 40 of 41: #10, the known stand-in gap
+pnpm vitest run people                9 files, 175 passed
+pnpm typecheck, lint, format:check    ok
+```
+
+Four files first failed while two of my runs overlapped: three with a deadlock, and `triggers/joiner_setup`, whose first output I did not keep. Run again one at a time, all four pass. Two pins changed: `threads/10_security_r2` #9 (policy text) and `rls/26_security_r3` #34. `kdb.sh all` was not run, as asked.
+
+Mutants, four, on the database only, all caught by `access/04`: an own draft readable in the log (9 fail), a review of oneself (2), `reviews` rows unchecked in the log (2), no notice for a role (3).
+
+### Not done
+
+- M-2, by agreement.
+- `/admin/audit`, where the domain notice leads, comes with P4-T11. Until that is joined the link has no page here; the same is true of the Business Head's "Audit log" menu entry (Q-4).
+- The settings page describes `role_changed` as "Your role or department changed"; the notice itself says what happened.

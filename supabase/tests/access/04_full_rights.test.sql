@@ -3,7 +3,7 @@
 -- freeze rules bind them too, their own work is theirs to approve, their own leave and review are not, and HR's
 -- private record, the audit log and the system's values stay closed. Fictional rows only (G-13), rolled back.
 begin;
-select plan(94);
+select plan(123);
 
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -131,6 +131,9 @@ select is(pg_temp.act(n, format('update public.people set designation = ''Senior
 select matches(pg_temp.act(n, format('update public.people set work_email = ''t211.new@kigantoglobal.test'' where id = %L', pg_temp.p(10))), '^42501: people.work_email',
   'the work email of someone who signs in already is not changed by ' || pg_temp.who(n)) from generate_series(1, 2) n;
 select matches(pg_temp.act(2, format('update public.people set manager_id = %L where id = %L', pg_temp.p(9), pg_temp.p(3))), '^42501: people.manager_id: the new manager', 'nobody reports to someone below them');
+insert into public.people (id, work_email, full_name, role, unit_id, joined_on, exit_on, employment_status)
+select pg_temp.f(190), 't211.left@kigantoglobal.test', 'T211 Left', 'sales_head', id, pg_temp.today() - 400, pg_temp.today() - 1, 'exited' from public.business_units where code = 'agency';
+select matches(pg_temp.act(2, format('update public.people set manager_id = %L where id = %L', pg_temp.f(190), pg_temp.p(3))), '^42501: people.manager_id: the new manager must work here', 'nor to someone who has left');
 select is(pg_temp.act(2, format('update public.people set role = ''business_head'' where id = %L', pg_temp.p(10))) ~ '^42501', true, 'the Business Head makes nobody a Business Head');
 select is(pg_temp.act(2, format('update public.people set full_name = ''X'' where id = %L', pg_temp.p(1))), 'done 0', 'and does not reach the Founder''s record');
 select matches(pg_temp.act(n, format('update public.people set designation = ''X'' where id = %L', pg_temp.p(n))), '^42501', 'nor do they change their own row: ' || pg_temp.who(n)) from generate_series(1, 2) n;
@@ -152,6 +155,30 @@ insert into public.performance_reviews (id, person_id, cycle, reviewer_id, due_o
 select is(pg_temp.act(2, format('update public.performance_reviews set strengths = ''Me'' where id = %L', pg_temp.f(141))) in ('done 0') or pg_temp.act(2, format('update public.performance_reviews set strengths = ''Me'' where id = %L', pg_temp.f(141))) ~ '^42501', true,
   'nobody writes their own performance review');
 select is(pg_temp.act(2, format('update public.performance_reviews set status = ''submitted'', score = 4 where id = %L', pg_temp.f(142))), 'done 1', 'the Business Head submits someone else''s in the reviewer''s place');
+select is((select right(reviewer_id::text, 2) from public.performance_reviews where id = pg_temp.f(142)), '02', 'and is its reviewer from then on, so the person reads who wrote it');
+select matches(pg_temp.act(1, format('update public.performance_reviews set score = 1 where id = %L', pg_temp.f(142))), '^42501: performance_reviews: after submission the score', 'the other one does not change what was submitted in that name');
+select matches(pg_temp.act(n, format('insert into public.performance_reviews (person_id, cycle, reviewer_id, due_on) values (%L, ''T211s'', %L, current_date)', pg_temp.p(n), pg_temp.p(3 - n))), '^42501',
+  'neither starts a review of themselves, with the other one as reviewer: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+
+-- M-1 (review round 1): the audit log holds the whole row, so a review about the reader stays closed there until it is shared.
+insert into public.performance_reviews (id, person_id, cycle, reviewer_id, due_on, score, strengths)
+select pg_temp.f(180 + n), pg_temp.p(n), 'T211-M1', pg_temp.p(3 - n), pg_temp.today() + 9, 2.5, 'T211-DRAFT-TEXT' from generate_series(1, 2) n;
+create function pg_temp.log_of(p int, n int) returns text language sql as $$
+  select pg_temp.val(p, format('select count(*) || '' '' || count(*) filter (where concat_ws('' '', before::text, after::text) ~ ''T211-DRAFT-TEXT'') from public.audit_log where record_id = %L', pg_temp.f(n)));
+$$;
+select is(pg_temp.log_of(n, 180 + n) || ' / ' || pg_temp.log_of(3 - n, 180 + n), '0 0 / 1 1', 'an unfinished review about them is not in the log of ' || pg_temp.who(n) || '; the other one reads it') from generate_series(1, 2) n;
+select is(pg_temp.val(n, format('select public.can_read_audit_content(%s)', (select max(id) from public.audit_log where record_id = pg_temp.f(180 + n)))), 'false', 'nor by its number to ' || pg_temp.who(n)) from generate_series(1, 2) n;
+update public.performance_reviews set status = 'submitted' where id in (pg_temp.f(181), pg_temp.f(182));
+select is(pg_temp.log_of(n, 180 + n) || ' / ' || pg_temp.log_of(3 - n, 180 + n), '0 0 / 2 2', 'the step out of the draft still shows the draft, so it stays closed to ' || pg_temp.who(n)) from generate_series(1, 2) n;
+update public.performance_reviews set status = 'acknowledged' where id in (pg_temp.f(181), pg_temp.f(182));
+select is(pg_temp.log_of(n, 180 + n) || ' / ' || pg_temp.log_of(3 - n, 180 + n), '1 1 / 3 3', 'what comes after sharing is theirs to read: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+insert into public.performance_reviews (id, person_id, cycle, reviewer_id, due_on, strengths) values (pg_temp.f(183), pg_temp.p(9), 'T211-M1b', pg_temp.p(3), pg_temp.today() + 9, 'T211-DRAFT-TEXT');
+update public.performance_reviews set person_id = pg_temp.p(2) where id = pg_temp.f(183);
+select is(pg_temp.log_of(2, 183), '1 1', 'one that was moved to them is closed from that entry on');
+
+-- A verdict on a record they do not open stays closed in the log too (a person's record is HR's).
+insert into public.reviews (id, record_type, record_id, reviewer_id, decision, note) values (pg_temp.f(185), 'person', pg_temp.p(10), pg_temp.p(11), 'approved', 'T211-HR-NOTE');
+select is(pg_temp.val(n, format('select count(*) from public.audit_log where record_id = %L', pg_temp.f(185))), '0', 'the review of a record that is HR''s is not in the log of ' || pg_temp.who(n)) from generate_series(1, 2) n;
 select matches(pg_temp.act(2, format('insert into public.performance_reviews (person_id, cycle, reviewer_id, due_on) values (%L, ''T211c'', %1$L, current_date)', pg_temp.p(10))), '^42501', 'nobody is their own reviewer');
 
 update public.performance_reviews set status = 'acknowledged' where id = pg_temp.f(142);
@@ -166,7 +193,11 @@ $$;
 select is(pg_temp.act(2, pg_temp.sheet(1, 'team_lead')), 'done 1', 'the Business Head fills a joiner sheet');
 select matches(pg_temp.act(2, format('select public.create_joiner(%L, ''{"personal_phone": "+910000000000"}'')', pg_temp.f(151))), '^42501: HR adds the private details', 'without private details');
 select is(pg_temp.act(2, format('select public.create_joiner(%L, ''{}'')', pg_temp.f(151))), 'done 1', 'and creates a Team Lead at once, being the approver of one');
-select is((select j.status || ' ' || p.role from public.joiner_setups j join public.people p on p.id = j.person_id where j.id = pg_temp.f(151)), 'created team_lead', 'the person is there');
+select is((select j.status || ' ' || p.role || ' ' || right(j.approver_id::text, 2) from public.joiner_setups j join public.people p on p.id = j.person_id where j.id = pg_temp.f(151)), 'created team_lead 02', 'the person is there, and the sheet names who created them as its approver');
+select is(pg_temp.act(11, pg_temp.sheet(2, 'team_lead')) || ', ' || pg_temp.act(11, format('select public.create_joiner(%L, ''{}'')', pg_temp.f(152)))
+  || ', ' || pg_temp.act(2, format('select public.decide_joiner_setup(%L, false, ''Not yet'')', pg_temp.f(152))) || ', ' || pg_temp.act(1, format('select public.create_joiner(%L, ''{}'')', pg_temp.f(152))),
+  'done 1, done 1, done 1, done 1', 'HR sends a sheet, the Business Head declines it, the Founder creates it after all');
+select is((select status || ' ' || right(approver_id::text, 2) || ' ' || coalesce(decision_note, '-') from public.joiner_setups where id = pg_temp.f(152)), 'created 01 -', 'then the Founder is its approver, without the other one''s no');
 insert into public.attachments (id, record_type, record_id, storage_path, name) values (pg_temp.f(159), 'joiner_setup', pg_temp.f(151), 'joiner/x.pdf', 'scan.pdf');
 select is((select string_agg(pg_temp.val(n, format('select count(*) from public.attachments where id = %L', pg_temp.f(159))), ' ' order by n) from unnest(array[1, 2, 11]) n), '0 0 1', 'a scan on the sheet stays HR''s');
 select is(pg_temp.act(2, format('insert into public.setup_requests (id, person_id, kind, scope_id, approver_id, role_on_brand) values (%L, %L, ''brand_member'', %L, %L, ''executor'')', pg_temp.f(158), pg_temp.p(10), pg_temp.brand(), pg_temp.p(8))), 'done 1',
@@ -188,6 +219,32 @@ select is(pg_temp.act(n, 'update public.kpi_measurements set actual_value = 1') 
 select is(pg_temp.val(n, 'select (count(*) > 0)::text from public.audit_log'), 'true', pg_temp.who(n) || ' reads the audit log') from generate_series(1, 2) n;
 select matches(pg_temp.act(n, 'update public.audit_log set table_name = ''x''') || pg_temp.act(n, 'delete from public.audit_log'), '^42501.*42501', 'and changes nothing in it') from generate_series(1, 2) n;
 select is(has_schema_privilege('authenticated', 'vault', 'usage'), false, 'the token store is open to no signed-in person');
+
+-- ==== one of them opens the panel to someone: the other one is told (M-3, review round 1) ================
+create function pg_temp.told(p int, t text) returns text language sql as $$
+  select coalesce(string_agg(n.kind || ' ' || n.title || ' ' || n.link_path || coalesce('?' || n.link_query, ''), '; ' order by n.title), '-')
+  from public.notifications n where n.recipient_id = pg_temp.p(p) and n.kind = 'role_changed' and n.title ~ t;
+$$;
+select is(pg_temp.act(2, 'insert into public.allowed_email_domains (domain) values (''t211-one.test'')') || ' ' || pg_temp.told(1, 't211-one') || ' | ' || pg_temp.told(2, 't211-one'),
+  'done 1 role_changed Bharat T. lets a new email domain sign in: t211-one.test /admin/audit?table=allowed_email_domains | -', 'a domain by the Business Head: the Founder is told, not they themselves');
+select is(pg_temp.act(1, 'update public.allowed_email_domains set domain = ''t211-two.test'' where domain = ''t211-one.test''') || ' ' || (pg_temp.told(2, 't211-two') ~ '^role_changed Asha T. lets')::text, 'done 1 true', 'a domain changed by the Founder: the Business Head is told');
+select is(pg_temp.act(14, 'insert into public.allowed_email_domains (domain) values (''t211-three.test'')') || ' ' || pg_temp.told(1, 't211-three') || pg_temp.told(2, 't211-three'), 'done 1 --', 'by the Portal Admin: as before, nobody');
+select is(pg_temp.act(2, format('insert into public.people (id, work_email, full_name, role, unit_id, department_id, manager_id) select %L, ''t211.hr@kigantoglobal.test'', ''T211 New HR'', ''hr'', d.unit_id, d.id, %L from public.departments d where d.code = ''hr''', pg_temp.f(191), pg_temp.p(1)))
+  || ' ' || pg_temp.told(1, 'T211 New HR'), 'done 1 role_changed Bharat T. made T211 New HR HR /people/' || pg_temp.f(191), 'someone added as HR');
+select is(pg_temp.act(2, format('update public.people set work_email = ''t211.hr2@kigantoglobal.test'' where id = %L', pg_temp.f(191))) || ' ' || (pg_temp.told(1, 'changed the sign-in email of T211 New HR') <> '-')::text, 'done 1 true',
+  'and given another email before they ever signed in');
+select matches(pg_temp.act(1, format('select public.set_person_role(%L, ''portal_admin'')', pg_temp.p(12))) || ' ' || pg_temp.told(2, 'Lokesh'), '^42501: .* -$', 'a change that is refused tells nobody');
+select is(pg_temp.act(1, format('select public.set_person_role(%L, ''business_head'')', pg_temp.p(7))) || ' ' || (pg_temp.told(2, 'Asha T. made Gauri T. Business Head') <> '-')::text, 'done 1 true', 'a second Business Head by the Founder, through the function');
+select is(pg_temp.act(2, format('update public.people set role = ''finance'' where id = %L', pg_temp.p(6))) || ' ' || pg_temp.told(1, 'Farhan'), 'done 1 -', 'another role is no news');
+select is((select string_agg(distinct table_name || ' ' || right(actor_id::text, 2), ', ') from public.audit_log
+           where (table_name = 'allowed_email_domains' and after ->> 'domain' = 't211-one.test') or (table_name = 'people' and record_id = pg_temp.f(191))),
+  'allowed_email_domains 02, people 02', 'and each is in the audit log with who did it');
+
+-- ==== a task template of the whole company (Q-1, review round 1) ==========================================
+update public.people set role = 'sales_ops' where id = pg_temp.p(7);
+select is((select string_agg(n || '=' || left(pg_temp.act(n, format('insert into public.task_templates (name, items) values (''T211 company %s'', ''[]'')', n)), 6), ' ' order by n) from generate_series(1, 14) n),
+  '1=done 1 2=done 1 3=42501: 4=42501: 5=42501: 6=42501: 7=42501: 8=42501: 9=42501: 10=42501: 11=42501: 12=42501: 13=42501: 14=42501:', 'a template without a department: the two, nobody else');
+select is(pg_temp.act(1, 'update public.task_templates set name = ''T211 company, renamed'' where name = ''T211 company 2'''), 'done 1', 'and the Founder changes one');
 
 select * from finish();
 rollback;

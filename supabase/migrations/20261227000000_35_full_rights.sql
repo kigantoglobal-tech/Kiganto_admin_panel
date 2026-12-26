@@ -218,6 +218,12 @@ select pg_temp.patch('private.work_tasks_flow()',
   'if v_signed_in and v_moved and new.status = ''approved''
      and exists', 'if v_signed_in and v_moved and new.status = ''approved'' and not private.approves_own(v_me)
      and exists');
+-- A template without a department is the whole company's.
+alter policy task_templates_insert on public.task_templates
+  with check ((select public.can_lead_department(department_id)) or (select public.is_top()));
+alter policy task_templates_update on public.task_templates
+  using ((select public.can_lead_department(department_id)) or (select public.is_top()))
+  with check ((select public.can_lead_department(department_id)) or (select public.is_top()));
 alter policy task_events_insert on public.task_events with check (
   actor_id = (select public.current_person_id())
   and kind in ('note', 'comment_link') and from_value is null and to_value is null
@@ -262,11 +268,11 @@ create or replace function private.manager_fits(p_person uuid, p_manager uuid) r
   language sql stable security definer set search_path = public, pg_temp as $$
   select p_manager is distinct from p_person and not private.is_above(p_person, p_manager)
      and exists (select 1 from public.people m
-                 where m.id = p_manager
+                 where m.id = p_manager and auth_hooks.person_has_access(m.id)
                    and m.role in ('founder', 'business_head', 'digital_marketing_head', 'operations_head', 'sales_head', 'team_lead'));
 $$;
 comment on function private.manager_fits(uuid, uuid) is
-  'The manager holds a managing post, is not the person and does not report to them (docs/04 §7).';
+  'The manager works here, holds a managing post, is not the person and does not report to them (docs/04 §7).';
 revoke all on function private.manager_fits(uuid, uuid) from public, anon;
 grant execute on function private.manager_fits(uuid, uuid) to authenticated;
 select pg_temp.patch('private.guard_people()',
@@ -277,7 +283,7 @@ select pg_temp.patch('private.guard_people()',
     if new.manager_id is not null and (tg_op = ''INSERT'' or new.manager_id is distinct from old.manager_id)
        and not private.manager_fits(new.id, new.manager_id) then
       raise exception using errcode = ''42501'',
-        message = ''people.manager_id: the new manager must hold a managing post and must not be the person or report to them (docs/04 §7)'';
+        message = ''people.manager_id: the new manager must work here, hold a managing post and must not be the person or report to them (docs/04 §7)'';
     end if;
     -- Sign-in links by work_email, so nobody changes it on a person who signs in already.
     if tg_op = ''UPDATE'' and new.work_email is distinct from old.work_email and old.auth_user_id is not null then
@@ -341,7 +347,9 @@ alter policy policy_acknowledgements_update on public.policy_acknowledgements
 select pg_temp.patch('private.guard_policy_acknowledgements()', 'public.my_role() is distinct from ''hr''', 'not private.holds(''hr'')');
 select pg_temp.patch('public.assign_policy(text, uuid, uuid)', 'public.my_role() is distinct from ''hr''', 'not private.holds(''hr'')');
 
--- Reviews: they start one as HR does, and are, or act as, the reviewer of anyone but themselves.
+-- Reviews: they start one as HR does, and are, or act as, the reviewer of anyone but themselves. Whoever of the two
+-- submits a review is its reviewer from then on, so the person reads who wrote it; what was submitted is changed only
+-- by taking it back to draft and submitting it again.
 select pg_temp.patch('public.can_write_performance_review(uuid, uuid, uuid, public.perf_review_status)',
   'select ((me.role = ''hr''', 'select ((me.role in (''founder'', ''business_head'', ''hr'')');
 select pg_temp.patch('private.can_be_performance_reviewer(uuid, uuid)',
@@ -349,10 +357,10 @@ select pg_temp.patch('private.can_be_performance_reviewer(uuid, uuid)',
        and (private.approves_own(r.id) or r.role in (',
   'and private.is_above(r.id, p_person_id)', 'and private.is_above(r.id, p_person_id))');
 select pg_temp.patch('private.guard_performance_reviews()',
-  'if old.reviewer_id is distinct from me then', 'if old.reviewer_id is distinct from me and not public.is_top() then',
-  'if old.reviewer_id is distinct from me
-       and (new.score', 'if old.reviewer_id is distinct from me and not public.is_top()
-       and (new.score');
+  'if old.reviewer_id is distinct from me then',
+  'if public.is_top() and new.status = ''submitted'' then
+      new.reviewer_id := me;
+    elsif old.reviewer_id is distinct from me and not public.is_top() then');
 
 select pg_temp.patch('public.can_edit_requisition(uuid)', 'me.role in (''business_head'',', 'me.role in (''founder'', ''business_head'',');
 
@@ -384,6 +392,8 @@ select pg_temp.patch('public.create_joiner(uuid, jsonb)',
     if exists (select 1 from jsonb_each_text(v_priv) e where btrim(coalesce(e.value, '''')) <> '''') then
       raise exception using errcode = ''42501'', message = ''HR adds the private details. Create the person without them'';
     end if;
+    -- Who creates it approved it: not the one it was sent to before, nor their note.
+    update public.joiner_setups set approver_id = me, decision_note = null, decided_at = null where id = js.id;
     return setup.make_person(js.id, ''{}'', me);
   end if;
   if js.role = any (setup.direct_roles()) then');
@@ -448,6 +458,50 @@ alter policy allowed_email_domains_insert on public.allowed_email_domains with c
 alter policy allowed_email_domains_update on public.allowed_email_domains
   using ((select private.holds('portal_admin'))) with check ((select private.holds('portal_admin')));
 
+-- Either of the two can open the panel to new people alone, so the other one hears of it. The entry is in the audit
+-- log (both tables are in it). TODO(user question, 2026-12-26): should some of this wait for the other one's approval?
+create or replace function private.tell_the_other_one() returns trigger
+  language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := public.current_person_id();
+  v_title text;
+  v_body text;
+  v_path text;
+  v_query text;
+  v_person uuid;
+begin
+  if me is null or not public.is_top() then
+    return null;   -- a seed, a job, or someone whose rights did not change
+  end if;
+  if tg_table_name = 'allowed_email_domains' then
+    v_title := alerts.name_of(me) || ' lets a new email domain sign in: ' || new.domain;
+    v_body := 'People added with an address there can sign in from now on.';
+    v_path := '/admin/audit';
+    v_query := 'table=allowed_email_domains';
+  else
+    v_person := new.id;
+    v_title := case when tg_op = 'INSERT' or new.role is distinct from old.role
+                    then alerts.name_of(me) || ' made ' || alerts.name_of(new.id) || ' ' || setup.role_label(new.role)
+                    else alerts.name_of(me) || ' changed the sign-in email of ' || alerts.name_of(new.id) || ', ' || setup.role_label(new.role) end;
+    v_body := 'Open their page to look. If you did not expect this, talk to ' || alerts.name_of(me) || '.';
+    v_path := '/people/' || new.id;
+  end if;
+  perform setup.tell(p.id, 'role_changed', v_title, v_body, v_path, v_query)
+  from public.people p where p.role in ('founder', 'business_head') and p.id is distinct from me and p.id is distinct from v_person;
+  return null;
+end $$;
+comment on function private.tell_the_other_one() is
+  'P2-T11: when the Founder or the Business Head adds a sign-in domain, or makes someone HR, Portal Admin, Business Head or Founder (or gives such a person who never signed in another email), the other one is told (docs/04 §3 note 15).';
+revoke all on function private.tell_the_other_one() from public, anon, authenticated;
+create trigger allowed_email_domains_80_tell after insert or update of domain on public.allowed_email_domains
+  for each row execute function private.tell_the_other_one();
+create trigger people_80_tell_insert after insert on public.people
+  for each row when (new.role in ('hr', 'portal_admin', 'business_head', 'founder')) execute function private.tell_the_other_one();
+create trigger people_80_tell_update after update of role, work_email on public.people
+  for each row when (new.role in ('hr', 'portal_admin', 'business_head', 'founder')
+                     and (new.role is distinct from old.role or new.work_email is distinct from old.work_email))
+  execute function private.tell_the_other_one();
+
 -- The token itself is in Vault and nobody reads it (docs/04 §3 note 2); these two add and change connections.
 alter policy integration_connections_insert on public.integration_connections with check ((select private.holds('portal_admin')));
 alter policy integration_connections_update on public.integration_connections
@@ -460,10 +514,21 @@ select pg_temp.patch('private.import_may_load(text)',
 
 alter policy audit_log_select on public.audit_log using (
   ((select public.is_top()) or table_name in (select private.reach_audit_tables()))
-  and (coalesce(table_name, '') not in ('threads', 'thread_messages', 'thread_participants', 'message_reactions', 'attachments', 'reviews')
+  and (coalesce(table_name, '') not in ('threads', 'thread_messages', 'thread_participants', 'message_reactions', 'attachments', 'reviews',
+                                        'performance_reviews')
        or (select public.can_read_audit_content(id))));
 select pg_temp.patch('public.can_see_audit_row(text)', 'me.role = ''founder''', 'me.role in (''founder'', ''business_head'')');
-select pg_temp.patch('public.can_read_audit_content(bigint)', 'not in (''founder'', ''portal_admin'')', 'not in (''founder'', ''business_head'', ''portal_admin'')');
+select pg_temp.patch('public.can_read_audit_content(bigint)', 'not in (''founder'', ''portal_admin'')', 'not in (''founder'', ''business_head'', ''portal_admin'')',
+  -- An entry is read as a whole, so one image of a review about the reader that is not shared closes it. "Not shared" is
+  -- everything but these two statuses, so also a cancelled one (P4-T05), as can_see_performance_review_row has it.
+  '  if a.table_name in (''reviews'', ''attachments'') then',
+  '  if a.table_name = ''performance_reviews''
+     and exists (select 1 from unnest(array[a.before, a.after]) i(img)
+                 where i.img ->> ''person_id'' = public.current_person_id()::text
+                   and coalesce(i.img ->> ''status'', '''') not in (''submitted'', ''acknowledged'')) then
+    return false;
+  end if;
+  if a.table_name in (''reviews'', ''attachments'') then');
 
 -- =====================================================================================================
 -- H. The columns one role owns (private.column_guard_rules): the two are added to the rows that name an owner

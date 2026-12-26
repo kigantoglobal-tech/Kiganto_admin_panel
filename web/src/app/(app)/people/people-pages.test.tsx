@@ -407,6 +407,24 @@ describe("leave, HR requests and policies", () => {
     expect(screen.queryByRole("form", { name: "Ask HR" })).toBeNull();
     expect(screen.getByText(/You are the only HR person/)).toBeVisible();
     cleanup();
+    tables.people = tables.people.filter(
+      (p) => (p as { role?: string }).role !== "hr",
+    );
+    for (const [role, other] of [
+      ["business_head", "Founder"],
+      ["founder", "Business Head"],
+      ["employee", "Business Head"],
+    ] as const) {
+      as(role);
+      await people({ tab: "hr-requests" });
+      expect(screen.queryByRole("form", { name: "Ask HR" })).toBeNull();
+      expect(
+        screen.getByText(
+          `There is no HR person here who could answer. Ask the ${other}.`,
+        ),
+      ).toBeVisible();
+      cleanup();
+    }
     tables.people.push(person("p-hr", "Hema", { role: "hr" }));
     tables.hr_requests_public = [
       REQUEST,

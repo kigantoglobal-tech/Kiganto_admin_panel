@@ -119,8 +119,8 @@ describe("leave", () => {
       "These dates are before the joining date or after the last working day.",
     ],
     [
-      "leave_requests: only HR cancels leave that has started",
-      "This leave has started, so HR changes it.",
+      "leave_requests: only HR, the Business Head or the Founder cancels leave that has started, never their own",
+      "This leave has started, so HR, the Business Head or the Founder changes it.",
     ],
   ])("says in plain words: %s", async (message, words) => {
     result = { data: null, error: { code: "42501", message } };

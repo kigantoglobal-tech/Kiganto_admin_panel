@@ -249,9 +249,9 @@ export async function HrRequestsTab() {
           <p className="text-sm">{TAKEN_OVER}</p>
         ) : otherHr === false ? (
           <p className="text-sm">
-            {answers
+            {me.role === "hr"
               ? "You are the only HR person here, and nobody answers their own request. Ask the Business Head."
-              : "There is no HR person here who could answer. Ask the Business Head."}
+              : `There is no HR person here who could answer. Ask the ${me.role === "business_head" ? "Founder" : "Business Head"}.`}
           </p>
         ) : (
           <AskHrForm />

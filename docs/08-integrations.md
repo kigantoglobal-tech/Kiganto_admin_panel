@@ -15,9 +15,11 @@
 |---|---|---|---|---|---|---|
 | Google Workspace sign-in | OAuth (Supabase Auth Google provider) | profile, email | — | on sign-in | `people` | 1 |
 | Google Calendar and Meet | OAuth per user (calendar scope), or domain-wide delegation (Q-20) | events, free/busy | create events with Meet link | 15 min plus push channel | `meetings`, `meeting_participants` | 2 |
+| Website form (`lead-intake`) | shared secret, HMAC over time and body | leads | — | on event | `opportunities` | 2 |
+| Meta lead ads (`lead-intake`, optional) | app secret signature; page token with `leads_retrieval` | leads | — | on event | `opportunities` | 2 |
 | Kiganto CRM and Finance Invoice | API key or OAuth (Q-07, Q-08) | leads, invoices, payments | lead stage (optional) | 15 min | `opportunities`, `invoices`, `payments` | 2 |
 | Meta Marketing API | Business Manager **system user** token, partner access to client ad accounts | ad accounts, campaigns, ads, insights | — (phase 6: pause) | hourly; 7-day backfill nightly | `ad_accounts`, `ad_campaigns`, `ad_creatives`, `ad_metrics_daily`, `ad_spend_intraday` | 3 |
-| Google Ads API | OAuth refresh token of a Kiganto user with MCC access; `login-customer-id` = MCC id | customers, campaigns, metrics | — (phase 6: pause) | hourly; 7-day backfill nightly | same as Meta | 3 |
+| Google Ads API | service account (or refresh token of a Kiganto user) with MCC access; `login-customer-id` = MCC id | customers, campaigns, metrics, conversion actions | — (phase 6: pause) | hourly; the last 31 days again nightly | same as Meta | 3 |
 | Instagram and Facebook Pages (Graph API) | system user with page access | profile insights, media insights | — | daily | `social_accounts`, `social_metrics_daily`, `content_items` | 3 |
 | GA4 Data API | service account added as Viewer to each property | sessions, key events (organic) | — | daily | `seo_metrics_daily` | 3 |
 | Search Console API | service account added as user to each property | clicks, impressions, position, queries | — | daily (lags about 2 days) | `seo_metrics_daily`, `seo_keywords` | 3 |
@@ -46,21 +48,66 @@
   - the panel uses **7-day click, 1-day view** for every account, and the report says so (Q-26).
 - **Rate limits:** Meta uses business-use-case limits per ad account. The connector reads the `x-business-use-case-usage` header and backs off when usage passes 75%.
 - **Connection status:** errors code 190 (expired token), 200 or 10 (permission removed), and account `disable_reason` or a payment issue are mapped to `ad_accounts.connection_status`. These raise `ad_account_disconnected`.
+- **Built (P3-T02, TODO(Q-24), TODO(Q-26)):** edge function `sync-meta` with two jobs on the one Meta connection: `meta.spend.hourly` (:07, :27 and :47; health, today's spend, today's metrics) and `meta.insights.daily` (every 10 minutes from 01:32 to 05:22 India time; today and the last 7 whole days again, campaigns, ads; 35 days back until a nightly read of the account was finished once, `ad_accounts.history_read_at`). The mapping rules are at the top of `sync-meta/meta.ts`; the SQL (`public.ads_sync_*`) is written for Google Ads too.
+  - **Accounts:** only those the team entered in `ad_accounts`, by their number, **digits only** (without `act_`; for Google without dashes): the database refuses any other spelling, and the same number a second time. Others the token can reach are never created. An account that was never read stays `request_sent`, with the error code, until Meta gives us access. While every account is still waiting, the Integrations page says there is nothing to read yet; that is no alert.
+  - **Results:** 7-day click plus 1-day view, never Meta's own `value` (it follows each ad set's setting). Leads are `lead`, purchases `omni_purchase`; results follow the campaign's objective, and for the account's total the objective entered in the panel. Awareness has no result number.
+  - **Not in INR:** not converted. The account shows its currency and `currency_not_inr`; money columns are empty, counts are kept, and there is no snapshot for the cap alert.
+  - **Days** are the ad account's own. For an account in another time zone "today" starts and ends at another hour than in India.
+  - **Status:** 3, 7, 8, 9 or a payment `disable_reason`: `payment_issue`. Otherwise disabled or closed: `disconnected`. Both are still read.
+  - **For the Ads pages:** a day without delivery has no row; `launched_on` is empty for a campaign that began before we read it; a reel shows as `video`; picture links expire, so the page needs a stand-in; the campaigns' sum can be under the account's total, because Meta may leave out deleted ones; an account of a client who left is still read until its access is removed.
+- **Setting it up** (production; needs an admin of Kiganto's Business Manager, Q-24):
+  1. Clients share their ad accounts through **partner access**. In **Business settings**, **System users**, add "Kiganto OS" and assign it those ad accounts with **View performance** only.
+  2. A Meta app of type Business in the same Business Manager, with the **Marketing API**. In **App Review**, ask for **Advanced access** to `ads_read` and for **Full access** to the Marketing API: Meta asks for both before an app may read other companies' accounts in production. For Full access it wants 500 calls in the last 15 days with fewer than 15% errors, so the first weeks run on the lower limits. Leave **Require app secret** off: the panel stores no app secret.
+  3. Give the system user the app as well (**Assign assets**, **Apps**), or no token can be made for it. Then, on the system user, **Generate new token** for that app with `ads_read` (`business_management`, `pages_read_engagement` and `instagram_basic` only when Social needs them), without an expiry if Meta offers it. Some businesses only get 60-day tokens: then enter the expiry date in the panel and replace the token in time. Put it straight into Supabase Vault as `integ_meta`; never into a chat, a file or the panel.
+  4. Panel, **Integrations**, Meta, **Set up**: the Business Manager id and the name `integ_meta`.
+  5. `CRON_SECRET` and the two `kiganto_*` Vault secrets as for the other syncs (docs/11), and `LIVE_CALLS` = `1`. **`LIVE_CALLS` is one switch for everything:** from then on email, push, WhatsApp and Google Calendar are live too, wherever their own keys are set. Check those keys first.
+  6. Enter each ad account on its brand, digits only. **The page for this comes with P3-T04.** Until then there is no way to enter one in the panel, and nobody can import `ad_accounts.csv` (`templates/import/README.md`). So do steps 1 to 3 early, because Meta's approvals take weeks, and steps 4 to 6 after P3-T04.
+- **To check on the first real connection** (the tests use hand-written answers, not recordings): that the token works in the `Authorization` header; that every action has the `7d_click` and `1d_view` numbers; compare one account's spend, leads and purchases of 7 days with Ads Manager (7-day click, 1-day view); the size of a page for the biggest account.
 
 ### Google Ads API
 
 - **Access:**
-  - the developer token model ended on **9 September 2026**, and API access now belongs to the **Google Cloud project**, with access levels **Explorer** (2,880 operations a day), **Basic** (15,000 a day, needs an application including brand verification) and **Standard** (unlimited);
-  - for about 30 client accounts with hourly syncs, Explorer is too small. Apply for Basic (Q-23);
-  - sources: [access levels](https://developers.google.com/google-ads/api/docs/api-policy/access-levels), [developer update, Feb 2026](https://developers.google.com/ads/blog/posts/2026/02/an-update-on-google-ads-api-developer), [Explorer access](https://developers.google.com/ads/blog/posts/2025/10/explorer-access-is-now-available-for).
-- **Auth:**
-  - an OAuth refresh token of a Kiganto Google user who has access to the **MCC**;
-  - every request sends `login-customer-id` = MCC id;
-  - client accounts are linked under the MCC (the client accepts the link request).
-- **Queries:**
-  - GAQL `SELECT campaign.id, campaign.name, campaign.status, metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions, metrics.conversions_value FROM campaign WHERE segments.date DURING TODAY`;
-  - micros ÷ 10,000 = paise.
-- **Budget:** the operation count per sync is roughly accounts × queries. Batch with `SearchStream`, one query per account per hour.
+  - the developer token model ended on **9 September 2026**. API access belongs to the **Google Cloud project** of the key, with access levels **Explorer** (2,880 operations in 24 hours), **Basic** (15,000, needs brand verification first) and **Standard** (unlimited). No developer token is needed or sent;
+  - each query is one operation. Explorer is enough for about 8 accounts, Basic for 40 and more. Apply for Basic (Q-23);
+  - sources: [access levels](https://developers.google.com/google-ads/api/docs/api-policy/access-levels), [developer tokens](https://developers.google.com/google-ads/api/docs/get-started/dev-token), [quotas](https://developers.google.com/google-ads/api/docs/best-practices/quotas).
+- **Auth:** a service account that is a user of the **MCC**, or the refresh token of a Kiganto Google user who has access to it. Every request sends `login-customer-id` = MCC id. Client accounts are linked under the MCC (the client accepts the link request).
+- **Built (P3-T03, TODO(Q-23)):** edge function `sync-google-ads`, API **v26** (current; Google ends it in November 2027: change `API_VERSION` in `google.ts` before that), with two jobs on the one Google Ads connection: `google_ads.spend.hourly` (:14 and :44; health, today's spend, today's metrics) and `google_ads.metrics.daily` (01:34 to 05:24 India time; today and the last **31 full days** again, then the campaigns; 35 days back until a nightly read of the account was finished once). The mapping rules are at the top of `sync-google-ads/google.ts`.
+  - **Accounts:** only those the team entered in `ad_accounts`, by the customer id, **digits only** (`1234567890`; the database refuses dashes). An account that was never read stays `request_sent`, with the error code, until its link is accepted.
+  - **Money:** added up in micros, then rounded once to paise (10,000 micros = 1 paisa, half up). An account not in INR is not converted: it shows its currency and `currency_not_inr`, its money columns are empty, counts are kept, and there is no snapshot for the cap alert.
+  - **How long the numbers can still change: 31 days.** Google puts a conversion on the day of its **click**, and its usual window is 30 days. So the results, leads, purchases and revenue of a day can rise until 31 days later, and those of a month are final 31 days after its end (spend, impressions and clicks settle much sooner). Every night reads all 31 days again. An account that set a longer window (90 days at most) keeps its later conversions out of the panel: compare it with Google Ads and set the window back to 30 days, or tell the developer.
+  - **Results** are Google's `metrics.conversions`: the actions the account optimises for ("primary"). **Leads** are one stage of a lead, decided for the whole account from the conversion actions it counts (every run asks for them), never day by day: (1) somebody got in touch (lead form, phone call, message, contact, quote, appointment); without such an action (2) leads imported from a CRM; without those (3) qualified, (4) converted leads. The stages are never added together, because they are the same lead again. An action without a conversion in 90 days steps back behind one that has some, so an old form does not hide the qualified leads. If an account changes its actions, days older than 31 keep what "leads" meant before. **Purchases** are the categories purchase and store sale, and **revenue** is the value of those only, never a value put on a lead. An account that counts no lead action has no number of leads, and one that counts no purchase has no purchases and no revenue: empty, not 0. Sign-ups, page views and the like are in the results only.
+  - **Search impression share** is stored per day, for the account and per campaign, as Google gives it (0.0999 means "under 10%"). Show it per day; never average it. Empty where there is no Search campaign.
+  - **For the Ads pages:** a day on which nothing happened has no row; the campaign's "objective" is its type (`SEARCH`, `PERFORMANCE_MAX`); its status is in Meta's words (`ACTIVE`, `PAUSED`, `DELETED`); a budget shared by several campaigns is left empty; `launched_on` is empty for a campaign that began before we read it; frequency and single ads (`ad_creatives`) are not read. Google's change history is not read: the change log is written by the team.
+  - **Operations:** an account takes 5 in an hourly run and 6 in a nightly one; a query that fails is asked again alone. `sync_runs.operations` has the number of each run (`public.sync_run_operations`). In a simulation with 40 accounts a day took 4,560 at 1.2 seconds a request and 12,672 at 0.3.
+  - **How many accounts fit:** 40, while Google answers in about a second. At 2.5 seconds from 25 accounts on the hourly data is more than 3 hours old and "Data out of date" opens, and with 40 the nightly data is up to 44 hours old. Then the jobs need more times a day.
+- **What an error code means** (`last_error`, `sync_runs.error`). Google names its errors; the number is made from Google's own list, the error's group times 100 plus its value:
+
+| Code | Google's name | What to do |
+|---|---|---|
+| `google.1702` to `google.1725` (not 1708), `http_401`, `token_missing` | `OAUTH_TOKEN_REVOKED`, `NOT_ADS_USER` and the like; the key is refused or not one we know | make a new key and put it into Vault |
+| `google.902`, `google.911`, `google.1708` | `USER_PERMISSION_DENIED`, not linked under the MCC, customer not found | the client accepts the link request; check the customer id |
+| `google.924`, `google.908`, `google.928` | `CUSTOMER_NOT_ENABLED`, sign-up not finished, suspended | the client opens the account in Google Ads |
+| `google.116`, `google.559` | not Google's 10 digits; a manager account | enter the client account's own 10 digits |
+| `google.932`, `google.905`, `google.909`, `google.912`, `google.927`, `google.1726`, `google.1727`, `http_403` | the Google Cloud project has no approved access, its terms are not signed, or the API is off | Google Cloud console, Google Ads API, Overview |
+| `google.6603` | `INVALID_LOGIN_CUSTOMER_ID` | the MCC id on the connection is missing or wrong |
+| `google.1102` to `google.1106`, `rate_limited` | the daily limit or too many queries at once | nothing, or apply for the next access level |
+| `google.138` | this API version has ended | the developer changes the version |
+| `http_400` | a query that Google did not understand | nothing on the key or the account: tell the developer |
+
+- **Setting it up** (production; TODO(Q-23): the MCC id, whether all client accounts are linked, and who makes the key). Steps 1 to 4 can start now; Google's checks can take weeks:
+  1. **Manager account.** Kiganto's Google Ads manager account (MCC) has a 10-digit id at the top of ads.google.com. In it: **Accounts**, **Sub-account settings**, plus, **Link existing account**, and enter each client's customer id. The client accepts in its own account: **Admin**, **Access and security**, **Managers**. We never ask for a client's password.
+  2. **A Google Cloud project of its own**, for example `kiganto-os-ads`, for nothing but the Google Ads API. Never use the project of the Google sign-in (docs/10 step 8): Basic access needs a project that is **External** and **In production**, and the sign-in project must stay **Internal**, or its sign-in screen opens to every Google account.
+     In the new project: enable the **Google Ads API**; then **Google Auth Platform**, **Get started** (app name, a company group email); then **Audience**: User type **External**, Publishing status **In production**.
+  3. **Access level.** On the Google Ads API's Overview page, **Upgrade access level**: first **Explorer** (reviewed automatically). Then the **brand verification** that Basic needs: **Google Auth Platform**, **Branding**, fill in and save the company's details, **Verify branding** (the button is only there when step 2 is done). When it passes, click **Publish branding within 7 days**: after that the result expires and the verification has to be done again. Then apply for **Basic** straight away. Standard is not needed. No developer token is needed any more.
+  4. **Key.** TODO(Q-23), default: a **service account**, because it does not stop when a person leaves or changes a password. In the same project: **IAM and admin**, **Service accounts**, make "Kiganto OS ads", then **Keys**, **Add key**, JSON.
+     - *If Google refuses to make a key:* organisations made since 3 May 2024 have the rule "Disable service account key creation" (`iam.managed.disableServiceAccountKeyCreation`) on from the start. Somebody with the role **Organization policy administrator** makes an exception for this **one project**: project `kiganto-os-ads`, **IAM and admin**, **Organization policies**, that rule, **Manage policy**, override the parent's policy, not enforced. After the key is made, set it back to inherit: a key that exists goes on working. Never switch the rule off for the whole organisation. Without an exception, use a person's sign-in (below).
+     - In the MCC: **Admin**, **Access and security**, plus, enter the service account's address with **Read only** access; a second administrator may have to approve it.
+     - The whole key file goes into Supabase Vault as `integ_google_ads`, then the file is deleted; never into a chat, a mail or the panel.
+     - Or a person's sign-in: an OAuth client in the same project and a refresh token with the scope `https://www.googleapis.com/auth/adwords`, stored under the same name as `{"client_id": "...", "client_secret": "...", "refresh_token": "..."}`. The project must be "In production" as in step 2, or the token ends after 7 days.
+  5. Panel, **Integrations**, Google Ads, **Set up**: the MCC id and the name `integ_google_ads`.
+  6. `CRON_SECRET` and the two `kiganto_*` Vault secrets as for the other syncs (docs/11), and `LIVE_CALLS` = `1`. This one switch also turns on email, push, WhatsApp, Google Calendar and Meta wherever their own keys are set: check those first.
+  7. Enter each client account on its brand, platform Google, the customer id without dashes. The page for this comes with P3-T04.
+- **To check on the first real connection** (the tests use hand-written answers, not recordings): that a number that is 0 is sent as 0 and not left out; one account's cost, conversions and value of the last **35 days** against the Google Ads page, and the same days again a week later; its conversion actions, their categories and windows, and whether "leads" is the stage the team means; what Google says for an account whose link is not accepted; the size of an answer for the biggest account (a page is halved until it is under 5 MB); the seconds a run takes.
 
 ### Google Calendar and Meet
 
@@ -109,6 +156,59 @@
   - a stable client id to map to `brands.crm_account_id`.
 - **If there is no API yet:** a scheduled CSV export to a Drive folder, imported nightly, as a stopgap; or the panel becomes the invoice record (option B in F20).
 
+### Lead intake: website form and Meta lead ads
+
+Built in P2-T09: edge function `lead-intake`. Leads live in the panel; `crm_lead_id` links one to Kiganto CRM later, and nothing is read from the CRM (TODO(Q-07): option A). Setting it up: [docs/11, Lead intake](11-staging-setup.md#lead-intake-optional).
+
+**Website form.** `POST https://<project reference>.supabase.co/functions/v1/lead-intake/website`, sent by the website's **server**, never from the visitor's browser, because the secret would be readable there.
+
+| Field | Rule |
+|---|---|
+| `delivery_id` | Required. A new UUID for each form that is sent |
+| `company_name` | Required, up to 200 characters, no web address |
+| `email`, `phone` | At least one. Phone: digits, spaces and `+ ( ) - . /` |
+| `contact_name`, `city`, `page` | Up to 200, 120 and 200 characters. `page` is where the form was filled in |
+| `services` | Service codes, for example `["social_media"]`. A code the panel does not know is left out |
+| `message` | Up to 2,000 characters |
+
+- **Signature:** the header `x-kiganto-signature: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<body>")>` over the exact body that is sent. It is good for 5 minutes, so sign again when you send again.
+
+  ```js
+  import { createHmac, randomUUID } from "node:crypto";
+
+  const body = JSON.stringify({ delivery_id: randomUUID(), company_name: "Demo Foods", email: "riya@demo-foods.test" });
+  const t = Math.floor(Date.now() / 1000);
+  const v1 = createHmac("sha256", process.env.WEBSITE_LEAD_SECRET).update(`${t}.${body}`).digest("hex");
+  await fetch(`${functionsUrl}/lead-intake/website`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-kiganto-signature": `t=${t},v1=${v1}` },
+    body,
+  });
+  ```
+
+  To check your own code: secret `0123456789abcdef0123456789abcdef`, `t` 1798000000 and the body `{"company_name":"Demo Foods"}` give `baa8285fbf2d985b5c030a12a4062d7d1943c1759e7b6ee770ce05bd8897c1d5`.
+
+| Answer | What the website does |
+|---|---|
+| 202 | Taken. A delivery sent twice gives 202 again and makes one lead |
+| 400 `invalid` | `fields` names the fields that are wrong |
+| 401 | Signature, time or secret is wrong. The function's log says which |
+| 409 | This `delivery_id` was used for another form. Use a new one |
+| 413 | Larger than 16 KB |
+| 429, 503, no answer | Keep the form and send it again later with the same `delivery_id`. 30 forms in 10 minutes are taken |
+
+No answer says whether a lead like it exists. The website should have its own protection against bots: a flood of false forms would use up the 30.
+
+**Meta lead ads (optional).** Callback address `.../functions/v1/lead-intake/meta`. Meta sends only an id, signed with the app secret; the panel keeps it. The lead itself is read from the Graph API only with `LIVE_CALLS=1` and `META_LEADS_ACCESS_TOKEN`.
+
+- **Pages:** only leads of the pages in `META_LEADS_PAGE_IDS` are taken, so a client's page connected to the same app does not fill Kiganto's sales. Without the list the route is off. A log line "0 announced" means that a page's id is missing in it.
+- **A lead that cannot be read:** an outage, an expired token or a rate limit answers 503, so Meta sends again. After ten refusals of the lead itself, or after 90 days (Meta deletes it then), it is final. `/sales` shows Sales Operations how many wait and how many will not come. They add them by hand from Meta's Leads Centre and click "They are all added".
+- **To check on the first real connection:** the Graph version, field names and error codes (`lead-intake/meta.ts`). The tests follow the API reference and are not recorded.
+
+**Text** from both is made plain: no invisible characters, no half emoji. A company name needs a letter or a digit. A Meta form without a company gives "Company not given (contact name)".
+
+**Duplicates** are found by email, phone (an Indian number in any spelling) and company name (without Pvt Ltd, LLP and the like). A lead shows the three most alike, with the reason, and how many more there are. They are never merged.
+
 ### WhatsApp Cloud API
 
 - **Setup:** a WhatsApp Business Account, a phone number registered on the Cloud API, and **utility** templates approved for:
@@ -149,6 +249,7 @@ interface Connector<T extends Target, Raw, Row> {
   job: string;                                          // e.g. 'meta.insights.hourly'
   hosts: readonly string[];                             // the only hosts it may call, e.g. ['graph.facebook.com']
   alertRules?: string[];                                // rules to run when the run ends
+  openFirst?: boolean;                                  // more work than one run: finish what is open first
   window(now, lastRead): Window;                        // the days to read of one account, e.g. lastDays(now, 7, lastRead)
   listTargets(ctx): Promise<T[]>;                       // e.g. connected ad_accounts
   fetchPage(ctx, target, window, cursor): Promise<Page<Raw>>;  // one page and the next cursor
@@ -164,6 +265,8 @@ What the runner does for every connector:
 - **Records the run:** records read, written and unusable, accounts read and failed, a short error code. One account that fails does not stop the others; the run is then `partial`.
 - **Waits and retries:** a server error or timeout is tried 4 times in all; a rate limit is waited out when there is time. When there is not, that account is left for the next run and the others go on; refused again there, with no page in between, it counts as failed. Two accounts limited in a row stop the run: the limit is then the whole connection's.
 - **Asks every account in every run:** an account that needs more than one turn stays open, with its own window and page, and goes on after the others with the time that is left, in this run and the next ones. While others wait, one account takes at most half of the time that is left. When one run is too short to ask everyone, the next one asks the rest first.
+- **`openFirst`, for more work than one run:** a connector that sets it goes on with what the last run left open before it asks those who were not asked yet. Without it every run opens more accounts than it ends, and with many accounts the time to which everyone was read falls behind although each one is read.
+- **Awaited accounts:** a target the connector marks `awaited` was never read and may have no access yet. When there are no others, the run closes as `no_accounts`: nothing to read, not a failed sync.
 - **Ends every account:** a next page that repeats, more than 1,000 pages in one window, or an answer over 5 MB fails that account only. An empty next page is the end. A failed account is read again in the next round, from where it was last read to.
 - **Stops at 40 seconds** and saves its place after every page.
 - **Says how good the data is:** up to the time to which **every** account was read, not up to the last run. One slow or failing account holds that time back: the page says "Not every account is read yet", `integration_stale` opens when that time is more than 3 hours (hourly) or 30 hours (daily) ago, and `alerts.source_stale()` is true from the first run until everyone was read once. Only an account we have no access to does not hold it back.
@@ -180,10 +283,11 @@ What the runner does for every connector:
    - Rate limits: throw kind `rate_limit` with the provider's wait. Meta's are per ad account, and the runner then goes on with the others. When one account must be given up at once, throw kind `target`.
    - A refused token stops the run without `targetDone`: accounts that show their own `connection_status` have to be marked by the connector.
    - A new error code goes into `CODES` in `runner.ts` and into `private.sync_error_code`, in a new migration (`runner.test.ts` compares the two: point it at that migration). Provider error numbers need no entry: `graph.`, `google.`, `youtube.` or `linkedin.` and up to 6 digits.
+   - A provider with a daily limit on requests: count them and pass the run's total to `public.sync_run_operations(provider, total)`, as `sync-google-ads` does. `sync_runs.operations` keeps it.
 2. **Function `sync-<name>`:** `Deno.serve((req) => handleSync(req, "sync-<name>", [connectors], { store: createSyncStore(db), fetch, live: liveFromEnv(env), log, cronSecret }))`, with `verify_jwt = false` in `config.jsonc` as `dispatch` has.
 3. **Migration:** a function `private.sync_registry_<name>()` returning `(job, function_name, provider, cadence, cron, token)`: cadence `hourly` or `daily`, cron in UTC, token `vault`. Revoke execute on it from `public, anon, authenticated, service_role`. End with `select private.schedule_sync_jobs(true);`. Nothing else is needed for the schedule or for `integration_stale`.
    - **Two jobs on one connection** never run together: the second answers `busy` and does nothing until its next time. Give them different minutes (Meta ads and social share the Meta connection).
-   - **More than 40 seconds of work** needs more than one cron time: a daily job that needs 3 runs gets 3 or more times a night, an hourly one runs every 20 minutes. Otherwise the data is late by design, and the page and the alert say so.
+   - **More than 40 seconds of work** needs more than one cron time: a daily job that needs 3 runs gets 3 or more times a night, an hourly one runs every 20 minutes. Set `openFirst` as well. Otherwise the data is late by design, and the page and the alert say so.
 4. **CI:** a step for the new function in `.github/workflows/ci.yml`.
 5. **Alert rules on the data:** begin the rule with `where not alerts.source_stale('<provider>', p_now)`, and name it in the connector's `alertRules`, so that it runs when the sync ends.
 

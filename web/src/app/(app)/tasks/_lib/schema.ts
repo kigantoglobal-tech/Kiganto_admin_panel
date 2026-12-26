@@ -60,6 +60,8 @@ export const newTaskSchema = z.object({
   assignee_id: z.guid("Choose who will do the work."),
   reviewer_id: optionalId,
   brand_id: optionalId,
+  /** The line of the brand's SOW it delivers (P2-T04). */
+  sow_item_id: optionalId,
   priority: z.enum(ENUM_VALUES.priority, "Choose a priority."),
   effort: z.enum(ENUM_VALUES.effort, "Choose the effort."),
   due: z
@@ -129,5 +131,12 @@ export const moveSchema = z
       });
     }
   });
+
+export const sowLineSchema = z.object({
+  task_id: id,
+  sow_item_id: optionalId,
+  /** The line the form was filled with; empty when there was none. */
+  seen: optionalId,
+});
 
 export type MoveInput = z.input<typeof moveSchema>;

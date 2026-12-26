@@ -150,7 +150,7 @@ insert into public.studio_items (id, brand_id, type, title, owner_id, due_on) va
   ('17000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000005', 'video', 'Gym reel', 'a0000000-0000-4000-8000-000000000004', '2026-12-30'),
   ('17000000-0000-4000-8000-000000000003', 'b0000000-0000-4000-8000-000000000003', 'design', 'Label refresh', 'a0000000-0000-4000-8000-000000000009', '2026-12-31'),
   ('17000000-0000-4000-8000-000000000004', 'b0000000-0000-4000-8000-000000000006', 'ugc', 'Lab UGC', 'a0000000-0000-4000-8000-000000000011', '2027-01-05');
-insert into public.sows (id, brand_id) values ('17100000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000002');
+insert into public.sows (id, brand_id, status) values ('17100000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000002', 'signed');  -- P2-T04: work names lines of a signed SOW
 insert into public.sow_items (id, sow_id, service_id, deliverable)
   select '17110000-0000-4000-8000-000000000001', '17100000-0000-4000-8000-000000000001', s.id, '8 photos a month'
   from public.services s where s.code = 'photography';

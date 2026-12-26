@@ -2,7 +2,7 @@
 
 # Data model (Supabase Postgres)
 
-114 tables, 74 enums. Every table has row level security on. Unless marked otherwise, each table also has `id` (uuid, primary key), `created_at`, `created_by`, `updated_at` and `updated_by`, filled by the system.
+115 tables, 74 enums. Every table has row level security on. Unless marked otherwise, each table also has `id` (uuid, primary key), `created_at`, `created_by`, `updated_at` and `updated_by`, filled by the system.
 
 **Conventions.** Money is `bigint` paise (columns typed `money` below; the CSV templates use rupees with an `_inr` suffix and the importer converts). Times are `timestamptz` stored in UTC and shown in Asia/Kolkata. Dates that belong to a working day (`work_date`, `period_month`) are IST dates. Nothing is hard-deleted: records are cancelled, ended or archived, and the audit log keeps before and after values. People are linked by id, never by name.
 
@@ -92,7 +92,7 @@
 - **Organisation:** [`business_units`](#business-units), [`departments`](#departments), [`people`](#people), [`people_private`](#people-private), [`people_costs`](#people-costs), [`access_grants`](#access-grants), [`delegations`](#delegations), [`allowed_email_domains`](#allowed-email-domains), [`holidays`](#holidays), [`sectors`](#sectors), [`studio_categories`](#studio-categories)
 - **Clients:** [`brands`](#brands), [`brand_contacts`](#brand-contacts), [`brand_members`](#brand-members), [`brand_links`](#brand-links), [`client_issues`](#client-issues)
 - **Catalogue:** [`services`](#services), [`contracts`](#contracts), [`contract_services`](#contract-services), [`sows`](#sows), [`sow_items`](#sow-items), [`monthly_deliverables`](#monthly-deliverables)
-- **Sales:** [`opportunities`](#opportunities), [`opportunity_stage_history`](#opportunity-stage-history), [`calls`](#calls), [`growth_plans`](#growth-plans), [`proposals`](#proposals), [`proposal_follow_ups`](#proposal-follow-ups), [`onboarding_items`](#onboarding-items)
+- **Sales:** [`opportunities`](#opportunities), [`opportunity_stage_history`](#opportunity-stage-history), [`calls`](#calls), [`growth_plans`](#growth-plans), [`proposals`](#proposals), [`proposal_follow_ups`](#proposal-follow-ups), [`onboarding_items`](#onboarding-items), [`platform_access`](#platform-access)
 - **Billing:** [`invoices`](#invoices), [`payments`](#payments)
 - **Work:** [`projects`](#projects), [`project_members`](#project-members), [`milestones`](#milestones), [`tasks`](#tasks), [`task_events`](#task-events), [`task_templates`](#task-templates), [`blockers`](#blockers), [`handoffs`](#handoffs), [`reviews`](#reviews), [`daily_updates`](#daily-updates), [`daily_update_items`](#daily-update-items), [`department_summaries`](#department-summaries), [`meetings`](#meetings), [`meeting_participants`](#meeting-participants), [`calendar_busy`](#calendar-busy)
 - **Performance ads:** [`ad_accounts`](#ad-accounts), [`ad_campaigns`](#ad-campaigns), [`ad_metrics_daily`](#ad-metrics-daily), [`ad_spend_intraday`](#ad-spend-intraday), [`ad_creatives`](#ad-creatives), [`ad_change_log`](#ad-change-log), [`tracking_checks`](#tracking-checks)
@@ -540,7 +540,7 @@ One line of deliverables per service per month.
 
 ### monthly_deliverables
 
-Planned vs delivered per SOW line per month. delivered_qty is counted from linked work where possible.
+Planned vs delivered per SOW line per month. delivered_qty is counted from linked work; the Team Lead's correction is a separate number.
 
 - **Updated:** Created on the 1st; updated as work is delivered
 - **Who can see it (RLS):** Same as the brand.
@@ -551,8 +551,12 @@ Planned vs delivered per SOW line per month. delivered_qty is counted from linke
 | `brand_id` | uuid | required, → `brands` | System (computed or set automatically) | Brand |
 | `sow_item_id` | uuid | required, → `sow_items` | System (computed or set automatically) | SOW line |
 | `month` | date | required | System (computed or set automatically) | First day of the month |
-| `planned_qty` | numeric |  | System (computed or set automatically) | From the SOW line |
-| `delivered_qty` | numeric |  | System (computed or set automatically), Team Lead (department head) | Counted from content, studio and task records; Team Lead corrects |
+| `planned_qty` | numeric |  | System (computed or set automatically) | From the SOW line; 0 when the line is not planned this month |
+| `delivered_qty` | numeric |  | System (computed or set automatically) | Counted from linked work: content published, studio items delivered, tasks closed |
+| `correction_qty` | numeric |  | Team Lead (department head) | The Team Lead's correction, added to the count; can be negative |
+| `correction_note` | text |  | Team Lead (department head) | Why the count is corrected; required with a correction |
+| `corrected_by` | uuid | → `people` | System (computed or set automatically) | Who corrected it |
+| `corrected_at` | timestamptz |  | System (computed or set automatically) | When |
 | `note` | text |  | Team Lead (department head) | Why it is behind |
 
 ## Sales
@@ -711,19 +715,39 @@ Client onboarding checklist (blueprint 6.3). Not applicable needs a reason.
 
 - **Updated:** During onboarding
 - **Who can see it (RLS):** Same as the brand.
-- **Unique:** (brand_id, item_code)
+- **Unique:** (brand_id, opportunity_id, item_code)
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
 | `brand_id` | uuid | required, → `brands` | System (computed or set automatically) | Brand |
+| `opportunity_id` | uuid | → `opportunities` | System (computed or set automatically) | The deal this onboarding belongs to; a second deal of the brand has its own checklist |
 | `item_code` | text | required | System (computed or set automatically) | signed_scope, commercials, contacts, goals, assets_access, owners_assigned, timeline, cadence, kickoff, final_review |
 | `label` | text | required | System (computed or set automatically) | Checklist text |
 | `owner_id` | uuid | → `people` | Account Manager | Who does it |
 | `due_on` | date |  | Account Manager | Due |
 | `status` | enum checklist_status | required, default `'pending'` | Account Manager, Team Lead (department head) | pending, done, not_applicable |
 | `na_reason` | text |  | Account Manager | Required for not_applicable |
-| `done_by` | uuid | → `people` | System (computed or set automatically) | Who ticked it |
+| `done_by` | uuid | → `people` | System (computed or set automatically) | Who closed it (done or not applicable); empty when the panel read it from the records |
 | `done_at` | timestamptz |  | System (computed or set automatically) | When |
+
+### platform_access
+
+Access to the client's accounts, one row per platform: partner or manager access only, never a password (G-07).
+
+- **Updated:** During onboarding; when access is lost
+- **Who can see it (RLS):** Same as the brand.
+- **Unique:** (brand_id, platform)
+
+| Column | Type | Rules | Who fills it | Meaning |
+|---|---|---|---|---|
+| `brand_id` | uuid | required, → `brands` | System (computed or set automatically), Account Manager | Brand |
+| `platform` | text | required | System (computed or set automatically), Account Manager | meta_business, google_ads, google_analytics, search_console, youtube, linkedin |
+| `status` | text | required, default `'not_requested'` | Account Manager | not_requested, request_sent, connected, not_needed |
+| `not_needed_reason` | text |  | Account Manager | Required for not_needed |
+| `requested_at` | timestamptz |  | System (computed or set automatically) | When the request was sent |
+| `requested_by` | uuid | → `people` | System (computed or set automatically) | Who sent it |
+| `connected_at` | timestamptz |  | System (computed or set automatically) | When the access was confirmed |
+| `connected_by` | uuid | → `people` | System (computed or set automatically) | Who confirmed it |
 
 ## Billing
 
@@ -843,7 +867,7 @@ Dated, accepted checkpoints of a project.
 | `acceptance_criteria` | text | imp | Team Lead (department head) | How it is accepted |
 | `accepted_by` | uuid | → `people` | Team Lead (department head), Account Manager | Reviewer or client proxy |
 | `accepted_at` | timestamptz |  | System (computed or set automatically) | When accepted |
-| `accept_barred_ids` | uuid[] |  | System (computed or set automatically) | Who handed it in, or owned the project then or since; they do not accept it (AI and Tech) |
+| `accept_barred_ids` | uuid[] |  | System (computed or set automatically) | Who handed it in, or owned the project then or since; they do not accept it |
 
 ### tasks
 
@@ -862,6 +886,7 @@ The operating backbone (blueprint section 5). Every change is logged in task_eve
 | `brand_id` | uuid | imp, → `brands` | Team Lead (department head), Account Manager | Brand |
 | `project_id` | uuid | imp, → `projects` | Team Lead (department head) | Project |
 | `milestone_id` | uuid | → `milestones` | Team Lead (department head) | Milestone |
+| `sow_item_id` | uuid | → `sow_items` | Team Lead (department head), Account Manager | SOW line it delivers |
 | `unit_id` | uuid | → `business_units` | System (computed or set automatically) | From department |
 | `department_id` | uuid | required, imp, → `departments` | Team Lead (department head) | Where the work belongs |
 | `assigned_by` | uuid | required, → `people` | System (computed or set automatically) | Creator or delegator |
@@ -1121,7 +1146,7 @@ Each brand's Meta ad account and Google Ads customer, connected through partner 
 |---|---|---|---|---|
 | `brand_id` | uuid | required, imp, → `brands` | Team Lead (department head), Portal Admin (IT) | Brand |
 | `platform` | enum ad_platform | required, imp | Team Lead (department head), Portal Admin (IT) | meta or google |
-| `external_id` | text | required, imp | Team Lead (department head), Portal Admin (IT) | act_... or customer id without dashes |
+| `external_id` | text | required, imp | Team Lead (department head), Portal Admin (IT) | The account number, digits only: no act_, no dashes |
 | `name` | text |  | Meta Marketing API / Graph API sync, Google Ads API sync | Account name |
 | `currency` | text | default `'INR'` | Meta Marketing API / Graph API sync, Google Ads API sync | Account currency |
 | `connection_status` | enum connection_status | default `'request_sent'` | System (computed or set automatically), Meta Marketing API / Graph API sync, Google Ads API sync | Health of the link |
@@ -1134,6 +1159,7 @@ Each brand's Meta ad account and Google Ads customer, connected through partner 
 | `owner_id` | uuid | imp, → `people` | Team Lead (department head) | Ads executive on it |
 | `last_synced_at` | timestamptz |  | System (computed or set automatically) | Freshness |
 | `last_error` | text |  | System (computed or set automatically) | Last sync error |
+| `history_read_at` | timestamptz |  | System (computed or set automatically) | When the first nightly read, which goes back 35 days, was finished; empty: the next one goes back as far |
 
 ### ad_campaigns
 
@@ -1159,7 +1185,7 @@ Campaigns from the platforms plus planned launch dates.
 
 Daily metrics per account and campaign. Ratios are always sum over sum.
 
-- **Updated:** Hourly for today, daily backfill of 7 days
+- **Updated:** Hourly for today; every night the last 7 days again (Meta) or 31 (Google)
 - **Who can see it (RLS):** Same as the ad account.
 - **Unique:** (ad_account_id, date, campaign_id)
 
@@ -1178,6 +1204,7 @@ Daily metrics per account and campaign. Ratios are always sum over sum.
 | `purchases` | numeric | default `0` | Meta Marketing API / Graph API sync, Google Ads API sync | Purchases |
 | `revenue` | money (paise) | default `0` | Meta Marketing API / Graph API sync, Google Ads API sync | Attributed revenue (paise) |
 | `frequency` | numeric(6,2) |  | Meta Marketing API / Graph API sync | Meta frequency |
+| `search_impression_share` | numeric(5,4) |  | Google Ads API sync | Google Search: share of the possible impressions, 0 to 1 (0.0999: under 10%). Shown per day, never averaged |
 | `synced_at` | timestamptz |  | System (computed or set automatically) | When pulled |
 
 ### ad_spend_intraday
@@ -1314,6 +1341,7 @@ Content calendar: every post, reel, story, blog page; QC before publishing.
 | `owner_id` | uuid | required, imp, → `people` | Team Lead (department head) | Social executive |
 | `designer_id` | uuid | imp, → `people` | Team Lead (department head) | Designer or editor |
 | `studio_item_id` | uuid | → `studio_items` | Employee | Studio asset used |
+| `sow_item_id` | uuid | → `sow_items` | Employee, Team Lead (department head) | SOW line it delivers |
 | `qc_checklist` | jsonb |  | Employee, Team Lead (department head) | Kiganto QC checklist answers |
 | `qc_passed_by` | uuid | → `people` | Team Lead (department head) | QC reviewer |
 | `qc_passed_at` | timestamptz |  | System (computed or set automatically) | When QC passed (required before scheduling) |
@@ -2446,6 +2474,7 @@ Every sync job run.
 | `rows_failed` | int |  | System (computed or set automatically) | Read but not usable |
 | `targets_total` | int |  | System (computed or set automatically) | Accounts, pages or sites to read |
 | `targets_failed` | int |  | System (computed or set automatically) | Of those, how many failed |
+| `operations` | int |  | System (computed or set automatically) | Requests that count against the provider's daily limit (Google Ads) |
 | `error` | text |  | System (computed or set automatically) | First error, a short code (never a provider's text) |
 | `connection_id` | uuid | → `integration_connections` | System (computed or set automatically) | The connection it ran for; one running run each |
 | `lease_until` | timestamptz |  | System (computed or set automatically) | A running run past this has died |

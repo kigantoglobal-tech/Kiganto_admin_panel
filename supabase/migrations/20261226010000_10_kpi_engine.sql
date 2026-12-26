@@ -1,6 +1,6 @@
--- P4-T01 (1 of 3): the KPI engine (docs/02 F19, docs/07 §5; spec kpi_definitions, kpi_targets,
+-- P4-T01 (1 of 2): the KPI engine (docs/02 F19, docs/07 §5; spec kpi_definitions, kpi_targets,
 -- kpi_measurements). The functions of the Founder, Business Head, Digital Marketing Head and Operations
--- Head KPIs are in 20261226011000_10_kpi_management; who accepts a milestone is in 20261226012000.
+-- Head KPIs are in 20261226011000_10_kpi_management; who accepts a milestone is in 20261226091000.
 --
 --   A. Column kpi_measurements.breakdown (spec first), schema kpi, its types and kpi.runs.
 --   B. Days and periods.

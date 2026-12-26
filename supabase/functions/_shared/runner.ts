@@ -13,6 +13,7 @@
 //             ask everyone is followed by one that first asks the rest. Pages that repeat, more than MAX_PAGES of
 //             them, or an answer that is too large fail that target alone; the next round reads it again, from
 //             where it was last read to.
+//             With openFirst, what the last run left open goes on before those who were not asked yet.
 //   good      the data is good up to the time to which EVERY target was read (everyoneReadTo). A slow or failing
 //             target holds that time back, however often the others are read: the last good sync and the stale
 //             alert go by it. Only a target without access (a SyncError with a status) does not.
@@ -248,6 +249,8 @@ async function runConnection<T extends Target, Raw, Row>(
   let pages = 0;
   /** A round over every target ended in this run with nothing left open. */
   let clean = false;
+  /** Every target is still awaited, and nothing but its missing access was in the way (Target.awaited). */
+  let onlyAwaited = false;
 
   const close = async (status: RunStatus, error: string | null, lost: LostStatus | null = null, nothingToRead = false) => {
     const code = status === "ok" ? null : safeCode(error ?? "unspecified_error", secret ?? undefined);
@@ -261,7 +264,7 @@ async function runConnection<T extends Target, Raw, Row>(
       resume: more ? state : null,
       connectionStatus: lost,
       upToDate: nothingToRead || news,
-      completeAt: news ? read : null,
+      completeAt: news && !nothingToRead ? read : null,
       alertRules: connector.alertRules ?? [],
     });
     return held ? { state: status, error: code, more, ...counts } : { state: "lock_lost" as const };
@@ -271,6 +274,7 @@ async function runConnection<T extends Target, Raw, Row>(
     close(pages > 0 ? "partial" : "failed", lost === null ? (firstError ?? code) : code, lost);
   /** Every target was asked. */
   const complete = () => {
+    if (targetsOk === 0 && onlyAwaited) return close("partial", "no_accounts", null, true);
     if (targetsOk === 0) return close("failed", firstError);
     if (firstError !== null) return close("partial", firstError);
     return counts.rows_failed > 0 ? close("partial", "unusable_rows") : close("ok", null);
@@ -357,6 +361,7 @@ async function runConnection<T extends Target, Raw, Row>(
       return await close("partial", "no_accounts", null, true);
     }
     more = true;
+    onlyAwaited = all.every((t) => t.awaited === true);
     counts.targets_total = all.length;
     const byId = new Map(all.map((t) => [t.id, t]));
     state.open = state.open.filter((p) => byId.has(p.target));
@@ -376,6 +381,8 @@ async function runConnection<T extends Target, Raw, Row>(
       if (due.length > MAX_AGAIN) state.again = [];
       else if (state.again.length > MAX_AGAIN) state.again = due;
     };
+    /** What the last run left open. */
+    const carried = new Set(state.open);
     /** Each run begins one round. What an earlier run left of its round comes first. */
     let mayBegin = saved !== null;
     const beginRound = () => {
@@ -406,8 +413,10 @@ async function runConnection<T extends Target, Raw, Row>(
         if (now() >= deadline) throw new Cut("time_limit");
         if (limitedInARow >= 2) throw new Cut("rate_limited");
         // Everyone is asked before those that need more than one turn, so that nobody waits behind them.
-        let at = waiting[0];
-        if (fresh.length > 0) {
+        // With openFirst, what the last run left has one turn before them.
+        const first = connector.openFirst ? waiting.find((p) => carried.has(p) && !hadTurn.has(p)) : undefined;
+        let at = first ?? waiting[0];
+        if (first === undefined && fresh.length > 0) {
           const { id } = fresh.shift()!;
           state.after = id;
           const before = state.again.find((p) => p.target === id);
@@ -434,6 +443,7 @@ async function runConnection<T extends Target, Raw, Row>(
         };
         const fail = async (code: string, status: LostStatus | null) => {
           startAgain(at, status !== null ? "lost" : "failed");
+          if (status === null) onlyAwaited = false;
           failedTargets.add(target.id);
           counts.targets_failed = failedTargets.size;
           state.failed ??= code;

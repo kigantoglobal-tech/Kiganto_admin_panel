@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { RequestAccessPanel } from "@/components/access/RequestAccessPanel";
+import {
+  BrandBilling,
+  showsBrandBilling,
+} from "@/app/(app)/billing/_components/BrandBilling";
 import { ErrorState } from "@/components/data/ErrorState";
 import { requireMe } from "@/lib/auth/require-me";
 import { BrandAlerts, BrandHeader } from "../_components/BrandHeader";
@@ -65,11 +69,22 @@ export default async function BrandPage({
   }
   const from = first(query.from);
   const to = first(query.to);
-  const tab = pickTab(brand.kind, first(query.tab), Boolean(from || to));
   const [header, mayEdit] = await Promise.all([
     loadBrandHeader(me, brand.id),
     mayEditBrand(me, brand.id),
   ]);
+  // Also hidden from a member who may not read this brand's contracts and
+  // invoices (a former Account Manager): the tab would say there are none.
+  const hidden =
+    showsBrandBilling(me.role, brand.kind) && header.contracts !== "hidden"
+      ? []
+      : ["billing"];
+  const tab = pickTab(
+    brand.kind,
+    first(query.tab),
+    Boolean(from || to),
+    hidden,
+  );
   return (
     <div className="flex flex-col gap-6">
       <BrandHeader brand={brand} data={header} />
@@ -78,7 +93,11 @@ export default async function BrandPage({
         view={tab === "work" ? { tab, from, to } : { tab }}
         alerts={header.alerts}
       />
-      <BrandTabs slug={brand.slug} tabs={brandTabs(brand.kind)} current={tab} />
+      <BrandTabs
+        slug={brand.slug}
+        tabs={brandTabs(brand.kind, false, hidden)}
+        current={tab}
+      />
       {/* A later tab: turn it on in _lib/brand.ts and add its panel here. */}
       {tab === "overview" ? (
         <BrandOverview
@@ -91,6 +110,11 @@ export default async function BrandPage({
       {/* P1-T26: the brand's AM, the Founder and the Business Head; others get the tasks they can read. */}
       {tab === "work" ? (
         <BrandWork brand={brand} fromParam={from} toParam={to} />
+      ) : null}
+      {tab === "billing" ? (
+        <BrandBilling
+          brand={{ id: brand.id, name: brand.name, kind: brand.kind }}
+        />
       ) : null}
       {tab === "links" ? (
         <BrandLinks me={me} brand={brand} mayEdit={mayEdit} />

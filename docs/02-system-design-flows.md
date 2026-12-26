@@ -240,14 +240,21 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 ### F12. Performance ads
 
 - **Connect:** partner or manager access only (F5). One `ad_accounts` row per platform account, with daily cap, monthly budget, ROAS floor and CPL or CPA targets.
+  - Entered on `/agency/ads/new` or the brand's Ads tab: platform, number (digits only), currency, time zone. It starts as `request_sent`; only the platform says that it is connected. The sync replaces the name, currency and time zone by the platform's own.
+  - Once it was read, its platform, number and time zone stay. An account that is no longer used is archived, not deleted: it is not read any more, raises no alerts, and keeps its figures. Brought back, it is read again from 35 days back, and shows no sums until that is done.
+  - Caps, budget and targets are in rupees. An account in another currency has none, and its money is not shown.
+  - **Monthly budget:** the account's own; when it is empty, the platform's share of the brand's approved budget plan of the month (F23, channel "Meta" or "Google"), as long as the brand has one account there.
+- **Pages:** `/agency/ads`, `/agency/ads/[id]` and the brand's Ads tab: today against the cap, the month against its pace, yesterday, the last 7 and 30 days and the month.
+  - Ratios are sum over sum. Platforms and currencies are never added together. ROAS and cost per purchase count sales accounts only, cost per lead the lead accounts.
+  - A period counts whole days in the account's own time zone. When a day of it was not read, there is no sum, and the page says why (G-10).
 - **Sync:**
   - hourly: today's spend and metrics;
   - nightly: the last days again, because conversions arrive late (Meta 7 days, Google 31).
 - **Cap protection:** `ad_spend_cap` fires at 85% and 100% of the daily cap. The panel **does not pause campaigns by itself** in phase 3; it shows a direct link to the campaign in Ads Manager. Automatic pause is a phase 6 option (Q-25).
-- **Change log:** every optimisation is recorded with what, why and the result after 3 to 7 days.
-- **Tracking QA:** a weekly check of pixel, CAPI and events on priority campaigns.
+- **Change log:** every optimisation is recorded with what, why, the expected effect, and the result after 3 to 7 days. Only the person who recorded a change can correct it; everyone who works on the account can add the result.
+- **Tracking QA:** a weekly check of pixel, CAPI and events on priority campaigns: who checked when, what works, and when the next one is due (7 days later). The Team Lead marks the priority campaigns.
 - **Creative fatigue:** computed from 7-day frequency and the week-on-week CTR change, and sent as a replacement brief to Studio (F9).
-- **Alerts:** `ad_spend_cap`, `roas_below_floor`, `budget_pacing_off`, `ad_account_disconnected`, `creative_fatigue`, `integration_stale`.
+- **Alerts:** `ad_spend_cap`, `roas_below_floor`, `budget_pacing_off`, `ad_account_disconnected`, `creative_fatigue`, `tracking_check_due`, `integration_stale`.
 - **KPIs:** ADS-01 to ADS-07.
 - **API notes:**
   - since 12 Jan 2026 Meta no longer returns the 7-day-view and 28-day-view attribution windows, so the panel uses 7-day click and 1-day view (Q-26);

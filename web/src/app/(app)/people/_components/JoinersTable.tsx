@@ -62,7 +62,7 @@ export function JoinersTable({
   const dept = (id: string | null) =>
     departments.find((d) => d.id === id)?.name ?? null;
   return (
-    <div className="overflow-x-auto rounded-xl border">
+    <div className="relative overflow-x-auto rounded-xl border">
       <table className="w-full text-[13px]" aria-label="Joiners">
         <thead className="bg-muted/40 text-muted-foreground text-left">
           <tr>

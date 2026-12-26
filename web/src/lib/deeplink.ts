@@ -91,7 +91,8 @@ function uuidOrNull(value: string | null): string | null {
  * Reads `thread`, `msg`, `alert` and `tab`. Never throws. Rules:
  * - an href that is not a valid URL opens nothing;
  * - an id that is not a UUID, or a parameter given twice, is ignored;
- * - a link with both `thread` and `alert` is ambiguous and opens nothing;
+ * - a link with both `thread` and `alert` opens the alert: the engine writes
+ *   both for an alert about a remark, and its Go to opens the remark;
  * - a bad `msg` drops only the message, the thread still opens;
  * - `tab` must be a slug, and one of `options.tabs` when the page passes its tabs.
  */
@@ -102,18 +103,16 @@ export function parseDeepLink(
   const params = toParams(input);
   const thread = uuidOrNull(single(params, DEEP_LINK_PARAM.thread));
   const alert = uuidOrNull(single(params, DEEP_LINK_PARAM.alert));
-  const both =
-    params.has(DEEP_LINK_PARAM.thread) && params.has(DEEP_LINK_PARAM.alert);
 
   let overlay: DeepLinkOverlay | null = null;
-  if (!both && thread) {
+  if (alert) {
+    overlay = { kind: "alert", id: alert };
+  } else if (thread) {
     overlay = {
       kind: "thread",
       id: thread,
       messageId: uuidOrNull(single(params, DEEP_LINK_PARAM.message)),
     };
-  } else if (!both && alert) {
-    overlay = { kind: "alert", id: alert };
   }
 
   const rawTab = single(params, DEEP_LINK_PARAM.tab);

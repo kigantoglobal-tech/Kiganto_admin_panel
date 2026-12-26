@@ -21,6 +21,7 @@ import {
 // P1-T19 role homes, against local Supabase: every role lands on its home
 // (role_profiles.home_page: leadership, manager, personal or admin), and a
 // few numbers on the home equal the same count asked of the database as
+// (every number of every home: f01-homes.spec.ts, P4-T10)
 // that person (RLS applies, as PostgREST does), which is the QA SQL check of
 // orchestration/reports/P1-T19-build.md.
 //
@@ -247,7 +248,8 @@ test.describe("P1-T19 role homes", () => {
     "needs Supabase, KIGANTO_TEST_SIGN_IN=on, E2E_TEST_PASSWORD and the local E2E_DATABASE_URL",
   );
   // One person signed in at a time: the seeded people are linked and unlinked in turn.
-  test.describe.configure({ mode: "serial" });
+  // Not "serial": there the first role that fails hides every role after it.
+  test.describe.configure({ mode: "default" });
 
   test.afterAll(() => {
     for (const who of EVERYONE) unlink(who);
@@ -279,19 +281,19 @@ test.describe("P1-T19 role homes", () => {
         await expect(
           page.locator('[data-home-section="team-work"]'),
         ).toHaveCount(
-          tasksAccess(who.role) !== "own" &&
-            who.layout !== "personal" &&
-            who.layout !== "admin"
-            ? 1
-            : 0,
+          tasksAccess(who.role) !== "own" && who.layout === "manager" ? 1 : 0,
         );
-        const handoffs = handoffsAccess(who.role) && who.layout !== "admin";
+        // P4-T10: the Founder and Business Head have both among the numbers of "Work across the company".
+        const handoffs =
+          handoffsAccess(who.role) &&
+          who.layout !== "admin" &&
+          who.layout !== "leadership";
         await expect(
           page.locator('[data-home-section="handoffs"]'),
         ).toHaveCount(handoffs ? 1 : 0);
         await expect(
           page.locator(
-            '[data-home-section="blockers-mine"], [data-home-section="blockers-all"]',
+            '[data-home-section="blockers-mine"], [data-home-section="blockers-all"], [data-home-section="blockers-age"]',
           ),
         ).toHaveCount(handoffs ? 1 : 0);
         if (who.layout === "admin") {
@@ -315,57 +317,6 @@ test.describe("P1-T19 role homes", () => {
       }
     });
   }
-
-  test("Founder: the unit grid and the needs-attention numbers match the database", async ({
-    browser,
-    request,
-  }) => {
-    const founder = byRole("founder");
-    const page = await openHome(browser, request, founder);
-    try {
-      await expect(
-        page.locator('[data-home-section="units"] [data-unit]'),
-      ).toHaveText([/Agency/, /Studio/, /AI Studio/, /Tech/]);
-      for (const unit of ["agency", "studio", "ai_studio", "tech"]) {
-        expect(await shown(page, `unit-${unit}-overdue`), unit).toBe(
-          sqlAs(
-            founder,
-            `select count(t.id) from public.business_units u
-               left join public.tasks t on t.unit_id = u.id and t.${OPEN} and t.due_at < now()
-             where u.code = '${unit}';`,
-          ),
-        );
-        expect(await shown(page, `unit-${unit}-alerts`), unit).toBe(
-          sqlAs(
-            founder,
-            `select count(a.id) from public.alerts a join public.departments d on d.id = a.department_id
-               join public.business_units u on u.id = d.unit_id
-             where u.code = '${unit}' and a.state in ('open', 'acknowledged', 'snoozed');`,
-          ),
-        );
-        // Health, pipeline and revenue are P4's: said, never a number.
-        await expect(
-          page.locator(`[data-unit="${unit}"] [data-placeholder]`),
-        ).toHaveCount(3);
-      }
-      expect(await shown(page, "team-overdue")).toBe(
-        sqlAs(
-          founder,
-          `select count(*) from public.tasks where assignee_id <> '${founder.person}' and ${OPEN} and due_at < now();`,
-        ),
-      );
-      expect(await shown(page, "decisions-decider-open")).toBe(
-        sqlAs(
-          founder,
-          `select count(*) from public.decisions where decider_id = '${founder.person}' and status = 'open';`,
-        ),
-      );
-      await expectNoAxeViolations(page, "/ Founder home");
-    } finally {
-      await page.context().close();
-      unlink(founder);
-    }
-  });
 
   test("Operations Head: team work counts are the ones RLS gives them", async ({
     browser,

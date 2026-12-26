@@ -2,13 +2,24 @@ import { CircleAlert } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { StatusChip } from "@/components/data/StatusChip";
+import { AlertLink } from "@/components/alerts/AlertLink";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
 import type { AlertBadgeCount } from "@/app/(app)/tasks/_shared/alert-badges";
-import { formatDateTime } from "@/lib/format";
+import { humanizeEnumValue } from "@/lib/enums";
+import { formatDate, formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { HomeAlertRow, HomeTaskRow } from "./data";
+import type { HomeAlertRow, HomeRecord, HomeTaskRow } from "./data";
 import { alertHref, isFinishedTask } from "./model";
+import {
+  amountText,
+  hasRemarks,
+  keyWords,
+  recordHref,
+  type TileId,
+  type TileTone,
+  wordsOf,
+} from "./tiles";
 
 /**
  * The building blocks of the role homes (P1-T19): a section, a count tile,
@@ -75,8 +86,6 @@ export function NotLoaded({ what }: { what: string }) {
   );
 }
 
-export type TileTone = "neutral" | "attention" | "critical";
-
 /**
  * One number with its label, linking to the list it counts. The accessible
  * name is the visible text ("3 Overdue"). `value` null: not loaded, shown as
@@ -89,6 +98,7 @@ export function CountTile({
   countKey,
   tone = "neutral",
   more = false,
+  note,
 }: {
   label: string;
   value: number | null;
@@ -99,6 +109,8 @@ export function CountTile({
   tone?: TileTone;
   /** The rows read hit their limit: the real number is at least this. */
   more?: boolean;
+  /** A line under the label: the money, the longest wait, what is missing. */
+  note?: string | null;
 }) {
   const strong = value !== null && value > 0 && tone !== "neutral";
   const className = cn(
@@ -121,6 +133,12 @@ export function CountTile({
         {value === null ? "Not loaded" : `${value}${more ? "+" : ""}`}
       </span>{" "}
       <span className="text-muted-foreground text-sm">{label}</span>
+      {note ? (
+        <>
+          {" "}
+          <span className="text-muted-foreground text-xs">{note}</span>
+        </>
+      ) : null}
     </>
   );
   const data = { "data-count": countKey, "data-value": value ?? "" };
@@ -145,28 +163,6 @@ export function TileRow({
   return (
     <div role="group" aria-label={label} className="flex flex-wrap gap-2">
       {children}
-    </div>
-  );
-}
-
-/** A placeholder for a number that a later phase fills (P4 KPIs): said, never invented. */
-export function NotAvailableTile({
-  label,
-  note,
-}: {
-  label: string;
-  note: string;
-}) {
-  return (
-    <div
-      className="flex min-w-[7.5rem] flex-1 flex-col gap-0.5 rounded-lg border border-dashed px-3 py-2"
-      data-placeholder={label}
-    >
-      <span className="text-muted-foreground text-base font-medium">
-        Not available yet
-      </span>
-      <span className="text-sm">{label}</span>
-      <span className="text-muted-foreground text-xs">{note}</span>
     </div>
   );
 }
@@ -264,7 +260,8 @@ export function AlertRows({
           className="group/badge flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm"
         >
           <StatusChip enumName="severity" value={row.severity} />
-          <Link
+          <AlertLink
+            alertId={row.id}
             href={alertHref(row.link_path, row.link_query)}
             className="text-link min-w-0 flex-1 underline-offset-4 hover:underline"
           >
@@ -272,7 +269,7 @@ export function AlertRows({
             <span className="text-muted-foreground block text-xs">
               {row.detail}
             </span>
-          </Link>
+          </AlertLink>
           {row.state !== "open" ? (
             <StatusChip enumName="alert_state" value={row.state} />
           ) : null}
@@ -289,6 +286,106 @@ export function AlertRows({
           />
         </li>
       ))}
+    </RowList>
+  );
+}
+
+/** What a date means is the tile's; a time of midnight is a day, not a moment. */
+function atText(at: string, now: Date): string {
+  const midnight = new Date(at).getTime() % 86_400_000 === 18.5 * 3_600_000;
+  return midnight ? formatDate(at, { now }) : formatDateTime(at, { now });
+}
+
+const TONE_TEXT: Readonly<Record<TileTone, string>> = {
+  neutral: "text-muted-foreground",
+  attention: "text-status-attention font-medium",
+  critical: "text-status-critical font-medium",
+};
+
+/**
+ * The records behind a number (P4-T10): name, the part they are counted under,
+ * the day, who has it and the amount. A record without a page of its own is a
+ * name without a link; one whose remarks hang on it shows their badge (G-15).
+ */
+export function RecordRows({
+  tile,
+  rows,
+  now,
+  label,
+  showKey = true,
+  names,
+}: {
+  tile: TileId;
+  rows: readonly HomeRecord[];
+  now: Date;
+  label: string;
+  /** Not when the whole list is of one part. */
+  showKey?: boolean;
+  names?: Readonly<Record<string, string>>;
+}) {
+  const words = wordsOf(tile);
+  return (
+    <RowList label={label}>
+      {rows.map((row, i) => {
+        const name = row.label ?? humanizeEnumValue(row.type);
+        const href = recordHref(row.path);
+        const part = showKey && row.key ? keyWords(tile, row.key, names) : null;
+        return (
+          <li
+            key={`${row.id}-${row.key ?? ""}-${i}`}
+            data-record={row.id}
+            className="group/badge flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm"
+          >
+            {href ? (
+              <Link
+                href={href}
+                className="text-link min-w-0 flex-1 basis-48 font-medium wrap-anywhere underline-offset-4 hover:underline"
+              >
+                {name}
+              </Link>
+            ) : (
+              <span className="min-w-0 flex-1 basis-48 font-medium wrap-anywhere">
+                {name}
+              </span>
+            )}
+            {part ? (
+              <span className={cn("text-xs", TONE_TEXT[part.tone])}>
+                {part.label}
+              </span>
+            ) : null}
+            {words.amount && row.amount !== null ? (
+              <span className="text-xs font-medium tabular-nums">
+                {amountText(row.amount, words.amount)}
+              </span>
+            ) : null}
+            {words.none && row.amount === null && !row.missing ? (
+              <span className="text-xs">{words.none}</span>
+            ) : null}
+            {row.missing && words.missing ? (
+              <span className="text-xs">{words.missing}</span>
+            ) : null}
+            {row.at && words.at ? (
+              <span className="text-muted-foreground text-xs">
+                {words.at} {atText(row.at, now)}
+              </span>
+            ) : null}
+            {row.who && words.who ? (
+              <span className="text-muted-foreground text-xs">
+                {words.who} {row.who}
+              </span>
+            ) : null}
+            {hasRemarks(row.type) ? (
+              <ThreadBadge
+                recordType={row.type}
+                recordId={row.id}
+                label={row.type === "alert" ? `Alert: ${name}` : name}
+                startPageKey="home"
+                goTo={href ?? "/"}
+              />
+            ) : null}
+          </li>
+        );
+      })}
     </RowList>
   );
 }

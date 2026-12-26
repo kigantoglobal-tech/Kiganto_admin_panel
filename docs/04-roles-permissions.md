@@ -25,9 +25,11 @@ A person has one role. Extra reach comes from `access_grants` (unit, department,
 
 ## 2. Home page per role
 
+What each number counts is in `private.home_facts`, and which role has it in `private.home_tiles()` (note ¹⁷).
+
 | Role | Home shows |
 |---|---|
-| Founder, Business Head | Symmetric four-unit grid (Agency, Studio, AI Studio, Tech): health, overdue, alerts by severity, pipeline, revenue booked, decisions waiting. Below: needs attention, KPI scorecards by unit |
+| Founder, Business Head | Symmetric four-unit grid (Agency, Studio, AI Studio, Tech): a few KPIs with the way to the unit's scorecard, health of its client brands, overdue tasks, alerts by severity, pipeline, monthly fees booked. Below: what waits for my decision, by kind; what changed in the last 7 days; work across the company; decisions past their date; weekly summaries |
 | Digital Marketing Head | Agency departments side by side, Agency brands by health, ad spend against cap today, reports due |
 | Operations Head | Delivery board across granted units: overdue, blockers by age, handoffs waiting, weekly summaries status |
 | Head of Sales | Pipeline by stage with days in stage, calls this week without owner, proposals waiting, SOWs not signed, invoices not sent |
@@ -38,7 +40,7 @@ A person has one role. Extra reach comes from `access_grants` (unit, department,
 | HR | People changes, joiners, leave waiting, HR requests, appraisal progress |
 | Talent | Requisitions and pipeline |
 | Finance | Invoices to send, unpaid, payments received |
-| Portal Admin | Integration health, sync runs, imports, users without a role |
+| Portal Admin | Integration health, sync runs, imports, people who never signed in or have no department (a user without a role cannot exist: `people.role` is required) |
 
 ## 3. Module access matrix
 
@@ -46,7 +48,7 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 
 | Module | Founder¹⁵ | BH¹⁵ | DMH | Ops | Sales head | Sales | Sales ops | AM | TL | Emp | HR | Talent | Finance | Admin |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Home dashboards | R | R | S | S | S | O | S | S | S | O | S | S | S | S |
+| Home dashboards¹⁷ | R | R | S | S | S | O | S | S | S | O | S | S | S | S |
 | Brands | RW | RW | S, assign⁴ | S, assign⁴ | RW | — | R | S W | S, assign⁴ | S | — | — | R | — |
 | Sales pipeline | RW | RW | — | — | RW | O W | RW | S W | brief only | — | — | — | R | — |
 | Contracts and fees | RW | RW | — | — | RW | — | — | S | — | — | — | — | RW | — |
@@ -124,6 +126,8 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 - **Frozen stays frozen.** A signed SOW, a cancelled payment, a shared review, an approved task's due date and the like are closed to them too; the correction is the one that exists for everyone (a new SOW version, a new payment, a new version of the review). And what nobody does by hand, they do not either: a candidate's stage, a client's approval of a post, a passed QC and the state of a client report come only from the step that everyone uses, with its checks.
 - **In the database** the rule is `private.holds(roles)` for the caller and `private.approves_own(person)` for a person; `isTop()` in the web. A new module asks these and does not list the two roles again.
 - **New to read:** the text of an HR request, which was between the person and HR before, and who has acknowledged which policy. TODO(user question, 2026-12-26).
+
+¹⁷ Builder's defaults of P4-T10, 2026-12-26, to be confirmed by the user. (a) A number on a home counts only records its reader may open (RLS), and clicking it lists exactly those (`/home/<number>`). A number of another role is not answered, not as 0 either, and its list is closed by address too. (b) No right is widened; the homes show less than the matrix allows: amounts of money only to the Founder, the Business Head, the Head of Sales (pipeline) and Finance (billing); leave, HR requests, joiners and people on notice only to HR; candidates only to Talent. (c) What waits for my decision is everything the database lets the person decide now, for themself or for someone they cover for (F17), by the function or policy that decides each kind, never by a rule of the home (`private.home_waiting`; `06_home` tries every decision as every role). A leave request is therefore on the home of everyone above the person who may decide it, and a draft budget plan on both who may approve it. Two things are told apart: a decision asked of the other of Founder and Business Head is a line of its own, and a task that names another reviewer waits for that reviewer and is counted under Reviews waiting. (d) Pipeline by unit follows the services a deal asks for, and a deal for two units is in both with its whole expected value. Monthly fees booked are those of running client contracts, each the higher of its own fee and its running lines (docs/02 F4): a line's fee is with its unit; what the contract costs above its lines is with the unit when all its lines are of that unit, else outside the units as "not split by service", so no rupee is lost or counted twice. One-time fees are not added. (e) "The last 7 days" is today and the 6 days before it, for the Founder and the Business Head.
 
 ## 4. How RLS is written
 

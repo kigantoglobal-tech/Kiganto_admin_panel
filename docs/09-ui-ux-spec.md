@@ -107,7 +107,8 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | Route | Page | Roles |
 |---|---|---|
 | `/login` | Google sign-in; domain error message | all |
-| `/` | Role home (04 §2) | all |
+| `/` | Role home (04 §2): sections that load on their own; every number opens its list | all |
+| `/home/[tile]` | The records behind a number of the home: `?key=` one part of it (a severity, a stage, a unit), `?from=` a later page. 25 at a time, what waits longest first, with the total | whoever has the number |
 | `/inbox` | Inbox: conversation list, chat and details, like a messenger (03 §4) | all |
 | `/brands` | Brand list: health, AM, services, this month's delivery, alerts, badges | scoped |
 | `/brands/[slug]` | Brand page with tabs `overview, work, content, ads, seo, influencers, studio, competitors, budget, reports, billing, links, history` | scoped |
@@ -134,6 +135,8 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/decisions` | Decision register | TL and above |
 | `/handover`, `/handover?person=` | People whose work can be handed over; everything one person holds, bulk reassignment with a check (F24) | whoever manages people, HR, Founder, BH |
 | `/settings` | My notifications, quiet hours, push, theme | all |
+| `/settings/profile`, `/settings/calendar`, `/settings/access` | To read, for Get started: what the panel has about me and who changes it; whether Google Calendar is connected (the company does that once); my role, units, departments and grants | all |
+| `/people/me` | Goes to my own page in People (`?tab=policies`: to where I acknowledge policies) | all |
 | `/admin/*` | `settings`, `alert-rules`, `role-profiles`, `integrations`, `imports`, `sync-runs`, `audit`, `people-roles` | Admin, Founder, BH; HR opens `role-profiles` and `people-roles` too |
 | `/admin/settings` | Every key of `settings` by subject, read from the database: meaning, a field that fits, limits, what it affects, the last change and earlier ones. A key without words of its own shows under Other, with its description and fields made from its value | Admin, Founder, BH |
 | `/admin/alert-rules` | Every rule: what it watches, whether it runs, on or off, severity, thresholds, a sentence saying who is told and when, open alerts, changes. `?rule=<code>` opens one | Admin, Founder, BH |
@@ -146,17 +149,18 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 |---|---|
 | `ThreadBadge` | Props: `recordType`, `recordId`, `anchor`. Reads from the page's badge map context. Click → `openThread()`; never navigates |
 | `RemarkWindow` | Centred chat (Radix Dialog, 540 × max 700 px, light backdrop, page behind unchanged). One conversation per record: every thread's messages in time order, day separators, own messages on the right, thread header chips (type, status, owner, reply-by), quote line on replies to older threads. Composer replies to the newest open thread I am in; Reply on a bubble switches thread; New remark shows To, Type, Reply by, a note of who is told and how, and a live preview of their notification. Header: record icon, name, where it lives, **Go to** (closes, docks the chat minimised, navigates, scrolls to the anchor and outlines it), pin, close. Esc or the backdrop closes it and keeps the draft. Two variants share one component: `window` (centred, backdrop, pin) and `pane` (inside the Inbox: no backdrop or pin, a details toggle, a back arrow on phones) |
-| `InboxLayout` | `/inbox`: three columns (list 340 px, chat, details 290 px from 1200 px wide). On a phone the list and the chat take turns, with a back arrow. The dock is hidden here |
+| `InboxLayout` | Tabs Chats, Updates and Alerts. `/inbox`: three columns (list 340 px, chat, details 290 px from 1200 px wide). On a phone the list and the chat take turns, with a back arrow. The dock is hidden here |
 | `ConversationList` | Chats and Updates tabs with unread counts; live search over names, people and messages; filter chips (All, Unread, Waiting for me, I raised, Overdue, KPIs) with counts; rows as in §1; `J`/`K`/`Enter`/`U`; the open row has `aria-current` |
 | `ConversationDetails` | The record and Go to; each remark on it (status, type, who to whom, reply-by, first line), and clicking one sets the reply target; the people in the conversation; ⓘ toggles it and the choice is kept |
 | `RemarksList` | Top bar button and centred list of every conversation the person can see: icon, name, where it lives, last message and author, time, unread count, status; filters All, Waiting for me, I raised, KPIs, Open; a row opens its `RemarkWindow` with a back arrow |
 | `KpiRemarkButton` | Speech-bubble button in the corner of every KPI tile (a `ThreadBadge` with `recordType='kpi'`, `recordId` = scorecard owner, `anchor='kpi:<code>'`); count of open threads, red when unread; hidden until hover or focus when empty; always shown on touch |
 | `MiniWindowDock` | Holds up to 3 pinned or Go-to-minimised remark chats docked at the bottom right; lives in the app layout so they stay open across page changes; each folds to a one-line title with an unread dot |
 | `Composer` | Plain textarea with @mention popover (people who can see the record), type chips, owner and reply-by pickers, Enter sends |
-| `AlertPopover` | The same centred window for an alert: title, detail, owner, ladder, timeline, actions (I'm on it, Snooze, Create task, Comment) |
+| `AlertPopover` | The same centred window for an alert: title, detail, record, owner, who was told and who is next, timeline, actions (I'm on it, Snooze, Resolve, Hand over, Create task, Comment); 03 §5. `useAlerts().openAlert(id)` opens it; a strip uses `AlertLink`, a record row `AlertBadge` with `alertId` |
 | `NotificationBell` | Pop window in the middle of the screen (440 px, light backdrop) with the latest 20; reason chips; clicking a line swaps the window to the remark, alert or approval itself, with a back arrow to the list. The page underneath does not move |
 | `AlertStrip` | Page-filtered alerts, collapsible, severity sorted |
 | `DataTable` | TanStack Table: column visibility, sorting, filters in URL, saved views, a badge column, row height 36 px, keyboard row focus |
+| `TileSection` | One section of a home (`components/home`): its numbers, each a link to its list, and the first rows of one list. One call (`home_section`), which answers only the tiles of the person's role. A section of a module without data is left out; nothing waiting is said in words; a missing amount or reading is said beside the number, never added as 0. Words and sections per role are in `tiles.ts`, what is counted is in the database |
 | `KpiTile` | Value ("4 of 6" for a count out of a population), period, target, weight, trend sparkline with the change in words, one of on target, below or above target, tracking only; or why there is no number: not measured yet, data incomplete, nothing due, could not be calculated, not shown to you. Several unlike numbers stand side by side. "Can still change until ..." and the earlier role where they apply. Thread badge (anchor `kpi:<code>`). Click → How it is measured, with the way to the KPI's page |
 | `KpiTrend` | Up to 12 periods as one line from 0, the target dashed, a gap where there is no number, a hollow dot for incomplete data; a table of the same numbers beside it. Plain SVG, no chart library |
 | `StatusChip` | One component for every enum, with colour and label from one map |

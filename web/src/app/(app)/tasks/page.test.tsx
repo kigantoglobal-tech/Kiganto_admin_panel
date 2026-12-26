@@ -18,6 +18,9 @@ vi.mock("./_shared/alert-badges", () => ({
   loadAlertBadges: async () => new Map(),
 }));
 vi.mock("next/navigation", () => ({
+  redirect: (to: string) => {
+    throw new Error(`redirect ${to}`);
+  },
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
 }));
 // P1-T10's ThreadBadge needs the signed-in shell's PopoverProvider; its own
@@ -55,6 +58,13 @@ const params = (value: Record<string, string> = {}) => ({
 });
 
 describe("/tasks", () => {
+  it("sends the Get started step on blockers to the page that has them", async () => {
+    requireMe.mockResolvedValue(meFor("operations_head"));
+    await expect(TasksPage(params({ view: "blockers" }))).rejects.toThrow(
+      "redirect /blockers",
+    );
+  });
+
   it.each([
     "hr",
     "talent",

@@ -222,3 +222,150 @@ Web lint, typecheck and unit tests were not run: no web file changed.
 ?? supabase/tests/kpis/30_delivery_kpis.test.sql
 ?? supabase/tests/kpis/31_delivery_access.test.sql
 ```
+
+---
+
+# Round 2 (2026-12-26)
+
+After the combined review (FAIL: R-1, L-1 to L-11), from f1e2ffe with SEO, ads pages, hiring and Google Ads merged in. The migration was changed in place. Where this section and round 1 differ, this section is right.
+
+## Point by point
+
+"Fails without it": run against the round 1 migration, these tests of `30_delivery_kpis` fail. For L-9 the code was right, so a mutant shows it. Tests 302 to 305 (the same rule asked of `kpi.delivery_dated`) and 312 to 314 (`still_open`) call what did not exist before.
+
+| Point | What was done | Fails without it |
+|---|---|---|
+| **R-1** | New `kpi.delivery_day`: the period of a record is worked out from its history alone, whichever period asks. Used by every KPI on `kpi.delivery_dated` | 290 to 301, 306 to 308, 310 |
+| **L-1** | The review time and the office hours as they were when the work was handed in | 194, 195 |
+| **L-2** | The pacing limits as they were at the end of the week | 280 |
+| **L-3** | Brand and archived state of an account and its sister accounts as they were at the end of the period | 74, 75 |
+| **L-4** | The "measures" text of 35 KPIs says until when something counts; a row that can still change says so (below) | 315 |
+| **L-5** | AI-03 compares a value with a target only for a metric that one project measured; else only "reached target 1 of 2" | 151, 152, 155 |
+| **L-6** | SEO-03: no site of a live brand gives no value, not 0 | 114 |
+| **L-7** | SOC-05, SEO-06: contracts and their lines as they were when the report was due | 220 |
+| **L-8** | INF-05: the creator's platform as it was when the results were taken | 281 |
+| **L-9** | Test for exactly on time and one microsecond late | mutant 1 |
+| **L-10** | TEC-01 and AI-01: what is left out of the total is in no part of the breakdown | 164 |
+| **L-11** | **Not changed**, see below | |
+| **SOC-02** | A post planned only on the day it went out, filed or moved to that day on the day itself, is left out | 48, 318 |
+| **SOC-06** | Breakdown `checked`: `by_somebody`, `by_nobody` | 59 |
+| **SEO-04** | An empty position with a day it was last found is a lost keyword: not at its target | 117 |
+
+### R-1: the rule
+
+- A period closes 7 days after its last day (30 for INF-06; at its end for SEO-01, whose agreement ends with the month).
+- Until then a corrected date moves the record. Once the period has closed with it, it stays.
+- A correction **into** a closed period is not followed: the date before it stays.
+- A date first entered, or a record filed, after its period had closed counts nowhere, because that period is final. This is new for late filings, and the same rule as in P4-T02. The user should know: a post, incident or delivery written down more than 7 days after its month is in no month.
+
+Tested for SOC-06, STU-03, STU-05, STU-06, INF-06, AI-03, AI-05, TEC-03, TEC-04, TEC-05, TL-07 and SEO-01, and on the records for the reviews (TL-03, EMP-03, SOC-03, STU-04), ADS-06, ADS-07 and INF-02: moved on and moved back, in time and too late, always in exactly one period. For SOC-06, TEC-05 and STU-05 March and April together stay the same in all of these cases.
+
+### L-4: what a row says
+
+While it can still change:
+
+```
+{"by": "status", "key": "still_open", "num": 1}
+{"by": "open_until", "key": "yyyymmdd", "num": 20261207}
+```
+
+`still_open` is the same as P4-T02's. The day is a second entry, because a breakdown holds numbers only. **P4-T02 has no last day yet**; its builder can add the same second entry. The mark goes away in the night after that day.
+
+| Until | KPIs |
+|---|---|
+| the end of the period | the 21 whose times the database sets |
+| 7 days after it | TL-04, TL-07, EMP-04, EMP-05, SOC-06, ADS-06, ADS-07, INF-01, INF-02, INF-04, STU-03, STU-05, STU-06, AI-03, AI-05, TEC-03 to TEC-05 |
+| 30 days after it | INF-05, INF-06 |
+| 31 days after it | ADS-02 to ADS-05 |
+| the end of the next period | SOC-01, SOC-04, SOC-05, ADS-01, SEO-01 to SEO-03, SEO-06, INF-03, AI-04, TEC-02 (dates typed late, late syncs) |
+
+### L-11: two lines, so not made
+
+It is not one line in `kpi.due_that_counts`. I tried it on the task of the review (due 30 December, moved on the 26th to 9 December):
+
+| | Week of 9 December | Week of 30 December |
+|---|---|---|
+| now | 1 | 0 |
+| the one line only | 0 | 0, so worse: lost from both |
+| with a second line in `kpi.due_records` | 0 | **1** |
+
+The two lines, for whoever may change the engine:
+
+```
+-- kpi.due_that_counts, instead of: and a.at >= kpi.due_over(a.before ->> p_column)
+and (a.at >= kpi.due_over(a.before ->> p_column) or a.at >= kpi.due_over(a.after ->> p_column))
+-- kpi.due_records, instead of: and a.at >= $3
+and a.at >= $3 - interval '92 days'
+```
+
+With both, `01_engine`, `02_management_kpis`, `04_later_changes` and `30_delivery_kpis` pass (619 tests). P4-T02's tests were not run with it. The second line reads three more months of the log for each KPI with a due date.
+
+## SOC-06: what "by nobody" means
+
+The tick starts as "right", and saving it unchanged leaves nothing that can be told apart. So `by_nobody` counts posts whose tick was never changed: a Team Lead who looked and agreed is in it too. To know it, a column such as "checked on" is needed (spec first).
+
+## ADS-02 against the merged ads pages
+
+`private.ads_state` and `kpi.ads_02` with nine accounts (own budget, plan, dollars, never read, archived, London time, no budget), at 09:00 on six days, in paise:
+
+| Day | Page: spend / expected; slow, ok, fast | ADS-02 |
+|---|---|---|
+| 1 December | the new month, no whole day yet | November: 68700000 / 74400000; 1, 3, 1 |
+| 2 December | 2240000 / 2400000; none before the 5th | equal |
+| 7 December | 13690000 / 14400000; 1, 3, 1 | equal |
+| 14 December | 29770000 / 31200000; 1, 3, 1 | equal |
+| 21 December | 45800000 / 48000000; 1, 3, 1 | equal |
+| 26 December | 57250000 / 60000000; 1, 3, 1 | equal |
+
+The accounts of the review are not in its report, so these nine are my own, and I took the days from 1 December on.
+
+## Commands run and real output
+
+Private kdb `t403`, removed afterwards. On a fresh `up` of the final tree (115 migrations): `kpis/`, `schema/`, `rls/`, the SEO and ads tests and the cron test:
+
+```
+ok kpis/01_engine.test.sql plan=66 ok=66 not_ok=0 errors=0
+ok kpis/02_management_kpis.test.sql plan=142 ok=142 not_ok=0 errors=0
+ok kpis/03_access.test.sql plan=37 ok=37 not_ok=0 errors=0
+ok kpis/04_later_changes.test.sql plan=71 ok=71 not_ok=0 errors=0
+ok kpis/30_delivery_kpis.test.sql plan=340 ok=340 not_ok=0 errors=0
+ok kpis/31_delivery_access.test.sql plan=12 ok=12 not_ok=0 errors=0
+ok triggers/seo.test.sql plan=77 ok=77 not_ok=0 errors=0
+ok triggers/ads.test.sql plan=82 ok=82 not_ok=0 errors=0
+ok integrations/03_ads_sync.test.sql plan=51 ok=51 not_ok=0 errors=0
+ok integrations/04_google_ads.test.sql plan=26 ok=26 not_ok=0 errors=0
+ok integrations/06_seo_sync.test.sql plan=38 ok=38 not_ok=0 errors=0
+ok alerts/09_ads_rules.test.sql plan=64 ok=64 not_ok=0 errors=0
+kdb summary: files=60 tests=9744 failed_files=0
+(the other files are ok too)
+```
+
+- `kpis/30_delivery_kpis` has 340 tests (300 before), `31_delivery_access` 12 (11 before). There is no content test file on this branch yet (P3-T05).
+- `alerts/` apart from the ads rules was not run; `kdb.sh all` neither, as told.
+
+**Mutants** (2, both caught): exactly on time counts as late in TL-06 (1 test); a closed period does not hold its records (17 tests).
+
+**Running time of `compute_all`**, the realistic volume of round 1: **62.2 s** (72.6 s in round 1, PC busy both times).
+
+**Spec check**, no diff:
+
+```
+ok: 119 tables, 1734 columns, 74 enums, 117 KPIs, 46 alert rules, 30 notification kinds, 41 import templates, 2707 schema tests
+```
+
+**Types must be regenerated: no.** No engine function was changed.
+
+## Not done
+
+- L-11, see above.
+- For P4-T04: show `still_open` with its day, `split_only`, and SOC-06's `by_nobody`.
+- No live sync, no run on the real stack. P3-T05 is not on this branch; the SOC KPIs were run with an earlier state of it in round 1.
+
+`git status --short`:
+
+```
+ M orchestration/reports/P4-T03-build.md
+ M supabase/migrations/20261226140000_10_kpi_delivery.sql
+ M supabase/tests/kpis/30_delivery_kpis.test.sql
+ M supabase/tests/kpis/31_delivery_access.test.sql
+```

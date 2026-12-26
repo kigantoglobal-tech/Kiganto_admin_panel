@@ -2,7 +2,7 @@
 -- scorecard's own people and those above them; HR none made of money). The rule is P4-T01's (03_access); this checks that it
 -- holds for these 56, their breakdowns and their records. The 14 seeded users; everything is rolled back.
 begin;
-select plan(11);
+select plan(12);
 
 update public.people set auth_user_id = id where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create temp table users (n int primary key, who text not null, id uuid not null) on commit drop;
@@ -49,6 +49,13 @@ select is((select count(*)::int from public.kpi_measurements m join kpi.registry
 select is(array(select m.kpi_code || ' ' || round(m.actual_value, 2) from public.kpi_measurements m
                 where m.kpi_code in ('ADS-03', 'ADS-04', 'ADS-05') and m.subject_id = pg_temp.dept('performance_ads') order by 1),
   '{ADS-03 50000.00,ADS-04 50000.00,ADS-05 4.00}'::text[], 'the money KPIs of these rows have numbers (paise; a ROAS of 4)');
+
+select is_empty($$
+  select m.kpi_code || ' ' || m.period_end from public.kpi_measurements m join kpi.registry_delivery() r on r.code = m.kpi_code join public.kpi_definitions d on d.code = m.kpi_code
+  where num_nonnulls(m.numerator, m.denominator) > 0
+    and coalesce(m.breakdown @> '[{"by": "status", "key": "still_open"}]', false)
+        is distinct from (work.local_date(now()) <= coalesce(m.period_end + kpi.delivery_open_days(m.kpi_code), (kpi.period_of(d.cadence, m.period_end + 1)).period_end)) $$,
+  'L-4: each of the 56 passes through kpi.delivery_open: a row that can still change says so, any other does not');
 
 -- founder bh dmh oh hos exec ops am tl emp hr talent fin admin. The Operations Head has Studio and Tech; the Team Lead Social media.
 select is(pg_temp.matrix($$select m.id, m.numerator, m.breakdown from public.kpi_measurements m where m.kpi_code in ('ADS-02', 'ADS-03', 'ADS-04', 'ADS-05') and m.subject_type = 'department'$$),

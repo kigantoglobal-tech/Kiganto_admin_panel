@@ -6,7 +6,7 @@
 -- to 31 March, the cycle January to March; times IST. Wed 5 March is a holiday. Fixtures are fictional and rolled back.
 -- Triggers are off while they are written, so the times below are the times stored and the audit log knows none of them.
 begin;
-select plan(300);
+select plan(340);
 
 -- ---- helpers -------------------------------------------------------------------------------------------
 create function pg_temp.i(p text) returns uuid language sql immutable as $$ select md5('p4t03:' || p)::uuid $$;
@@ -339,6 +339,9 @@ select is(pg_temp.got('TL-06'), '3/6 50 [5] complete', 'TL-06: 3 of 6 submission
 select is(pg_temp.with($$update public.reviews set submitted_at = null where id = pg_temp.i('R4')$$, 'TL-06'), '2/5 40 [4] incomplete', 'TL-06: a review and nobody knows when it was handed in: incomplete');
 select is(pg_temp.with($$update public.people set working_days = '{1,2,3,4,5}' where id = pg_temp.i('lead')$$, 'TL-06'), '3/5 60 [4] complete', 'TL-06: a reviewer who does not work on Saturday has C2 until Monday');
 select is(pg_temp.with($$update public.settings set value = '2' where key = 'review_sla_working_days'$$, 'TL-06'), '3/5 60 [4] complete', 'TL-06: with 2 days T1, T3''s second round and C1 are in time; T3''s first is still late, T6 waits past Friday, and C2 has until Monday');
+select is(array[pg_temp.with($$update public.reviews set decided_at = pg_temp.at('03-08 12:00') where id = pg_temp.i('R5')$$, 'TL-06'),
+                pg_temp.with($$update public.reviews set decided_at = pg_temp.at('03-08 12:00') + interval '1 microsecond' where id = pg_temp.i('R5')$$, 'TL-06')],
+  '{4/6 66.67 [5] complete,3/6 50 [5] complete}'::text[], 'TL-06: C2 reviewed exactly when its time was up is in time; a moment later it is not');
 select is(array[pg_temp.got('TL-07'), pg_temp.split('TL-07')], '{4/- 4 [4] complete,"feedback:open=1/2, feedback:closed=1/2, client_issues:open=1/2, client_issues:closed=1/2"}'::text[],
   'TL-07: 2 feedback remarks and 2 issues; not the cancelled ones, nor the one of our own brand');
 
@@ -372,7 +375,8 @@ select is(pg_temp.with($$update public.content_items set published_at = null whe
 select is(pg_temp.with($$update public.content_items set published_at = pg_temp.at('03-03 23:00') where id = pg_temp.i('P1')$$, 'SOC-01'), '0/3 0 [3] complete', 'SOC-01: a day early is not the planned day');
 -- Deadlines in the week: P1 to P6 without the cancelled P5; P4 was still in production.
 select is(pg_temp.got('SOC-02'), '4/5 80 [5] complete', 'SOC-02: 4 of 5 approved a day before');
-select is(pg_temp.with($$update public.content_items set created_at = pg_temp.at('03-04 09:00') where id = pg_temp.i('P1')$$, 'SOC-02'), '3/5 60 [5] complete', 'SOC-02: filed on the day itself: not approved a day before');
+select is(pg_temp.with($$update public.content_items set created_at = pg_temp.at('03-04 09:00') where id = pg_temp.i('P1')$$, 'SOC-02'), '3/4 75 [4] complete', 'SOC-02: a post planned only on the day it went out is left out, neither right nor wrong');
+select is(pg_temp.with($$update public.content_items set created_at = pg_temp.at('03-03 20:00') where id = pg_temp.i('P1')$$, 'SOC-02'), '3/5 60 [5] complete', 'SOC-02: filed the evening before: not approved a day before');
 select is(pg_temp.got('SOC-03'), '1/2 50 [2] complete', 'SOC-03: 1 of 2 first reviews of posts');
 -- Instagram, March against the 90 days: reach 31 x 150 against 31 x 100; engagements 930 against 4650 x 10%; saves 31
 -- against 62; shares 31 against 31. Facebook: reach 1550 against 1550, no other figure. WhatsApp has no connection.
@@ -389,7 +393,7 @@ select is(pg_temp.with($$delete from public.social_metrics_daily where date < '2
 select is(pg_temp.with($$delete from public.social_metrics_daily$$, 'SOC-04', null, 'split'), 'left_out:no_numbers=2', 'SOC-04: accounts with no numbers at all are named');
 -- RS1 exactly on time, RS3 (all services; the brand has Social media) on time, RS2 half an hour late.
 select is(pg_temp.got('SOC-05'), '2/3 66.67 [3] complete', 'SOC-05: 2 of 3 reports in time; not our own brand''s, nor the ads report');
-select is(pg_temp.got('SOC-06'), '1/2 50 [2] complete', 'SOC-06: P2 went out wrong');
+select is(array[pg_temp.got('SOC-06'), pg_temp.split('SOC-06')], '{1/2 50 [2] complete,"checked:by_somebody=1/2, checked:by_nobody=1/2"}'::text[], 'SOC-06: P2 went out wrong; P1 counts as right, and nobody ever touched its tick');
 select is(pg_temp.with($$update public.content_items set publish_correct = null where id = pg_temp.i('P1')$$, 'SOC-06'), '0/1 0 [1] incomplete', 'SOC-06: not judged: incomplete');
 select is(pg_temp.with($$update public.content_items set published_at = null where id = pg_temp.i('P1')$$, 'SOC-06'), '0/1 0 [1] incomplete', 'SOC-06: published with no time: incomplete');
 
@@ -413,14 +417,19 @@ select is(pg_temp.with($$delete from public.ad_metrics_daily where ad_account_id
 select is(pg_temp.with($$update public.ad_accounts set currency = 'USD' where id = pg_temp.i('AM')$$, 'ADS-02', null, 'split'),
   'spend:meta=1100000/1700000 inr, expected:meta=1080000/10080000 inr, spend:google=600000/1700000 inr, expected:google=9000000/10080000 inr, accounts:too_slow=2/3, accounts:too_fast=1/3, left_out:not_inr=1/1', 'ADS-02: an account in another currency is never added');
 -- The ads pages (P3-T04): a budget from the approved plan, archived accounts, the account's own time zone.
-create function pg_temp.plan(p_channel text, p_status text, p_account text) returns text language sql as $$
+create function pg_temp.plan(p_channel text, p_status text, p_account text, p_then text default 'select 1') returns text language sql as $$
   select pg_temp.with(format('update public.ad_accounts set monthly_budget = null where id = pg_temp.i(%L);
     insert into public.budget_plans (id, brand_id, month, total, splits, status, approved_by, approved_at, created_at) values (pg_temp.i(''BP''), pg_temp.i(''B''), ''2025-03-01'', 31000000,
       jsonb_build_array(jsonb_build_object(''channel'', %L, ''share_pct'', 100, ''amount_paise'', 31000000)), %L, %s, pg_temp.at(''02-25 10:00''))', p_account, p_channel, p_status,
-      case p_status when 'approved' then 'pg_temp.i(''lead2''), pg_temp.at(''02-26 10:00'')' else 'null, null' end), 'ADS-02') $$;
+      case p_status when 'approved' then 'pg_temp.i(''lead2''), pg_temp.at(''02-26 10:00'')' else 'null, null' end) || '; ' || p_then, 'ADS-02') $$;
 select is(pg_temp.plan('Google ads', 'approved', 'AG'), '10700000/19080000 0.5608 [4] complete', 'ADS-02: no budget of its own: the brand''s approved plan for Google, its only account there');
 select is(pg_temp.plan('Google ads', 'draft', 'AG'), '10100000/10080000 1.002 [3] incomplete', 'ADS-02: a draft plan is no budget');
 select is(pg_temp.plan('Meta', 'approved', 'AT'), '10600000/18900000 0.5608 [3] incomplete', 'ADS-02: the brand has three Meta accounts: nobody knows which part is whose');
+select is(pg_temp.plan('Google ads', 'approved', 'AG', $$set local session_replication_role = origin; update public.ad_accounts set brand_id = pg_temp.i('BI') where id = pg_temp.i('AG')$$),
+  '10700000/19080000 0.5608 [4] complete', 'ADS-02: the account given to another brand today: that week it had this brand''s plan');
+select is(pg_temp.plan('Google ads', 'approved', 'AG', $$insert into public.ad_accounts (id, brand_id, platform, external_id, objective, archived_at, created_at) values (pg_temp.i('AG2'), pg_temp.i('B'), 'google', '900000009', 'leads', pg_temp.at('02-01 10:00'), '2024-11-01');
+  set local session_replication_role = origin; update public.ad_accounts set archived_at = null where id = pg_temp.i('AG2')$$),
+  '10700000/19080000 0.5608 [4] complete', 'ADS-02: a second account brought back from the archive today: that week there was one');
 select is(pg_temp.with($$delete from public.ad_metrics_daily where ad_account_id = pg_temp.i('AT')$$, 'ADS-02'), '10600000/19080000 0.5556 [4] complete', 'ADS-02: an account that spent nothing is behind its budget');
 select is(pg_temp.with($$delete from public.ad_metrics_daily where ad_account_id = pg_temp.i('AT'); alter table public.ad_accounts add column if not exists archived_at timestamptz;
   update public.ad_accounts set archived_at = pg_temp.at('02-20 10:00') where id = pg_temp.i('AT')$$, 'ADS-02'), '10600000/18900000 0.5608 [3] complete', 'ADS-02 with P3-T04: unless it was archived by then');
@@ -479,8 +488,10 @@ select is(pg_temp.got('SEO-03'), '46.5/- 46.5 [1] complete', 'SEO-03: 31 days of
 select is(pg_temp.with($$delete from public.seo_metrics_daily where date >= '2025-03-29'$$, 'SEO-03'), '42/- 42 [1] incomplete', 'SEO-03: the total so far, incomplete');
 select is(pg_temp.with($$delete from public.seo_metrics_daily where date = '2025-03-10'$$, 'SEO-03'), '-/- - [0] incomplete', 'SEO-03: a day missing in the middle: no total');
 select is(pg_temp.with($$update public.seo_metrics_daily set organic_conversions = null$$, 'SEO-03'), '-/- - [0] incomplete', 'SEO-03: never read: no value, not 0');
+select is(pg_temp.with($$update public.brands set status = 'paused' where id = pg_temp.i('B')$$, 'SEO-03'), '0/0 - [0] complete', 'SEO-03: no site of a brand we work for: no value, not 0');
 select is(pg_temp.got('SEO-04'), '2/3 66.67 [1] complete', 'SEO-04: positions 5 and 10 reach 10, 12 does not');
-select is(pg_temp.with($$update public.seo_keywords set current_position = null where id = pg_temp.i('W3')$$, 'SEO-04'), '2/2 100 [1] incomplete', 'SEO-04: no position: incomplete');
+select is(pg_temp.with($$update public.seo_keywords set current_position = null, last_checked_on = null where id = pg_temp.i('W3')$$, 'SEO-04'), '2/2 100 [1] incomplete', 'SEO-04: never looked up: incomplete');
+select is(pg_temp.with($$update public.seo_keywords set current_position = null where id = pg_temp.i('W1')$$, 'SEO-04'), '1/3 33.33 [1] complete', 'SEO-04: empty, and it was found before: the keyword is lost, so not at its target');
 select is(pg_temp.with($$update public.seo_keywords set last_checked_on = '2025-02-10' where id = pg_temp.i('W1')$$, 'SEO-04'), '1/2 50 [1] incomplete', 'SEO-04: a position of seven weeks ago is stale: incomplete');
 select is(pg_temp.got('SEO-05'), '1/2 50 [2] complete', 'SEO-05: closed in time; approved is not closed');
 select is(pg_temp.with($$update public.tasks set closed_at = null where id = pg_temp.i('SE1')$$, 'SEO-05'), '0/1 0 [1] incomplete', 'SEO-05: closed with no time: incomplete');
@@ -492,7 +503,7 @@ create function pg_temp.seo_after_p3t06(p_change text, p_code text) returns text
     alter table public.seo_keywords add column if not exists active boolean default true not null;
     update public.seo_sites set gsc_synced_at = pg_temp.at(''04-20 04:00''), ga4_synced_at = pg_temp.at(''04-20 04:00'') where id = pg_temp.i(''W''); ' || p_change, p_code) $$;
 select is(pg_temp.seo_after_p3t06($$delete from public.seo_metrics_daily where date in ('2025-03-10', '2025-03-31')$$, 'SEO-03'), '43.5/- 43.5 [1] complete', 'SEO-03 with P3-T06: read past them, two days without a row are days with nothing');
-select is(pg_temp.seo_after_p3t06($$update public.seo_keywords set current_position = null where id = pg_temp.i('W1')$$, 'SEO-04'), '1/3 33.33 [1] complete', 'SEO-04 with P3-T06: not in the results is not at its target');
+select is(pg_temp.seo_after_p3t06($$update public.seo_keywords set current_position = null, last_checked_on = null where id = pg_temp.i('W1')$$, 'SEO-04'), '1/3 33.33 [1] complete', 'SEO-04 with P3-T06: never found although the site is read: not at its target');
 select is(pg_temp.seo_after_p3t06($$update public.seo_keywords set active = false where id = pg_temp.i('W3')$$, 'SEO-04'), '2/2 100 [1] complete', 'SEO-04 with P3-T06: taken off the list');
 
 -- =====================================================================================================
@@ -534,13 +545,17 @@ select is(array[pg_temp.got('AI-01'), pg_temp.split('AI-01')], '{1/2 50 [2] comp
 select is(pg_temp.with($$update public.milestones set accepted_at = null where id = pg_temp.i('MA1')$$, 'AI-01'), '0/1 0 [1] incomplete', 'AI-01: accepted with no time: incomplete');
 select is(pg_temp.got('AI-02'), '1/2 50 [2] complete', 'AI-02: A1 yes, A2 no, A3 is not reviewed yet');
 select is(pg_temp.with($$update public.tasks set first_pass = null where id = pg_temp.i('A1')$$, 'AI-02'), '0/1 0 [1] incomplete', 'AI-02: approved and not known how: incomplete');
--- Accuracy 0.9 and 0.6 against 0.8 and 0.8 (the first run of PA is not its latest); groundedness 0.7 against 0.7.
+-- Accuracy 0.9 on PA (its first run is not its latest) and 0.6 on PA2, both against 0.8: one of two reached it, and no number
+-- for the two together. Groundedness 0.7 against 0.7, on PA only.
 select is(array[pg_temp.got('AI-03'), pg_temp.split('AI-03')], array['-/0 - [3] complete',
-  'status:split_only=1, value_against_target:accuracy=1.5/1.6, value_against_target:groundedness=0.7/0.7, reached_target:accuracy=1/2, reached_target:groundedness=1/1'], 'AI-03: each metric apart');
-select is(pg_temp.with($$delete from public.evaluations where id = pg_temp.i('E4')$$, 'AI-03'), '1.5/1.6 0.9375 [2] complete', 'AI-03: one metric only: 1.5 of 1.6');
-select is(pg_temp.with($$update public.evaluations set target = null where id = pg_temp.i('E4')$$, 'AI-03'), '1.5/1.6 0.9375 [2] incomplete', 'AI-03: no target: incomplete');
+  'status:split_only=1, counted_only:accuracy=2, value_against_target:groundedness=0.7/0.7, reached_target:accuracy=1/2, reached_target:groundedness=1/1'], 'AI-03: each metric apart, and each project');
+select is(array[pg_temp.with($$delete from public.evaluations where id = pg_temp.i('E4'); update public.evaluations set value = 95, target = 90 where id = pg_temp.i('E2')$$, 'AI-03'),
+                pg_temp.with($$delete from public.evaluations where id = pg_temp.i('E4'); update public.evaluations set value = 95, target = 90 where id = pg_temp.i('E2')$$, 'AI-03', null, 'split')],
+  '{-/0 - [2] complete,"status:split_only=1, counted_only:accuracy=2, reached_target:accuracy=1/2"}'::text[], 'AI-03: 95 of 90 on one project does not hide 0.6 of 0.8 on another');
+select is(pg_temp.with($$delete from public.evaluations where id in (pg_temp.i('E3'), pg_temp.i('E4'))$$, 'AI-03'), '0.9/0.8 1.125 [1] complete', 'AI-03: one metric on one project: 0.9 of 0.8');
+select is(pg_temp.with($$delete from public.evaluations where id = pg_temp.i('E3'); update public.evaluations set target = null where id = pg_temp.i('E4')$$, 'AI-03'), '0.9/0.8 1.125 [1] incomplete', 'AI-03: no target: incomplete');
 select is(pg_temp.with($$update public.evaluations set metric = 'Brand X tone' where id = pg_temp.i('E4')$$, 'AI-03', null, 'split'),
-  'status:split_only=1, counted_only:other_metrics=1, value_against_target:accuracy=1.5/1.6, reached_target:accuracy=1/2', 'AI-03: a metric of their own is counted, its name is not shown');
+  'status:split_only=1, counted_only:accuracy=2, counted_only:other_metrics=1, reached_target:accuracy=1/2', 'AI-03: a metric of their own is counted, its name is not shown');
 select is(array[pg_temp.got('AI-04'), pg_temp.split('AI-04')], array['3/- 3 [3] complete', 'age:days_0_2=1/3, age:days_3_7=1/3, age:days_8_more=1/3, severity:critical=1/3, severity:high=2/3'],
   'AI-04: D1, D2 and D5 (fixed on the 12th) were open on Sunday');
 select is(pg_temp.with($$update public.defects set resolved_on = null where id = pg_temp.i('D3')$$, 'AI-04'), '3/- 3 [3] incomplete', 'AI-04: fixed with no day: incomplete');
@@ -550,6 +565,7 @@ select is(pg_temp.got('AI-06'), '1/2 50 [2] complete', 'AI-06: PA is documented,
 select is(pg_temp.with($$update public.projects set docs_complete = null where id = pg_temp.i('PA')$$, 'AI-06'), '0/1 0 [1] incomplete', 'AI-06: not judged: incomplete');
 select is(array[pg_temp.got('TEC-01'), pg_temp.split('TEC-01')], '{2/3 66.67 [3] complete,"accepted:milestones=1/2, accepted:tasks=1/2, due:milestones=1/3, due:tasks=2/3"}'::text[], 'TEC-01: MT1 and TT1 (late, in the cycle), not TT2; an item is one, whatever its effort');
 select is(pg_temp.with($$update public.tasks set approved_at = null where id = pg_temp.i('TT1')$$, 'TEC-01'), '1/2 50 [2] incomplete', 'TEC-01: approved with no time: incomplete');
+select is(pg_temp.with($$update public.tasks set approved_at = null where id = pg_temp.i('TT1')$$, 'TEC-01', null, 'split'), 'accepted:milestones=1/1, due:milestones=1/2, due:tasks=1/2', 'TEC-01: and it is in no part of the breakdown: the parts add up to the total');
 select is(pg_temp.got('TEC-02'), '1/3 33.33 [3] complete', 'TEC-02: DT1 of 3; DT4 is no priority');
 select is(pg_temp.with($$update public.defects set resolved_on = null where id = pg_temp.i('DT1')$$, 'TEC-02'), '0/2 0 [2] incomplete', 'TEC-02: fixed with no day: incomplete');
 select is(pg_temp.got('TEC-03'), '2/4 50 [4] complete', 'TEC-03: RT1, and RT3, whose incident was not critical');
@@ -568,7 +584,7 @@ select is(pg_temp.with($$update public.projects set docs_complete = null where i
 -- Each edit is made twice and undone: with the triggers on, so the audit log records it today, long after the period; and
 -- with the triggers off, as if it had always been so. The first must leave the number as it is, the second must change
 -- it, or the test would prove nothing.
-create function pg_temp.edited(p_change text, p_code text, p_who text) returns text language plpgsql as $$
+create function pg_temp.edited(p_change text, p_code text, p_who text, p_what text default 'row') returns text language plpgsql as $$
 declare
   v text;
   n int;
@@ -576,7 +592,7 @@ begin
   begin
     execute p_change;
     get diagnostics n = row_count;
-    v := case when n = 0 then 'nothing was edited' else pg_temp.got(p_code, p_who) end;
+    v := case when n = 0 then 'nothing was edited' when p_what = 'split' then pg_temp.split(p_code, p_who) else pg_temp.got(p_code, p_who) end;
     raise exception using errcode = 'XT001', message = v;
   exception when sqlstate 'XT001' then v := sqlerrm;
   end;
@@ -604,6 +620,8 @@ insert into edit (code, who, what, change) values
   ('TL-06', null, 'the waiting task cancelled', $$update public.tasks set status = 'cancelled', cancelled_reason = 'Fictional' where id = pg_temp.i('T6')$$),
   ('TL-06', null, 'the reviewer''s working days changed', $$update public.people set working_days = '{1,2,3,4,5}' where id = pg_temp.i('lead')$$),
   ('TL-06', null, 'the owner of a post changed', $$update public.content_items set owner_id = pg_temp.i('dev') where id = pg_temp.i('C2')$$),
+  ('TL-06', null, 'the review time changed', $$update public.settings set value = '2' where key = 'review_sla_working_days'$$),
+  ('TL-06', null, 'the office hours changed', $$update public.settings set value = '{"start": "09:30", "end": "12:30"}' where key = 'working_hours'$$),
   ('TL-07', null, 'a remark cancelled', $$update public.threads set status = 'cancelled' where id = pg_temp.i('F2')$$),
   ('TL-07', null, 'an issue moved to another department', $$update public.client_issues set department_id = pg_temp.dept('seo') where id = pg_temp.i('I1')$$),
   ('EMP-01', 'person:anu', 'the task given to somebody else', $$update public.tasks set assignee_id = pg_temp.i('ben') where id = pg_temp.i('T2')$$),
@@ -628,6 +646,7 @@ insert into edit (code, who, what, change) values
   ('SOC-03', null, 'a review changed', $$update public.reviews set decision = 'approved' where id = pg_temp.i('R5')$$),
   ('SOC-04', null, 'the brand left', $$update public.brands set status = 'churned' where id = pg_temp.i('B')$$),
   ('SOC-05', null, 'the due time moved', $$update public.client_reports set due_at = '2027-01-31 18:30+05:30' where id = pg_temp.i('RS2')$$),
+  ('SOC-05', null, 'the contract line ended', $$update public.contract_services set end_on = '2025-01-31' where id = pg_temp.i('KS')$$),
   ('SOC-06', null, 'a post marked wrong', $$update public.content_items set publish_correct = false where id = pg_temp.i('P1')$$),
   ('SOC-06', null, 'a wrong post marked right', $$update public.content_items set publish_correct = true where id = pg_temp.i('P2')$$),
   ('SOC-06', null, 'the publishing day corrected', $$update public.content_items set published_at = '2025-04-02 10:00+05:30' where id = pg_temp.i('P2')$$),
@@ -691,6 +710,11 @@ select is(array(select e.code || ': ' || e.what from edit e where pg_temp.with(e
 select is_empty($$ select r.code from kpi.registry_delivery() r where r.code not in (select e.code from pg_temp.edit e) and r.code not in ('SEO-02', 'SEO-03') $$,
   'every KPI has such an edit; SEO-02 and SEO-03 read nothing but synced numbers');
 
+-- The same for what is only in the breakdown.
+select is(pg_temp.edited(c, k, null, 'split') || case when pg_temp.with(c, k, null, 'split') = pg_temp.split(k) then ' (makes no difference)' else '' end, pg_temp.split(k), 'edited after the period, ' || k || ': ' || t)
+from (values ('ADS-02', 'the limits of the alert', $$update public.alert_rules set params = '{"low_pct": 1, "high_pct": 1000}' where code = 'budget_pacing_off'$$),
+             ('INF-05', 'the platform of a creator', $$update public.creators set platform = 'facebook' where id = pg_temp.i('n6')$$)) v(k, t, c);
+
 -- Who has the row, and for what.
 select is(pg_temp.edited($$update public.departments set lead_person_id = pg_temp.i('lead2') where code = 'social_media'$$, 'TL-02', 'person:lead'), pg_temp.got('TL-02', 'person:lead'), 'another Team Lead since: the week is still the first one''s');
 select is(pg_temp.edited($$update public.departments set lead_person_id = pg_temp.i('lead2') where code = 'social_media'$$, 'SOC-01', 'person:lead'), pg_temp.got('SOC-01', 'person:lead'), 'and so is the department''s scorecard');
@@ -712,11 +736,128 @@ select is(array[pg_temp.changed_on('campaign_creators', 'N5', '04-20 12:00', '{"
 select is(array[pg_temp.changed_on('tracking_checks', 'K2', '03-09 12:00', '{"capi_ok": true}', 'ADS-06'), pg_temp.changed_on('tracking_checks', 'K2', '03-10 12:00', '{"capi_ok": true}', 'ADS-06')],
   '{1/2 50 [2] complete,2/2 100 [2] complete}'::text[], 'ADS-06: a check as it stood on Sunday night');
 
+-- ---- A date put right ---- A record is in one period only, whichever period asks and whenever. Each record is moved from its
+-- period to the next one, and from the next one back; in time (before the first of the two closed) and too late.
+create function pg_temp.next_span(p_code text, out f date, out t date) language sql stable as $$
+  select p.period_start, p.period_end from pg_temp.span(p_code) s join public.kpi_definitions d on d.code = p_code cross join lateral kpi.period_of(d.cadence, s.t + 1) p $$;
+-- In which of the two periods it is counted: 1st, 2nd, both or none. From p_old to p_new at p_at.
+create function pg_temp.placed(p_code text, p_table text, p_id text, p_column text, p_old text, p_new text, p_at text) returns text language plpgsql as $$
+declare
+  v text;
+begin
+  begin
+    execute 'set local session_replication_role = replica';
+    execute format('update public.%I set %I = %L where id = pg_temp.i(%L)', p_table, p_column, p_new, p_id);
+    if p_at is not null then
+      execute format('insert into public.audit_log (action, table_name, record_id, at, before, after) select ''update'', %L, t.id, pg_temp.at(%L), to_jsonb(t) || jsonb_build_object(%L, %L::text), to_jsonb(t) from public.%I t where t.id = pg_temp.i(%L)',
+        p_table, p_at, p_column, p_old, p_table, p_id);
+    end if;
+    execute format($q$
+      select case when a.n and b.n then 'both' when a.n then '1st' when b.n then '2nd' else 'none' end
+      from pg_temp.span($1) s cross join pg_temp.next_span($1) x
+      cross join lateral (select exists (select 1 from kpi.%1$I(s.f, s.t) r where r.source_record_ids @> array[pg_temp.i($2)]) as n) a
+      cross join lateral (select exists (select 1 from kpi.%1$I(x.f, x.t) r where r.source_record_ids @> array[pg_temp.i($2)]) as n) b $q$, kpi.function_of(p_code)) into v using p_code, p_id;
+    raise exception using errcode = 'XT001', message = v;
+  exception when sqlstate 'XT001' then v := sqlerrm;
+  end;
+  return v;
+end $$;
+create temp table moved (n int generated always as identity, code text, tab text, id text, col text, d1 text, d2 text, in_time text, late text) on commit drop;
+insert into moved (code, tab, id, col, d1, d2, in_time, late) values
+  ('SOC-06', 'content_items', 'P2', 'published_at', '2025-03-06 09:00+05:30', '2025-04-02 09:00+05:30', '04-05 12:00', '04-10 12:00'),
+  ('STU-03', 'studio_items', 'S5', 'delivered_on', '2025-03-12', '2025-04-02', '04-05 12:00', '04-10 12:00'),
+  ('STU-05', 'studio_items', 'S6', 'delivered_on', '2025-03-10', '2025-04-02', '04-05 12:00', '04-10 12:00'),
+  ('STU-06', 'studio_items', 'S6', 'delivered_on', '2025-03-10', '2025-04-02', '04-05 12:00', '04-10 12:00'),
+  ('INF-06', 'campaign_creators', 'N5', 'received_on', '2025-03-07', '2025-04-02', '04-20 12:00', '05-05 12:00'),
+  ('AI-03', 'evaluations', 'E4', 'run_at', '2025-03-20 10:00+05:30', '2025-04-02 10:00+05:30', '04-05 12:00', '04-10 12:00'),
+  ('AI-05', 'releases', 'RA2', 'released_at', '2025-03-10 09:00+05:30', '2025-04-02 09:00+05:30', '04-05 12:00', '04-10 12:00'),
+  ('TEC-03', 'releases', 'RT4', 'released_at', '2025-03-10 09:00+05:30', '2025-04-02 09:00+05:30', '04-05 12:00', '04-10 12:00'),
+  ('TEC-05', 'releases', 'RT4', 'released_at', '2025-03-10 09:00+05:30', '2025-04-02 09:00+05:30', '04-05 12:00', '04-10 12:00'),
+  ('TEC-04', 'incidents', 'IN4', 'started_at', '2025-03-20 10:00+05:30', '2025-04-02 10:00+05:30', '04-05 12:00', '04-10 12:00'),
+  ('TL-07', 'client_issues', 'I1', 'raised_on', '2025-03-30 10:00+05:30', '2025-04-01 10:00+05:30', '04-01 12:00', '04-10 12:00'),
+  ('SEO-01', 'seo_issues', 'X2', 'agreed_for_month', '2025-03-01', '2025-04-01', '03-20 12:00', '04-02 12:00');
+select is(array[pg_temp.placed(m.code, m.tab, m.id, m.col, m.d1, m.d2, m.in_time), pg_temp.placed(m.code, m.tab, m.id, m.col, m.d1, m.d2, m.late),
+                pg_temp.placed(m.code, m.tab, m.id, m.col, m.d2, m.d1, m.in_time), pg_temp.placed(m.code, m.tab, m.id, m.col, m.d2, m.d1, m.late)],
+  '{2nd,1st,1st,2nd}'::text[],
+  'R-1, ' || m.code || ': moved on in time, too late, moved back in time, too late: always in one period') from moved m order by m.n;
+-- A review is counted for the record it is of, so its id is not in the row: the same question, asked of the records themselves.
+create function pg_temp.dated(p_table text, p_id text, p_column text, p_kind text, p_old text, p_new text, p_at text) returns text language plpgsql as $$
+declare
+  v text;
+begin
+  begin
+    execute 'set local session_replication_role = replica';
+    execute format('update public.%I set %I = %L where id = pg_temp.i(%L)', p_table, p_column, p_new, p_id);
+    execute format('insert into public.audit_log (action, table_name, record_id, at, before, after) select ''update'', %L, t.id, pg_temp.at(%L), to_jsonb(t) || jsonb_build_object(%L, %L::text), to_jsonb(t) from public.%I t where t.id = pg_temp.i(%L)',
+      p_table, p_at, p_column, p_old, p_table, p_id);
+    select string_agg(to_char(x.f, 'DD Mon'), ' and ' order by x.f) into v
+    from (select g::date as f, (kpi.period_of(p_kind::public.period_type, g::date)).period_end as t from generate_series('2025-02-01'::timestamp, '2025-05-31', '1 day') g
+          where (kpi.period_of(p_kind::public.period_type, g::date)).period_start = g::date) x
+    where exists (select 1 from kpi.delivery_dated(p_table, p_column, p_kind::public.period_type, x.f, x.t) r where r.id = pg_temp.i(p_id));
+    raise exception using errcode = 'XT001', message = coalesce(v, 'none');
+  exception when sqlstate 'XT001' then v := sqlerrm;
+  end;
+  return v;
+end $$;
+select is(array[pg_temp.dated(t, i, c, k, d1, d2, e), pg_temp.dated(t, i, c, k, d1, d2, l), pg_temp.dated(t, i, c, k, d2, d1, e), pg_temp.dated(t, i, c, k, d2, d1, l)], array[p2, p1, p1, p2],
+  'R-1, ' || n || ': one period, and no other from February to May')
+from (values ('TL-03, EMP-03, SOC-03, STU-04', 'reviews', 'R4', 'decided_at', 'month', '2025-03-07 17:00+05:30', '2025-04-02 17:00+05:30', '04-05 12:00', '04-10 12:00', '01 Mar', '01 Apr'),
+             ('ADS-06', 'tracking_checks', 'K2', 'checked_on', 'week', '2025-03-06', '2025-03-11', '03-12 12:00', '03-20 12:00', '03 Mar', '10 Mar'),
+             ('ADS-07', 'ad_change_log', 'G1', 'at', 'week', '2025-03-04 10:00+05:30', '2025-03-11 10:00+05:30', '03-12 12:00', '03-20 12:00', '03 Mar', '10 Mar'),
+             ('INF-02', 'creator_outreach', 'O3', 'at', 'week', '2025-03-06 10:00+05:30', '2025-03-11 10:00+05:30', '03-12 12:00', '03-20 12:00', '03 Mar', '10 Mar')) v(n, t, i, c, k, d1, d2, e, l, p1, p2);
+-- The two months together, after the correction that was too late: 2 posts, 1 of them wrong; 4 releases, 3 of them failed.
+create function pg_temp.sum_of_two(p_change text, p_code text) returns text language plpgsql as $$
+declare
+  v text;
+begin
+  begin
+    execute 'set local session_replication_role = replica';
+    execute p_change;
+    execute format('select sum(r.numerator)::text || ''/'' || sum(r.denominator) from (values (date ''2025-03-01'', date ''2025-03-31''), (''2025-04-01'', ''2025-04-30'')) m(f, t)
+      cross join lateral kpi.%I(m.f, m.t) r where r.subject_type = ''department''', kpi.function_of(p_code)) into v;
+    raise exception using errcode = 'XT001', message = v;
+  exception when sqlstate 'XT001' then v := sqlerrm;
+  end;
+  return v;
+end $$;
+create function pg_temp.corrected(p_table text, p_id text, p_column text, p_old text, p_new text, p_at text) returns text language sql as $$
+  select format('update public.%1$I set %3$I = %5$L where id = pg_temp.i(%2$L);
+    insert into public.audit_log (action, table_name, record_id, at, before, after) select ''update'', %1$L, t.id, pg_temp.at(%6$L), to_jsonb(t) || jsonb_build_object(%3$L, %4$L::text), to_jsonb(t) from public.%1$I t where t.id = pg_temp.i(%2$L)',
+    p_table, p_id, p_column, p_old, p_new, p_at) $$;
+select is(array[pg_temp.sum_of_two('select 1', k), pg_temp.sum_of_two(pg_temp.corrected(t, i, c, d1, d2, '04-10 12:00'), k), pg_temp.sum_of_two(pg_temp.corrected(t, i, c, d2, d1, '04-10 12:00'), k),
+                pg_temp.sum_of_two(pg_temp.corrected(t, i, c, d1, d2, '04-05 12:00'), k), pg_temp.sum_of_two(pg_temp.corrected(t, i, c, d2, d1, '04-05 12:00'), k)], array_fill(e, array[5]),
+  'R-1, ' || k || ': March and April together are the same, whatever was put right and when')
+from (values ('SOC-06', 'content_items', 'P2', 'published_at', '2025-03-06 09:00+05:30', '2025-04-02 09:00+05:30', '1/2'),
+             ('TEC-05', 'releases', 'RT4', 'released_at', '2025-03-10 09:00+05:30', '2025-04-02 09:00+05:30', '3/4'),
+             ('STU-05', 'studio_items', 'S6', 'delivered_on', '2025-03-10', '2025-04-02', '1/4')) v(k, t, i, c, d1, d2, e);
+-- Put right twice, both too late: still the first. A date first entered, or a record filed, after its month had closed.
+select is(pg_temp.placed('SOC-06', 'content_items', 'P2', 'published_at', null, '2025-03-06 09:00+05:30', '04-10 12:00'), 'none', 'R-1: published in March, written down on 10 April: March is final, and it was not in April');
+select is(pg_temp.with($$update public.incidents set created_at = pg_temp.at('04-10 12:00') where id = pg_temp.i('IN4')$$, 'TEC-04'), '3/- 3 [3] complete', 'R-1: an incident of March filed on 10 April does not change March');
+select is(pg_temp.with($$update public.incidents set created_at = pg_temp.at('04-05 12:00') where id = pg_temp.i('IN4')$$, 'TEC-04'), '4/- 4 [4] complete', 'filed on 5 April it counts');
+
+-- ---- Until when a row can change ---- (L-4)
+select is_empty($$
+  select c.code || ' ' || d.day from unnest('{TL-01,TL-05,SOC-06,INF-06,ADS-03,TEC-02,STU-03}'::text[]) c(code) join public.kpi_definitions k on k.code = c.code
+  cross join (select work.local_date(now()) - n as day from generate_series(1, 200) n) d
+  cross join lateral (select (kpi.period_of(k.cadence, d.day)).period_end as e) p
+  cross join lateral (select case c.code when 'TL-01' then p.e when 'TL-05' then p.e when 'SOC-06' then p.e + 7 when 'INF-06' then p.e + 30 when 'ADS-03' then p.e + 31
+                                         when 'TEC-02' then p.e + 7 when 'STU-03' then p.e + 7 end as last) l
+  cross join lateral (select (kpi.delivery_open(row('department', null, 1, 1, 1, '{}', true, null)::kpi.result, c.code, d.day)).breakdown as b) x
+  where x.b is distinct from case when work.local_date(now()) <= l.last then jsonb_build_array('{"by": "status", "key": "still_open", "num": 1}'::jsonb,
+                                                                                                jsonb_build_object('by', 'open_until', 'key', 'yyyymmdd', 'num', to_char(l.last, 'YYYYMMDD')::int)) end $$,
+  'L-4: still_open with the last day, up to and with that day and not after it; for each of the last 200 days');
+select ok(kpi.breakdown_ok((kpi.delivery_open(row('department', null, 1, 1, 1, '{}', true, null)::kpi.result, 'INF-06', work.local_date(now()) - 1)).breakdown), 'in the form the engine takes');
+select is((kpi.delivery_open(row('department', null, null, null, null, '{}', false, null)::kpi.result, 'INF-06', work.local_date(now()) - 1)).breakdown, null, 'a row without numbers says incomplete already');
+select is((select count(*)::int from kpi.registry_delivery() r where r.measures ~ '(still counts|still arrive for 31 days after the period|counts until the end of the next period)[.]$'), 35,
+  'L-4: the measures text of 35 KPIs says until when something counts; the database times the other 21 itself');
+
 -- ---- Steps that are only in the audit log ----
 select is(array[pg_temp.changed_on('content_items', 'P1', '03-03 09:00', '{"status": "client_review"}', 'SOC-02'), pg_temp.changed_on('content_items', 'P1', '03-03 11:00', '{"status": "client_review"}', 'SOC-02')],
   '{4/5 80 [5] complete,3/5 60 [5] complete}'::text[], 'SOC-02: P1 (deadline Monday 10:00) approved at 09:00, or at 11:00');
 select is(array[pg_temp.changed_on('content_items', 'P4', '03-05 12:00', '{"planned_publish_at": "2025-03-06T10:00:00+05:30"}', 'SOC-02'), pg_temp.changed_on('content_items', 'P4', '03-05 09:00', '{"planned_publish_at": "2025-03-25T10:00:00+05:30"}', 'SOC-02')],
   '{4/5 80 [5] complete,4/5 80 [5] complete}'::text[], 'SOC-02: planned again after the deadline: one miss, not two; planned again before it: the new deadline counts');
+select is(array[pg_temp.changed_on('content_items', 'P6', '03-10 08:00', '{"planned_publish_at": "2025-03-25T10:00:00+05:30"}', 'SOC-02'), pg_temp.changed_on('content_items', 'P6', '03-09 20:00', '{"planned_publish_at": "2025-03-25T10:00:00+05:30"}', 'SOC-02')],
+  '{3/4 75 [4] complete,4/5 80 [5] complete}'::text[], 'SOC-02: brought forward to today: left out; brought forward the evening before, and approved long ago: counted, right');
 select is(array[pg_temp.changed_on('studio_items', 'S1', '03-04 20:00', '{"stage": "shoot_generate"}', 'STU-01'), pg_temp.changed_on('studio_items', 'S1', '03-05 09:00', '{"stage": "shoot_generate"}', 'STU-01')],
   '{2/3 66.67 [3] complete,1/3 33.33 [3] complete}'::text[], 'STU-01: past the shoot stage that evening, or the morning after');
 -- S2 waits in internal review since Tuesday 10:00: due Thursday 10:00, after the holiday.

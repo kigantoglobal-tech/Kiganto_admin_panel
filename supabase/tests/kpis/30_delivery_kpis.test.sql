@@ -670,7 +670,8 @@ insert into edit (code, who, what, change) values
   ('SEO-04', null, 'the position of today', $$update public.seo_keywords set current_position = 40, last_checked_on = '2026-12-20' where id = pg_temp.i('W1')$$),
   ('SEO-05', null, 'the due date moved', $$update public.tasks set due_at = '2027-01-31 18:30+05:30' where id = pg_temp.i('SE2')$$),
   ('SEO-05', null, 'the task moved to another department', $$update public.tasks set department_id = pg_temp.dept('ai') where id = pg_temp.i('SE2')$$),
-  ('SEO-06', null, 'the summary written', $$update public.client_reports set summary = 'Fine' where id = pg_temp.i('RQ2')$$),
+  -- The text alone is not in the audit log while a report is a draft (P3-T09); it is recorded with the change of the status.
+  ('SEO-06', null, 'corrected with the summary written', $$update public.client_reports set summary = 'Fine', status = 'sent' where id = pg_temp.i('RQ2')$$),
   ('INF-01', null, 'the creator accepted', $$update public.campaign_creators set status = 'accepted' where id = pg_temp.i('N2')$$),
   ('INF-01', null, 'the creator dropped', $$update public.campaign_creators set status = 'cancelled' where id = pg_temp.i('N1')$$),
   ('INF-02', null, 'the answer recorded', $$update public.creator_outreach set responded = true where id = pg_temp.i('O3')$$),

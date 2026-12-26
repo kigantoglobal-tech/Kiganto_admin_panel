@@ -2,7 +2,7 @@
 -- weights (all 14 roles by direct access), that a finished period keeps its target, weight and state, that an old form
 -- never overwrites newer data, the records behind a number, and the history. Fixtures are fictional and rolled back.
 begin;
-select plan(64);
+select plan(74);
 
 update public.people set auth_user_id = id where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create temp table users (n int primary key, who text not null, id uuid not null) on commit drop;
@@ -101,9 +101,22 @@ select is(pg_temp.values_of(format($$select count(*) from public.kpi_scorecard('
   (select string_agg(case when who in ('founder', 'bh', 'dmh', 'tl', 'hr') then '13' else '0' end, ' ' order by n) from users), 'a Team Lead''s: 7 of the role and 6 of their department, for them, their line and HR');
 select is(pg_temp.val(pg_temp.u('founder'), $$select period_end = pg_temp.w('this_end') and running and actual = 12 and jsonb_array_length(past) = 2 from public.kpi_scorecard('company', null, false, 'OPS-04')$$), 'true', 'the running period comes first, marked as running, with the past behind it');
 select is(pg_temp.val(pg_temp.u('founder'), $$select period_end = pg_temp.w('last_end') and not running and actual = 40 and target = 30 and jsonb_array_length(past) = 1 from public.kpi_scorecard('company', null, true, 'OPS-04')$$), 'true', 'or the last finished one, with the target it had');
-select is(pg_temp.val(pg_temp.u('emp'), format($$select string_agg(code, ',' order by code) from public.kpi_scorecard('person', %L)$$, pg_temp.u('emp'))), 'EMP-01,EMP-02,EMP-03,EMP-04,EMP-05,EMP-06', 'a KPI outside the person''s role is not on their list');
-select is(pg_temp.val(pg_temp.u('emp'), format($$select code || ' ' || trim_scale(actual) from public.kpi_scorecard('person', %L, false, 'OPS-04')$$, pg_temp.u('emp'))), 'OPS-04 5', 'but opens by its code when it was measured for them');
-select is(pg_temp.val(pg_temp.u('emp'), format($$select count(*) from public.kpi_scorecard('person', %L, false, 'FND-01')$$, pg_temp.u('emp'))), '0', 'and not otherwise');
+-- A change of role: OPS-04 was measured for the Employee last week, BH-01 three weeks ago, neither is an Employee's KPI.
+insert into public.kpi_measurements (id, kpi_code, subject_type, subject_id, period_start, period_end, numerator, denominator, actual_value, data_complete, breakdown) values
+  (pg_temp.m(9), 'BH-01', 'person', pg_temp.u('emp'), pg_temp.w('last_start') - 14, pg_temp.w('last_end') - 14, 1, 2, 50, true, null),
+  (pg_temp.m(10), 'FND-04', 'person', pg_temp.u('emp'), pg_temp.w('last_start'), pg_temp.w('last_end'), 700, null, 700, true, null),
+  (pg_temp.m(11), 'FND-03', 'person', pg_temp.u('emp'), pg_temp.w('last_start'), pg_temp.w('last_end'), null, 0, null, true, '[{"by": "status", "key": "split_only", "num": 1}]');
+create function pg_temp.listed(p_who text, p_finished boolean) returns text language sql as $$
+  select pg_temp.val(pg_temp.u(p_who), format($q$select string_agg(code || ' ' || source || ' ' || role || ' ' || coalesce(trim_scale(actual)::text, case when hidden then 'hidden' else '-' end), ', ' order by code)
+    from public.kpi_scorecard('person', %L, %L) where source <> 'role'$q$, pg_temp.u('emp'), p_finished)) $$;
+select is(array[pg_temp.listed('emp', true), pg_temp.listed('emp', false)], array_fill('FND-03 earlier founder -, FND-04 earlier founder 700, OPS-04 earlier operations_head 5'::text, array[2]),
+  'after a change of role the last results stay, with the role they belong to; what is older does not');
+select is(pg_temp.listed('hr', true), 'FND-03 earlier founder -, FND-04 earlier founder hidden, OPS-04 earlier operations_head 5', 'money of an earlier role is not shown to HR either');
+select is(pg_temp.val(pg_temp.u('emp'), format($$select string_agg(code || ' ' || source, ',' order by code) from public.kpi_scorecard('person', %L) where source = 'role'$$, pg_temp.u('emp'))),
+  'EMP-01 role,EMP-02 role,EMP-03 role,EMP-04 role,EMP-05 role,EMP-06 role', 'beside the KPIs of today''s role');
+select is(pg_temp.val(pg_temp.u('emp'), format($$select code || ' ' || trim_scale(actual) || ' ' || source from public.kpi_scorecard('person', %L, false, 'BH-01')$$, pg_temp.u('emp'))), 'BH-01 50 earlier', 'an older one opens by its code');
+select is(pg_temp.val(pg_temp.u('emp'), format($$select count(*) from public.kpi_scorecard('person', %L, false, 'FND-01')$$, pg_temp.u('emp'))), '0', 'and not one that was never measured for them');
+select is(pg_temp.val(pg_temp.u('emp'), format($$select string_agg(code || ' ' || (past -> -1 ->> 'split'), ', ' order by code) from public.kpi_scorecard('person', %L) where source = 'earlier'$$, pg_temp.u('emp'))), 'FND-03 true, FND-04 false, OPS-04 false', 'a period of several numbers that are never one says so');
 
 -- ---- setting a target: who, by the function and by the table ----------------------------------------------------
 create function pg_temp.set_for(p_code text, p_scope text, p_id uuid) returns text language sql as $$
@@ -168,6 +181,9 @@ select alike(pg_temp.act(pg_temp.u('bh'), $$select public.set_kpi_weights('busin
 insert into public.kpi_measurements (id, kpi_code, subject_type, subject_id, period_start, period_end, numerator, denominator, actual_value, data_complete)
 values (pg_temp.m(8), 'BH-03', 'person', pg_temp.u('bh'), pg_temp.w('this_start'), pg_temp.w('this_end'), 1, 2, 50, true);
 select is(pg_temp.val(pg_temp.u('bh'), format($$select active || ' ' || trim_scale(weight) || ' ' || trim_scale(target) from public.kpi_scorecard('person', %L, false, 'BH-03')$$, pg_temp.u('bh'))), 'true 60 96', 'this week it counts, with weight 60, and shows the target set today before the nightly run has written it');
+select is(pg_temp.val(pg_temp.u('bh'), format($$select trim_scale((past -> -1 ->> 'target')::numeric) || ' ' || (trim_scale(target)) || ' ' || trim_scale(role_target) || ' ' || coalesce(past -> -2 ->> 'target', 'none') from public.kpi_scorecard('person', %L, false, 'BH-03')$$, pg_temp.u('bh'))),
+  '96 96 96 none', 'the chart and the table have the same target as the number; the week before keeps none');
+select is(pg_temp.val(pg_temp.u('bh'), format($$select coalesce(target::text, 'none') || ' ' || trim_scale(role_target) from public.kpi_scorecard('person', %L, true, 'BH-03')$$, pg_temp.u('bh'))), 'none 96', 'the role''s target of today is told also beside a finished period');
 select is(pg_temp.val(pg_temp.u('bh'), format($$select active || ' ' || coalesce(weight::text, 'none') from public.kpi_scorecard('person', %L, true, 'BH-03')$$, pg_temp.u('bh'))), 'false none', 'last week it was tracking only, without a weight, and stays so');
 
 -- ---- records ----------------------------------------------------------------------------------------------------------------
@@ -200,12 +216,24 @@ begin
   return v_bad;
 end $$;
 select is(pg_temp.cards(), '', 'every kind of record has a card, without an error, and a name where the seed has one');
+insert into public.ad_accounts (id, brand_id, platform, external_id, name, connection_status) select pg_temp.m(60), b.id, 'meta', '405001405001', 'Fictional account', 'connected' from public.brands b order by b.id limit 1;
+select ok((select c.path = '/agency/ads/' || a.id from public.ad_accounts a, kpi.record_card('ad_account', a.id) c order by a.id limit 1), 'an ad account leads to its own page');
 select is((select label from kpi.record_card('something_new', gen_random_uuid())), null, 'a kind of a later KPI is listed by its type alone, not refused');
 
 -- ---- history ------------------------------------------------------------------------------------------------------------------
 select is(pg_temp.val(pg_temp.u('bh'), format($$select string_agg(what || ' ' || trim_scale(became) || ' ' || (who is not null), ', ' order by what, became) from public.kpi_changes('BH-03', 'person', %L)$$, pg_temp.u('bh'))),
   'counts 1 true, target 80 false, target 95 true, target 96 true, weight 60 true', 'who set the weight, the targets and that it counts');
 select is(pg_temp.values_of(format($$select count(*) > 0 from public.kpi_changes('BH-03', 'person', %L)$$, pg_temp.u('bh'))), 'true true false false false false false false false false true false false false', 'for whoever may see that KPI on that scorecard');
+
+-- ---- a KPI that counts keeps its target (review S-1) ------------------------------------------------------------------------
+update public.kpi_targets set baseline_value = null where id = pg_temp.m(31);  -- so that one target with a baseline is left
+create function pg_temp.change(p text) returns text language sql as $$
+  select pg_temp.act(pg_temp.u('founder'), format('update public.kpi_targets set %s where kpi_code = ''BH-03'' and target_value = 96', p), false) $$;
+select alike(pg_temp.change('effective_from = current_date + 40'), '22023 %keeps a target and a baseline%', 'the only target of a KPI that counts is not moved to a later period');
+select alike(pg_temp.change('baseline_value = null'), '22023 %keeps a target and a baseline%', 'nor its baseline taken off');
+select is(pg_temp.change('target_value = 97'), '1', 'another number is fine');
+update public.kpi_definitions set active = false where code = 'BH-03';
+select is(pg_temp.change('effective_from = current_date + 40'), '1', 'and so is a later day once it does not count');
 
 -- ---- grants ------------------------------------------------------------------------------------------------------------------------
 select is_empty($$ select p.proname || ' ' || r from pg_proc p cross join unnest(array['anon', 'public']) r

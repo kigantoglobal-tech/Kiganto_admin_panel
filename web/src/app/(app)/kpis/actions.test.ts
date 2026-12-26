@@ -79,6 +79,22 @@ describe("a target", () => {
     expect(rpc.mock.calls[0][1]).toMatchObject({ p_baseline: null });
   });
 
+  it("takes a comma only where it groups thousands: 4,5 is not 45", async () => {
+    for (const typed of ["4,5", "45,", "1,2345", ",5", "1,25,00"]) {
+      const state = await saveTarget({}, form({ ...TARGET, target: typed }));
+      expect(state.fields, typed).toHaveProperty("target");
+    }
+    expect(rpc).not.toHaveBeenCalled();
+    for (const [typed, stored] of [
+      ["1,25,000", 125_000],
+      ["125,000.5", 125_000.5],
+      ["4.5", 4.5],
+    ] as const) {
+      await saveTarget({}, form({ ...TARGET, target: typed }));
+      expect(rpc.mock.lastCall?.[1]).toMatchObject({ p_target: stored });
+    }
+  });
+
   it("over a newer one is refused as stale, with what was typed kept", async () => {
     rpc.mockResolvedValue({
       data: null,

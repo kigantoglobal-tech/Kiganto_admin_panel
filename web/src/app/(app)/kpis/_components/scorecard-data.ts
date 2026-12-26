@@ -83,6 +83,7 @@ export async function loadScorecard(
   options: { finished?: boolean; code?: string } = {},
 ): Promise<Scorecard | null | "error"> {
   await requireMe();
+  const finished = options.finished ?? false;
   const scope: Scope =
     typeof asked === "string" ? { type: "person", id: asked } : asked;
   if (scope.type !== "company" && !UUID.test(scope.id ?? "")) return null;
@@ -96,13 +97,13 @@ export async function loadScorecard(
     kpiRpc<KpiRow[]>(supabase, "kpi_scorecard", {
       p_scope_type: scope.type,
       p_scope_id: scope.id,
-      p_finished: options.finished ?? false,
+      p_finished: finished,
       p_code: options.code ?? null,
     }),
   ]);
   if (allowed.error || rows.error) return "error";
   if (!name || allowed.data !== true) return null;
-  return { scope, name, tiles: rows.data ?? [] };
+  return { scope, name, finished, tiles: rows.data ?? [] };
 }
 
 /** Everyone and everything whose scorecard the viewer may open, themself first. null: it could not be read. */

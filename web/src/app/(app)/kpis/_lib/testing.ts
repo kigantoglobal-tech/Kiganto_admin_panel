@@ -29,6 +29,7 @@ export const kpiRow = (over: Partial<KpiRow> = {}): KpiRow => ({
   data_complete: true,
   breakdown: null,
   computed_at: "2026-12-21T19:30:00Z",
+  role_target: null,
   past: [],
   ...over,
 });

@@ -19,13 +19,20 @@ const GROUPS: readonly { type: ScopeType; label: string }[] = [
 export function ScorecardPicker({
   choices,
   current,
+  currentName,
   finished,
 }: {
   choices: readonly ScorecardChoice[];
   current: Scope | null;
+  /** Its name when it is open; null when there is none to show. */
+  currentName: string | null;
   finished: boolean;
 }) {
-  const key = current ? scopeKey(current) : "";
+  const open = current && currentName ? scopeKey(current) : "";
+  // Somebody who left, or a closed department, is no choice but can be open by its link.
+  const listed = choices.some(
+    (c) => scopeKey({ type: c.scope_type, id: c.scope_id }) === open,
+  );
   return (
     <form
       action="/kpis"
@@ -38,12 +45,17 @@ export function ScorecardPicker({
           Scorecard of
         </label>
         <select
-          key={key}
+          key={open}
           id="scorecard-of"
           name="of"
-          defaultValue={key}
+          defaultValue={open}
           className={`${INPUT} max-w-full`}
         >
+          {listed ? null : (
+            <option value={open} disabled={open === ""}>
+              {open === "" ? "Choose one" : currentName}
+            </option>
+          )}
           {GROUPS.map(({ type, label }) => {
             const options = choices.filter((c) => c.scope_type === type);
             return options.length === 0 ? null : (

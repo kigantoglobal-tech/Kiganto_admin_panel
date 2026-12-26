@@ -168,8 +168,19 @@ export async function loadTargets(
   } else {
     const card = await loadScorecard(scope!);
     if (!card || card === "error") return null;
+    // The scorecard shows its latest period, which can be over. Here it is what holds now.
+    const { data: now, error } = await supabase
+      .from("kpi_definitions")
+      .select("code, active, weight")
+      .in(
+        "code",
+        card.tiles.map((t) => t.code),
+      );
+    if (error || !now) return null;
+    const definitions = new Map(now.map((d) => [d.code, d]));
     rows = card.tiles
-      .filter((t) => !t.hidden)
+      // Nobody sets a target for a role the person does not have any more.
+      .filter((t) => !t.hidden && t.source !== "earlier")
       .map((t) => ({
         code: t.code,
         name: t.name,
@@ -177,9 +188,9 @@ export async function loadTargets(
         unit: t.unit,
         direction: t.direction,
         cadence: t.cadence,
-        active: t.active === true,
-        weight: t.weight,
-        inherited: t.target_scope === "role" ? t.target : null,
+        active: definitions.get(t.code)?.active === true,
+        weight: definitions.get(t.code)?.weight ?? null,
+        inherited: t.role_target,
         lastMeasured:
           t.actual === null
             ? null

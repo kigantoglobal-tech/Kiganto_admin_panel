@@ -22,16 +22,18 @@ describe("the brand's tabs", () => {
       "seo",
       "competitors",
       "budget",
+      "reports",
       "billing",
       "links",
       "history",
     ]);
   });
 
-  it("never has a Billing tab for an internal brand, even once it is built (Q-14)", () => {
+  it("never has a Billing or Reports tab for an internal brand, even once it is built (Q-14)", () => {
     expect(ids("client", true)).toContain("billing");
     expect(ids("internal", true)).not.toContain("billing");
-    expect(ids("internal", true)).toHaveLength(ids("client", true).length - 1);
+    expect(ids("internal", true)).not.toContain("reports");
+    expect(ids("internal", true)).toHaveLength(ids("client", true).length - 2);
   });
 
   it("opens the asked tab, Work for a link with dates, else Overview", () => {
@@ -87,6 +89,16 @@ describe("a refused write", () => {
     expect(text("42501", "row-level security for table x")).toBe(
       "You cannot make this change on this brand.",
     );
+    // P3-T09: consent to WhatsApp belongs to a number.
+    expect(
+      text(
+        "22023",
+        "The agreement to WhatsApp messages was for the old number",
+      ),
+    ).toContain("once they agree for the new number");
+    expect(
+      text("22023", "This number said STOP on WhatsApp after that consent"),
+    ).toContain("Ask them again");
     expect(
       text("23514", 'violates check constraint "brand_links_https_only"'),
     ).toContain("https address");

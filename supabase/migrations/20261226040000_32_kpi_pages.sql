@@ -24,6 +24,7 @@ declare
   d public.kpi_definitions;
   v_today date := work.local_date(now());
   v_start date;
+  v_end date;
 begin
   if public.current_person_id() is null then
     return new;  -- a migration, a seed or a job
@@ -52,12 +53,20 @@ begin
   if d.unit = 'inr' and (new.target_value <> trunc(new.target_value) or new.baseline_value <> trunc(new.baseline_value)) then
     raise exception using errcode = '22023', message = 'kpi_targets.target_value: money is stored in whole paise';
   end if;
-  v_start := (select p.period_start from kpi.period_of(d.cadence, v_today) p);
+  select p.period_start, p.period_end into v_start, v_end from kpi.period_of(d.cadence, v_today) p;
   if tg_op = 'UPDATE' then
     if old.effective_from < v_start
        and (new.kpi_code, new.scope_type, new.scope_id, new.period_type, new.target_value, new.baseline_value, new.effective_from)
            is distinct from (old.kpi_code, old.scope_type, old.scope_id, old.period_type, old.target_value, old.baseline_value, old.effective_from) then
       raise exception using errcode = '22023', message = 'kpi_targets: this target already held in a finished period; add a new one from a later day';
+    end if;
+    -- What let the KPI count (kpi_definitions_flow) stays while it counts.
+    if old.effective_from <= v_end and old.baseline_value is not null
+       and (new.effective_from > v_end or new.baseline_value is null or new.kpi_code <> old.kpi_code)
+       and exists (select 1 from public.kpi_definitions x where x.code = old.kpi_code and x.active)
+       and not exists (select 1 from public.kpi_targets t where t.kpi_code = old.kpi_code and t.id <> old.id and t.period_type = d.cadence
+                       and t.effective_from <= v_end and t.baseline_value is not null) then
+      raise exception using errcode = '22023', message = 'kpi_targets: this KPI counts, so it keeps a target and a baseline; stop counting it first';
     end if;
   end if;
   if new.effective_from < v_start and (tg_op = 'INSERT' or old.effective_from >= v_start) then
@@ -239,7 +248,7 @@ $$;
 
 -- The KPIs of a scorecard. A person: their role's, and for a Team Lead their department's (setup.scorecard_codes). A
 -- department, a unit, the company: what is measured or has a target for it, and a department's own KPIs. A person's
--- list never grows by a KPI of an earlier role; kpi_scorecard shows one of those when it is asked for by code.
+-- list is their role's of today; kpi_scorecard adds what was measured for them in an earlier role.
 create function kpi.scorecard_list(p_scope_type text, p_scope_id uuid) returns table (code text, source text)
   language sql stable set search_path = public, pg_temp as $$
   select s.kpi_code, s.source from public.people p cross join lateral setup.scorecard_codes(p.role, p.department_id) s
@@ -283,38 +292,49 @@ comment on function public.kpi_scorecards() is
 
 -- One scorecard. p_finished: the last period that is over instead of the running one. p_code: only this KPI, also when
 -- it is measured for the person but not on their role's list any more. Nothing when the caller may not see the scorecard.
+-- After a change of role (or of department, for a Team Lead) what was measured for the person in the running or the last
+-- finished period stays on their scorecard, as source 'earlier'; role and department_code say whose KPI it is.
 -- A KPI that is not shown to the caller (can_see_kpi: HR and money) comes with hidden = true and no figure at all.
---   source      role, department (a department's own list) or measured
+--   source      role, department (a department's own list), earlier (see above) or measured
 --   counted     what the number is, in words (kpi.registry); null: no formula is built yet
 --   target      in force at the end of the period: the row's, for a running period what is set now
---   past        up to 12 periods, oldest first, the shown one last
+--   role_target the role's target now, for a person: what holds for them without one of their own
+--   past        up to 12 periods, oldest first, the shown one last, with the same target as above; split: several
+--               numbers that are never one (breakdown status:split_only)
 create function public.kpi_scorecard(p_scope_type text, p_scope_id uuid, p_finished boolean default false, p_code text default null)
   returns table (code text, name text, formula text, unit public.kpi_unit, direction text, cadence public.period_type,
                  role public.app_role, department_code text, source text, counted text, hidden boolean, active boolean,
                  weight numeric, target numeric, baseline numeric, target_from date, target_scope text, measurement_id uuid,
                  period_start date, period_end date, running boolean, numerator numeric, denominator numeric, actual numeric,
-                 data_complete boolean, breakdown jsonb, computed_at timestamptz, past jsonb)
+                 data_complete boolean, breakdown jsonb, computed_at timestamptz, role_target numeric, past jsonb)
   language sql stable security definer set search_path = public, pg_temp as $$
   with today as materialized (select work.local_date(now()) as day),
+  -- The running period of each cadence, and the day the one before it ended.
+  now_ as materialized (select c as cadence, p.period_end as this_end, p.period_start - 1 as last_end
+                        from today, unnest(enum_range(null::public.period_type)) c, kpi.period_of(c, today.day) p),
   codes as (
-    select l.code, min(l.source) as source from (
+    -- min: the person's own list goes before 'zz_earlier'.
+    select l.code, replace(min(l.source), 'zz_', '') as source from (
       select s.code, s.source from kpi.scorecard_list(p_scope_type, p_scope_id) s
       union all
-      select m.kpi_code, 'measured' from public.kpi_measurements m
-      where m.kpi_code = p_code and m.subject_type = p_scope_type and m.subject_id is not distinct from p_scope_id) l
+      select m.kpi_code, case when p_scope_type = 'person' then 'zz_earlier' else 'measured' end
+      from public.kpi_measurements m join public.kpi_definitions d on d.code = m.kpi_code join now_ n on n.cadence = d.cadence
+      where m.subject_type = p_scope_type and m.subject_id is not distinct from p_scope_id
+        and (m.kpi_code = p_code or (p_scope_type = 'person' and m.period_end >= n.last_end))) l
     where (p_code is null or l.code = p_code) and public.can_see_kpi_scope(p_scope_type, p_scope_id)
     group by l.code
   ),
   k as (
     select d.*, c.source, not public.can_see_kpi(d.code, p_scope_type, p_scope_id) as hidden,
-           (select p.period_end from today, kpi.period_of(d.cadence, today.day - case when p_finished then 1 else 0 end) p) as this_end
-    from codes c join public.kpi_definitions d on d.code = c.code
+           case when p_finished then n.last_end else n.this_end end as this_end, n.this_end as running_end
+    from codes c join public.kpi_definitions d on d.code = c.code join now_ n on n.cadence = d.cadence
   )
   select k.code, k.name, k.formula, k.unit, k.direction, k.cadence, k.role, k.department_code, k.source, r.measures, k.hidden,
          case when not k.hidden then s.active end, case when not k.hidden then s.weight end,
          case when m.id is null or m.running then t.target_value else m.target_value end,
          t.baseline_value, t.effective_from, t.scope_type, m.id, m.period_start, m.period_end, m.running,
-         m.numerator, m.denominator, m.actual_value, m.data_complete, m.breakdown, m.computed_at, coalesce(h.past, '[]')
+         m.numerator, m.denominator, m.actual_value, m.data_complete, m.breakdown, m.computed_at,
+         case when p_scope_type = 'person' and not k.hidden then kpi.target_for(k.code, k.cadence, 'role', null, k.running_end) end, coalesce(h.past, '[]')
   from k
   left join (select x.code, min(x.measures) as measures from kpi.registry() x group by x.code) r on r.code = k.code
   left join lateral (
@@ -326,13 +346,14 @@ create function public.kpi_scorecard(p_scope_type text, p_scope_id uuid, p_finis
   left join lateral kpi.definition_at(k.code, coalesce(m.period_end, k.this_end)) s on true
   left join lateral (
     select jsonb_agg(jsonb_build_object('start', y.period_start, 'end', y.period_end, 'num', y.numerator, 'den', y.denominator,
-             'value', y.actual_value, 'target', y.target_value, 'complete', coalesce(y.data_complete, false),
-             'failed', coalesce(y.breakdown @> '[{"by": "status", "key": "not_calculated"}]', false)) order by y.period_end) as past
+             'value', y.actual_value, 'target', case when m.running and y.period_end = m.period_end then t.target_value else y.target_value end, 'complete', coalesce(y.data_complete, false),
+             'failed', coalesce(y.breakdown @> '[{"by": "status", "key": "not_calculated"}]', false),
+             'split', coalesce(y.breakdown @> '[{"by": "status", "key": "split_only"}]', false)) order by y.period_end) as past
     from (select x.* from public.kpi_measurements x
           where x.kpi_code = k.code and x.subject_type = p_scope_type and x.subject_id is not distinct from p_scope_id
             and x.period_end <= m.period_end
           order by x.period_end desc limit 12) y) h on m.id is not null
-  order by k.source = 'measured', k.department_code nulls first, k.code;
+  order by k.source in ('measured', 'earlier'), k.department_code nulls first, k.code;
 $$;
 comment on function public.kpi_scorecard(text, uuid, boolean, text) is
   'P4-T04: one KPI scorecard for a caller who may see it (can_see_kpi_scope): value, period, target, weight, whether it counts, and past periods; a KPI not shown to them (can_see_kpi) has hidden = true and no figure.';
@@ -395,7 +416,7 @@ begin
     when 'studio_item' then
       select x.title, '/studio/' || x.id into label, path from public.studio_items x where x.id = p_id;
     when 'ad_account' then
-      select x.name, '/agency/ads' into label, path from public.ad_accounts x where x.id = p_id;
+      select x.name, '/agency/ads/' || x.id into label, path from public.ad_accounts x where x.id = p_id;
     when 'decision' then
       select x.title, '/decisions' into label, path from public.decisions x where x.id = p_id;
     when 'department' then

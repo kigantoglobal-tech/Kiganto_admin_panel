@@ -8,6 +8,7 @@ import {
 import { adsAccess, periodOf } from "@/app/(app)/agency/ads/_lib/model";
 import { BrandSeo } from "@/app/(app)/agency/seo/_components/BrandSeo";
 import { seoAccess } from "@/app/(app)/agency/seo/_lib/model";
+import { BrandReports } from "@/app/(app)/reports/_components/BrandReports";
 import { ErrorState } from "@/components/data/ErrorState";
 import { requireMe } from "@/lib/auth/require-me";
 import { BrandAlerts, BrandHeader } from "../_components/BrandHeader";
@@ -134,6 +135,7 @@ export default async function BrandPage({
       ) : null}
       {tab === "competitors" ? <CompetitorsTab brand={brand} /> : null}
       {tab === "budget" ? <BudgetTab brand={brand} /> : null}
+      {tab === "reports" ? <BrandReports brand={brand} /> : null}
       {tab === "billing" ? (
         <BrandBilling
           brand={{ id: brand.id, name: brand.name, kind: brand.kind }}

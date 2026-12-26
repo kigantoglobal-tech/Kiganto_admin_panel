@@ -31,12 +31,19 @@ export function KpiTrend({
     <div className="grid gap-4 lg:grid-cols-2">
       {known.length === 0 ? (
         <p className="text-muted-foreground text-sm">
-          There is no number to draw yet. The table shows what was measured.
+          {past.some((p) => p.split)
+            ? "These are several numbers of different kinds, so there is no one line to draw."
+            : "There is no number to draw yet. The table shows what was measured."}
         </p>
       ) : (
         <Chart name={name} unit={unit} past={past} numbers={numbers} />
       )}
-      <div className="relative overflow-x-auto rounded-xl border">
+      <div
+        role="region"
+        aria-label={`Periods of ${name}`}
+        tabIndex={0}
+        className="focus-visible:ring-ring/50 relative overflow-x-auto rounded-xl border outline-none focus-visible:ring-3"
+      >
         <table
           className="w-full text-[13px]"
           aria-label={`${name}, period by period, newest first`}
@@ -78,13 +85,23 @@ function valueOf(p: PastPeriod, unit: string): string {
       ? null
       : "data incomplete";
   if (p.value === null)
-    return mark ? mark[0].toUpperCase() + mark.slice(1) : "Nothing due";
+    return mark
+      ? mark[0].toUpperCase() + mark.slice(1)
+      : p.split
+        ? "Several numbers"
+        : "Nothing due";
   const text = measuredText(p.value, unit, p.num, p.den);
   return mark ? `${text}, ${mark}` : text;
 }
 
 const W = 400;
 const H = 190;
+/** The number stays inside the picture: right of a dot near the left edge, else left of it. */
+function labelAnchor(x: number, periods: number): "start" | "middle" | "end" {
+  if (periods === 1) return "middle";
+  return x < W / 3 ? "start" : "end";
+}
+
 const PAD = { left: 12, right: 16, top: 24, bottom: 28 };
 
 function Chart({
@@ -106,7 +123,7 @@ function Chart({
   const y = (v: number) =>
     H - PAD.bottom - (v / top) * (H - PAD.top - PAD.bottom);
   const path = (pick: (p: PastPeriod) => number | null) =>
-    linePath(past.map(pick), x, y);
+    linePath(past, pick, x, y);
   const lastValue = past.findLastIndex((p) => p.value !== null);
   const lastTarget = past.findLastIndex((p) => p.target !== null);
   const last = past[lastValue];
@@ -133,6 +150,20 @@ function Chart({
           strokeDasharray="5 4"
           className="stroke-muted-foreground"
         />
+        {past.map((p, i) =>
+          // A target of one period alone is a point, which a line does not show.
+          p.target === null ? null : (
+            <line
+              key={p.start}
+              x1={x(i) - 8}
+              x2={x(i) + 8}
+              y1={y(p.target)}
+              y2={y(p.target)}
+              strokeWidth={1.5}
+              className="stroke-muted-foreground"
+            />
+          ),
+        )}
         <path
           d={path((p) => p.value)}
           fill="none"
@@ -164,7 +195,7 @@ function Chart({
         <text
           x={Math.min(x(lastValue), W - PAD.right)}
           y={y(last.value!) - 10}
-          textAnchor={past.length > 1 ? "end" : "middle"}
+          textAnchor={labelAnchor(x(lastValue), past.length)}
           className="fill-foreground text-[14px] font-semibold"
         >
           {formatKpiValue(last.value!, unit)}
@@ -190,7 +221,7 @@ function Chart({
       <figcaption className="text-muted-foreground text-xs">
         {target === null
           ? "No target was set in these periods."
-          : `The dashed line is the target, now ${formatKpiValue(target, unit)}.`}{" "}
+          : `The dashed line is the target, ${formatKpiValue(target, unit)} in the period ${periodText(past[lastTarget].start, past[lastTarget].end)}.`}{" "}
         A hollow dot is a number from incomplete data.
       </figcaption>
     </figure>

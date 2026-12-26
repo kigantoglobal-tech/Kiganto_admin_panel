@@ -4,15 +4,19 @@ import Link from "next/link";
 import { useId, useState } from "react";
 import {
   CADENCE_WORD,
+  earlierRole,
+  isIncomplete,
   type KpiRow,
   kpiHref,
   linePath,
   measuredText,
   NO_VALUE,
+  openUntil,
   type PastPeriod,
   periodText,
   reasonOf,
   type Scope,
+  splitGroups,
   stateOf,
   targetText,
   trendText,
@@ -21,7 +25,7 @@ import {
 import { KpiRemarkButton } from "@/components/threads/KpiRemarkButton";
 import { keyId } from "@/components/threads/model";
 import type { Tone } from "@/lib/enums";
-import { formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const TONE: Readonly<Record<Tone, string>> = {
@@ -31,6 +35,9 @@ const TONE: Readonly<Record<Tone, string>> = {
   info: "text-status-info border-status-info/40",
   neutral: "text-muted-foreground border-border",
 };
+
+/** How many kinds of a KPI with several numbers fit on its tile; its page has them all. */
+const SPLIT_LINES = 3;
 
 /** A word in a chip, as StatusChip shows an enum: the word says it, the colour only helps. */
 export function KpiChip({ label, tone }: { label: string; tone: Tone }) {
@@ -58,17 +65,23 @@ export function KpiTile({
   scope,
   ownerName,
   pageKey,
+  finished = false,
 }: {
   row: KpiRow;
   scope: Scope;
   ownerName: string;
   pageKey: string;
+  /** The scorecard shows the last finished period: so does the KPI's page behind the tile. */
+  finished?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const panel = useId();
   const state = stateOf(row);
   const verdict = verdictOf(row);
   const trend = trendText(row);
+  const split = splitGroups(row);
+  const until = openUntil(row);
+  const earlier = earlierRole(row);
   const reason = reasonOf(row);
   const anchor = keyId({
     recordType: "kpi",
@@ -93,6 +106,7 @@ export function KpiTile({
       >
         <span className="text-muted-foreground text-xs">{row.code}</span>
         <span className="text-sm font-semibold">{row.name}</span>
+        {earlier ? <span className="text-xs">{earlier}</span> : null}
         <span className="flex w-full items-end justify-between gap-3">
           <span
             className={cn(
@@ -112,9 +126,24 @@ export function KpiTile({
           </span>
           <Sparkline past={row.past} />
         </span>
-        {row.actual !== null &&
-        (state === "incomplete" || state === "failed") ? (
-          <span className="text-xs">{NO_VALUE[state]}</span>
+        {split.slice(0, SPLIT_LINES).map((group) => (
+          <span key={group.key} className="text-xs">
+            {group.label}: {group.parts[0].label.toLowerCase()}{" "}
+            <span className="font-semibold tabular-nums">
+              {group.parts[0].value}
+            </span>
+          </span>
+        ))}
+        {split.length > SPLIT_LINES ? (
+          <span className="text-xs">
+            and {split.length - SPLIT_LINES} more on its page
+          </span>
+        ) : null}
+        {row.actual !== null && state === "failed" ? (
+          <span className="text-xs">{NO_VALUE.failed}</span>
+        ) : null}
+        {isIncomplete(row) && (row.actual !== null || state === "split") ? (
+          <span className="text-xs">{NO_VALUE.incomplete}</span>
         ) : null}
         {verdict ? (
           <span className="mt-0.5">
@@ -128,9 +157,14 @@ export function KpiTile({
             : ""}
           {row.running ? " · still running" : ""}
         </span>
+        {until ? (
+          <span className="text-xs">
+            Can still change until {formatDate(until)}
+          </span>
+        ) : null}
         {row.hidden ? null : (
           <span className="text-tertiary text-xs">
-            {targetText(row)}
+            {state === "split" ? "Not compared with a target" : targetText(row)}
             {row.weight === null ? " · no weight" : ` · weight ${row.weight}`}
           </span>
         )}
@@ -161,7 +195,7 @@ export function KpiTile({
           {row.hidden ? null : (
             <p>
               <Link
-                href={kpiHref(row.code, scope)}
+                href={kpiHref(row.code, scope, { finished })}
                 aria-label={`What ${row.name} was counted from, and how it changed`}
                 className="text-link font-medium underline underline-offset-4"
               >
@@ -194,7 +228,7 @@ function Sparkline({ past }: { past: readonly PastPeriod[] }) {
       className="text-link shrink-0"
     >
       <path
-        d={linePath(values, x, y)}
+        d={linePath(past, (p) => p.value, x, y)}
         fill="none"
         stroke="currentColor"
         strokeWidth={2}

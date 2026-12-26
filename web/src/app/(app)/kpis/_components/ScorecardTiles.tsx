@@ -37,6 +37,7 @@ export function ScorecardTiles({
           row={row}
           scope={scorecard.scope}
           ownerName={scorecard.name}
+          finished={scorecard.finished}
           pageKey={pageKey}
         />
       ))}

@@ -24,7 +24,12 @@ export function KpiInputs({ code, name }: { code: string; name: string }) {
   return (
     <div className="flex flex-col gap-2">
       <h3 className="text-sm font-semibold">What it reads, and who fills it</h3>
-      <div className="relative overflow-x-auto rounded-xl border">
+      <div
+        role="region"
+        aria-label={`Entries ${name} reads`}
+        tabIndex={0}
+        className="focus-visible:ring-ring/50 relative overflow-x-auto rounded-xl border outline-none focus-visible:ring-3"
+      >
         <table
           className="w-full text-[13px]"
           aria-label={`What ${name} reads, and who fills it`}
@@ -49,7 +54,10 @@ export function KpiInputs({ code, name }: { code: string; name: string }) {
                   {humanizeEnumValue(input.table)}:{" "}
                   {humanizeEnumValue(input.column).toLowerCase()}
                 </td>
-                <td className="min-w-44 px-3 py-1.5">{input.meaning}</td>
+                <td className="min-w-44 px-3 py-1.5">
+                  {/* The spec names how money is stored; people type and read rupees. */}
+                  {input.meaning.replace(/ \(paise\)/, "")}
+                </td>
                 <td className="min-w-36 px-3 py-1.5">
                   {input.filledBy.join(", ")}
                 </td>
@@ -97,10 +105,12 @@ export function KpiRecords({
   page,
   row,
   scope,
+  finished,
 }: {
   page: RecordPage | null;
   row: KpiRow;
   scope: Scope;
+  finished: boolean;
 }) {
   if (!page)
     return (
@@ -115,7 +125,8 @@ export function KpiRecords({
       </p>
     );
   const shown = page.records.length + page.closed;
-  const base = kpiHref(row.code, scope);
+  const at = (records: number) =>
+    `${kpiHref(row.code, scope, { finished, records })}#kpi-records`;
   const older = page.from + RECORDS_PER_PAGE;
   return (
     <div className="flex flex-col gap-3 text-sm">
@@ -158,7 +169,7 @@ export function KpiRecords({
         <nav aria-label="More records" className="flex gap-4">
           {page.from > 0 ? (
             <Link
-              href={`${base}?records=${Math.max(0, page.from - RECORDS_PER_PAGE)}#kpi-records`}
+              href={at(Math.max(0, page.from - RECORDS_PER_PAGE))}
               className="text-link underline underline-offset-4"
             >
               Earlier records
@@ -166,7 +177,7 @@ export function KpiRecords({
           ) : null}
           {older < page.total ? (
             <Link
-              href={`${base}?records=${older}#kpi-records`}
+              href={at(older)}
               className="text-link underline underline-offset-4"
             >
               More records

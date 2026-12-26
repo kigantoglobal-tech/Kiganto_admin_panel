@@ -26,10 +26,15 @@ const MONEY: Partial<KpiRow> = {
   numerator: 55_000_000,
   denominator: null,
 };
-const show = (over: Partial<KpiRow>, scope = PERSON) =>
+const show = (over: Partial<KpiRow>, scope = PERSON, finished = false) =>
   render(
     <ScorecardTiles
-      scorecard={{ scope, name: "Asha Test", tiles: [kpiRow(over)] }}
+      scorecard={{
+        scope,
+        name: "Asha Test",
+        finished,
+        tiles: [kpiRow(over)],
+      }}
       pageKey="performance"
     />,
   );
@@ -85,6 +90,48 @@ describe("KPI tile", () => {
     show(UNMEASURED);
     expect(screen.getByText("Not measured yet")).toBeInTheDocument();
     expect(screen.queryByText("0")).not.toBeInTheDocument();
+  });
+
+  it("of the last finished period leads to that period's page", () => {
+    show({}, PERSON, true);
+    fireEvent.click(screen.getByRole("button", { expanded: false }));
+    expect(screen.getByRole("link")).toHaveAttribute(
+      "href",
+      "/kpis/FND-01/person/p?period=finished",
+    );
+  });
+
+  it("shows several numbers side by side, without a target, and says what can still change", () => {
+    show({
+      actual: null,
+      numerator: null,
+      denominator: 0,
+      target: 5,
+      breakdown: [
+        { by: "status", key: "split_only", num: 1 },
+        { by: "roas", key: "google", num: 1.5 },
+        { by: "roas", key: "meta", num: 4 },
+      ],
+    });
+    const tile = screen.getByRole("button", { expanded: false });
+    expect(tile).toHaveTextContent(
+      /Several numbers.*Google: roas 1\.5.*Meta: roas 4/,
+    );
+    expect(tile).toHaveTextContent("Not compared with a target");
+    expect(tile).not.toHaveTextContent(/Nothing due|Target at least/);
+    cleanup();
+    show({
+      cadence: "month",
+      period_start: "2026-11-01",
+      period_end: "2026-11-30",
+      source: "earlier",
+      role: "employee",
+      breakdown: [{ by: "status", key: "still_open", num: 1 }],
+    });
+    expect(
+      screen.getByText(/Can still change until .*31 Dec/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("As Employee")).toBeInTheDocument();
   });
 
   it("says that a KPI is not shown to the viewer, and offers no remark or page", () => {

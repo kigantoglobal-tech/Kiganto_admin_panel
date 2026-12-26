@@ -313,14 +313,26 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 
 - **Daily report at 7:30** (AM or PM, Q-10), for brands whose contacts have `receives_daily_report`:
   - yesterday's spend, results, CPL or ROAS by platform, and top creatives;
-  - sent by email, or by WhatsApp template to opted-in contacts.
+  - sent by email, and by WhatsApp template to opted-in contacts.
   - A missing send after 15 minutes raises `client_report_not_sent`.
 - **Monthly report:**
   - the system drafts it (metrics, against goals in the SOW, against last month);
   - the AM writes the interpretation and actions in `summary`;
   - it is sent by the 5th.
-- Every report is a `client_reports` row with `sent_at`.
+- Every report is a `client_reports` row with `sent_at`, and one `client_report_deliveries` row per contact and channel.
 - **KPIs:** DMH-04, SOC-05, SEO-06.
+
+As built (P3-T09):
+
+- **The daily report is on** for a client brand (onboarding, active or notice; never internal, paused or left) when at least one contact is marked "Gets the daily report" and an ad account of the brand was read before. The time is `settings.client_daily_report_time`, India time. It always holds the day before (TODO(Q-10)).
+- **Late or missing numbers.** The main source is the platform with the most spend in the last 28 days. While it was not read to the end of the day, in the ad account's own time zone, the report waits and the Account Manager gets the alert, which says what it waits for. Another platform that is late is in the report as "Not available yet". A missing number is never 0. An ad account that is not in rupees has counts but no amounts. A report that still waits at 21:00 (the start of the quiet hours) is not sent any more.
+- **An ad account in the west** is over later: a day in Los Angeles ends at 13:30 in India (12:30 in summer), so its report goes out after that, every day. While the time zone of an account is not known, a day counts as over 24 hours after it was over in India. An account we lost holds the report up until the access is back or the account is archived (P3-T04); an archived one counts nowhere.
+- **What the client reads** is written once, by the database, into `client_reports.data`. The email, the WhatsApp message and the page in the panel show exactly that. No link into the panel, no file: the email holds the whole report. The only employee named is the Account Manager.
+- **Once only:** one report per brand and day, one message per address. When it is not known whether a message went out (no answer from the service, or a gateway's 502 or 504), it is not repeated by itself; the page says so and a person decides.
+- **Sending switched off** (`LIVE_CALLS` not set): nothing leaves. The report is "Not sent: sending is switched off", and its page shows what would have been sent and to whom.
+- **Monthly:** a draft per client brand opens on the 1st to the 5th at 06:11, due on the 5th at the end of the working day. The numbers are read again every morning until the 10th. The Account Manager, a Team Lead of the brand, the Digital Marketing Head, the Business Head and the Founder write the summary. It saves by itself within 5 seconds; an old page never writes over newer text. All of these except the Team Lead **approve** (numbers and text are fixed then), **send** and **correct**. A corrected report goes out marked as corrected; the first time it was sent stays, for the KPIs.
+- **Who gets the monthly report** (TODO(user question, 2026-12-26)): by email, the day-to-day contact, whoever signs off scope and spend, and the contacts of the daily report.
+- **WhatsApp** only to a contact whose agreement is recorded with its date. A STOP belongs to the number: it switches WhatsApp off on every brand, also for a contact with that number that is typed in later, and each of them shows "Said STOP on WhatsApp on ...". It holds until the same person writes START, or a new agreement dated after it is recorded on a contact (then for that contact). Any short reply that begins with "stop" counts. When a contact's number changes, the agreement has to be given again.
 
 ### F16. Meetings and calendar
 
@@ -348,7 +360,7 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
    - **Where:** `/kpis?tab=targets`. A Team Lead sets targets there for their people and their department, not for themself, and no weights.
    - **A target** holds from a day on: from the running period at the earliest. One that already held in a finished period is not changed; a new one is added. A person's own target goes before the role's.
    - **Weights** belong to a role's KPIs or to a department's scorecard. The list adds up to 100, or is empty. They are saved together and hold from that day.
-   - **Activating** needs a weight, a target and a baseline. A KPI that counts keeps a weight; stop counting it first.
+   - **Activating** needs a weight, a target and a baseline. A KPI that counts keeps a weight, and a target with its baseline for the running period; stop counting it first.
    - **A finished period keeps** its target, its weight and whether it counted. The database enforces all of this, and refuses a form that was filled in before somebody else's change.
    - A weight is shown, not multiplied: unlike KPIs are never added up to one score.
 3. **Nightly compute (01:00 IST):**
@@ -356,6 +368,10 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
    - `data_complete` is false when an input was missing or stale;
    - a past period keeps the due dates, statuses and people it had then. So a wrong due date noticed after its day, or a duplicate cancelled after its day, still counts as missed: the panel has no way to correct it yet (P4-T01).
 4. **Click any KPI value** to see how it is measured, and from there `/kpis/<code>`: the formula, who fills each input, how the number splits, the last 12 periods, the records counted (links to those the reader may open, a count of the others) and who set what. A number from incomplete data says so and why; a period that is not over says "still running"; a KPI nobody could calculate yet says "Not measured yet".
+   - **The period** goes with the click: from "Last finished period" one comes to that period's number and records, and the page offers both.
+   - **Several numbers** (ROAS on Meta and on Google, say) are shown side by side, never added up, and not compared with a target.
+   - **"Can still change until ..."**: some KPIs follow what began in the period to the end of the next one, for example the win rate of the leads of a month.
+   - **After a change of role** the results of the last period stay on the scorecard, marked with the role they belong to, until the next period is over.
 5. **Performance reviews** (`/people?tab=reviews`, and the Reviews tab of a person; who may do what: docs/04 §3 note 20).
    - **Start:** HR starts the reviews of a quarter that has begun, for everyone or for one person, with a day they are due. The reviewer is the nearest manager who may review; HR can name another one or cancel a draft. Whoever joined after the quarter, already has one, or has nobody above them who may review is skipped, and HR is told who. The period of a review never changes; for a wrong one HR cancels the draft and starts the right one.
    - **Write:** the reviewer gives a score (1 to 5, in halves), what went well, what to improve, and up to 10 goals with dates for the next period. The page saves the draft itself every few seconds. A save on an older text is refused. The person sees nothing of a draft, not even that there is one.
@@ -523,7 +539,8 @@ All times IST. The jobs run as pg_cron in Postgres; the ones that call outside A
 | `sync-calendar` (edge) | every 15 min, plus push notifications | Meetings and conflicts |
 | `sync-sheets` (edge) | — (parked, F28) | Each person's Google Sheet into `work_sheet_rows` and daily updates (F28; not built: panel only) |
 | `sync-finance` (edge) | every 15 min | Invoices and payments from Finance Invoice |
-| `daily-client-report` (edge) | 07:30 | Client daily reports |
+| `private.run_client_reports()` and `daily-client-report` (edge) | every 5 min; daily reports from 07:30 (`settings.client_daily_report_time`) | Opens and fixes the daily reports; the edge function is called only when a message waits |
+| `private.monthly_reports_tick()` | 06:11 | Monthly drafts, 1st to 5th; their numbers until the 10th |
 | `kpi.compute_all()` | 01:00 | KPI measurements |
 | `deliverables.open_month()` | 00:30 every night | Opens the month's deliverables on the 1st; the other nights it adds what was missed and recounts |
 | `tasks.create_recurring()` | 00:15 | Recurring tasks 7 days ahead |

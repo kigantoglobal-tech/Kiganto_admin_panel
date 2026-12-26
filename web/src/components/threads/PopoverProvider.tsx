@@ -283,6 +283,14 @@ function ThreadsLayer({
     until: number;
   } | null>(null);
 
+  // Nobody waits for a page any more once this is gone.
+  useEffect(
+    () => () => {
+      pendingOutline.current = null;
+    },
+    [],
+  );
+
   useEffect(() => {
     setRealtimePerson(viewer.personId);
   }, [viewer.personId]);

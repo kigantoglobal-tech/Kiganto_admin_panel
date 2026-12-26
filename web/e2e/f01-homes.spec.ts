@@ -184,18 +184,27 @@ function link(who: Person) {
   );
 }
 
-function unlink(who: Person) {
+/** Takes the sign-in away and leaves the person and what is theirs, so openHome can sign them in once more. */
+function forgetSignIn(who: Person) {
   localSql(
-    `update public.people set auth_user_id = null, first_sign_in_at = null, manager_id = null where id = :'person';
+    `update public.people set auth_user_id = null, first_sign_in_at = null where id = :'person';
      delete from public.person_setup_steps where person_id = :'person';
      delete from auth.identities where provider_id like 'e2e69-%'
        and user_id in (select id from auth.users where lower(email) = :'email');
-     delete from auth.users where lower(email) = :'email';
+     delete from auth.users where lower(email) = :'email';`,
+    { person: who.person, email: who.email },
+  );
+}
+
+function unlink(who: Person) {
+  forgetSignIn(who);
+  localSql(
+    `update public.people set manager_id = null where id = :'person';
      delete from public.people where id = :'person'
        and not exists (select 1 from public.audit_log where actor_id = :'person');
      -- A fixture the audit log keeps must not count as a second Founder or Business Head.
      update public.people set employment_status = 'exited', exit_on = current_date - 1 where id = :'person';`,
-    { person: who.person, email: who.email },
+    { person: who.person },
   );
 }
 
@@ -405,8 +414,7 @@ test.describe("F1 homes: every number and its list", () => {
     request,
   }) => {
     const founder = byRole("founder");
-    unlink(founder);
-    addPeople();
+    forgetSignIn(founder);
     const page = await openHome(browser, request, founder);
     try {
       const cards = page.locator('[data-home-section="units"] [data-unit]');
@@ -459,9 +467,8 @@ test.describe("F1 homes: every number and its list", () => {
   }) => {
     const hr = byRole("hr");
     const manager = byRole("account_manager");
-    unlink(hr);
-    unlink(manager);
-    addPeople();
+    forgetSignIn(hr);
+    forgetSignIn(manager);
     localSql(
       `update public.brands set account_manager_id = :'am' where id = :'brand';`,
       { am: manager.person, brand: id(100) },

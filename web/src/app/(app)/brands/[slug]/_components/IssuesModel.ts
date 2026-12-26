@@ -34,11 +34,27 @@ export interface IssueRow {
   earlier_rounds: IssueRound[];
   owner: { id: string; name: string } | null;
   department: { id: string; name: string } | null;
+  /** As the database wrote it: an edit is saved only on the version it started from. */
+  updated_at: string;
 }
 
 export interface Option {
   id: string;
   label: string;
+}
+
+/** Someone who may be named to answer an issue. */
+export interface OwnerOption extends Option {
+  /** False until their first sign-in: they cannot read the issue or be told yet. */
+  hasLogin: boolean;
+}
+
+export const NO_LOGIN = "has not signed in yet";
+
+/** The first words of an issue, to tell one from another in names and notices. */
+export function shortSummary(summary: string): string {
+  const line = summary.trim().replace(/\s+/g, " ");
+  return line.length > 60 ? `${line.slice(0, 59).trimEnd()}…` : line;
 }
 
 /** Who closes an issue, in words: the brand's writers (docs/04 §3 Brands). */
@@ -73,6 +89,14 @@ export const MOVE_LABEL: Readonly<Record<IssueMove, string>> = {
   resolved: "Resolve",
   open: "Reopen",
   cancelled: "Cancel issue",
+};
+
+/** What is said once a move is saved: the issue itself may now be in the other list. */
+export const MOVE_DONE: Readonly<Record<IssueMove, string>> = {
+  responded: "is marked answered and stays open to solve.",
+  resolved: "is resolved. It is with the closed issues below.",
+  open: "is open again, and the time to answer starts now.",
+  cancelled: "is cancelled. It is with the closed issues below.",
 };
 
 export interface TimeText {
@@ -165,6 +189,9 @@ const KNOWN: readonly string[] = [
   "The client cannot have raised it in the future",
   "This issue is closed; reopen it before changing it",
   "The client was already answered, so the time it was raised and the severity stay as they were",
+  "The issue was reopened, so the time it was raised stays as it was",
+  "Change the severity or the time it was raised first, then the status",
+  "The time to answer has passed, so this change cannot give the issue more time",
   "The answer is after the client raised it and not in the future",
   "The answer is after the issue was reopened and not in the future",
   "The client was already answered, so resolve the issue instead of cancelling it",

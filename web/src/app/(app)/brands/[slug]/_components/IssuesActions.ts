@@ -62,6 +62,7 @@ const editSchema = z.object({
   severity: severity.optional(),
   owner_id: optionalId,
   department_id: optionalId,
+  updated_at: z.string().min(1),
 });
 
 const moveSchema = z.object({
@@ -108,7 +109,11 @@ export async function logIssue(
   return { saved: true };
 }
 
-/** What it is, how severe, who answers and which department. */
+/**
+ * What it is, how severe, who answers and which department. The form sends
+ * every field, so it is saved only on the version the person saw: otherwise
+ * an old page would put back what someone else changed.
+ */
 export async function editIssue(
   _previous: IssueFormState,
   formData: FormData,
@@ -117,12 +122,13 @@ export async function editIssue(
   const values = valuesOf(formData);
   const parsed = editSchema.safeParse(values);
   if (!parsed.success) return invalid(parsed.error, values);
-  const { id: issueId, ...patch } = parsed.data;
+  const { id: issueId, updated_at, ...patch } = parsed.data;
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("client_issues")
     .update(patch)
     .eq("id", issueId)
+    .eq("updated_at", updated_at)
     .select("id");
   if (error) return { error: issueErrorMessage(error), values };
   if (!data?.length) return { error: NOT_CHANGED, values };

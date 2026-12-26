@@ -15,9 +15,9 @@ import {
 
 // P2-T07 client issues (docs/02 F14): the brand's Account Manager logs an
 // issue, sees when it must be answered, gets the client_issue_sla alert past
-// that time, assigns it, marks it answered (the alert clears), resolves and
-// reopens it; a member of the brand reads it without any button. Against local
-// Supabase. The alert's link carries the brand's id; the page goes on to the slug.
+// that time, assigns it, marks it answered (the alert clears), resolves,
+// reopens and answers it again; a member of the brand reads it without any
+// button. Against local Supabase. The alert's link carries the brand's id; the page goes on to the slug.
 //
 // Settings (names only): as f-brand-work.spec.ts.
 // Fixtures of this file (ids e2e37000-...); identity ids start with "e2e37-".
@@ -281,6 +281,10 @@ test.describe("F14 client issues", () => {
       item.getByRole("img", { name: /^1 open alert on this issue/ }),
     ).toBeVisible();
 
+    // The member has signed in: only someone with a login is told.
+    const worker = await newPage(browser);
+    await signInAndLink(worker, request, WORKER);
+
     // 3. Assign it to the member of the brand.
     await am.goto(`/brands/${BRAND.slug}`);
     await item.getByRole("button", { name: "Assign or edit" }).click();
@@ -297,8 +301,6 @@ test.describe("F14 client issues", () => {
         { worker: WORKER.person },
       ),
     ).toBe("1");
-    const worker = await newPage(browser);
-    await signInAndLink(worker, request, WORKER);
     await worker.goto(`/brands/${BRAND.slug}`);
     const seen = worker.locator("section#issues");
     await expect(seen.getByText(SUMMARY)).toBeVisible();
@@ -322,14 +324,24 @@ test.describe("F14 client issues", () => {
     await expect(item.getByRole("img", { name: /open alert/ })).toHaveCount(0);
 
     // 6. Resolved, then reopened: a new time to answer, the first answer kept.
+    // The page says what was saved, with the focus: the issue changes lists.
     await item.getByRole("button", { name: "Resolve" }).click();
     await item.getByRole("button", { name: "Confirm: resolve" }).click();
     await expect(item).toHaveAttribute("data-issue", "resolved");
+    const notice = section.locator("[data-issue-notice]");
+    await expect(notice).toContainText("is resolved");
+    await expect(notice).toBeFocused();
     await section.getByText("Resolved and cancelled issues").click();
     await item.getByRole("button", { name: "Reopen" }).click();
     await item.getByRole("button", { name: "Confirm: reopen" }).click();
     await expect(item).toHaveAttribute("data-issue", "open");
     await expect(item).toContainText("Answer due");
+    // Answered at once, with the minute the page suggests, which may be the
+    // minute of the reopening (its seconds are later).
+    await item.getByRole("button", { name: "Mark answered" }).click();
+    await item.getByRole("button", { name: "Confirm: mark answered" }).click();
+    await expect(item).toHaveAttribute("data-issue", "responded");
+    await expect(item).toContainText(/Answered .*, in time/);
     await item.getByText("Before it was reopened").click();
     await expect(item.locator("ol")).toContainText("late: it was due");
     for (const width of [1280, 375]) {

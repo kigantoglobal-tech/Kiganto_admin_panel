@@ -2,7 +2,7 @@
 -- issue's owner, climbs to the brand's Account Manager and then the delivery head, clears on the answer; and
 -- the two escalation targets it adds. Fictional rows only, inside a rolled-back transaction.
 begin;
-select plan(36);
+select plan(52);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 -- People by role (seed): 01 founder, 02 bh, 03 dmh, 04 oh, 05 hos, 06 exec, 07 ops, 08 am, 09 tl (social
@@ -50,12 +50,23 @@ $$;
 --   1  demo-foods, critical, owner the Employee, Social media (Agency): due 12:00
 --   2  demo-foods, low: due Wednesday 10:00
 --   3  demo-foods, critical, no owner, no department: due 12:00, the AM's
---   4  placeholder-fitness, critical, no owner, no department: due 12:00, the AM's
+--   4  placeholder-fitness, critical, the form's defaults (owner the AM, no department): due 12:00
+-- Live contract lines (seed: the Digital Marketing Head heads the Agency unit, the Operations Head is granted
+-- Studio and Tech; a head opens the brands with a line of theirs):
+--   sample-skincare (3) Studio, and an Agency line that ended; mock-motors (4) Agency and Tech;
+--   placeholder-fitness (5) Agency; demo-foods (1) and brand 2 none
+insert into public.contracts (id, brand_id, pricing_model, status, start_on)
+select ('7c000000-0000-4000-8000-00000000000' || n)::uuid, pg_temp.b(n), 'retainer', 'active', '2026-01-01' from unnest('{3,4,5}'::int[]) n;
+insert into public.contract_services (contract_id, service_id, end_on)
+select ('7c000000-0000-4000-8000-00000000000' || v.b)::uuid, s.id, v.ends
+from (values (3, 'video_production', null), (3, 'social_media', current_date - 10), (4, 'social_media', null),
+             (4, 'web_development', null), (5, 'social_media', null)) v(b, code, ends)
+join public.services s on s.code = v.code;
 insert into public.client_issues (id, brand_id, raised_on, summary, severity, owner_id, department_id)
 select ('77000000-0000-4000-8000-00000000000' || v.n)::uuid, pg_temp.b(v.b), '2027-02-01 10:00+05:30', 'ZQXSECRET summary', v.s::public.severity,
        pg_temp.p(v.o), pg_temp.dept(v.d)
 from (values (1, 1, 'critical', 10, 'social_media'), (2, 1, 'low', 10, null), (3, 1, 'critical', null, null),
-             (4, 5, 'critical', null, null)) v(n, b, s, o, d);
+             (4, 5, 'critical', 8, null)) v(n, b, s, o, d);
 
 select is((select bucket || ' ' || array_to_string(first_also, ',') from alerts.rules() where code = 'client_issue_sla'), '15m ', 'runs every 15 minutes');
 select is(alerts.ladder_problem(alerts.ladder('client_issue_sla')), null, 'its ladder is valid');
@@ -78,11 +89,12 @@ select is(pg_temp.told(1, 'alert_escalated'), '', 'not escalated before half a w
 select pg_temp.run('2027-02-01 16:30') is not null;
 select is(pg_temp.told(1, 'alert_escalated'), '08 high', 'half a working day: the brand''s Account Manager');
 select is(pg_temp.told(3, 'alert_escalated'), '', 'nobody more when the Account Manager owns it');
--- Issue 1's brand is opened to the Digital Marketing Head; issues 3 and 4 are not open to the Operations Head.
+-- Issue 1's and 3's brand is opened to the Digital Marketing Head; issues 3 and 4 are not open to the Operations Head.
 insert into public.brand_members (brand_id, person_id, role_on_brand, from_date) values (pg_temp.b(1), pg_temp.p(3), 'reviewer', '2026-01-01');
 select pg_temp.run('2027-02-02 12:00') is not null;
 select is(pg_temp.told(1, 'alert_escalated'), '03 high, 08 high', 'one working day, an Agency department: the Digital Marketing Head, who can open the brand');
-select is(pg_temp.told(3, 'alert_escalated'), '02 high', 'the Operations Head cannot open the brand: the Business Head instead');
+select is(pg_temp.told(3, 'alert_escalated'), '03 high', 'no department, no owner, no contract line: the head who can open the brand');
+select is(pg_temp.told(4, 'alert_escalated'), '03 high', 'logged with the form''s defaults on an Agency brand: the Digital Marketing Head, not the Business Head');
 select is(pg_temp.val(pg_temp.p(4), $q$ select count(*)::text from public.alerts where rule_code = 'client_issue_sla' $q$), '0',
   'the Operations Head gets no alert they cannot open, before or after it escalates');
 select is((select count(*)::int from public.notifications x join public.alerts a on a.id = x.alert_id
@@ -112,10 +124,28 @@ select is((select count(*)::int from alerts.rule_client_issue_sla('2027-02-02 12
 
 -- ---------------------------------------------------------------- the targets
 select is(alerts.targets_on_brand('{delivery_head}', pg_temp.p(9), null, pg_temp.b(1)), array[pg_temp.p(3)], 'delivery_head: from the owner''s department when the alert has none');
-select is(alerts.targets_on_brand('{delivery_head}', pg_temp.p(9), pg_temp.dept('studio'), pg_temp.b(1)), array[pg_temp.p(2)], 'delivery_head: Studio is the Operations Head''s, who cannot open this brand: the Business Head');
+select is(alerts.targets_on_brand('{delivery_head}', pg_temp.p(9), pg_temp.dept('studio'), pg_temp.b(1)), array[pg_temp.p(3)], 'delivery_head: Studio is the Operations Head''s, who cannot open this brand: the Digital Marketing Head, who can');
+-- The Account Manager owns it, a shared function: the brand's live contract lines decide.
+create function pg_temp.head(o int, d text, b int) returns text language sql volatile as $$
+  select string_agg(right(x::text, 2), ',' order by x) from unnest(alerts.targets_on_brand('{delivery_head}', pg_temp.p(o), pg_temp.dept(d), pg_temp.b(b))) x;
+$$;
+select is(pg_temp.head(8, null, 5), '03', 'lines: only Agency, the Digital Marketing Head');
+select is(pg_temp.head(8, null, 3), '04', 'lines: only Studio (the Agency line ended), the Operations Head');
+insert into public.brand_members (brand_id, person_id, role_on_brand, from_date) values (pg_temp.b(3), pg_temp.p(3), 'reviewer', '2026-01-01');
+select is(pg_temp.head(8, null, 3), '04', 'also when the Digital Marketing Head can open the brand too');
+select is(pg_temp.head(8, null, 4), '03', 'lines: both, the Digital Marketing Head first');
+select is(pg_temp.head(8, null, 2), '02', 'neither head can open the brand: the Business Head');
+select is(pg_temp.head(8, 'studio', 4), '04', 'the issue''s department comes before the lines');
+select is(pg_temp.head(8, 'finance', 3), '04', 'a department of a shared function decides nothing: the lines do');
+update public.people set department_id = pg_temp.dept('tech') where id = pg_temp.p(10);
+select is(pg_temp.head(10, null, 4), '04', 'the owner''s delivery department comes before the lines');
+select is(pg_temp.head(10, 'social_media', 4), '03', 'and after the issue''s own department');
+select is(pg_temp.head(3, null, 4), '04', 'the head owns the issue: the other head who can open the brand');
+select is(pg_temp.head(3, null, 5), '02', 'the head owns the issue and the other cannot open the brand: the Business Head');
+select is(alerts.targets_on_brand('{delivery_head}', pg_temp.p(9), null, null), '{}'::uuid[], 'no brand: nobody');
 insert into public.brand_members (brand_id, person_id, role_on_brand, from_date) values (pg_temp.b(1), pg_temp.p(4), 'reviewer', '2026-01-01');
 select is(alerts.targets_on_brand('{delivery_head}', pg_temp.p(9), pg_temp.dept('studio'), pg_temp.b(1)), array[pg_temp.p(4)], 'and the Operations Head when they can');
-select is(alerts.targets_on_brand('{delivery_head}', pg_temp.p(4), pg_temp.dept('studio'), pg_temp.b(1)), '{}'::uuid[], 'never the owner');
+select is(alerts.targets_on_brand('{delivery_head}', pg_temp.p(4), pg_temp.dept('studio'), pg_temp.b(1)), array[pg_temp.p(3)], 'never the owner, and never nobody');
 select is(alerts.targets('{delivery_head,account_manager}', pg_temp.p(9), null), '{}'::uuid[], 'alerts.targets, which decides who may read an escalated alert, knows neither');
 select is((select array_agg(x order by x) from unnest(alerts.targets_on_brand('{account_manager,manager}', pg_temp.p(9), null, pg_temp.b(1))) x),
   array[pg_temp.p(3), pg_temp.p(8)], 'account_manager joins the other targets of a step');
@@ -131,6 +161,13 @@ select is((select string_agg(right(owner_id::text, 2), ',') from alerts.rule_cli
 update public.people set exit_on = current_date - 1 where id = pg_temp.p(8);
 select is((select string_agg(right(owner_id::text, 2), ',') from alerts.rule_client_issue_sla('2027-02-03 10:00+05:30') where record_id = '77000000-0000-4000-8000-000000000002'), '05',
   'and when the Account Manager has left too: the Head of Sales');
+update public.people set exit_on = current_date - 1 where role = 'sales_head';
+select is((select string_agg(right(owner_id::text, 2), ',') from alerts.rule_client_issue_sla('2027-02-03 10:00+05:30') where record_id = '77000000-0000-4000-8000-000000000002'), '02',
+  'no Head of Sales either: the Business Head, so the issue still alerts');
+update public.people set exit_on = current_date - 1 where role = 'business_head';
+select is((select string_agg(right(owner_id::text, 2), ',') from alerts.rule_client_issue_sla('2027-02-03 10:00+05:30') where record_id = '77000000-0000-4000-8000-000000000002'), '01',
+  'and at last the Founder');
+select is(pg_temp.head(8, null, 2), '01', 'the delivery head''s step too');
 
 select * from finish();
 rollback;

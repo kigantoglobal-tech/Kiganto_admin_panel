@@ -17,12 +17,19 @@ import {
   type IssuesLoad,
   loadIssues,
 } from "./IssuesData";
-import { IssueActions, IssueFocus, IssueLogForm } from "./IssuesForms";
+import {
+  IssueActions,
+  IssueFocus,
+  IssueLogForm,
+  IssueNotices,
+} from "./IssuesForms";
 import {
   closersText,
   type IssueRow,
+  NO_LOGIN,
   responseText,
   roundText,
+  shortSummary,
 } from "./IssuesModel";
 
 interface Brand {
@@ -103,7 +110,7 @@ function Lists({
   );
   const focused = [...load.active, ...load.closed].some((i) => i.id === focus);
   return (
-    <>
+    <IssueNotices>
       {load.canWrite ? (
         <IssueLogForm
           brandId={brand.id}
@@ -160,7 +167,7 @@ function Lists({
         </details>
       ) : null}
       {focus && focused ? <IssueFocus elementId={`issue-${focus}`} /> : null}
-    </>
+    </IssueNotices>
   );
 }
 
@@ -180,6 +187,10 @@ function IssueItem({
   load: Extract<IssuesLoad, { state: "ok" }>;
 }) {
   const response = responseText(issue, now);
+  // Known to the brand's writers only, who can pick someone else.
+  const noLogin = load.owners.some(
+    (o) => o.id === issue.owner?.id && !o.hasLogin,
+  );
   // An issue is not a remark record type: its remarks sit on the brand,
   // anchored to the issue (docs/03 §1 anchors), like a blocker's.
   const anchor = `client_issue:${issue.id}`;
@@ -209,7 +220,7 @@ function IssueItem({
           recordType="brand"
           recordId={brand.id}
           anchor={anchor}
-          label={`${brand.name} · client issue`}
+          label={`${brand.name} · client issue: ${shortSummary(issue.summary)}`}
           startPageKey={`brand:${brand.slug}`}
           goTo={`/brands/${encodeURIComponent(brand.slug)}?issue=${issue.id}`}
         />
@@ -226,7 +237,10 @@ function IssueItem({
         {response.text}
       </p>
       <dl className="text-muted-foreground flex flex-wrap gap-x-6 gap-y-1 text-sm">
-        <Fact label="Who answers">{issue.owner?.name ?? "Not assigned"}</Fact>
+        <Fact label="Who answers">
+          {issue.owner?.name ?? "Not assigned"}
+          {noLogin ? `, ${NO_LOGIN}` : ""}
+        </Fact>
         <Fact label="Department">
           {issue.department?.name ?? "No department"}
         </Fact>
@@ -273,7 +287,6 @@ function IssueItem({
       ) : null}
       {load.canWrite ? (
         <IssueActions
-          key={issue.status}
           issue={issue}
           owners={load.owners}
           departments={load.departments}

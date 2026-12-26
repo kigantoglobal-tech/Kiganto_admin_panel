@@ -241,3 +241,126 @@ $ git status --short
 ?? web/src/app/(app)/brands/[slug]/page.test.tsx
 ~~~
 
+
+# Round 2: fixes after the first reviews
+
+(The section above was also called round 2; this one answers `P2-T07-security.md` and `P2-T07-qa.md`.) On top of
+d9f74b1, not committed. Migrations 20261225070000 and 20261225071000 changed in place. The notification kinds block is
+untouched. No local e2e; nobody has looked at the page in a browser.
+
+## Findings
+
+| Finding | How it was closed | Test |
+|---|---|---|
+| QA D1 | `alerts.targets_on_brand`: the issue's department, then the owner's delivery department, then the brand's live contract lines; a department of a shared function decides nothing. Only heads who can open the brand; one who cannot gives way to the other, then the Business Head | alerts/09: the form's defaults on an Agency brand through the engine, and each branch of the function |
+| QA D2 | A whole minute equal to the minute of the reopening (or raising) is stored as that moment. Any earlier time is refused, also one microsecond | triggers/client_issues, answering and closing; e2e |
+| Sec M-1, L-4 | As the report proposes, both parts; both messages reach the page | triggers, IssuesModel |
+| Sec L-1 | Portal Admins and leads whose role opens no brand are not listed | triggers |
+| Sec L-2 | `client_issue_owners` returns `has_login`; the list and the issue say "has not signed in yet" | triggers, IssuesData, Issues |
+| Sec L-3 | A changed id is refused | triggers |
+| Sec L-5, QA D3 | Head of Sales, then Business Head, then Founder | alerts/09 |
+| QA D4 | The owner is passed over and the next in line is told: the other head if they can open the brand, else the Business Head | alerts/09 |
+| QA D5 | The edit form sends the `updated_at` it was opened on and saves only on that version | IssuesActions, IssuesForms |
+| QA D6 | A notice above the lists says what was saved and takes the focus | Issues; e2e |
+| QA D7 | Closing the log form hides it and keeps the text; a save empties it | IssuesForms |
+| QA D8 | Its own message: "The issue was reopened, so the time it was raised stays as it was" | triggers |
+| QA D9 | `FormSelect` used, the copy removed | the existing dropdown tests |
+| QA D10 | The badge's name carries the first 60 characters of the issue | Issues |
+| QA's surviving mutants | One save at a time for all three forms; new `IssuesData.test.ts` with the brand filter | IssuesForms, IssuesData |
+| CI, f14 spec :299 | The worker signs in before the assignment | see below |
+
+Nothing was left out.
+
+## The e2e spec after line 299
+
+Read against the pages, and its SQL steps were run on the private database with the spec's own fixtures: one
+notification for the worker, the worker reads the issue and the Account Manager's name, late answer, alert cleared,
+resolve, reopen, answer in the same minute, and no access after the membership ends. No step besides the sign-in order
+needed correcting. Two steps added: the notice with the focus after resolving (D6), and an answer right after reopening
+(D2). D1 is not in the spec: it needs a third account and a contract, and the database test runs the same case through
+the engine. Whether the page scrolls sideways at 375 px could only be read, not seen.
+
+## Decisions to confirm
+
+- When the head who runs delivery owns the late issue, the other head is told if they can open the brand, else the
+  Business Head. When there is no Business Head who can sign in, the Founder is told.
+- When the preferred head cannot open the brand and the other can, the other is told, also when the issue's
+  department points to the first (an earlier test expected the Business Head there; changed).
+
+## For the coordinator
+
+- **Types must be regenerated**: `client_issue_owners` has a third column, `has_login`.
+- Shared file touched: `docs/02` F14, one line (a passed due time is not moved later).
+
+## Checks
+
+Files affected (triggers/client_issues, alerts/, schema/, rls/):
+
+~~~
+kdb summary: files=61 tests=9286 failed_files=0
+~~~
+
+Full suite, once, fresh database, final tree:
+
+~~~
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+not ok 10 - sign-out: the session's refresh tokens went with it
+# Failed test 10: "sign-out: the session's refresh tokens went with it"
+#         have: 1
+#         want: 0
+# Looks like you failed 1 test of 41
+kdb summary: files=110 tests=11783 failed_files=1
+(session_check #10 is the known gap of the stand-in database)
+~~~
+
+Mutants: three in the database, and QA's two surviving ones together in one web run; originals restored. The third
+survived at first; a case was added (Studio lines on a brand the Digital Marketing Head can also open), and it is caught.
+
+~~~
+== late gets more time
+not ok 40 - late: a lower severity gives no more time
+not ok 41 - nor does a later time it was raised
+not ok 42 - its due time stays
+== minute accepts a time before the reopening
+not ok 67 - also when it is a moment before
+not ok 68 - or the minute before
+not ok 69 - answered again in the minute it was reopened, as the page sends it: without seconds
+== lines of the brand ignored
+not ok 32 - also when the Digital Marketing Head can open the brand too
+not ok 36 - a department of a shared function decides nothing: the lines do
+== buttons not disabled while saving; linked issue without the brand filter
+ FAIL  IssuesForms.test.tsx > logging: one save at a time
+ FAIL  IssuesForms.test.tsx > editing > Mark answered: one save at a time
+ FAIL  IssuesForms.test.tsx > editing > Assign or edit: one save at a time
+ FAIL  IssuesData.test.ts > loadIssues > never shows an issue of another brand through a link
+~~~
+
+(Four more tests of IssuesForms failed in that last run, as they wait for the button to come back.)
+
+Web: typecheck, lint, format:check and test exit 0; `python spec/spec.py` leaves no diff. `pnpm build` was not run.
+
+~~~
+ Test Files  104 passed (104)
+      Tests  1506 passed (1506)
+~~~
+
+~~~
+$ git status --short
+ M docs/02-system-design-flows.md
+ M orchestration/reports/P2-T07-build.md
+ M supabase/migrations/20261225070000_06_triggers_client_issues.sql
+ M supabase/migrations/20261225071000_09_alert_rules_client_issues.sql
+ M supabase/tests/alerts/09_client_issue_rule.test.sql
+ M supabase/tests/triggers/client_issues.test.sql
+ M web/e2e/f14-client-issues.spec.ts
+ M web/src/app/(app)/brands/[slug]/_components/Issues.test.tsx
+ M web/src/app/(app)/brands/[slug]/_components/Issues.tsx
+ M web/src/app/(app)/brands/[slug]/_components/IssuesActions.test.ts
+ M web/src/app/(app)/brands/[slug]/_components/IssuesActions.ts
+ M web/src/app/(app)/brands/[slug]/_components/IssuesData.ts
+ M web/src/app/(app)/brands/[slug]/_components/IssuesForms.test.tsx
+ M web/src/app/(app)/brands/[slug]/_components/IssuesForms.tsx
+ M web/src/app/(app)/brands/[slug]/_components/IssuesModel.test.ts
+ M web/src/app/(app)/brands/[slug]/_components/IssuesModel.ts
+?? web/src/app/(app)/brands/[slug]/_components/IssuesData.test.ts
+~~~

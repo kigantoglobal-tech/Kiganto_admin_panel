@@ -123,11 +123,33 @@ describe("moveIssue", () => {
 });
 
 describe("editIssue", () => {
+  const SEEN = "2027-01-04T04:30:00.123456+00:00";
+  const edit = {
+    id: ISSUE,
+    updated_at: SEEN,
+    summary: "x",
+    owner_id: BRAND,
+    department_id: "",
+  };
+  it("saves only on the version the person saw, so an old page puts nothing back", async () => {
+    await editIssue({}, form(edit));
+    expect(calls[0].eq).toEqual([
+      ["id", ISSUE],
+      ["updated_at", SEEN],
+    ]);
+    result = { data: [], error: null };
+    const state = await editIssue({}, form(edit));
+    expect(state.error).toMatch(/^Nothing was saved: the issue changed/);
+    expect(state.values).toEqual(edit);
+  });
+  it("saves nothing without that version", async () => {
+    expect(
+      (await editIssue({}, form({ ...edit, updated_at: "" }))).saved,
+    ).toBeUndefined();
+    expect(calls).toHaveLength(0);
+  });
   it("leaves the severity out when the form does not show it", async () => {
-    await editIssue(
-      {},
-      form({ id: ISSUE, summary: "x", owner_id: BRAND, department_id: "" }),
-    );
+    await editIssue({}, form(edit));
     expect(calls[0].row).toEqual({
       summary: "x",
       owner_id: BRAND,

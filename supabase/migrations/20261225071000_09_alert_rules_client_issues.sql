@@ -19,30 +19,57 @@
 -- A. Two escalation targets
 -- =====================================================================================================
 --   account_manager  the Account Manager of the alert's brand
---   delivery_head    the Digital Marketing Head for a department of the Agency unit, else the Operations
---                    Head (docs/04 §1); from the alert's department, else the owner's
+--   delivery_head    the Digital Marketing Head or the Operations Head (docs/04 §1): see targets_on_brand
 create or replace function alerts.targets_known() returns text[]
   language sql immutable set search_path = public, pg_temp as $$
   select '{manager,team_lead,unit_head,account_manager,delivery_head,operations_head,digital_marketing_head,sales_head,hr,business_head,founder}'::text[];
 $$;
 
--- alerts.targets_on_brand answers both, and only with people who can open the brand, so nobody is told about
--- an issue they cannot open: a delivery head who cannot (no live contract line of theirs on it), or no such
--- head, means the Business Head, who opens every brand. An alert with no brand has neither target.
--- alerts.targets is not changed and does not know them, so public.can_see_alert_reached lets nobody in through
--- them: whoever they reach reads the alert because they can open the issue.
+-- alerts.targets_on_brand answers both. Which head runs delivery (Agency: the Digital Marketing Head; Studio,
+-- AI Studio or Tech: the Operations Head) is read from the first of these that points to one of those units:
+--   1. the alert's department;
+--   2. the department or unit of the alert's owner (an Account Manager's is a shared function: no answer);
+--   3. the brand's live contract lines (as can_see_brand_row counts them), when they all belong to one head.
+-- When nothing decides, the Digital Marketing Head comes first. Only someone who can open the brand is picked,
+-- so a head who cannot gives way to the other one; the Business Head is told only when neither can, and the
+-- Founder when there is no Business Head either. The alert's owner is told already: the next in line is.
+-- alerts.targets is not changed and does not know the two targets, so public.can_see_alert_reached lets nobody
+-- in through them: whoever they reach reads the alert because they can open the issue. An alert with no brand
+-- has neither.
 create or replace function alerts.targets_on_brand(p_targets text[], p_owner uuid, p_department uuid, p_brand uuid)
   returns uuid[]
   language sql volatile security definer set search_path = public, pg_temp as $$
-  with heads as materialized (
-    -- The head who runs delivery for the alert's department, else the owner's unit.
-    select p.id
+  with points as (   -- what points to a unit, nearest first
+    select 1 as n, u.code
+    from public.departments d join public.business_units u on u.id = d.unit_id
+    where d.id = p_department
+    union all
+    select 2, u.code
     from public.people o
-    left join public.departments d on d.id = coalesce(p_department, o.department_id)
-    left join public.business_units u on u.id = coalesce(d.unit_id, o.unit_id)
-    join public.people p on p.role = case when u.code = 'agency' then 'digital_marketing_head'::public.app_role
-                                          else 'operations_head'::public.app_role end
-    where o.id = p_owner and p_brand is not null and 'delivery_head' = any (p_targets)
+    left join public.departments d on d.id = o.department_id
+    join public.business_units u on u.id = coalesce(d.unit_id, o.unit_id)
+    where o.id = p_owner
+    union all
+    select 3, u.code
+    from public.contracts c
+    join public.contract_services cs on cs.contract_id = c.id
+    join public.services s on s.id = cs.service_id
+    join public.business_units u on u.id = s.unit_id
+    where c.brand_id = p_brand and c.status in ('draft', 'active', 'paused')
+      and (cs.end_on is null or cs.end_on >= (select private.today()))
+  ), unit as (
+    select not bool_or(t.code = 'agency') as operations
+    from points t
+    where t.code in ('agency', 'studio', 'ai_studio', 'tech')
+    group by t.n order by t.n limit 1
+  ), heads as materialized (
+    select p.id, rank() over (order by case p.role
+                                when 'digital_marketing_head' then case when unit.operations then 2 else 1 end
+                                when 'operations_head' then case when unit.operations then 1 else 2 end
+                                when 'business_head' then 3 else 4 end) as place
+    from public.people p left join unit on true
+    where p.role in ('digital_marketing_head', 'operations_head', 'business_head', 'founder')
+      and p_brand is not null and 'delivery_head' = any (p_targets) and p.id is distinct from p_owner
       and auth_hooks.person_has_access(p.id) and threads.person_sees(p.id, 'brand', p_brand, null)
   )
   select coalesce(array_agg(distinct x.person order by x.person), '{}')
@@ -51,15 +78,11 @@ create or replace function alerts.targets_on_brand(p_targets text[], p_owner uui
         select b.account_manager_id from public.brands b
         where b.id = p_brand and 'account_manager' = any (p_targets)
         union all
-        select h.id from heads h
-        union all
-        select p.id from public.people p
-        where p.role = 'business_head' and p_brand is not null and 'delivery_head' = any (p_targets)
-          and not exists (select 1 from heads)) x
+        select h.id from heads h where h.place = 1) x
   where x.person is not null and x.person is distinct from p_owner and auth_hooks.person_has_access(x.person);
 $$;
 comment on function alerts.targets_on_brand(text[], uuid, uuid, uuid) is
-  'P2-T07: alerts.targets, plus the targets account_manager and delivery_head, who depend on the alert''s brand; a delivery head who cannot open it is replaced by the Business Head.';
+  'P2-T07: alerts.targets, plus the targets account_manager and delivery_head, who depend on the alert''s brand: the Digital Marketing Head or the Operations Head, by the alert''s department, the owner''s, then the brand''s live contract lines; one who cannot open the brand gives way to the other, then to the Business Head.';
 
 create or replace function alerts.run(p_schedule text default 'all', p_now timestamptz default now(),
                                       p_rule text default null)
@@ -285,8 +308,9 @@ comment on function alerts.registry_client_issues() is
   'The client issue rule (P2-T07): code, run bucket, first responders besides the owner, default escalation ladder, clear note.';
 
 -- client_issue_sla: an open issue nobody has answered at its due_at. Owner: who answers it while they can open
--- the brand, else the brand's Account Manager, else the Head of Sales (who opens every brand). A reopened
--- issue is due again from the moment it was reopened, so it can raise again.
+-- the brand, else the brand's Account Manager, else the Head of Sales, the Business Head or the Founder (who
+-- open every brand), so an issue is never late without an alert. A reopened issue is due again
+-- from the moment it was reopened, so it can raise again.
 create or replace function alerts.rule_client_issue_sla(p_now timestamptz default now()) returns setof alerts.hit
   language sql stable security definer set search_path = public, pg_temp as $$
   select ('client_issue_sla:' || i.id)::text, 'client_issue'::text, i.id, o.owner,
@@ -301,7 +325,7 @@ create or replace function alerts.rule_client_issue_sla(p_now timestamptz defaul
     select case when auth_hooks.person_has_access(i.owner_id)
                      and threads.person_sees(i.owner_id, 'brand', i.brand_id, null) then i.owner_id
                 when auth_hooks.person_has_access(b.account_manager_id) then b.account_manager_id
-                else setup.holder('sales_head') end as owner) o
+                else coalesce(setup.holder('sales_head'), setup.holder('business_head'), setup.holder('founder')) end as owner) o
   where i.status = 'open' and i.responded_at is null and i.due_at <= p_now;
 $$;
 

@@ -13,7 +13,9 @@ import type { IssueRow } from "./IssuesModel";
 // chosen (refused) or stored (saved), so the next save sends that.
 
 const sent: Record<string, string>[] = [];
-let answer: (values: Record<string, string>) => IssueFormState;
+let answer: (
+  values: Record<string, string>,
+) => IssueFormState | Promise<IssueFormState>;
 vi.mock("./IssuesActions", () => {
   const act = async (_previous: IssueFormState, data: FormData) => {
     const values = Object.fromEntries(data) as Record<string, string>;
@@ -37,8 +39,8 @@ const refuse = (values: Record<string, string>) => ({
   values,
 });
 const owners = [
-  { id: "p1", label: "Test One" },
-  { id: "p2", label: "Test Two" },
+  { id: "p1", label: "Test One", hasLogin: true },
+  { id: "p2", label: "Test Two", hasLogin: true },
 ];
 const departments = [
   { id: "d1", label: "SEO" },
@@ -88,6 +90,58 @@ it("logging: every dropdown keeps its choice after a refusal, and the second sav
   expect(sent[1]).toMatchObject({ ...chosen, summary: "Wrong price" });
 });
 
+it("logging: one save at a time", async () => {
+  let finish: (state: IssueFormState) => void = () => {};
+  answer = () => new Promise((resolve) => (finish = resolve));
+  render(
+    <IssueLogForm
+      brandId="b1"
+      owners={owners}
+      departments={departments}
+      defaultOwner="p1"
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Log an issue" }));
+  choose("What the client asked or complained about", "Wrong price");
+  await submit("Save issue");
+  const saving = await screen.findByRole("button", { name: "Saving" });
+  expect(saving).toBeDisabled();
+  fireEvent.click(saving);
+  finish({ error: "Refused" });
+  expect(
+    await screen.findByRole("button", { name: "Save issue" }),
+  ).toBeEnabled();
+  expect(sent).toHaveLength(1);
+});
+
+it("closing the form keeps what was typed; a save empties it", async () => {
+  render(
+    <IssueLogForm
+      brandId="b1"
+      owners={owners}
+      departments={departments}
+      defaultOwner="p1"
+    />,
+  );
+  const summary = () =>
+    screen.getByLabelText("What the client asked or complained about");
+  fireEvent.click(screen.getByRole("button", { name: "Log an issue" }));
+  choose("What the client asked or complained about", "Wrong price");
+  choose("Severity", "critical");
+  fireEvent.click(screen.getByRole("button", { name: "Close the form" }));
+  expect(screen.queryByRole("form")).toBeNull();
+  expect(summary()).not.toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Log an issue" }));
+  expect(summary()).toBeVisible();
+  expect(summary()).toHaveValue("Wrong price");
+  expect(screen.getByLabelText("Severity")).toHaveValue("critical");
+  answer = () => ({ saved: true });
+  await submit("Save issue");
+  await screen.findByText("Saved.");
+  fireEvent.click(screen.getByRole("button", { name: "Log an issue" }));
+  expect(summary()).toHaveValue("");
+});
+
 describe("editing", () => {
   const issue: IssueRow = {
     id: "i1",
@@ -103,6 +157,7 @@ describe("editing", () => {
     earlier_rounds: [],
     owner: { id: "p1", name: "Test One" },
     department: null,
+    updated_at: "2026-01-05T04:30:00.123456+00:00",
   };
   const form = (row: IssueRow) => (
     <IssueActions issue={row} owners={owners} departments={departments} />
@@ -132,5 +187,41 @@ describe("editing", () => {
     expect(screen.getByLabelText("Who answers")).toHaveValue("p2");
     await submit("Save changes");
     expect(sent[1].owner_id).toBe("p2");
+  });
+
+  it("sends the version it shows; refused values keep the version they were typed on", async () => {
+    const { rerender } = render(form(issue));
+    fireEvent.click(screen.getByRole("button", { name: "Assign or edit" }));
+    await submit("Save changes");
+    await screen.findByText("Refused");
+    const later = "2026-01-05T06:00:00.000001+00:00";
+    rerender(form({ ...issue, updated_at: later }));
+    await submit("Save changes");
+    expect(sent.map((s) => s.updated_at)).toEqual([
+      issue.updated_at,
+      issue.updated_at,
+    ]);
+    cleanup();
+    render(form({ ...issue, updated_at: later }));
+    fireEvent.click(screen.getByRole("button", { name: "Assign or edit" }));
+    await submit("Save changes");
+    expect(sent[2].updated_at).toBe(later);
+  });
+
+  it.each([
+    ["Mark answered", "Confirm: mark answered"],
+    ["Assign or edit", "Save changes"],
+  ])("%s: one save at a time", async (panel, button) => {
+    let finish: (state: IssueFormState) => void = () => {};
+    answer = () => new Promise((resolve) => (finish = resolve));
+    render(form(issue));
+    fireEvent.click(screen.getByRole("button", { name: panel }));
+    await submit(button);
+    const saving = await screen.findByRole("button", { name: "Saving" });
+    expect(saving).toBeDisabled();
+    fireEvent.click(saving);
+    finish({ error: "Refused" });
+    expect(await screen.findByRole("button", { name: button })).toBeEnabled();
+    expect(sent).toHaveLength(1);
   });
 });

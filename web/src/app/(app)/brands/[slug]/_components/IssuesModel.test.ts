@@ -8,6 +8,7 @@ import {
   movesOf,
   responseText,
   roundText,
+  shortSummary,
 } from "./IssuesModel";
 
 const NOW = new Date("2027-01-04T06:30:00Z"); // Mon 4 Jan, 12:00 pm IST
@@ -25,6 +26,7 @@ const ISSUE: IssueRow = {
   earlier_rounds: [],
   owner: null,
   department: null,
+  updated_at: "2027-01-04T04:30:00.123456+00:00",
 };
 
 describe("responseText", () => {
@@ -146,7 +148,24 @@ describe("India time in datetime-local fields", () => {
   );
 });
 
+describe("shortSummary", () => {
+  it("keeps a short text, cuts a long one and joins the lines", () => {
+    expect(shortSummary("Wrong price\nin the post ")).toBe(
+      "Wrong price in the post",
+    );
+    expect(shortSummary("x".repeat(60))).toBe("x".repeat(60));
+    expect(shortSummary("x".repeat(61))).toBe(`${"x".repeat(59)}…`);
+  });
+});
+
 describe("issueErrorMessage", () => {
+  it.each([
+    "The time to answer has passed, so this change cannot give the issue more time",
+    "Change the severity or the time it was raised first, then the status",
+    "The issue was reopened, so the time it was raised stays as it was",
+  ])("says it plainly: %s", (message) => {
+    expect(issueErrorMessage({ code: "22023", message })).toBe(`${message}.`);
+  });
   it("passes on only the database's own sentences (G-06)", () => {
     expect(
       issueErrorMessage({

@@ -3,7 +3,7 @@ import type { EnumValue } from "@/lib/enums";
 import { isUuid } from "@/lib/deeplink";
 import { createClient } from "@/lib/supabase/server";
 import type { AlertBadgeCount } from "../../../tasks/_shared/alert-badges";
-import type { IssueRow, IssueRound, Option } from "./IssuesModel";
+import type { IssueRow, IssueRound, Option, OwnerOption } from "./IssuesModel";
 
 /**
  * Reads for the client issues section (P2-T07), as the signed-in person
@@ -21,7 +21,7 @@ export type IssuesLoad =
       canWrite: boolean;
       /** The signed-in person. */
       meId: string;
-      owners: Option[];
+      owners: OwnerOption[];
       departments: Option[];
       accountManager: { id: string; name: string } | null;
       alerts: Map<string, AlertBadgeCount>;
@@ -33,7 +33,7 @@ export const ACTIVE_LIMIT = 100;
 export const CLOSED_LIMIT = 20;
 
 const COLUMNS =
-  "id, summary, channel, severity, status, raised_on, due_at, responded_at, resolved_at, reopened_at, earlier_rounds, " +
+  "id, summary, channel, severity, status, raised_on, due_at, responded_at, resolved_at, reopened_at, earlier_rounds, updated_at, " +
   "owner:people!client_issues_owner_id_fkey(id, full_name, display_name), " +
   "department:departments(id, name)";
 
@@ -61,6 +61,7 @@ interface RawIssue {
   earlier_rounds: IssueRound[] | null;
   owner: RawPerson | null;
   department: { id: string; name: string } | null;
+  updated_at: string;
 }
 
 function toIssue(raw: RawIssue): IssueRow {
@@ -177,8 +178,16 @@ export async function loadIssues(
       (brand.data as unknown as { manager: RawPerson | null }).manager,
     ),
     owners: (
-      (owners.data ?? []) as { person_id: string; person_name: string }[]
-    ).map((o) => ({ id: o.person_id, label: o.person_name })),
+      (owners.data ?? []) as {
+        person_id: string;
+        person_name: string;
+        has_login: boolean;
+      }[]
+    ).map((o) => ({
+      id: o.person_id,
+      label: o.person_name,
+      hasLogin: o.has_login,
+    })),
     departments: (
       (departments.data ?? []) as { id: string; name: string }[]
     ).map((d) => ({ id: d.id, label: d.name })),

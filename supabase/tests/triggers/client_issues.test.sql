@@ -2,7 +2,7 @@
 -- logs, assigns, answers, resolves, reopens and cancels, for all 14 roles; the moves and their times.
 -- Fictional rows only, inside a rolled-back transaction.
 begin;
-select plan(71);
+select plan(89);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 -- People by role (seed): 01 founder, 02 bh, 03 dmh, 04 oh, 05 hos, 06 exec, 07 ops, 08 am, 09 tl (social
@@ -144,6 +144,20 @@ insert into public.brand_members (brand_id, person_id, role_on_brand, from_date)
 insert into public.brand_members (brand_id, person_id, role_on_brand, from_date, to_date) values (pg_temp.b(1), pg_temp.p(6), 'executor', current_date - 50, current_date - 30);
 select is(pg_temp.val(pg_temp.p(8), $q$ select string_agg(right(person_id::text, 2), ',' order by person_id) from public.client_issue_owners('b0000000-0000-4000-8000-000000000001') $q$),
   '05,08,09,10', 'nor an observer, nor someone whose membership ended');
+-- A Portal Admin on the brand, and a department lead whose role opens no brand (Talent), cannot open it.
+insert into public.brand_members (brand_id, person_id, role_on_brand, from_date) values (pg_temp.b(1), pg_temp.p(14), 'executor', current_date - 5);
+insert into public.contracts (id, brand_id, pricing_model, status, start_on) values ('7c000000-0000-4000-8000-000000000001', pg_temp.b(1), 'retainer', 'active', '2026-01-01');
+insert into public.contract_services (contract_id, service_id) select '7c000000-0000-4000-8000-000000000001', id from public.services where code = 'video_production';
+update public.departments set lead_person_id = pg_temp.p(12) where code = 'studio';
+select is(pg_temp.val(pg_temp.p(8), $q$ select string_agg(right(person_id::text, 2), ',' order by person_id) from public.client_issue_owners('b0000000-0000-4000-8000-000000000001') $q$),
+  '05,08,09,10', 'nor a Portal Admin on the brand, nor a department lead who cannot open brands');
+update public.departments set lead_person_id = pg_temp.p(4) where code = 'studio';
+select is(pg_temp.val(pg_temp.p(8), $q$ select string_agg(right(person_id::text, 2), ',' order by person_id) from public.client_issue_owners('b0000000-0000-4000-8000-000000000001') $q$),
+  '04,05,08,09,10', 'the Operations Head who leads Studio may be named');
+update public.people set auth_user_id = null where id = pg_temp.p(10);
+select is(pg_temp.val(pg_temp.p(8), $q$ select string_agg(right(person_id::text, 2) || case when has_login then '' else ' no login' end, ',' order by person_id) from public.client_issue_owners('b0000000-0000-4000-8000-000000000001') $q$),
+  '04,05,08,09,10 no login', 'and the list says who has not signed in yet');
+update public.people set auth_user_id = id where id = pg_temp.p(10);
 select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set owner_id = 'a0000000-0000-4000-8000-000000000009' where id = '77000000-0000-4000-8000-000000000002' $q$),
   'ok 1', 'the AM hands it to the Team Lead on the brand');
 select is((select due_at = private.client_issue_due(raised_on, 'low') from public.client_issues where id = '77000000-0000-4000-8000-000000000002'), true,
@@ -157,8 +171,33 @@ select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set due_at =
   '42501: client_issues.due_at: worked out from the severity, never typed (docs/02 F14)', 'the due time is not edited');
 select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set brand_id = 'b0000000-0000-4000-8000-000000000002' where id = '77000000-0000-4000-8000-000000000002' $q$),
   '42501: An issue stays with its brand; cancel it and log it on the other brand', 'the brand does not change');
+select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set id = '77000000-0000-4000-8000-000000000009' where id = '77000000-0000-4000-8000-000000000002' $q$),
+  '42501: client_issues.id: an issue keeps its id', 'nor the id, which would start its alert again');
 select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set responded_at = now() where id = '77000000-0000-4000-8000-000000000002' $q$),
   '42501: The answer and resolve times change only with the status', 'no answer time without the answer');
+select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set severity = 'low', status = 'responded' where id = '77000000-0000-4000-8000-000000000002' $q$),
+  '22023: Change the severity or the time it was raised first, then the status', 'the severity does not change with the answer');
+select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set raised_on = raised_on - interval '1 day', status = 'cancelled' where id = '77000000-0000-4000-8000-000000000002' $q$),
+  '22023: Change the severity or the time it was raised first, then the status', 'nor the time it was raised with any other move');
+
+-- ---------------------------------------------------------------- no more time once it is late
+-- Three: critical, raised 20 days ago, so late. Four: raised now, so not late.
+insert into public.client_issues (id, brand_id, raised_on, summary, severity) values
+  ('77000000-0000-4000-8000-000000000003', pg_temp.b(1), now() - interval '20 days', 'T07 issue three', 'critical'),
+  ('77000000-0000-4000-8000-000000000004', pg_temp.b(1), now(), 'T07 issue four', 'critical');
+select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set severity = 'low' where id = '77000000-0000-4000-8000-000000000003' $q$),
+  '22023: The time to answer has passed, so this change cannot give the issue more time', 'late: a lower severity gives no more time');
+select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set raised_on = now() where id = '77000000-0000-4000-8000-000000000003' $q$),
+  '22023: The time to answer has passed, so this change cannot give the issue more time', 'nor does a later time it was raised');
+select is((select due_at = private.client_issue_due(now() - interval '20 days', 'critical') from public.client_issues where id = '77000000-0000-4000-8000-000000000003'), true, 'its due time stays');
+select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set raised_on = raised_on - interval '1 day', owner_id = 'a0000000-0000-4000-8000-000000000008', summary = 'T07 issue three, edited' where id = '77000000-0000-4000-8000-000000000003' $q$),
+  'ok 1', 'late: the owner, the words and an earlier time can still change');
+select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set severity = 'low' where id = '77000000-0000-4000-8000-000000000004' $q$),
+  'ok 1', 'not late: a lower severity is fine');
+select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set status = 'cancelled' where id = '77000000-0000-4000-8000-000000000003' $q$), 'ok 1', 'the late one is cancelled');
+select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set status = 'open' where id = '77000000-0000-4000-8000-000000000003' $q$), 'ok 1', 'and reopened');
+select is((select row(due_at = private.client_issue_due(now(), 'critical'), (earlier_rounds -> 0 ->> 'due_at')::timestamptz < now())::text from public.client_issues where id = '77000000-0000-4000-8000-000000000003'),
+  '(t,t)', 'a reopened late issue still gets a new response time, and the missed one stays on record');
 
 -- ---------------------------------------------------------------- answer, resolve, reopen
 select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set status = 'responded', responded_at = raised_on - interval '1 hour' where id = '77000000-0000-4000-8000-000000000002' $q$),
@@ -200,7 +239,13 @@ select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set status =
   '22023: The client was already answered, so resolve the issue instead of cancelling it', 'a reopened issue is not cancelled either');
 select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set status = 'responded', responded_at = now() - interval '1 hour' where id = '77000000-0000-4000-8000-000000000002' $q$),
   '22023: The answer is after the issue was reopened and not in the future', 'the new answer comes after the reopening');
-select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set status = 'responded' where id = '77000000-0000-4000-8000-000000000002' $q$), 'ok 1', 'answered again');
+select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set status = 'responded', responded_at = reopened_at - interval '1 microsecond' where id = '77000000-0000-4000-8000-000000000002' $q$),
+  '22023: The answer is after the issue was reopened and not in the future', 'also when it is a moment before');
+select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set status = 'responded', responded_at = date_trunc('minute', reopened_at) - interval '1 minute' where id = '77000000-0000-4000-8000-000000000002' $q$),
+  '22023: The answer is after the issue was reopened and not in the future', 'or the minute before');
+select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set status = 'responded', responded_at = date_trunc('minute', reopened_at) where id = '77000000-0000-4000-8000-000000000002' $q$),
+  'ok 1', 'answered again in the minute it was reopened, as the page sends it: without seconds');
+select is((select responded_at = reopened_at from public.client_issues where id = '77000000-0000-4000-8000-000000000002'), true, 'recorded from the reopening on, never before it');
 select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set status = 'resolved', responded_at = now() - interval '1 minute' where id = '77000000-0000-4000-8000-000000000002' $q$),
   '42501: The first answer is already recorded and stays', 'the answer of a round is recorded once');
 select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set status = 'resolved' where id = '77000000-0000-4000-8000-000000000002' $q$), 'ok 1', 'and resolved again');
@@ -232,7 +277,9 @@ select is(pg_temp.act(pg_temp.p(5), $q$ update public.client_issues set status =
 select is(pg_temp.act(pg_temp.p(5), $q$ update public.client_issues set status = 'resolved' where id = '77000000-0000-4000-8000-000000000001' $q$),
   '22023: An issue cannot go from cancelled to resolved', 'a cancelled issue is reopened first');
 select is(pg_temp.act(pg_temp.p(5), $q$ update public.client_issues set status = 'open' where id = '77000000-0000-4000-8000-000000000001' $q$), 'ok 1', 'reopened');
-select is(pg_temp.act(pg_temp.p(5), $q$ update public.client_issues set status = 'resolved' where id = '77000000-0000-4000-8000-000000000001' $q$), 'ok 1', 'answered and solved at once');
+select is(pg_temp.act(pg_temp.p(5), $q$ update public.client_issues set raised_on = raised_on - interval '1 day' where id = '77000000-0000-4000-8000-000000000001' $q$),
+  '22023: The issue was reopened, so the time it was raised stays as it was', 'never answered, but reopened: the refusal says so');
+select is(pg_temp.act(pg_temp.p(5), $q$ update public.client_issues set status = 'resolved', responded_at = date_trunc('minute', now()) where id = '77000000-0000-4000-8000-000000000001' $q$), 'ok 1', 'answered and solved at once, in the minute it was reopened');
 select is((select row(status, responded_at = now(), resolved_at = now())::text from public.client_issues where id = '77000000-0000-4000-8000-000000000001'),
   '(resolved,t,t)', 'both times are set');
 

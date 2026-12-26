@@ -237,6 +237,7 @@ Each flow below lists: the trigger, the steps, the records written, the alerts, 
 - The AM logs it with a severity. `due_at` comes from the SLA for that severity (`settings.client_issue_sla`, default critical 2 h, high 4 h, medium 1 working day, low 2 working days; Q-13).
 - It is responded to, then resolved. The person it is assigned to is told.
 - Reopening starts a new response time from that moment; the times of the round before stay in its history.
+- Once `due_at` has passed, changing the severity or the time it was raised cannot give the issue more time.
 - **Alerts:** `client_issue_sla`.
 - **KPIs:** AM-07, DMH-06, TL-07.
 

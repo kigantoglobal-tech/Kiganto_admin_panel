@@ -24,6 +24,8 @@
 -- only this trigger writes. So a reopened issue is due again and can alert again, and its first answer stays
 -- on record. AM-07, which measures answers against due_at, must count the earlier rounds too.
 -- A new owner is told (issue_assigned), unless they assigned themself.
+-- Once due_at has passed, no change of the severity or raised_on may move it later: that would turn a late
+-- answer into one in time (AM-07) and clear its alert. Only a reopening starts the time again.
 -- The guard binds signed-in callers only, like P1-T04b's; due_at is worked out for every caller that does
 -- not give one.
 
@@ -70,15 +72,18 @@ grant execute on function private.client_issue_sla_hours(public.severity),
 -- B. Who may be named as the person who answers
 -- =====================================================================================================
 -- People who can open the brand anyway: its Account Manager, its current members (observers only watch),
--- the leads of departments with a live contract line on it, and the Head of Sales. Naming someone gives
--- them no access, so nobody is named who could not read the issue. Rows only for the brand's writers.
+-- the leads of departments with a live contract line on it, and the Head of Sales; never a Portal Admin, nor
+-- a department lead whose role does not open brands (as can_see_brand_row). Naming someone gives them no
+-- access, so nobody is named who could not read the issue. has_login is false until their first sign-in:
+-- until then they can neither read the issue nor be told. Rows only for the brand's writers.
 create or replace function public.client_issue_owners(p_brand_id uuid)
-  returns table (person_id uuid, person_name text)
+  returns table (person_id uuid, person_name text, has_login boolean)
   language sql stable security definer set search_path = public, pg_temp as $$
-  select p.id, coalesce(p.display_name, p.full_name)
+  select p.id, coalesce(p.display_name, p.full_name), p.auth_user_id is not null
   from public.people p
   where public.can_edit_brand(p_brand_id)
     and auth_hooks.person_has_access(p.id)
+    and p.role <> 'portal_admin'
     and (p.role = 'sales_head'
          or (p.role = 'account_manager'
              and exists (select 1 from public.brands b where b.id = p_brand_id and b.account_manager_id = p.id))
@@ -86,14 +91,15 @@ create or replace function public.client_issue_owners(p_brand_id uuid)
                     where m.brand_id = p_brand_id and m.person_id = p.id and m.role_on_brand <> 'observer'
                       and m.from_date <= (select private.today())
                       and (m.to_date is null or m.to_date >= (select private.today())))
-         or exists (select 1
+         or (p.role in ('team_lead', 'digital_marketing_head', 'operations_head')
+             and exists (select 1
                     from public.departments d
                     join public.services s on s.department_id = d.id
                     join public.contract_services cs on cs.service_id = s.id
                     join public.contracts c on c.id = cs.contract_id
                     where d.lead_person_id = p.id and c.brand_id = p_brand_id
                       and c.status in ('draft', 'active', 'paused')
-                      and (cs.end_on is null or cs.end_on >= (select private.today()))))
+                      and (cs.end_on is null or cs.end_on >= (select private.today())))))
   order by 2, 1;
 $$;
 comment on function public.client_issue_owners(uuid) is
@@ -147,6 +153,10 @@ begin
       if (new.reopened_at, new.earlier_rounds) is distinct from (old.reopened_at, old.earlier_rounds) then
         raise exception using errcode = '42501', message = 'The earlier rounds of an issue are recorded, never typed';
       end if;
+      -- Its alert is keyed by the id: a new one would clear the alert and start its escalation again.
+      if new.id is distinct from old.id then
+        raise exception using errcode = '42501', message = 'client_issues.id: an issue keeps its id';
+      end if;
       if new.brand_id is distinct from old.brand_id then
         raise exception using errcode = '42501', message = 'An issue stays with its brand; cancel it and log it on the other brand';
       end if;
@@ -159,9 +169,19 @@ begin
         raise exception using errcode = '22023', message = 'This issue is closed; reopen it before changing it';
       end if;
       if (old.responded_at is not null and new.severity is distinct from old.severity)
-         or ((v_answered or old.reopened_at is not null) and new.raised_on is distinct from old.raised_on) then
+         or (v_answered and new.raised_on is distinct from old.raised_on) then
         raise exception using errcode = '22023',
           message = 'The client was already answered, so the time it was raised and the severity stay as they were';
+      end if;
+      if old.reopened_at is not null and new.raised_on is distinct from old.raised_on then
+        raise exception using errcode = '22023',
+          message = 'The issue was reopened, so the time it was raised stays as it was';
+      end if;
+      -- Two steps, so that due_at always belongs to the severity the issue is answered with.
+      if new.status is distinct from old.status
+         and (new.raised_on, new.severity) is distinct from (old.raised_on, old.severity) then
+        raise exception using errcode = '22023',
+          message = 'Change the severity or the time it was raised first, then the status';
       end if;
 
       if new.status is not distinct from old.status then
@@ -177,7 +197,11 @@ begin
           end if;
         else
           new.responded_at := coalesce(new.responded_at, v_now);
-          if new.responded_at < coalesce(old.reopened_at, new.raised_on) or new.responded_at > v_now then
+          -- The page sends whole minutes: the minute the issue was raised or reopened in means from then on.
+          if new.responded_at = date_trunc('minute', v_opened) then
+            new.responded_at := v_opened;
+          end if;
+          if new.responded_at < v_opened or new.responded_at > v_now then
             raise exception using errcode = '22023',
               message = case when old.reopened_at is null then 'The answer is after the client raised it and not in the future'
                              else 'The answer is after the issue was reopened and not in the future' end;
@@ -216,6 +240,10 @@ begin
        and (new.raised_on, new.severity) is distinct from (old.raised_on, old.severity)
        and new.due_at is not distinct from old.due_at then
       new.due_at := private.client_issue_due(coalesce(new.reopened_at, new.raised_on), new.severity);
+      if v_api and old.due_at <= v_now and new.due_at > old.due_at then
+        raise exception using errcode = '22023',
+          message = 'The time to answer has passed, so this change cannot give the issue more time';
+      end if;
     end if;
   end if;
 

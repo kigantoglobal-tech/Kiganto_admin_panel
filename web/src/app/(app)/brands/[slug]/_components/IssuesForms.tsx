@@ -2,13 +2,19 @@
 
 import {
   type ComponentProps,
+  createContext,
+  type ReactNode,
   useActionState,
+  useContext,
   useEffect,
   useId,
+  useRef,
   useState,
 } from "react";
+import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
 import { ENUM_VALUES, enumLabel } from "@/lib/enums";
+import { cn } from "@/lib/utils";
 import { Field, INPUT } from "../../../tasks/_components/BlockerForms";
 import {
   editIssue,
@@ -20,9 +26,13 @@ import {
   type IssueMove,
   type IssueRow,
   isoToIstInput,
+  MOVE_DONE,
   MOVE_LABEL,
   movesOf,
+  NO_LOGIN,
   type Option,
+  type OwnerOption,
+  shortSummary,
 } from "./IssuesModel";
 
 function Message({ state }: { state: IssueFormState }) {
@@ -40,13 +50,32 @@ function Message({ state }: { state: IssueFormState }) {
   ) : null;
 }
 
+const Notify = createContext<(text: string) => void>(() => {});
+
 /**
- * A dropdown that shows `defaultValue` after every save, as the brand's own
- * forms do: React resets a form once its action is done, and a plain select
- * then goes back to its first value, which the next save would store.
+ * Says that a move was saved. The issue may go to the other list and take its
+ * form along, so this is said, and gets the keyboard focus, above the lists.
  */
-function Select(props: ComponentProps<"select"> & { defaultValue: string }) {
-  return <select key={props.defaultValue} {...props} />;
+export function IssueNotices({ children }: { children: ReactNode }) {
+  const [notice, setNotice] = useState({ text: "" });
+  const place = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (notice.text) place.current?.focus();
+  }, [notice]);
+  return (
+    <Notify value={(text) => setNotice({ text })}>
+      <p
+        ref={place}
+        role="status"
+        tabIndex={-1}
+        data-issue-notice=""
+        className="text-status-ok text-sm break-words empty:hidden"
+      >
+        {notice.text}
+      </p>
+      {children}
+    </Notify>
+  );
 }
 
 /** What Field puts on its control, passed on to the select. */
@@ -70,7 +99,7 @@ function Choice({
   options: Option[];
 } & Described) {
   return (
-    <Select
+    <FormSelect
       {...described}
       id={id}
       name={name}
@@ -83,7 +112,7 @@ function Choice({
           {o.label}
         </option>
       ))}
-    </Select>
+    </FormSelect>
   );
 }
 
@@ -98,7 +127,7 @@ function SeveritySelect({
   ...described
 }: { id: string; value: string } & Described) {
   return (
-    <Select
+    <FormSelect
       {...described}
       id={id}
       name="severity"
@@ -110,7 +139,14 @@ function SeveritySelect({
           {s.label}
         </option>
       ))}
-    </Select>
+    </FormSelect>
+  );
+}
+
+/** The people, with a word about those who cannot be told yet. */
+function people(owners: OwnerOption[]): Option[] {
+  return owners.map((o) =>
+    o.hasLogin ? o : { id: o.id, label: `${o.label} (${NO_LOGIN})` },
   );
 }
 
@@ -131,11 +167,13 @@ export function IssueLogForm({
   defaultOwner,
 }: {
   brandId: string;
-  owners: Option[];
+  owners: OwnerOption[];
   departments: Option[];
   defaultOwner: string | null;
 }) {
   const [open, setOpen] = useState(false);
+  // Closed, the form stays on the page, so what was typed is still there (G-15).
+  const [opened, setOpened] = useState(false);
   const [state, action, pending] = useActionState<IssueFormState, FormData>(
     async (previous, formData) => {
       const next = await logIssue(previous, formData);
@@ -158,17 +196,24 @@ export function IssueLogForm({
           type="button"
           variant={open ? "outline" : "default"}
           aria-expanded={open}
-          onClick={() => setOpen(!open)}
+          onClick={() => {
+            setOpened(true);
+            setOpen(!open);
+          }}
         >
           {open ? "Close the form" : "Log an issue"}
         </Button>
-        {!open ? <Message state={state} /> : null}
+        {!open && state.saved ? <Message state={state} /> : null}
       </div>
-      {open ? (
+      {opened ? (
         <form
           action={action}
+          hidden={!open}
           aria-label="Log a client issue"
-          className="bg-card flex max-w-xl flex-col gap-4 rounded-xl border p-4"
+          className={cn(
+            "bg-card max-w-xl flex-col gap-4 rounded-xl border p-4",
+            open && "flex",
+          )}
         >
           <input type="hidden" name="brand_id" value={brandId} />
           <Field
@@ -238,7 +283,7 @@ export function IssueLogForm({
               name="owner_id"
               value={v.owner_id ?? owner}
               empty="Not assigned"
-              options={owners}
+              options={people(owners)}
             />
           </Field>
           <Field
@@ -254,7 +299,7 @@ export function IssueLogForm({
               options={departments}
             />
           </Field>
-          <Message state={state} />
+          {state.error ? <Message state={state} /> : null}
           <div>
             <Button type="submit" disabled={pending}>
               {pending ? "Saving" : "Save issue"}
@@ -273,7 +318,7 @@ export function IssueActions({
   departments,
 }: {
   issue: IssueRow;
-  owners: Option[];
+  owners: OwnerOption[];
   departments: Option[];
 }) {
   const [panel, setPanel] = useState<IssueMove | "edit" | null>(null);
@@ -313,7 +358,12 @@ export function IssueActions({
       {panel === "edit" ? (
         <EditForm issue={issue} owners={owners} departments={departments} />
       ) : panel && moves.includes(panel) ? (
-        <MoveForm key={panel} issue={issue} move={panel} />
+        <MoveForm
+          key={panel}
+          issue={issue}
+          move={panel}
+          onSaved={() => setPanel(null)}
+        />
       ) : null}
     </div>
   );
@@ -327,9 +377,25 @@ const MOVE_TEXT: Readonly<Record<IssueMove, string>> = {
   cancelled: "Only for an issue logged by mistake. It stays in the list.",
 };
 
-function MoveForm({ issue, move }: { issue: IssueRow; move: IssueMove }) {
+function MoveForm({
+  issue,
+  move,
+  onSaved,
+}: {
+  issue: IssueRow;
+  move: IssueMove;
+  onSaved: () => void;
+}) {
+  const notify = useContext(Notify);
   const [state, action, pending] = useActionState<IssueFormState, FormData>(
-    moveIssue,
+    async (previous, formData) => {
+      const next = await moveIssue(previous, formData);
+      if (next.saved) {
+        notify(`Saved. “${shortSummary(issue.summary)}” ${MOVE_DONE[move]}`);
+        onSaved();
+      }
+      return next;
+    },
     {},
   );
   const base = useId();
@@ -381,7 +447,7 @@ function EditForm({
   departments,
 }: {
   issue: IssueRow;
-  owners: Option[];
+  owners: OwnerOption[];
   departments: Option[];
 }) {
   const [state, action, pending] = useActionState<IssueFormState, FormData>(
@@ -398,6 +464,12 @@ function EditForm({
       className="bg-card flex max-w-xl flex-col gap-4 rounded-xl border p-4"
     >
       <input type="hidden" name="id" value={issue.id} />
+      {/* Refused values stay with the version they were typed on. */}
+      <input
+        type="hidden"
+        name="updated_at"
+        value={v.updated_at ?? issue.updated_at}
+      />
       <Field
         id={`${base}-owner`}
         label="Who answers"
@@ -409,7 +481,7 @@ function EditForm({
           name="owner_id"
           value={v.owner_id ?? issue.owner?.id ?? ""}
           empty="Not assigned"
-          options={withCurrent(owners, issue.owner)}
+          options={withCurrent(people(owners), issue.owner)}
         />
       </Field>
       <Field

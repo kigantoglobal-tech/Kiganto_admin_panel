@@ -16,10 +16,11 @@ vi.mock("./IssuesData", () => ({
   CLOSED_LIMIT: 20,
   loadIssues: (...args: unknown[]) => loadIssues(...args),
 }));
+const moveIssue = vi.fn();
 vi.mock("./IssuesActions", () => ({
   logIssue: vi.fn(),
   editIssue: vi.fn(),
-  moveIssue: vi.fn(),
+  moveIssue: (...args: unknown[]) => moveIssue(...args),
 }));
 vi.mock("@/app/(app)/blockers/actions", () => ({
   raiseBlocker: vi.fn(),
@@ -57,6 +58,7 @@ const ISSUE: IssueRow = {
   earlier_rounds: [],
   owner: null,
   department: null,
+  updated_at: "2026-01-05T04:30:00.123456+00:00",
 };
 const ok = (over: Partial<Extract<IssuesLoad, { state: "ok" }>> = {}) => ({
   state: "ok" as const,
@@ -65,7 +67,7 @@ const ok = (over: Partial<Extract<IssuesLoad, { state: "ok" }>> = {}) => ({
   activeCut: false,
   closedCut: false,
   canWrite: true,
-  owners: [{ id: "p1", label: "Jai T." }],
+  owners: [{ id: "p1", label: "Jai T.", hasLogin: true }],
   departments: [],
   meId: "p1",
   accountManager: { id: "p1", name: "Harish T." },
@@ -110,7 +112,9 @@ describe("IssuesSection", () => {
     item.getByRole("img", { name: "1 open alert on this issue, highest high" });
     expect(
       item
-        .getByRole("button", { name: "Remarks on Demo Foods · client issue" })
+        .getByRole("button", {
+          name: "Remarks on Demo Foods · client issue: Wrong price in the post",
+        })
         .getAttribute("data-a"),
     ).toBe(`client_issue:${ID}`);
   });
@@ -158,6 +162,41 @@ describe("IssuesSection", () => {
     ).toHaveTextContent(/Raised Mon 5 Jan.*Answered .* in time.*Resolved/);
     fireEvent.click(screen.getByRole("button", { name: "Mark answered" }));
     screen.getByLabelText("When the client was answered (IST)");
+  });
+
+  it("says when the person named has not signed in yet", async () => {
+    const mine = { ...ISSUE, owner: { id: "p1", name: "Jai T." } };
+    await show(ok({ active: [mine] }));
+    expect(document.querySelector("dl")).not.toHaveTextContent("signed in");
+    cleanup();
+    const owners = [{ id: "p1", label: "Jai T.", hasLogin: false }];
+    await show(ok({ active: [mine], owners }));
+    expect(document.querySelector("dl")).toHaveTextContent(
+      "Who answers:Jai T., has not signed in yet",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Assign or edit" }));
+    screen.getByRole("option", { name: "Jai T. (has not signed in yet)" });
+  });
+
+  it("says that a move was saved, with the focus, when the issue goes to the other list", async () => {
+    const responded: IssueRow = { ...ISSUE, status: "responded" };
+    moveIssue.mockResolvedValue({ saved: true });
+    loadIssues.mockResolvedValue(ok({ active: [responded] }));
+    const section = () => IssuesSection({ brand: BRAND, mayEdit: true });
+    const { rerender } = render(await section());
+    fireEvent.click(screen.getByRole("button", { name: "Resolve" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm: resolve" }));
+    const said = await screen.findByText(
+      "Saved. “Wrong price in the post” is resolved. It is with the closed issues below.",
+    );
+    loadIssues.mockResolvedValue(
+      ok({ closed: [{ ...ISSUE, status: "resolved" }] }),
+    );
+    rerender(await section());
+    expect(screen.queryByRole("button", { name: "Resolve" })).toBeNull();
+    expect(said).toBeInTheDocument();
+    expect(said).toHaveAttribute("role", "status");
+    expect(said).toHaveFocus();
   });
 
   it("opens the closed list for a linked issue and brings it into view", async () => {

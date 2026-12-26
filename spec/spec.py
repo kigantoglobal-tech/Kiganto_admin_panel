@@ -528,15 +528,27 @@ next_follow_up_on: date @am/sales -- Next chase
 
 T("onboarding_items", "Sales", "Client onboarding checklist (blueprint 6.3). Not applicable needs a reason.", """
 brand_id: uuid req fk:brands @sys -- Brand
+opportunity_id: uuid fk:opportunities @sys -- The deal this onboarding belongs to; a second deal of the brand has its own checklist
 item_code: text req @sys -- signed_scope, commercials, contacts, goals, assets_access, owners_assigned, timeline, cadence, kickoff, final_review
 label: text req @sys -- Checklist text
 owner_id: uuid fk:people @am -- Who does it
 due_on: date @am -- Due
 status: enum:checklist_status req def:'pending' @am/tl -- pending, done, not_applicable
 na_reason: text @am -- Required for not_applicable
-done_by: uuid fk:people @sys -- Who ticked it
+done_by: uuid fk:people @sys -- Who closed it (done or not applicable); empty when the panel read it from the records
 done_at: timestamptz @sys -- When
 """, when="During onboarding", rls="Same as the brand.")
+
+T("platform_access", "Sales", "Access to the client's accounts, one row per platform: partner or manager access only, never a password (G-07).", """
+brand_id: uuid req fk:brands @sys/am -- Brand
+platform: text req @sys/am -- meta_business, google_ads, google_analytics, search_console, youtube, linkedin
+status: text req def:'not_requested' @am -- not_requested, request_sent, connected, not_needed
+not_needed_reason: text @am -- Required for not_needed
+requested_at: timestamptz @sys -- When the request was sent
+requested_by: uuid fk:people @sys -- Who sent it
+connected_at: timestamptz @sys -- When the access was confirmed
+connected_by: uuid fk:people @sys -- Who confirmed it
+""", when="During onboarding; when access is lost", rls="Same as the brand.")
 
 # ---------------- Billing ----------------
 T("invoices", "Billing", "Pro forma and monthly invoices. If Finance Invoice (in Kiganto CRM) issues them, this is a synced copy.", """
@@ -613,7 +625,7 @@ status: enum:milestone_status req def:'planned' @tl/emp -- Lifecycle
 acceptance_criteria: text imp @tl -- How it is accepted
 accepted_by: uuid fk:people @tl/am -- Reviewer or client proxy
 accepted_at: timestamptz @sys -- When accepted
-accept_barred_ids: uuid[] @sys -- Who handed it in, or owned the project then or since; they do not accept it (AI and Tech)
+accept_barred_ids: uuid[] @sys -- Who handed it in, or owned the project then or since; they do not accept it
 """, when="At planning; on acceptance", rls="Same as the project.")
 
 T("tasks", "Work", "The operating backbone (blueprint section 5). Every change is logged in task_events.", """
@@ -791,7 +803,7 @@ cleared_at: timestamptz @integ.calendar -- When it left their calendar (kept, ne
 T("ad_accounts", "Performance ads", "Each brand's Meta ad account and Google Ads customer, connected through partner or manager access.", """
 brand_id: uuid req fk:brands imp @tl/admin -- Brand
 platform: enum:ad_platform req imp @tl/admin -- meta or google
-external_id: text req imp @tl/admin -- act_... or customer id without dashes
+external_id: text req imp @tl/admin -- The account number, digits only: no act_, no dashes
 name: text @integ.meta/integ.google_ads -- Account name
 currency: text def:'INR' @integ.meta/integ.google_ads -- Account currency
 connection_status: enum:connection_status def:'request_sent' @sys/integ.meta/integ.google_ads -- Health of the link
@@ -804,6 +816,7 @@ cpa_target: money imp @tl -- Target cost per acquisition (paise)
 owner_id: uuid fk:people imp @tl -- Ads executive on it
 last_synced_at: timestamptz @sys -- Freshness
 last_error: text @sys -- Last sync error
+history_read_at: timestamptz @sys -- When the first nightly read, which goes back 35 days, was finished; empty: the next one goes back as far
 """, when="At onboarding; caps when budgets change", rls="Brand visibility; Performance Ads department; Digital Marketing Head.")
 
 T("ad_campaigns", "Performance ads", "Campaigns from the platforms plus planned launch dates.", """
@@ -1192,7 +1205,7 @@ period_type: enum:period_type req imp @founder/bh/tl -- Period
 target_value: numeric req imp @founder/bh/tl -- Target
 baseline_value: numeric imp @founder/bh/tl -- Baseline
 effective_from: date req imp @founder/bh/tl -- From
-""", when="Quarterly", rls="Person reads own; managers read their teams; Founder, Business Head, HR read all.")
+""", when="Quarterly", rls="Person reads own; managers read their teams; Founder, Business Head, HR read all, HR none made of money (unit inr, ADS-02, ADS-05).")
 
 T("kpi_measurements", "Management", "Computed KPI values with the source record ids, so every number can be traced.", """
 kpi_code: text req fk:kpi_definitions @sys -- KPI
@@ -1206,8 +1219,9 @@ actual_value: numeric @sys -- Value
 target_value: numeric @sys -- Target in force
 source_record_ids: uuid[] @sys -- Records counted
 data_complete: boolean @sys -- False when inputs were missing or stale
+breakdown: jsonb @sys -- The number split up: [{"by", "key", "num", "den", "unit"}], fixed keys only, no names; {"by": "status", "key": "not_calculated"} when the last run failed
 computed_at: timestamptz req def:now() @sys -- When
-""", when="Nightly 01:00 IST; weekly and monthly roll-ups", rls="Same as kpi_targets.")
+""", when="Nightly 01:00 IST; weekly and monthly roll-ups", rls="Same as kpi_targets. source_record_ids is read only through kpi_measurement_records().")
 
 T("performance_reviews", "Management", "Review cycles built on the KPI snapshot.", """
 person_id: uuid req fk:people @hr -- Employee
@@ -1699,7 +1713,8 @@ UNIQUES = {
     "kpi_measurements": [("unique", "kpi_code subject_type subject_id period_start period_end")],
     "kpi_targets": [("unique", "kpi_code scope_type scope_id period_type effective_from")],
     "alerts": [("where state in ('open','acknowledged','snoozed')", "dedupe_key")],
-    "onboarding_items": [("unique", "brand_id item_code")],
+    "onboarding_items": [("unique", "brand_id opportunity_id item_code")],
+    "platform_access": [("unique", "brand_id platform")],
     "invoices": [("where kind = 'tax_invoice' and status <> 'void'", "brand_id contract_id period_month")],
     "competitor_snapshots": [("unique", "competitor_id captured_on")],
     "budget_plans": [("unique", "brand_id month")],

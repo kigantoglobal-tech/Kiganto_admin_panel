@@ -62,10 +62,11 @@ Each flow below lists: the trigger, the steps, the records written, the alerts, 
 
 - **Trigger:** a new lead from the website form, a Meta lead form, Kiganto CRM, an import, or by hand.
 - **Steps:**
-  1. Create `opportunities` (stage `lead`). Duplicates are detected by email, phone and company name, and Sales Ops marks `duplicate_of`.
+  1. Create `opportunities` (stage `lead`). Duplicates are detected by email, phone and company name, and Sales Ops marks `duplicate_of`. Nothing is merged or dropped by itself. Someone who may not see the other deal learns only that there is one. A marked duplicate leaves the open deals and stays under All.
   2. Sales Ops assigns `owner_id` within 2 working hours (`owner_assigned_at`).
-  3. The owner records first contact (`first_contacted_at`) within 4 working hours.
-  4. Qualify, or mark disqualified with a reason.
+  3. The owner records first contact (`first_contacted_at`) within 4 working hours. Both times count from the lead's arrival (KPIs SOP-01, SAL-02) and are settings.
+  4. Qualify, or mark disqualified with a reason: the deal is then lost with that reason. Opened again, it is to be qualified anew.
+- **Who:** the queue on `/sales` is for Sales Ops, the Head of Sales and the Business Head; the Founder reads it. A lead is given to a Sales executive or the Head of Sales.
 - **Alerts:** `deal_stuck`.
 - **KPIs:** SOP-01, SOP-02, SOP-03, SAL-01, SAL-02.
 - **Integration:** if Kiganto CRM stays the lead system (Q-07), `crm_lead_id` links the two and the panel reads stage changes from it.
@@ -85,7 +86,7 @@ Each flow below lists: the trigger, the steps, the records written, the alerts, 
 | pro_forma | Pro forma invoice issued (`invoices.kind = pro_forma`) | AM, Finance | — |
 | payment | Final invoice paid, sales deed signed (`contracts.signed_on`) | Finance, Head of Sales | `won_at` set |
 | sow | SOW written with Team Leads, approved by the Business Head or Founder, then signed by the client (F5) | AM | **Cannot move to onboarding until the latest SOW version is approved and signed, and the fee, the pricing and the term of the deal's contract are the approved ones**, also when the deal comes back from nurture or lost. `sow_approval_waiting` and `sow_not_signed` after 3 days |
-| onboarding | Checklist done (F5) | AM | The SOW and the contract's fee, pricing and term are checked again before active |
+| onboarding | Checklist done (F5) | AM | **Cannot move to active until every checklist item is done or not applicable.** The SOW and the contract's fee, pricing and term are checked again |
 | active | Brand live, SOW lines become monthly deliverables (F6) | system | — |
 
 - A move goes from the stage the person saw: if someone else moved the deal meanwhile, nothing moves (`stage_changed`).
@@ -126,12 +127,21 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - A new version that is not signed can be withdrawn (`superseded`). It is kept, and the signed version counts again.
   - A line added by mistake is taken off before signing (`sow_items.archived_at`). That clears the approval, and the line counts nowhere.
 - **Steps:**
-  1. Create `brands` (or link an existing one) and `brand_members`: the AM plus a Team Lead for each department in the SOW.
-  2. Generate 10 `onboarding_items`: signed scope, commercials, contacts, goals, assets and access, owners assigned, timeline, reporting cadence, kickoff, final review.
-  3. **Platform access.** Ask the client to grant **partner access** in Meta Business Manager and **manager-account access** in Google Ads (Kiganto's MCC). `ad_accounts.connection_status` goes from `request_sent` to `connected` when the sync can read the account. **Never ask for or store a client password.**
+  1. Create `brands` (or link an existing one) and `brand_members`: the AM plus a Team Lead for each department in the SOW. The database does this when the deal moves to onboarding, once, whoever moves it.
+     - A deal whose contract is on a brand uses that brand. Another existing brand is linked on the deal page before the move, by those who write both. A company with the name of an existing brand is not made a second time: the move is refused until the deal is linked. From the signed SOW on, only the Business Head and the Head of Sales change the company name.
+     - Without an Account Manager on the deal the move is refused. A department without a Team Lead shows as missing; nobody is guessed.
+  2. Generate 10 `onboarding_items`: signed scope, commercials, contacts, goals, assets and access, owners assigned, timeline, reporting cadence, kickoff, final review. Each deal has its own ten. The owner is the AM and they are due in 7 days, until someone changes that; the kickoff has no day until it is planned.
+     - The panel checks four from the records, and nobody ticks them: signed scope (the SOW), contacts (day to day, who approves creatives, who receives the daily report), assets and access (every platform connected or not needed, and the Drive folder), owners assigned.
+     - A person ticks the others. A tick is refused while the records say otherwise: a contract at another fee or term, a kickoff still to come, a final review before the rest.
+     - Not applicable needs a reason. An item opened again opens the final review too.
+     - When the deal becomes active the brand does too, also a churned one, and the checklist is kept as it was. A paused brand or one in notice keeps its status.
+     - A deal lost before it was ever active leaves its brand churned, unless another deal of the brand is not lost. A brand that was active keeps its status. The brand's History shows each change of status.
+     - A new Account Manager on the brand takes over the open items. While the deal and the brand have different ones, the Head of Sales gets the alert.
+     - A deal without a contract shows "No contract recorded" and is not stopped by it. TODO(user question, 2026-12-26): should it be?
+  3. **Platform access.** Ask the client to grant **partner access** in Meta Business Manager and **manager-account access** in Google Ads (Kiganto's MCC). `ad_accounts.connection_status` goes from `request_sent` to `connected` when the sync can read the account. **Never ask for or store a client password.** Until the syncs exist, `platform_access` holds each platform's state (not requested, request sent, connected, not needed) with who and when; a person confirms the connection.
   4. Add `brand_links` (Drive folder, Ads Manager, analytics) and `brand_contacts` (who receives the daily report and who approves creatives).
   5. Kickoff meeting (F16) with a Meet link.
-- **Alerts:** `onboarding_incomplete`, `ad_account_disconnected`.
+- **Alerts:** `onboarding_incomplete`, `ad_account_disconnected`. A Team Lead cannot open deals ([04 §3](04-roles-permissions.md)), so theirs is an alert of its own that opens the brand.
 - **KPIs:** AM-06.
 
 ### F6. SOW and monthly deliverables
@@ -177,6 +187,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - **Who can assign:**
   - Team Leads, the AM on their brands, the Founder, Business Head and Operations Head;
   - employees can only create tasks for themselves or a handoff (F9).
+- **Milestones** of every project follow the same steps (the ones of F26): planned, in progress, handed in, then accepted or sent back. A planned one is not accepted at once. The Team Lead side or the brand's Account Manager accepts it, never whoever handed it in or has owned the project since then (the Business Head excepted). The database writes when and by whom; the due day of an accepted milestone does not change.
 - **Recurring work:** `task_templates` with an RRULE. A daily job creates the next tasks 7 days ahead, for example the monthly SEO report on the 25th or the weekly tracking check on Monday.
 - **Alerts:** `task_overdue`, `task_blocked`, `task_review_waiting`, `capacity_overload`.
 - **KPIs:** TL-01 to TL-06, EMP-01 to EMP-05, and the department scorecards.
@@ -304,7 +315,8 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 2. The Founder or Business Head sets a weight, target and baseline (`kpi_targets`), then activates the KPI. **No target, no score.** The KPI shows as "tracking only".
 3. **Nightly compute (01:00 IST):**
    - `kpi.compute(code, period)` writes `kpi_measurements` with numerator, denominator, value, target and `source_record_ids`;
-   - `data_complete` is false when an input was missing or stale.
+   - `data_complete` is false when an input was missing or stale;
+   - a past period keeps the due dates, statuses and people it had then. So a wrong due date noticed after its day, or a duplicate cancelled after its day, still counts as missed: the panel has no way to correct it yet (P4-T01).
 4. **Click any KPI value** to open the KPI detail panel showing the formula, the records counted (links), who fills each input, and the trend.
 5. **Performance reviews** take a `kpi_snapshot` at cycle start. The manager adds a score and comments. The employee sees it after it is submitted and acknowledges it.
 6. During the first two months of rollout, KPIs are reviewed monthly, then quarterly (blueprint).
@@ -377,7 +389,7 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
   - The approval is for what the approver's page showed. If the name, kind, brand, value or scope changed meanwhile it is refused, and says only that the proposal changed, because not every approver may read the value (04 §6). The approver is told of a change while it waits.
   - Approving is recorded with who and when; the proposal is then marked sent as a separate step. Returning it needs what to change, which becomes a remark to the owner. A change after the approval asks for it again.
   - A project whose proposal was never approved comes back from a hold or a cancellation only to proposal drafting.
-- **Milestones** are accepted by the Team Lead side or the Account Manager, never by whoever handed the milestone in or has owned the project since then (the Business Head excepted).
+- **Milestones** follow the steps in F8.
 - **Tracking:**
   - defects by severity with an SLA: `due_on` is `reported_on` plus the severity's working hours (`settings.defect_sla_hours`: critical 9, high 18, medium 45, low 90, a default to confirm); open, fixed, then closed by the Team Lead;
   - releases (rolled back, or caused an incident);

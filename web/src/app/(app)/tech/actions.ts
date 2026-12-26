@@ -72,6 +72,13 @@ type Table = RecordKind | "projects" | "milestones";
 const STALE =
   "Nothing was saved. Someone changed this after the form was filled in, or you can no longer change it.";
 
+/** A project's page under /projects shows its milestones and members too. */
+function refresh(table: Table | "project_members"): void {
+  revalidatePath("/tech", "layout");
+  if (["projects", "milestones", "project_members"].includes(table))
+    revalidatePath("/projects", "layout");
+}
+
 /** A row that RLS hides or that is gone matches nothing: a refusal, not a success. */
 async function update(
   table: Table,
@@ -88,7 +95,7 @@ async function update(
   if (error) return { error: techErrorMessage(error), values };
   if (!data || data.length === 0)
     return { error: techErrorMessage({ code: "42501" }), values };
-  revalidatePath("/tech", "layout");
+  refresh(table);
   return { saved: true };
 }
 
@@ -146,7 +153,7 @@ async function insert(
     .select("id")
     .single();
   if (error || !data) return { error: techErrorMessage(error) };
-  revalidatePath("/tech", "layout");
+  refresh(table);
   return { id: data.id };
 }
 

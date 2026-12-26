@@ -397,7 +397,7 @@ select is(pg_temp.matrix($q$ update public.role_profiles set capacity_points_per
   pg_temp.want('1 1 0 0 0 0 0 0 0 0 1 0 0 42501'), 'D-4: and nothing else of role_profiles (Founder, BH and HR keep their columns)');
 -- Synced rows: one ad account, campaign and creative on b1; a keyword (written as postgres).
 insert into public.ad_accounts (id, brand_id, platform, external_id, name) values
-  ('29e90000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', 'meta', 'r3-act-1', 'Demo foods Meta');
+  ('29e90000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', 'meta', '9000006001', 'Demo foods Meta');
 insert into public.ad_campaigns (id, ad_account_id, external_id, name) values
   ('29e90000-0000-4000-8000-000000000002', '29e90000-0000-4000-8000-000000000001', 'r3-cmp-1', 'Winter menu');
 insert into public.ad_creatives (id, ad_account_id, external_ad_id, name) values

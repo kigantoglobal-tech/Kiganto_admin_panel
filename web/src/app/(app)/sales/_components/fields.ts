@@ -4,6 +4,7 @@ import { isoToIstLocal } from "../../tasks/_lib/schema";
 import type { SalesAccess } from "../_lib/access";
 import type { Deal, DealPage, Option } from "../_lib/data";
 import type { Values } from "../_lib/errors";
+import { isLead } from "../_lib/lead-model";
 import type { FieldSpec } from "./RecordForm";
 
 /** What the sales forms ask, and a saved record as form values. */
@@ -87,7 +88,16 @@ export function dealFields(
       name: "qualification",
       label: "Qualification",
       type: "select",
-      options: enumOptions("qualification"),
+      // Disqualifying needs a reason, so it has its own form (P2-T09).
+      hint:
+        deal && isLead(deal.stage)
+          ? "To disqualify the lead, use the Lead section above."
+          : undefined,
+      options: enumOptions("qualification").filter(
+        (option) =>
+          option.value !== "disqualified" ||
+          deal?.qualification === "disqualified",
+      ),
     },
     {
       name: "services_interested",

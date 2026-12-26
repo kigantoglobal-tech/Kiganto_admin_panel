@@ -15,6 +15,8 @@
 |---|---|---|---|---|---|---|
 | Google Workspace sign-in | OAuth (Supabase Auth Google provider) | profile, email | — | on sign-in | `people` | 1 |
 | Google Calendar and Meet | OAuth per user (calendar scope), or domain-wide delegation (Q-20) | events, free/busy | create events with Meet link | 15 min plus push channel | `meetings`, `meeting_participants` | 2 |
+| Website form (`lead-intake`) | shared secret, HMAC over time and body | leads | — | on event | `opportunities` | 2 |
+| Meta lead ads (`lead-intake`, optional) | app secret signature; page token with `leads_retrieval` | leads | — | on event | `opportunities` | 2 |
 | Kiganto CRM and Finance Invoice | API key or OAuth (Q-07, Q-08) | leads, invoices, payments | lead stage (optional) | 15 min | `opportunities`, `invoices`, `payments` | 2 |
 | Meta Marketing API | Business Manager **system user** token, partner access to client ad accounts | ad accounts, campaigns, ads, insights | — (phase 6: pause) | hourly; 7-day backfill nightly | `ad_accounts`, `ad_campaigns`, `ad_creatives`, `ad_metrics_daily`, `ad_spend_intraday` | 3 |
 | Google Ads API | OAuth refresh token of a Kiganto user with MCC access; `login-customer-id` = MCC id | customers, campaigns, metrics | — (phase 6: pause) | hourly; 7-day backfill nightly | same as Meta | 3 |
@@ -108,6 +110,53 @@
   - **read leads** (if the CRM stays the lead system);
   - a stable client id to map to `brands.crm_account_id`.
 - **If there is no API yet:** a scheduled CSV export to a Drive folder, imported nightly, as a stopgap; or the panel becomes the invoice record (option B in F20).
+
+### Lead intake: website form and Meta lead ads
+
+Built in P2-T09: edge function `lead-intake`. Leads live in the panel; `crm_lead_id` links one to Kiganto CRM later, and nothing is read from the CRM (TODO(Q-07): option A). Setting it up: [docs/11, Lead intake](11-staging-setup.md#lead-intake-optional).
+
+**Website form.** `POST https://<project reference>.supabase.co/functions/v1/lead-intake/website`, sent by the website's **server**, never from the visitor's browser, because the secret would be readable there.
+
+| Field | Rule |
+|---|---|
+| `delivery_id` | Required. A new UUID for each form that is sent |
+| `company_name` | Required, up to 200 characters, no web address |
+| `email`, `phone` | At least one. Phone: digits, spaces and `+ ( ) - . /` |
+| `contact_name`, `city`, `page` | Up to 200, 120 and 200 characters. `page` is where the form was filled in |
+| `services` | Service codes, for example `["social_media"]`. A code the panel does not know is left out |
+| `message` | Up to 2,000 characters |
+
+- **Signature:** the header `x-kiganto-signature: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<body>")>` over the exact body that is sent. It is good for 5 minutes, so sign again when you send again.
+
+  ```js
+  import { createHmac, randomUUID } from "node:crypto";
+
+  const body = JSON.stringify({ delivery_id: randomUUID(), company_name: "Demo Foods", email: "riya@demo-foods.test" });
+  const t = Math.floor(Date.now() / 1000);
+  const v1 = createHmac("sha256", process.env.WEBSITE_LEAD_SECRET).update(`${t}.${body}`).digest("hex");
+  await fetch(`${functionsUrl}/lead-intake/website`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-kiganto-signature": `t=${t},v1=${v1}` },
+    body,
+  });
+  ```
+
+  To check your own code: secret `0123456789abcdef0123456789abcdef`, `t` 1798000000 and the body `{"company_name":"Demo Foods"}` give `baa8285fbf2d985b5c030a12a4062d7d1943c1759e7b6ee770ce05bd8897c1d5`.
+
+| Answer | What the website does |
+|---|---|
+| 202 | Taken. A delivery sent twice gives 202 again and makes one lead |
+| 400 `invalid` | `fields` names the fields that are wrong |
+| 401 | Signature, time or secret is wrong. The function's log says which |
+| 409 | This `delivery_id` was used for another form. Use a new one |
+| 413 | Larger than 16 KB |
+| 429, 503, no answer | Keep the form and send it again later with the same `delivery_id`. 30 forms in 10 minutes are taken |
+
+No answer says whether a lead like it exists. The website should have its own protection against bots: a flood of false forms would use up the 30.
+
+**Meta lead ads (optional).** Callback address `.../functions/v1/lead-intake/meta`. Meta sends only an id, signed with the app secret; the panel keeps it. The lead itself is read from the Graph API only with `LIVE_CALLS=1` and `META_LEADS_ACCESS_TOKEN`. Until then `/sales` tells Sales Operations how many leads from Meta could not be read, and they look in Meta's Leads Centre. An outage at Meta answers 503, so Meta sends again. To check on the first real connection: the Graph version and field names (`lead-intake/meta.ts`); the tests follow the API reference and are not recorded.
+
+**Duplicates** are found by email, phone (an Indian number in any spelling) and company name (without Pvt Ltd, LLP and the like). They are shown with the reason and never merged.
 
 ### WhatsApp Cloud API
 

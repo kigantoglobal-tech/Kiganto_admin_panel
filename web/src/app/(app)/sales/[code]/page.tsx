@@ -20,12 +20,14 @@ import { RecordForm } from "../_components/RecordForm";
 import { StageMover } from "../_components/StageMover";
 import { HIDDEN, salesAccess } from "../_lib/access";
 import { type DealPage, loadDeal } from "../_lib/data";
+import { loadLeadChecks } from "../_lib/leads";
 import { daysInStage, daysText, TO_LEAVE } from "../_lib/stages";
 import { moveDeal, saveDeal } from "../actions";
 import { Calls } from "./_components/Calls";
 import { Contracts, Invoices } from "./_components/Contracts";
 import { DealRemarks } from "./_components/DealRemarks";
 import { GrowthPlan } from "./_components/GrowthPlan";
+import { LeadSection } from "./_components/LeadSection";
 import { Fact, Facts, Muted, Section } from "./_components/parts";
 import { BelowMinimum, Proposals, serviceNames } from "./_components/Proposals";
 import { Sow } from "./_components/Sow";
@@ -125,7 +127,10 @@ export default async function DealPageView({
 
   const { deal, names, services, people } = load;
   const now = new Date();
-  const alerts = await loadAlertBadges("opportunity", [deal.id]);
+  const [alerts, leadChecks] = await Promise.all([
+    loadAlertBadges("opportunity", [deal.id]),
+    loadLeadChecks(deal.id, deal.duplicate_of),
+  ]);
   const dealRef = { id: deal.id, code: deal.code };
   const contact = (value: string | null) =>
     access.seesContacts ? (value ?? "Not recorded yet") : HIDDEN;
@@ -142,7 +147,9 @@ export default async function DealPageView({
           Back to sales
         </Link>
         <div className="group/badge flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-semibold">{deal.company_name}</h1>
+          <h1 className="min-w-0 text-2xl font-semibold wrap-anywhere">
+            {deal.company_name}
+          </h1>
           <span className="text-muted-foreground tabular-nums">
             {deal.code}
           </span>
@@ -200,6 +207,14 @@ export default async function DealPageView({
           <Muted>Your role reads this deal and does not move it.</Muted>
         )}
       </Section>
+
+      <LeadSection
+        deal={deal}
+        dealRef={dealRef}
+        checks={leadChecks}
+        access={access}
+        now={now}
+      />
 
       <Section id="details" title="Details">
         <Facts>

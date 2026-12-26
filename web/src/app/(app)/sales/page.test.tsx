@@ -16,6 +16,23 @@ vi.mock("./_lib/data", () => ({
   loadPlannedCalls: (...args: unknown[]) => loadPlannedCalls(...args),
   loadDeal: (...args: unknown[]) => loadDeal(...args),
 }));
+const loadRouting = vi.fn();
+const loadLeadChecks = vi.fn();
+vi.mock("./_lib/leads", () => ({
+  ROUTING_LIMIT: 100,
+  loadRouting: () => loadRouting(),
+  loadLeadChecks: (...args: unknown[]) => loadLeadChecks(...args),
+}));
+vi.mock("./lead-actions", () => {
+  const action = async () => ({ ok: true });
+  return {
+    assignLead: action,
+    markDuplicate: action,
+    unmarkDuplicate: action,
+    disqualifyLead: action,
+    recordFirstContact: action,
+  };
+});
 vi.mock("./actions", () => {
   const action = async () => ({ ok: true });
   return Object.fromEntries(
@@ -187,6 +204,16 @@ beforeEach(() => {
   for (const mock of [requireMe, loadPipeline, loadPlannedCalls, loadDeal])
     mock.mockReset();
   openChat.mockReset();
+  loadRouting.mockReset().mockResolvedValue({
+    leads: [],
+    cut: false,
+    owners: [],
+    services: [],
+    metaWaiting: 0,
+  });
+  loadLeadChecks
+    .mockReset()
+    .mockResolvedValue({ facts: null, duplicates: [], original: null });
   loadPlannedCalls.mockResolvedValue({ calls: [], names: {} });
   loadPipeline.mockResolvedValue({
     rows: [ROW],
@@ -449,5 +476,82 @@ describe("/sales/[code]", () => {
       }),
     );
     expect(loadDeal).not.toHaveBeenCalled();
+  });
+});
+
+describe("lead intake (P2-T09)", () => {
+  it.each([
+    ["sales_ops", true],
+    ["sales_head", true],
+    ["business_head", true],
+    ["founder", true],
+    ["sales_exec", false],
+    ["account_manager", false],
+    ["finance", false],
+  ] as const)("%s sees the leads to assign: %s", async (role, sees) => {
+    requireMe.mockResolvedValue(meFor(role));
+    render(await SalesPage(search()));
+    expect(
+      screen.queryByRole("heading", { name: "Leads to assign" }) !== null,
+    ).toBe(sees);
+    expect(loadRouting).toHaveBeenCalledTimes(sees ? 1 : 0);
+  });
+
+  const lead = (role: AppRole, change = {}) => {
+    const { deal } = dealFor(role);
+    return { deal: { ...deal, stage: "lead", ...change } };
+  };
+  const facts = {
+    lead_id: ROW.id,
+    enquiry: "Please call https://evil.test",
+    assign_due_at: "2027-01-04T07:00:00Z",
+    assign_minutes_left: null,
+    contact_due_at: "2027-01-04T09:00:00Z",
+    contact_minutes_left: null,
+  };
+
+  it("the owner records the first contact and disqualifies, but marks no duplicate", async () => {
+    await showDeal("sales_exec", lead("sales_exec"));
+    const section = screen.getByRole("region", { name: "Lead" });
+    expect(
+      within(section).getByRole("button", { name: "Record first contact now" }),
+    ).toBeTruthy();
+    expect(
+      within(section).getByRole("button", { name: "Disqualify" }),
+    ).toBeTruthy();
+    expect(
+      within(section).queryByRole("button", { name: "Mark as duplicate" }),
+    ).toBeNull();
+  });
+  it("says whether the first contact was in time, and links nothing the prospect wrote", async () => {
+    loadLeadChecks.mockResolvedValue({ facts, duplicates: [], original: null });
+    await showDeal(
+      "sales_ops",
+      lead("sales_ops", { first_contacted_at: "2027-01-04T09:30:00Z" }),
+    );
+    const section = screen.getByRole("region", { name: "Lead" });
+    expect(section.textContent).toContain("· late");
+    expect(section.querySelector("a")).toBeNull();
+  });
+  it("a marked duplicate names the other deal only to those who may see it", async () => {
+    const marked = { duplicate_of: "c2" };
+    await showDeal("sales_exec", lead("sales_exec", marked));
+    expect(
+      screen.getByText(/Marked as a duplicate of\s*another deal/),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Not a duplicate" }),
+    ).toBeNull();
+    cleanup();
+    loadLeadChecks.mockResolvedValue({
+      facts: null,
+      duplicates: [],
+      original: { code: "OPP-0002", company_name: "Demo" },
+    });
+    await showDeal("sales_ops", lead("sales_ops", marked));
+    expect(screen.getByRole("link", { name: "OPP-0002" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Not a duplicate" }),
+    ).toBeTruthy();
   });
 });

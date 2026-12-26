@@ -59,7 +59,7 @@ export function CallsBoard({
           No planned calls here. Plan a call from its deal.
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-xl border">
+        <div className="relative overflow-x-auto rounded-xl border">
           <table className="w-full text-[13px]" aria-label="Planned calls">
             <thead className="bg-muted/40 text-muted-foreground text-left">
               <tr>

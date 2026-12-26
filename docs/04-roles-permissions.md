@@ -150,6 +150,7 @@ Channels are created with `config: { private: true }`. Public channels are not u
 |---|---|
 | Contract and proposal fees (`monthly_fee`, `value`), and whether they are below the billing minimum | Founder, BH, Head of Sales, Finance, the brand's AM. Delivery teams see service names only (view `contract_services_public`) |
 | Client contact email and phone | Brand members except `observer` role, AM, Head of Sales |
+| Lead contact email and phone, and what the prospect wrote in a form | Founder, BH, Head of Sales, Sales Ops, the lead's owner, the deal's AM |
 | Creator contact fields | Influencer department, DMH |
 | `people.work_phone` | Everyone signed in (needed for WhatsApp alerts); personal phone in `people_private` |
 | Daily update content | Author, line managers, Founder, BH. HR gets `submitted_at` and `is_late` only (view `daily_update_status`). The brand's AM gets only the lines logged to their brands (task, hours), never the text or the times (function `brand_work_lines`, §3 note 5) |

@@ -165,6 +165,7 @@ select is(
         'meetings.guard_columns -> guard_columns 23',
         'monthly_deliverables.guard_columns -> guard_columns 23',
         'opportunities.guard_account_manager -> guard_account_manager 23',
+        'opportunities.guard_leads -> guard_leads 23',
         'opportunities.guard_opportunities -> guard_opportunities 23',
         'payments.guard_columns -> guard_columns 23',
         'payments.guard_payments -> guard_payments 23',
@@ -256,7 +257,7 @@ select is_empty(
                          'guard_proposal_preparer', 'guard_people', 'guard_people_self', 'guard_top_only_columns',
                          'guard_request_decisions', 'guard_setup_approver', 'guard_imports', 'guard_settings', 'guard_daily_updates',
                          'guard_proposals', 'guard_contracts', 'guard_decisions', 'guard_stamp_health', 'guard_stamp_stage',
-                         'guard_content_items', 'guard_calls', 'guard_contract_services', 'guard_growth_plans', 'guard_opportunities',
+                         'guard_content_items', 'guard_calls', 'guard_contract_services', 'guard_growth_plans', 'guard_opportunities', 'guard_leads',
                          'guard_proposal_follow_ups', 'guard_sows', 'guard_sow_items', 'column_guard_rules')
        and (p.prosecdef or p.proconfig is distinct from array['search_path=public, pg_temp']
             or has_function_privilege('public', p.oid, 'EXECUTE')

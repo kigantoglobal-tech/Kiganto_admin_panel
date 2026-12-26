@@ -373,7 +373,7 @@ insert into qa (k, label, q, want) values
  (91, 'W12 invoices: AM moves I1 to placeholder-fitness', 'update public.invoices set brand_id = ''b0000000-0000-4000-8000-000000000005'' where number = ''QA-I1''', '0'),
  (92, 'W13 invoices insert for demo-internal-lab', 'insert into public.invoices (brand_id, kind, amount) values (''b0000000-0000-4000-8000-000000000006'', ''pro_forma'', 100)', '42501'),
  (93, 'W14 payments: AM moves PY1 to I2 (placeholder-fitness)', 'update public.payments set invoice_id = ''95000000-0000-4000-8000-000000000002'' where id = ''96000000-0000-4000-8000-000000000001''', '0'),
- (94, 'W15 opportunities: hand OPP-0003 to the Head of Sales', 'update public.opportunities set owner_id = ''a0000000-0000-4000-8000-000000000005'' where code = ''OPP-0003''', '42501'),
+ (94, 'W15 opportunities: hand OPP-0003 to the Head of Sales [P2-T09: 42501 by RLS before; now the lead guard]', 'update public.opportunities set owner_id = ''a0000000-0000-4000-8000-000000000005'' where code = ''OPP-0003''', 'G42501'),
  (95, 'W16 opportunities: edit OPP-0005 (exec does not own it)', 'update public.opportunities set next_action = next_action where code = ''OPP-0005''', '0'),
  (96, 'W17 calls insert on OPP-0005', 'insert into public.calls (opportunity_id, kind, scheduled_at) values (''c0000000-0000-4000-8000-000000000005'', ''c1'', now())', '42501'),
  (97, 'W18 sows: AM moves S1 to placeholder-fitness', 'update public.sows set brand_id = ''b0000000-0000-4000-8000-000000000005'' where id = ''97000000-0000-4000-8000-000000000001''', '0'),

@@ -11,7 +11,7 @@ import { createDeal } from "../actions";
 
 export const metadata: Metadata = { title: "New lead · Sales · Kiganto OS" };
 
-/** A lead added by hand (docs/02 F2). Forms, webhooks and duplicates are P2-T09's. */
+/** A lead added by hand (docs/02 F2). Leads from the website and Meta come through the edge function lead-intake. */
 export default async function NewLeadPage() {
   const me = await requireMe();
   const access = salesAccess(me.role);

@@ -123,6 +123,16 @@ jobs:
         run: |
           deno check index.ts handler.ts handler.test.ts
           deno test handler.test.ts
+      - name: Type-check and test daily-client-report (mock email, a fake WhatsApp, no network calls from the tests)
+        working-directory: supabase/functions/daily-client-report
+        run: |
+          deno check index.ts handler.ts render.ts handler.test.ts
+          deno test handler.test.ts
+      - name: Type-check and test whatsapp-webhook (hand-made payloads, no network calls from the tests)
+        working-directory: supabase/functions/whatsapp-webhook
+        run: |
+          deno check index.ts handler.ts handler.test.ts
+          deno test handler.test.ts
       - name: Type-check and test lead-intake (mocked, no network calls from the tests)
         working-directory: supabase/functions/lead-intake
         run: |

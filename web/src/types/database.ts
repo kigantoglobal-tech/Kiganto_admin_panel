@@ -571,14 +571,14 @@ isOneToOne: false
                   ]
                 },"brand_contacts": {
                   Row: {
-                    "archived_at": string | null,"archived_by": string | null,"brand_id": string,"created_at": string,"created_by": string | null,"designation": string | null,"email": string | null,"id": string,"is_approver": boolean | null,"is_billing": boolean | null,"is_decision_maker": boolean | null,"is_primary": boolean | null,"name": string,"phone": string | null,"receives_daily_report": boolean | null,"updated_at": string,"updated_by": string | null,"whatsapp_opt_in": boolean | null,"whatsapp_opt_in_at": string | null
+                    "archived_at": string | null,"archived_by": string | null,"brand_id": string,"created_at": string,"created_by": string | null,"designation": string | null,"email": string | null,"id": string,"is_approver": boolean | null,"is_billing": boolean | null,"is_decision_maker": boolean | null,"is_primary": boolean | null,"name": string,"phone": string | null,"receives_daily_report": boolean | null,"updated_at": string,"updated_by": string | null,"whatsapp_opt_in": boolean | null,"whatsapp_opt_in_at": string | null,"whatsapp_opted_out_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "archived_at"?: string | null,"archived_by"?: string | null,"brand_id": string,"created_at"?: string,"created_by"?: string | null,"designation"?: string | null,"email"?: string | null,"id"?: string,"is_approver"?: boolean | null,"is_billing"?: boolean | null,"is_decision_maker"?: boolean | null,"is_primary"?: boolean | null,"name": string,"phone"?: string | null,"receives_daily_report"?: boolean | null,"updated_at"?: string,"updated_by"?: string | null,"whatsapp_opt_in"?: boolean | null,"whatsapp_opt_in_at"?: string | null
+                    "archived_at"?: string | null,"archived_by"?: string | null,"brand_id": string,"created_at"?: string,"created_by"?: string | null,"designation"?: string | null,"email"?: string | null,"id"?: string,"is_approver"?: boolean | null,"is_billing"?: boolean | null,"is_decision_maker"?: boolean | null,"is_primary"?: boolean | null,"name": string,"phone"?: string | null,"receives_daily_report"?: boolean | null,"updated_at"?: string,"updated_by"?: string | null,"whatsapp_opt_in"?: boolean | null,"whatsapp_opt_in_at"?: string | null,"whatsapp_opted_out_at"?: string | null
                   }
                   Update: {
-                    "archived_at"?: string | null,"archived_by"?: string | null,"brand_id"?: string,"created_at"?: string,"created_by"?: string | null,"designation"?: string | null,"email"?: string | null,"id"?: string,"is_approver"?: boolean | null,"is_billing"?: boolean | null,"is_decision_maker"?: boolean | null,"is_primary"?: boolean | null,"name"?: string,"phone"?: string | null,"receives_daily_report"?: boolean | null,"updated_at"?: string,"updated_by"?: string | null,"whatsapp_opt_in"?: boolean | null,"whatsapp_opt_in_at"?: string | null
+                    "archived_at"?: string | null,"archived_by"?: string | null,"brand_id"?: string,"created_at"?: string,"created_by"?: string | null,"designation"?: string | null,"email"?: string | null,"id"?: string,"is_approver"?: boolean | null,"is_billing"?: boolean | null,"is_decision_maker"?: boolean | null,"is_primary"?: boolean | null,"name"?: string,"phone"?: string | null,"receives_daily_report"?: boolean | null,"updated_at"?: string,"updated_by"?: string | null,"whatsapp_opt_in"?: boolean | null,"whatsapp_opt_in_at"?: string | null,"whatsapp_opted_out_at"?: string | null
                   }
                   Relationships: [
                     {
@@ -1023,19 +1023,75 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"client_reports": {
+                },"client_report_deliveries": {
                   Row: {
-                    "brand_id": string,"channel": string | null,"created_at": string,"created_by": string | null,"due_at": string,"file_url": string | null,"id": string,"kind": Database["public"]['Enums']["report_kind"],"period_end": string,"period_start": string,"sent_at": string | null,"service_code": string | null,"summary": string | null,"updated_at": string,"updated_by": string | null
+                    "attempts": number,"brand_id": string,"channel": string,"contact_id": string,"created_at": string,"created_by": string | null,"delivered_at": string | null,"detail": string | null,"id": string,"message_key": string | null,"next_at": string | null,"provider": string | null,"read_at": string | null,"report_id": string,"revision": number,"sent_at": string | null,"state": Database["public"]['Enums']["delivery_state"],"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "brand_id": string,"channel"?: string | null,"created_at"?: string,"created_by"?: string | null,"due_at": string,"file_url"?: string | null,"id"?: string,"kind": Database["public"]['Enums']["report_kind"],"period_end": string,"period_start": string,"sent_at"?: string | null,"service_code"?: string | null,"summary"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                    "attempts"?: number,"brand_id": string,"channel": string,"contact_id": string,"created_at"?: string,"created_by"?: string | null,"delivered_at"?: string | null,"detail"?: string | null,"id"?: string,"message_key"?: string | null,"next_at"?: string | null,"provider"?: string | null,"read_at"?: string | null,"report_id": string,"revision"?: number,"sent_at"?: string | null,"state"?: Database["public"]['Enums']["delivery_state"],"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "brand_id"?: string,"channel"?: string | null,"created_at"?: string,"created_by"?: string | null,"due_at"?: string,"file_url"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["report_kind"],"period_end"?: string,"period_start"?: string,"sent_at"?: string | null,"service_code"?: string | null,"summary"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                    "attempts"?: number,"brand_id"?: string,"channel"?: string,"contact_id"?: string,"created_at"?: string,"created_by"?: string | null,"delivered_at"?: string | null,"detail"?: string | null,"id"?: string,"message_key"?: string | null,"next_at"?: string | null,"provider"?: string | null,"read_at"?: string | null,"report_id"?: string,"revision"?: number,"sent_at"?: string | null,"state"?: Database["public"]['Enums']["delivery_state"],"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
+      foreignKeyName: "client_report_deliveries_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "client_report_deliveries_contact_id_fkey"
+      columns: ["contact_id"]
+isOneToOne: false
+      referencedRelation: "brand_contacts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "client_report_deliveries_contact_id_fkey"
+      columns: ["contact_id"]
+isOneToOne: false
+      referencedRelation: "brand_contacts_public"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "client_report_deliveries_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "client_report_deliveries_report_id_fkey"
+      columns: ["report_id"]
+isOneToOne: false
+      referencedRelation: "client_reports"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "client_report_deliveries_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"client_reports": {
+                  Row: {
+                    "approved_at": string | null,"approved_by": string | null,"brand_id": string,"channel": string | null,"created_at": string,"created_by": string | null,"data": Json | null,"data_at": string | null,"due_at": string,"file_url": string | null,"id": string,"kind": Database["public"]['Enums']["report_kind"],"period_end": string,"period_start": string,"revision": number,"sent_at": string | null,"service_code": string | null,"status": string,"status_note": string | null,"summary": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "approved_at"?: string | null,"approved_by"?: string | null,"brand_id": string,"channel"?: string | null,"created_at"?: string,"created_by"?: string | null,"data"?: Json | null,"data_at"?: string | null,"due_at": string,"file_url"?: string | null,"id"?: string,"kind": Database["public"]['Enums']["report_kind"],"period_end": string,"period_start": string,"revision"?: number,"sent_at"?: string | null,"service_code"?: string | null,"status"?: string,"status_note"?: string | null,"summary"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "approved_at"?: string | null,"approved_by"?: string | null,"brand_id"?: string,"channel"?: string | null,"created_at"?: string,"created_by"?: string | null,"data"?: Json | null,"data_at"?: string | null,"due_at"?: string,"file_url"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["report_kind"],"period_end"?: string,"period_start"?: string,"revision"?: number,"sent_at"?: string | null,"service_code"?: string | null,"status"?: string,"status_note"?: string | null,"summary"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "client_reports_approved_by_fkey"
+      columns: ["approved_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "client_reports_brand_id_fkey"
       columns: ["brand_id"]
 isOneToOne: false
@@ -4620,7 +4676,7 @@ isOneToOne: false
           Views: {
             "brand_contacts_public": {
                   Row: {
-                    "archived_at": string | null,"archived_by": string | null,"brand_id": string,"created_at": string,"created_by": string | null,"designation": string | null,"email": string | null,"id": string,"is_approver": boolean | null,"is_billing": boolean | null,"is_decision_maker": boolean | null,"is_primary": boolean | null,"name": string,"phone": string | null,"receives_daily_report": boolean | null,"updated_at": string,"updated_by": string | null,"whatsapp_opt_in": boolean | null,"whatsapp_opt_in_at": string | null
+                    "archived_at": string | null,"archived_by": string | null,"brand_id": string,"created_at": string,"created_by": string | null,"designation": string | null,"email": string | null,"id": string,"is_approver": boolean | null,"is_billing": boolean | null,"is_decision_maker": boolean | null,"is_primary": boolean | null,"name": string,"phone": string | null,"receives_daily_report": boolean | null,"updated_at": string,"updated_by": string | null,"whatsapp_opt_in": boolean | null,"whatsapp_opt_in_at": string | null,"whatsapp_opted_out_at": string | null
                   }
                   ComputedFields: never
                   Relationships: [
@@ -5312,6 +5368,9 @@ isOneToOne: false
 "approve_budget_plan":
 { Args: { "p_plan_id": string,"p_seen": string }; Returns: undefined
                            },
+"approve_client_report":
+{ Args: { "p_report_id": string,"p_seen": string,"p_summary": string }; Returns: undefined
+                           },
 "approve_sow":
 { Args: { "p_seen": Json,"p_sow_id": string }; Returns: undefined
                            },
@@ -5692,6 +5751,9 @@ isOneToOne: false
 "can_see_work_sheet":
 { Args: { "p_work_sheet_id": string }; Returns: boolean
                            },
+"can_send_client_report":
+{ Args: { "p_brand_id": string }; Returns: boolean
+                           },
 "can_start_remark":
 { Args: { "p_type": Database["public"]['Enums']["thread_type"] }; Returns: boolean
                            },
@@ -5703,6 +5765,9 @@ isOneToOne: false
                            },
 "can_work_on_project":
 { Args: { "p_project_id": string }; Returns: boolean
+                           },
+"can_write_client_report":
+{ Args: { "p_brand_id": string }; Returns: boolean
                            },
 "can_write_handoff":
 { Args: { "p_accepted_at": string,"p_accepted_by": string,"p_brand_id": string,"p_from": string,"p_id": string,"p_requested_by": string,"p_status": Database["public"]['Enums']["handoff_status"],"p_task_id": string,"p_to": string }; Returns: boolean
@@ -5723,6 +5788,19 @@ isOneToOne: false
 { Args: { "p_brand_id": string }; Returns: {
               "has_login": boolean,"person_id": string,"person_name": string
             }[]
+                           },
+"client_report_claim":
+{ Args: { "p_channels": (string)[],"p_limit"?: number }; Returns: {
+              "address": string,"attempt": number,"channel": string,"contact_name": string,"data": Json,"delivery_id": string,"kind": string,"revision": number,"summary": string
+            }[]
+                           },
+"client_report_recipients":
+{ Args: { "p_brand_id": string,"p_kind": Database["public"]['Enums']["report_kind"] }; Returns: {
+              "channel": string,"contact_id": string,"name": string
+            }[]
+                           },
+"client_report_result":
+{ Args: { "p_results": Json }; Returns: number
                            },
 "close_meta_leads":
 { Args: { "p_count": number,"p_newest": string }; Returns: undefined
@@ -5949,6 +6027,12 @@ isOneToOne: false
 "receive_website_lead":
 { Args: { "p_body_hash": string,"p_delivery_id": string,"p_lead": Json }; Returns: string
                            },
+"refresh_client_report":
+{ Args: { "p_report_id": string }; Returns: undefined
+                           },
+"reopen_client_report":
+{ Args: { "p_report_id": string }; Returns: undefined
+                           },
 "request_access":
 { Args: { "p_reason": string,"p_scope_id": string,"p_scope_type": Database["public"]['Enums']["scope_type"] }; Returns: string
                            },
@@ -5971,6 +6055,9 @@ isOneToOne: false
               "key": string,"label": string,"place": number
             }[]
                            },
+"save_client_report_summary":
+{ Args: { "p_report_id": string,"p_summary": string,"p_was": string }; Returns: Json
+                           },
 "save_competitor_snapshot":
 { Args: { "p_active_ads_google": number,"p_active_ads_meta": number,"p_channels": (string)[],"p_competitor_id": string,"p_differentiators": string,"p_main_formats": (string)[],"p_posts_per_week": number,"p_seen": string,"p_week": string }; Returns: string
                            },
@@ -5987,6 +6074,9 @@ isOneToOne: false
 { Args: { "p_limit"?: number,"p_query": string }; Returns: {
               "detail": string,"id": string,"kind": string,"label": string,"ref": string,"status": string
             }[]
+                           },
+"send_client_report":
+{ Args: { "p_report_id": string }; Returns: number
                            },
 "set_brand_contact_archived":
 { Args: { "p_archived": boolean,"p_contact_id": string,"p_leave_none"?: boolean,"p_next_primary_id"?: string }; Returns: undefined
@@ -6111,6 +6201,12 @@ isOneToOne: false
 { Args: { "p_weeks"?: number }; Returns: {
               "can_write": boolean,"department_id": string,"department_name": string,"due_at": string,"is_late": boolean,"lead_id": string,"lead_name": string,"status": string,"submitted_at": string,"summary_id": string,"week_start": string
             }[]
+                           },
+"whatsapp_delivery_updates":
+{ Args: { "p_updates": Json }; Returns: number
+                           },
+"whatsapp_stop":
+{ Args: { "p_stops": Json }; Returns: number
                            },
 "withdraw_access_request":
 { Args: { "p_request_id": string }; Returns: undefined

@@ -257,7 +257,9 @@ export function Contacts({
                       ? ` ${formatDate(c.whatsapp_opt_in_at)}`
                       : ", date not recorded"
                   }`
-                : "WhatsApp not agreed",
+                : c.whatsapp_opted_out_at
+                  ? `Replied STOP on WhatsApp ${formatDate(c.whatsapp_opted_out_at)}`
+                  : "WhatsApp not agreed",
             ].join(" · ")}
           </p>
           {mayEdit ? (

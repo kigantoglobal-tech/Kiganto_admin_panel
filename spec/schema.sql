@@ -449,6 +449,7 @@ create table public.brand_contacts (
   receives_daily_report boolean default false,
   whatsapp_opt_in boolean default false,
   whatsapp_opt_in_at timestamptz,
+  whatsapp_opted_out_at timestamptz,
   archived_at timestamptz,
   archived_by uuid,
   created_at timestamptz default now() not null,
@@ -471,6 +472,7 @@ comment on column public.brand_contacts.is_approver is 'Approves creatives [fill
 comment on column public.brand_contacts.receives_daily_report is 'Gets the 7:30 report [filled by: am]';
 comment on column public.brand_contacts.whatsapp_opt_in is 'Agreed to WhatsApp messages (record when) [filled by: am]';
 comment on column public.brand_contacts.whatsapp_opt_in_at is 'When consent was given [filled by: am]';
+comment on column public.brand_contacts.whatsapp_opted_out_at is 'When they last replied STOP on WhatsApp. Nothing goes there until newer consent is recorded [filled by: sys]';
 comment on column public.brand_contacts.archived_at is 'When the contact was archived (kept, never deleted). Archived contacts receive nothing: every reader leaves them out [filled by: sys]';
 comment on column public.brand_contacts.archived_by is 'Who archived it [filled by: sys]';
 comment on column public.brand_contacts.created_at is 'Created [filled by: sys]';
@@ -2726,6 +2728,13 @@ create table public.client_reports (
   channel text,
   file_url text,
   summary text,
+  status text default 'draft' not null,
+  status_note text,
+  data jsonb,
+  data_at timestamptz,
+  approved_by uuid,
+  approved_at timestamptz,
+  revision int default 1 not null,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -2742,13 +2751,65 @@ comment on column public.client_reports.period_start is 'From [filled by: sys]';
 comment on column public.client_reports.period_end is 'To [filled by: sys]';
 comment on column public.client_reports.due_at is 'Due (daily: 07:30 IST, to confirm) [filled by: sys]';
 comment on column public.client_reports.sent_at is 'Sent [filled by: sys, am]';
-comment on column public.client_reports.channel is 'email, whatsapp [filled by: sys]';
-comment on column public.client_reports.file_url is 'Report file [filled by: sys]';
-comment on column public.client_reports.summary is 'Interpretation and actions (monthly) [filled by: am, tl]';
+comment on column public.client_reports.channel is 'email, whatsapp: how it reached the client [filled by: sys]';
+comment on column public.client_reports.file_url is 'Report file. Not used: the whole report is in the email [filled by: sys]';
+comment on column public.client_reports.summary is 'Interpretation and actions (monthly). Written while the report is a draft [filled by: am, tl]';
+comment on column public.client_reports.status is 'Daily: waiting (for the numbers), sending, sent or not_sent. Monthly: draft, approved (numbers and text fixed), sending, sent or not_sent. Only functions change it [filled by: sys, am, dmh]';
+comment on column public.client_reports.status_note is 'Why it waits or was not sent, a short code (meta_late, build_failed, no_contact, sending_off, failed) [filled by: sys]';
+comment on column public.client_reports.data is 'The numbers as the client reads them. Fixed when the report is approved (monthly) or goes out (daily) [filled by: sys]';
+comment on column public.client_reports.data_at is 'When the numbers were put together [filled by: sys]';
+comment on column public.client_reports.approved_by is 'Who approved the monthly report [filled by: sys]';
+comment on column public.client_reports.approved_at is 'When it was approved [filled by: sys]';
+comment on column public.client_reports.revision is 'Goes up when a sent report is corrected [filled by: sys]';
 comment on column public.client_reports.created_at is 'Created [filled by: sys]';
 comment on column public.client_reports.created_by is 'Creator [filled by: sys]';
 comment on column public.client_reports.updated_at is 'Last change [filled by: sys]';
 comment on column public.client_reports.updated_by is 'Last changed by [filled by: sys]';
+
+create table public.client_report_deliveries (
+  id uuid default gen_random_uuid() primary key,
+  report_id uuid not null,
+  brand_id uuid not null,
+  contact_id uuid not null,
+  channel text not null,
+  revision int default 1 not null,
+  state public.delivery_state default 'waiting' not null,
+  attempts int default 0 not null,
+  next_at timestamptz,
+  detail text,
+  provider text,
+  message_key text,
+  sent_at timestamptz,
+  delivered_at timestamptz,
+  read_at timestamptz,
+  created_at timestamptz default now() not null,
+  created_by uuid default current_person_id(),
+  updated_at timestamptz default now() not null,
+  updated_by uuid default current_person_id(),
+  unique nulls not distinct (report_id, revision, contact_id, channel)
+);
+alter table public.client_report_deliveries enable row level security;
+comment on table public.client_report_deliveries is 'Each contact a client report goes to, per channel, and what became of it. No address, number, message or message id is kept here.';
+comment on column public.client_report_deliveries.id is 'Primary key [filled by: sys]';
+comment on column public.client_report_deliveries.report_id is 'Report [filled by: sys]';
+comment on column public.client_report_deliveries.brand_id is 'Brand [filled by: sys]';
+comment on column public.client_report_deliveries.contact_id is 'Contact [filled by: sys]';
+comment on column public.client_report_deliveries.channel is 'email or whatsapp [filled by: sys]';
+comment on column public.client_report_deliveries.revision is 'The report''s revision it carries [filled by: sys]';
+comment on column public.client_report_deliveries.state is 'waiting, sending, sent, skipped, failed or provider_off (sending was switched off; the row says what would have been sent) [filled by: sys]';
+comment on column public.client_report_deliveries.attempts is 'Tries so far [filled by: sys]';
+comment on column public.client_report_deliveries.next_at is 'Earliest next look, or until when the run that is sending holds it [filled by: sys]';
+comment on column public.client_report_deliveries.detail is 'Why it was skipped or failed; a short code, never personal data [filled by: sys]';
+comment on column public.client_report_deliveries.provider is 'The service that took it: gmail, resend or whatsapp_cloud [filled by: sys]';
+comment on column public.client_report_deliveries.message_key is 'SHA-256 of WhatsApp''s message id (the id itself holds the number), to match its delivery status [filled by: sys]';
+comment on column public.client_report_deliveries.sent_at is 'Handed to the service [filled by: sys]';
+comment on column public.client_report_deliveries.delivered_at is 'WhatsApp says it arrived [filled by: sys]';
+comment on column public.client_report_deliveries.read_at is 'WhatsApp says it was read [filled by: sys]';
+comment on column public.client_report_deliveries.created_at is 'Created [filled by: sys]';
+comment on column public.client_report_deliveries.created_by is 'Creator [filled by: sys]';
+comment on column public.client_report_deliveries.updated_at is 'Last change [filled by: sys]';
+comment on column public.client_report_deliveries.updated_by is 'Last changed by [filled by: sys]';
+create unique index on public.client_report_deliveries (message_key) where message_key is not null;
 
 create table public.decisions (
   id uuid default gen_random_uuid() primary key,
@@ -4384,8 +4445,14 @@ alter table public.budget_plans add foreign key (approved_by) references public.
 alter table public.budget_plans add foreign key (created_by) references public.people(id);
 alter table public.budget_plans add foreign key (updated_by) references public.people(id);
 alter table public.client_reports add foreign key (brand_id) references public.brands(id);
+alter table public.client_reports add foreign key (approved_by) references public.people(id);
 alter table public.client_reports add foreign key (created_by) references public.people(id);
 alter table public.client_reports add foreign key (updated_by) references public.people(id);
+alter table public.client_report_deliveries add foreign key (report_id) references public.client_reports(id);
+alter table public.client_report_deliveries add foreign key (brand_id) references public.brands(id);
+alter table public.client_report_deliveries add foreign key (contact_id) references public.brand_contacts(id);
+alter table public.client_report_deliveries add foreign key (created_by) references public.people(id);
+alter table public.client_report_deliveries add foreign key (updated_by) references public.people(id);
 alter table public.decisions add foreign key (owner_id) references public.people(id);
 alter table public.decisions add foreign key (decider_id) references public.people(id);
 alter table public.decisions add foreign key (brand_id) references public.brands(id);
@@ -4709,6 +4776,10 @@ create index on public.recommendations (brand_id);
 create index on public.budget_plans (brand_id);
 create index on public.budget_plans (approved_by);
 create index on public.client_reports (brand_id);
+create index on public.client_reports (approved_by);
+create index on public.client_report_deliveries (report_id);
+create index on public.client_report_deliveries (brand_id);
+create index on public.client_report_deliveries (contact_id);
 create index on public.decisions (owner_id);
 create index on public.decisions (decider_id);
 create index on public.decisions (brand_id);

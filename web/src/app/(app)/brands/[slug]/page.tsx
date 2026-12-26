@@ -5,6 +5,7 @@ import {
   BrandBilling,
   showsBrandBilling,
 } from "@/app/(app)/billing/_components/BrandBilling";
+import { BrandReports } from "@/app/(app)/reports/_components/BrandReports";
 import { ErrorState } from "@/components/data/ErrorState";
 import { requireMe } from "@/lib/auth/require-me";
 import { BrandAlerts, BrandHeader } from "../_components/BrandHeader";
@@ -116,6 +117,7 @@ export default async function BrandPage({
       ) : null}
       {tab === "competitors" ? <CompetitorsTab brand={brand} /> : null}
       {tab === "budget" ? <BudgetTab brand={brand} /> : null}
+      {tab === "reports" ? <BrandReports brand={brand} /> : null}
       {tab === "billing" ? (
         <BrandBilling
           brand={{ id: brand.id, name: brand.name, kind: brand.kind }}

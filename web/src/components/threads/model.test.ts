@@ -133,6 +133,9 @@ describe("conversation keys", () => {
       expect(
         goToHref({ ...brand, anchor }, "Demo Foods", { slug: "demo-foods" }),
       ).toBe(`/brands/demo-foods?tab=${tab}`);
+    expect(goToHref({ ...brand, recordType: "client_report" }, "X")).toBe(
+      `/reports/${brand.recordId}`,
+    );
     expect(goToHref({ ...brand, recordType: "invoice" }, "INV-1")).toBe(
       `/billing/${brand.recordId}`,
     );

@@ -300,6 +300,7 @@ is_approver: boolean def:false imp @am -- Approves creatives
 receives_daily_report: boolean def:false imp @am -- Gets the 7:30 report
 whatsapp_opt_in: boolean def:false imp @am -- Agreed to WhatsApp messages (record when)
 whatsapp_opt_in_at: timestamptz @am -- When consent was given
+whatsapp_opted_out_at: timestamptz @sys -- When they last replied STOP on WhatsApp. Nothing goes there until newer consent is recorded
 archived_at: timestamptz @sys -- When the contact was archived (kept, never deleted). Archived contacts receive nothing: every reader leaves them out
 archived_by: uuid fk:people @sys -- Who archived it
 """, when="At onboarding; when people change", rls="Same as the brand. Phone and email hidden from employees who are only observers.")
@@ -1169,10 +1170,34 @@ period_start: date req @sys -- From
 period_end: date req @sys -- To
 due_at: timestamptz req @sys -- Due (daily: 07:30 IST, to confirm)
 sent_at: timestamptz @sys/am -- Sent
-channel: text @sys -- email, whatsapp
-file_url: text @sys -- Report file
-summary: text @am/tl -- Interpretation and actions (monthly)
+channel: text @sys -- email, whatsapp: how it reached the client
+file_url: text @sys -- Report file. Not used: the whole report is in the email
+summary: text @am/tl -- Interpretation and actions (monthly). Written while the report is a draft
+status: text req def:'draft' @sys/am/dmh -- Daily: waiting (for the numbers), sending, sent or not_sent. Monthly: draft, approved (numbers and text fixed), sending, sent or not_sent. Only functions change it
+status_note: text @sys -- Why it waits or was not sent, a short code (meta_late, build_failed, no_contact, sending_off, failed)
+data: jsonb @sys -- The numbers as the client reads them. Fixed when the report is approved (monthly) or goes out (daily)
+data_at: timestamptz @sys -- When the numbers were put together
+approved_by: uuid fk:people @sys -- Who approved the monthly report
+approved_at: timestamptz @sys -- When it was approved
+revision: int req def:1 @sys -- Goes up when a sent report is corrected
 """, when="Daily job; monthly by the Account Manager", rls="Brand visibility.")
+
+T("client_report_deliveries", "Insight", "Each contact a client report goes to, per channel, and what became of it. No address, number, message or message id is kept here.", """
+report_id: uuid req fk:client_reports @sys -- Report
+brand_id: uuid req fk:brands @sys -- Brand
+contact_id: uuid req fk:brand_contacts @sys -- Contact
+channel: text req @sys -- email or whatsapp
+revision: int req def:1 @sys -- The report's revision it carries
+state: enum:delivery_state req def:'waiting' @sys -- waiting, sending, sent, skipped, failed or provider_off (sending was switched off; the row says what would have been sent)
+attempts: int req def:0 @sys -- Tries so far
+next_at: timestamptz @sys -- Earliest next look, or until when the run that is sending holds it
+detail: text @sys -- Why it was skipped or failed; a short code, never personal data
+provider: text @sys -- The service that took it: gmail, resend or whatsapp_cloud
+message_key: text @sys -- SHA-256 of WhatsApp's message id (the id itself holds the number), to match its delivery status
+sent_at: timestamptz @sys -- Handed to the service
+delivered_at: timestamptz @sys -- WhatsApp says it arrived
+read_at: timestamptz @sys -- WhatsApp says it was read
+""", when="With each client report", rls="Brand visibility. Written only by the sending functions.")
 
 # ---------------- Management ----------------
 T("decisions", "Management", "Decision register: what is waiting for the Founder or Business Head.", """
@@ -1725,6 +1750,7 @@ UNIQUES = {
     "competitor_snapshots": [("unique", "competitor_id captured_on")],
     "budget_plans": [("unique", "brand_id month")],
     "client_reports": [("unique", "brand_id kind service_code period_start")],
+    "client_report_deliveries": [("unique", "report_id revision contact_id channel"), ("where message_key is not null", "message_key")],
     "sows": [("unique", "opportunity_id version")],
     "proposals": [("unique", "opportunity_id version")],
     "growth_plans": [("unique", "opportunity_id version")],

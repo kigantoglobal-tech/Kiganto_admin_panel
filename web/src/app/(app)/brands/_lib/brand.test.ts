@@ -19,16 +19,18 @@ describe("the brand's tabs", () => {
       "work",
       "competitors",
       "budget",
+      "reports",
       "billing",
       "links",
       "history",
     ]);
   });
 
-  it("never has a Billing tab for an internal brand, even once it is built (Q-14)", () => {
+  it("never has a Billing or Reports tab for an internal brand, even once it is built (Q-14)", () => {
     expect(ids("client", true)).toContain("billing");
     expect(ids("internal", true)).not.toContain("billing");
-    expect(ids("internal", true)).toHaveLength(ids("client", true).length - 1);
+    expect(ids("internal", true)).not.toContain("reports");
+    expect(ids("internal", true)).toHaveLength(ids("client", true).length - 2);
   });
 
   it("opens the asked tab, Work for a link with dates, else Overview", () => {

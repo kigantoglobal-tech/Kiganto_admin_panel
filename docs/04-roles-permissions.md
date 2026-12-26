@@ -54,6 +54,7 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 | Invoices and payments | R | R | — | — | R | — | — | S, mark sent⁶ | — | — | — | — | RW | — |
 | Tasks and projects | R | RW | S W | S W | S | O | O | S W | S W | O W | — | — | — | — |
 | Content, ads, SEO, influencer, studio⁸ | R | R | S W | S | R | — | — | S | S W | S W | — | — | — | — |
+| Client reports¹³ | R, send | R, send | S, send | S | R | — | R | S W, send | S W | S | — | — | R | — |
 | Daily updates | R | R | S | S | S | O W | O W | O W, brand lines⁵ | S | O W | submitted or missing | O W | O W | — |
 | Weekly summaries | R | R | S | S | S | — | — | — | S W | — | — | — | — | — |
 | People directory | R | R | R | R | R | R | R | R | R | R | RW | R | R | R |
@@ -89,6 +90,7 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 ⁸ User decisions, 2026-12-25 (P3-T08 round 2), Studio only. No read or write right is widened. (a) An item leaves internal review only when someone who has neither owned it since production started nor put in final files has approved its files as they are now: a Team Lead who works on an item needs another reviewer. The same people do not check its handover. The Business Head and the Founder may approve their own. New files, or going back to Changes, void the approval; from client review on only the lead changes the files, and nobody does once they are handed over. (b) The client's answer is recorded at client review by the brand's Account Manager, the Business Head, the Founder, or an active delegate who covers the Account Manager's approvals (F17), as far as the cover rules already allow it: only a reviewer who reads the brand's Studio items and did not work on this one. A cover gives no new read access: someone who covers approvals but does not read the brand cannot record it. It is optional before delivery, and the page says when it is missing. (c) The Account Manager and the Digital Marketing Head have the Studio menu link and see there what they could already read. The Business Head and the Founder get the writing itself with P2-T11: until then `can_edit_brand_work` and `can_review` decide as before.
 
 ⁹ 2026-12-26, coordinator's choice, told to the user (P4-T01 review M-5): HR reads every scorecard except the KPIs made of money, because HR reads no deals, contracts or ad accounts. Money is a KPI in rupees (`kpi_definitions.unit = 'inr'`: FND-04, SAL-06, ADS-03, ADS-04) or a ratio of two amounts (ADS-02, ADS-05). The rule covers the number, its breakdown, its records and its target (`can_see_kpi`). Rates and counts stay: HR needs them for appraisals.
+¹³ P3-T09. Whoever can open the brand reads its reports, and who got them (names and channels, never an address). "W" is the summary of a monthly draft. "Send" is approve, send and correct. Everything else on a report is the system's: nobody writes a number, a state or "sent" by hand. The Founder and the Business Head are included by the user's decision of 2026-12-25 (P2-T11).
 
 ## 4. How RLS is written
 

@@ -85,18 +85,19 @@ $$;
 -- ---------------------------------------------------------------- registry
 select is((select string_agg(code || ' ' || bucket, ', ' order by code) from alerts.rules()),
           'access_request_pending hourly, blocker_unowned hourly, brand_health_red 15m, call_notes_missing hourly, '
-          'call_unclaimed hourly, capacity_overload daily, client_issue_sla 15m, daily_update_missing 15m, deal_stuck daily, '
-          'decision_overdue daily, deliverables_behind daily, growth_plan_missing daily, handoff_not_accepted hourly, '
-          'integration_stale 15m, invoice_not_sent daily, invoice_unpaid daily, joiner_not_signed_in daily, '
-          'joiner_setup_stale daily, joining_documents_due daily, meeting_conflict 15m, onboarding_incomplete daily, '
-          'proposal_approval_waiting daily, proposal_followup_due daily, remark_overdue 15m, renewal_due daily, '
-          'setup_incomplete daily, setup_request_pending hourly, sow_approval_waiting daily, sow_not_signed daily, '
-          'studio_item_late daily, task_blocked 15m, task_overdue 15m, task_review_waiting 15m, weekly_summary_missing 15m',
+          'call_unclaimed hourly, capacity_overload daily, client_issue_sla 15m, client_report_not_sent 15m, '
+          'daily_update_missing 15m, deal_stuck daily, decision_overdue daily, deliverables_behind daily, '
+          'growth_plan_missing daily, handoff_not_accepted hourly, integration_stale 15m, invoice_not_sent daily, '
+          'invoice_unpaid daily, joiner_not_signed_in daily, joiner_setup_stale daily, joining_documents_due daily, '
+          'meeting_conflict 15m, onboarding_incomplete daily, proposal_approval_waiting daily, proposal_followup_due daily, '
+          'remark_overdue 15m, renewal_due daily, setup_incomplete daily, setup_request_pending hourly, '
+          'sow_approval_waiting daily, sow_not_signed daily, studio_item_late daily, task_blocked 15m, task_overdue 15m, '
+          'task_review_waiting 15m, weekly_summary_missing 15m',
           'the engine runs every built rule (one more per task that adds one), each in its schedule');
 select is((select count(*)::int from alerts.rules() r
            where to_regprocedure('alerts.rule_' || r.code || '(timestamptz)') is not null
              and (select p.prorettype = 'alerts.hit'::regtype and p.proretset
-                  from pg_proc p where p.oid = to_regprocedure('alerts.rule_' || r.code || '(timestamptz)'))), 34,
+                  from pg_proc p where p.oid = to_regprocedure('alerts.rule_' || r.code || '(timestamptz)'))), 35,
           'every registered rule is alerts.rule_<code>(timestamptz) returning setof alerts.hit');
 select is((select count(*)::int from alerts.rules() r where not exists (select 1 from public.alert_rules a where a.code = r.code)), 0,
           'every registered rule is a seeded alert rule');

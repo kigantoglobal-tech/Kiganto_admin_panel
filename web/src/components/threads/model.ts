@@ -238,6 +238,7 @@ const RECORD_NOUNS: Readonly<Record<string, string>> = {
   studio_item: "studio item",
   project: "project",
   meeting: "meeting",
+  client_report: "client report",
   person: "person",
   kpi: "KPI",
   alert: "alert",
@@ -330,6 +331,8 @@ export function goToHref(
       return "/agency/content";
     case "studio_item":
       return key.recordId ? `/studio/${key.recordId}` : "/studio";
+    case "client_report":
+      return key.recordId ? `/reports/${key.recordId}` : "/reports";
     case "project": {
       // P4-T08: a remark on a project's defect, release, incident or
       // evaluation is anchored to that row, which has its own page.

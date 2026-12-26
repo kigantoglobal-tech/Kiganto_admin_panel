@@ -843,7 +843,7 @@ Dated, accepted checkpoints of a project.
 | `acceptance_criteria` | text | imp | Team Lead (department head) | How it is accepted |
 | `accepted_by` | uuid | → `people` | Team Lead (department head), Account Manager | Reviewer or client proxy |
 | `accepted_at` | timestamptz |  | System (computed or set automatically) | When accepted |
-| `accept_barred_ids` | uuid[] |  | System (computed or set automatically) | Who handed it in, or owned the project then or since; they do not accept it (AI and Tech) |
+| `accept_barred_ids` | uuid[] |  | System (computed or set automatically) | Who handed it in, or owned the project then or since; they do not accept it |
 
 ### tasks
 

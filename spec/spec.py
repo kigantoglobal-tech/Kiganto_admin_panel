@@ -613,7 +613,7 @@ status: enum:milestone_status req def:'planned' @tl/emp -- Lifecycle
 acceptance_criteria: text imp @tl -- How it is accepted
 accepted_by: uuid fk:people @tl/am -- Reviewer or client proxy
 accepted_at: timestamptz @sys -- When accepted
-accept_barred_ids: uuid[] @sys -- Who handed it in, or owned the project then or since; they do not accept it (AI and Tech)
+accept_barred_ids: uuid[] @sys -- Who handed it in, or owned the project then or since; they do not accept it
 """, when="At planning; on acceptance", rls="Same as the project.")
 
 T("tasks", "Work", "The operating backbone (blueprint section 5). Every change is logged in task_events.", """

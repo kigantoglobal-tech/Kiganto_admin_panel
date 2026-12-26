@@ -163,7 +163,7 @@ Channels are created with `config: { private: true }`. Public channels are not u
 | Performance review | Employee after submit, reviewer, line managers, HR, Founder, BH |
 | `people_costs` | Founder, BH, Finance, HR (user decision 2026-12-23, §3 note 1) |
 | `kpi_measurements.source_record_ids` | Nobody directly. `kpi_measurement_records(id)` gives a reader of the measurement the records they may open anyway |
-| `milestones.accepted_at`, `accepted_by` | Read like the milestone; written only by the database when the project's lead side or the brand's AM accepts it, never by the project's owner (Business Head excepted) |
+| `milestones.accepted_at`, `accepted_by` | Read like the milestone; written only by the database when the project's lead side or the brand's AM accepts it, never by whoever handed it in or has owned the project since (Business Head excepted) |
 
 These are implemented as **views with `security_invoker = true`**, plus column grants. The base table is not selectable by roles that may only see the view.
 

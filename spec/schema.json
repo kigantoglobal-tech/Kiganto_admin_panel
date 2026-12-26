@@ -9404,7 +9404,7 @@
      "by": [
       "sys"
      ],
-     "desc": "Who handed it in, or owned the project then or since; they do not accept it (AI and Tech)",
+     "desc": "Who handed it in, or owned the project then or since; they do not accept it",
      "imp": false,
      "pii": false
     },

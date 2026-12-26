@@ -16,9 +16,14 @@ import {
 import { brandText, projectsAccess } from "../../tasks/_lib/access";
 import { AlertBadge } from "../../tasks/_shared/AlertBadge";
 import { loadAlertBadges } from "../../tasks/_shared/alert-badges";
-import { AcceptMilestone } from "../_components/AcceptMilestone";
+import { StepButtons } from "../../tech/_components/TechForm";
+import {
+  MILESTONE_STEP_LABEL,
+  milestoneSteps,
+  NO_RIGHTS,
+} from "../../tech/_lib/model";
+import { moveMilestone } from "../../tech/actions";
 import { loadProject } from "../_lib/data";
-import { canStillBeAccepted } from "../_lib/milestones";
 
 type Params = Promise<{ code: string }>;
 
@@ -91,7 +96,18 @@ export default async function ProjectPage({ params }: { params: Params }) {
       </div>
     );
   }
-  const { project, milestones, members, tasks, canAcceptMilestones } = load;
+  const { project, milestones, members, tasks, rights } = load;
+  const milestoneRows = milestones.map((row) => ({
+    ...row,
+    // The database decides again (20261226091000).
+    steps: milestoneSteps(
+      row.status,
+      rights ?? NO_RIGHTS,
+      me.role !== "business_head" &&
+        (row.accept_barred_ids ?? []).includes(me.person.id),
+    ),
+  }));
+  const anySteps = milestoneRows.some((row) => row.steps.length > 0);
   const now = new Date();
   const alerts = await loadAlertBadges("project", [project.id]);
 
@@ -196,12 +212,18 @@ export default async function ProjectPage({ params }: { params: Params }) {
         <h2 id="project-milestones" className="text-base font-semibold">
           Milestones
         </h2>
+        {rights === null && milestones.length > 0 ? (
+          <p className="text-muted-foreground text-sm">
+            What you may do with these milestones could not be checked. Reload
+            the page to try again.
+          </p>
+        ) : null}
         {milestones.length === 0 ? (
           <p className="text-muted-foreground text-sm">
             No milestones yet. The project owner adds them at planning.
           </p>
         ) : (
-          <div className="overflow-x-auto rounded-xl border">
+          <div className="relative overflow-x-auto rounded-xl border">
             <table
               className="w-full text-[13px]"
               aria-label="Milestones, earliest first"
@@ -220,10 +242,15 @@ export default async function ProjectPage({ params }: { params: Params }) {
                   <th scope="col" className="px-3 py-2 font-medium">
                     Accepted
                   </th>
+                  {anySteps ? (
+                    <th scope="col" className="px-3 py-2 font-medium">
+                      Next step
+                    </th>
+                  ) : null}
                 </tr>
               </thead>
               <tbody>
-                {milestones.map((row) => (
+                {milestoneRows.map((row) => (
                   <tr key={row.id} className="h-9 border-t">
                     <td className="px-3 py-1.5">{row.name}</td>
                     <td className="px-3 py-1.5 whitespace-nowrap">
@@ -236,22 +263,29 @@ export default async function ProjectPage({ params }: { params: Params }) {
                       />
                     </td>
                     <td className="px-3 py-1.5">
-                      {canAcceptMilestones && canStillBeAccepted(row.status) ? (
-                        <AcceptMilestone
-                          id={row.id}
-                          name={row.name}
-                          status={row.status}
-                        />
-                      ) : (
-                        formatDateTime(row.accepted_at, {
-                          now,
-                          missing:
-                            row.status === "accepted"
-                              ? "Time not recorded"
-                              : "Not yet",
-                        })
-                      )}
+                      {formatDateTime(row.accepted_at, {
+                        now,
+                        missing:
+                          row.status === "accepted"
+                            ? "Time not recorded"
+                            : "Not yet",
+                      })}
                     </td>
+                    {anySteps ? (
+                      <td className="px-3 py-1.5">
+                        {row.steps.length > 0 ? (
+                          <StepButtons
+                            action={moveMilestone}
+                            label={`Move the milestone ${row.name}`}
+                            id={row.id}
+                            steps={row.steps.map((to) => ({
+                              to,
+                              label: MILESTONE_STEP_LABEL[to],
+                            }))}
+                          />
+                        ) : null}
+                      </td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>

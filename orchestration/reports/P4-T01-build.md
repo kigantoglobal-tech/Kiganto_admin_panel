@@ -432,3 +432,69 @@ ok: 114 tables, 1620 columns, 74 enums, 117 KPIs, 45 alert rules, 28 notificatio
 - No browser or e2e run; nothing ran on the real stack or on staging.
 - "Of" KPIs still show "4", not "4 of 6" (P4-T04).
 - BUILD_PLAN.md and LOG.md are not touched.
+
+---
+
+# Join with P4-T08 (2026-12-26)
+
+On the merge 231c5c7. Where this section and the rounds above differ on milestones, this section is right.
+
+| Point | What was done | Test |
+|---|---|---|
+| **1** `accepts_milestones` | P4-T08's version stays. Mine is gone, together with my trigger and my migration 20261226012000 (never on p1-foundation) | `tech`, `tech_approval` |
+| **2** One set of rules | New migration `20261226091000_30b_milestone_steps.sql`: P4-T08's `tech_milestones_flow` for every project, so whoever handed a milestone in or owned the project since does not accept it anywhere. Two rules of mine are kept in it: the due day of an accepted milestone stays, and typing the time or the person is refused | `milestone_acceptance`, 37 tests on projects outside AI and Tech |
+| **2** Old rows | `accept_barred_ids` from the audit log: who handed it in, the owner then and since, and who changed the owner while it waited. Acceptance times as in round 2 | the last 8 tests of the same file |
+| **3** Texts, Accept button | P4-T08's texts. The page asks `tech_project_rights` and the barred list, on every project | `projects/[code]/page.test.tsx`, 5 tests |
+| **4** Same steps everywhere | Handed in first, then accepted. Every project's page has P4-T08's step buttons, now worded "Hand in", "Accept", "Ask for changes" and so on, on both pages | the same, and `tech/pages.test.tsx` |
+| **5** KPIs | See below | `kpis/*`, 316 tests |
+| **6** Browser tests | F26: the developer hands the milestone in on `/projects/[code]`, sees no Accept, and the lead accepts it; the page is checked with axe and at 375 px. `f08-tasks` has no milestones, and `qa-p1t14-pages` opens a project without any: nothing to change there | not run here, only in CI |
+
+P4-T08 had no back-fill to copy, so the one for the barred list is new. It writes what P4-T08's triggers would have written.
+
+## KPIs on the merged tables
+
+All KPI tests passed on the merged schema before I changed anything. Two formulas from my list were due now:
+
+- **DMH-06** counts every round of an issue in the period it was due: the rounds before a reopening (`earlier_rounds`) and the running one. An issue that was due twice counts twice.
+- **DMH-07** leaves out SOW lines that were taken off (`sow_items.archived_at`).
+
+FND-04 needed no change: losses still come from the audit log. FND-05 has counted internal reviews only since round 3. AM-07 (P4-T02) must read `earlier_rounds` in the same way as DMH-06.
+
+## Worth knowing
+
+- **Only the Team Lead side or the Account Manager now changes a milestone's name, due day or how it is accepted**, or cancels it or marks it missed (only the Team Lead side). Before, on other projects, any member could. That comes with "the same steps".
+- **Nobody can add a milestone on a project outside AI and Tech in the panel**, only by import. The Hand in button works on those that exist. `addMilestone` of P4-T08 would work there as it is; it needs a form on the page.
+- **An old page:** the "status that was seen" of round 3 is gone with my action. The database refuses to accept a milestone that was sent back. It does accept one that was sent back and handed in again since.
+- Migrations 20261226010000 and 011000 sort before P4-T08's. A database that already has P4-T08's needs `--include-all` for them. They do not touch anything of P4-T08's.
+
+**Types must be regenerated: no.** No new column, and the new functions are not in the API.
+
+## Commands run and real output
+
+Private kdb `t401`, on a fresh `up` of the final tree: `kpis/*`, `rls/*`, `schema/*`, `triggers/milestone_acceptance`, `triggers/tech*`, `triggers/client_issues`, `triggers/audit*` and the tech alert rule:
+
+```
+kdb summary: files=58 tests=9383 failed_files=0
+removed kdb-t401
+```
+
+**Mutants** (2, both caught): the milestone rules only for AI and Tech again (`milestone_acceptance`, 24 tests); reopened issues counted by their first due time only (`04_later_changes`, 3 tests).
+
+**Web**: typecheck, lint and format:check clean; tests in `kpis`, `projects`, `tech`, `tasks`, `components/home`, `lib/auth` and `client-values`:
+
+```
+ Test Files  19 passed (19)
+      Tests  299 passed (299)
+```
+
+**Spec check**: `python spec/spec.py`, no further diff (one column comment changed):
+
+```
+ok: 114 tables, 1655 columns, 74 enums, 117 KPIs, 45 alert rules, 30 notification kinds, 41 import templates, 2587 schema tests
+```
+
+## Not done
+
+- No browser test was run here. `kdb.sh all` was not run, as agreed.
+- `next_milestone_id` is still filled by nobody (OPS-01 looks for an open milestone itself).
+

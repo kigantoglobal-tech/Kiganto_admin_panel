@@ -1,4 +1,4 @@
--- P4-T01 (2 of 3): the KPIs of the Founder, the Business Head, the Digital Marketing Head and the Operations
+-- P4-T01 (2 of 2): the KPIs of the Founder, the Business Head, the Digital Marketing Head and the Operations
 -- Head (docs/06; formulas in kpi_definitions). The engine and its rules: 20261226010000_10_kpi_engine.
 --
 -- Who gets a row
@@ -39,7 +39,7 @@ create function kpi.registry_management()
     ('DMH-03', false, '{handoff}', 'Handoffs between Agency departments accepted by their due date, out of those due.'),
     ('DMH-04', false, '{client_report}', 'Agency client reports sent by their due time, out of those due.'),
     ('DMH-05', false, '{task}', 'First reviews of Agency tasks that approved, out of first reviews.'),
-    ('DMH-06', false, '{client_issue}', 'Agency client issues resolved by their due time, out of those due.'),
+    ('DMH-06', false, '{client_issue}', 'Agency client issues resolved by their due time, out of those due; an issue that was reopened counts once for each time it was due.'),
     ('DMH-07', true,  '{sow_item,client_report}', 'Agency SOW lines with a goal and a monthly report that has its write-up, out of active lines whose report is due.'),
     ('OPS-01', true,  '{project}', 'Active projects with an owner, a status, a next milestone and a target end, out of active projects.'),
     ('OPS-02', false, '{handoff}', 'Handoffs accepted by their due date, out of handoffs due.'),
@@ -444,16 +444,31 @@ create function kpi.dmh_05(p_from date, p_to date) returns setof kpi.result
     kpi.agency_rows(p_from, p_to) || kpi.departments('agency', p_to)) r;
 $$;
 
--- DMH-06. An issue raised in the period with no due time, or one on an Agency client that names no department,
--- cannot be placed: missing input. One whose due time was emptied after it had passed keeps it. An issue solved in time and reopened later was solved in time.
--- TODO(Q-14): client brands only.
+-- DMH-06. Every round of an issue is due by its own time (P2-T07): the rounds before a reopening from earlier_rounds,
+-- and the one that runs. An issue that was never reopened goes through kpi.due_records. One with no due time in the
+-- period it was raised, or one on an Agency client that names no department, cannot be placed: missing input. One
+-- whose due time was emptied after it had passed keeps it. due_at is the time to answer; the formula measures
+-- resolving by it. TODO(Q-14): client brands only.
 create function kpi.dmh_06(p_from date, p_to date) returns setof kpi.result
   language sql stable set search_path = public, pg_temp as $$
-  with issue as (
-    select d.id, d.was, d.now, d.over_at from kpi.due_records('client_issues', 'due_at', p_from, p_to) d
+  with round as (
+    select d.id, d.was, d.now, d.over_at from kpi.due_records('client_issues', 'due_at', p_from, p_to, 't.earlier_rounds is null') d
+    union all
+    select i.id, to_jsonb(i) || e.r, to_jsonb(i) || e.r, (e.r ->> 'due_at')::timestamptz
+    from public.client_issues i
+    cross join lateral jsonb_array_elements(i.earlier_rounds || jsonb_build_array(jsonb_build_object(
+      'due_at', i.due_at, 'resolved_at', i.resolved_at, 'status', i.status))) e(r)
+    where i.earlier_rounds is not null
+      and (e.r ->> 'due_at')::timestamptz >= (select kpi.day_start(p_from)) and (e.r ->> 'due_at')::timestamptz < (select kpi.day_end(p_to))
     union all
     select i.id, to_jsonb(i), to_jsonb(i), null from public.client_issues i
     where kpi.due_that_counts('client_issues', i.id, 'due_at', to_jsonb(i)) is null and i.raised_on >= (select kpi.day_start(p_from)) and i.raised_on < (select kpi.day_end(p_to))
+  ), issue as (
+    -- The department it was with then.
+    select r.id, r.now, r.over_at, r.was || jsonb_build_object('department_id',
+             case when r.over_at is null then r.was ->> 'department_id'
+                  else kpi.was('client_issues', r.id, 'department_id', r.over_at, r.now ->> 'department_id') end) as was
+    from round r
   )
   select r.* from kpi.rollup(
     (select array_agg(row(k.kept::int, 1, i.over_at is null or d.id is null or k.kept is null,
@@ -470,7 +485,7 @@ create function kpi.dmh_06(p_from date, p_to date) returns setof kpi.result
     kpi.agency_rows(p_from, p_to)) r;
 $$;
 
--- DMH-07. Lines of signed SOWs of the brands DMH-01 counts (active clients with a live Agency contract line), whose
+-- DMH-07. Lines (not taken off, sow_items.archived_at) of signed SOWs of the brands DMH-01 counts (active clients with a live Agency contract line), whose
 -- own contract, when the SOW names one, is live too: active, begun and not past its end date. Each line needs the
 -- monthly report due this month for its service: a line whose report is not due yet is left out until it is; a
 -- brand with no such report on file is missing input. The write-up (client_reports.summary) shows the outcome.
@@ -486,7 +501,7 @@ create function kpi.dmh_07(p_from date, p_to date) returns setof kpi.result
     join public.brands b on b.id = coalesce(s.brand_id, c.brand_id, o.brand_id)
     join public.services sv on sv.id = si.service_id
     left join public.departments d on d.id = sv.department_id
-    where s.status = 'signed' and coalesce(s.signed_on <= p_to, true) and sv.unit_id = any ((select kpi.agency_unit())::uuid[])
+    where s.status = 'signed' and si.archived_at is null and coalesce(s.signed_on <= p_to, true) and sv.unit_id = any ((select kpi.agency_unit())::uuid[])
       and b.status in ('active', 'notice') and b.id in (select kpi.agency_brands(p_to, p_to, '{active}'))
       and (c.id is null or (c.status = 'active' and c.start_on <= p_to and coalesce(c.end_on >= p_to, true)))
   ), judged as (

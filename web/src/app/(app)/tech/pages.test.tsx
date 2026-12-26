@@ -709,15 +709,13 @@ describe("what the project page says it leaves out (review Q-6)", () => {
     data.loadRights.mockResolvedValue(LEAD);
     data.loadMilestones.mockResolvedValue([milestone]);
     await project();
-    expect(screen.queryByRole("button", { name: "Accepted" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
     cleanup();
     data.loadMilestones.mockResolvedValue([
       { ...milestone, accept_barred_ids: [ID] },
     ]);
     await project();
-    expect(
-      screen.getByRole("button", { name: "Accepted" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Accept" })).toBeInTheDocument();
   });
 });
 

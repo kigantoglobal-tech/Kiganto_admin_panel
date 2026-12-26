@@ -2,7 +2,7 @@
 
 # Data model (Supabase Postgres)
 
-121 tables, 74 enums. Every table has row level security on. Unless marked otherwise, each table also has `id` (uuid, primary key), `created_at`, `created_by`, `updated_at` and `updated_by`, filled by the system.
+122 tables, 74 enums. Every table has row level security on. Unless marked otherwise, each table also has `id` (uuid, primary key), `created_at`, `created_by`, `updated_at` and `updated_by`, filled by the system.
 
 **Conventions.** Money is `bigint` paise (columns typed `money` below; the CSV templates use rupees with an `_inr` suffix and the importer converts). Times are `timestamptz` stored in UTC and shown in Asia/Kolkata. Dates that belong to a working day (`work_date`, `period_month`) are IST dates. Nothing is hard-deleted: records are cancelled, ended or archived, and the audit log keeps before and after values. People are linked by id, never by name.
 
@@ -104,7 +104,7 @@
 - **Insight:** [`competitors`](#competitors), [`competitor_snapshots`](#competitor-snapshots), [`recommendations`](#recommendations), [`budget_plans`](#budget-plans), [`client_reports`](#client-reports), [`client_report_deliveries`](#client-report-deliveries)
 - **Management:** [`decisions`](#decisions), [`kpi_definitions`](#kpi-definitions), [`kpi_targets`](#kpi-targets), [`kpi_measurements`](#kpi-measurements), [`performance_reviews`](#performance-reviews)
 - **Hiring:** [`requisitions`](#requisitions), [`requisition_events`](#requisition-events), [`candidates`](#candidates), [`candidate_stages`](#candidate-stages), [`interviews`](#interviews), [`interview_feedback`](#interview-feedback)
-- **People:** [`leave_requests`](#leave-requests), [`hr_requests`](#hr-requests), [`employee_onboarding_items`](#employee-onboarding-items), [`policy_acknowledgements`](#policy-acknowledgements), [`role_profiles`](#role-profiles), [`joiner_setups`](#joiner-setups), [`setup_requests`](#setup-requests), [`sheet_templates`](#sheet-templates), [`sheet_template_columns`](#sheet-template-columns), [`work_sheets`](#work-sheets), [`work_sheet_columns`](#work-sheet-columns), [`work_sheet_rows`](#work-sheet-rows), [`person_setup_steps`](#person-setup-steps)
+- **People:** [`leave_requests`](#leave-requests), [`hr_requests`](#hr-requests), [`employee_onboarding_items`](#employee-onboarding-items), [`policy_acknowledgements`](#policy-acknowledgements), [`role_profiles`](#role-profiles), [`joiner_setups`](#joiner-setups), [`setup_requests`](#setup-requests), [`sheet_templates`](#sheet-templates), [`sheet_template_columns`](#sheet-template-columns), [`work_sheets`](#work-sheets), [`work_sheet_columns`](#work-sheet-columns), [`work_sheet_rows`](#work-sheet-rows), [`person_setup_steps`](#person-setup-steps), [`handovers`](#handovers)
 - **Collaboration:** [`threads`](#threads), [`thread_messages`](#thread-messages), [`thread_participants`](#thread-participants), [`message_reactions`](#message-reactions), [`notifications`](#notifications), [`notification_preferences`](#notification-preferences), [`person_settings`](#person-settings), [`push_subscriptions`](#push-subscriptions), [`alert_rules`](#alert-rules), [`alerts`](#alerts), [`alert_events`](#alert-events), [`access_requests`](#access-requests)
 - **Platform:** [`attachments`](#attachments), [`integration_connections`](#integration-connections), [`sync_runs`](#sync-runs), [`imports`](#imports), [`settings`](#settings), [`saved_views`](#saved-views), [`audit_log`](#audit-log)
 
@@ -1022,8 +1022,9 @@ Every review decision on a task, content item, studio item, milestone or creator
 | `note` | text |  | Team Lead (department head), Account Manager | Required for changes_requested |
 | `decided_at` | timestamptz | required, default `now()` | System (computed or set automatically) | When |
 | `submitted_at` | timestamptz |  | System (computed or set automatically) | When it was submitted (turnaround) |
-| `kind` | text | required, default `'internal'` | System (computed or set automatically) | internal, or client (the client's answer to a studio item, written down for them) |
+| `kind` | text | required, default `'internal'` | System (computed or set automatically) | internal, or client (the client's answer to a studio item or a post, written down for them) |
 | `files_url` | text |  | System (computed or set automatically) | The final files link a studio approval was given for; it must be the item's link at that moment |
+| `content_version` | int |  | System (computed or set automatically) | The version of the post a content review was given for; it must be the post's version at that moment |
 
 ### daily_updates
 
@@ -1312,11 +1313,12 @@ Each brand's social profiles.
 | `brand_id` | uuid | required, imp, → `brands` | Team Lead (department head), Portal Admin (IT) | Brand |
 | `platform` | enum social_platform | required, imp | Team Lead (department head), Portal Admin (IT) | Platform |
 | `handle` | text | required, imp | Team Lead (department head), Portal Admin (IT) | @handle or channel |
-| `external_id` | text |  | Meta Marketing API / Graph API sync, YouTube Data / Analytics API sync, LinkedIn Community Management API sync | Platform id |
+| `external_id` | text |  | Meta Marketing API / Graph API sync, YouTube Data / Analytics API sync, LinkedIn Community Management API sync | Platform id, found by the sync from the handle |
 | `connection_status` | enum connection_status | default `'request_sent'` | System (computed or set automatically) | Link health |
 | `posts_per_month_target` | int | imp | Team Lead (department head) | Planned posts a month (from SOW) |
 | `owner_id` | uuid | imp, → `people` | Team Lead (department head) | Social executive |
 | `last_synced_at` | timestamptz |  | System (computed or set automatically) | Freshness |
+| `last_error` | text |  | System (computed or set automatically) | Last sync error |
 
 ### social_metrics_daily
 
@@ -1329,7 +1331,7 @@ Daily profile metrics; baselines are trailing 90-day medians.
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
 | `social_account_id` | uuid | required, → `social_accounts` | Meta Marketing API / Graph API sync, YouTube Data / Analytics API sync, LinkedIn Community Management API sync | Account |
-| `date` | date | required | Meta Marketing API / Graph API sync, YouTube Data / Analytics API sync, LinkedIn Community Management API sync | Day |
+| `date` | date | required | Meta Marketing API / Graph API sync, YouTube Data / Analytics API sync, LinkedIn Community Management API sync | Day, as the platform counts days (Meta and YouTube: Pacific time; LinkedIn: UTC) |
 | `followers` | bigint |  | Meta Marketing API / Graph API sync, YouTube Data / Analytics API sync, LinkedIn Community Management API sync | Followers |
 | `reach` | bigint |  | Meta Marketing API / Graph API sync, YouTube Data / Analytics API sync, LinkedIn Community Management API sync | Accounts reached |
 | `impressions` | bigint |  | Meta Marketing API / Graph API sync, YouTube Data / Analytics API sync, LinkedIn Community Management API sync | Impressions or views |
@@ -1359,15 +1361,21 @@ Content calendar: every post, reel, story, blog page; QC before publishing.
 | `designer_id` | uuid | imp, → `people` | Team Lead (department head) | Designer or editor |
 | `studio_item_id` | uuid | → `studio_items` | Employee | Studio asset used |
 | `sow_item_id` | uuid | → `sow_items` | Employee, Team Lead (department head) | SOW line it delivers |
-| `qc_checklist` | jsonb |  | Employee, Team Lead (department head) | Kiganto QC checklist answers |
-| `qc_passed_by` | uuid | → `people` | Team Lead (department head) | QC reviewer |
-| `qc_passed_at` | timestamptz |  | System (computed or set automatically) | When QC passed (required before scheduling) |
+| `qc_checklist` | jsonb |  | Team Lead (department head) | The answered QC checklist, stored with the pass: {template_id, name, version, items: [{code, question, required, answer}]} |
+| `qc_passed_by` | uuid | → `people` | Team Lead (department head) | QC reviewer (never someone who worked on the post) |
+| `qc_passed_at` | timestamptz |  | System (computed or set automatically) | When QC passed (required before scheduling; empty again when the post changes) |
 | `client_approved_at` | timestamptz |  | Account Manager | Client approval |
 | `published_at` | timestamptz |  | Meta Marketing API / Graph API sync, Employee | Actually published |
 | `published_url` | text |  | Meta Marketing API / Graph API sync, Employee | Live link |
 | `publish_correct` | boolean | default `true` | Team Lead (department head) | False if wrong copy, asset, tag or time went out |
-| `reach` | bigint |  | Meta Marketing API / Graph API sync | Post reach |
-| `engagements` | bigint |  | Meta Marketing API / Graph API sync | Post engagements |
+| `reach` | bigint |  | Meta Marketing API / Graph API sync, LinkedIn Community Management API sync | Post reach |
+| `engagements` | bigint |  | Meta Marketing API / Graph API sync, YouTube Data / Analytics API sync, LinkedIn Community Management API sync | Post engagements |
+| `asset_url` | text |  | Employee, Team Lead (department head) | Final creative (https link), when it is not a Studio item |
+| `content_version` | int | required, default `1` | System (computed or set automatically) | Goes up when what goes out changes (format, caption, account, creative); QC and reviews are for one version |
+| `worker_ids` | uuid[] |  | System (computed or set automatically) | Everyone who owned or designed it in production or changed what goes out; they do not pass its QC |
+| `qc_late_reason` | text |  | Team Lead (department head) | Why QC was recorded after the post was scheduled or went out |
+| `views` | bigint |  | Meta Marketing API / Graph API sync, YouTube Data / Analytics API sync, LinkedIn Community Management API sync | Post views |
+| `external_post_id` | text |  | Meta Marketing API / Graph API sync, YouTube Data / Analytics API sync, LinkedIn Community Management API sync | The platform's id of the post, found by the sync from its link |
 
 ### qc_templates
 
@@ -2279,6 +2287,20 @@ A person's get-started checklist, created from their role profile when they are 
 | `due_on` | date |  | System (computed or set automatically) | From the role profile, in working days from first sign-in |
 | `done_at` | timestamptz |  | Employee, System (computed or set automatically) | Done (by the person or ticked automatically) |
 | `skipped_reason` | text |  | Employee | Reason when an optional step is skipped |
+
+### handovers
+
+Who took over what from whom (docs/02 F24): one row per kind of record and receiver in one hand-over. Each record keeps its own history as well.
+
+- **Updated:** Written with each hand-over on the Handover page
+- **Who can see it (RLS):** Whoever may hand over the person's work: their managers up the line, HR, Founder, Business Head. Nobody writes it by hand.
+
+| Column | Type | Rules | Who fills it | Meaning |
+|---|---|---|---|---|
+| `person_id` | uuid | required, → `people` | System (computed or set automatically) | Whose work it was |
+| `to_person_id` | uuid | → `people` | System (computed or set automatically) | Who took it over; empty when a cover was only ended |
+| `kind` | text | required | System (computed or set automatically) | The kind of record: task, brand, report, deal and so on |
+| `record_ids` | uuid[] | required | System (computed or set automatically) | The records that moved |
 
 ## Collaboration
 

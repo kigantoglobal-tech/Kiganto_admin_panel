@@ -1582,6 +1582,7 @@ create table public.reviews (
   submitted_at timestamptz,
   kind text default 'internal' not null,
   files_url text,
+  content_version int,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -1599,8 +1600,9 @@ comment on column public.reviews.score is 'Optional 1-5 quality score [filled by
 comment on column public.reviews.note is 'Required for changes_requested [filled by: tl, am]';
 comment on column public.reviews.decided_at is 'When [filled by: sys]';
 comment on column public.reviews.submitted_at is 'When it was submitted (turnaround) [filled by: sys]';
-comment on column public.reviews.kind is 'internal, or client (the client''s answer to a studio item, written down for them) [filled by: sys]';
+comment on column public.reviews.kind is 'internal, or client (the client''s answer to a studio item or a post, written down for them) [filled by: sys]';
 comment on column public.reviews.files_url is 'The final files link a studio approval was given for; it must be the item''s link at that moment [filled by: sys]';
+comment on column public.reviews.content_version is 'The version of the post a content review was given for; it must be the post''s version at that moment [filled by: sys]';
 comment on column public.reviews.created_at is 'Created [filled by: sys]';
 comment on column public.reviews.created_by is 'Creator [filled by: sys]';
 comment on column public.reviews.updated_at is 'Last change [filled by: sys]';
@@ -2058,6 +2060,7 @@ create table public.social_accounts (
   posts_per_month_target int,
   owner_id uuid,
   last_synced_at timestamptz,
+  last_error text,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -2070,11 +2073,12 @@ comment on column public.social_accounts.id is 'Primary key [filled by: sys]';
 comment on column public.social_accounts.brand_id is 'Brand [filled by: tl, admin]';
 comment on column public.social_accounts.platform is 'Platform [filled by: tl, admin]';
 comment on column public.social_accounts.handle is '@handle or channel [filled by: tl, admin]';
-comment on column public.social_accounts.external_id is 'Platform id [filled by: integ.meta, integ.youtube, integ.linkedin]';
+comment on column public.social_accounts.external_id is 'Platform id, found by the sync from the handle [filled by: integ.meta, integ.youtube, integ.linkedin]';
 comment on column public.social_accounts.connection_status is 'Link health [filled by: sys]';
 comment on column public.social_accounts.posts_per_month_target is 'Planned posts a month (from SOW) [filled by: tl]';
 comment on column public.social_accounts.owner_id is 'Social executive [filled by: tl]';
 comment on column public.social_accounts.last_synced_at is 'Freshness [filled by: sys]';
+comment on column public.social_accounts.last_error is 'Last sync error [filled by: sys]';
 comment on column public.social_accounts.created_at is 'Created [filled by: sys]';
 comment on column public.social_accounts.created_by is 'Creator [filled by: sys]';
 comment on column public.social_accounts.updated_at is 'Last change [filled by: sys]';
@@ -2095,7 +2099,7 @@ create table public.social_metrics_daily (
 alter table public.social_metrics_daily enable row level security;
 comment on table public.social_metrics_daily is 'Daily profile metrics; baselines are trailing 90-day medians.';
 comment on column public.social_metrics_daily.social_account_id is 'Account [filled by: integ.meta, integ.youtube, integ.linkedin]';
-comment on column public.social_metrics_daily.date is 'Day [filled by: integ.meta, integ.youtube, integ.linkedin]';
+comment on column public.social_metrics_daily.date is 'Day, as the platform counts days (Meta and YouTube: Pacific time; LinkedIn: UTC) [filled by: integ.meta, integ.youtube, integ.linkedin]';
 comment on column public.social_metrics_daily.followers is 'Followers [filled by: integ.meta, integ.youtube, integ.linkedin]';
 comment on column public.social_metrics_daily.reach is 'Accounts reached [filled by: integ.meta, integ.youtube, integ.linkedin]';
 comment on column public.social_metrics_daily.impressions is 'Impressions or views [filled by: integ.meta, integ.youtube, integ.linkedin]';
@@ -2126,6 +2130,12 @@ create table public.content_items (
   publish_correct boolean default true,
   reach bigint,
   engagements bigint,
+  asset_url text,
+  content_version int default 1 not null,
+  worker_ids uuid[],
+  qc_late_reason text,
+  views bigint,
+  external_post_id text,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -2145,15 +2155,21 @@ comment on column public.content_items.owner_id is 'Social executive [filled by:
 comment on column public.content_items.designer_id is 'Designer or editor [filled by: tl]';
 comment on column public.content_items.studio_item_id is 'Studio asset used [filled by: emp]';
 comment on column public.content_items.sow_item_id is 'SOW line it delivers [filled by: emp, tl]';
-comment on column public.content_items.qc_checklist is 'Kiganto QC checklist answers [filled by: emp, tl]';
-comment on column public.content_items.qc_passed_by is 'QC reviewer [filled by: tl]';
-comment on column public.content_items.qc_passed_at is 'When QC passed (required before scheduling) [filled by: sys]';
+comment on column public.content_items.qc_checklist is 'The answered QC checklist, stored with the pass: {template_id, name, version, items: [{code, question, required, answer}]} [filled by: tl]';
+comment on column public.content_items.qc_passed_by is 'QC reviewer (never someone who worked on the post) [filled by: tl]';
+comment on column public.content_items.qc_passed_at is 'When QC passed (required before scheduling; empty again when the post changes) [filled by: sys]';
 comment on column public.content_items.client_approved_at is 'Client approval [filled by: am]';
 comment on column public.content_items.published_at is 'Actually published [filled by: integ.meta, emp]';
 comment on column public.content_items.published_url is 'Live link [filled by: integ.meta, emp]';
 comment on column public.content_items.publish_correct is 'False if wrong copy, asset, tag or time went out [filled by: tl]';
-comment on column public.content_items.reach is 'Post reach [filled by: integ.meta]';
-comment on column public.content_items.engagements is 'Post engagements [filled by: integ.meta]';
+comment on column public.content_items.reach is 'Post reach [filled by: integ.meta, integ.linkedin]';
+comment on column public.content_items.engagements is 'Post engagements [filled by: integ.meta, integ.youtube, integ.linkedin]';
+comment on column public.content_items.asset_url is 'Final creative (https link), when it is not a Studio item [filled by: emp, tl]';
+comment on column public.content_items.content_version is 'Goes up when what goes out changes (format, caption, account, creative); QC and reviews are for one version [filled by: sys]';
+comment on column public.content_items.worker_ids is 'Everyone who owned or designed it in production or changed what goes out; they do not pass its QC [filled by: sys]';
+comment on column public.content_items.qc_late_reason is 'Why QC was recorded after the post was scheduled or went out [filled by: tl]';
+comment on column public.content_items.views is 'Post views [filled by: integ.meta, integ.youtube, integ.linkedin]';
+comment on column public.content_items.external_post_id is 'The platform''s id of the post, found by the sync from its link [filled by: integ.meta, integ.youtube, integ.linkedin]';
 comment on column public.content_items.created_at is 'Created [filled by: sys]';
 comment on column public.content_items.created_by is 'Creator [filled by: sys]';
 comment on column public.content_items.updated_at is 'Last change [filled by: sys]';
@@ -3659,6 +3675,29 @@ comment on column public.person_setup_steps.created_by is 'Creator [filled by: s
 comment on column public.person_setup_steps.updated_at is 'Last change [filled by: sys]';
 comment on column public.person_setup_steps.updated_by is 'Last changed by [filled by: sys]';
 
+create table public.handovers (
+  id uuid default gen_random_uuid() primary key,
+  person_id uuid not null,
+  to_person_id uuid,
+  kind text not null,
+  record_ids uuid[] not null,
+  created_at timestamptz default now() not null,
+  created_by uuid default current_person_id(),
+  updated_at timestamptz default now() not null,
+  updated_by uuid default current_person_id()
+);
+alter table public.handovers enable row level security;
+comment on table public.handovers is 'Who took over what from whom (docs/02 F24): one row per kind of record and receiver in one hand-over. Each record keeps its own history as well.';
+comment on column public.handovers.id is 'Primary key [filled by: sys]';
+comment on column public.handovers.person_id is 'Whose work it was [filled by: sys]';
+comment on column public.handovers.to_person_id is 'Who took it over; empty when a cover was only ended [filled by: sys]';
+comment on column public.handovers.kind is 'The kind of record: task, brand, report, deal and so on [filled by: sys]';
+comment on column public.handovers.record_ids is 'The records that moved [filled by: sys]';
+comment on column public.handovers.created_at is 'Created [filled by: sys]';
+comment on column public.handovers.created_by is 'Creator [filled by: sys]';
+comment on column public.handovers.updated_at is 'Last change [filled by: sys]';
+comment on column public.handovers.updated_by is 'Last changed by [filled by: sys]';
+
 create table public.threads (
   id uuid default gen_random_uuid() primary key,
   record_type text not null,
@@ -4712,6 +4751,10 @@ alter table public.work_sheet_rows add foreign key (updated_by) references publi
 alter table public.person_setup_steps add foreign key (person_id) references public.people(id);
 alter table public.person_setup_steps add foreign key (created_by) references public.people(id);
 alter table public.person_setup_steps add foreign key (updated_by) references public.people(id);
+alter table public.handovers add foreign key (person_id) references public.people(id);
+alter table public.handovers add foreign key (to_person_id) references public.people(id);
+alter table public.handovers add foreign key (created_by) references public.people(id);
+alter table public.handovers add foreign key (updated_by) references public.people(id);
 alter table public.threads add foreign key (brand_id) references public.brands(id);
 alter table public.threads add foreign key (department_id) references public.departments(id);
 alter table public.threads add foreign key (assignee_id) references public.people(id);
@@ -5012,6 +5055,8 @@ create index on public.work_sheet_rows (person_id);
 create index on public.work_sheet_rows (brand_id);
 create index on public.work_sheet_rows (daily_update_id);
 create index on public.person_setup_steps (person_id);
+create index on public.handovers (person_id);
+create index on public.handovers (to_person_id);
 create index on public.threads (brand_id);
 create index on public.threads (department_id);
 create index on public.threads (assignee_id);

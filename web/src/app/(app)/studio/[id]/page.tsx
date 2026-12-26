@@ -12,6 +12,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
 import { enumLabel } from "@/lib/enums";
 import { formatDateTime } from "@/lib/format";
+import { isTop } from "@/lib/top";
 import { DueText } from "../_components/Board";
 import {
   BriefForm,
@@ -129,7 +130,7 @@ export default async function StudioItemPage({
     clientAnswer: false,
   };
   const lead = rights.write && me.role !== "employee";
-  const top = me.role === "business_head" || me.role === "founder";
+  const top = isTop(me.role);
   const mine = !top && workedOn(item, me.person.id);
   const client = item.stage === "client_review";
   // The Account Manager answers for the client only; nobody reviews their own work.

@@ -164,27 +164,27 @@ insert into public.requisitions (id, department_id, role_title, requested_by) va
 insert into public.candidates (id, requisition_id, name, email) values
   ('28e20000-0000-4000-8000-000000000002', '28e20000-0000-4000-8000-000000000001', 'Candidate One', 'cand.one@kigantoglobal.test');
 select is(pg_temp.matrix($q$ update public.candidates set stage = 'screened' where id = '28e20000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 1 0 0 0 0 0 0 1 0 1 1 0 0'), 'control: the candidate''s writers (BH, the hiring TL, HR, Talent) move the stage');
+  pg_temp.want('1 1 0 0 0 0 0 0 1 0 1 1 0 0'), 'control: the candidate''s writers (BH, the hiring TL, HR, Talent) move the stage (P2-T11: the Founder too)');
 select is(pg_temp.matrix($q$ update public.candidates set email = 'other@kigantoglobal.test' where id = '28e20000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 1 0 0 0 0 0 0 42501 0 1 1 0 0'), 'L-6: the hiring TL never overwrites the email it cannot read');
+  pg_temp.want('1 1 0 0 0 0 0 0 42501 0 1 1 0 0'), 'L-6: the hiring TL never overwrites the email it cannot read (P2-T11: the Founder too)');
 select is(pg_temp.matrix($q$ update public.candidates set name = 'Renamed', stage = 'screened' where id = '28e20000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 1 0 0 0 0 0 0 42501 0 1 1 0 0'), 'the hiring TL changes nothing but the stage');
+  pg_temp.want('1 1 0 0 0 0 0 0 42501 0 1 1 0 0'), 'the hiring TL changes nothing but the stage (P2-T11: the Founder too)');
 
 -- =====================================================================================================
 -- 3. saved_views.shared (spec @tl)
 -- =====================================================================================================
 select is(pg_temp.matrix($q$ insert into public.saved_views (person_id, page_key, name, filters, shared)
                              values (public.current_person_id(), 'tasks', 'Mine', '{}', true) $q$),
-  pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501'),
-  'saved_views: only a Team Lead files a view shared with the department');
+  pg_temp.want('1 1 42501 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501'),
+  'saved_views: only a Team Lead files a view shared with the department (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ insert into public.saved_views (person_id, page_key, name, filters)
                              values (public.current_person_id(), 'tasks', 'Mine', '{}') $q$),
   pg_temp.want('1 1 1 1 1 1 1 1 1 1 1 1 1 1'), 'control: everyone files a private view');
 insert into public.saved_views (id, person_id, page_key, name, filters)
 select ('28e30000-0000-4000-8000-0000000000' || lpad(u.n::text, 2, '0'))::uuid, u.id, 'tasks', 'Mine', '{}' from pg_temp.users u;
 select is(pg_temp.matrix($q$ update public.saved_views set shared = true where person_id = public.current_person_id() $q$),
-  pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501'),
-  'saved_views: only a Team Lead shares its own view');
+  pg_temp.want('1 1 42501 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501'),
+  'saved_views: only a Team Lead shares its own view (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.saved_views set name = 'Renamed' where person_id = public.current_person_id() $q$),
   pg_temp.want('1 1 1 1 1 1 1 1 1 1 1 1 1 1'), 'control: everyone renames their own view');
 
@@ -230,9 +230,9 @@ select is(pg_temp.matrix($q$ insert into public.decisions (title, owner_id, deci
 insert into public.budget_plans (id, brand_id, month, total, splits) values
   ('28e60000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000002', '2027-01-01', 20000000, '[{"channel": "Meta", "share_pct": 70, "reason": "Fixture"}, {"channel": "Google", "share_pct": 30, "reason": "Fixture"}]');
 select is(pg_temp.matrix($q$ update public.budget_plans set total = total + 1 where id = '28e60000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 1 0 0 0 0 0 1 1 0 0 0 0 0'), 'control: BP1''s writers (BH, AM, TL) change it');
+  pg_temp.want('1 1 0 0 0 0 0 1 1 0 0 0 0 0'), 'control: BP1''s writers (BH, AM, TL) change it (P2-T11: the Founder too)');
 select is(pg_temp.matrix($q$ update public.budget_plans set approved_by = public.current_person_id() where id = '28e60000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 42501 0 0 0 0 0 42501 42501 0 0 0 0 0'), 'budget_plans: nobody writes approved_by, the AM neither (P3-T10: approve_budget_plan(), triggers/competitors_budget)');
+  pg_temp.want('42501 42501 0 0 0 0 0 42501 42501 0 0 0 0 0'), 'budget_plans: nobody writes approved_by, the AM neither (P3-T10: approve_budget_plan(), triggers/competitors_budget) (P2-T11: the Founder reaches the row now, and the guard refuses)');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
     $q$ insert into public.budget_plans (brand_id, month, total, splits, approved_by)
         values ('b0000000-0000-4000-8000-000000000002', '2027-02-01', 1, '[{"channel": "Meta", "share_pct": 70, "reason": "Fixture"}, {"channel": "Google", "share_pct": 30, "reason": "Fixture"}]', public.current_person_id()) $q$)
@@ -250,15 +250,15 @@ insert into public.content_items (id, brand_id, social_account_id, format, title
   ('28e70000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000001', '28e70000-0000-4000-8000-000000000001',
    'reel', 'Soup of the week', now() + interval '2 days', 'a0000000-0000-4000-8000-000000000010');
 select is(pg_temp.matrix($q$ update public.content_items set caption = 'New' where id = '28e70000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 0 1 0 0 0 0 1 1 1 0 0 0 0'), 'control: CI1''s writers (DMH, AM, TL, the owner Employee) edit the caption');
+  pg_temp.want('1 1 1 0 0 0 0 1 1 1 0 0 0 0'), 'control: CI1''s writers (DMH, AM, TL, the owner Employee) edit the caption (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.content_items set qc_passed_by = public.current_person_id() where id = '28e70000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 0 42501 0 0 0 0 42501 1 42501 0 0 0 0'), 'content_items: only the TL passes QC');
+  pg_temp.want('1 1 42501 0 0 0 0 42501 1 42501 0 0 0 0'), 'content_items: only the TL passes QC (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.content_items set owner_id = 'a0000000-0000-4000-8000-000000000009' where id = '28e70000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 0 42501 0 0 0 0 42501 1 42501 0 0 0 0'), 'content_items: only the TL assigns the owner (the owner never hands it on)');
+  pg_temp.want('1 1 42501 0 0 0 0 42501 1 42501 0 0 0 0'), 'content_items: only the TL assigns the owner (the owner never hands it on) (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.content_items set client_approved_at = now() where id = '28e70000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 0 42501 0 0 0 0 1 42501 42501 0 0 0 0'), 'content_items: only the AM records the client''s approval');
+  pg_temp.want('1 1 42501 0 0 0 0 1 42501 42501 0 0 0 0'), 'content_items: only the AM records the client''s approval (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.content_items set reach = 100, engagements = 10 where id = '28e70000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 0 42501 0 0 0 0 42501 42501 42501 0 0 0 0'), 'content_items: nobody types the synced reach and engagements');
+  pg_temp.want('42501 42501 42501 0 0 0 0 42501 42501 42501 0 0 0 0'), 'content_items: nobody types the synced reach and engagements (P2-T11: the Founder and the Business Head reach the row now, and the guard refuses them)');
 
 -- =====================================================================================================
 -- 8. campaign_creators (spec: fee, disclosure_ok, approved @tl)
@@ -273,15 +273,15 @@ insert into public.campaign_creators (id, campaign_id, creator_id) values
 -- P3-T07: accepted follows submitted, and the content and its disclosure are checked on content that came and is live.
 update public.campaign_creators set status = 'submitted' where id = '28e80000-0000-4000-8000-000000000003';
 select is(pg_temp.matrix($q$ update public.campaign_creators set status = 'accepted' where id = '28e80000-0000-4000-8000-000000000003' $q$),
-  pg_temp.want('0 0 1 0 0 0 0 1 1 1 0 0 0 0'), 'control: CC1''s writers (DMH, AM, TL, Employee) move its status');
+  pg_temp.want('1 1 1 0 0 0 0 1 1 1 0 0 0 0'), 'control: CC1''s writers (DMH, AM, TL, Employee) move its status (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.campaign_creators set fee = 500000 where id = '28e80000-0000-4000-8000-000000000003' $q$),
-  pg_temp.want('0 0 42501 0 0 0 0 42501 1 42501 0 0 0 0'), 'campaign_creators: only the TL agrees the fee');
+  pg_temp.want('1 1 42501 0 0 0 0 42501 1 42501 0 0 0 0'), 'campaign_creators: only the TL agrees the fee (P2-T11: the Founder and the Business Head too)');
 update public.campaign_creators set status = 'content_received', fee = 0, due_on = '2026-12-20', received_on = '2026-12-19' where id = '28e80000-0000-4000-8000-000000000003';
 select is(pg_temp.matrix($q$ update public.campaign_creators set approved = true where id = '28e80000-0000-4000-8000-000000000003' $q$),
-  pg_temp.want('0 0 42501 0 0 0 0 42501 1 42501 0 0 0 0'), 'campaign_creators: only the TL approves the content');
+  pg_temp.want('1 1 42501 0 0 0 0 42501 1 42501 0 0 0 0'), 'campaign_creators: only the TL approves the content (P2-T11: the Founder and the Business Head too)');
 update public.campaign_creators set status = 'live', approved = true, live_url = 'https://social.example/p/1' where id = '28e80000-0000-4000-8000-000000000003';
 select is(pg_temp.matrix($q$ update public.campaign_creators set disclosure_ok = true where id = '28e80000-0000-4000-8000-000000000003' $q$),
-  pg_temp.want('0 0 42501 0 0 0 0 42501 1 42501 0 0 0 0'), 'campaign_creators: only the TL confirms its disclosure');
+  pg_temp.want('1 1 42501 0 0 0 0 42501 1 42501 0 0 0 0'), 'campaign_creators: only the TL confirms its disclosure (P2-T11: the Founder and the Business Head too)');
 
 select * from finish();
 rollback;

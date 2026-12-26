@@ -7,6 +7,7 @@ import {
 import { requireMe } from "@/lib/auth/require-me";
 import type { EnumValue } from "@/lib/enums";
 import { createClient } from "@/lib/supabase/server";
+import { isTop } from "@/lib/top";
 import {
   type IssueFilter,
   type IssueStatus,
@@ -97,27 +98,14 @@ export async function loadSiteRights(
   return { write, lead: write && me.role !== "employee" };
 }
 
-/**
- * Who sees Add website: the lead side of docs/04 §3, and the Business Head and
- * the Founder as soon as the database lets them write this work (P2-T11).
- */
+/** Who sees Add website: the lead side of docs/04 §3. */
 export async function canAddSites(): Promise<boolean> {
   const me = await requireMe();
-  if (me.role === "digital_marketing_head" || me.role === "team_lead")
-    return true;
-  if (me.role !== "business_head" && me.role !== "founder") return false;
-  const supabase = await createClient();
-  const brand = await supabase
-    .from("brands")
-    .select("id")
-    .limit(1)
-    .maybeSingle();
-  if (!brand.data) return false;
-  const { data } = await supabase.rpc("can_edit_brand_work", {
-    p_brand_id: brand.data.id,
-    p_department_code: "seo",
-  });
-  return data === true;
+  return (
+    isTop(me.role) ||
+    me.role === "digital_marketing_head" ||
+    me.role === "team_lead"
+  );
 }
 
 // ---------------------------------------------------------------- keywords

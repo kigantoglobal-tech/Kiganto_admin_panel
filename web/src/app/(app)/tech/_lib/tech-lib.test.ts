@@ -94,7 +94,8 @@ describe("steps", () => {
   it("offers New project to the roles docs/04 lets write one", () => {
     expect(offersNewProject("team_lead", "tech")).toBe(true);
     expect(offersNewProject("team_lead", "social_media")).toBe(false);
-    expect(offersNewProject("founder", null)).toBe(false);
+    expect(offersNewProject("founder", null)).toBe(true);
+    expect(offersNewProject("business_head", null)).toBe(true);
     expect(offersNewProject("employee", "tech")).toBe(false);
   });
 });

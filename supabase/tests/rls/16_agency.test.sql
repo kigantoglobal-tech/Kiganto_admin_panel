@@ -226,14 +226,14 @@ select is(pg_temp.matrix('select 1 from public.ad_accounts'),
   pg_temp.want('2 2 2 0 2 0 0 2 1 1 0 0 0 0'), 'ad_accounts: reads by brand and the Performance Ads department');
 select is(pg_temp.matrix($q$ insert into public.ad_accounts (brand_id, platform, external_id)
     values ('b0000000-0000-4000-8000-000000000001', 'meta', '9000004009') returning id $q$),
-  pg_temp.want('42501 42501 1 42501 42501 42501 42501 42501 1 1 42501 42501 42501 42501'),
-  'ad_accounts insert (b1): DMH, TL, Employee (§3 W); the Founder, BH, Head of Sales and the AM only read');
+  pg_temp.want('1 1 1 42501 42501 42501 42501 42501 1 1 42501 42501 42501 42501'),
+  'ad_accounts insert (b1): DMH, TL, Employee (§3 W); the Founder, BH, Head of Sales and the AM only read (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.ad_accounts set daily_cap = 5000 where id = '16100000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 0 1 0 0 0 0 0 0 0 0 0 0 0'), 'ad_accounts update (AA2, b3): only the DMH writes b3 ads');
+  pg_temp.want('1 1 1 0 0 0 0 0 0 0 0 0 0 0'), 'ad_accounts update (AA2, b3): only the DMH writes b3 ads (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.ad_accounts set brand_id = 'b0000000-0000-4000-8000-000000000005'
                              where id = '16100000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 1 0 0 0 0 0 42501 42501 0 0 0 0'),
-  'R2: moving AA1 to b5: the DMH (department scope); the TL and the Employee cannot reach b5');
+  pg_temp.want('1 1 1 0 0 0 0 0 42501 42501 0 0 0 0'),
+  'R2: moving AA1 to b5: the DMH (department scope); the TL and the Employee cannot reach b5 (P2-T11: the Founder and the Business Head too)');
 
 select is(pg_temp.matrix('select 1 from public.ad_campaigns'),
   pg_temp.want('2 2 2 0 2 0 0 2 1 1 0 0 0 0'), 'ad_campaigns: as the ad account');
@@ -241,9 +241,9 @@ select is(pg_temp.matrix($q$ insert into public.ad_campaigns (ad_account_id, ext
     values ('16100000-0000-4000-8000-000000000001', 't04-cmp-9') returning id $q$),
   pg_temp.everyone('42501'), 'ad_campaigns insert: synced only (service_role)');
 select is(pg_temp.matrix($q$ update public.ad_campaigns set priority = true where id = '16110000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 42501 0 0 0 0 0 1 42501 0 0 0 0'), 'ad_campaigns update (AA1): the account''s writers; priority is the Team Lead''s (P1-T07, spec @tl: the DMH and the Employee are refused by the column guard)');
+  pg_temp.want('1 1 42501 0 0 0 0 0 1 42501 0 0 0 0'), 'ad_campaigns update (AA1): the account''s writers; priority is the Team Lead''s (P1-T07, spec @tl: the DMH and the Employee are refused by the column guard) (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.ad_campaigns set planned_launch_on = planned_launch_on where id = '16110000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 1 0 0 0 0 0 1 1 0 0 0 0'), 'ad_campaigns update: the account''s writers (DMH, TL, Employee) still edit the campaign''s local fields');
+  pg_temp.want('1 1 1 0 0 0 0 0 1 1 0 0 0 0'), 'ad_campaigns update: the account''s writers (DMH, TL, Employee) still edit the campaign''s local fields (P2-T11: the Founder and the Business Head too)');
 
 select is(pg_temp.matrix('select 1 from public.ad_metrics_daily'),
   pg_temp.want('2 2 2 0 2 0 0 2 1 1 0 0 0 0'), 'ad_metrics_daily: as the ad account');
@@ -267,18 +267,18 @@ select is(pg_temp.matrix('select 1 from public.ad_creatives'),
 select is(pg_temp.matrix($q$ insert into public.ad_creatives (ad_account_id, external_ad_id) values ('16100000-0000-4000-8000-000000000001', 't04-ad-9') $q$),
   pg_temp.everyone('42501'), 'ad_creatives insert: synced only');
 select is(pg_temp.matrix($q$ update public.ad_creatives set studio_item_id = null where id = '16120000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 1 0 0 0 0 0 1 1 0 0 0 0'), 'ad_creatives update (AD1): the account''s writers, on the local studio link (P1-T04b round 3, QA D-4: the synced columns are the sync''s, 29_column_guards)');
+  pg_temp.want('1 1 1 0 0 0 0 0 1 1 0 0 0 0'), 'ad_creatives update (AD1): the account''s writers, on the local studio link (P1-T04b round 3, QA D-4: the synced columns are the sync''s, 29_column_guards) (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.ad_creatives set studio_item_id = '16000000-0000-4000-8000-0000000000b1'
                              where id = '16120000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 42501 0 0 0 0 0 42501 42501 0 0 0 0'),
-  'R2: linking AD1 (b1) to SI1 (a b3 studio item): refused');
+  pg_temp.want('42501 42501 42501 0 0 0 0 0 42501 42501 0 0 0 0'),
+  'R2: linking AD1 (b1) to SI1 (a b3 studio item): refused (P2-T11: the Founder and the Business Head reach the row now, and the guard refuses them)');
 
 select is(pg_temp.matrix('select 1 from public.ad_change_log'),
   pg_temp.want('1 1 1 0 1 0 0 1 1 1 0 0 0 0'), 'ad_change_log: as AA1');
 select is(pg_temp.matrix($q$ insert into public.ad_change_log (ad_account_id, campaign_id, changed_by, change, reason)
     values ('16100000-0000-4000-8000-000000000001', '16110000-0000-4000-8000-000000000001', public.current_person_id(), 'Pause', 'Fatigue') returning id $q$),
-  pg_temp.want('42501 42501 1 42501 42501 42501 42501 42501 1 1 42501 42501 42501 42501'),
-  'ad_change_log insert (AA1, its campaign, own name): the account''s writers');
+  pg_temp.want('1 1 1 42501 42501 42501 42501 42501 1 1 42501 42501 42501 42501'),
+  'ad_change_log insert (AA1, its campaign, own name): the account''s writers (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ insert into public.ad_change_log (ad_account_id, campaign_id, changed_by, change, reason)
     values ('16100000-0000-4000-8000-000000000001', '16110000-0000-4000-8000-000000000002', public.current_person_id(), 'Pause', 'Fatigue') returning id $q$),
   pg_temp.everyone('42501'), 'R2: a change on AA1 naming AA2''s campaign: refused to all');
@@ -287,16 +287,16 @@ select is(pg_temp.matrix($q$ insert into public.ad_change_log (ad_account_id, ch
   pg_temp.want('42501 42501 1 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501'),
   'ad_change_log insert in the DMH''s name: only the DMH');
 select is(pg_temp.matrix($q$ update public.ad_change_log set result = 'ROAS held' where id = '16130000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 1 0 0 0 0 0 1 1 0 0 0 0'), 'ad_change_log update: the account''s writers');
+  pg_temp.want('1 1 1 0 0 0 0 0 1 1 0 0 0 0'), 'ad_change_log update: the account''s writers (P2-T11: the Founder and the Business Head too)');
 
 select is(pg_temp.matrix('select 1 from public.tracking_checks'),
   pg_temp.want('1 1 1 0 1 0 0 1 0 0 0 0 0 0'), 'tracking_checks: as AA2 (b3)');
 select is(pg_temp.matrix($q$ insert into public.tracking_checks (ad_account_id, checked_on, checked_by)
     values ('16100000-0000-4000-8000-000000000002', '2026-12-22', public.current_person_id()) returning id $q$),
-  pg_temp.want('42501 42501 1 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501'),
-  'tracking_checks insert (AA2): the DMH');
+  pg_temp.want('1 1 1 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501'),
+  'tracking_checks insert (AA2): the DMH (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.tracking_checks set notes = 'CAPI ok' where id = '16140000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 1 0 0 0 0 0 0 0 0 0 0 0'), 'tracking_checks update (AA2): the DMH');
+  pg_temp.want('1 1 1 0 0 0 0 0 0 0 0 0 0 0'), 'tracking_checks update (AA2): the DMH (P2-T11: the Founder and the Business Head too)');
 
 -- =====================================================================================================
 -- Social media
@@ -307,10 +307,10 @@ select is(pg_temp.matrix('select 1 from public.social_accounts'),
   pg_temp.want('2 2 2 0 2 0 0 2 2 1 0 0 0 0'), 'social_accounts: by brand and the Social Media department');
 select is(pg_temp.matrix($q$ insert into public.social_accounts (brand_id, platform, handle)
     values ('b0000000-0000-4000-8000-000000000005', 'facebook', 't04_fit_fb') returning id $q$),
-  pg_temp.want('42501 42501 1 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501'),
-  'social_accounts insert (b5): DMH, TL (department scope); not the Employee');
+  pg_temp.want('1 1 1 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501'),
+  'social_accounts insert (b5): DMH, TL (department scope); not the Employee (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.social_accounts set posts_per_month_target = 12 where id = '16200000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 0 1 0 0 0 0 0 1 0 0 0 0 0'), 'social_accounts update (SA2): DMH, TL');
+  pg_temp.want('1 1 1 0 0 0 0 0 1 0 0 0 0 0'), 'social_accounts update (SA2): DMH, TL (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix('select 1 from public.social_metrics_daily'),
   pg_temp.want('2 2 2 0 2 0 0 2 2 1 0 0 0 0'), 'social_metrics_daily: as the social account');
 select is(pg_temp.matrix($q$ insert into public.social_metrics_daily (social_account_id, date) values ('16200000-0000-4000-8000-000000000001', '2026-12-22') $q$),
@@ -325,23 +325,23 @@ select is(pg_temp.matrix('select 1 from public.content_items'),
 select is(pg_temp.matrix($q$ insert into public.content_items (brand_id, social_account_id, format, title, planned_publish_at, owner_id)
     values ('b0000000-0000-4000-8000-000000000001', '16200000-0000-4000-8000-000000000001', 'story', 'Teaser', now(), public.current_person_id())
     returning id $q$),
-  pg_temp.want('42501 42501 1 42501 42501 42501 42501 42501 1 1 42501 42501 42501 42501'),
-  'content_items insert (b1 on SA1): the b1 social writers');
+  pg_temp.want('1 1 1 42501 42501 42501 42501 42501 1 1 42501 42501 42501 42501'),
+  'content_items insert (b1 on SA1): the b1 social writers (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ insert into public.content_items (brand_id, social_account_id, format, title, planned_publish_at, owner_id)
     values ('b0000000-0000-4000-8000-000000000001', '16200000-0000-4000-8000-000000000002', 'story', 'Teaser', now(), public.current_person_id())
     returning id $q$),
   pg_temp.everyone('42501'), 'R2: a b1 content item on SA2 (a b5 account): refused to all');
 select is(pg_temp.matrix($q$ update public.content_items set status = 'approved' where id = '16210000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 1 0 0 0 0 1 1 1 0 0 0 0'), 'content_items update (CI1): the b1 social writers and the AM of b1');
+  pg_temp.want('1 1 1 0 0 0 0 1 1 1 0 0 0 0'), 'content_items update (CI1): the b1 social writers and the AM of b1 (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.content_items set caption = 'New' where id = '16210000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 0 1 0 0 0 0 1 1 0 0 0 0 0'),
-  'content_items update (CI2, b3): DMH, TL (department), the AM of b3; the designer Employee reads but cannot write');
+  pg_temp.want('1 1 1 0 0 0 0 1 1 0 0 0 0 0'),
+  'content_items update (CI2, b3): DMH, TL (department), the AM of b3; the designer Employee reads but cannot write (P2-T11: the Founder and the Business Head too)');
 
 select is(pg_temp.matrix('select 1 from public.qc_templates'), pg_temp.everyone('1'), 'qc_templates: everyone signed in reads');
 select is(pg_temp.matrix($q$ insert into public.qc_templates (name, applies_to, items) values ('Post QC', 'post', '[]') returning id $q$),
-  pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501'), 'qc_templates insert: Team Leads');
+  pg_temp.want('1 1 42501 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501'), 'qc_templates insert: Team Leads (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.qc_templates set active = false where id = '16220000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 1 0 0 0 0 0'), 'qc_templates update: Team Leads');
+  pg_temp.want('1 1 0 0 0 0 0 0 1 0 0 0 0 0'), 'qc_templates update: Team Leads (P2-T11: the Founder and the Business Head too)');
 
 -- =====================================================================================================
 -- SEO (SS1 on b4): founder, bh, hos, dmh (SEO department), am, tl (b4). Not the Employee (b4 is not theirs).
@@ -349,9 +349,9 @@ select is(pg_temp.matrix($q$ update public.qc_templates set active = false where
 select is(pg_temp.matrix('select 1 from public.seo_sites'),
   pg_temp.want('1 1 1 0 1 0 0 1 1 0 0 0 0 0'), 'seo_sites: by brand and the SEO department');
 select is(pg_temp.matrix($q$ insert into public.seo_sites (brand_id, domain) values ('b0000000-0000-4000-8000-000000000004', 'shop.mock-motors.test') returning id $q$),
-  pg_temp.want('42501 42501 1 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501'), 'seo_sites insert (b4): DMH, TL');
+  pg_temp.want('1 1 1 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501'), 'seo_sites insert (b4): DMH, TL (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.seo_sites set gsc_property = 'sc-domain:mock-motors.test' where id = '16300000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 1 0 0 0 0 0 1 0 0 0 0 0'), 'seo_sites update (SS1): DMH, TL');
+  pg_temp.want('1 1 1 0 0 0 0 0 1 0 0 0 0 0'), 'seo_sites update (SS1): DMH, TL (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix('select 1 from public.seo_metrics_daily'),
   pg_temp.want('1 1 1 0 1 0 0 1 1 0 0 0 0 0'), 'seo_metrics_daily: as the site');
 select is(pg_temp.matrix($q$ insert into public.seo_metrics_daily (site_id, date) values ('16300000-0000-4000-8000-000000000001', '2026-12-22') $q$),
@@ -360,19 +360,19 @@ select is(pg_temp.matrix('update public.seo_metrics_daily set clicks = 0'), pg_t
 select is(pg_temp.matrix('select 1 from public.seo_keywords'),
   pg_temp.want('1 1 1 0 1 0 0 1 1 0 0 0 0 0'), 'seo_keywords: as the site');
 select is(pg_temp.matrix($q$ insert into public.seo_keywords (site_id, keyword) values ('16300000-0000-4000-8000-000000000001', 'demo suv') returning id $q$),
-  pg_temp.want('42501 42501 1 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501'), 'seo_keywords insert: the site''s writers');
+  pg_temp.want('1 1 1 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501'), 'seo_keywords insert: the site''s writers (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.seo_keywords set priority = true where id = '16310000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 1 0 0 0 0 0 1 0 0 0 0 0'), 'seo_keywords update: the site''s writers');
+  pg_temp.want('1 1 1 0 0 0 0 0 1 0 0 0 0 0'), 'seo_keywords update: the site''s writers (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.seo_keywords set current_position = 7.5 where id = '16310000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 1 0 0 0 0 0 1 0 0 0 0 0'), 'seo_keywords.current_position: typed by hand by the site''s writers (P1-T07, spec @integ.gsc/emp)');
+  pg_temp.want('1 1 1 0 0 0 0 0 1 0 0 0 0 0'), 'seo_keywords.current_position: typed by hand by the site''s writers (P1-T07, spec @integ.gsc/emp) (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.seo_keywords set last_checked_on = current_date where id = '16310000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 42501 0 0 0 0 0 42501 0 0 0 0 0'), 'seo_keywords.last_checked_on: the Search Console sync''s only');
+  pg_temp.want('42501 42501 42501 0 0 0 0 0 42501 0 0 0 0 0'), 'seo_keywords.last_checked_on: the Search Console sync''s only (P2-T11: the Founder and the Business Head reach the row now, and the guard refuses them)');
 select is(pg_temp.matrix('select 1 from public.seo_issues'),
   pg_temp.want('1 1 1 0 1 0 0 1 1 0 0 0 0 0'), 'seo_issues: as the site');
 select is(pg_temp.matrix($q$ insert into public.seo_issues (site_id, title) values ('16300000-0000-4000-8000-000000000001', 'Slow pages') returning id $q$),
-  pg_temp.want('42501 42501 1 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501'), 'seo_issues insert: the site''s writers');
+  pg_temp.want('1 1 1 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501'), 'seo_issues insert: the site''s writers (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.seo_issues set priority = true where id = '16320000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 1 0 0 0 0 0 1 0 0 0 0 0'), 'seo_issues update: the site''s writers');
+  pg_temp.want('1 1 1 0 0 0 0 0 1 0 0 0 0 0'), 'seo_issues update: the site''s writers (P2-T11: the Founder and the Business Head too)');
 
 -- =====================================================================================================
 -- Influencers
@@ -382,27 +382,27 @@ select is(pg_temp.matrix($q$ update public.seo_issues set priority = true where 
 select is(pg_temp.matrix('select 1 from public.influencer_campaigns'),
   pg_temp.want('2 2 2 0 2 0 0 2 2 2 0 0 0 0'), 'influencer_campaigns: by brand and the Influencer department');
 select is(pg_temp.matrix($q$ insert into public.influencer_campaigns (brand_id, name) values ('b0000000-0000-4000-8000-000000000001', 'Spring') returning id $q$),
-  pg_temp.want('42501 42501 1 42501 42501 42501 42501 42501 1 1 42501 42501 42501 42501'), 'influencer_campaigns insert (b1): DMH, TL, Employee');
+  pg_temp.want('1 1 1 42501 42501 42501 42501 42501 1 1 42501 42501 42501 42501'), 'influencer_campaigns insert (b1): DMH, TL, Employee (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.influencer_campaigns set budget = 50000 where id = '16410000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 0 1 0 0 0 0 0 1 1 0 0 0 0'), 'influencer_campaigns update (IC2, b6): DMH, TL, Employee');
+  pg_temp.want('1 1 1 0 0 0 0 0 1 1 0 0 0 0'), 'influencer_campaigns update (IC2, b6): DMH, TL, Employee (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.influencer_campaigns set brand_id = 'b0000000-0000-4000-8000-000000000003'
                              where id = '16410000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 42501 0 0 0 0 0 42501 42501 0 0 0 0'), 'R2: moving IC1 to b3: refused to all (P3-T07: a campaign stays on its brand, for the DMH too, who reaches b3)');
+  pg_temp.want('42501 42501 42501 0 0 0 0 0 42501 42501 0 0 0 0'), 'R2: moving IC1 to b3: refused to all (P3-T07: a campaign stays on its brand, for the DMH too, who reaches b3) (P2-T11: the Founder and the Business Head reach the row now, and the guard refuses them)');
 
 -- CC1 (IC1, CR1): the IC1 readers.
 select is(pg_temp.matrix('select 1 from public.campaign_creators'),
   pg_temp.want('1 1 1 0 1 0 0 1 1 1 0 0 0 0'), 'campaign_creators: as the campaign');
 select is(pg_temp.matrix($q$ insert into public.campaign_creators (campaign_id, creator_id)
     values ('16410000-0000-4000-8000-000000000002', '16400000-0000-4000-8000-000000000002') returning id $q$),
-  pg_temp.want('42501 42501 1 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501'),
-  'campaign_creators insert (IC2, CR2): the TL and the Employee write IC2 but cannot read CR2 (in no campaign of theirs): only the DMH');
+  pg_temp.want('1 1 1 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501'),
+  'campaign_creators insert (IC2, CR2): the TL and the Employee write IC2 but cannot read CR2 (in no campaign of theirs): only the DMH (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ insert into public.campaign_creators (campaign_id, creator_id)
     values ('16410000-0000-4000-8000-000000000002', '16400000-0000-4000-8000-000000000001') returning id $q$),
-  pg_temp.want('42501 42501 1 42501 42501 42501 42501 42501 1 1 42501 42501 42501 42501'),
-  'campaign_creators insert (IC2, CR1): IC2''s writers, who all read CR1 through IC1');
+  pg_temp.want('1 1 1 42501 42501 42501 42501 42501 1 1 42501 42501 42501 42501'),
+  'campaign_creators insert (IC2, CR1): IC2''s writers, who all read CR1 through IC1 (P2-T11: the Founder and the Business Head too)');
 update public.campaign_creators set status = 'submitted' where id = '16420000-0000-4000-8000-000000000001';  -- P3-T07: accepted follows submitted
 select is(pg_temp.matrix($q$ update public.campaign_creators set status = 'accepted' where id = '16420000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 1 0 0 0 0 1 1 1 0 0 0 0'), 'campaign_creators update (CC1): IC1''s writers and the AM of b1 (approval)');
+  pg_temp.want('1 1 1 0 0 0 0 1 1 1 0 0 0 0'), 'campaign_creators update (CC1): IC1''s writers and the AM of b1 (approval) (P2-T11: the Founder and the Business Head too)');
 
 -- CR1 (in IC1): the pool (founder, bh, hos, dmh) and IC1's readers (am, tl, emp). CR2: the pool.
 select is(pg_temp.matrix('select 1 from public.creators'),
@@ -418,24 +418,24 @@ select is(pg_temp.matrix('select 1 from public.creators_public where contact_ema
   'creators_public: contact fields for the Founder, the BH and the DMH only (not the Head of Sales, not campaign readers)');
 select is(pg_temp.matrix($q$ insert into public.creators (name, handle, platform, sector_id)
     values ('Creator Three', 't04_creator_three', 'instagram', '16000000-0000-4000-8000-0000000000a1') returning id $q$),
-  pg_temp.want('42501 42501 1 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501'),
-  'creators insert: the Influencer department and the DMH (no one seeded is in Influencer)');
+  pg_temp.want('1 1 1 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501'),
+  'creators insert: the Influencer department and the DMH (no one seeded is in Influencer) (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.creators set city = 'Pune' where id = '16400000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 1 0 0 0 0 0 0 0 0 0 0 0'), 'creators update: the DMH');
+  pg_temp.want('1 1 1 0 0 0 0 0 0 0 0 0 0 0'), 'creators update: the DMH (P2-T11: the Founder and the Business Head too)');
 
 select is(pg_temp.matrix('select 1 from public.creator_outreach'),
   pg_temp.want('1 1 1 0 1 0 0 0 0 0 0 0 0 0'), 'creator_outreach: the pool readers only');
 select is(pg_temp.matrix($q$ insert into public.creator_outreach (creator_id, brand_id, campaign_id, by_id)
     values ('16400000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', '16410000-0000-4000-8000-000000000001',
             public.current_person_id()) returning id $q$),
-  pg_temp.want('42501 42501 1 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501'),
-  'creator_outreach insert (own name, IC1 and its brand): the DMH');
+  pg_temp.want('1 1 1 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501'),
+  'creator_outreach insert (own name, IC1 and its brand): the DMH (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ insert into public.creator_outreach (creator_id, brand_id, campaign_id, by_id)
     values ('16400000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000002', '16410000-0000-4000-8000-000000000001',
             public.current_person_id()) returning id $q$),
   pg_temp.everyone('42501'), 'R2: outreach on IC1 (b1) naming b2: refused to all');
 select is(pg_temp.matrix($q$ update public.creator_outreach set responded = true where id = '16430000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 1 0 0 0 0 0 0 0 0 0 0 0'), 'creator_outreach update: the DMH');
+  pg_temp.want('1 1 1 0 0 0 0 0 0 0 0 0 0 0'), 'creator_outreach update: the DMH (P2-T11: the Founder and the Business Head too)');
 
 -- =====================================================================================================
 -- No deletes; an exited person gets nothing

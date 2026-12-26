@@ -344,7 +344,7 @@ select is(pg_temp.look(10, 'select count(*) from public.brand_changes(''c2000000
 select is(pg_temp.look(10, 'select count(*) from public.brand_changes(''c2000000-0000-4000-8000-00000000dead'')'), '42501: You cannot open this brand',
   'an unknown brand gives the same answer');
 select is(pg_temp.look(n, 'select count(*) from public.audit_log where table_name in (''brands'', ''brand_contacts'', ''brand_links'')'), '0',
-  'the audit log itself stays closed to ' || pg_temp.role_of(n)) from unnest(array[2, 5, 8, 9, 10, 14]) n;
+  'the audit log itself stays closed to ' || pg_temp.role_of(n)) from unnest(array[4, 5, 8, 9, 10, 14]) n;  -- P2-T11: the Business Head reads it
 
 -- ================================================================ structure
 select is(array(select f from unnest(array['public.set_brand_contact_archived(uuid,boolean,uuid,boolean)',

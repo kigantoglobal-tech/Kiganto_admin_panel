@@ -318,7 +318,7 @@ select is(pg_temp.matrix($q$ insert into public.access_requests (person_id, scop
     values ('a0000000-0000-4000-8000-000000000010', 'brand', 'b0000000-0000-4000-8000-000000000001', 'x') returning id $q$),
   pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501 42501'), 'access_requests insert for the Employee: only the Employee');
 select is(pg_temp.matrix($q$ update public.access_requests set status = 'approved' where id = '22400000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 1 1 0 0 0 0 0 1 0 0 0 0 0'), 'access_requests update (AR1): deciders; not the requester, not the Portal Admin, not the Founder (D-4)');
+  pg_temp.want('1 1 1 0 0 0 0 0 1 0 0 0 0 0'), 'access_requests update (AR1): deciders; not the requester, not the Portal Admin, not the Founder (D-4) (P2-T11: the Founder too)');
 -- No self-approval (LOG P1-T04 decision 10): a request is filed only as pending, and a decider's own request
 -- stays pending. AR3 (inserted here, after the reads above) is the Business Head's own request: the BH
 -- decides other people's requests (can_decide_access_request) but not this one; the Founder (above the

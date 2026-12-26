@@ -1,4 +1,5 @@
 import type { AppRole, EnumValue } from "@/lib/enums";
+import { isTop } from "@/lib/top";
 
 /**
  * AI and Tech (docs/02 F26): the kinds of records, the steps and the words.
@@ -50,15 +51,15 @@ export const TECH_UNITS: string[] = TEAMS.map((team) => team.unit);
 
 /**
  * Who is offered New project (docs/04 §3 "Tasks and projects" W): the
- * Business Head, the Operations Head, an Account Manager for their brands and
- * the Team Lead of AI or Tech. The database decides.
+ * Business Head, the Founder, the Operations Head, an Account Manager for their
+ * brands and the Team Lead of AI or Tech. The database decides.
  */
 export function offersNewProject(
   role: AppRole,
   department: string | null,
 ): boolean {
   if (role === "team_lead") return department === "ai" || department === "tech";
-  return ["business_head", "operations_head", "account_manager"].includes(role);
+  return isTop(role) || ["operations_head", "account_manager"].includes(role);
 }
 
 const PROJECT_NEXT: Readonly<Record<ProjectStatus, readonly ProjectStatus[]>> =

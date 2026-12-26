@@ -39,12 +39,11 @@ const DECISION_ROLES: readonly AppRole[] = [
 ];
 
 /**
- * Roles the database always refuses a filed task (P1-T14 F6: the Founder, HR,
+ * Roles the database always refuses a filed task (P1-T14 F6: HR,
  * Talent and Finance do not file tasks; the Portal Admin has no business
  * records, docs/04 §1). QA D3: they are not offered "Make a task".
  */
 const NO_TASK_ROLES: readonly AppRole[] = [
-  "founder",
   "hr",
   "talent",
   "finance",

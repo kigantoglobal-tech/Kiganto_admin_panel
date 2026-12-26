@@ -3,23 +3,23 @@ import type { AppRole } from "@/lib/enums";
 /**
  * What a person does on /tasks (docs/04 §3 "Tasks and projects"; coordinator
  * decision D9 option (a), P1-T14 round 2b):
- * - "work": the roles docs/04 §3 gives W (Business Head, DMH, Operations
- *   Head, Account Managers, Team Leads, employees): their scope and their own
- *   work, New task and N;
- * - "own": everyone else but the Founder (Head of Sales, Sales executive,
+ * - "work": the roles docs/04 §3 gives W (Founder, Business Head, DMH,
+ *   Operations Head, Account Managers, Team Leads, employees): their scope and
+ *   their own work, New task and N;
+ * - "own": everyone else (Head of Sales, Sales executive,
  *   Sales Ops, HR, Talent, Finance, the Portal Admin): My tasks, the detail of
  *   a task they can see, and the assignee's moves on tasks assigned to them;
- *   they file no task;
- * - "read": the Founder ("R"): reads every task, files none and moves none.
+ *   they file no task.
  * UI only: RLS and the task triggers decide (G-04); the database refuses a
- * task filed by an "own" or "read" role and any change by an "own" role to a
+ * task filed by an "own" role and any change by an "own" role to a
  * task not assigned to it (06_triggers_work F6, F8).
  *
  * /projects follows docs/04 §3 strictly: the Tasks-and-projects roles only.
  */
-export type TasksAccess = "work" | "own" | "read";
+export type TasksAccess = "work" | "own";
 
 const FILERS: readonly AppRole[] = [
+  "founder",
   "business_head",
   "digital_marketing_head",
   "operations_head",
@@ -29,7 +29,6 @@ const FILERS: readonly AppRole[] = [
 ];
 
 export function tasksAccess(role: AppRole): TasksAccess {
-  if (role === "founder") return "read";
   return FILERS.includes(role) ? "work" : "own";
 }
 

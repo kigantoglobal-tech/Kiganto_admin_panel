@@ -117,7 +117,9 @@ export async function loadOnboarding(deal: Deal): Promise<OnboardingLoad> {
     // Those who write both the deal and the brand (link_deal_brand).
     const mayLink =
       deal.stage !== "onboarding" &&
-      ["business_head", "sales_head", "account_manager"].includes(me.role) &&
+      ["founder", "business_head", "sales_head", "account_manager"].includes(
+        me.role,
+      ) &&
       (brand === null || writesBrand(me.role, me.person.id, brand));
     if (!mayLink) return { state: "before", brand, choices: null };
     let query = db

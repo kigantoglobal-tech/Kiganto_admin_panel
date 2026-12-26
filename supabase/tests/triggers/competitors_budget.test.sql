@@ -61,7 +61,7 @@ insert into public.competitors (id, brand_id, name) values
   (pg_temp.x(1), pg_temp.b(6), 'T310 Rival'), (pg_temp.x(2), pg_temp.b(1), 'T310 Snacks');
 
 select is(split_part(pg_temp.try(n, format('select public.set_competitor_archived(%L, true)', pg_temp.x(1))), ':', 1),
-          case when n in (2, 3, 8, 9) then 'done 1' else '42501' end, 'archive a competitor of b6 as ' || pg_temp.role_of(n))
+          case when n in (1, 2, 3, 8, 9) then 'done 1' else '42501' end, 'archive a competitor of b6 as ' || pg_temp.role_of(n))
 from generate_series(1, 14) n;
 select is(pg_temp.try(16, format('select public.set_competitor_archived(%L, true)', pg_temp.x(1))),
   '42501: You cannot change this competitor', 'nor another Account Manager');
@@ -91,7 +91,7 @@ create function pg_temp.save(c int, meta int, google int, seen timestamptz defau
                 pg_temp.x(c), meta, google, formats, posts, different, week, seen);
 $$;
 select is(split_part(pg_temp.try(n, pg_temp.save(1, 4, 2)), ':', 1),
-          case when n in (2, 3, 8, 9, 10) then 'done 1' else '42501' end, 'count a competitor of b6 as ' || pg_temp.role_of(n))
+          case when n in (1, 2, 3, 8, 9, 10) then 'done 1' else '42501' end, 'count a competitor of b6 as ' || pg_temp.role_of(n))
 from generate_series(1, 14) n;
 select is(split_part(pg_temp.try(3, pg_temp.save(2, 4, 2)), ':', 1), '42501', 'the Digital Marketing Head not on a brand they cannot open');
 select is(pg_temp.try(10, pg_temp.save(1, null, null, null, '{}', null, '  ')), '22023: Fill in at least one count or note', 'nothing filled in is not a count');
@@ -207,7 +207,7 @@ create function pg_temp.add_recommendation(p_text text, p_source text default 'c
   select format('insert into public.recommendations (brand_id, text, source, status) values (%L, %L, %L, %L)', pg_temp.b(6), p_text, p_source, p_status);
 $$;
 select is(split_part(pg_temp.try(n, pg_temp.add_recommendation('Two statics fewer, two reels more')), ':', 1),
-          case when n in (2, 3, 8, 9) then 'done 1' else '42501' end, 'add a recommendation on b6 as ' || pg_temp.role_of(n))
+          case when n in (1, 2, 3, 8, 9) then 'done 1' else '42501' end, 'add a recommendation on b6 as ' || pg_temp.role_of(n))
 from generate_series(1, 14) n;
 select is(pg_temp.try(8, pg_temp.add_recommendation('x', null, s)), 'done 1', 'a recommendation can be ' || s)
 from unnest('{open,accepted,done,rejected}'::text[]) s;
@@ -227,7 +227,7 @@ create function pg_temp.two() returns jsonb language sql immutable as $$
   select jsonb_build_array(pg_temp.s('Meta', 70, 'Most sales come from here'), pg_temp.s('Google', 30, 'Search demand'));
 $$;
 select is(split_part(pg_temp.try(n, pg_temp.add_plan(pg_temp.two())), ':', 1),
-          case when n in (2, 3, 8, 9) then 'done 1' else '42501' end, 'draft a plan for b6 as ' || pg_temp.role_of(n))
+          case when n in (1, 2, 3, 8, 9) then 'done 1' else '42501' end, 'draft a plan for b6 as ' || pg_temp.role_of(n))
 from generate_series(1, 14) n;
 select is(pg_temp.try(8, pg_temp.add_plan(x.splits, x.total)), '22023: ' || x.message, 'refused: ' || x.what)
 from (values
@@ -273,7 +273,7 @@ create function pg_temp.approval() returns text language sql as $$
   select concat_ws(' ', status, approved_by, approved_at is not null) from public.budget_plans where id = pg_temp.x(50);
 $$;
 select is(split_part(pg_temp.try(n, pg_temp.approve(now() - interval '2 hours')), ':', 1),
-          case when n in (3, 8) then 'done 1' else '42501' end, 'approve a plan of b6 as ' || pg_temp.role_of(n))
+          case when n in (1, 2, 3, 8) then 'done 1' else '42501' end, 'approve a plan of b6 as ' || pg_temp.role_of(n))
 from generate_series(1, 14) n;
 select is(split_part(pg_temp.try(16, pg_temp.approve(now() - interval '2 hours')), ':', 1), '42501', 'nor another Account Manager');
 select matches(pg_temp.try(n, format('update public.budget_plans set %s where id = %L', x, pg_temp.x(50))), '^42501: ',

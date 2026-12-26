@@ -83,7 +83,7 @@ describe("/admin/integrations", () => {
   );
 
   it.each(["founder", "business_head"] as const)(
-    "%s: reads and changes nothing",
+    "%s: sees the health and may change a connection (P2-T11)",
     async (role) => {
       rows.data = [META];
       health.data = [
@@ -99,7 +99,7 @@ describe("/admin/integrations", () => {
       expect(card("meta").getByText("Connected")).toBeInTheDocument();
       expect(card("meta").getByText("Stored")).toBeInTheDocument();
       expect(card("meta").getByText("No date recorded")).toBeInTheDocument();
-      expect(screen.queryByRole("button")).toBeNull();
+      expect(screen.getAllByRole("button").length).toBeGreaterThan(0);
     },
   );
 

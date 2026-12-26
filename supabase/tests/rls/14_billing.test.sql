@@ -94,27 +94,27 @@ select is(pg_temp.matrix('select 1 from public.payments'),
 -- ---- writes (each one rolled back) -----------------------------------------------------------------------
 select is(pg_temp.matrix($q$ insert into public.invoices (brand_id, kind, amount)
                              values ('b0000000-0000-4000-8000-000000000001', 'pro_forma', 3500000) returning id $q$),
-  'founder 42501 | bh 42501 | dmh 42501 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 42501 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 1 | admin 42501',
-  'invoices insert (demo-foods): Finance only (P2-T06 round 2, M-1: the brand''s AM did too before)');
+  'founder 1 | bh 1 | dmh 42501 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 42501 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 1 | admin 42501',
+  'invoices insert (demo-foods): Finance only (P2-T06 round 2, M-1: the brand''s AM did too before) (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ insert into public.invoices (brand_id, kind, amount)
                              values ('b0000000-0000-4000-8000-000000000005', 'pro_forma', 3500000) returning id $q$),
-  'founder 42501 | bh 42501 | dmh 42501 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 42501 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 1 | admin 42501',
-  'invoices insert (placeholder-fitness): Finance only; its AM is the second Account Manager, not Harish (round 2, H1; §3: Head of Sales R)');
+  'founder 1 | bh 1 | dmh 42501 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 42501 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 1 | admin 42501',
+  'invoices insert (placeholder-fitness): Finance only; its AM is the second Account Manager, not Harish (round 2, H1; §3: Head of Sales R) (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.invoices set status = 'paid', paid_on = '2026-11-06'
                              where id = '77000000-0000-4000-8000-000000000001' $q$),
-  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 42501 | tl 0 | emp 0 | hr 0 | talent 0 | fin 1 | admin 0',
-  'invoices update (demo-foods), marking it paid (P2-T06: another date, as its payment already settled it): Finance; the brand''s AM passes RLS but paid_on is Finance''s (P1-T04b round 3, QA D-4); the readers cannot');
+  'founder 1 | bh 1 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 42501 | tl 0 | emp 0 | hr 0 | talent 0 | fin 1 | admin 0',
+  'invoices update (demo-foods), marking it paid (P2-T06: another date, as its payment already settled it): Finance; the brand''s AM passes RLS but paid_on is Finance''s (P1-T04b round 3, QA D-4); the readers cannot (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.invoices set brand_id = 'b0000000-0000-4000-8000-000000000005'
                              where id = '77000000-0000-4000-8000-000000000001' $q$),
-  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 42501 | tl 0 | emp 0 | hr 0 | talent 0 | fin 1 | admin 0',
-  'invoices update (move it to a brand the AM does not manage): refused to the AM');
+  'founder 1 | bh 1 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 42501 | tl 0 | emp 0 | hr 0 | talent 0 | fin 1 | admin 0',
+  'invoices update (move it to a brand the AM does not manage): refused to the AM (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ insert into public.payments (invoice_id, amount, received_on)
                              values ('77000000-0000-4000-8000-000000000002', 2720000, '2026-12-10') returning id $q$),
-  'founder 42501 | bh 42501 | dmh 42501 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 42501 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 1 | admin 42501',
-  'payments insert (placeholder-fitness invoice): Finance only (its AM is the second Account Manager, not Harish; round 2, H1)');
+  'founder 1 | bh 1 | dmh 42501 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 42501 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 1 | admin 42501',
+  'payments insert (placeholder-fitness invoice): Finance only (its AM is the second Account Manager, not Harish; round 2, H1) (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.payments set reference = 'T03' where id = '77100000-0000-4000-8000-000000000001' $q$),
-  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 42501 | tl 0 | emp 0 | hr 0 | talent 0 | fin 1 | admin 0',
-  'payments update (demo-foods invoice): Finance; the brand''s AM passes RLS but payments are Finance''s (P1-T04b round 3, QA D-4: spec @finance); the readers cannot');
+  'founder 1 | bh 1 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 42501 | tl 0 | emp 0 | hr 0 | talent 0 | fin 1 | admin 0',
+  'payments update (demo-foods invoice): Finance; the brand''s AM passes RLS but payments are Finance''s (P1-T04b round 3, QA D-4: spec @finance); the readers cannot (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ delete from public.invoices where id = '77000000-0000-4000-8000-000000000001' $q$),
   pg_temp.everyone('42501'), 'invoices delete: refused for all 14 (G-02)');
 select is(pg_temp.matrix($q$ delete from public.payments where id = '77100000-0000-4000-8000-000000000001' $q$),
@@ -132,12 +132,12 @@ select is(pg_temp.matrix($q$ insert into public.invoices (brand_id, contract_id,
   'M1: a demo-foods invoice under placeholder-fitness''s contract: refused to all, Finance included');
 select is(pg_temp.matrix($q$ insert into public.invoices (brand_id, contract_id, kind, amount)
                              values ('b0000000-0000-4000-8000-000000000001', '77200000-0000-4000-8000-000000000001', 'pro_forma', 100) returning id $q$),
-  'founder 42501 | bh 42501 | dmh 42501 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 42501 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 1 | admin 42501',
-  'control: a demo-foods invoice under its own contract: Finance (P2-T06 round 2, M-1: the AM no longer)');
+  'founder 1 | bh 1 | dmh 42501 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 42501 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 1 | admin 42501',
+  'control: a demo-foods invoice under its own contract: Finance (P2-T06 round 2, M-1: the AM no longer) (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.invoices set contract_id = '77200000-0000-4000-8000-000000000002'
                              where id = '77000000-0000-4000-8000-000000000001' $q$),
-  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 42501 | tl 0 | emp 0 | hr 0 | talent 0 | fin 42501 | admin 0',
-  'M1: pointing the demo-foods invoice at another brand''s contract: refused');
+  'founder 42501 | bh 42501 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 42501 | tl 0 | emp 0 | hr 0 | talent 0 | fin 42501 | admin 0',
+  'M1: pointing the demo-foods invoice at another brand''s contract: refused (P2-T11: the Founder and the Business Head reach the row now, and the guard refuses them)');
 
 -- ---- an exited person sees nothing (docs/04 §8 item 7) ------------------------------------------------
 update public.people set employment_status = 'exited' where id = 'a0000000-0000-4000-8000-000000000013';

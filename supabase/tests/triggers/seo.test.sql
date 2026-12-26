@@ -94,16 +94,16 @@ create function pg_temp.new_site(domain text, more_cols text default '', more_va
   select format('insert into public.seo_sites (brand_id, domain%s) values (%L, %L%s)', more_cols, 'b0000000-0000-4000-8000-00000000000' || brand, domain, more_vals);
 $$;
 select is(pg_temp.matrix(pg_temp.new_site('demo-new.test')),
-  pg_temp.want('42501 42501 1 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501 1 42501'), 'a site: the DMH and Team Leads in scope; not the Employee (spec @tl)');
+  pg_temp.want('1 1 1 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501 1 42501'), 'a site: the DMH and Team Leads in scope; not the Employee (spec @tl) (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.act(pg_temp.p(72), pg_temp.new_site('demo-new.test')), '42501: seo_sites: the Team Lead adds and changes a site (spec @tl)', 'the Employee is told why');
 select is(pg_temp.matrix(format('update public.seo_sites set ga4_property_id = ''300000009'' where id = %L', pg_temp.id(1, 1))),
-  pg_temp.want('0 0 1 0 0 0 0 0 1 42501 0 0 0 0 1 42501'), 'and changing one');
+  pg_temp.want('1 1 1 0 0 0 0 0 1 42501 0 0 0 0 1 42501'), 'and changing one (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix(format('update public.seo_sites set ga4_property_id = ''300000009'' where id = %L', pg_temp.id(1, 2))),
-  pg_temp.want('0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0'), 'on a brand nobody else is on: the DMH and the SEO Team Lead');
+  pg_temp.want('1 1 1 0 0 0 0 0 0 0 0 0 0 0 1 0'), 'on a brand nobody else is on: the DMH and the SEO Team Lead (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix(format('update public.seo_sites set gsc_synced_at = now() where id = %L', pg_temp.id(1, 1))),
-  pg_temp.want('0 0 42501 0 0 0 0 0 42501 42501 0 0 0 0 42501 42501'), 'how it was read is the sync''s');
+  pg_temp.want('42501 42501 42501 0 0 0 0 0 42501 42501 0 0 0 0 42501 42501'), 'how it was read is the sync''s (P2-T11: the Founder and the Business Head reach the row now, and the guard refuses them)');
 select is(pg_temp.matrix(format('update public.seo_sites set brand_id = ''b0000000-0000-4000-8000-000000000005'' where id = %L', pg_temp.id(1, 1))),
-  pg_temp.want('0 0 42501 0 0 0 0 0 42501 42501 0 0 0 0 42501 42501'), 'a site stays on its brand');
+  pg_temp.want('42501 42501 42501 0 0 0 0 0 42501 42501 0 0 0 0 42501 42501'), 'a site stays on its brand (P2-T11: the Founder and the Business Head reach the row now, and the guard refuses them)');
 select is(pg_temp.act(pg_temp.p(71), pg_temp.new_site('x.test', ', ga4_error', ', ''http_403''')), '42501: seo_sites: how the sources were read is written by the sync (spec @sys)', 'nor filed with a sync result');
 
 select is(pg_temp.act(pg_temp.p(71), pg_temp.new_site(' HTTPS://www.Demo-Shop.test/en?a=1 ', ', gsc_property, ga4_property_id, owner_id, connection_status',
@@ -126,12 +126,12 @@ $$;
 create function pg_temp.keyword(sets text) returns text language sql as $$
   select format('update public.seo_keywords set %s where id = %L', sets, pg_temp.id(2, 1));
 $$;
-select is(pg_temp.matrix(pg_temp.new_keyword('new word')), pg_temp.want('42501 42501 1 42501 42501 42501 42501 42501 1 1 42501 42501 42501 42501 1 1'), 'a keyword: every writer in scope, the Employee too');
-select is(pg_temp.matrix(pg_temp.new_keyword('new word', '', '', 2)), pg_temp.want('42501 42501 1 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501'), 'on a brand outside their scope: no');
-select is(pg_temp.matrix(pg_temp.keyword('target_position = 3')), pg_temp.want('0 0 1 0 0 0 0 0 1 42501 0 0 0 0 1 42501'), 'the target is not the Employee''s');
-select is(pg_temp.matrix(pg_temp.keyword('priority = true')), pg_temp.want('0 0 1 0 0 0 0 0 1 42501 0 0 0 0 1 42501'), 'nor the priority');
-select is(pg_temp.matrix(pg_temp.keyword('active = false')), pg_temp.want('0 0 1 0 0 0 0 0 1 42501 0 0 0 0 1 42501'), 'nor taking it off the list');
-select is(pg_temp.matrix(pg_temp.keyword('url = ''https://demo-one.test/snacks''')), pg_temp.want('0 0 1 0 0 0 0 0 1 1 0 0 0 0 1 1'), 'control: the page is');
+select is(pg_temp.matrix(pg_temp.new_keyword('new word')), pg_temp.want('1 1 1 42501 42501 42501 42501 42501 1 1 42501 42501 42501 42501 1 1'), 'a keyword: every writer in scope, the Employee too (P2-T11: the Founder and the Business Head too)');
+select is(pg_temp.matrix(pg_temp.new_keyword('new word', '', '', 2)), pg_temp.want('1 1 1 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501'), 'on a brand outside their scope: no (P2-T11: the Founder and the Business Head too)');
+select is(pg_temp.matrix(pg_temp.keyword('target_position = 3')), pg_temp.want('1 1 1 0 0 0 0 0 1 42501 0 0 0 0 1 42501'), 'the target is not the Employee''s (P2-T11: the Founder and the Business Head too)');
+select is(pg_temp.matrix(pg_temp.keyword('priority = true')), pg_temp.want('1 1 1 0 0 0 0 0 1 42501 0 0 0 0 1 42501'), 'nor the priority (P2-T11: the Founder and the Business Head too)');
+select is(pg_temp.matrix(pg_temp.keyword('active = false')), pg_temp.want('1 1 1 0 0 0 0 0 1 42501 0 0 0 0 1 42501'), 'nor taking it off the list (P2-T11: the Founder and the Business Head too)');
+select is(pg_temp.matrix(pg_temp.keyword('url = ''https://demo-one.test/snacks''')), pg_temp.want('1 1 1 0 0 0 0 0 1 1 0 0 0 0 1 1'), 'control: the page is (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.act(pg_temp.p(72), pg_temp.new_keyword('new word', ', target_position', ', 3')),
   '42501: seo_keywords: the Team Lead sets the target, the priority and whether it is tracked (spec @tl)', 'nor on a new one');
 select is(pg_temp.act(pg_temp.p(72), pg_temp.new_keyword('  Best   DEMO  Snacks ')), 'done 1', 'the Employee adds a keyword');
@@ -155,9 +155,9 @@ $$;
 create function pg_temp.new_issue(cols text default '', vals text default '') returns text language sql as $$
   select format('insert into public.seo_issues (site_id, title%s) values (%L, ''Broken links''%s)', cols, pg_temp.id(1, 1), vals);
 $$;
-select is(pg_temp.matrix(pg_temp.new_issue()), pg_temp.want('42501 42501 1 42501 42501 42501 42501 42501 1 1 42501 42501 42501 42501 1 1'), 'an issue: every writer in scope');
-select is(pg_temp.matrix(pg_temp.issue('status = ''fixed''')), pg_temp.want('0 0 1 0 0 0 0 0 1 1 0 0 0 0 1 1'), 'and its status');
-select is(pg_temp.matrix(pg_temp.issue(v.s)), pg_temp.want('0 0 1 0 0 0 0 0 1 42501 0 0 0 0 1 42501'), 'not the Employee''s: ' || v.s)
+select is(pg_temp.matrix(pg_temp.new_issue()), pg_temp.want('1 1 1 42501 42501 42501 42501 42501 1 1 42501 42501 42501 42501 1 1'), 'an issue: every writer in scope (P2-T11: the Founder and the Business Head too)');
+select is(pg_temp.matrix(pg_temp.issue('status = ''fixed''')), pg_temp.want('1 1 1 0 0 0 0 0 1 1 0 0 0 0 1 1'), 'and its status (P2-T11: the Founder and the Business Head too)');
+select is(pg_temp.matrix(pg_temp.issue(v.s)), pg_temp.want('1 1 1 0 0 0 0 0 1 42501 0 0 0 0 1 42501'), 'not the Employee''s: ' || v.s)
 from (values ('severity = ''high'''), ('priority = true'), ('agreed_for_month = ''2026-02-01'''), (format('owner_id = %L', pg_temp.p(72))), ('due_on = ''2026-02-10''')) v(s);
 select is(pg_temp.act(pg_temp.p(72), pg_temp.new_issue(', due_on', ', current_date')),
   '42501: seo_issues: the Team Lead sets the severity, the priority, the month, the owner and the due date (spec @tl)', 'nor on a new one');

@@ -276,10 +276,25 @@ describe("/billing/[id]", () => {
     view.unmount();
     view = await open("account_manager");
     expect(forms()).toEqual([]); // due in 2020: only Finance undoes it (R-2)
-    expect(screen.getByText(/only Finance can undo this/)).toBeTruthy();
+    expect(
+      screen.getByText(
+        /only Finance, the Business Head or the Founder can undo/,
+      ),
+    ).toBeTruthy();
     view.unmount();
-    await open("founder");
+    view = await open("sales_head");
     expect(forms()).toEqual([]);
+    view.unmount();
+    for (const role of ["business_head", "founder"] as const) {
+      view = await open(role); // as Finance (P2-T11)
+      expect(forms()).toEqual([
+        "Edit the invoice",
+        "Record a payment",
+        "Undo mark sent",
+        "Void the invoice",
+      ]);
+      view.unmount();
+    }
   });
 
   it.each([
@@ -384,7 +399,7 @@ describe("/billing/new", () => {
 
 describe("BrandBilling", () => {
   it("shows unpaid and overdue sums and the brand's invoices", async () => {
-    as("founder");
+    as("sales_head");
     data.loadInvoices.mockResolvedValue([
       invoice(),
       invoice({ id: ID.replace(/1$/, "2"), status: "paid" }),

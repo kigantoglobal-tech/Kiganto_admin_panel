@@ -1,0 +1,173 @@
+# P2-T11 build report, round 1
+
+Full rights for the Business Head and the Founder (user decision, 2026-12-25). Branch p2-t11, made from train-2. Nothing is committed.
+
+**For the merge**
+
+- One migration, `20261227000000_35_full_rights.sql`. No table or column changes, no notification kind, no alert function. **Types need no regeneration**: the two new functions are in `private`, and no public signature changed.
+- It changes existing functions **in place, line by line**, and stops with the function's name when a line is not found. So it keeps whatever the branches before it gave those functions, and it must stay the last one by name. If a branch rewrites one of those lines later, the migration stops: adjust the line there.
+- The rule is in two functions: `private.holds(roles)` (the caller has one of these roles, or is one of the two) and `private.approves_own(person)`. In the web: `isTop()` in `web/src/lib/top.ts`. New modules ask these.
+- docs/04 §3: the two columns and note ¹⁵ (the docs are written by hand; `spec.py` holds no role matrix).
+
+## What they could before and can now
+
+"Both" is the Business Head and the Founder. Everything goes through the guards, history, version checks and money rules of the roles that wrote it before.
+
+| Module | Before | Now | Where |
+|---|---|---|---|
+| Sales pipeline: deals, calls, growth plans, proposals | BH wrote, Founder read | both write; Founder also routes leads, marks duplicates, sets the Account Manager, closes Meta leads, changes the company name after signing | `can_edit_opportunity`, `opportunities` policies and AM trigger, `guard_leads`, `keep_company_name`, `close_meta_leads`; `salesAccess`, `Onboarding.data.ts` |
+| Contracts and fees | BH wrote, Founder read; GST rate and payment terms were Finance's | both write, those two included | `contracts`, `contract_services` policies, `guard_contracts`, column rules |
+| SOW | read and approve | write and approve, their own too | `can_edit_sow_for` (lines and items follow) |
+| Invoices and payments | read | write in full, as Finance | `writes_billing`, `can_edit_invoice`, `can_edit_invoice_for`, `invoices_update`, payments in the column rules; `billingAccess` |
+| Onboarding, client issues, brands, links, contacts, access | wrote | the same | no change |
+| Deliverables | read | correct the count of any department, this month and last | `can_correct_deliverable` |
+| Content, social accounts, QC lists | read | write; owner, designer, QC, client approval | `can_edit_brand_work`, `guard_content_items`, column rules, `qc_templates` policies |
+| Ads, tracking, change log | read | write; priority; caps, budgets and owner once the ads pages are merged | `can_edit_brand_work`, column rules; `can_set_ad_limits` and `ad_account_rules` when they exist |
+| SEO | read | write, as the Team Lead | `can_edit_brand_work`; `canAddSites` |
+| Influencer: creators, campaigns, outreach | read | write; fee, approval, disclosure | `can_edit_influencer_pool`, column rules; `teamLead`, `filesCampaigns` |
+| Studio, category list | read, BH approved some | write, own an item, review any | `can_review`, `guard_studio_items`, `studio_item_reviewers`, `studio_categories` policies; `filesStudioItems`, `editsCategories` |
+| Competitors, recommendations, budget plans, report summary | BH wrote, Founder read; neither approved a budget | both write and approve | `can_edit_insight`, `can_approve_budget_plan` |
+| Projects, milestones, releases, incidents, defects, evaluations | BH wrote, Founder read | both write, lead, approve, own a project | `can_edit_project`, `can_write_project`, `leads_tech_project`, `is_project_worker`, `approves_own`; `offersNewProject` |
+| Tasks, templates | BH wrote, not as approver of their own; Founder read only and could be given no task | both write, may be assignee or reviewer | `can_edit_task`, `can_write_task(_columns)`, `can_be_task_reviewer`, `guard_tasks`, `work_tasks_flow`; `tasksAccess`, `availableMoves`, `promoteKinds` |
+| Blockers, handoffs | BH wrote, Founder read | both write, both sides | `can_edit_blocker_for`, `can_edit_handoff_for`, `can_write_handoff`, `handoff_side` |
+| Weekly summaries | read | write for any department (not one a Team Lead already sent) | `can_lead_department` |
+| Daily updates | read; own | the same | no change |
+| People directory | read | write, as HR; also the manager of a Team Lead or head | `people` policies, `guard_people(_self)`; `PersonForm` |
+| Joiners, setup requests | read; decided what was sent to them | fill and create sheets (any role, at once), file and decide any setup request | `joiner_setups`, `setup_requests` policies, `create_joiner`, `make_person`, `joiner_checks`, `decide_*`; `JoinerSetupPanel` |
+| People costs | read | write | policies |
+| Leave | BH decided their line, Founder a part of it | decide for everyone but themselves; ask for someone; cancel started leave; holidays | `can_decide_request_of`, policies, `guard_leave_requests`, `leave_facts` |
+| HR requests | read the status | read the text, answer | `hr_requests_hidden`, policy |
+| Policies, joining checklist | no | assign, correct, tick | policies, `assign_policy`, guards |
+| Performance reviews | read | write, be the reviewer, submit in the reviewer's place; never their own | `can_write_performance_review`, `can_be_performance_reviewer`, guard |
+| Hiring | BH wrote, Founder read | both write | `can_edit_requisition`; `private.runs_hiring` when hiring is merged |
+| Access requests | BH decided all, Founder a part | both decide all but their own | `can_decide_request_of` |
+| KPIs, targets, decisions, alert rules, settings | wrote | the same | no change |
+| Sectors, services, email domains, home page layout | part | write | policies, column rules; `editsHome` |
+| Integrations | read | set up, disconnect; the token stays in Vault | policies; `integrationsAccess` |
+| Imports | brands, brand members | every sheet but `people_private` | `import_may_load`, `SHEETS_BY_ROLE`, `spec.py` (README of the templates) |
+| Audit log | Founder read | both read; nobody writes | `audit_log_select`, `can_see_audit_row`, `can_read_audit_content`; menu |
+
+## Exemptions from "who did the work does not approve it"
+
+Both approve their own: SOW; budget plan; content, creator and ad creative reviews; studio item (review and handover check); task (approve, close, cancel, reassign, move the due date); handoff (accept, confirm the notes); milestone; AI and Tech project proposal; joiner sheet and setup request (also in place of the approver who was asked). Tasks, handoffs, joiner sheets and setup requests were not in the brief's list of examples; I read "keep one thing" as naming the only exceptions.
+
+**Kept:** nobody decides their own leave, HR request, access request or performance review, a setup request about themselves, or is their own reviewer.
+
+## Still refused, tested (`access/03`, `access/04`)
+
+`people_private` (read, function, write, import) and files on a person or a joiner sheet; other people's daily updates; any change of the audit log; deleting from any table, for all 14 roles; measurements, synced rows, runs, counts, times, statuses of a connection; the token store; a signed SOW; a cancelled payment; an acknowledged review; making someone Founder or Business Head (Founder only, by the existing function); their own row; the work email of someone who signs in already.
+
+Two rules I added because these rights are new: a manager must hold a managing post and may not report to the person (`private.manager_fits`; no circle was possible before, since nobody could change a head's manager), and the work email rule above, which only bound HR.
+
+## Found while building
+
+Widening the joiner sheet also opened the files attached to it (a passport scan is the example in `rls/24_security_r2`) to both. `can_read_record_content` now keeps a sheet's files and remarks with HR.
+
+## Changed pins
+
+45 existing database test files. Every changed line says P2-T11, except `competitors_budget` (four lists of people, with 1 or 1 and 2 added). In the matrix tests only the Founder's and the Business Head's columns changed; a script refused any other difference.
+
+| Files | Pins |
+|---|---|
+| `rls/30_role_founder`, `rls/31_role_business_head` | 150 and 114 |
+| `rls/10` to `rls/29` | about 307 lines in 19 files, among them D-4 (the Founder decides access and leave), D-2 (imports), the column rule table, I-2 (the HR request's review in the audit log) |
+| `rls/qa_p1t04b_probes` 10, `rls/90_perf` 2 | who may change which column; the audit policy; the md5 of `can_read_record_content` (its set-form copies cover tasks, brands and projects only, so none had to follow) |
+| `triggers/work_tasks` | D13 turned round: the Founder files, moves, edits, is given and reviews tasks |
+| `triggers/`: influencers 15, seo 13, people 8, tech 5, competitors_budget 5, deliverables 5, studio_items 4, lead_intake 4, qa_p1t14 4, tech_approval 2, sales 2, onboarding 2, billing 1, brand_edit 1, joiner_setup 1, work_updates 1 | who may |
+| `imports/` 2, `integrations/01`, `access/01`, `threads/10` 2 | who may; the text of the audit policy |
+
+Web, 19 test files: role lists and the "reads only" cases of these two, in integrations, role profiles, billing, people, sales, onboarding, studio, tasks, tech, promote, menu. The word tests for the database's Founder refusals in `tasks-lib` went with the refusals. e2e: `f-integrations` said the Business Head has no button.
+
+## New tests
+
+- `access/03_full_rights_matrix` (347): 172 statements, each run as all 14 people. The answers of the 12 others were measured on a database built from train-2 **without** this migration, by the same statements. It holds before and after hiring and the ads pages are merged; one line allows for hiring taking a candidate's details from HR.
+- `access/04_full_rights` (94): the rules behind it.
+- `web/src/lib/top.test.ts`; one test in the joiner panel; one for task moves.
+- `web/e2e/f17-full-rights.spec.ts` (e2e41): written, typechecked and linted, **never run**. It runs in GitHub.
+
+## What each branch must add
+
+**Tried on a database, not only read:** p1-foundation (54a13df, with SEO and hiring), the two ads migrations of p3-t04 (2432b57) and this migration, 115 files. It applies, `access/03` and `access/04` pass there, and no column rule names an owner without these two. In the three test files below **only** the Founder's and the Business Head's answers differ (checked by a script).
+
+On that merged set I ran only `access/03`, `access/04`, `triggers/ads`, `triggers/hiring` and `triggers/seo`, not the whole suite. Run the full suite after the merge. Files changed on both sides, so where conflicts can come:
+
+- with p1-foundation: `rls/16`, `21`, `22`, `27`, `28`, `29`, `qa_p1t04b_probes`, `triggers/seo`; docs/02, 04, 08; `spec.py` and `templates/import/README.md` (regenerate it); `agency/seo/_lib/data.ts`; `admin/integrations/page.test.tsx`;
+- with p3-t04 also: `rls/90_perf`, `imports/brand_uploads`.
+
+**SEO (P3-T06, merged)**
+
+- Database: nothing. Everything goes through `can_edit_brand_work`.
+- Web: `canAddSites` in `agency/seo/_lib/data.ts`: keep this branch's version (it asks the role; the database would now always say yes). It is the only SEO page file changed on both sides.
+- Tests: `triggers/seo` 18 lines: 1, 3-6, 26-31, 48-54. 13 of them are changed in this branch's older copy; take their file and put 1 for the first two people where the Digital Marketing Head has 1, 42501 where he has 42501.
+
+**Ads pages (P3-T04)**
+
+- Database: nothing more. When its functions exist, this migration widens `can_set_ad_limits`, the time zone line of `private.ad_account_rules` and its two `ad_accounts` lines in `column_guard_rules` (caps, budget, targets, objective, owner). Without that these two could enter an account and not set its cap.
+- Web: `WRITERS` in `agency/ads/_lib/model.ts` gets `...TOP_ROLES`; `setsPriority={me.role === "team_lead"}` in `agency/ads/[id]/page.tsx` becomes `me.role === "team_lead" || isTop(me.role)`.
+- Tests: `triggers/ads` 7 lines: 7-9, 11-14; `_lib/ads-lib.test.ts` (who enters accounts).
+
+**Hiring (P4-T07, merged)**
+
+- Database: nothing more. When it exists, this migration adds the Founder to `private.runs_hiring`; statuses, moves, details, interviews and interviewers follow from it and from `can_edit_requisition`.
+- Web, `hiring/_lib/model.ts`: `raisesRequisitions` and `runsHiring` get `isTop(role) ||`. `hiring/_lib/data.ts`: the owner list `.in("role", ["talent", "business_head"])` gets `"founder"`, since the database accepts him now.
+- Tests: `triggers/hiring` 12 lines: 12, 13, 38, 57-60, 66, 67, 84, 115, 169 (the Founder only). `hiring-pages.test.tsx`: "HR and the Founder read an open one and change nothing" (the Founder leaves the list) and "the details are edited by Talent and the Business Head only".
+- docs/04: the Hiring row becomes `RW, approve` for both; note 14 (a) says "Talent and the Business Head" where the Founder is now included.
+
+**Content (P3-T05), still changing**
+
+- `private.guard_content_items` keeps the line `public.my_role() is distinct from 'team_lead'`; this migration changes it. Still to add: the same line to `not private.holds('team_lead')` in `private.guard_qc_templates` (without it these two **skip that guard**) and in `public.use_qc_template`; `'founder', 'business_head'` in the owner and designer roles of `guard_content_items` and the owner roles of `guard_social_accounts`; `content_item_reviewers`: `where (private.approves_own(p.id) or p.role = 'team_lead' and ...)`.
+- Web: `writesContent` and `isLead` get `isTop(role) ||`; `teamLead` in `content/[id]/page.tsx`, `edits` in `checklists/page.tsx`, `owners` in `new/page.tsx`, the owner roles in `_lib/data.ts`.
+
+**Client reports (P3-T09).** Nothing: its functions ask `is_top()`.
+
+**Handover (P4-T09).** `private.handover_kinds()`: `founder,business_head` in the role lists that lack them (project, project member, Studio, campaign, content, ads, SEO, task review, performance review). **To test after the merge:** "the Business Head cannot move Studio, campaign, content, ads or SEO work" should solve itself with the policies here. The menu entry lists both here already.
+
+**KPI targets (P4-T04).** Nothing (`can_edit_kpi_scope` had both).
+
+**Reviews (P4-T05, just started).** Ask `can_write_performance_review` and `can_be_performance_reviewer`; if submitting becomes a function, let `is_top()` submit for the reviewer and refuse the person's own.
+
+**KPIs (P4-T02, P4-T03).** `private.accepts_milestones` must stay the version of P4-T08 (it asks `approves_own`).
+
+## Defaults used: TODO(user question, 2026-12-26)
+
+1. **The text of an HR request** was between the person and HR. Both read it now, because answering needs it. The forms say so to whoever writes one. A complaint about one of the two is read by both.
+2. Only the Founder makes a Founder or Business Head, or changes the record of one (as before).
+3. A lead still goes to a Sales executive or the Head of Sales; the list does not offer these two.
+4. A person they add needs no second approval; HR adds the private details afterwards.
+5. Remarks and alerts on a person stay HR's.
+
+## Commands and output
+
+```
+kdb.sh up t211 (final tree)   kdb-t211 ready: 112 migrations
+kdb.sh all t211               files=146 tests=14984 failed_files=4
+  auth/session_check          40 of 41: #10, the known stand-in gap
+  rls/10_org, rls/90_perf, rls/qa_p1t04b_probes
+```
+
+The last three held pins I had missed (2, 2 and 10 lines). After changing them I ran those three files again: 98, 53 and 36, all pass. `all` was not repeated after that, and no SQL outside those files and `access/04` (two tests added, 94 pass) changed. An earlier `all` had been stopped part way and is not counted.
+
+```
+merged preview: p1-foundation + ads pages + this, 115 migrations
+  access/03 347 ok, access/04 92 ok
+  triggers/ads 7, triggers/hiring 12, triggers/seo 18 to change (listed above)
+```
+
+Mutants, four, on the database only: the Head of Sales counted as one of the two (18 tests fail); one's own leave may be decided (survived at first, because the policy refuses it as well; a test of the rule itself was added, 2 fail); a joiner sheet's files open to whoever fills it (1); the email of a person who signs in may change (2).
+
+```
+pnpm typecheck      ok
+pnpm lint           ok
+pnpm format:check   All matched files use Prettier code style!
+pnpm test           1 failed | 2481 passed (2482), 165 files
+  src/client-values.test.ts timed out after 5 s with the PC under load; run alone: 2 passed
+import/handler.test.ts (Node shim)   32/32 passed
+python spec/spec.py                  no further change
+```
+
+## Not done
+
+- No page to edit the Founder's or the Business Head's own record; `edit_top_person` exists without one, as before.
+- `/admin/audit`, `/agency/content`, `/agency/ads`, `/hiring`, `/handover`, `/reports` are not in this branch.
+- The recurring task job still skips a department the Founder leads.
+- LOG.md and BUILD_PLAN.md are the coordinator's.

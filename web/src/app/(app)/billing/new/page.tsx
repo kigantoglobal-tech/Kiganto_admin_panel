@@ -18,7 +18,7 @@ import { gstOf, pickMonth } from "../_lib/model";
 export const metadata: Metadata = { title: "Add invoice · Kiganto OS" };
 
 /**
- * /billing/new: Finance adds an invoice by hand (TODO(Q-08), default B).
+ * /billing/new: Finance, the Business Head or the Founder adds an invoice by hand (TODO(Q-08), default B).
  * ?contract= and ?month= from "To send" offer the contract's monthly fee and
  * GST rate as a start; Finance checks and saves them.
  */

@@ -1,5 +1,6 @@
 import type { Option } from "@/app/(app)/tasks/_components/BlockerForms";
 import type { AppRole, EnumValue } from "@/lib/enums";
+import { isTop } from "@/lib/top";
 
 /**
  * The Studio production rules as the pages show them (docs/02 F13). The
@@ -147,6 +148,7 @@ export function studioAccess(role: AppRole): boolean {
 /** Who files items (docs/04 §3 W on that row). */
 export function filesStudioItems(role: AppRole): boolean {
   return (
+    isTop(role) ||
     role === "digital_marketing_head" ||
     role === "team_lead" ||
     role === "employee"

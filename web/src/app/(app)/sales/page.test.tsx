@@ -312,8 +312,7 @@ describe("/sales", () => {
     expect(loadPipeline).toHaveBeenCalledWith("lost");
     expect(screen.getByText("Chose a rival")).toBeInTheDocument();
     expect(screen.getByText("Proposal")).toBeInTheDocument();
-    // The Founder reads the pipeline and adds no leads.
-    expect(screen.queryByRole("link", { name: "New lead" })).toBeNull();
+    expect(screen.getByRole("link", { name: "New lead" })).toBeInTheDocument();
   });
   it("offers an unclaimed call only to those who take calls", async () => {
     loadPlannedCalls.mockResolvedValue({
@@ -441,8 +440,13 @@ describe("/sales/[code]", () => {
       expect(screen.getByText(/: Reels$/)).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /^Take off/ })).toBeNull();
       cleanup();
-      await showDeal("business_head", sowAt("draft"));
+      await showDeal("sales_head", sowAt("draft"));
       expect(screen.queryByRole("button", { name: /^Take off/ })).toBeNull();
+      cleanup();
+      await showDeal("business_head", sowAt("draft"));
+      expect(
+        screen.getByRole("button", { name: /^Take off/ }),
+      ).toBeInTheDocument();
     });
   });
   describe("SOW versions", () => {
@@ -464,7 +468,7 @@ describe("/sales/[code]", () => {
         screen.queryByRole("button", { name: "Withdraw this version" }),
       ).toBeNull();
     });
-    it("offers to withdraw a version that is not signed, to its writer only", async () => {
+    it("offers to withdraw a version that is not signed, to its writers only", async () => {
       await showDeal("account_manager", { sows: [at(2, "draft"), signed] });
       fireEvent.click(
         screen.getByRole("button", { name: "Withdraw this version" }),
@@ -473,10 +477,15 @@ describe("/sales/[code]", () => {
         screen.getByText(/The signed version counts again\./),
       ).toBeInTheDocument();
       cleanup();
-      await showDeal("business_head", { sows: [at(2, "draft"), signed] });
+      await showDeal("sales_head", { sows: [at(2, "draft"), signed] });
       expect(
         screen.queryByRole("button", { name: "Withdraw this version" }),
       ).toBeNull();
+      cleanup();
+      await showDeal("founder", { sows: [at(2, "draft"), signed] });
+      expect(
+        screen.getByRole("button", { name: "Withdraw this version" }),
+      ).toBeInTheDocument();
     });
     it("goes back to the signed version after that, and names the withdrawn one", async () => {
       await showDeal("account_manager", {

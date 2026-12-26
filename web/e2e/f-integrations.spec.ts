@@ -172,7 +172,7 @@ test.describe("integrations and sync runs", () => {
     ).toBe("disconnected:none");
   });
 
-  test("the Business Head reads connections and runs, and changes nothing", async ({
+  test("the Business Head reads the runs and may set up a connection (P2-T11)", async ({
     page,
     request,
   }) => {
@@ -184,7 +184,7 @@ test.describe("integrations and sync runs", () => {
     await openAs(page, request, HEAD, "/admin/integrations");
     const card = page.locator('li[data-provider="youtube"]');
     await expect(card.getByText("Not connected")).toBeVisible();
-    await expect(card.getByRole("button")).toHaveCount(0);
+    await expect(card.getByRole("button")).not.toHaveCount(0);
     await page.goto("/admin/sync-runs?provider=youtube");
     // While the page streams in, a hidden copy of the row can still be there.
     const row = page

@@ -253,12 +253,12 @@ from public.departments f, public.departments t where f.code = 'social_media' an
 
 select is(pg_temp.matrix($q$ update public.handoffs set status = 'accepted', accepted_by = 'a0000000-0000-4000-8000-000000000010', accepted_at = now()
                              where id = '26400000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 42501 42501 42501 0 0 0 0 42501 0 0 0 0 0'),
-  'M-2: nobody accepts HS naming another person (the Employee) as accepted_by, the receiving side included');
+  pg_temp.want('42501 42501 42501 42501 0 0 0 0 42501 0 0 0 0 0'),
+  'M-2: nobody accepts HS naming another person (the Employee) as accepted_by, the receiving side included (P2-T11: the Founder reaches the row now, and the guard refuses)');
 select is(pg_temp.matrix($q$ update public.handoffs set status = 'accepted', accepted_by = public.current_person_id(), accepted_at = now()
                              where id = '26400000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 1 42501 1 0 0 0 0 42501 0 0 0 0 0'),
-  'M-2 control: the receiving side (BH, OH) accepts HS in its own name; not the DMH (not receiving), not the requester');
+  pg_temp.want('1 1 42501 1 0 0 0 0 42501 0 0 0 0 0'),
+  'M-2 control: the receiving side (BH, OH) accepts HS in its own name; not the DMH (not receiving), not the requester (P2-T11: the Founder too)');
 select is(pg_temp.keep_as('a0000000-0000-4000-8000-000000000004',
     $q$ update public.handoffs set status = 'accepted', accepted_by = public.current_person_id(), accepted_at = now()
         where id = '26400000-0000-4000-8000-000000000001' $q$),
@@ -297,8 +297,8 @@ select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000011',
         where id = '26500000-0000-4000-8000-000000000001' $q$),
   '42501', 'M-3: nor hand PS to the DMH with a new score');
 select is(pg_temp.matrix($q$ update public.performance_reviews set score = 4.0 where id = '26500000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 1 42501 42501 0 0 0'),
-  'M-3: after submission only the stored reviewer (TL) changes PS''s score; not the Employee or HR');
+  pg_temp.want('1 1 0 0 0 0 0 0 1 42501 42501 0 0 0'),
+  'M-3: after submission only the stored reviewer (TL) changes PS''s score; not the Employee or HR (P2-T11: the Founder and the Business Head too)');
 
 -- =====================================================================================================
 -- D-2 [N27]: uploads follow docs/04 §3 (LOG.md P1-T04 round 2 decisions): the Portal Admin any sheet,
@@ -333,8 +333,11 @@ select is(array(select u.who || ' ' || pg_temp.uploads(u.id) from pg_temp.users 
                  when 'admin' then 'ok={' || (select string_agg(s, ',' order by s collate "C") from unnest(pg_temp.sheets()) s)
                                    || '} refused=0 other=0'
                  -- P1-T24 (user decision 2026-12-24): brand uploads at go-live
-                 when 'founder' then 'ok={brand_members,brands} refused=39 other=0'
-                 when 'bh' then 'ok={brand_members,brands} refused=39 other=0'
+                 -- P2-T11: every sheet but people_private, which stays with HR
+                 when 'founder' then 'ok={' || (select string_agg(s, ',' order by s collate "C") from unnest(pg_temp.sheets()) s where s <> 'people_private')
+                                     || '} refused=1 other=0'
+                 when 'bh' then 'ok={' || (select string_agg(s, ',' order by s collate "C") from unnest(pg_temp.sheets()) s where s <> 'people_private')
+                                || '} refused=1 other=0'
                  when 'dmh' then 'ok={brand_members,brands} refused=39 other=0'
                  when 'oh' then 'ok={brand_members,brands} refused=39 other=0'
                  when 'hos' then 'ok={brand_members,brands} refused=39 other=0'
@@ -342,7 +345,7 @@ select is(array(select u.who || ' ' || pg_temp.uploads(u.id) from pg_temp.users 
                  when 'tl' then 'ok={brand_members,brands} refused=39 other=0'
                  else 'ok={} refused=41 other=0' end
         from pg_temp.users u order by u.n),
-  'D-2: every template as each user: the Portal Admin all, Finance billing, HR people sheets, the Founder, the Business Head and the leads and heads the two brand sheets (P1-T24), nobody else');
+  'D-2: every template as each user: the Portal Admin all, Finance billing, HR people sheets, the leads and heads the two brand sheets (P1-T24), the Founder and the Business Head all but people_private (P2-T11), nobody else');
 
 select * from finish();
 rollback;

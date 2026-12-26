@@ -270,7 +270,7 @@ function filledWith(values: Record<string, string>): Row | null {
 
 const REOPEN: PeopleFormState = { error: "Open the page again." };
 
-/** HR's fields. The guards keep HR off their own row and the Founder's and Business Head's. */
+/** HR's fields, for HR, the Business Head and the Founder. The guards keep them off their own row and the Founder's and Business Head's. */
 export async function savePerson(
   _previous: PeopleFormState,
   formData: FormData,

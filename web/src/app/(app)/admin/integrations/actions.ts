@@ -12,14 +12,14 @@ import {
 } from "./_lib/integrations";
 
 /**
- * Sets up or disconnects a connection, as the signed-in Portal Admin: RLS and
+ * Sets up or disconnects a connection, as the signed-in person: RLS and
  * the guard on integration_connections decide (G-04). Only a token's Vault
  * name is ever sent; the token itself is put into Vault by hand (docs/08), so
  * it never passes through the panel. What was typed is not repeated in a
  * message or a log line: it may be a token in the wrong box.
  */
 const PATH = "/admin/integrations";
-const REFUSED = "Only the Portal Admin changes connections.";
+const REFUSED = "Your role does not change connections.";
 
 export type SaveResult = { ok: true } | { ok: false; message: string };
 

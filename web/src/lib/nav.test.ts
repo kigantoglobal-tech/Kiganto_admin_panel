@@ -205,7 +205,11 @@ describe("navForRole", () => {
       "account_manager",
       "finance",
     ]);
-    expect(whoSees("/admin/audit")).toEqual(["founder", "portal_admin"]);
+    expect(whoSees("/admin/audit")).toEqual([
+      "founder",
+      "business_head",
+      "portal_admin",
+    ]);
     expect(whoSees("/hiring")).toEqual([
       "founder",
       "business_head",
@@ -252,7 +256,7 @@ describe("navForRole", () => {
     // gives every role a way in ("own" roles: My tasks only).
     expect(whoSees("/tasks")).toEqual([...APP_ROLES]);
     for (const role of APP_ROLES)
-      expect(["work", "own", "read"], role).toContain(tasksAccess(role));
+      expect(["work", "own"], role).toContain(tasksAccess(role));
     expect(whoSees("/projects")).toEqual([
       "founder",
       "business_head",

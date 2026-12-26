@@ -196,7 +196,7 @@ describe("/people", () => {
       ["hr", "founder", "business_head"].includes(role),
     );
     expect(screen.queryByRole("link", { name: "New joiner" }) !== null).toBe(
-      role === "hr",
+      ["hr", "founder", "business_head"].includes(role),
     );
     expect(db.rpc).not.toHaveBeenCalledWith(
       "person_private",
@@ -375,7 +375,7 @@ describe("leave, HR requests and policies", () => {
     created_at: "2020-01-01T05:00:00Z",
     updated_at: "2020-01-01T05:00:00Z",
   };
-  it("HR answers a request and sees it is overdue; the Founder reads no text and answers nothing", async () => {
+  it("HR answers a request and sees it is overdue; the Business Head and the Founder answer it too (P2-T11)", async () => {
     as("hr");
     tables.hr_requests_public = [REQUEST];
     await people({ tab: "hr-requests" });
@@ -384,14 +384,16 @@ describe("leave, HR requests and policies", () => {
       screen.getByRole("button", { name: "Mark answered, request of Jai T." }),
     ).toBeVisible();
     cleanup();
-    as("founder");
-    tables.hr_requests_public = [{ ...REQUEST, summary: null }];
-    await people({ tab: "hr-requests" });
-    expect(
-      screen.getByText("Only the person and HR read the text."),
-    ).toBeVisible();
-    expect(screen.queryByRole("button", { name: /Mark answered/ })).toBeNull();
-    cleanup();
+    for (const role of ["business_head", "founder"] as const) {
+      as(role);
+      await people({ tab: "hr-requests" });
+      expect(
+        screen.getByRole("button", {
+          name: "Mark answered, request of Jai T.",
+        }),
+      ).toBeVisible();
+      cleanup();
+    }
     as("team_lead", ISHA);
     await people({ tab: "hr-requests" });
     expect(
@@ -527,7 +529,7 @@ describe("/people/[id]", () => {
     expect(screen.queryByRole("form", { name: "Set the capacity" })).toBeNull();
   });
 
-  it("the joining tab: the owner of an item ticks it, others read it; HR sees the documents", async () => {
+  it("the joining tab: the owner of an item and the top two tick it; only HR sees the documents", async () => {
     tables.employee_onboarding_items = [
       {
         id: "i1",
@@ -549,7 +551,10 @@ describe("/people/[id]", () => {
     cleanup();
     as("founder");
     await profile(JAI, "joining");
-    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(
+      screen.getByRole("checkbox", { name: "Laptop ready: not done" }),
+    ).toBeEnabled();
+    expect(screen.queryByText(/Joining documents/)).toBeNull();
     cleanup();
     as("hr");
     await profile(JAI, "joining");

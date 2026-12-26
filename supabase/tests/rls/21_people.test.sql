@@ -213,22 +213,22 @@ select is(pg_temp.matrix('select 1 from public.requisitions'),
   pg_temp.want('2 2 0 0 0 0 0 0 1 0 2 2 0 0'), 'requisitions: Talent, HR, top, the department''s Team Lead');
 select is(pg_temp.matrix(format($q$ insert into public.requisitions (department_id, role_title, requested_by)
     values (%L, 'Designer', public.current_person_id()) returning id $q$, pg_temp.dept('social_media'))),
-  pg_temp.want('42501 1 42501 42501 42501 42501 42501 42501 1 42501 42501 1 42501 42501'),
-  'requisitions insert (social media, own name): BH, Talent, its TL');
+  pg_temp.want('1 1 42501 42501 42501 42501 42501 42501 1 42501 42501 1 42501 42501'),
+  'requisitions insert (social media, own name): BH, Talent, its TL (P2-T11: the Founder too)');
 select is(pg_temp.matrix(format($q$ insert into public.requisitions (department_id, role_title, requested_by)
     values (%L, 'Designer', public.current_person_id()) returning id $q$, pg_temp.dept('sales'))),
-  pg_temp.want('42501 1 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501'),
-  'requisitions insert (sales): BH, Talent');
+  pg_temp.want('1 1 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501'),
+  'requisitions insert (sales): BH, Talent (P2-T11: the Founder too)');
 select is(pg_temp.matrix($q$ insert into public.requisitions (department_id, role_title, requested_by)
     select department_id, 'Forged', 'a0000000-0000-4000-8000-000000000002' from public.requisitions
     where id = '21000000-0000-4000-8000-000000000001' returning id $q$),
   pg_temp.want('42501 1 0 0 0 0 0 0 42501 0 42501 42501 0 0'),
   'requisitions insert in the BH''s name: only the BH (0 = could not read the source row)');
 select is(pg_temp.matrix($q$ update public.requisitions set reason = 'Growth' where id = '21000000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 1 0 0 0 0 0 0 1 0 0 1 0 0'), 'requisitions update (RQ1): BH, Talent, TL');
+  pg_temp.want('1 1 0 0 0 0 0 0 1 0 0 1 0 0'), 'requisitions update (RQ1): BH, Talent, TL (P2-T11: the Founder too)');
 select is(pg_temp.matrix(format($q$ update public.requisitions set department_id = %L where id = '21000000-0000-4000-8000-000000000001' $q$,
     pg_temp.dept('sales'))),
-  pg_temp.want('0 1 0 0 0 0 0 0 42501 0 0 1 0 0'), 'R2: the TL cannot move RQ1 to sales');
+  pg_temp.want('1 1 0 0 0 0 0 0 42501 0 0 1 0 0'), 'R2: the TL cannot move RQ1 to sales (P2-T11: the Founder too)');
 
 select is(pg_temp.matrix('select 1 from public.candidates'),
   pg_temp.want('2 2 0 0 0 0 0 0 1 0 2 2 0 0'), 'candidates: as the requisition');
@@ -237,9 +237,9 @@ select is(pg_temp.matrix('select email from public.candidates'), pg_temp.everyon
 select is(pg_temp.matrix('select 1 from public.candidates_public where email is not null'),
   pg_temp.want('2 2 0 0 0 0 0 0 0 0 2 2 0 0'), 'candidates_public: email for Founder, BH, HR, Talent; not the hiring TL');
 select is(pg_temp.matrix($q$ insert into public.candidates (requisition_id, name) values ('21000000-0000-4000-8000-000000000001', 'Candidate Three') returning id $q$),
-  pg_temp.want('42501 1 42501 42501 42501 42501 42501 42501 1 42501 42501 1 42501 42501'), 'candidates insert (RQ1): BH, Talent, TL');
+  pg_temp.want('1 1 42501 42501 42501 42501 42501 42501 1 42501 42501 1 42501 42501'), 'candidates insert (RQ1): BH, Talent, TL (P2-T11: the Founder too)');
 select is(pg_temp.matrix($q$ update public.candidates set stage = 'screened' where id = '21100000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 1 0 0 0 0 0 0 0 0 1 1 0 0'), 'candidates update (RQ2): BH, Talent, HR (offer and joining)');
+  pg_temp.want('1 1 0 0 0 0 0 0 0 0 1 1 0 0'), 'candidates update (RQ2): BH, Talent, HR (offer and joining) (P2-T11: the Founder too)');
 
 -- =====================================================================================================
 -- Leave and HR requests
@@ -256,8 +256,8 @@ select is(pg_temp.matrix($q$ insert into public.leave_requests (person_id, from_
   pg_temp.everyone('1'), 'leave_requests insert: everyone for themself');
 select is(pg_temp.matrix($q$ insert into public.leave_requests (person_id, from_date, to_date, kind)
     values ('a0000000-0000-4000-8000-000000000010', '2027-02-01', '2027-02-01', 'casual') returning id $q$),
-  pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 1 1 42501 42501 42501'),
-  'leave_requests insert for the Employee: the Employee and HR');
+  pg_temp.want('1 1 42501 42501 42501 42501 42501 42501 42501 1 1 42501 42501 42501'),
+  'leave_requests insert for the Employee: the Employee and HR (P2-T11: the Founder and the Business Head too)');
 -- No self-approval (LOG P1-T04 decision 10). A leave is filed only as pending: the Employee filing their
 -- own, and HR filing it for them, are both refused when the row says approved.
 select is(pg_temp.matrix($q$ insert into public.leave_requests (person_id, from_date, to_date, kind, status)
@@ -268,16 +268,16 @@ select is(pg_temp.matrix($q$ insert into public.leave_requests (person_id, from_
 -- only as direct manager or Q-19 cover (round 2, QA D-4); the Employee's manager is the TL, whose manager
 -- is the DMH, so the Founder is refused (42501, the new row fails can_decide_request_of).
 select is(pg_temp.matrix($q$ update public.leave_requests set status = 'approved' where id = '21200000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('42501 1 1 0 0 0 0 0 1 42501 1 0 0 0'), 'leave_requests update (LR1) to approved: their line below the Founder and HR; not the Employee (own), not the Founder (D-4)');
+  pg_temp.want('1 1 1 0 0 0 0 0 1 42501 1 0 0 0'), 'leave_requests update (LR1) to approved: their line below the Founder and HR; not the Employee (own), not the Founder (D-4) (P2-T11: the Founder too)');
 select is(pg_temp.matrix($q$ update public.leave_requests set status = 'cancelled' where id = '21200000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('42501 1 1 0 0 0 0 0 1 1 1 0 0 0'), 'leave_requests update (LR1) to cancelled: the Employee withdraws their own; line, HR; not the Founder (D-4)');
+  pg_temp.want('1 1 1 0 0 0 0 0 1 1 1 0 0 0'), 'leave_requests update (LR1) to cancelled: the Employee withdraws their own; line, HR; not the Founder (D-4) (P2-T11: the Founder too)');
 -- LR3: HR's own leave (inserted here, after the reads above). HR updates every leave, but not their own to
 -- approved; the line above HR decides it: the BH (HR's manager). The Founder is not HR's direct manager
 -- (round 2, QA D-4), so is refused.
 insert into public.leave_requests (id, person_id, from_date, to_date, kind, reason) values
   ('21200000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000011', '2027-01-08', '2027-01-08', 'casual', 'Errand');
 select is(pg_temp.matrix($q$ update public.leave_requests set status = 'approved' where id = '21200000-0000-4000-8000-000000000003' $q$),
-  pg_temp.want('42501 1 0 0 0 0 0 0 0 0 42501 0 0 0'), 'self-approval: HR cannot approve their own leave (LR3); the BH can (the Founder no longer, D-4)');
+  pg_temp.want('1 1 0 0 0 0 0 0 0 0 42501 0 0 0'), 'self-approval: HR cannot approve their own leave (LR3); the BH can (the Founder no longer, D-4) (P2-T11: the Founder too)');
 -- The requester never changes (column grants without person_id): HR cannot hand LR3 to Talent, whom
 -- HR manages, and approve it in the same statement. The privilege check refuses everyone, whatever rows
 -- they reach.
@@ -291,24 +291,24 @@ select is(pg_temp.matrix('select 1 from public.hr_requests'),
 select is(pg_temp.matrix('select summary from public.hr_requests'), pg_temp.everyone('42501'),
   'hr_requests: summary is not selectable on the table (pii)');
 select is(pg_temp.matrix('select 1 from public.hr_requests_public where summary is not null'),
-  pg_temp.want('0 0 0 0 0 1 0 0 0 1 2 0 0 0'), 'hr_requests_public: summary for the person and HR only');
+  pg_temp.want('2 2 0 0 0 1 0 0 0 1 2 0 0 0'), 'hr_requests_public: summary for the person and HR only (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ insert into public.hr_requests (person_id, summary) values (public.current_person_id(), 'x') returning id $q$),
   pg_temp.everyone('1'), 'hr_requests insert: everyone for themself');
 select is(pg_temp.matrix($q$ insert into public.hr_requests (person_id, summary) values ('a0000000-0000-4000-8000-000000000010', 'x') returning id $q$),
   pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501 42501'),
   'hr_requests insert for the Employee: only the Employee');
 select is(pg_temp.matrix($q$ update public.hr_requests set status = 'open' where id = '21300000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 0 1 1 0 0 0'), 'hr_requests update (HQ1, still open): the person and HR');
+  pg_temp.want('1 1 0 0 0 0 0 0 0 1 1 0 0 0'), 'hr_requests update (HQ1, still open): the person and HR (P2-T11: the Founder and the Business Head too)');
 -- No self-approval: filed only as open; on their own row a person sets only open or cancelled.
 select is(pg_temp.matrix($q$ insert into public.hr_requests (person_id, summary, status) values (public.current_person_id(), 'x', 'resolved') returning id $q$),
   pg_temp.everyone('42501'), 'self-approval: an HR request is filed only as open');
 select is(pg_temp.matrix($q$ update public.hr_requests set status = 'resolved' where id = '21300000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 0 42501 1 0 0 0'), 'hr_requests update (HQ1) to resolved: HR; not the Employee (own)');
+  pg_temp.want('1 1 0 0 0 0 0 0 0 42501 1 0 0 0'), 'hr_requests update (HQ1) to resolved: HR; not the Employee (own) (P2-T11: the Founder and the Business Head too)');
 -- HQ3: HR's own request (inserted here, after the reads above). HR resolves every request but their own.
 insert into public.hr_requests (id, person_id, summary) values
   ('21300000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000011', 'Laptop upgrade');
 select is(pg_temp.matrix($q$ update public.hr_requests set status = 'resolved' where id = '21300000-0000-4000-8000-000000000003' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 0 0 42501 0 0 0'), 'self-approval: HR cannot resolve their own HR request (HQ3)');
+  pg_temp.want('1 1 0 0 0 0 0 0 0 0 42501 0 0 0'), 'self-approval: HR cannot resolve their own HR request (HQ3) (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.hr_requests set person_id = 'a0000000-0000-4000-8000-000000000012', status = 'resolved'
     where id = '21300000-0000-4000-8000-000000000003' $q$),
   pg_temp.everyone('42501'), 'self-approval: nobody moves an HR request to another person (person_id is not updatable)');
@@ -322,19 +322,19 @@ select is(pg_temp.matrix('select 1 from public.employee_onboarding_items'),
   pg_temp.want('2 2 1 0 0 0 0 0 1 1 2 1 1 1'), 'employee_onboarding_items: joiner, line, HR, owner, Portal Admin for it');
 select is(pg_temp.matrix($q$ insert into public.employee_onboarding_items (person_id, item, category)
     values ('a0000000-0000-4000-8000-000000000010', 'Email', 'it') returning id $q$),
-  pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501'), 'employee_onboarding_items insert: HR');
+  pg_temp.want('1 1 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501'), 'employee_onboarding_items insert: HR (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.employee_onboarding_items set done_at = now() where id = '21400000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 0 0 1 0 0 1'), 'employee_onboarding_items update (OB1, it): HR, the Portal Admin');
+  pg_temp.want('1 1 0 0 0 0 0 0 0 0 1 0 0 1'), 'employee_onboarding_items update (OB1, it): HR, the Portal Admin (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.employee_onboarding_items set done_at = now() where id = '21400000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 0 0 1 0 1 0'), 'employee_onboarding_items update (OB2): HR, the owner');
+  pg_temp.want('1 1 0 0 0 0 0 0 0 0 1 0 1 0'), 'employee_onboarding_items update (OB2): HR, the owner (P2-T11: the Founder and the Business Head too)');
 
 select is(pg_temp.matrix('select 1 from public.policy_acknowledgements'),
-  pg_temp.want('0 0 0 0 0 0 0 0 0 1 2 0 0 1'), 'policy_acknowledgements: the employee and HR');
+  pg_temp.want('2 2 0 0 0 0 0 0 0 1 2 0 0 1'), 'policy_acknowledgements: the employee and HR (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ insert into public.policy_acknowledgements (person_id, policy, assigned_on)
     values ('a0000000-0000-4000-8000-000000000010', 'IT policy', '2026-12-22') returning id $q$),
-  pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501'), 'policy_acknowledgements insert: HR');
+  pg_temp.want('1 1 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501'), 'policy_acknowledgements insert: HR (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.policy_acknowledgements set acknowledged_at = now() where id = '21500000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 0 1 42501 0 0 0'), 'policy_acknowledgements update: only the employee acknowledges, not HR for them (P4-T06, spec @emp)');
+  pg_temp.want('42501 42501 0 0 0 0 0 0 0 1 42501 0 0 0'), 'policy_acknowledgements update: only the employee acknowledges, not HR for them (P4-T06, spec @emp) (P2-T11: the Founder and the Business Head reach the row now, and the guard refuses them)');
 
 select is(pg_temp.matrix($q$ insert into public.role_profiles (role, home_page, get_started_steps, joiner_items)
     values ('employee', '/x', '[]', '[]') $q$),
@@ -349,11 +349,11 @@ select is(pg_temp.matrix('select 1 from public.joiner_setups'),
 select is(pg_temp.matrix('select draft from public.joiner_setups'), pg_temp.everyone('42501'),
   'joiner_setups: the private draft step is not selectable on the table');
 select is(pg_temp.matrix('select 1 from public.joiner_setups_public where draft is not null'),
-  pg_temp.want('0 0 0 0 0 0 0 0 0 0 3 0 0 0'), 'joiner_setups_public: the private step for HR only (BUILD_PLAN P1-T04)');
+  pg_temp.want('3 3 0 0 0 0 0 0 0 0 3 0 0 0'), 'joiner_setups_public: the private step for HR only (BUILD_PLAN P1-T04) (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ insert into public.joiner_setups (work_email, full_name) values ('new.joiner4@kigantoglobal.test', 'New Joiner Four') returning id $q$),
-  pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501'), 'joiner_setups insert: HR');
+  pg_temp.want('1 1 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501'), 'joiner_setups insert: HR (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.joiner_setups set step = 2 where id = '21600000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 0 0 1 0 0 0'), 'joiner_setups update: HR');
+  pg_temp.want('1 1 0 0 0 0 0 0 0 0 1 0 0 0'), 'joiner_setups update: HR (P2-T11: the Founder and the Business Head too)');
 
 -- SR1 (emp, approver AM): top, hr; am (approver); tl, dmh (above emp). SR2 (exec, approver HoS): top,
 -- hr; hos (approver and above).
@@ -362,7 +362,7 @@ select is(pg_temp.matrix('select 1 from public.setup_requests'),
 select is(pg_temp.matrix($q$ insert into public.setup_requests (person_id, kind, scope_id, approver_id)
     values ('a0000000-0000-4000-8000-000000000010', 'brand_member', 'b0000000-0000-4000-8000-000000000002',
             'a0000000-0000-4000-8000-000000000008') returning id $q$),
-  pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501'), 'setup_requests insert: HR');
+  pg_temp.want('1 1 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501'), 'setup_requests insert: HR (P2-T11: the Founder and the Business Head too)');
 -- No self-approval: HR files every setup request (no requester column), so a direct write keeps it
 -- pending; the approver decides through the approval RPC (P1-T04b).
 select is(pg_temp.matrix($q$ insert into public.setup_requests (person_id, kind, scope_id, approver_id, status)
@@ -370,9 +370,9 @@ select is(pg_temp.matrix($q$ insert into public.setup_requests (person_id, kind,
             'a0000000-0000-4000-8000-000000000008', 'approved') returning id $q$),
   pg_temp.everyone('42501'), 'self-approval: a setup request is filed only as pending, by HR too');
 select is(pg_temp.matrix($q$ update public.setup_requests set note = 'Starts Monday' where id = '21700000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 0 0 1 0 0 0'), 'setup_requests update (SR1, still pending): HR');
+  pg_temp.want('1 1 0 0 0 0 0 0 0 0 1 0 0 0'), 'setup_requests update (SR1, still pending): HR (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.setup_requests set status = 'approved' where id = '21700000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 0 0 42501 0 0 0'), 'self-approval: HR, who files SR1, cannot approve it (the approver decides through the RPC)');
+  pg_temp.want('42501 42501 0 0 0 0 0 0 0 0 42501 0 0 0'), 'self-approval: HR, who files SR1, cannot approve it (the approver decides through the RPC) (P2-T11: the Founder and the Business Head reach the row now, and the guard refuses them)');
 
 -- =====================================================================================================
 -- Sheets
@@ -397,16 +397,16 @@ select is(pg_temp.matrix('select url from public.work_sheets'), pg_temp.everyone
 select is(pg_temp.matrix('select 1 from public.work_sheets_public where url is not null'),
   pg_temp.want('2 2 1 0 0 0 0 0 1 1 2 0 0 1'), 'work_sheets_public: the link for the person, line, HR, top; the Portal Admin only for their own');
 select is(pg_temp.matrix($q$ insert into public.work_sheets (person_id, setup_by) values ('a0000000-0000-4000-8000-000000000006', 'hr') returning id $q$),
-  pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501'), 'work_sheets insert: HR');
+  pg_temp.want('1 1 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501'), 'work_sheets insert: HR (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.work_sheets set header_locked = false where id = '21800000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 0 0 1 0 0 0'), 'work_sheets update: HR');
+  pg_temp.want('1 1 0 0 0 0 0 0 0 0 1 0 0 0'), 'work_sheets update: HR (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix('select 1 from public.work_sheet_columns'),
   pg_temp.want('1 1 1 0 0 0 0 0 1 1 1 0 0 0'), 'work_sheet_columns: as the sheet''s person (not the Portal Admin)');
 select is(pg_temp.matrix($q$ insert into public.work_sheet_columns (work_sheet_id, col_key, label, col_type, col_order)
     values ('21800000-0000-4000-8000-000000000001', 'notes', 'Notes', 'text', 2) returning id $q$),
-  pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501'), 'work_sheet_columns insert: HR');
+  pg_temp.want('1 1 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501'), 'work_sheet_columns insert: HR (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.work_sheet_columns set label = 'Hours worked' where id = '21810000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 0 0 1 0 0 0'), 'work_sheet_columns update: HR');
+  pg_temp.want('1 1 0 0 0 0 0 0 0 0 1 0 0 0'), 'work_sheet_columns update: HR (P2-T11: the Founder and the Business Head too)');
 -- WR1 (WS1, emp): top, hr, emp's line. WR2 (WS2, admin): top, hr, admin.
 select is(pg_temp.matrix('select 1 from public.work_sheet_rows'),
   pg_temp.want('2 2 1 0 0 0 0 0 1 1 2 0 0 1'), 'work_sheet_rows: the sheet and the row''s person');

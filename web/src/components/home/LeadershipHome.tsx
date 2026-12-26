@@ -24,7 +24,7 @@ import { UnitGrid, UnitScorecardsPlaceholder } from "./UnitGrid";
 export async function LeadershipHome({ ctx }: { ctx: HomeContext }) {
   await requireMe();
   const role = ctx.me.role;
-  // The Founder ("read") and the Business Head ("work") both keep these; the
+  // The Founder and the Business Head both keep these; the
   // checks only matter if a Portal Admin points another role at this layout.
   const teamWork = tasksAccess(role) !== "own";
   const handoffs = handoffsAccess(role);

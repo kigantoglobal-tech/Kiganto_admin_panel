@@ -58,8 +58,7 @@ function href(view: TaskView, layout: string, finished: boolean) {
  * board. Filters live in the URL so every view is shareable (docs/09 §3).
  * Who files tasks (docs/04 §3 W) gets New task and N (docs/09 §3); everyone
  * else sees My tasks only, the tasks assigned to them (decision D9 (a), P1-T14
- * round 2b), and the Founder reads every view and files no task. RLS decides
- * every row.
+ * round 2b). RLS decides every row.
  */
 export default async function TasksPage({
   searchParams,
@@ -78,14 +77,11 @@ export default async function TasksPage({
   const layout = one(params.layout) === "board" ? "board" : "table";
   const finished = one(params.finished) === "1";
   const current = views.find((item) => item.id === view) ?? views[0];
-  // The empty-state hint fits the reader (QA D14, P1-T14 round 2c): the Founder
-  // reads every view but files and works none.
+  // The empty-state hint fits the reader (QA D14, P1-T14 round 2c).
   const hint =
     access === "work"
       ? current.hint
-      : access === "own"
-        ? "Tasks assigned to you show here, nearest due first."
-        : "No tasks here.";
+      : "Tasks assigned to you show here, nearest due first.";
 
   const rows = await loadTaskList(view, finished);
   const alerts = rows

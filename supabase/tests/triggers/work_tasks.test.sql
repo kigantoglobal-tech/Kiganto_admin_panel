@@ -416,11 +416,11 @@ select ok(private.next_task_key() ~ '^KG-[0-9]+$' and not exists (select 1 from 
 select is(pg_temp.self_ins(pg_temp.pid(1)) || ' ' || pg_temp.self_ins(pg_temp.pid(5)) || ' ' || pg_temp.self_ins(pg_temp.pid(6))
           || ' ' || pg_temp.self_ins(pg_temp.pid(7)) || ' ' || pg_temp.self_ins(pg_temp.pid(11)) || ' ' || pg_temp.self_ins(pg_temp.pid(12))
           || ' ' || pg_temp.self_ins(pg_temp.pid(13)) || ' ' || pg_temp.self_ins(pg_temp.pid(14)),
-  '42501 42501 42501 42501 42501 42501 42501 42501',
-  'self: the Founder, Head of Sales, Sales exec, Sales Ops, HR, Talent, Finance and the Portal Admin file no task for themselves (docs/04 §3, round 2b)');
+  '1 42501 42501 42501 42501 42501 42501 42501',
+  'self: the Founder does since P2-T11; the Head of Sales, Sales exec, Sales Ops, HR, Talent, Finance and the Portal Admin file no task for themselves (docs/04 §3, round 2b)');
 select is(pg_temp.msg_as(pg_temp.pid(11), format($q$ insert into public.tasks (key, title, department_id, unit_id, assigned_by, assignee_id, due_at)
     select '', 'x', d.id, d.unit_id, %L, %L, now() + interval '2 days' from public.departments d where d.code = 'hr' $q$, pg_temp.pid(11), pg_temp.pid(11))),
-  'tasks: this role does not file tasks; the Business Head, DMH, Operations Head, Account Managers, Team Leads and employees do (docs/04 §3)',
+  'tasks: this role does not file tasks; the Founder, Business Head, DMH, Operations Head, Account Managers, Team Leads and employees do (docs/04 §3)',
   'self: in plain words');
 
 -- ---- L-3 / QA decision 1: decisions only after submission ----------------------------------------------
@@ -628,7 +628,8 @@ select is(pg_temp.run_as(pg_temp.p('tl'), format($q$ insert into public.projects
   '42501 1', 'N-4: a TL files a project without a value, never with one');
 
 -- =====================================================================================================
--- Round 2c (QA D13, D15; coordinator decisions): the Founder reads tasks only; notes follow changes
+-- Round 2c (QA D13, D15; coordinator decisions): the Founder read tasks only; notes follow changes.
+-- P2-T11 (user decision 2026-12-25) turned D13 round: the Founder works on tasks as the Business Head does.
 -- =====================================================================================================
 -- t(50) was filed by the Founder for the BH with the Founder as reviewer (as the seed's KG-1038), t(51)
 -- assigned to the Founder, and t(52) filed by the BH for the DMH, all by trusted code (the owner), as a
@@ -650,45 +651,45 @@ select is((select count(*)::text from public.tasks t join public.people p on p.i
   '0 true true', 'D13: no seed task is assigned to or reviewed by the Founder; KG-1039 is the BH''s, KG-1038 (filed by the Founder) is reviewed by the BH');
 select is(pg_temp.run_as(pg_temp.pid(1), $q$ update public.tasks set title = title || ' (edited)' where key = 'KG-1038' $q$)
           || ' ' || pg_temp.run_as(pg_temp.pid(1), $q$ update public.tasks set title = title || ' (edited)' where key = 'KG-1039' $q$),
-  '0 0', 'D13: the Founder edits neither KG-1038 nor KG-1039, which it only filed (RLS gives no update, 0 rows)');
+  '1 1', 'P2-T11: the Founder edits KG-1038 and KG-1039, which it only filed');
 
--- ---- D13: the Founder changes no task, including its own ----------------------------------------------
+-- ---- P2-T11: the Founder changes any task, including its own ----------------------------------------------
 select is(pg_temp.run_as(pg_temp.pid(1), pg_temp.mv(51, 'acknowledged'))
           || ' ' || pg_temp.run_as(pg_temp.pid(1), format($q$ update public.tasks set title = 'Founder edit' where id = %L $q$, pg_temp.t(51)))
           || ' ' || pg_temp.run_as(pg_temp.pid(1), format($q$ insert into public.task_events (task_id, actor_id, kind, note) values (%L, %L, 'note', 'x') $q$, pg_temp.t(51), pg_temp.pid(1))),
-  '42501 42501 42501', 'D13, D15: on a task assigned to it (by trusted code), the Founder neither moves, edits nor notes it');
+  '1 1 1', 'P2-T11: on a task assigned to it, the Founder moves, edits and notes it');
 select is(pg_temp.run_as(pg_temp.pid(1), format('select * from public.task_move(%L, %L, %L)', pg_temp.t(50), 'cancelled', 'Not needed'))
           || ' ' || pg_temp.run_as(pg_temp.pid(1), format($q$ update public.tasks set due_at = due_at + interval '1 day' where id = %L $q$, pg_temp.t(50))),
-  '42501 42501', 'D13: on a task it filed and reviews, the Founder neither cancels nor reschedules it (no assigner or reviewer exemption)');
+  '1 1', 'P2-T11: on a task it filed and reviews, the Founder cancels and reschedules it');
 select is(pg_temp.msg_as(pg_temp.pid(1), format($q$ update public.tasks set title = 'Founder edit' where id = %L $q$, pg_temp.t(51))),
-  'tasks: the Founder reads tasks only (docs/04 §3)', 'D13: in plain words');
+  'ok', 'P2-T11: and nothing is said against it');
 
--- ---- D13: nobody assigns a task to the Founder ---------------------------------------------------------
+-- ---- P2-T11: a task may be the Founder's, or be reviewed by the Founder ---------------------------------------------------------
 select is(pg_temp.run_as(pg_temp.p('bh'), format($q$
   insert into public.tasks (key, title, department_id, unit_id, assigned_by, assignee_id, due_at)
   select '', 'For the Founder (P1-T14 round 2c)', d.id, d.unit_id, %L, %L, now() + interval '2 days'
   from public.departments d where d.code = 'management' $q$, pg_temp.p('bh'), pg_temp.pid(1))),
-  '22023', 'D13: the BH files no task for the Founder');
+  '1', 'P2-T11: the BH files a task for the Founder');
 select is(pg_temp.msg_as(pg_temp.p('bh'), format($q$
   insert into public.tasks (key, title, department_id, unit_id, assigned_by, assignee_id, due_at)
   select '', 'For the Founder (P1-T14 round 2c)', d.id, d.unit_id, %L, %L, now() + interval '2 days'
   from public.departments d where d.code = 'management' $q$, pg_temp.p('bh'), pg_temp.pid(1))),
-  'tasks: the Founder reads tasks only, so no task is assigned to the Founder (docs/04 §3)', 'D13: in plain words');
+  'ok', 'P2-T11: with no message');
 select is(pg_temp.run_as(pg_temp.p('bh'), format($q$ update public.tasks set assignee_id = %L where id = %L $q$, pg_temp.pid(1), pg_temp.t(52)))
           || ' ' || pg_temp.run_as(pg_temp.p('bh'), format($q$ update public.tasks set assignee_id = %L where id = %L $q$, pg_temp.p('tl'), pg_temp.t(52))),
-  '22023 1', 'D13: the BH does not reassign a task to the Founder (control: it reassigns it to the Team Lead)');
+  '1 1', 'P2-T11: the BH reassigns a task to the Founder, as to the Team Lead');
 select is(pg_temp.run_as(pg_temp.p('bh'), format($q$
   insert into public.tasks (key, title, department_id, unit_id, assigned_by, assignee_id, reviewer_id, due_at)
   select '', 'Reviewed by the Founder (P1-T14 round 2c)', d.id, d.unit_id, %L, %L, %L, now() + interval '2 days'
   from public.departments d where d.code = 'management' $q$, pg_temp.p('bh'), pg_temp.p('bh'), pg_temp.pid(1))),
-  '22023', 'D13: the BH files no task with the Founder as reviewer');
+  '1', 'P2-T11: the BH files a task with the Founder as reviewer');
 select is(pg_temp.msg_as(pg_temp.p('bh'), format($q$ update public.tasks set reviewer_id = %L where id = %L $q$, pg_temp.pid(1), pg_temp.t(52))),
-  'tasks: the Founder reads tasks only, so no task is reviewed by the Founder (docs/04 §3)', 'D13: nor names the Founder reviewer by a change, in plain words');
+  'ok', 'P2-T11: and names the Founder reviewer by a change');
 select is(pg_temp.run_as(pg_temp.p('bh'), format($q$ update public.tasks set reviewer_id = %L where id = %L $q$, pg_temp.pid(1), pg_temp.t(52)))
           || ' ' || pg_temp.run_as(pg_temp.p('bh'), format($q$ update public.tasks set reviewer_id = %L where id = %L $q$, pg_temp.p('bh'), pg_temp.t(52))),
-  '22023 1', 'D13: the reviewer change to the Founder is 22023 (control: the BH names itself reviewer, 1)');
+  '1 1', 'P2-T11: the reviewer becomes the Founder, or the BH itself');
 
--- ---- D13: the recurring job files nothing for a department the Founder leads ---------------------------
+-- ---- D13, kept: the recurring job files nothing for a department the Founder leads ---------------------------
 insert into public.task_templates (id, name, department_id, items, recurrence) values
   ('14150000-0000-4000-8000-000000000020', 'Founder-led daily (P1-T14 round 2c)', pg_temp.dept('management'),
    '[{"title": "Founder-led sweep (P1-T14 round 2c)"}]', 'FREQ=DAILY');

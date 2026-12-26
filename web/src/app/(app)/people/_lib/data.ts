@@ -10,6 +10,7 @@ import {
   type PolicyRow,
   seesLeavers,
   shownStatus,
+  keepsRecords,
 } from "./model";
 
 /**
@@ -322,7 +323,7 @@ export async function loadJoining(id: string): Promise<Joining | null> {
       // Nobody ticks their own documents (guard_onboarding_items).
       can_tick:
         !(id === me.person.id && isDocumentsItem(i.item)) &&
-        (me.role === "hr" ||
+        (keepsRecords(me.role) ||
           i.owner_id === me.person.id ||
           (me.role === "portal_admin" && i.category === "it")),
     })),

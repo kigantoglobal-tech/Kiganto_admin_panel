@@ -149,8 +149,8 @@ describe("access (docs/04 §3)", () => {
     const by = Object.fromEntries(APP_ROLES.map((r) => [r, billingAccess(r)]));
     const readers = Object.entries(by).filter(([, a]) => a !== "none");
     expect(Object.fromEntries(readers)).toEqual({
-      founder: "read",
-      business_head: "read",
+      founder: "write",
+      business_head: "write",
       sales_head: "read",
       account_manager: "send",
       finance: "write",

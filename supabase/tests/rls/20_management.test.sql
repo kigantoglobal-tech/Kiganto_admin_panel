@@ -237,18 +237,18 @@ select is(pg_temp.matrix('select 1 from public.performance_reviews'),
   pg_temp.want('3 3 1 0 1 1 0 0 1 0 3 1 0 0'), 'performance_reviews: docs/04 §6 audience');
 select is(pg_temp.matrix($q$ insert into public.performance_reviews (person_id, cycle, reviewer_id, due_on)
     values ('a0000000-0000-4000-8000-000000000010', '2027-H1', 'a0000000-0000-4000-8000-000000000009', '2027-07-15') returning id $q$),
-  pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501'), 'performance_reviews insert: HR');
+  pg_temp.want('1 1 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501'), 'performance_reviews insert: HR (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.performance_reviews set score = 4 where id = '20300000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 1 0 1 0 0 0'), 'performance_reviews update (PR1): HR and the reviewer TL');
+  pg_temp.want('1 1 0 0 0 0 0 0 1 0 1 0 0 0'), 'performance_reviews update (PR1): HR and the reviewer TL (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.performance_reviews set status = 'acknowledged' where id = '20300000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 0 0 0 42501 1 0 0 0 0 42501 0 0 0'),
-  'performance_reviews update (PR2, submitted): only the employee acknowledges; not the reviewer (P1-T04m R2-M2), nor HR (round 2, M-3)');
+  pg_temp.want('42501 42501 0 0 42501 1 0 0 0 0 42501 0 0 0'),
+  'performance_reviews update (PR2, submitted): only the employee acknowledges; not the reviewer (P1-T04m R2-M2), nor HR (round 2, M-3) (P2-T11: the Founder and the Business Head reach the row now, and the guard refuses them)');
 select is(pg_temp.matrix($q$ update public.performance_reviews set status = 'draft' where id = '20300000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 0 0 0 1 42501 0 0 0 0 42501 0 0 0'),
-  'R2: the employee cannot move their review back to draft; nor HR after submission (round 2, M-3: only the reviewer)');
+  pg_temp.want('1 1 0 0 1 42501 0 0 0 0 42501 0 0 0'),
+  'R2: the employee cannot move their review back to draft; nor HR after submission (round 2, M-3: only the reviewer) (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.performance_reviews set reviewer_id = 'a0000000-0000-4000-8000-000000000003'
                              where id = '20300000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 42501 0 1 0 0 0'), 'R2: only HR changes the reviewer');
+  pg_temp.want('1 1 0 0 0 0 0 0 42501 0 1 0 0 0'), 'R2: only HR changes the reviewer (P2-T11: the Founder and the Business Head too)');
 
 -- =====================================================================================================
 create temp table mod (t text) on commit drop;

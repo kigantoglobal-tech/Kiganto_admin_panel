@@ -22,6 +22,7 @@ import {
   filterDirectory,
   policySummaries,
   seesLeavers,
+  keepsRecords,
 } from "../_lib/model";
 import { AskHrForm, AskLeaveForm, AssignPolicyForm } from "./PeopleForms";
 import {
@@ -115,6 +116,7 @@ export async function DirectoryTab({
 /** docs/02 F21: a person asks, their manager or HR decides. No balances: HRMS has them (Q-09). */
 export async function LeaveTab() {
   const me = await requireMe();
+  const cancels = keepsRecords(me.role);
   const [mine, waiting, decided, on] = await Promise.all([
     loadLeave({ person: me.person.id }),
     loadLeave("waiting"),
@@ -138,7 +140,7 @@ export async function LeaveTab() {
               <LeaveList
                 rows={waiting.rows}
                 own={false}
-                hr={badges}
+                hr={cancels}
                 today={today}
                 badges={badges}
                 empty="Nothing is waiting."
@@ -177,7 +179,7 @@ export async function LeaveTab() {
           <LeaveList
             rows={mine.rows}
             own
-            hr={badges}
+            hr={cancels}
             today={today}
             badges={false}
             empty="You have not asked for leave here."
@@ -193,7 +195,7 @@ export async function LeaveTab() {
               <LeaveList
                 rows={decided.rows}
                 own={false}
-                hr={badges}
+                hr={cancels}
                 today={today}
                 badges={badges}
                 empty="Nothing decided yet."
@@ -211,18 +213,17 @@ export async function LeaveTab() {
 
 export async function HrRequestsTab() {
   const me = await requireMe();
-  const answers = me.role === "hr";
-  const reads = answers || ["founder", "business_head"].includes(me.role);
+  const answers = keepsRecords(me.role);
   const [mine, others, on, otherHr] = await Promise.all([
     loadHrRequests("mine"),
-    reads ? loadHrRequests("others") : null,
+    answers ? loadHrRequests("others") : null,
     loadSwitches(),
     loadOtherHr(),
   ]);
   const now = new Date();
   return (
     <div className="flex flex-col gap-5">
-      {reads ? (
+      {answers ? (
         <Card id="hr-others" title="Requests to HR">
           {others === null ? (
             <Failed what="The requests to HR" />
@@ -232,6 +233,7 @@ export async function HrRequestsTab() {
                 rows={others.rows}
                 own={false}
                 canAnswer={answers}
+                badges={me.role === "hr"}
                 now={now}
                 empty="No requests."
               />
@@ -274,11 +276,11 @@ export async function HrRequestsTab() {
 
 export async function PoliciesTab() {
   const me = await requireMe();
-  const isHr = me.role === "hr";
+  const assigns = keepsRecords(me.role);
   const [mine, all, directory] = await Promise.all([
     loadPolicies("mine"),
-    isHr ? loadPolicies("all") : null,
-    isHr ? loadDirectory() : null,
+    assigns ? loadPolicies("all") : null,
+    assigns ? loadDirectory() : null,
   ]);
   const lines = all ? policySummaries(all.rows) : [];
   return (
@@ -290,7 +292,7 @@ export async function PoliciesTab() {
           <MyPolicies rows={mine.rows} />
         )}
       </Card>
-      {isHr ? (
+      {assigns ? (
         <>
           <Card id="policies-all" title="Who has acknowledged">
             {all === null ? (

@@ -767,11 +767,11 @@ select is_empty(
   $$ select * from pg_temp.mismatch(
        'select array_agg(md5(id::text)::uuid order by id) from public.audit_log',
        'select array_agg(md5(id::text)::uuid order by id) from public.audit_log a
-        where (public.my_role() = ''founder'' or (public.my_role() = ''portal_admin'' and public.can_see_audit_row(a.table_name)))
+        where (public.is_top() or (public.my_role() = ''portal_admin'' and public.can_see_audit_row(a.table_name)))
           and (coalesce(a.table_name, '''') <> all (array[''threads'', ''thread_messages'', ''thread_participants'',
                                                           ''message_reactions'', ''attachments'', ''reviews''])
                or public.can_read_audit_content(a.id))') $$,
-  'audit_log_select (02d round 2) shows each user exactly the rows of P1-T04b''s 05d text');
+  'audit_log_select (02d round 2) shows each user exactly the rows of P1-T04b''s 05d text, the Business Head as the Founder since P2-T11');
 select ok(
   cardinality(pg_temp.ids('a0000000-0000-4000-8000-000000000001',
     $q$ select array_agg(md5(id::text)::uuid) from public.audit_log where table_name in ('threads', 'thread_participants') $q$)) > 0
@@ -862,7 +862,7 @@ select is_empty(
   ('public.current_person_id()', '8d85178b71e63f43963346d5c6250d15'),
   ('public.in_line_of(uuid)', '8ccc6c952590c533440683d50cd38761'),
   -- P3-T01 round 2: the Business Head reads integration_connection; no copy has a set form of that type
-  ('private.can_read_record_content(text, uuid)', '42bf15b5805f61b8c93b3e54653839c0'),
+  ('private.can_read_record_content(text, uuid)', '7efe9ca2d2b455eeb2494f13f7cc2a11'),  -- P2-T11: a joiner sheet's files stay HR's; no set-form copy has it
   ('private.delivery_brand(uuid)', 'b4dcbbd9b739e0b576f3dde4fc4afb33'),
   ('private.department_ids(boolean)', 'f8373f2900ee0faa9ab28f6e96f01b27'),
   ('private.in_project(uuid)', '7faa2b986660df007479dfd2a56700e6'),

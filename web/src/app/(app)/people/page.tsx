@@ -6,6 +6,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
 import { istDateKey } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
+import { isTop } from "@/lib/top";
 import { JoinerApprovalWindow } from "./_components/JoinerApprovalCard";
 import { JoinerSetupPanel } from "./_components/JoinerSetupPanel";
 import {
@@ -48,7 +49,7 @@ const TABS = [
 /**
  * /people (P4-T06, docs/02 F21): the directory, leave, HR requests and
  * policies, beside P1-T21's Joiners tab and New joiner side panel (docs/09
- * §8). HR fills joiner sheets; the Founder and the Business Head read them
+ * §8). HR, the Founder and the Business Head fill joiner sheets
  * (joiner_setups RLS). ?joiner=<id> (or new) opens the panel over the Joiners
  * tab; ?setup_request=<id> and ?joiner_approval=<id> open their centred window
  * over any tab, from the bell, an email or an alert.
@@ -70,7 +71,7 @@ export default async function PeoplePage({
   const approvalParam = one(params.joiner_approval);
   const approvalId =
     approvalParam && UUID.test(approvalParam) ? approvalParam : null;
-  const isHr = me.role === "hr";
+  const fillsSheets = me.role === "hr" || isTop(me.role);
   // The same three roles read the joiner sheets and may list who has left.
   const seesJoiners = seesLeavers(me.role);
   const tabs = TABS.filter((t) => t.id !== "joiners" || seesJoiners);
@@ -83,7 +84,7 @@ export default async function PeoplePage({
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="flex-1 text-2xl font-semibold">People</h1>
-        {isHr ? (
+        {fillsSheets ? (
           <Link
             href="/people?joiner=new"
             scroll={false}
@@ -125,7 +126,7 @@ export default async function PeoplePage({
 /** P1-T21's tab and side panel, as they were. */
 async function JoinersTab({ joiner }: { joiner: string | null }) {
   const me = await requireMe();
-  const isHr = me.role === "hr";
+  const fillsSheets = me.role === "hr" || isTop(me.role);
   const supabase = await createClient();
   const [rows, options] = await Promise.all([
     loadJoiners(supabase),
@@ -135,7 +136,7 @@ async function JoinersTab({ joiner }: { joiner: string | null }) {
   let sheet: JoinerSheet | null = null;
   let progress: JoinerProgress | null = null;
   let panelState: "closed" | "open" | "missing" | "error" = "closed";
-  if (joiner === "new" && isHr) {
+  if (joiner === "new" && fillsSheets) {
     panelState = "open";
   } else if (joiner && UUID.test(joiner)) {
     const loaded = await loadJoinerSheet(supabase, joiner);
@@ -169,7 +170,8 @@ async function JoinersTab({ joiner }: { joiner: string | null }) {
           options={options}
           sheet={sheet}
           progress={progress}
-          canEdit={isHr}
+          canEdit={fillsSheets}
+          privateDetails={me.role === "hr"}
           closeHref="/people?tab=joiners"
         />
       ) : panelState === "open" ? (

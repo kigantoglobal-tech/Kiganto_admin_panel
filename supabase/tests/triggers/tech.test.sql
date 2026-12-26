@@ -83,15 +83,15 @@ create function pg_temp.rights(p int, n int) returns text language sql as $$
     'select concat(can_edit::int, can_work::int, can_lead::int, can_accept::int, can_decide::int) from public.tech_project_rights(%L)', pg_temp.i(n))), '-');
 $$;
 select is((select string_agg(lpad(n::text, 2, '0') || ' ' || pg_temp.rights(n, 1), ' | ' order by n) from generate_series(1, 14) n),
-  '01 00000 | 02 11110 | 03 - | 04 11110 | 05 - | 06 - | 07 - | 08 11010 | 09 00000 | 10 00000 | 11 - | 12 - | 13 - | 14 -',
-  'rights on a Tech project of b1 (edit, work, lead, accept, decide): the Founder reads; BH and OH all; the AM without the lead part; the social media team on b1 reads; nobody else has a row');
+  '01 11110 | 02 11110 | 03 - | 04 11110 | 05 - | 06 - | 07 - | 08 11010 | 09 00000 | 10 00000 | 11 - | 12 - | 13 - | 14 -',
+  'rights on a Tech project of b1 (edit, work, lead, accept, decide): the Founder (since P2-T11), BH and OH all; the AM without the lead part; the social media team on b1 reads; nobody else has a row (P2-T11)');
 select is(array[pg_temp.rights(91, 1), pg_temp.rights(92, 1), pg_temp.rights(93, 1)], '{11110,01000,-}'::text[],
   'the Tech Team Lead leads it; its owner works on it; another developer does not see it');
 select is((select string_agg(lpad(n::text, 2, '0'), ' ' order by n) from generate_series(1, 14) n
            where pg_temp.val(n, format('select count(*)::text from public.tech_project_people(%L)', pg_temp.i(1))) not in ('0')),
-  '02 04 08', 'the people list: for the people who work on the project only');
+  '01 02 04 08', 'the people list: for the people who work on the project only (P2-T11)');
 select is(pg_temp.val(91, format('select string_agg(right(person_id::text, 2), '' '' order by person_id) filter (where can_fix) || '' | '' || string_agg(right(person_id::text, 2), '' '' order by person_id) filter (where can_approve) from public.tech_project_people(%L)', pg_temp.i(1))),
-  '02 04 08 09 10 91 92 | 02 04 09', 'who can open it, and who may approve if the Team Lead asks: the Business Head, heads and Team Leads who can open it, not its owner nor the one asking');
+  '01 02 04 08 09 10 91 92 | 01 02 04 09', 'who can open it, and who may approve if the Team Lead asks: the Business Head, heads and Team Leads who can open it, not its owner nor the one asking (P2-T11)');
 select is((select count(*)::int from public.people p, generate_series(1, 3) n where private.is_project_worker(p.id)
            and ((p.id = any (threads.record_readers('project', pg_temp.i(n), null))) is distinct from private.can_fix_defect(p.id, pg_temp.i(n)))), 0,
   'the fixer check answers by the project''s readers, for everyone and every project');
@@ -117,7 +117,7 @@ select matches((select code from public.projects where name = 'By a job'), '^PRJ
 select is(pg_temp.upd(91, 'projects', 1, $$status = 'proposal_sent'$$), '22023: projects.status: this is not a next step of the project (docs/02 F26)', 'a proposal is not sent from drafting');
 select matches(pg_temp.upd(91, 'projects', 1, $$status = 'awaiting_approval'$$), '^22023: projects.approver_id: choose the Business Head', 'no approver, no approval');
 select matches(pg_temp.upd(91, 'projects', 1, format('status = ''awaiting_approval'', approver_id = %L', pg_temp.p(3))), '^22023: projects.approver_id', 'an approver who cannot open the project is refused');
-select matches(pg_temp.upd(91, 'projects', 1, format('status = ''awaiting_approval'', approver_id = %L', pg_temp.p(1))), '^22023: projects.approver_id', 'the Founder reads projects only (docs/04 §3; P2-T11 changes it)');
+select ok(private.can_approve_project(pg_temp.p(1), pg_temp.i(1)), 'the Founder can be named (P2-T11)');
 select matches(pg_temp.upd(91, 'projects', 1, format('status = ''awaiting_approval'', approver_id = %L', pg_temp.p(92))), '^22023: projects.approver_id', 'nor its owner');
 select is(pg_temp.upd(92, 'projects', 1, $$name = 'Mine'$$), 'done 0', 'an owner who is an employee does not change the project (policy, unchanged)');
 select is(pg_temp.upd(91, 'projects', 1, format('status = ''awaiting_approval'', approver_id = %L, waiting_since = ''2020-01-01'', approved_at = now(), approved_by = %L', pg_temp.p(4), pg_temp.p(91))), 'done 1', 'sent to the Operations Head');
@@ -129,8 +129,8 @@ select is(pg_temp.upd(91, 'projects', 1, $$status = 'proposal_sent'$$), '22023: 
 select is(pg_temp.upd(91, 'projects', 1, 'approved_at = now()'), 'done 1', 'a typed approval is ignored');
 select is((select approved_at from public.projects where id = pg_temp.i(1)), null, '... and nothing is approved');
 select is((select string_agg(lpad(n::text, 2, '0') || ' ' || left(pg_temp.decide(n, 1, false, null), 5), ' ' order by n) from generate_series(1, 14) n),
-  '01 42501 02 22023 03 42501 04 22023 05 42501 06 42501 07 42501 08 42501 09 42501 10 42501 11 42501 12 42501 13 42501 14 42501',
-  'who may decide, for the 14 roles: the Business Head and the approver (asked for a reason), nobody else');
+  '01 22023 02 22023 03 42501 04 22023 05 42501 06 42501 07 42501 08 42501 09 42501 10 42501 11 42501 12 42501 13 42501 14 42501',
+  'who may decide, for the 14 roles: the Business Head and the approver (asked for a reason), nobody else (P2-T11)');
 select matches(pg_temp.decide(91, 1, true), '^42501', 'whoever asked does not approve');
 select matches(pg_temp.decide(92, 1, true), '^42501', 'nor the owner');
 -- Cover: the Operations Head hands approvals to the Team Lead who asked, then to someone else.

@@ -343,13 +343,13 @@ select pg_temp.w(6), 'Fictional open task', d.id, pg_temp.b(1), pg_temp.id('tl')
 from public.departments d where d.code = 'social_media';
 insert into public.studio_items (id, brand_id, type, title, owner_id, due_on, stage) values (pg_temp.w(9), pg_temp.b(1), 'design', 'Fictional design', pg_temp.id('emp'), current_date, 'brief');
 select is(pg_temp.matrix(format('update public.tasks set sow_item_id = %L where id = %L', pg_temp.l(10), pg_temp.w(6))),
-  pg_temp.want('0,1,1,0,0,0,0,1,1,42501,0,0,0,0'), 'a task: the Business Head, the Digital Marketing Head, the brand''s Account Manager and the Team Lead who may edit it; not its assignee');
+  pg_temp.want('1,1,1,0,0,0,0,1,1,42501,0,0,0,0'), 'a task: the Founder (P2-T11), the Business Head, the Digital Marketing Head, the brand''s Account Manager and the Team Lead who may edit it; not its assignee');
 -- Without the Account Manager: today they may, P3-T05 leaves a post to the Social team.
 select is(replace(replace(pg_temp.matrix(format('update public.content_items set sow_item_id = %L where id = %L', pg_temp.l(11), pg_temp.w(1))), 'am 1 | ', ''), 'am 42501 | ', ''),
-  replace(pg_temp.want('0,0,1,0,0,0,0,x,1,1,0,0,0,0'), 'am x | ', ''), 'a post: those who edit it');
+  replace(pg_temp.want('1,1,1,0,0,0,0,x,1,1,0,0,0,0'), 'am x | ', ''), 'a post: those who edit it');
 -- Without the employee: today they may, P3-T08 leaves the line of a studio item to the lead.
 select is(replace(replace(pg_temp.matrix(format('update public.studio_items set sow_item_id = %L where id = %L', pg_temp.l(10), pg_temp.w(9))), 'emp 1 | ', ''), 'emp 42501 | ', ''),
-  replace(pg_temp.want('0,0,0,0,0,0,0,0,1,x,0,0,0,0'), 'emp x | ', ''), 'a studio item: the Team Lead who edits it');
+  replace(pg_temp.want('1,1,0,0,0,0,0,0,1,x,0,0,0,0'), 'emp x | ', ''), 'a studio item: the Team Lead who edits it, the Founder and the Business Head (P2-T11)');
 select is(pg_temp.act('tl', format('update public.tasks set sow_item_id = %L where id = %L', pg_temp.l(20), pg_temp.w(6))) || ', '
   || pg_temp.act('tl', format('update public.tasks set sow_item_id = %L where id = %L', pg_temp.l(13), pg_temp.w(6))) || ', '
   || pg_temp.act('tl', format('update public.tasks set sow_item_id = %L where id = %L', gen_random_uuid(), pg_temp.w(6))) || ', '
@@ -399,10 +399,10 @@ create function pg_temp.set_row(l int, c text) returns text language sql immutab
   select format('update public.monthly_deliverables set %s where sow_item_id = %L and month = %L', c, pg_temp.l(l), pg_temp.m0());
 $$;
 select is(pg_temp.matrix(pg_temp.set_row(10, 'correction_qty = 2, correction_note = ''Two went out by hand''')),
-  pg_temp.want('0,0,0,0,0,0,0,0,1,0,0,0,0,0'), 'the Team Lead of the line''s department corrects; the Account Manager does not');
+  pg_temp.want('1,1,0,0,0,0,0,0,1,0,0,0,0,0'), 'the Team Lead of the line''s department corrects, and the Founder and the Business Head (P2-T11); the Account Manager does not');
 select is(pg_temp.act('tl', pg_temp.set_row(11, 'correction_qty = 2, correction_note = ''x''')), '0', 'not a line of another department');
 select is(pg_temp.matrix(pg_temp.set_row(10, 'delivered_qty = 12')) || ' / ' || pg_temp.act('tl', pg_temp.set_row(10, 'corrected_by = null, corrected_at = now()')),
-  pg_temp.want('0,0,0,0,0,0,0,0,42501,0,0,0,0,0') || ' / 42501', 'nobody types the count, or who corrected it');
+  pg_temp.want('42501,42501,0,0,0,0,0,0,42501,0,0,0,0,0') || ' / 42501', 'nobody types the count, or who corrected it');
 -- S-1: the department that delivers a line, when it is not the one its service belongs to. 15 leads Studio.
 insert into public.people (id, work_email, full_name, role, unit_id, department_id, employment_status)
 select pg_temp.w(200), 't204.lead@kigantoglobal.test', 'Fictional Studio Lead', 'team_lead', d.unit_id, d.id, 'active' from public.departments d where d.code = 'studio';

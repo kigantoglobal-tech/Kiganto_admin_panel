@@ -2,7 +2,7 @@
 
 # Data model (Supabase Postgres)
 
-120 tables, 74 enums. Every table has row level security on. Unless marked otherwise, each table also has `id` (uuid, primary key), `created_at`, `created_by`, `updated_at` and `updated_by`, filled by the system.
+122 tables, 74 enums. Every table has row level security on. Unless marked otherwise, each table also has `id` (uuid, primary key), `created_at`, `created_by`, `updated_at` and `updated_by`, filled by the system.
 
 **Conventions.** Money is `bigint` paise (columns typed `money` below; the CSV templates use rupees with an `_inr` suffix and the importer converts). Times are `timestamptz` stored in UTC and shown in Asia/Kolkata. Dates that belong to a working day (`work_date`, `period_month`) are IST dates. Nothing is hard-deleted: records are cancelled, ended or archived, and the audit log keeps before and after values. People are linked by id, never by name.
 
@@ -90,7 +90,7 @@
 ## Tables by module
 
 - **Organisation:** [`business_units`](#business-units), [`departments`](#departments), [`people`](#people), [`people_private`](#people-private), [`people_costs`](#people-costs), [`access_grants`](#access-grants), [`delegations`](#delegations), [`allowed_email_domains`](#allowed-email-domains), [`holidays`](#holidays), [`sectors`](#sectors), [`studio_categories`](#studio-categories)
-- **Clients:** [`brands`](#brands), [`brand_contacts`](#brand-contacts), [`brand_members`](#brand-members), [`brand_links`](#brand-links), [`client_issues`](#client-issues)
+- **Clients:** [`brands`](#brands), [`brand_contacts`](#brand-contacts), [`whatsapp_stops`](#whatsapp-stops), [`brand_members`](#brand-members), [`brand_links`](#brand-links), [`client_issues`](#client-issues)
 - **Catalogue:** [`services`](#services), [`contracts`](#contracts), [`contract_services`](#contract-services), [`sows`](#sows), [`sow_items`](#sow-items), [`monthly_deliverables`](#monthly-deliverables)
 - **Sales:** [`opportunities`](#opportunities), [`opportunity_stage_history`](#opportunity-stage-history), [`calls`](#calls), [`growth_plans`](#growth-plans), [`proposals`](#proposals), [`proposal_follow_ups`](#proposal-follow-ups), [`onboarding_items`](#onboarding-items), [`platform_access`](#platform-access)
 - **Billing:** [`invoices`](#invoices), [`payments`](#payments)
@@ -101,7 +101,7 @@
 - **Influencers:** [`creators`](#creators), [`creator_outreach`](#creator-outreach), [`influencer_campaigns`](#influencer-campaigns), [`campaign_creators`](#campaign-creators)
 - **Studio:** [`studio_items`](#studio-items)
 - **AI and Tech:** [`defects`](#defects), [`releases`](#releases), [`incidents`](#incidents), [`evaluations`](#evaluations)
-- **Insight:** [`competitors`](#competitors), [`competitor_snapshots`](#competitor-snapshots), [`recommendations`](#recommendations), [`budget_plans`](#budget-plans), [`client_reports`](#client-reports)
+- **Insight:** [`competitors`](#competitors), [`competitor_snapshots`](#competitor-snapshots), [`recommendations`](#recommendations), [`budget_plans`](#budget-plans), [`client_reports`](#client-reports), [`client_report_deliveries`](#client-report-deliveries)
 - **Management:** [`decisions`](#decisions), [`kpi_definitions`](#kpi-definitions), [`kpi_targets`](#kpi-targets), [`kpi_measurements`](#kpi-measurements), [`performance_reviews`](#performance-reviews)
 - **Hiring:** [`requisitions`](#requisitions), [`requisition_events`](#requisition-events), [`candidates`](#candidates), [`candidate_stages`](#candidate-stages), [`interviews`](#interviews), [`interview_feedback`](#interview-feedback)
 - **People:** [`leave_requests`](#leave-requests), [`hr_requests`](#hr-requests), [`employee_onboarding_items`](#employee-onboarding-items), [`policy_acknowledgements`](#policy-acknowledgements), [`role_profiles`](#role-profiles), [`joiner_setups`](#joiner-setups), [`setup_requests`](#setup-requests), [`sheet_templates`](#sheet-templates), [`sheet_template_columns`](#sheet-template-columns), [`work_sheets`](#work-sheets), [`work_sheet_columns`](#work-sheet-columns), [`work_sheet_rows`](#work-sheet-rows), [`person_setup_steps`](#person-setup-steps), [`handovers`](#handovers)
@@ -357,6 +357,19 @@ People at the client.
 | `whatsapp_opt_in_at` | timestamptz |  | Account Manager | When consent was given |
 | `archived_at` | timestamptz |  | System (computed or set automatically) | When the contact was archived (kept, never deleted). Archived contacts receive nothing: every reader leaves them out |
 | `archived_by` | uuid | → `people` | System (computed or set automatically) | Who archived it |
+
+### whatsapp_stops
+
+Phone numbers whose owner said STOP on WhatsApp. It belongs to the number, on every brand, also when a contact with it is added later.
+
+- **Updated:** When a contact says STOP or START
+- **Who can see it (RLS):** Nobody reads the table: the brand page shows the STOP on each contact with that number. Written only by the WhatsApp webhook.
+
+| Column | Type | Rules | Who fills it | Meaning |
+|---|---|---|---|---|
+| `number_key` | text | required, unique | System (computed or set automatically) | SHA-256 of the number as WhatsApp writes it; the number itself is not kept here |
+| `stopped_at` | timestamptz |  | System (computed or set automatically) | Their last STOP |
+| `started_at` | timestamptz |  | System (computed or set automatically) | Their last START; later than the STOP, it takes it back |
 
 ### brand_members
 
@@ -1753,9 +1766,43 @@ Every report due to a client and when it was sent.
 | `period_end` | date | required | System (computed or set automatically) | To |
 | `due_at` | timestamptz | required | System (computed or set automatically) | Due (daily: 07:30 IST, to confirm) |
 | `sent_at` | timestamptz |  | System (computed or set automatically), Account Manager | Sent |
-| `channel` | text |  | System (computed or set automatically) | email, whatsapp |
-| `file_url` | text |  | System (computed or set automatically) | Report file |
-| `summary` | text |  | Account Manager, Team Lead (department head) | Interpretation and actions (monthly) |
+| `channel` | text |  | System (computed or set automatically) | email, whatsapp: how it reached the client |
+| `file_url` | text |  | System (computed or set automatically) | Report file. Not used: the whole report is in the email |
+| `summary` | text |  | Account Manager, Team Lead (department head) | Interpretation and actions (monthly). Written while the report is a draft |
+| `status` | text | required, default `'draft'` | System (computed or set automatically), Account Manager, Digital Marketing Head (Agency) | Daily: waiting (for the numbers), sending, sent or not_sent. Monthly: draft, approved (numbers and text fixed), sending, sent or not_sent. Only functions change it |
+| `status_note` | text |  | System (computed or set automatically) | Why it waits or was not sent, a short code (meta_late, meta_lost, zone_unknown, build_failed, no_contact, sending_off, no_answer, failed) |
+| `data` | jsonb |  | System (computed or set automatically) | The numbers as the client reads them. Fixed when the report is approved (monthly) or goes out (daily) |
+| `data_at` | timestamptz |  | System (computed or set automatically) | When the numbers were put together |
+| `approved_by` | uuid | → `people` | System (computed or set automatically) | Who approved the monthly report |
+| `approved_at` | timestamptz |  | System (computed or set automatically) | When it was approved |
+| `revision` | int | required, default `1` | System (computed or set automatically) | Goes up when a sent report is corrected |
+
+### client_report_deliveries
+
+Each contact a client report goes to, per channel, and what became of it. No address, number, message or message id is kept here.
+
+- **Updated:** With each client report
+- **Who can see it (RLS):** Brand visibility. Written only by the sending functions.
+- **Unique:** (report_id, revision, contact_id, channel)
+- **Unique where message_key is not null:** (message_key)
+
+| Column | Type | Rules | Who fills it | Meaning |
+|---|---|---|---|---|
+| `report_id` | uuid | required, → `client_reports` | System (computed or set automatically) | Report |
+| `brand_id` | uuid | required, → `brands` | System (computed or set automatically) | Brand |
+| `contact_id` | uuid | required, → `brand_contacts` | System (computed or set automatically) | Contact |
+| `channel` | text | required | System (computed or set automatically) | email or whatsapp |
+| `revision` | int | required, default `1` | System (computed or set automatically) | The report's revision it carries |
+| `state` | enum delivery_state | required, default `'waiting'` | System (computed or set automatically) | waiting, sending, sent, skipped, failed or provider_off (sending was switched off; the row says what would have been sent) |
+| `attempts` | int | required, default `0` | System (computed or set automatically) | Tries so far |
+| `next_at` | timestamptz |  | System (computed or set automatically) | Earliest next look, or until when the run that is sending holds it |
+| `address_key` | text |  | System (computed or set automatically) | SHA-256 of the address or number it goes to, so that one address gets a report once |
+| `detail` | text |  | System (computed or set automatically) | Why it was skipped or failed; a short code, never personal data |
+| `provider` | text |  | System (computed or set automatically) | The service that took it: gmail, resend or whatsapp_cloud |
+| `message_key` | text |  | System (computed or set automatically) | SHA-256 of WhatsApp's message id (the id itself holds the number), to match its delivery status |
+| `sent_at` | timestamptz |  | System (computed or set automatically) | Handed to the service |
+| `delivered_at` | timestamptz |  | System (computed or set automatically) | WhatsApp says it arrived |
+| `read_at` | timestamptz |  | System (computed or set automatically) | WhatsApp says it was read |
 
 ## Management
 

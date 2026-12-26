@@ -17,6 +17,7 @@ import { brandText, projectsAccess } from "../../tasks/_lib/access";
 import { AlertBadge } from "../../tasks/_shared/AlertBadge";
 import { loadAlertBadges } from "../../tasks/_shared/alert-badges";
 import { StepButtons } from "../../tech/_components/TechForm";
+import { AddMilestone } from "../../tech/_components/AddMilestone";
 import {
   MILESTONE_STEP_LABEL,
   milestoneSteps,
@@ -220,7 +221,8 @@ export default async function ProjectPage({ params }: { params: Params }) {
         ) : null}
         {milestones.length === 0 ? (
           <p className="text-muted-foreground text-sm">
-            No milestones yet. The project owner adds them at planning.
+            No milestones yet. The Team Lead or the Account Manager adds them at
+            planning.
           </p>
         ) : (
           <div className="relative overflow-x-auto rounded-xl border">
@@ -292,6 +294,7 @@ export default async function ProjectPage({ params }: { params: Params }) {
             </table>
           </div>
         )}
+        {rights?.can_edit ? <AddMilestone projectId={project.id} /> : null}
       </section>
 
       <section aria-labelledby="project-tasks" className="flex flex-col gap-2">

@@ -13,7 +13,6 @@ const ELSEWHERE: readonly string[] = [
   "/admin/alert-rules",
   "/admin/audit",
   "/admin/settings",
-  "/reports",
 ];
 
 /**

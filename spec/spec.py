@@ -9,6 +9,7 @@
 #   docs/03a-alert-rules.generated.md
 #   docs/05-data-model.generated.md
 #   docs/06-role-data-sheets-and-kpis.generated.md
+#   web/src/app/(app)/kpis/_lib/kpi-inputs.generated.json
 #   templates/import/*.csv and templates/import/README.md
 #
 # It also checks the spec: every foreign key points at a real table, every KPI and
@@ -303,6 +304,12 @@ whatsapp_opt_in_at: timestamptz @am -- When consent was given
 archived_at: timestamptz @sys -- When the contact was archived (kept, never deleted). Archived contacts receive nothing: every reader leaves them out
 archived_by: uuid fk:people @sys -- Who archived it
 """, when="At onboarding; when people change", rls="Same as the brand. Phone and email hidden from employees who are only observers.")
+
+T("whatsapp_stops", "Clients", "Phone numbers whose owner said STOP on WhatsApp. It belongs to the number, on every brand, also when a contact with it is added later.", """
+number_key: text req uniq @sys -- SHA-256 of the number as WhatsApp writes it; the number itself is not kept here
+stopped_at: timestamptz @sys -- Their last STOP
+started_at: timestamptz @sys -- Their last START; later than the STOP, it takes it back
+""", when="When a contact says STOP or START", rls="Nobody reads the table: the brand page shows the STOP on each contact with that number. Written only by the WhatsApp webhook.")
 
 T("brand_members", "Clients", "Who works on which brand, with history kept (to_date set, never deleted).", """
 brand_id: uuid req fk:brands imp @am/tl -- Brand
@@ -1188,10 +1195,35 @@ period_start: date req @sys -- From
 period_end: date req @sys -- To
 due_at: timestamptz req @sys -- Due (daily: 07:30 IST, to confirm)
 sent_at: timestamptz @sys/am -- Sent
-channel: text @sys -- email, whatsapp
-file_url: text @sys -- Report file
-summary: text @am/tl -- Interpretation and actions (monthly)
+channel: text @sys -- email, whatsapp: how it reached the client
+file_url: text @sys -- Report file. Not used: the whole report is in the email
+summary: text @am/tl -- Interpretation and actions (monthly). Written while the report is a draft
+status: text req def:'draft' @sys/am/dmh -- Daily: waiting (for the numbers), sending, sent or not_sent. Monthly: draft, approved (numbers and text fixed), sending, sent or not_sent. Only functions change it
+status_note: text @sys -- Why it waits or was not sent, a short code (meta_late, meta_lost, zone_unknown, build_failed, no_contact, sending_off, no_answer, failed)
+data: jsonb @sys -- The numbers as the client reads them. Fixed when the report is approved (monthly) or goes out (daily)
+data_at: timestamptz @sys -- When the numbers were put together
+approved_by: uuid fk:people @sys -- Who approved the monthly report
+approved_at: timestamptz @sys -- When it was approved
+revision: int req def:1 @sys -- Goes up when a sent report is corrected
 """, when="Daily job; monthly by the Account Manager", rls="Brand visibility.")
+
+T("client_report_deliveries", "Insight", "Each contact a client report goes to, per channel, and what became of it. No address, number, message or message id is kept here.", """
+report_id: uuid req fk:client_reports @sys -- Report
+brand_id: uuid req fk:brands @sys -- Brand
+contact_id: uuid req fk:brand_contacts @sys -- Contact
+channel: text req @sys -- email or whatsapp
+revision: int req def:1 @sys -- The report's revision it carries
+state: enum:delivery_state req def:'waiting' @sys -- waiting, sending, sent, skipped, failed or provider_off (sending was switched off; the row says what would have been sent)
+attempts: int req def:0 @sys -- Tries so far
+next_at: timestamptz @sys -- Earliest next look, or until when the run that is sending holds it
+address_key: text @sys -- SHA-256 of the address or number it goes to, so that one address gets a report once
+detail: text @sys -- Why it was skipped or failed; a short code, never personal data
+provider: text @sys -- The service that took it: gmail, resend or whatsapp_cloud
+message_key: text @sys -- SHA-256 of WhatsApp's message id (the id itself holds the number), to match its delivery status
+sent_at: timestamptz @sys -- Handed to the service
+delivered_at: timestamptz @sys -- WhatsApp says it arrived
+read_at: timestamptz @sys -- WhatsApp says it was read
+""", when="With each client report", rls="Brand visibility. Written only by the sending functions.")
 
 # ---------------- Management ----------------
 T("decisions", "Management", "Decision register: what is waiting for the Founder or Business Head.", """
@@ -1790,6 +1822,7 @@ UNIQUES = {
     "competitor_snapshots": [("unique", "competitor_id captured_on")],
     "budget_plans": [("unique", "brand_id month")],
     "client_reports": [("unique", "brand_id kind service_code period_start")],
+    "client_report_deliveries": [("unique", "report_id revision contact_id channel"), ("where message_key is not null", "message_key")],
     "sows": [("unique", "opportunity_id version")],
     "proposals": [("unique", "opportunity_id version")],
     "growth_plans": [("unique", "opportunity_id version")],
@@ -2249,6 +2282,18 @@ def write_sheets_and_kpis():
     with open(os.path.join(ROOT, "docs/06-role-data-sheets-and-kpis.generated.md"), "w", encoding="utf8", newline="\n") as f:
         f.write("".join(L))
 
+def write_kpi_inputs():
+    """web/.../kpis/_lib/kpi-inputs.generated.json: for /kpis/<code>, the columns each KPI reads, what each one means
+    and who fills it, as docs/06 says it. The web pin test (kpi-inputs.test.ts) compares it with spec/*.json."""
+    colmap = {f"{t['name']}.{c['name']}": c for t in TABLES for c in t["columns"]}
+    used = sorted({i for k in KPIS for i in k["inputs"]})
+    data = {"generated_by": "spec/spec.py. Do not edit by hand.",
+            "columns": {i: {"meaning": colmap[i]["desc"], "filled_by": [filler_name(b) for b in colmap[i]["by"]]} for i in used},
+            "kpis": {k["code"]: k["inputs"] for k in KPIS}}
+    with open(os.path.join(ROOT, "web/src/app/(app)/kpis/_lib/kpi-inputs.generated.json"), "w", encoding="utf8", newline="\n") as f:
+        json.dump(data, f, indent=1, ensure_ascii=False)
+        f.write("\n")
+
 def write_alerts_doc():
     L = [GEN_NOTE, "# Alert rules\n\n",
          f"{len(ALERTS)} rules. Each runs in the database on its schedule, opens one alert per episode (deduplicated), names an owner, escalates on time and clears itself when the condition is gone. Thresholds live in `alert_rules.params` and can be changed by the Founder or Business Head without a release.\n\n",
@@ -2510,6 +2555,7 @@ SETTINGS = {  # key: (value, description). Values marked Q-xx are placeholders u
         "Tools offered in the New joiner panel; each becomes a joiner checklist item for its owner (Q-41)"),
     "people_requests_in_panel": ({"leave": True, "hr_requests": True}, "Whether leave and HR requests are asked for in the panel; set one to false when HRMS takes it over (Q-09)"),
     "hr_request_sla_working_hours": (18, "HR request response time in working hours, 18 = 2 working days (placeholder, Q-09)"),
+    "leave_request_sla_working_hours": (18, "Time to decide a leave request in working hours, 18 = 2 working days (KPI HR-03; default, Q-09)"),
     "sheet_sync_minutes": (15, "How often each person's Google Sheet is read (F28)"),
     "people_sheets_folder": ("Shared drive / People sheets", "Where new Google Sheets are made; set by Portal Admin (Q-42)"),
     "page_owners": ({"ads": "department_lead", "content": "department_lead", "seo": "department_lead", "creators": "department_lead",
@@ -2807,6 +2853,6 @@ if __name__ == "__main__":
             if not c["by"]: problems.append(f"{t['name']}.{c['name']}: nobody fills it")
     if problems:
         print("SPEC CHECK FAILED:"); [print(" -", p) for p in problems]; sys.exit(1)
-    write_json(); write_data_model(); write_sheets_and_kpis(); write_alerts_doc(); write_sql(); write_reference_sql(); write_notification_kinds_sql(); write_push_endpoint(); nt = write_pgtap(); n = write_templates()
+    write_json(); write_data_model(); write_sheets_and_kpis(); write_kpi_inputs(); write_alerts_doc(); write_sql(); write_reference_sql(); write_notification_kinds_sql(); write_push_endpoint(); nt = write_pgtap(); n = write_templates()
     ncols = sum(len(t["columns"]) for t in TABLES)
     print(f"ok: {len(TABLES)} tables, {ncols} columns, {len(ENUMS)} enums, {len(KPIS)} KPIs, {len(ALERTS)} alert rules, {len(NOTIFS)} notification kinds, {n} import templates, {nt} schema tests")

@@ -164,7 +164,7 @@ select is(
         'meeting_participants.guard_columns -> guard_columns',
         'meetings.guard_columns -> guard_columns',
         'monthly_deliverables.guard_columns -> guard_columns',
-        'onboarding_items.guard_onboarding_items -> guard_onboarding_items',
+        'onboarding_items.guard_onboarding_items -> guard_deal_onboarding_items',
         'opportunities.guard_account_manager -> guard_account_manager',
         'opportunities.guard_leads -> guard_leads',
         'opportunities.guard_opportunities -> guard_opportunities',

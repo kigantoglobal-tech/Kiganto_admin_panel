@@ -803,7 +803,7 @@ cleared_at: timestamptz @integ.calendar -- When it left their calendar (kept, ne
 T("ad_accounts", "Performance ads", "Each brand's Meta ad account and Google Ads customer, connected through partner or manager access.", """
 brand_id: uuid req fk:brands imp @tl/admin -- Brand
 platform: enum:ad_platform req imp @tl/admin -- meta or google
-external_id: text req imp @tl/admin -- act_... or customer id without dashes
+external_id: text req imp @tl/admin -- The account number, digits only: no act_, no dashes
 name: text @integ.meta/integ.google_ads -- Account name
 currency: text def:'INR' @integ.meta/integ.google_ads -- Account currency
 connection_status: enum:connection_status def:'request_sent' @sys/integ.meta/integ.google_ads -- Health of the link
@@ -816,6 +816,7 @@ cpa_target: money imp @tl -- Target cost per acquisition (paise)
 owner_id: uuid fk:people imp @tl -- Ads executive on it
 last_synced_at: timestamptz @sys -- Freshness
 last_error: text @sys -- Last sync error
+history_read_at: timestamptz @sys -- When the first nightly read, which goes back 35 days, was finished; empty: the next one goes back as far
 """, when="At onboarding; caps when budgets change", rls="Brand visibility; Performance Ads department; Digital Marketing Head.")
 
 T("ad_campaigns", "Performance ads", "Campaigns from the platforms plus planned launch dates.", """

@@ -1796,6 +1796,7 @@ create table public.ad_accounts (
   owner_id uuid,
   last_synced_at timestamptz,
   last_error text,
+  history_read_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -1807,7 +1808,7 @@ comment on table public.ad_accounts is 'Each brand''s Meta ad account and Google
 comment on column public.ad_accounts.id is 'Primary key [filled by: sys]';
 comment on column public.ad_accounts.brand_id is 'Brand [filled by: tl, admin]';
 comment on column public.ad_accounts.platform is 'meta or google [filled by: tl, admin]';
-comment on column public.ad_accounts.external_id is 'act_... or customer id without dashes [filled by: tl, admin]';
+comment on column public.ad_accounts.external_id is 'The account number, digits only: no act_, no dashes [filled by: tl, admin]';
 comment on column public.ad_accounts.name is 'Account name [filled by: integ.meta, integ.google_ads]';
 comment on column public.ad_accounts.currency is 'Account currency [filled by: integ.meta, integ.google_ads]';
 comment on column public.ad_accounts.connection_status is 'Health of the link [filled by: sys, integ.meta, integ.google_ads]';
@@ -1820,6 +1821,7 @@ comment on column public.ad_accounts.cpa_target is 'Target cost per acquisition 
 comment on column public.ad_accounts.owner_id is 'Ads executive on it [filled by: tl]';
 comment on column public.ad_accounts.last_synced_at is 'Freshness [filled by: sys]';
 comment on column public.ad_accounts.last_error is 'Last sync error [filled by: sys]';
+comment on column public.ad_accounts.history_read_at is 'When the first nightly read, which goes back 35 days, was finished; empty: the next one goes back as far [filled by: sys]';
 comment on column public.ad_accounts.created_at is 'Created [filled by: sys]';
 comment on column public.ad_accounts.created_by is 'Creator [filled by: sys]';
 comment on column public.ad_accounts.updated_at is 'Last change [filled by: sys]';

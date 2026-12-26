@@ -482,7 +482,7 @@ create or replace function private.hold_deal(p_opportunity uuid) returns public.
 $$;
 
 -- onboarding_items_update lets the brand's writers through (can_edit_brand); this decides what they may write.
-create or replace function private.guard_onboarding_items() returns trigger
+create or replace function private.guard_deal_onboarding_items() returns trigger
   language plpgsql security invoker set search_path = public, pg_temp as $$
 declare
   v_signed_in boolean := current_user = 'authenticated';
@@ -538,10 +538,10 @@ begin
   end if;
   return new;
 end $$;
-comment on function private.guard_onboarding_items() is
+comment on function private.guard_deal_onboarding_items() is
   'P2-T05: a checklist item changes only during onboarding; the panel''s own items are not ticked; a tick is refused while the records say otherwise; not applicable needs a reason; who and when are stamped.';
 create trigger guard_onboarding_items before insert or update on public.onboarding_items
-  for each row execute function private.guard_onboarding_items();
+  for each row execute function private.guard_deal_onboarding_items();
 
 -- An item opened again: the final review was of a checklist that no longer stands. "Not applicable" taken back on an item
 -- the panel checks: it reads the records again.
@@ -802,7 +802,7 @@ revoke all on function
   private.onboarding_state(uuid), private.onboarding_brand_blocker(uuid), private.onboarding_blocker(uuid),
   private.onboarding_team(uuid, uuid), private.onboarding_platforms(uuid, uuid), private.refresh_onboarding(uuid),
   private.start_onboarding(uuid), private.onboarding_stage(), private.onboarding_lost(uuid, uuid), private.deal_signed(uuid),
-  private.keep_company_name(), private.hold_deal(uuid), private.guard_onboarding_items(),
+  private.keep_company_name(), private.hold_deal(uuid), private.guard_deal_onboarding_items(),
   private.onboarding_item_opened(), private.guard_platform_access(), private.works_here(uuid),
   private.onboarding_records_changed(), public.onboarding_checklist(uuid), public.link_deal_brand(uuid, uuid, uuid)
   from public, anon, authenticated;

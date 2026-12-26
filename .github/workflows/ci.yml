@@ -128,6 +128,11 @@ jobs:
         run: |
           deno check index.ts handler.ts meta.ts text.ts handler.test.ts
           deno test handler.test.ts
+      - name: Type-check and test sync-meta (a fake Graph API, no network calls from the tests; reads its database test)
+        working-directory: supabase/functions/sync-meta
+        run: |
+          deno check index.ts meta.ts fixtures.ts meta.test.ts
+          deno test --allow-read=../../tests/integrations,../../migrations meta.test.ts
       - name: Type-check and test import (mocked, no network calls from the tests; reads the templates and migrations)
         working-directory: supabase/functions/import
         run: |

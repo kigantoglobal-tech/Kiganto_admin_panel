@@ -173,7 +173,7 @@ select is(
         'meeting_participants.guard_columns -> guard_columns 23',
         'meetings.guard_columns -> guard_columns 23',
         'monthly_deliverables.guard_columns -> guard_columns 23',
-        'onboarding_items.guard_onboarding_items -> guard_onboarding_items 23',
+        'onboarding_items.guard_onboarding_items -> guard_deal_onboarding_items 23',
         'opportunities.guard_account_manager -> guard_account_manager 23',
         'opportunities.guard_leads -> guard_leads 23',
         'opportunities.guard_opportunities -> guard_opportunities 23',
@@ -208,7 +208,7 @@ select is(
   array(select g.table_name || ' ' || g.kind || ' ' || coalesce(g.role, '-') || ' ' || array_to_string(g.columns, ',')
         from private.column_guard_rules() g order by 1),
   array['ad_accounts frozen - name,currency,connection_status',
-        'ad_accounts system - last_synced_at,last_error',
+        'ad_accounts system - last_synced_at,last_error,history_read_at',
         'ad_campaigns only * planned_launch_on,priority',
         'ad_campaigns roles team_lead priority',
         'ad_creatives only * studio_item_id',

@@ -174,7 +174,7 @@ create temp view t05b_actor_tables as
                   and a.attname in ('created_at', 'created_by', 'updated_at', 'updated_by'));
 select is((select count(*)::int || ' tables, ' || count(*) filter (where args = 'created_at\000created_by\000updated_at\000updated_by\000') || ' with all four'
            from t05b_actor_tables),
-  '99 tables, 99 with all four', '99 public tables have the stamped columns, each all four of them');
+  '100 tables, 100 with all four', '100 public tables have the stamped columns, each all four of them');
 select is(
   array(select x.t from t05b_actor_tables x
         where not exists (select 1 from pg_trigger tg join pg_proc p on p.oid = tg.tgfoid

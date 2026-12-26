@@ -19,9 +19,9 @@ select is((select count(*)::int from cron.job where jobname like 'kiganto-%'), 0
 
 -- As on staging (P1-T23 sets the database setting; here only for this transaction).
 select set_config('app.environment', 'staging', true);
-select is(private.schedule_kiganto_jobs(), 9, 'staging: the deploy step schedules the 9 jobs (P1-T13 added the three alert runs, P1-T15 the daily update reminder, P1-T20 the welcome)');
+select is(private.schedule_kiganto_jobs(), 10, 'staging: the deploy step schedules the 10 jobs (P1-T13 added the three alert runs, P1-T15 the daily update reminder, P1-T20 the welcome, P2-T08 the calendar sync)');
 create temp table jobs_first as select jobid, jobname from cron.job where jobname like 'kiganto-%';
-select is(private.schedule_kiganto_jobs(), 9, 'a second call: still 9 jobs');
+select is(private.schedule_kiganto_jobs(), 10, 'a second call: still 10 jobs');
 select results_eq(
   $$ select jobid, jobname::text from cron.job where jobname like 'kiganto-%' order by jobname $$,
   $$ select jobid, jobname::text from jobs_first order by jobname $$,
@@ -36,8 +36,9 @@ select results_eq(
             ('kiganto-dispatch', '* * * * *', 'select private.call_edge_function(''dispatch'')', true),
             ('kiganto-revoke-exited-sessions', '32 * * * *', 'select count(*) from public.revoke_exited_sessions()', true),
             ('kiganto-setup-welcome', '30 3 * * *', 'select setup.send_due_welcomes()', true),
+            ('kiganto-sync-calendar', '*/15 * * * *', 'select private.call_edge_function(''sync-calendar'')', true),
             ('kiganto-threads-auto-resolve', '7 * * * *', 'select threads.auto_resolve()', true) $$,
-  'nine jobs: the welcome daily at 09:00 IST, the alert runs every 15 minutes, hourly and daily at 08:00, 09:00 and 10:00 IST, the daily update reminder every 15 minutes 15:30 to 19:15 IST, dispatch every minute, digest every 15 minutes, auto-resolve hourly, the exit sweep hourly at 00:02 IST');
+  'ten jobs: the calendar sync every 15 minutes, the welcome daily at 09:00 IST, the alert runs every 15 minutes, hourly and daily at 08:00, 09:00 and 10:00 IST, the daily update reminder every 15 minutes 15:30 to 19:15 IST, dispatch every minute, digest every 15 minutes, auto-resolve hourly, the exit sweep hourly at 00:02 IST');
 select is((select count(*)::int from cron.job where jobname like 'kiganto-%' and username <> 'postgres'), 0,
   'the jobs run as postgres, the owner of the functions they call');
 select is((select count(*)::int from cron.job where command ~* 'secret|bearer|https?://'), 0,
@@ -56,7 +57,7 @@ select is(
   'no Vault secrets (local, CI): the dispatch job sends nothing and returns null');
 select is((select count(*)::int from net.http_request_queue) - (select n from queue_before), 0, 'and queues no request');
 select throws_ok($$ select private.call_edge_function('revoke-sessions') $$, '22023', null,
-  'only the scheduled functions (dispatch, digest) can be called');
+  'only the scheduled functions (dispatch, digest, sync-calendar) can be called');
 select throws_ok($$ select private.call_edge_function(null) $$, '22023', null, 'a null name is refused');
 
 -- Fixture secrets (made-up values, rolled back).

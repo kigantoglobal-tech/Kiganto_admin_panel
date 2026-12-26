@@ -157,6 +157,7 @@ function dealFor(role: AppRole, extra: object = {}) {
         services: ["social_media"],
         below_billing_rule: prices ? true : null,
         file_url: null,
+        brief_sent_at: null,
         sent_at: null,
         valid_until: null,
         decision_due_on: null,
@@ -366,6 +367,23 @@ describe("/sales/[code]", () => {
       expect(screen.queryByRole("button", { name: "Approve SOW" })).toBeNull();
     },
   );
+  it("asks the Account Manager, and only them, when the brief was sent", async () => {
+    await showDeal("account_manager");
+    const proposals = screen.getByRole("region", { name: "Proposals" });
+    expect(proposals).toHaveTextContent("Brief sent (IST)Not recorded yet");
+    fireEvent.click(
+      within(proposals).getByRole("button", { name: "Edit this version" }),
+    );
+    expect(
+      within(proposals).getByLabelText("Brief sent to the Team Leads (IST)"),
+    ).toHaveAttribute("type", "datetime-local");
+    cleanup();
+    await showDeal("sales_head");
+    fireEvent.click(screen.getByRole("button", { name: "Edit this version" }));
+    expect(
+      screen.queryByLabelText("Brief sent to the Team Leads (IST)"),
+    ).toBeNull();
+  });
   it("tells a hidden contact from a missing one", async () => {
     await showDeal("finance");
     const email = screen.getByText("Email").parentElement;

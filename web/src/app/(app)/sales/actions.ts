@@ -392,7 +392,8 @@ export async function saveProposal(
   const access = salesAccess(me.role);
   const parsed = proposalSchema.safeParse(values);
   if (!parsed.success) return invalid(parsed.error);
-  const { value, monthly_value, ...rest } = parsed.data;
+  const { value, monthly_value, brief_sent_at, ...other } = parsed.data;
+  const rest = access.writesBrief ? { ...other, brief_sent_at } : other;
   // Someone who cannot see the price never overwrites it with an empty field.
   const prices = proposalId === null ? access.writesPrices : access.seesPrices;
   return save(

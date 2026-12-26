@@ -29,6 +29,7 @@ import {
   IncidentTable,
   ReleaseTable,
 } from "../../_components/tables";
+import { AddMilestone } from "../../_components/AddMilestone";
 import { StepButtons, TechForm } from "../../_components/TechForm";
 import {
   loadDefects,
@@ -56,7 +57,6 @@ import {
 } from "../../_lib/model";
 import {
   addMember,
-  addMilestone,
   askApproval,
   confirmDocs,
   decideProposal,
@@ -470,35 +470,7 @@ export default async function TechProjectPage({ params }: { params: Params }) {
             })}
           </ul>
         )}
-        {rights.can_edit ? (
-          <details>
-            <summary className="text-link cursor-pointer text-sm">
-              Add a milestone
-            </summary>
-            <div className="mt-3">
-              <TechForm
-                action={addMilestone}
-                label="Add a milestone"
-                hidden={{ project_id: project.id }}
-                submit="Add milestone"
-                fields={[
-                  { name: "name", label: "Milestone", required: true },
-                  {
-                    name: "due_on",
-                    label: "Due",
-                    type: "date",
-                    required: true,
-                  },
-                  {
-                    name: "acceptance_criteria",
-                    label: "How it is accepted (optional)",
-                    type: "textarea",
-                  },
-                ]}
-              />
-            </div>
-          </details>
-        ) : null}
+        {rights.can_edit ? <AddMilestone projectId={project.id} /> : null}
       </Section>
 
       {lists.map(({ kind, title, empty, first, count, table }) => (

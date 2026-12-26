@@ -2,7 +2,7 @@ import { StatusChip } from "@/components/data/StatusChip";
 import { enumLabel } from "@/lib/enums";
 import { formatDate, formatDateTime, formatRupees } from "@/lib/format";
 import { ActionButton } from "../../_components/ActionButton";
-import { enumOptions, money, words } from "../../_components/fields";
+import { enumOptions, money, time, words } from "../../_components/fields";
 import { personText } from "../../_components/Pipeline";
 import { type FieldSpec, RecordForm } from "../../_components/RecordForm";
 import { HIDDEN, type SalesAccess } from "../../_lib/access";
@@ -95,6 +95,16 @@ export function Proposals({
     },
     { name: "valid_until", label: "Valid until", type: "date" },
     { name: "decision_due_on", label: "Decision expected", type: "date" },
+    ...(access.writesBrief
+      ? ([
+          {
+            name: "brief_sent_at",
+            label: "Brief sent to the Team Leads (IST)",
+            type: "datetime-local",
+            hint: "Due within 2 working days of the C2 call.",
+          },
+        ] satisfies FieldSpec[])
+      : []),
   ];
   const values = (row: Proposal): Values => ({
     // Without the right to see it the price is null here, and no field asks for it.
@@ -105,6 +115,7 @@ export function Proposals({
     services: (row.services ?? []).join(","),
     valid_until: words(row.valid_until),
     decision_due_on: words(row.decision_due_on),
+    brief_sent_at: time(row.brief_sent_at),
   });
 
   return (
@@ -149,6 +160,12 @@ export function Proposals({
                   </Fact>
                   <Fact label="Services">
                     {serviceNames(row.services, services)}
+                  </Fact>
+                  <Fact label="Brief sent (IST)">
+                    {formatDateTime(row.brief_sent_at, {
+                      now,
+                      missing: "Not recorded yet",
+                    })}
                   </Fact>
                   <Fact label="Sent (IST)">
                     {formatDateTime(row.sent_at, {
@@ -274,7 +291,8 @@ export function Proposals({
           fields={fields(access.writesPrices)}
           initial={
             latest
-              ? values(latest)
+              ? // The brief is recorded once, on the version it was sent for.
+                { ...values(latest), brief_sent_at: "" }
               : { services: (deal.services_interested ?? []).join(",") }
           }
           action={saveProposal.bind(null, dealRef, null)}

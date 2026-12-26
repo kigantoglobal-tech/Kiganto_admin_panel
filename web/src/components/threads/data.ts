@@ -332,7 +332,13 @@ export async function mentionCheck(
   const { data, error } = await db().rpc("thread_mention_check", {
     p_record_type: key.recordType,
     p_record_id: (key.recordType === "page" ? null : key.recordId) as string,
-    p_page_key: key.recordType === "page" ? (key.pageKey ?? pageKey) : pageKey,
+    // On a scorecard the KPI decides, not the page: HR reads none made of money (docs/04 §3 note 9).
+    p_page_key:
+      key.recordType === "page"
+        ? (key.pageKey ?? pageKey)
+        : key.recordType === "kpi"
+          ? (key.anchor ?? pageKey)
+          : pageKey,
     p_people: people.slice(0, 50) as string[],
   });
   if (error) throw new ThreadsError("Could not check who can see this record.");

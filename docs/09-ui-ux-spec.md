@@ -119,7 +119,7 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/updates` | My daily update form; team view (TL): submitted, late or missing | all |
 | `/updates/weekly` | Weekly department summary | TL and above |
 | `/calendar` | Meetings, shoots, interviews; conflicts | all |
-| `/agency/content` | Content calendar with QC | Social, Studio, AM |
+| `/agency/content` | Content calendar with QC: month, week, list; `/[id]` one post; `/accounts` social accounts; `/checklists` QC checklists | Social, Studio, AM |
 | `/agency/ads` | Ad accounts: today's spend against cap, pacing, ROAS, alerts; change log; tracking checks | Ads, DMH, AM |
 | `/agency/seo` | Sites, keywords, issues | SEO |
 | `/agency/influencers` | Creators, campaigns | Influencer |
@@ -132,9 +132,9 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/people`, `/people/[id]` | Directory; profile; HR tabs; **Joiners** tab and the New joiner side panel (`?joiner=<id>`, §8) | all; HR |
 | `/hiring` | Requisitions, candidates | Talent, TL, HR |
 | `/decisions` | Decision register | TL and above |
-| `/handover` | Bulk reassignment (F24) | TL, HR |
+| `/handover`, `/handover?person=` | People whose work can be handed over; everything one person holds, bulk reassignment with a check (F24) | whoever manages people, HR, Founder, BH |
 | `/settings` | My notifications, quiet hours, push, theme | all |
-| `/admin/*` | `settings`, `alert-rules`, `role-profiles`, `integrations`, `imports`, `sync-runs`, `audit`, `people-roles` | Admin, Founder, BH |
+| `/admin/*` | `settings`, `alert-rules`, `role-profiles`, `integrations`, `imports`, `sync-runs`, `audit`, `people-roles` | Admin, Founder, BH; HR opens `role-profiles` and `people-roles` too |
 | `/admin/settings` | Every key of `settings` by subject, read from the database: meaning, a field that fits, limits, what it affects, the last change and earlier ones. A key without words of its own shows under Other, with its description and fields made from its value | Admin, Founder, BH |
 | `/admin/alert-rules` | Every rule: what it watches, whether it runs, on or off, severity, thresholds, a sentence saying who is told and when, open alerts, changes. `?rule=<code>` opens one | Admin, Founder, BH |
 | `/admin/audit` | Read only: who, what, from, to, newest first, 50 on a page. The search (`record`, `person`, `table`, `action`, `from`, `to`, days in India) is in the URL | Admin, Founder |

@@ -1,0 +1,207 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import {
+  cloneElement,
+  isValidElement,
+  type ReactElement,
+  type ReactNode,
+} from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { meFor } from "@/components/layout/testing";
+import { APP_ROLES, type AppRole } from "@/lib/enums";
+import PeopleRolesPage from "./page";
+
+const requireMe = vi.fn();
+vi.mock("@/lib/auth/require-me", () => ({ requireMe: () => requireMe() }));
+const load = vi.hoisted(() => ({
+  loadUnits: vi.fn(),
+  loadManagerChoices: vi.fn(),
+  loadGrants: vi.fn(),
+  loadPersonChanges: vi.fn(),
+  CHANGES_LIMIT: 100,
+}));
+vi.mock("./_lib/data", () => load);
+const people = vi.hoisted(() => ({
+  loadDirectory: vi.fn(),
+  loadPerson: vi.fn(),
+  PEOPLE_LIMIT: 1000,
+}));
+vi.mock("@/app/(app)/people/_lib/data", () => people);
+const loadOpenWork = vi.hoisted(() => vi.fn());
+vi.mock("@/app/(app)/handover/_lib/data", () => ({ loadOpenWork }));
+vi.mock("./actions", () => ({
+  savePlace: vi.fn(),
+  saveExit: vi.fn(),
+  giveRemit: vi.fn(),
+  endGrant: vi.fn(),
+}));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+
+const JAI = "a0000000-0000-4000-8000-000000000010";
+const U = "b0000000-0000-4000-8000-000000000001";
+
+/** Server components in the tree are async: resolve them, then render. */
+async function resolve(node: ReactNode): Promise<ReactNode> {
+  if (Array.isArray(node)) return Promise.all(node.map(resolve));
+  if (!isValidElement(node)) return node;
+  const element = node as ReactElement<{ children?: ReactNode }>;
+  if (
+    typeof element.type === "function" &&
+    element.type.constructor.name === "AsyncFunction"
+  )
+    return resolve(
+      await (element.type as (p: unknown) => Promise<ReactNode>)(element.props),
+    );
+  const children = element.props.children;
+  if (children === undefined) return node;
+  const done = await resolve(children);
+  return cloneElement(
+    element,
+    undefined,
+    ...(Array.isArray(done) ? done : [done]),
+  );
+}
+const page = async (params: Record<string, string> = {}) =>
+  render(
+    <>
+      {await resolve(
+        await PeopleRolesPage({ searchParams: Promise.resolve(params) }),
+      )}
+    </>,
+  );
+const as = (role: AppRole) => requireMe.mockResolvedValue(meFor(role));
+const jai = (over = {}) => ({
+  id: JAI,
+  name: "Jai T.",
+  work_email: "jai.test@kigantoglobal.test",
+  role: "employee",
+  unit: { id: U, name: "Agency" },
+  department: null,
+  manager: { id: "m1", name: "Isha T." },
+  employment_status: "active",
+  exit_on: null,
+  ...over,
+});
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  as("founder");
+  people.loadPerson.mockResolvedValue(jai());
+  people.loadDirectory.mockResolvedValue({
+    rows: [
+      {
+        ...jai(),
+        fullName: "Jai Test",
+        email: "jai.test@kigantoglobal.test",
+        designation: null,
+        status: "active",
+      },
+    ],
+    departments: [],
+    cut: false,
+  });
+  load.loadUnits.mockResolvedValue([
+    { id: U, name: "Agency", departments: [] },
+  ]);
+  load.loadManagerChoices.mockResolvedValue([]);
+  load.loadGrants.mockResolvedValue([]);
+  load.loadPersonChanges.mockResolvedValue([]);
+  loadOpenWork.mockResolvedValue([
+    { how: "set", total: 3, one: "task", many: "tasks" },
+    { how: "follow", total: 1, one: "leave", many: "leaves" },
+  ]);
+});
+afterEach(cleanup);
+
+describe("/admin/people-roles", () => {
+  it.each(APP_ROLES)("%s opens it, or is told who does", async (role) => {
+    as(role);
+    await page();
+    const opens = ["founder", "business_head", "hr", "portal_admin"].includes(
+      role,
+    );
+    expect(
+      screen.queryByRole("table", { name: "People and roles" }) !== null,
+    ).toBe(opens);
+    expect(people.loadDirectory).toHaveBeenCalledTimes(opens ? 1 : 0);
+  });
+
+  it("the Portal Admin reads one person and has no form", async () => {
+    as("portal_admin");
+    const { container } = await page({ person: JAI });
+    expect(screen.getByText(/You can look here/)).toBeVisible();
+    expect(container.querySelector("form")).toBeNull();
+    expect(loadOpenWork).not.toHaveBeenCalled();
+  });
+
+  it("nobody gets a form for themselves", async () => {
+    const me = meFor("business_head");
+    requireMe.mockResolvedValue(me);
+    people.loadPerson.mockResolvedValue(
+      jai({ id: me.person.id, role: "business_head" }),
+    );
+    const { container } = await page({ person: me.person.id });
+    expect(screen.getByText(/Nobody changes their own role/)).toBeVisible();
+    expect(container.querySelector("form")).toBeNull();
+  });
+
+  it("says what is still with the person, and keeps a manager who is not on offer", async () => {
+    await page({ person: JAI });
+    expect(screen.getByText(/^3 tasks\. Hand this over/)).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "Hand over their work" }),
+    ).toHaveAttribute("href", `/handover?person=${JAI}`);
+    expect(screen.getByLabelText("Manager")).toHaveValue("m1");
+  });
+
+  it("HR sees no access; the Founder ends it, and gives units to an Operations Head only", async () => {
+    load.loadGrants.mockResolvedValue([
+      {
+        id: "g1",
+        scope: "unit",
+        name: "Tech",
+        reason: "Covers",
+        expires_at: null,
+      },
+      { id: "g2", scope: "brand", name: null, reason: null, expires_at: null },
+    ]);
+    as("hr");
+    await page({ person: JAI });
+    expect(screen.queryByText("Access beyond the role")).toBeNull();
+    cleanup();
+    as("founder");
+    await page({ person: JAI });
+    expect(
+      screen.getByRole("button", { name: "End access to Tech" }),
+    ).toBeVisible();
+    expect(screen.getByText("A brand you cannot open")).toBeVisible();
+    expect(screen.queryByLabelText("Unit or department")).toBeNull();
+    cleanup();
+    people.loadPerson.mockResolvedValue(jai({ role: "operations_head" }));
+    await page({ person: JAI });
+    expect(screen.getByLabelText("Unit or department")).toBeVisible();
+  });
+
+  it("shows who changed what and when, and says when it could not be read", async () => {
+    load.loadPersonChanges.mockResolvedValue([
+      {
+        changed_at: "2026-12-26T06:00:00Z",
+        by_name: "Bharat T.",
+        field: "Role",
+        from_text: "Employee",
+        to_text: "Team Lead",
+      },
+    ]);
+    await page({ person: JAI });
+    expect(screen.getByText(/Bharat T\./)).toBeVisible();
+    expect(screen.getByText("Role: Employee to Team Lead")).toBeVisible();
+    cleanup();
+    load.loadPersonChanges.mockResolvedValue(null);
+    await page({ person: JAI });
+    expect(screen.getByText(/The changes could not be loaded/)).toBeVisible();
+    cleanup();
+    people.loadPerson.mockResolvedValue(null);
+    await page({ person: JAI });
+    expect(screen.getByText("No such person")).toBeVisible();
+  });
+});

@@ -244,6 +244,8 @@ async function moveTo(page: Page, code: string, label: string, stage: string) {
   await mover(page).getByLabel("Move to").selectOption({ label });
   await mover(page).getByRole("button", { name: "Move deal" }).click();
   await expect.poll(() => stageOf(code)).toBe(stage);
+  // The page is read again after the move, and its buttons fade back in: start from a page that is at rest.
+  await page.reload();
 }
 
 /** Tries onboarding; the database refuses, says why, and nothing typed is lost. */

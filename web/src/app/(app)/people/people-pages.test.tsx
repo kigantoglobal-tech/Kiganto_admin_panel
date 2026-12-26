@@ -609,20 +609,46 @@ describe("/people/[id]", () => {
   });
 
   it.each(["hr", "founder", "business_head"] as const)(
-    "%s: role change and leaving are said to be missing, without a dead link (Q-4)",
+    "%s: goes on to the handover and to the role, manager and last day (P4-T09)",
     async (role) => {
       as(role);
       sees = true;
-      const { container } = await profile(JAI);
+      await profile(JAI);
       expect(
-        screen.getByText(/This cannot be done in the panel yet/),
-      ).toBeVisible();
+        screen.getByRole("link", { name: "Hand over their work" }),
+      ).toHaveAttribute("href", `/handover?person=${JAI}`);
+      expect(
+        screen.getByRole("link", { name: "Role, manager and last day" }),
+      ).toHaveAttribute("href", `/admin/people-roles?person=${JAI}`);
+    },
+  );
+
+  it("a manager gets the handover only; everyone else, and the person, neither link (P4-T09)", async () => {
+    as("team_lead", ISHA);
+    sees = manages = true;
+    await profile(JAI);
+    expect(
+      screen.getByRole("link", { name: "Hand over their work" }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("link", { name: "Role, manager and last day" }),
+    ).toBeNull();
+    cleanup();
+    for (const [role, id] of [
+      ["employee", ISHA],
+      ["portal_admin", ISHA],
+      ["hr", JAI],
+    ] as const) {
+      as(role, id);
+      manages = false;
+      const { container } = await profile(JAI);
       const links = [...container.querySelectorAll("a")].map((a) =>
         a.getAttribute("href"),
       );
-      expect(links.join(" ")).not.toMatch(/handover|people-roles/);
-    },
-  );
+      expect(links.join(" "), role).not.toMatch(/handover|people-roles/);
+      cleanup();
+    }
+  });
 
   it("a manager sees neither notice nor the last working day (S-4)", async () => {
     tables.people = [

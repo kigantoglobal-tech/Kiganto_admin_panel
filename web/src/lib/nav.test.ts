@@ -316,9 +316,7 @@ describe("navForRole", () => {
   it("shows the Founder every module", () => {
     const founder = new Set(hrefs("founder"));
     const others = APP_ROLES.flatMap((role) => hrefs(role, "studio"));
-    for (const href of others) {
-      if (href !== "/handover") expect(founder.has(href), href).toBe(true);
-    }
+    for (const href of others) expect(founder.has(href), href).toBe(true);
   });
 
   it("gives the Agency pages and Studio to the Digital Marketing Head but not AI and Tech", () => {

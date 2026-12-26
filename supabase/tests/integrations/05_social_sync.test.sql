@@ -2,7 +2,7 @@
 -- supabase/functions/sync-social/social.test.ts makes them (it compares them with the block below), written twice;
 -- which posts of the calendar get figures; an account's health; and who may call it.
 begin;
-select plan(44);
+select plan(46);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create function pg_temp.b(n int) returns uuid language sql immutable as $$
@@ -139,6 +139,8 @@ end $$;
 select is(pg_temp.done(7, 'null, ''http_404'', ''access_removed'''), 'request_sent http_404 false', 'never read: access is awaited, not lost');
 select is(pg_temp.done(1, 'now() - interval ''1 minute'''), 'connected - true', 'read to its end');
 select is(pg_temp.svc($$select string_agg(is_new || ' ' || awaited, ',' order by handle) from public.social_sync_targets('meta') where platform = 'instagram'$$), 'false false,true true', 'and not new any more');
+select is(pg_temp.done(1, 'now(), null, null, ''unusable_rows'''), 'connected unusable_rows true', 'L-4: read, without a figure the platform does not give any more: noted, and the account counts as read');
+select is(pg_temp.done(1, 'now()'), 'connected - true', 'until all of them are there again');
 select is(pg_temp.done(1, 'null, ''graph.100'''), 'connected graph.100 true', 'a fault is shown and costs no access');
 select is(pg_temp.done(1, 'null, ''graph.10'', ''access_removed'''), 'access_removed graph.10 true', 'lost access is said');
 select is(pg_temp.done(1, 'null, ''https://evil.test/?access_token=x'''), 'access_removed unspecified_error true', 'an error is a known code, never a text');

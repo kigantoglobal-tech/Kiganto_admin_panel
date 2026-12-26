@@ -21,8 +21,6 @@ import {
 /**
  * Content reads, as the signed-in person (G-04, G-05): the content policies decide every row. null means the database
  * could not answer, which is not the same as nothing there.
- *
- * The columns and functions of 20261226180000 are newer than the generated types: hence the casts.
  */
 
 export interface AccountRef {
@@ -52,7 +50,18 @@ export interface PostDetail extends Post {
   designer_id: string | null;
   designer: PersonRef | null;
   studio_item_id: string | null;
-  studio_item: { id: string; title: string; asset_url: string | null } | null;
+  /** With who worked on it: they do not check the post either. */
+  studio_item: {
+    id: string;
+    title: string;
+    asset_url: string | null;
+    stage: string;
+    owner_id: string;
+    worker_ids: string[] | null;
+  } | null;
+  sow_item_id: string | null;
+  /** null: a line the reader does not see. */
+  sow_item: { id: string; deliverable: string } | null;
   asset_url: string | null;
   content_version: number;
   worker_ids: string[] | null;
@@ -75,7 +84,8 @@ const DETAIL =
   `${LIST}, account:social_accounts(${ACCOUNT}), caption, designer_id, studio_item_id, asset_url, content_version, worker_ids, qc_checklist, ` +
   "qc_late_reason, publish_correct, views, reach, engagements, external_post_id, " +
   `designer:people!content_items_designer_id_fkey(${PERSON_EMBED}), qc_passer:people!content_items_qc_passed_by_fkey(${PERSON_EMBED}), ` +
-  "studio_item:studio_items(id, title, asset_url)";
+  "sow_item_id, sow_item:sow_items(id, deliverable), " +
+  "studio_item:studio_items(id, title, asset_url, stage, owner_id, worker_ids)";
 
 type RawPost = Omit<Post, "owner"> & { owner: PersonEmbed | null };
 type RawDetail = Omit<PostDetail, "owner" | "designer" | "qc_passer"> & {
@@ -175,16 +185,13 @@ export async function loadPostRights(post: {
       p_record_type: "content_item",
       p_record_id: post.id,
     }),
-    supabase.rpc(
-      "can_record_content_answer" as "my_role",
-      { p_id: post.id } as never,
-    ),
+    supabase.rpc("can_record_content_answer", { p_id: post.id }),
   ]);
   if (write.error || review.error || client.error) return null;
   return {
     write: write.data === true,
     review: review.data === true,
-    clientAnswer: (client.data as unknown) === true,
+    clientAnswer: client.data === true,
   };
 }
 
@@ -192,13 +199,10 @@ export async function loadPostRights(post: {
 export async function loadQcReviewers(id: string): Promise<string[] | null> {
   await requireMe();
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc(
-    "content_item_reviewers" as "my_role",
-    { p_id: id } as never,
-  );
-  const rows = data as unknown;
-  if (error || !Array.isArray(rows)) return null;
-  return (rows as { name: string }[]).map((row) => row.name);
+  const { data, error } = await supabase.rpc("content_item_reviewers", {
+    p_id: id,
+  });
+  return error || !data ? null : data.map((row: { name: string }) => row.name);
 }
 
 export interface PostReview {

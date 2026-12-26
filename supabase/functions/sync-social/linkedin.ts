@@ -5,7 +5,7 @@
 // Its versions end after about a year: a refused version answers with HTTP 426; read the migration page, then change
 // VERSION here.
 
-import type { Context } from "../_shared/connector.ts";
+import { type Classify, type Context, SyncError } from "../_shared/connector.ts";
 import {
   type Adapter, addDays, badPlace, dayIn, type Json, notFound, object, platformDays, postsSince, type Raw, readPlace, records, type SocialStore, socialConnector,
   text, writePlace,
@@ -17,12 +17,15 @@ const PER_PAGE = 50;
 const ORG = /^\d{1,20}$/;
 const POST = /^urn:li:(share|ugcPost):\d{1,25}$/;
 
+/** Only the first requests for a page say whether we have access to it; a 403 further on is a fault to look at. */
+const later: Classify = (status) => (status === 403 ? new SyncError("target", "http_403") : null);
+
 export function createLinkedinConnector(store: SocialStore, now: () => number = () => Date.now()) {
   /** path is put together from checked numbers and URNs only: Rest.li wants its brackets and commas as they are. */
-  const get = async (ctx: Context, path: string, more: Record<string, string> = {}) => {
+  const get = async (ctx: Context, path: string, classify?: Classify, more: Record<string, string> = {}) => {
     const { body } = await ctx.call(`${API}/${path}`, {
       headers: { Authorization: `Bearer ${ctx.secret.reveal()}`, "Linkedin-Version": VERSION, "X-Restli-Protocol-Version": "2.0.0", ...more },
-    });
+    }, classify);
     return object(body);
   };
   const orgUrn = (id: string) => encodeURIComponent(`urn:li:organization:${id}`);
@@ -54,7 +57,7 @@ export function createLinkedinConnector(store: SocialStore, now: () => number = 
       if (stage === "days") {
         const days = platformDays(window, target, today);
         const range = `(start:${Date.parse(days.from)},end:${Date.parse(addDays(days.to, 1))})`;
-        const answer = await get(ctx, `${statistics}&timeIntervals=(timeRange:${range},timeGranularityType:DAY)`);
+        const answer = await get(ctx, `${statistics}&timeIntervals=(timeRange:${range},timeGranularityType:DAY)`, later);
         return {
           records: records(answer.elements).map((e): Raw => {
             const start = object(e.timeRange).start;
@@ -73,7 +76,7 @@ export function createLinkedinConnector(store: SocialStore, now: () => number = 
       }
       const start = values[1] ?? "";
       if (stage !== "posts" || !/^\d{1,6}$/.test(start)) throw badPlace();
-      const page = records((await get(ctx, `posts?author=${orgUrn(id)}&q=author&count=${PER_PAGE}&start=${start}&sortBy=CREATED`, { "X-RestLi-Method": "FINDER" })).elements);
+      const page = records((await get(ctx, `posts?author=${orgUrn(id)}&q=author&count=${PER_PAGE}&start=${start}&sortBy=CREATED`, later, { "X-RestLi-Method": "FINDER" })).elements);
       const since = postsSince(now());
       const when = (p: Json) => Number(p.publishedAt ?? p.createdAt);
       const recent = page.filter((p) => p.lifecycleState === "PUBLISHED" && POST.test(String(p.id)) && when(p) >= since);
@@ -81,7 +84,7 @@ export function createLinkedinConnector(store: SocialStore, now: () => number = 
       for (const [name, field] of [["shares", "share"], ["ugcPosts", "ugcPost"]] as const) {
         const urns = recent.map((p) => String(p.id)).filter((urn) => urn.startsWith(`urn:li:${field}:`));
         if (urns.length === 0) continue;
-        const answer = await get(ctx, `${statistics}&${name}=List(${urns.map(encodeURIComponent).join(",")})`);
+        const answer = await get(ctx, `${statistics}&${name}=List(${urns.map(encodeURIComponent).join(",")})`, later);
         for (const e of records(answer.elements)) figures.set(String(e[field]), object(e.totalShareStatistics));
         // LinkedIn: a post that is not in the answer has 0 of everything. That is known, not missing.
         for (const urn of urns) if (!figures.has(urn)) figures.set(urn, { impressionCount: 0, uniqueImpressionsCount: 0, likeCount: 0, commentCount: 0, shareCount: 0 });

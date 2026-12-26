@@ -62,7 +62,7 @@ function answer(
   return { saved: true };
 }
 
-/** One update of one row, only while what the page showed still holds. The columns are newer than the types. */
+/** One update of one row, only while what the page showed still holds. */
 async function update(
   table: "content_items" | "social_accounts" | "qc_templates",
   id: string,
@@ -123,7 +123,7 @@ export async function savePost(
     base: BASE,
     errorMessage: contentErrorMessage,
     columns:
-      "title, format, social_account_id, planned_publish_at, caption, studio_item_id, asset_url",
+      "title, format, social_account_id, planned_publish_at, caption, studio_item_id, asset_url, sow_item_id",
     start: postStart,
     what: "post",
   });
@@ -293,15 +293,22 @@ export async function passQc(
   const form = check(qcSchema, sent);
   if ("state" in form) return form.state;
   const { id, version, template_id, qc_late_reason } = form.data;
-  const answers = Object.fromEntries(
-    Object.entries(sent.values)
-      .filter(([name]) => name.startsWith("answer:"))
-      .map(([name, value]) => [name.slice("answer:".length), value]),
-  );
+  const named = (prefix: string) =>
+    Object.fromEntries(
+      Object.entries(sent.values)
+        .filter(([name]) => name.startsWith(prefix))
+        .map(([name, value]) => [name.slice(prefix.length), value]),
+    );
   return answer(
     await update("content_items", id, {
       qc_passed_by: me.person.id,
-      qc_checklist: { template_id, version, answers },
+      // The words the person read go along: the database takes an answer for those only.
+      qc_checklist: {
+        template_id,
+        version,
+        questions: named("question:"),
+        answers: named("answer:"),
+      },
       ...(qc_late_reason === null ? {} : { qc_late_reason }),
     }),
     "post",
@@ -332,8 +339,7 @@ export async function reviewPost(
     reviewer_id: me.person.id,
     decision,
     note,
-    // Newer than the generated types.
-    ...({ content_version: version } as object),
+    content_version: version,
   });
   if (error)
     return {
@@ -455,14 +461,6 @@ export async function chooseTemplate(
   const id = String(formData.get("id"));
   if (!UUID.test(id)) return { error: "Load the page again." };
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc(
-    // Newer than the generated types.
-    "use_qc_template" as "my_role",
-    { p_id: id } as never,
-  );
-  return answer(
-    { data: (data as unknown) === true ? [id] : [], error },
-    "checklist",
-    {},
-  );
+  const { data, error } = await supabase.rpc("use_qc_template", { p_id: id });
+  return answer({ data: data === true ? [id] : [], error }, "checklist", {});
 }

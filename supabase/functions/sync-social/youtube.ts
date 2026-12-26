@@ -97,8 +97,10 @@ export function createYoutubeConnector(store: SocialStore, now: () => number = (
             return { kind: "day", date, figures: { impressions: views, engagements: [likes, comments, shares], shares } };
           });
         } catch (error) {
-          // Not the owner of this channel: see above. What is public is still read.
-          if (!(error instanceof SyncError) || error.kind !== "target" || error.code !== "http_403") throw error;
+          // 403: not the owner of this channel, see above. 400: a figure Google does not give any more; that is said.
+          // What is public is still read.
+          if (!(error instanceof SyncError) || error.kind !== "target" || !["http_403", "http_400"].includes(error.code)) throw error;
+          if (error.code === "http_400") rows = [{ kind: "gone" }];
         }
         return { records: rows, next: uploads ? writePlace("posts", uploads, "") : null };
       }

@@ -2,7 +2,7 @@
 -- 40 seconds and goes on where the last one stopped, so each job has more times than a few accounts need.
 --   meta.social.daily      :17, :37 and :57 from 20:00 to 03:59 UTC, 01:47 to 09:27 in India. It shares the Meta
 --                          connection with the ads jobs (P3-T02), which leave these minutes free: one run holds it at a time.
---                          24 runs are enough for about 30 accounts; for more, the connector needs openFirst (P3-T02).
+--                          24 runs of the connector (openFirst) read about 60 accounts at 1.2 s a request.
 --   youtube.social.daily   20:23, 21:23 and 22:23 UTC: 01:53, 02:53 and 03:53 in India
 --   linkedin.social.daily  20:53, 21:53 and 22:53 UTC: 02:23, 03:23 and 04:23 in India
 create or replace function private.sync_registry_social()

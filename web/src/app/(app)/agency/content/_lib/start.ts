@@ -16,6 +16,7 @@ export const postStart = (row: {
   caption: string | null;
   studio_item_id: string | null;
   asset_url: string | null;
+  sow_item_id: string | null;
 }): Start => ({
   title: row.title,
   format: row.format,
@@ -24,6 +25,7 @@ export const postStart = (row: {
   caption: text(row.caption),
   studio_item_id: text(row.studio_item_id),
   asset_url: text(row.asset_url),
+  sow_item_id: text(row.sow_item_id),
 });
 
 export const peopleStart = (row: {

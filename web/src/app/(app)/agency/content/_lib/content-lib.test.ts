@@ -11,6 +11,7 @@ import {
   fromLocalTime,
   isOverdue,
   localTime,
+  needsAccount,
   nextStatuses,
   pointsToText,
   type PostState,
@@ -108,6 +109,19 @@ describe("the statuses", () => {
     );
   });
 
+  it("do not schedule a post without its account, but a blog post", () => {
+    const own = { lead: true, internal: false };
+    expect(nextStatuses(post("approved"), { ...own, account: false })).toEqual([
+      "client_review",
+      "internal_review",
+      "cancelled",
+    ]);
+    const none = { social_account_id: null };
+    expect(needsAccount({ format: "reel", ...none })).toBe(true);
+    expect(needsAccount({ format: "blog", ...none })).toBe(false);
+    expect(needsAccount({ format: "reel", social_account_id: ID })).toBe(false);
+  });
+
   it("say when a planned post did not go out", () => {
     const at = { planned_publish_at: "2027-03-02T10:00:00Z" };
     const now = new Date("2027-03-02T10:01:00Z");
@@ -165,18 +179,29 @@ describe("the checklist editor", () => {
     );
     expect(textToPoints(pointsToText(items), items)).toEqual(items);
   });
-  it("gives new points a code of their own, and keeps the codes of the old ones", () => {
-    const next = textToPoints(
-      "Works without sound\n\nNew: point!\nNew point\n?\nक्या यह सही है",
-      items,
-    );
-    expect(next).toEqual([
-      { code: "sound", question: "Works without sound", required: true },
-      { code: "new_point", question: "New: point!", required: true },
-      { code: "new_point_2", question: "New point", required: true },
-      { code: "point", question: "क्या यह सही है", required: true },
-    ]);
-    for (const { code } of next) expect(code).toMatch(/^[a-z0-9_]{1,40}$/);
+  it("never gives a code to other words", () => {
+    // The first letters are the same, or none of them is Latin: still different points.
+    const text = [
+      "The client gave written consent for the faces",
+      "The client gave written consent for the prices and the offer",
+      "क्या चेहरे सही हैं",
+      "क्या दाम सही हैं",
+      "Works without sound",
+      "Works without sound",
+    ];
+    const points = textToPoints(text.join("\n\n"), items);
+    expect(points).toHaveLength(5);
+    expect(new Set(points.map((p) => p.code)).size).toBe(5);
+    for (const { code } of points) expect(code).toMatch(/^[a-z0-9_]{1,40}$/);
+    // What was there keeps its code; another order changes nothing.
+    expect(points[4].code).toBe("sound");
+    const turned = textToPoints([...text].reverse().join("\n"), items);
+    for (const p of points)
+      expect(turned.find((t) => t.question === p.question)?.code).toBe(p.code);
+    // Other words in the place of old ones get another code.
+    expect(
+      textToPoints("Spelling is wrong", items).map((p) => p.code),
+    ).not.toContain("spelling");
   });
   it("leaves out what is no point", () => {
     expect(checkPoints(["logo", null, { code: 1 }, items[0]])).toEqual([
@@ -191,7 +216,9 @@ describe("the checklist editor", () => {
     expect(parse("One")).toBe(true);
     expect(parse("? One")).toBe(false);
     expect(parse("  \n ")).toBe(false);
-    expect(parse(Array(41).fill("x").join("\n"))).toBe(false);
+    expect(
+      parse(Array.from({ length: 41 }, (_, i) => `x${i}`).join("\n")),
+    ).toBe(false);
   });
 });
 
@@ -207,6 +234,7 @@ describe("what the forms send", () => {
         caption: " ",
         studio_item_id: "",
         asset_url: "",
+        sow_item_id: "",
       }),
     ).toEqual({
       id: ID,
@@ -217,6 +245,7 @@ describe("what the forms send", () => {
       caption: null,
       studio_item_id: null,
       asset_url: null,
+      sow_item_id: null,
     });
     expect(accountSchema.parse({ handle: "@x" })).toMatchObject({
       posts_per_month_target: null,
@@ -313,12 +342,13 @@ describe("an account's sync", () => {
     for (const more of [
       { last_error: "http_404" },
       { last_error: "graph.100" },
+      { last_error: "unusable_rows" },
       { connection_status: "access_removed", last_error: "graph.10" },
       { connection_status: "token_expired", last_error: "graph.190" },
     ]) {
       const { text, tone } = syncText({ ...account, ...more });
       expect(tone).toBe("attention");
-      expect(text).not.toMatch(/graph|http|_/);
+      expect(text).not.toMatch(/graph|http|_|rows/);
     }
   });
 });

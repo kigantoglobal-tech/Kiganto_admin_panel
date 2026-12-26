@@ -314,7 +314,13 @@ export default async function ContentPage({
       ) : (
         <>
           {view === "list" ? null : (
-            <CalendarGrid posts={posts} range={range} today={today} now={now} />
+            <CalendarGrid
+              posts={posts}
+              alerts={alerts}
+              range={range}
+              today={today}
+              now={now}
+            />
           )}
           <DayList
             posts={posts}

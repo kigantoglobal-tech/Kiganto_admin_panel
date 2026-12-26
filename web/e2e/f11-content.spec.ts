@@ -245,6 +245,19 @@ async function fitsTheScreen(page: Page, path: string) {
   ).toBe(true);
 }
 
+/**
+ * Opens a folded part of the page. Next keeps the page before in the document, hidden, so only a visible one counts;
+ * and a part that is open already (its page was only refreshed) stays open.
+ */
+async function unfold(page: Page, summary: string) {
+  const line = page
+    .getByText(summary, { exact: true })
+    .filter({ visible: true });
+  await expect(line).toHaveCount(1);
+  if (!(await line.evaluate((s) => s.closest("details")!.open)))
+    await line.click();
+}
+
 /** What the database holds of the post. */
 const stored = (id: string, column: string) =>
   localSql(
@@ -347,7 +360,7 @@ test.describe("F11 Content calendar", () => {
     await expect(
       worker.getByRole("heading", { level: 1, name: TITLE, exact: true }),
     ).toBeVisible();
-    await worker.getByText("Edit the post", { exact: true }).click();
+    await unfold(worker, "Edit the post");
     const edit = form(worker, "Post");
     const account1 = edit.getByLabel("Account", { exact: true });
     await account1.selectOption({ index: 1 });
@@ -368,7 +381,9 @@ test.describe("F11 Content calendar", () => {
     await expect(moves.getByRole("button")).toHaveText(["Back to production"]);
     await expect(form(worker, "QC checklist")).toHaveCount(0);
     await expect(
-      worker.getByText(new RegExp(`Can do it: .*${LEAD.display}`)),
+      worker
+        .getByRole("region", { name: "QC", exact: true })
+        .getByText(new RegExp(`Can do it: .*${LEAD.display}`)),
     ).toBeVisible();
     for (const status of ["scheduled", "published"])
       expect(() =>
@@ -381,10 +396,12 @@ test.describe("F11 Content calendar", () => {
 
     // 4. The Team Lead passes QC; another caption takes it away again.
     await lead.goto(`${BASE}/${id}`);
+    await expect(form(lead, "QC checklist")).toBeVisible();
+    await lead.waitForLoadState("networkidle");
     await expectNoAxeViolations(lead, "the QC form");
     await passQc(lead, id);
     await worker.reload();
-    await worker.getByText("Edit the post", { exact: true }).click();
+    await unfold(worker, "Edit the post");
     await edit
       .getByLabel("Caption (optional)", { exact: true })
       .fill("E2E55 other words");
@@ -397,11 +414,19 @@ test.describe("F11 Content calendar", () => {
     await move(worker, id, "Send to the client", "client_review");
     await am.goto(BASE);
     await expect(
+      am.getByRole("heading", {
+        level: 1,
+        name: "Content calendar",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
       am.getByRole("link", { name: "New post", exact: true }),
     ).toHaveCount(0);
     await am.goto(`${BASE}/${id}`);
-    await expect(form(am, "Move the post")).toHaveCount(0);
     const answer = form(am, "Client answer");
+    await expect(answer).toBeVisible();
+    await expect(form(am, "Move the post")).toHaveCount(0);
     await answer.getByRole("radio", { name: "Approved", exact: true }).check();
     await answer
       .getByRole("button", { name: "Record the answer", exact: true })

@@ -51,13 +51,19 @@ comment on column public.social_accounts.external_id is 'Platform id, found by t
 comment on column public.social_metrics_daily.date is 'Day, as the platform counts days (Meta and YouTube: Pacific time; LinkedIn: UTC) [filled by: integ.meta, integ.youtube, integ.linkedin]';
 
 -- @Name, name, NAME and https://instagram.com/name/ are one account: compared by this key, so none is entered (and
--- counted) twice. A YouTube channel id (UC...) keeps its letters.
+-- counted) twice. A YouTube channel id (UC...) keeps its letters. A Facebook Page without a name is its number, which
+-- stands at three places in its addresses.
 create or replace function private.social_handle_key(p_handle text) returns text
   language sql immutable set search_path = public, pg_temp as $$
   select case when k ~ '^UC[A-Za-z0-9_-]{22}$' then k else lower(k) end
-  from (select ltrim(regexp_replace(regexp_replace(btrim(p_handle),
-                 '^(https?://)?(www\.|m\.)?(instagram|facebook|youtube|linkedin)\.com/(company/|channel/|c/|user/)?', '', 'i'),
-               '[/?#].*$', ''), '@') as k) x;
+  from (select btrim(p_handle) as h) a
+  cross join lateral (select coalesce(
+    (regexp_match(h, '^(?:https?://)?(?:[a-z0-9-]+\.)?(?:facebook|fb)\.com/profile\.php\?(?:[^#]*&)?id=([0-9]+)', 'i'))[1],
+    (regexp_match(h, '^(?:https?://)?(?:[a-z0-9-]+\.)?(?:facebook|fb)\.com/(?:people|pages)/[^/?#]+/([0-9]+)', 'i'))[1],
+    (regexp_match(h, '^(?:https?://)?(?:[a-z0-9-]+\.)?(?:facebook|fb)\.com/p/[^/?#]*-([0-9]+)/?(?:[?#]|$)', 'i'))[1],
+    ltrim(regexp_replace(regexp_replace(h,
+      '^(https?://)?([a-z0-9-]+\.)?(instagram|facebook|fb|youtube|linkedin|twitter|x)\.com/(company/|school/|showcase/|channel/|c/|user/)?', '', 'i'), '[/?#].*$', ''), '@')
+  ) as k) b;
 $$;
 comment on function private.social_handle_key(text) is 'P3-T05: a social handle as it is compared: no @, no address around it, small letters.';
 -- An index is maintained as the writer, so the writers need it.
@@ -86,6 +92,9 @@ begin
   if tg_op = 'UPDATE' and new.applies_to is distinct from old.applies_to then
     raise exception using errcode = '42501', message = 'qc_templates: what a checklist is for does not change';
   end if;
+  if tg_op = 'UPDATE' and old.active and not new.active then
+    raise exception using errcode = '42501', message = 'qc_templates: without a checklist in use no QC can pass; take another one into use instead';
+  end if;
   if tg_op = 'INSERT' and new.applies_to not in ('content_item', 'ad_creative', 'studio_item') then
     raise exception using errcode = '22023', message = 'qc_templates: a checklist is for a post, an ad creative or a studio item';
   end if;
@@ -106,24 +115,29 @@ begin
   return new;
 end $$;
 comment on function private.guard_qc_templates() is
-  'P3-T05: a checklist written in the panel: a name, 1 to 40 points {code, question, required}, at least one required; what it is for is fixed.';
+  'P3-T05: a checklist written in the panel: a name, 1 to 40 points {code, question, required}, at least one required; what it is for is fixed; the one in use goes out only through use_qc_template.';
 create trigger guard_qc_templates before insert or update on public.qc_templates
   for each row execute function private.guard_qc_templates();
 
--- Takes one checklist into use and the one before it out, in one step, so there is never none and never two.
+-- Takes one checklist into use and the one before it out, in one step, so there is never none and never two. Definer,
+-- because a person alone may not take one out (guard_qc_templates).
 create or replace function public.use_qc_template(p_id uuid) returns boolean
-  language plpgsql volatile security invoker set search_path = public, pg_temp as $$
+  language plpgsql volatile security definer set search_path = public, pg_temp as $$
 begin
+  if public.my_role() is distinct from 'team_lead' or not exists (select 1 from public.qc_templates x where x.id = p_id) then
+    return false;
+  end if;
   update public.qc_templates t set active = false
   where t.active and t.id <> p_id and t.applies_to = (select x.applies_to from public.qc_templates x where x.id = p_id);
   update public.qc_templates t set active = true where t.id = p_id;
   return found;
 end $$;
 comment on function public.use_qc_template(uuid) is
-  'P3-T05: this checklist is the one in use for its kind of work from now on. As the caller: only Team Leads may write checklists; false when nothing changed.';
+  'P3-T05: this checklist is the one in use for its kind of work from now on. Team Leads only, as the policies on checklists; false when nothing changed.';
 
 -- The answers as they are kept with the pass: with the questions as they are today, so a checklist that changes later
--- does not change what was checked. Sent: {template_id, version, answers: {code: yes | no | na}}.
+-- does not change what was checked. Sent: {template_id, version, questions: {code: text}, answers: {code: yes | no | na}}.
+-- The questions are what the person read: an answer counts only for those words.
 create or replace function private.qc_snapshot(p_sent jsonb, p_version int) returns jsonb
   language plpgsql stable security invoker set search_path = public, pg_temp as $$
 declare
@@ -135,7 +149,8 @@ begin
   end if;
   select * into t from public.qc_templates x
   where x.id::text = p_sent ->> 'template_id' and x.applies_to = 'content_item' and x.active;
-  if not found then
+  if not found or exists (select 1 from jsonb_array_elements(t.items) i
+                          where p_sent -> 'questions' ->> (i ->> 'code') is distinct from i ->> 'question') then
     raise exception using errcode = '22023', message = 'content_items: this checklist is not in use any more; load the current one';
   end if;
   select jsonb_agg(jsonb_build_object('code', i ->> 'code', 'question', i ->> 'question', 'required', i -> 'required',
@@ -157,8 +172,9 @@ comment on function private.qc_snapshot(jsonb, int) is
 -- =====================================================================================================
 -- C. Posts
 -- =====================================================================================================
--- The moves (docs/02 F11). changes_requested comes from a review only (section D). Published goes back to scheduled
--- when it was recorded by mistake. web/src/app/(app)/agency/content/_lib/model.ts shows the same list.
+-- The moves (docs/02 F11). changes_requested comes from a review only (section D). A post that was marked published by
+-- mistake goes back to internal review, where QC starts again.
+-- web/src/app/(app)/agency/content/_lib/model.ts shows the same list.
 create or replace function private.content_next_statuses(p_status public.content_status) returns public.content_status[]
   language sql immutable set search_path = public, pg_temp as $$
   select case p_status
@@ -170,7 +186,7 @@ create or replace function private.content_next_statuses(p_status public.content
     when 'client_review' then '{internal_review,approved,cancelled}'
     when 'approved' then '{internal_review,client_review,scheduled,cancelled}'
     when 'scheduled' then '{approved,internal_review,published,cancelled}'
-    when 'published' then '{scheduled}'
+    when 'published' then '{internal_review}'
     when 'cancelled' then '{idea}'
   end::public.content_status[];
 $$;
@@ -208,17 +224,36 @@ create or replace function private.brand_has_client(p_brand uuid) returns boolea
 $$;
 comment on function private.brand_has_client(uuid) is 'P3-T05: a client''s brand, not one of Kiganto''s own. Definer: a department''s writer may not read the brand row.';
 
+-- Everyone who worked on what goes out: the post's own list, its owner and designer, and the people of the Studio item it
+-- uses (Studio keeps them: every owner since production began and whoever put in files). Definer: a Social lead may not
+-- read the Studio item, and is told only that somebody worked on it.
+create or replace function private.content_workers(p_workers uuid[], p_owner uuid, p_designer uuid, p_studio_item uuid) returns uuid[]
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select array_remove(coalesce(p_workers, '{}') || array[p_owner, p_designer]
+    || coalesce((select coalesce(s.worker_ids, '{}') || case when s.stage not in ('brief', 'scheduled') then array[s.owner_id] else '{}' end
+                 from public.studio_items s where s.id = p_studio_item), '{}'), null);
+$$;
+comment on function private.content_workers(uuid[], uuid, uuid, uuid) is 'P3-T05: everyone who worked on what a post sends out, the people of its Studio item included. They do not check or review it.';
+create or replace function private.studio_item_has_files(p_id uuid) returns boolean
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select exists (select 1 from public.studio_items s where s.id = p_id and s.asset_url is not null and s.stage <> 'cancelled');
+$$;
+comment on function private.studio_item_has_files(uuid) is 'P3-T05: is there something to check behind this Studio item? Definer, as content_workers.';
+
 -- P1-T04b's guard (QA O-1, security I-3) with F11's rules. What goes out is: format, caption, account, Studio item and
 -- creative link. The planned time is not part of it: a post that moves by a day keeps its QC.
 --   any writer   what goes out changed: QC and the client's approval were for the old version, so they are cleared, and
 --                a post past internal review goes back to it. The same when the person who passed QC becomes its owner
---                or designer.
+--                or designer, and when a live post is taken back.
+--   any writer   what goes out does not change while the post is live: first it is taken back.
 --   any writer   THE GATE: scheduled and published need a passed QC.
 --   QC           at internal review, by a Team Lead (column_guard_rules) who did not work on the post, with every point
 --                of the checklist in use answered for this version. Nothing goes past internal review without it.
 --   live         a post with a time or a link is live. If it went out without QC that is said, not hidden: the link is
 --                recorded, the status waits, and qc_skipped tells the Team Lead, who checks it afterwards and says why.
---                What went out, and its planned time, stay as they were; the Team Lead takes back a mistake.
+--                Its planned time stays as it was; the Team Lead takes back a mistake.
+--   account      a post for a social platform is scheduled, or recorded as live, on an account: without one it counts in
+--                no plan and its figures are never read. A blog post, a page and a newsletter have none.
 create or replace function private.guard_content_items() returns trigger
   language plpgsql security invoker set search_path = public, pg_temp as $$
 declare
@@ -229,6 +264,7 @@ declare
   v_changed boolean := false;  -- what goes out is another version
   v_passes boolean := false;
   v_late boolean := false;
+  v_no_account boolean := new.social_account_id is null and new.format not in ('blog', 'page', 'newsletter');
   v_back boolean := false;     -- sent back to internal review by this trigger, not by the person
 begin
   if signed_in and not public.can_edit_brand_work(new.brand_id, 'social_media') then
@@ -280,15 +316,14 @@ begin
       select distinct w from unnest(coalesce(old.worker_ids, '{}')
         || case when old.status not in ('idea', 'brief', 'cancelled') then array[old.owner_id, old.designer_id] else '{}' end
         || case when new.status not in ('idea', 'brief', 'cancelled') then array[new.owner_id, new.designer_id] else '{}' end
-        || case when v_files or (new.caption, new.studio_item_id, new.asset_url) is distinct from (old.caption, old.studio_item_id, old.asset_url)
-                then array[me] else '{}' end) w
+        || case when v_changed then array[me] else '{}' end) w
       where w is not null order by w);
 
+    if old.published_at is not null
+       and (v_changed or (signed_in and new.published_at is not null and new.planned_publish_at is distinct from old.planned_publish_at)) then
+      raise exception using errcode = '42501', message = 'content_items: the post is live, so what went out and its planned time stay as they were';
+    end if;
     if signed_in then
-      if old.published_at is not null and new.published_at is not null
-         and (v_changed or new.planned_publish_at is distinct from old.planned_publish_at) then
-        raise exception using errcode = '42501', message = 'content_items: the post is live, so what went out and its planned time stay as they were';
-      end if;
       if old.published_at is not null and not v_lead
          and (new.published_at is distinct from old.published_at or (old.published_url is not null and new.published_url is null)) then
         raise exception using errcode = '42501', message = 'content_items: only the Team Lead takes back or corrects when a post went live';
@@ -315,10 +350,11 @@ begin
         end if;
         -- The Business Head and the Founder may check their own work, as in Studio (they write here with P2-T11).
         if public.my_role() not in ('founder', 'business_head')
-           and me = any (coalesce(new.worker_ids, '{}') || array[new.owner_id, new.designer_id]) then
+           and me = any (private.content_workers(new.worker_ids, new.owner_id, new.designer_id, new.studio_item_id)) then
           raise exception using errcode = '42501', message = 'content_items: someone who did not work on the post does its QC';
         end if;
-        if nullif(btrim(coalesce(new.caption, '')), '') is null and new.asset_url is null and new.studio_item_id is null then
+        if nullif(btrim(coalesce(new.caption, '')), '') is null and new.asset_url is null
+           and not private.studio_item_has_files(new.studio_item_id) then
           raise exception using errcode = '22023', message = 'content_items: there is no caption and no creative to check yet';
         end if;
         new.qc_checklist := private.qc_snapshot(new.qc_checklist, old.content_version);
@@ -333,8 +369,9 @@ begin
       end if;
     end if;
 
-    -- What the approvals were for is not what goes out any more.
-    if old.published_at is null and old.status <> 'published'
+    -- What the approvals were for is not what goes out any more; or it was live, and is taken back.
+    if (old.published_at is not null and new.published_at is null)
+       or old.published_at is null and old.status <> 'published'
        and (v_changed
             or ((new.owner_id, new.designer_id) is distinct from (old.owner_id, old.designer_id)
                 and new.qc_passed_by = any (array[new.owner_id, new.designer_id])
@@ -349,7 +386,8 @@ begin
       if new.client_approved_at is not distinct from old.client_approved_at then
         new.client_approved_at := null;
       end if;
-      if new.status = old.status and new.status in ('client_review', 'approved', 'scheduled') and new.qc_passed_at is null then
+      if new.status = old.status and new.status in ('client_review', 'approved', 'scheduled') and new.qc_passed_at is null
+         or new.status = 'published' and not signed_in and new.published_at is null and new.qc_passed_at is null then
         new.status := 'internal_review';
         v_back := true;
       end if;
@@ -375,6 +413,10 @@ begin
       -- A link means it is live; and live has a time.
       if new.published_url is not null and new.published_at is null and old.published_at is null then
         new.published_at := now();
+      end if;
+      if v_no_account and (new.status = 'scheduled' and old.status <> 'scheduled'
+                           or old.published_at is null and new.published_at is not null and old.status <> 'scheduled') then
+        raise exception using errcode = '22023', message = 'content_items: choose the account first; without it the post counts in no plan and has no figures';
       end if;
       if new.published_at is distinct from old.published_at and new.published_at > now() + interval '5 minutes' then
         raise exception using errcode = '22023', message = 'content_items: a post went live now or earlier';
@@ -504,7 +546,7 @@ create or replace function public.can_record_content_answer(p_id uuid) returns b
          and (public.manages_brand(b.id)
               or public.my_role() in ('business_head', 'founder')
               or (b.account_manager_id is not null and public.delegated_to_me(b.account_manager_id, 'approvals')
-                  and public.current_person_id() <> all (coalesce(c.worker_ids, '{}')))));
+                  and public.current_person_id() <> all (private.content_workers(c.worker_ids, c.owner_id, c.designer_id, c.studio_item_id)))));
 $$;
 comment on function public.can_record_content_answer(uuid) is
   'P3-T05: a reviewer of the post who is the brand''s Account Manager, covers their approvals without having worked on the post, or is the Business Head or the Founder.';
@@ -548,7 +590,7 @@ begin
     raise exception using errcode = '22023', message = 'reviews: the client''s answer to a post is recorded while it is at client review';
   elsif c.status <> 'internal_review' then
     raise exception using errcode = '22023', message = 'reviews: a post is reviewed while it is at internal review';
-  elsif me = any (coalesce(c.worker_ids, '{}')) and public.my_role() not in ('founder', 'business_head') then
+  elsif me = any (private.content_workers(c.worker_ids, c.owner_id, c.designer_id, c.studio_item_id)) and public.my_role() not in ('founder', 'business_head') then
     raise exception using errcode = '42501', message = 'reviews: someone who did not work on the post reviews it';
   elsif new.decision = 'approved' then
     raise exception using errcode = '22023', message = 'reviews: a post is approved with the QC checklist';
@@ -602,8 +644,21 @@ begin
   if public.my_role() = 'employee' then
     raise exception using errcode = '42501', message = 'social_accounts: the Team Lead adds an account and sets its plan and owner';
   end if;
-  -- An address that was pasted is stored as the handle in it.
-  new.handle := case when new.handle ~ '/' then private.social_handle_key(new.handle) else btrim(new.handle) end;
+  -- An address that was pasted is stored as the handle in it, when it is the address of a profile on that platform.
+  if new.handle ~ '[/?]' then
+    if new.handle !~* (case new.platform
+         when 'instagram' then '^(https?://)?([a-z0-9-]+\.)?instagram\.com/'
+         when 'facebook' then '^(https?://)?([a-z0-9-]+\.)?(facebook|fb)\.com/'
+         when 'youtube' then '^(https?://)?([a-z0-9-]+\.)?youtube\.com/'
+         when 'linkedin' then '^(https?://)?([a-z0-9-]+\.)?linkedin\.com/(company|school|showcase)/'
+         when 'x' then '^(https?://)?([a-z0-9-]+\.)?(x|twitter)\.com/' else '^$' end)
+       or private.social_handle_key(new.handle) in ('p', 'reel', 'reels', 'tv', 'stories', 'explore', 'accounts', 'profile.php', 'people', 'pages', 'groups',
+            'events', 'share', 'sharer', 'watch', 'photo', 'photos', 'videos', 'posts', 'shorts', 'playlist', 'results', 'live', 'home', 'i', 'search', '') then
+      raise exception using errcode = '22023', message = 'social_accounts: enter the handle, such as @name';
+    end if;
+    new.handle := private.social_handle_key(new.handle);
+  end if;
+  new.handle := btrim(new.handle);
   if private.social_handle_key(new.handle) !~ '^[^[:space:]/?#@:]{1,100}$' then
     raise exception using errcode = '22023', message = 'social_accounts: enter the handle, such as @name';
   end if;
@@ -659,7 +714,7 @@ begin
     where p.role = 'team_lead' and p.id = any (v_readers)
       and (p.id = any (v_brand)
            or exists (select 1 from public.departments d where d.code = 'social_media' and (d.id = p.department_id or d.lead_person_id = p.id)))
-      and p.id <> all (coalesce(c.worker_ids, '{}')) and p.id is distinct from c.owner_id and p.id is distinct from c.designer_id
+      and p.id <> all (private.content_workers(c.worker_ids, c.owner_id, c.designer_id, c.studio_item_id))
     order by 2, 1;
 end $$;
 comment on function public.content_item_reviewers(uuid) is 'P3-T05: who can pass this post''s QC (names), for a reader of the post.';
@@ -670,9 +725,11 @@ comment on function public.content_item_reviewers(uuid) is 'P3-T05: who can pass
 revoke all on function private.guard_qc_templates(), private.qc_snapshot(jsonb, int), private.content_next_statuses(public.content_status),
   private.social_post_key(text), private.post_link_taken(uuid, text), private.brand_has_client(uuid), private.guard_content_items(),
   private.studio_files_change_posts(), private.content_qc_review(), private.lock_content_item(uuid), private.guard_content_reviews(),
-  private.content_review_moves(), private.guard_social_accounts(), public.use_qc_template(uuid),
+  private.content_review_moves(), private.guard_social_accounts(), private.content_workers(uuid[], uuid, uuid, uuid),
+  private.studio_item_has_files(uuid), public.use_qc_template(uuid),
   public.can_record_content_answer(uuid), public.content_item_reviewers(uuid) from public, anon, authenticated;
 grant execute on function public.use_qc_template(uuid), public.can_record_content_answer(uuid), public.content_item_reviewers(uuid) to authenticated;
 -- The invoker guards call these as the caller (the private schema is not in the API).
 grant execute on function private.qc_snapshot(jsonb, int), private.content_next_statuses(public.content_status),
-  private.post_link_taken(uuid, text), private.brand_has_client(uuid), private.lock_content_item(uuid) to authenticated;
+  private.post_link_taken(uuid, text), private.brand_has_client(uuid), private.lock_content_item(uuid),
+  private.content_workers(uuid[], uuid, uuid, uuid), private.studio_item_has_files(uuid) to authenticated;

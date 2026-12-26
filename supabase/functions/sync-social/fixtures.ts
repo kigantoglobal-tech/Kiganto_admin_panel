@@ -54,9 +54,11 @@ const REELS = [
   { id: "17900000000000002", permalink: "https://www.instagram.com/p/DEMOpost02/", timestamp: "2026-12-18T12:30:00+0000", figures: [400, 610, 31] },
   { id: "17900000000000003", permalink: "https://www.instagram.com/p/DEMOpost03/", timestamp: "2026-12-10T12:30:00+0000", figures: null },
 ];
-const insightsOf = (f: number[] | null) => ({
-  data: f === null ? [] : [metric("reach", f[0]), metric("views", f[1]), metric("total_interactions", f[2])],
-});
+/** Meta answers only the figures that were asked for. */
+const only = <T extends { name: string }>(names: string | null | undefined, all: T[]) => ({ data: all.filter((m) => names?.split(",").includes(m.name)) });
+const inFields = (q: URLSearchParams) => /insights\.metric\(([^)]*)\)/.exec(q.get("fields") ?? "")?.[1];
+const insightsOf = (names: string | null | undefined, f: number[] | null) =>
+  only(names, f === null ? [] : [metric("reach", f[0]), metric("views", f[1]), metric("total_interactions", f[2])]);
 
 function graph(url: URL, token: string): Answer {
   const path = url.pathname.replace(/^\/v[\d.]+\//, "");
@@ -82,18 +84,19 @@ function graph(url: URL, token: string): Answer {
   if (path === `${IDS.instagram}/insights`) {
     const n = Math.round((Number(q.get("since")) - Date.parse("2026-12-20T08:00:00Z") / 1000) / 86_400);
     // Meta sends no saves for this account: missing, not 0.
-    return ok({ data: [total("reach", 100 + n), total("views", 200 + n), total("total_interactions", 10 + n), total("shares", 0), total("website_clicks", 3)] });
+    const all = [total("reach", 100 + n), total("views", 200 + n), total("total_interactions", 10 + n), total("shares", 0), total("website_clicks", 3)];
+    return ok(only(q.get("metric"), all));
   }
   if (path === `${IDS.instagram}/media`) {
     const last = q.get("after") === "MEDIA2";
     const withInsights = q.get("fields")!.includes("insights");
     return ok({
-      data: (last ? REELS.slice(2) : REELS.slice(0, 2)).map(({ figures, ...post }) => (withInsights ? { ...post, insights: insightsOf(figures) } : post)),
+      data: (last ? REELS.slice(2) : REELS.slice(0, 2)).map(({ figures, ...post }) => (withInsights ? { ...post, insights: insightsOf(inFields(q), figures) } : post)),
       paging: { cursors: { after: last ? "MEDIA3" : "MEDIA2" }, ...(last ? {} : { next }) },
     });
   }
   const reel = REELS.find((r) => path === `${r.id}/insights`);
-  if (reel) return reel.figures === null ? graphError(100, { error_subcode: 2108006 }) : ok(insightsOf(reel.figures));
+  if (reel) return reel.figures === null ? graphError(100, { error_subcode: 2108006 }) : ok(insightsOf(q.get("metric"), reel.figures));
   if (token !== PAGE_TOKEN) return graphError(190, {}, 401);
   if (path === IDS.page) return ok({ id: IDS.page, username: "DemoFoods", followers_count: 500 });
   if (path === `${IDS.page}/insights`) {
@@ -102,7 +105,7 @@ function graph(url: URL, token: string): Answer {
       period: "day",
       values: ["2026-12-22T08:00:00+0000", "2026-12-23T08:00:00+0000", "2026-12-24T08:00:00+0000"].map((end_time, n) => ({ value: value(n), end_time })),
     });
-    return ok({ data: [daily("page_follows", (n) => 490 + n), daily("page_media_view", (n) => 70 + n), daily("page_post_engagements", (n) => n)] });
+    return ok(only(q.get("metric"), [daily("page_follows", (n) => 490 + n), daily("page_media_view", (n) => 70 + n), daily("page_post_engagements", (n) => n)]));
   }
   if (path === `${IDS.page}/published_posts`) {
     return ok({
@@ -114,7 +117,7 @@ function graph(url: URL, token: string): Answer {
           reactions: { data: [], summary: { total_count: 12 } },
           comments: { data: [], summary: { total_count: 3 } },
           shares: { count: 2 },
-          insights: { data: [metric("post_media_view", 333), metric("post_total_media_view_unique", 222)] },
+          insights: only(inFields(q), [metric("post_media_view", 333), metric("post_total_media_view_unique", 222)]),
         },
         {
           id: `${IDS.page}_555000222`,

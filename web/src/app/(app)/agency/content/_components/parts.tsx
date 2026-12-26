@@ -105,11 +105,13 @@ const byDay = (posts: Post[]) => {
 /** Month or week as a table of days, from Monday. On a phone the page shows DayList instead. */
 export function CalendarGrid({
   posts,
+  alerts,
   range,
   today,
   now,
 }: {
   posts: Post[];
+  alerts: Map<string, AlertBadgeCount>;
   range: CalendarRange;
   today: string;
   now: Date;
@@ -177,6 +179,13 @@ export function CalendarGrid({
                           {enumLabel("content_status", post.status)}
                         </span>
                         <PostNote post={post} now={now} />
+                        <span className="flex flex-wrap items-center gap-1">
+                          <PostBadge post={post} />
+                          <AlertBadge
+                            label={post.title}
+                            count={alerts.get(post.id)}
+                          />
+                        </span>
                       </li>
                     ))}
                   </ul>

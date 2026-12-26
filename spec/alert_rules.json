@@ -530,7 +530,7 @@
   "code": "posts_behind_plan",
   "module": "Social media",
   "name": "Posts behind plan",
-  "condition": "Published this month below planned to yesterday by 2 or more, per account. Planned: the calendar, or the account's monthly plan so far if that is higher.",
+  "condition": "Per account and month: posts that went out below those planned until yesterday by 2 or more. Planned: the calendar, or the monthly plan since the account was entered if that is higher. The month before counts for 7 more days.",
   "first_to": "Social owner",
   "escalation": "Social Team Lead after 1 day; Digital Marketing Head after 3.",
   "severity": "medium",

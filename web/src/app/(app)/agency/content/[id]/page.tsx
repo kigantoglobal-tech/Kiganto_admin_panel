@@ -3,6 +3,7 @@ import Link from "next/link";
 import { UUID } from "@/app/(app)/decisions/_lib/registers";
 import { brandText } from "@/app/(app)/tasks/_lib/access";
 import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
+import { loadSowLines } from "@/app/(app)/tasks/_lib/data";
 import { loadAlertBadges } from "@/app/(app)/tasks/_shared/alert-badges";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
@@ -52,6 +53,7 @@ import {
   contentAccess,
   editable,
   isLead,
+  needsAccount,
   nextStatuses,
   qcSkipped,
 } from "../_lib/model";
@@ -237,11 +239,19 @@ export default async function PostPage({
   const live = post.published_at !== null;
   const late = qcSkipped(post);
   const internal = post.brand?.kind === "internal";
+  /** The people of its Studio item too, as private.content_workers has it. */
+  const film = post.studio_item;
   const mine =
     !top &&
-    [post.owner_id, post.designer_id, ...(post.worker_ids ?? [])].includes(
-      me.person.id,
-    );
+    [
+      post.owner_id,
+      post.designer_id,
+      ...(post.worker_ids ?? []),
+      ...(film?.worker_ids ?? []),
+      film && !["brief", "scheduled"].includes(film.stage)
+        ? film.owner_id
+        : null,
+    ].includes(me.person.id);
   /** QC waits: at internal review, or afterwards for a post that went past it. */
   const wantsQc =
     post.qc_passed_at === null && (post.status === "internal_review" || late);
@@ -255,15 +265,21 @@ export default async function PostPage({
         rights?.review &&
         me.role !== "account_manager" &&
         !mine);
-  const [choices, options, templates, reviewers] = await Promise.all([
-    write && editable(post) ? loadBrandChoices(post.brand_id) : null,
+  const edits = write && editable(post);
+  const [choices, sowLines, options, templates, reviewers] = await Promise.all([
+    edits ? loadBrandChoices(post.brand_id) : null,
+    edits ? loadSowLines(post.brand_id) : null,
     teamLead ? loadOptions() : null,
     checks ? loadTemplates() : null,
     wantsQc && !checks ? loadQcReviewers(post.id) : null,
   ]);
   const template = templates?.find((t) => t.active) ?? null;
   const moves = write
-    ? nextStatuses(post, { lead, internal }).filter((s) => s !== "published")
+    ? nextStatuses(post, {
+        lead,
+        internal,
+        account: !needsAccount(post),
+      }).filter((s) => s !== "published")
     : [];
   const publishes = write && post.status === "scheduled" && !late;
 
@@ -297,6 +313,11 @@ export default async function PostPage({
             [
               "Designer",
               post.designer?.name ?? (post.designer_id ? "Hidden" : "None"),
+            ],
+            [
+              "SOW line",
+              post.sow_item?.deliverable ??
+                (post.sow_item_id ? "Hidden from you" : "Not linked"),
             ],
           ]}
         />
@@ -345,6 +366,7 @@ export default async function PostPage({
                 start={postStart(post)}
                 accounts={choices.accounts}
                 studioItems={choices.studioItems}
+                sowLines={sowLines}
               />
             </div>
           </details>
@@ -360,6 +382,17 @@ export default async function PostPage({
           {post.status === "internal_review" && !post.qc_passed_at ? (
             <p className="text-muted-foreground text-sm">
               It goes on once QC has passed.
+            </p>
+          ) : null}
+          {post.status === "approved" && needsAccount(post) ? (
+            <p className="text-muted-foreground text-sm">
+              Choose the account under Edit the post before it is scheduled.
+            </p>
+          ) : null}
+          {post.status === "published" ? (
+            <p className="text-muted-foreground max-w-xl text-sm">
+              Marked as published by mistake? It goes back to internal review
+              without its link, and QC is done again.
             </p>
           ) : null}
           {moves.length > 0 ? (
@@ -390,7 +423,11 @@ export default async function PostPage({
         )}
         {checks && template ? (
           <QcForm
-            key={post.content_version}
+            key={JSON.stringify([
+              post.content_version,
+              template.id,
+              template.items,
+            ])}
             id={post.id}
             version={post.content_version}
             template={{

@@ -340,7 +340,7 @@ select is(pg_temp.matrix($q$ update public.content_items set caption = 'New' whe
 select is(pg_temp.matrix('select 1 from public.qc_templates'), pg_temp.everyone('2'), 'qc_templates: everyone signed in reads (the seeded one too)');
 select is(pg_temp.matrix($q$ insert into public.qc_templates (name, applies_to, items) values ('Creative QC', 'ad_creative', '[{"code": "logo", "question": "Is the logo right?", "required": true}]') returning id $q$),
   pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501'), 'qc_templates insert: Team Leads');
-select is(pg_temp.matrix($q$ update public.qc_templates set active = false where id = '16220000-0000-4000-8000-000000000001' $q$),
+select is(pg_temp.matrix($q$ update public.qc_templates set name = 'Reel QC 2' where id = '16220000-0000-4000-8000-000000000001' $q$),
   pg_temp.want('0 0 0 0 0 0 0 0 1 0 0 0 0 0'), 'qc_templates update: Team Leads');
 
 -- =====================================================================================================

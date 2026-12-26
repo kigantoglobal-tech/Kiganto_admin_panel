@@ -47,12 +47,15 @@ export type Raw =
   | { kind: "profile"; id: unknown; handle: unknown }
   | { kind: "day"; date: unknown; figures: Figures }
   /** at: a time as text, or milliseconds. */
-  | { kind: "post"; id: unknown; url: unknown; at: unknown; figures: Figures };
+  | { kind: "post"; id: unknown; url: unknown; at: unknown; figures: Figures }
+  /** A figure the platform does not give any more: counted as unusable, so the run says so. */
+  | { kind: "gone" };
 
 export interface SocialStore {
   targets(provider: Provider): Promise<SocialTarget[]>;
   write(accountId: string, rows: Row[]): Promise<number>;
-  done(accountId: string, outcome: TargetOutcome): Promise<void>;
+  /** note: read to its end, but not everything of it: a code, shown with the account. */
+  done(accountId: string, outcome: TargetOutcome, note?: string): Promise<void>;
   /** The connection's token was refused: every account that worked shows it. */
   tokenRefused(provider: Provider, code: string): Promise<void>;
 }
@@ -78,12 +81,13 @@ export function createSocialStore(db: RpcClient): SocialStore {
       }));
     },
     write: async (accountId, rows) => Number(await call("social_sync_write", { p_social_account_id: accountId, p_rows: rows })),
-    done: async (accountId, outcome) => {
+    done: async (accountId, outcome, note) => {
       await call("social_sync_done", {
         p_social_account_id: accountId,
         p_read_to: outcome.ok ? outcome.readTo : null,
         p_error: outcome.ok ? null : outcome.code,
         p_status: outcome.ok ? null : outcome.status,
+        p_note: outcome.ok ? (note ?? null) : null,
       });
     },
     tokenRefused: async (provider, code) => {
@@ -120,6 +124,7 @@ export function figure(value: Figure): number | null {
 }
 
 export function mapRecord(raw: Raw): Row | null {
+  if (raw.kind === "gone") throw new Error("a figure is not given any more");
   if (raw.kind === "profile") {
     const id = typeof raw.id === "number" ? String(raw.id) : text(raw.id);
     if (id === null) throw new Error("no id");
@@ -197,6 +202,8 @@ export interface Adapter {
 }
 
 export function socialConnector(store: SocialStore, adapter: Adapter): Connector<SocialTarget, Raw, Row> {
+  /** Accounts of this run that were read without a figure the platform does not give any more. */
+  const incomplete = new Set<string>();
   /** A refused token is the whole connection's: every account of it that worked says so. */
   const noting = async <T>(work: () => Promise<T>): Promise<T> => {
     try {
@@ -210,6 +217,8 @@ export function socialConnector(store: SocialStore, adapter: Adapter): Connector
     provider: adapter.provider,
     job: adapter.job,
     hosts: adapter.hosts,
+    // A night's accounts need more than one run.
+    openFirst: true,
     window: (now, lastRead) => lastDays(now, DAYS, lastRead),
     listTargets: (ctx) =>
       noting(async () => {
@@ -217,9 +226,13 @@ export function socialConnector(store: SocialStore, adapter: Adapter): Connector
         if (targets.length > 0) await adapter.prepare?.(ctx);
         return targets;
       }),
-    fetchPage: (ctx, target, window, cursor) => noting(() => adapter.page(ctx, target, window, cursor)),
+    fetchPage: async (ctx, target, window, cursor) => {
+      const page = await noting(() => adapter.page(ctx, target, window, cursor));
+      if (page.records.some((r) => r.kind === "gone")) incomplete.add(target.id);
+      return page;
+    },
     map: (raw) => mapRecord(raw),
     upsert: (rows, target) => store.write(target.id, rows),
-    targetDone: (target, outcome) => store.done(target.id, outcome),
+    targetDone: (target, outcome) => store.done(target.id, outcome, incomplete.has(target.id) ? "unusable_rows" : undefined),
   };
 }

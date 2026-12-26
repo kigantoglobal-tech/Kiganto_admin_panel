@@ -17,7 +17,7 @@ create or replace function alerts.registry_social()
     ('posts_behind_plan', 'daily', '{}'::text[],
      '[{"level": 1, "to": ["team_lead"], "after_hours": 24},
        {"level": 2, "to": ["digital_marketing_head"], "after_hours": 72}]'::jsonb,
-     'Cleared: back on plan, or a new month began.'),
+     'Cleared: back on plan, or the month is over for a week.'),
     -- Spec: "Digital Marketing Head after 1 day".
     ('qc_skipped', '15m', '{}'::text[],
      '[{"level": 1, "to": ["digital_marketing_head"], "after_hours": 24}]'::jsonb,
@@ -36,51 +36,56 @@ create or replace function alerts.social_owner(p_person uuid) returns uuid
 $$;
 comment on function alerts.social_owner(uuid) is 'P3-T05: the owner of a social alert: this person, else the Social Team Lead, else the Digital Marketing Head.';
 
--- This month's plan and what went out, per account; posts without an account are counted for their brand, so they are
--- not lost. "To date" is up to the end of yesterday, and the day changes at 10:00 (the daily rules run at 8, 9 and 10):
---   planned    posts of the calendar planned for the month until then, cancelled ones not; or, when that is more, the
---              account's monthly plan for the days that are over, whole posts only. An empty calendar is behind too.
---   published  posts that went out this month, with or without QC (without it, qc_skipped says so).
+-- A month's plan and what went out, per account; posts without an account are counted for their brand, so they are not
+-- lost. A post belongs to the month it was planned for, also when it goes out earlier or later. "To date" is up to the
+-- end of yesterday, and the day changes at 10:00 (the daily rules run at 8, 9 and 10):
+--   planned    posts of the calendar planned until then, cancelled ones not; or, when that is more, the account's
+--              monthly plan for the days that are over since the account was entered, whole posts only. An empty calendar
+--              is behind too.
+--   published  posts planned for the month that went out, with or without QC (without it, qc_skipped says so).
+-- The month before is looked at for 7 more days, so that what was planned for its last days is not forgotten.
 create or replace function private.posts_to_date(p_now timestamptz default now())
-  returns table (brand_id uuid, social_account_id uuid, planned int, published int)
+  returns table (month date, brand_id uuid, social_account_id uuid, planned int, published int)
   language sql stable security definer set search_path = public, pg_temp as $$
   with t as (
     select work.local_date(p_now - interval '10 hours') as today
   ), m as (
-    select t.today, date_trunc('month', t.today)::date as first,
-           extract(day from date_trunc('month', t.today) + interval '1 month - 1 day')::int as days
-    from t
+    select x.first, (x.first + interval '1 month')::date as next, least(t.today, (x.first + interval '1 month')::date) as until
+    from t cross join lateral (values (date_trunc('month', t.today)::date), ((date_trunc('month', t.today) - interval '1 month')::date)) x(first)
+    where x.first = date_trunc('month', t.today)::date or t.today < (x.first + interval '1 month 7 days')::date
   ), posts as (
-    select c.brand_id, c.social_account_id,
-           count(*) filter (where c.status <> 'cancelled' and work.local_date(c.planned_publish_at) >= m.first
-                              and work.local_date(c.planned_publish_at) < m.today)::int as planned,
-           count(*) filter (where c.published_at is not null and c.published_at <= p_now and work.local_date(c.published_at) >= m.first)::int as published
-    from public.content_items c cross join m
-    where work.local_date(c.planned_publish_at) between m.first and m.first + 40 or work.local_date(c.published_at) >= m.first
-    group by c.brand_id, c.social_account_id
+    select m.first, c.brand_id, c.social_account_id,
+           count(*) filter (where work.local_date(c.planned_publish_at) < m.until)::int as planned,
+           count(*) filter (where c.published_at <= p_now)::int as published
+    from m join public.content_items c
+      on work.local_date(c.planned_publish_at) >= m.first and work.local_date(c.planned_publish_at) < m.next and c.status <> 'cancelled'
+    group by m.first, c.brand_id, c.social_account_id
   ), plan as (
-    select a.brand_id, a.id as social_account_id,
-           floor(a.posts_per_month_target * (m.today - m.first)::numeric / m.days)::int as due
-    from public.social_accounts a cross join m where a.posts_per_month_target > 0
+    select m.first, a.brand_id, a.id as social_account_id,
+           floor(a.posts_per_month_target * greatest(0, m.until - greatest(m.first, work.local_date(a.created_at)))::numeric / (m.next - m.first))::int as due
+    from m cross join public.social_accounts a
+    where a.posts_per_month_target > 0 and work.local_date(a.created_at) < m.next
   )
-  select coalesce(p.brand_id, l.brand_id), coalesce(p.social_account_id, l.social_account_id),
+  select coalesce(p.first, l.first), coalesce(p.brand_id, l.brand_id), coalesce(p.social_account_id, l.social_account_id),
          greatest(coalesce(p.planned, 0), coalesce(l.due, 0)), coalesce(p.published, 0)
-  from posts p full join plan l on l.social_account_id = p.social_account_id
+  from posts p full join plan l on l.social_account_id = p.social_account_id and l.first = p.first
   join public.brands b on b.id = coalesce(p.brand_id, l.brand_id)
   where b.status in ('onboarding', 'active', 'notice');
 $$;
-comment on function private.posts_to_date(timestamptz) is 'P3-T05: posts planned until yesterday and published this month, per account (or per brand for posts without one).';
+comment on function private.posts_to_date(timestamptz) is 'P3-T05: posts planned until yesterday and how many of the month''s went out, per month and account (or brand for posts without one); this month, and the last one for 7 days.';
 
 create or replace function alerts.rule_posts_behind_plan(p_now timestamptz default now()) returns setof alerts.hit
   language sql stable security definer set search_path = public, pg_temp as $$
-  select 'posts_behind_plan:' || coalesce(a.id, x.brand_id),
+  select 'posts_behind_plan:' || coalesce(a.id, x.brand_id) || ':' || to_char(x.month, 'YYYY-MM'),
          case when a.id is null then 'brand' else 'social_account' end, coalesce(a.id, x.brand_id),
          alerts.social_owner(a.owner_id), alerts.rule_severity('posts_behind_plan'),
          'Posts behind plan: ' || (x.planned - x.published) || case when a.id is null then ' behind' else ' behind on ' || case a.platform
            when 'instagram' then 'Instagram' when 'facebook' then 'Facebook' when 'youtube' then 'YouTube'
-           when 'linkedin' then 'LinkedIn' when 'whatsapp' then 'WhatsApp' else 'X' end end,
-         x.planned || ' planned this month until yesterday, ' || x.published || ' published.',
-         '/agency/content', case when a.id is null then 'brand=' || x.brand_id else 'account=' || a.id end,
+           when 'linkedin' then 'LinkedIn' when 'whatsapp' then 'WhatsApp' else 'X' end end || ' in ' || to_char(x.month, 'FMMonth'),
+         x.planned || ' planned for ' || to_char(x.month, 'FMMonth')
+           || case when work.local_date(p_now - interval '10 hours') < (x.month + interval '1 month')::date then ' until yesterday' else '' end
+           || ', ' || x.published || ' published.',
+         '/agency/content', case when a.id is null then 'brand=' || x.brand_id else 'account=' || a.id end || '&day=' || x.month,
          x.brand_id, d.id
   from private.posts_to_date(p_now) x
   left join public.social_accounts a on a.id = x.social_account_id

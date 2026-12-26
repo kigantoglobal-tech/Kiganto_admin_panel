@@ -56,7 +56,7 @@ const NEXT: Readonly<Record<ContentStatus, readonly ContentStatus[]>> = {
   client_review: ["approved", "internal_review", "cancelled"],
   approved: ["scheduled", "client_review", "internal_review", "cancelled"],
   scheduled: ["published", "approved", "internal_review", "cancelled"],
-  published: ["scheduled"],
+  published: ["internal_review"],
   cancelled: ["idea"],
 };
 
@@ -67,10 +67,22 @@ export interface PostState {
   published_at: string | null;
 }
 
+/** A blog post, a page and a newsletter go out on no social account; everything else needs one before it is scheduled. */
+export const needsAccount = (post: {
+  format: ContentFormat;
+  social_account_id: string | null;
+}) =>
+  post.social_account_id === null &&
+  !["blog", "page", "newsletter"].includes(post.format);
+
 /** The moves this person can make now; the database refuses any other. */
 export function nextStatuses(
   post: PostState,
-  { lead, internal }: { lead: boolean; internal: boolean },
+  {
+    lead,
+    internal,
+    account = true,
+  }: { lead: boolean; internal: boolean; account?: boolean },
 ): ContentStatus[] {
   // Live without QC: first the check, or the link taken back.
   if (post.published_at !== null && post.status !== "published") return [];
@@ -85,6 +97,7 @@ export function nextStatuses(
     if ((to === "client_review" || to === "approved") && !post.qc_passed_at)
       return false;
     if (to === "client_review" && internal) return false;
+    if (to === "scheduled" && !account) return false;
     if (
       to === "approved" &&
       post.status !== "scheduled" &&
@@ -166,29 +179,33 @@ export function pointsToText(items: unknown): string {
     .map((p) => (p.required ? p.question : `? ${p.question}`))
     .join("\n");
 }
+/** A code that belongs to these words and no others: an answer to a point is never read as an answer to another one. */
+function codeOf(question: string): string {
+  let hash = 0x811c9dc5;
+  for (const char of question)
+    hash = Math.imul(hash ^ char.codePointAt(0)!, 0x01000193) >>> 0;
+  const words = question
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .slice(0, 28)
+    .replace(/^_+|_+$/g, "");
+  return `${words || "point"}_${hash.toString(36).padStart(7, "0")}`;
+}
 export function textToPoints(text: string, before: unknown = []): CheckPoint[] {
+  // A point keeps the code it has while its words stay the same.
   const known = new Map(checkPoints(before).map((p) => [p.question, p.code]));
-  const used = new Set<string>();
-  return text
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.replace(/^\?\s*/, "") !== "")
-    .map((line) => {
-      const question = line.replace(/^\?\s*/, "");
-      // A point keeps its code while its words stay the same.
-      const base =
-        known.get(question) ??
-        (question
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, "_")
-          .replace(/^_+|_+$/g, "")
-          .slice(0, 34) ||
-          "point");
-      let code = base;
-      for (let n = 2; used.has(code); n++) code = `${base}_${n}`;
-      used.add(code);
-      return { code, question, required: !line.startsWith("?") };
+  const points = new Map<string, CheckPoint>();
+  for (const line of text.split("\n").map((l) => l.trim())) {
+    const question = line.replace(/^\?\s*/, "");
+    // The same words twice are one point.
+    if (question === "" || points.has(question)) continue;
+    points.set(question, {
+      code: known.get(question) ?? codeOf(question),
+      question,
+      required: !line.startsWith("?"),
     });
+  }
+  return [...points.values()];
 }
 
 // ---------------------------------------------------------------- days and times, in India
@@ -299,6 +316,11 @@ export function syncText(account: {
     case "payment_issue":
       return { text: "Disconnected", tone: "attention" };
   }
+  if (account.last_error === "unusable_rows")
+    return {
+      text: "Read, but the platform no longer gives one of the figures. Tell the Portal Admin",
+      tone: "attention",
+    };
   if (account.last_error)
     return { text: "The last sync failed", tone: "attention" };
   return account.last_synced_at

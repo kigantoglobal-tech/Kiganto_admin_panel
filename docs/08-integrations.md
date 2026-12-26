@@ -216,30 +216,39 @@ Edge function `sync-social`, read-only, once a night in several short runs. Unti
 - **Which posts:** those whose live link was recorded on the calendar. For LinkedIn the link must have `urn:li:share` or `urn:li:ugcPost` in it; the short "activity" link names a different number and is not matched.
 - **Missing is not 0:** a figure the platform does not send stays empty. A sum is empty when a part of it is. Instagram stories are not read.
 - **First read:** 30 days back. After that the last 3 finished days every night, because Meta's figures can be 48 hours late, and further back after an outage.
+- **A figure that Meta retires** is left out, and the other figures are still read. The sync run says `unusable_rows` and the account says that one figure is missing: read Meta's changelog, then change the list in `sync-social/meta_social.ts`.
 - **Failures:** each account fails on its own and says so. A refused token marks every account of that connection; a refused Page token only that Page.
 
 **Setting up Instagram and Facebook** (after the Meta connection of the ads stands):
 
 1. In Meta Business settings, ask each client to share their Facebook Page, with the Instagram account linked to it, with Kiganto's Business Manager as a partner. The Instagram account must be a business or creator account. Never take a password.
 2. Give the system user "Kiganto OS" those Pages, with insights.
-3. Make its token again with these permissions beside the ones for ads: `pages_show_list`, `pages_read_engagement`, `pages_read_user_content`, `read_insights`, `instagram_basic`, `instagram_manage_insights`. For Pages of other businesses the Meta app needs advanced access for them (App Review).
+3. Assign the Kiganto app to the system user (Business settings, **Users**, **System users**, the user, **Assign assets**, **Apps**). Without it no token can be made. Then make its token again (**Generate new token**) with these permissions beside the ones for ads: `pages_show_list`, `pages_read_engagement`, `pages_read_user_content`, `read_insights`, `instagram_basic`, `instagram_manage_insights`. For Pages of other businesses the Meta app needs advanced access for them (App Review).
 4. Put the new token into the same Vault secret (`integ_meta`).
-5. In the panel, `/agency/content/accounts`: enter each handle. The next morning the account says "Read every night" and shows its followers.
+5. Supabase, **Edge Functions**, **Secrets**: `LIVE_CALLS` = `1`, if it is not set yet. It is one switch: it turns on email, push and every sync that has its own secrets.
+6. In the panel, `/agency/content/accounts`: enter each handle; the address of the profile works too. The next morning the account says "Read every night" and shows its followers.
 
 **Setting up YouTube:**
 
-1. In a Google Cloud project enable the YouTube Data API v3 and the YouTube Analytics API, and make an OAuth client.
-2. Sign in once with one Kiganto Google user and allow the scopes `youtube.readonly` and `yt-analytics.readonly`. Keep the refresh token. The consent screen must be published: in testing, Google ends the token after 7 days.
-3. Vault secret `integ_youtube`: one line of JSON with `client_id`, `client_secret` and `refresh_token`.
-4. In the panel, **Integrations**, **Set up** YouTube with that name. Subscribers and video figures are public, so they work for every channel at once. The figures per day need the channel's owner: for a client's channel they stay empty.
+1. In a Google Cloud project, **APIs and services**, **Library**: enable the YouTube Data API v3 and the YouTube Analytics API.
+2. **OAuth consent screen**: fill it in and press **Publish app**. While it is in testing, Google ends the token after 7 days.
+3. **Credentials**, **Create credentials**, **OAuth client ID**, type **Web application**. Under **Authorised redirect URIs** add `https://developers.google.com/oauthplayground`. Note the client ID and the client secret.
+4. Make the refresh token, once, in Google's own tool:
+   1. open `https://developers.google.com/oauthplayground`, press the gear, tick **Use your own OAuth credentials** and enter the client ID and secret;
+   2. in the box **Input your own scopes** enter `https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics.readonly` and press **Authorize APIs**;
+   3. sign in with one Kiganto Google user and allow it, then press **Exchange authorization code for tokens**;
+   4. copy the **Refresh token**.
+5. Vault secret `integ_youtube`, one line: `{"client_id": "...", "client_secret": "...", "refresh_token": "..."}`. Afterwards remove the address of step 3 from the client again.
+6. In the panel, **Integrations**, **Set up** YouTube with that name; `LIVE_CALLS` as for Instagram. Subscribers and video figures are public, so they work for every channel at once. The figures per day need the channel's owner: for a client's channel they stay empty.
 
 **Setting up LinkedIn** needs LinkedIn's approval first, so it is built and tested against made-up answers only:
 
 1. Make an app at the LinkedIn developer site, for Kiganto's own company page, and let a page admin verify it.
 2. Ask for the product "Community Management API". LinkedIn checks the business email, the company, its website and privacy policy. First comes the Development tier; for daily use ask for the Standard tier, which needs a screen recording.
-3. A Kiganto member must be administrator of every client page. Sign in with that member and allow `rw_organization_admin` and `r_organization_social`.
-4. Vault secret `integ_linkedin`: the access token. It ends after about 60 days: enter the date in the panel and replace the secret before then.
-5. LinkedIn ends each API version after about a year. A refused version shows as `http_426`: change `VERSION` in `sync-social/linkedin.ts`.
+3. A Kiganto member must be administrator of every client page.
+4. Make the access token in LinkedIn's own [token generator](https://www.linkedin.com/developers/tools/oauth/token-generator) (developer site, **Docs and tools**). Choose the app, tick `rw_organization_admin` and `r_organization_social`, sign in as that member and copy the token.
+5. Vault secret `integ_linkedin`: the token. In the panel, **Integrations**, **Set up** LinkedIn with that name and the day it ends, about 60 days later; `LIVE_CALLS` as for Instagram. Before that day do steps 4 and 5 again: edit the secret in Vault and enter the new day.
+6. LinkedIn ends each API version after about a year. A refused version shows as `http_426`: change `VERSION` in `sync-social/linkedin.ts`.
 
 **To check on the first real connection** (nothing below was recorded; the fixtures follow the references):
 

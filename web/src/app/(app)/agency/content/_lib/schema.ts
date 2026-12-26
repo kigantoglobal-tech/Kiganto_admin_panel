@@ -40,6 +40,7 @@ const post = {
   caption: optionalText(5000),
   studio_item_id: optionalChoice,
   asset_url: link,
+  sow_item_id: optionalChoice,
 };
 
 export const newPostSchema = z.object({

@@ -27,6 +27,7 @@ function world(kind: Kind, entered: SocialTarget[], { cost = 0, token = TOKEN[ki
   const writes: { account: string; rows: Row[] }[] = [];
   const rows = new Map<string, Row>();
   const done: { account: string; outcome: TargetOutcome }[] = [];
+  const notes: string[] = [];
   const refused: string[] = [];
   let resume: Resume | null = null;
   let complete: string | null = null;
@@ -55,8 +56,9 @@ function world(kind: Kind, entered: SocialTarget[], { cost = 0, token = TOKEN[ki
       for (const r of batch) rows.set(key(account, r), { ...rows.get(key(account, r)), ...r });
       return Promise.resolve(batch.length);
     },
-    done: (account, outcome) => {
+    done: (account, outcome, note) => {
       done.push({ account, outcome });
+      if (note) notes.push(`${account} ${note}`);
       // As public.social_sync_done and social_sync_targets do.
       if (outcome.ok) Object.assign(targets.find((t) => t.id === account)!, { awaited: false, isNew: false });
       return Promise.resolve();
@@ -88,7 +90,7 @@ function world(kind: Kind, entered: SocialTarget[], { cost = 0, token = TOKEN[ki
   /** The rows of one kind of an account, in the order of their keys. */
   const of = (account: SocialTarget, kind: string) =>
     [...rows].filter(([k]) => k.startsWith(`${account.id}/${kind}/`)).sort(([a], [b]) => (a < b ? -1 : 1)).map(([, { kind: _, ...r }]) => r);
-  return { clock, lines, stored, finished, writes, rows, done, refused, targets, run, of };
+  return { clock, lines, stored, finished, writes, rows, done, notes, refused, targets, run, of };
 }
 /** Another answer where the address has this in it. */
 const instead = (match: string, answer: Answer | Error | (() => Answer | null)) => (asked: Asked) =>
@@ -223,6 +225,32 @@ Deno.test("one post that cannot give figures: the others are asked one by one", 
   assertEquals(w.of(ACCOUNT.instagram, "post").map((r) => r.reach), [900, 400, undefined]);
 });
 
+Deno.test("a figure that Meta retired is left out and said; the account and its other figures are read", async () => {
+  // Meta refuses every request that names one of these, however it is asked for.
+  const without = (...names: string[]) => (asked: Asked) => {
+    const named = `${asked.url.searchParams.get("metric")},${/insights\.metric\(([^)]*)\)/.exec(asked.url.searchParams.get("fields") ?? "")?.[1]}`.split(",");
+    return names.some((n) => named.includes(n)) ? graphError(100) : null;
+  };
+  const p = fakePlatforms(without("website_clicks", "post_media_view"));
+  const w = world("meta", [ACCOUNT.instagram, ACCOUNT.facebook]);
+  const out = await w.run(p);
+  assertEquals([out.state, out.error, out.targets_failed, w.finished[0].upToDate], ["partial", "unusable_rows", 0, true], "said in the run, and Meta is not out of date");
+  assertEquals(w.done.map((d) => d.outcome.ok), [true, true]);
+  assertEquals(w.notes, [`${ACCOUNT.instagram.id} unusable_rows`, `${ACCOUNT.facebook.id} unusable_rows`]);
+  assertEquals(w.of(ACCOUNT.instagram, "day")[0], { date: "2026-12-21", reach: 101, impressions: 201, engagements: 11, shares: 0 });
+  assertEquals(w.of(ACCOUNT.instagram, "post").length, 3);
+  assertEquals(w.of(ACCOUNT.facebook, "post").map((r) => [r.views, r.reach, r.engagements]), [[undefined, 222, 17], [undefined, undefined, 1]]);
+  // Learned once: one request a day after that.
+  assertEquals(p.asked.filter((a) => a.url.pathname === `/${GRAPH_VERSION}/${IDS.instagram}/insights`).length, 3 + 1 + 6);
+  // Every figure refused: something else is wrong, and the account says so.
+  const all = world("meta", [ACCOUNT.instagram]);
+  await all.run(fakePlatforms(instead("/insights?", graphError(100))));
+  assertEquals(all.done.at(-1)?.outcome, { ok: false, code: "graph.100", status: null });
+  const youtube = world("youtube", [ACCOUNT.youtube]);
+  assertEquals((await youtube.run(fakePlatforms(instead("youtubeanalytics", { status: 400 })))).error, "unusable_rows");
+  assertEquals([youtube.done[0].outcome.ok, youtube.of(ACCOUNT.youtube, "post").length], [true, 2]);
+});
+
 Deno.test("limits: waits, slows down past 75%, leaves an account that has to wait too long", async () => {
   const w = world("meta", [ACCOUNT.instagram]);
   let n = 0;
@@ -302,6 +330,11 @@ Deno.test("LinkedIn: found by its name; UTC days; a post that LinkedIn leaves ou
   const refused = world("linkedin", [ACCOUNT.linkedin]);
   await refused.run(fakePlatforms(instead("networkSizes", { status: 403, body: { message: "Fictional words" } })));
   assertEquals(refused.done[0].outcome, { ok: false, code: "http_403", status: "access_removed" });
+  for (const step of ["timeIntervals", "posts?", "shares=List"]) {
+    const further = world("linkedin", [ACCOUNT.linkedin]);
+    await further.run(fakePlatforms(instead(step, { status: 403 })));
+    assertEquals(further.done[0].outcome, { ok: false, code: "http_403", status: null }, `${step}: a fault, not a lost account`);
+  }
   const expired = world("linkedin", [ACCOUNT.linkedin]);
   await expired.run(fakePlatforms(instead("api.linkedin.com", { status: 401 })));
   assertEquals(expired.refused, ["linkedin http_401"]);
@@ -335,22 +368,26 @@ Deno.test("after ten days without a sync no day is left out", async () => {
   assertEquals([days.length, days[0], days.at(-1)], [13, "2026-12-21", "2027-01-02"]);
 });
 
-Deno.test("30 accounts at 1.2 s a request are all read within one night", async () => {
+Deno.test("60 accounts at 1.2 s a request: all are read every night, and nothing is out of date", async () => {
   // Every made-up account answers as the one in the fixtures.
-  const many = Array.from({ length: 30 }, (_, i): SocialTarget => ({
+  const many = Array.from({ length: 60 }, (_, i): SocialTarget => ({
     ...ACCOUNT.instagram,
     id: `f5000000-0000-4000-8000-0000000001${String(i).padStart(2, "0")}`,
     externalId: IDS.instagram,
   }));
   const w = world("meta", many, { cost: 1200 });
-  // :17, :37 and :57 from 20:00 to 03:59 UTC: 24 times.
-  let runs = 0;
-  const read = () => new Set(w.done.filter((d) => d.outcome.ok).map((d) => d.account)).size;
-  for (; runs < 24 && read() < many.length; runs += 1) {
-    w.clock.t = T0 - HOUR + runs * 20 * 60_000;
-    await w.run(fakePlatforms());
+  let oldest = 0;
+  for (let night = 0; night < 3; night += 1) {
+    // :17, :37 and :57 from 20:00 to 03:59 UTC: 24 times.
+    for (let run = 0; run < 24; run += 1) {
+      w.clock.t = Date.parse("2026-12-24T20:17:00Z") + night * 24 * HOUR + run * 20 * 60_000;
+      const good = w.finished.findLast((f) => f.completeAt !== null)?.completeAt;
+      if (night > 0) oldest = Math.max(oldest, good ? (w.clock.t - Date.parse(good)) / HOUR : Infinity);
+      await w.run(fakePlatforms());
+    }
   }
-  assertEquals(read(), 30, `${read()} of 30 after ${runs} runs`);
+  assertEquals(new Set(w.done.filter((d) => d.outcome.ok).map((d) => d.account)).size, 60);
+  assert(oldest < 30, `good up to ${oldest.toFixed(1)} hours ago; the alert opens at 30`);
 });
 
 Deno.test("nothing secret, and no platform's words, in what is logged or stored", async () => {
@@ -406,8 +443,8 @@ Deno.test("the database calls: names, arguments, and no text of an error", async
   assertEquals(calls, [
     ["social_sync_targets", { p_provider: "meta" }],
     ["social_sync_write", { p_social_account_id: "a1", p_rows: [{ kind: "profile", id: "1" }] }],
-    ["social_sync_done", { p_social_account_id: "a1", p_read_to: "2026-12-24T21:00:00.000Z", p_error: null, p_status: null }],
-    ["social_sync_done", { p_social_account_id: "a1", p_read_to: null, p_error: "graph.10", p_status: "access_removed" }],
+    ["social_sync_done", { p_social_account_id: "a1", p_read_to: "2026-12-24T21:00:00.000Z", p_error: null, p_status: null, p_note: null }],
+    ["social_sync_done", { p_social_account_id: "a1", p_read_to: null, p_error: "graph.10", p_status: "access_removed", p_note: null }],
     ["social_sync_token_refused", { p_provider: "meta", p_error: "graph.190" }],
   ]);
 });

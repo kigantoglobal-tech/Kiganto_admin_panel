@@ -340,7 +340,7 @@ select is(pg_temp.matrix($q$ update public.content_items set qc_passed_at = now(
 update public.content_items set status = 'internal_review', caption = 'Soup' where id = '29e70000-0000-4000-8000-000000000004';
 insert into kept select 'QC', pg_temp.keep_as('a0000000-0000-4000-8000-000000000009',
   $q$ update public.content_items set qc_passed_by = public.current_person_id(),
-        qc_checklist = (select jsonb_build_object('template_id', t.id, 'version', 2, 'answers', (select jsonb_object_agg(i ->> 'code', 'yes') from jsonb_array_elements(t.items) i))
+        qc_checklist = (select jsonb_build_object('template_id', t.id, 'version', 2, 'questions', (select jsonb_object_agg(i ->> 'code', i ->> 'question') from jsonb_array_elements(t.items) i), 'answers', (select jsonb_object_agg(i ->> 'code', 'yes') from jsonb_array_elements(t.items) i))
                         from public.qc_templates t where t.applies_to = 'content_item' and t.active)
       where id = '29e70000-0000-4000-8000-000000000004' $q$);
 select is((select v from kept where k = 'QC') || ' ' || (select (qc_passed_at = now())::text from public.content_items where id = '29e70000-0000-4000-8000-000000000004'),

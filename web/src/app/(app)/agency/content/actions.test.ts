@@ -151,6 +151,7 @@ describe("posts", () => {
       caption: "Newer words of somebody else",
       studio_item_id: null,
       asset_url: null,
+      sow_item_id: null,
       updated_at: "v1",
     };
     const opened = {
@@ -161,6 +162,7 @@ describe("posts", () => {
       caption: "Old words",
       studio_item_id: "",
       asset_url: "",
+      sow_item_id: "",
     };
     const open = (change: Row) =>
       form({
@@ -178,11 +180,15 @@ describe("posts", () => {
     );
     expect(sent("update")).toEqual([[{ title: "Soup 2" }]]);
     expect(sent("eq")).toContainEqual(["updated_at", "v1"]);
+    // The SOW line it delivers (P2-T04).
+    await actions.savePost({}, open({ sow_item_id: TEMPLATE }));
+    expect(sent("update").pop()).toEqual([{ sow_item_id: TEMPLATE }]);
+    calls.length = 0;
     // The same field: refused, nothing written.
     const refused = await actions.savePost({}, open({ caption: "Mine" }));
     expect(refused).toMatchObject({ stale: true });
     expect(refused.values?.caption).toBe("Mine");
-    expect(sent("update")).toHaveLength(1);
+    expect(sent("update")).toHaveLength(0);
   });
 });
 
@@ -194,6 +200,8 @@ describe("QC and reviews", () => {
         id: ID,
         version: "3",
         template_id: TEMPLATE,
+        "question:spelling": "Spelling is right",
+        "question:sound": "Works without sound",
         "answer:spelling": "yes",
         "answer:sound": "na",
       }),
@@ -205,6 +213,10 @@ describe("QC and reviews", () => {
           qc_checklist: {
             template_id: TEMPLATE,
             version: 3,
+            questions: {
+              spelling: "Spelling is right",
+              sound: "Works without sound",
+            },
             answers: { spelling: "yes", sound: "na" },
           },
         },
@@ -266,8 +278,16 @@ describe("accounts and checklists", () => {
           applies_to: "content_item",
           active: false,
           items: [
-            { code: "right_size", question: "Right size", required: true },
-            { code: "subtitles", question: "Subtitles", required: false },
+            {
+              code: expect.stringMatching(/^right_size_[a-z0-9]{7}$/),
+              question: "Right size",
+              required: true,
+            },
+            {
+              code: expect.stringMatching(/^subtitles_[a-z0-9]{7}$/),
+              question: "Subtitles",
+              required: false,
+            },
           ],
         },
       ],

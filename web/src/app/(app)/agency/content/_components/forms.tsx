@@ -56,7 +56,12 @@ const withStored = (options: Option[], stored: string | undefined): Option[] =>
 // ---------------------------------------------------------------- posts
 
 function CaptionField({ form }: { form: Fields }) {
-  return form.area("caption", "Caption (optional)", "The words that go out.");
+  return form.area(
+    "caption",
+    "Caption (optional)",
+    "The words that go out.",
+    6,
+  );
 }
 
 export function NewPostForm({
@@ -103,11 +108,14 @@ export function PostForm({
   start,
   accounts,
   studioItems,
+  sowLines,
 }: {
   id: string;
   start: Start;
   accounts: Option[];
   studioItems: Option[];
+  /** null: they could not be read. The form still works. */
+  sowLines: Option[] | null;
 }) {
   const form = useFields(savePost, "edit", start);
   const { input, select } = form;
@@ -122,7 +130,7 @@ export function PostForm({
         "Not chosen yet",
         accounts.length === 0
           ? "This brand has no account in the panel yet. The Team Lead adds it under Social accounts."
-          : undefined,
+          : "Needed before the post is scheduled.",
       )}
       {input("planned_publish_at", "Planned date and time", {
         type: "datetime-local",
@@ -140,6 +148,15 @@ export function PostForm({
         type: "url",
         hint: `When it is not a Studio item. ${LINK_HINT}`,
       })}
+      {select(
+        "sow_item_id",
+        "SOW line it delivers (optional)",
+        withStored(sowLines ?? [], start.sow_item_id),
+        "Not linked",
+        sowLines === null
+          ? "The lines could not be loaded. Reload the page to choose one."
+          : "Once the post is published it counts as delivered on this line, in that month.",
+      )}
     </Shell>
   );
 }
@@ -186,7 +203,7 @@ const MOVES: Partial<Record<ContentStatus, string>> = {
 const moveLabel = (from: ContentStatus, to: ContentStatus) => {
   if (from === "in_production" && to === "brief") return "Back to the brief";
   if (from === "scheduled" && to === "approved") return "Take off the schedule";
-  if (from === "published") return "It was not published";
+  if (from === "published") return "It was not published: check it again";
   if (from === "cancelled") return "Open again";
   if (to === "internal_review" && (from === "approved" || from === "scheduled"))
     return "Back to internal review";
@@ -359,8 +376,8 @@ export function CorrectForm({ id, correct }: { id: string; correct: boolean }) {
 // ---------------------------------------------------------------- QC and reviews
 
 /**
- * The checklist, for one version of the post. Give it key={version}: when the post changes, the answers were for
- * another post, and the form starts again.
+ * The checklist, for one version of the post. Give it a key of that version and of the points: when either changes, the
+ * answers were for something else, and the form starts again.
  */
 export function QcForm({
   id,
@@ -391,6 +408,11 @@ export function QcForm({
               <legend className="float-left min-w-0 wrap-anywhere">
                 {point.question}
               </legend>
+              <input
+                type="hidden"
+                name={`question:${point.code}`}
+                value={point.question}
+              />
               <span className="flex flex-wrap gap-3">
                 {(point.required
                   ? ([
@@ -603,6 +625,7 @@ function TemplateFields({ form }: { form: Fields }) {
         "points",
         "Points",
         "One on each line, said so that yes means it is right. Put a question mark in front of a point that may not apply.",
+        12,
       )}
     </>
   );

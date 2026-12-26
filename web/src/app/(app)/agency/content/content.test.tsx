@@ -30,6 +30,7 @@ const data = vi.hoisted(() => ({
   loadBrandChoices: vi.fn(),
   loadTemplates: vi.fn(),
   loadAccounts: vi.fn(),
+  loadSowLines: vi.fn(),
 }));
 vi.mock("./_lib/data", () => ({
   ...data,
@@ -40,6 +41,9 @@ vi.mock("./_lib/data", () => ({
 const server = vi.hoisted(() => ({
   sent: [] as Record<string, string>[],
   answer: null as null | object,
+}));
+vi.mock("@/app/(app)/tasks/_lib/data", () => ({
+  loadSowLines: data.loadSowLines,
 }));
 vi.mock("./actions", () => {
   const act = async (_previous: object, form: FormData) => {
@@ -77,6 +81,7 @@ vi.mock("@/components/threads/PageRemarksBar", () => ({
 const ID = "33000000-0000-4000-8000-000000000001";
 const BRAND = "b0000000-0000-4000-8000-000000000001";
 const ACCOUNT = "33000000-0000-4000-8000-0000000000a1";
+const LINE = "33000000-0000-4000-8000-0000000000d1";
 const OTHER = { id: "p9", name: "Kavya F." };
 const POST: PostDetail = {
   id: ID,
@@ -99,6 +104,8 @@ const POST: PostDetail = {
   designer: null,
   studio_item_id: null,
   studio_item: null,
+  sow_item_id: null,
+  sow_item: null,
   asset_url: "javascript:alert(1)",
   content_version: 3,
   worker_ids: ["p9"],
@@ -143,6 +150,9 @@ beforeEach(() => {
   data.loadTemplates.mockResolvedValue([TEMPLATE]);
   data.loadQcReviewers.mockResolvedValue(["Kavya F."]);
   data.loadAccounts.mockResolvedValue([]);
+  data.loadSowLines.mockResolvedValue([
+    { id: LINE, brandId: BRAND, label: "8 reels (Social media)" },
+  ]);
   rights(true, true);
 });
 afterEach(() => {
@@ -175,10 +185,8 @@ describe("the calendar", () => {
     const list = screen.getByRole("list", { name: "Posts by day" });
     expect(list.className).toContain("md:hidden");
     expect(within(list).getByRole("button").dataset.record).toBe(ID);
-    // One remark badge for the post on the page, not two.
-    expect(
-      screen.getAllByRole("button", { name: "Remarks on Soup of the week" }),
-    ).toHaveLength(1);
+    // The remark badge is in both; only one of them is shown at a time (G-15).
+    within(cell).getByRole("button", { name: "Remarks on Soup of the week" });
   });
 
   it("keeps the filters, the view and the day in its links, and ignores what is no filter", async () => {
@@ -293,6 +301,8 @@ describe("a post", () => {
       id: ID,
       version: "3",
       template_id: TEMPLATE.id,
+      "question:spelling": "Spelling is right",
+      "question:sound": "Works without sound",
       "answer:spelling": "yes",
       "answer:sound": "na",
     });
@@ -320,6 +330,83 @@ describe("a post", () => {
     expect(screen.queryByRole("form", { name: "QC checklist" })).toBeNull();
     expect(screen.queryByRole("form", { name: "Ask for changes" })).toBeNull();
     screen.getByText(/You worked on this post, so another Team Lead/);
+  });
+
+  it("starts the checklist again when its questions change under the open form", async () => {
+    const open = async () => PostPage({ params: Promise.resolve({ id: ID }) });
+    const { rerender } = render(await open());
+    fireEvent.click(screen.getAllByRole("radio", { name: "Yes" })[0]);
+    // The same code, other words: a yes to the old ones is no yes to these.
+    data.loadTemplates.mockResolvedValue([
+      {
+        ...TEMPLATE,
+        items: [{ ...TEMPLATE.items[0], question: "The client agreed" }],
+      },
+    ]);
+    rerender(await open());
+    expect(
+      (screen.getByRole("radio", { name: "Yes" }) as HTMLInputElement).checked,
+    ).toBe(false);
+    screen.getByText("The client agreed");
+  });
+
+  it("keeps QC from the people of the Studio item too", async () => {
+    const me = meFor("team_lead").person.id;
+    const studio_item = {
+      id: "s1",
+      title: "Film",
+      asset_url: null,
+      stage: "edit",
+      owner_id: me,
+      worker_ids: null,
+    };
+    await page({ studio_item_id: "s1", studio_item });
+    expect(screen.queryByRole("form", { name: "QC checklist" })).toBeNull();
+    screen.getByText(/You worked on this post, so another Team Lead/);
+    cleanup();
+    // Before production an owner has done nothing yet.
+    await page({
+      studio_item_id: "s1",
+      studio_item: { ...studio_item, stage: "brief" },
+    });
+    screen.getByRole("form", { name: "QC checklist" });
+  });
+
+  it("asks for the account before it offers to schedule, except for a blog post", async () => {
+    as("employee");
+    rights(true);
+    const approved = {
+      status: "approved" as const,
+      qc_passed_at: "2026-12-23T08:00:00Z",
+      social_account_id: null,
+      account: null,
+    };
+    await page(approved);
+    screen.getByText(/Choose the account under Edit the post/);
+    expect(
+      screen.queryByRole("button", { name: "Mark as scheduled" }),
+    ).toBeNull();
+    cleanup();
+    await page({ ...approved, format: "blog" });
+    screen.getByRole("button", { name: "Mark as scheduled" });
+  });
+
+  it("links the post to a line of the brand's SOW", async () => {
+    await page({ sow_item_id: "gone", sow_item: null });
+    const line = screen.getByLabelText(
+      "SOW line it delivers (optional)",
+    ) as HTMLSelectElement;
+    expect([...line.options].map((o) => o.textContent)).toEqual([
+      "Not linked",
+      "8 reels (Social media)",
+      "The one chosen now (hidden from you)",
+    ]);
+    expect(line.value).toBe("gone");
+    expect(data.loadSowLines).toHaveBeenCalledWith(BRAND);
+    cleanup();
+    data.loadSowLines.mockResolvedValue(null);
+    await page();
+    screen.getByText(/The lines could not be loaded/);
   });
 
   it("asks why for a post that went out without QC", async () => {
@@ -404,6 +491,7 @@ describe("an open form while somebody else saves", () => {
       start={postStart({ ...POST, ...more })}
       accounts={[]}
       studioItems={[]}
+      sowLines={[]}
     />
   );
   it("sends what it was opened with, and waits with the new values", async () => {

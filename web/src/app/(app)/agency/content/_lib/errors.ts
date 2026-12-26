@@ -103,6 +103,14 @@ const KNOWN: readonly [RegExp, string][] = [
     /Account Manager records the client's answer/,
     "You record the client's answer. The Social team makes the other changes.",
   ],
+  [
+    /choose the account first/,
+    "Choose the account first, under Edit the post. Without it the post counts in no plan and has no figures.",
+  ],
+  [
+    /without a checklist in use/,
+    "One checklist has to be in use. Take another one into use instead.",
+  ],
   [/say what to change/, "Say what to change."],
   [
     /1 to 40 different points/,

@@ -177,3 +177,63 @@ python spec/spec.py         second run changes nothing
 ?? web/src/app/(app)/agency/content/
 ?? web/src/app/(app)/brands/_components/BrandContent.tsx
 ```
+
+# Round 2, 2026-12-26: the combined review (5 Medium, 10 Low)
+
+All points are fixed, each with a test. The migrations of round 1 are not merged and were changed in place.
+
+## Medium
+
+- **M-1.** What goes out cannot change while a post is live, for any writer, jobs included. A post that is taken back loses its QC and the client's approval and goes to internal review (before: scheduled). A job that only clears the time ends there too.
+- **M-2.** `private.content_workers` is the one answer to "who worked on this post": its own list, owner and designer, plus the Studio item's `worker_ids` and its owner once production has begun. QC, reviews, the client's answer by a stand-in, the names on the page and the page itself use it. Whoever changes anything that goes out (format and account too) joins the post's list.
+- **M-3.** The form sends the questions the person read; the database takes the answers for those words only. A point's code is made from the whole question (a hash), so two questions never share one, in any script. An existing point keeps its code while its words stay. The form starts again when the list changes.
+- **M-4.** The plan counts from the day the account was entered. An account is needed before a post is scheduled or recorded as live. A blog post, a page and a newsletter are exempt: they have none.
+- **M-5.** `openFirst: true` for all three connectors. Simulated: 60 accounts at 1.2 s a request, three nights, all read, never older than 30 hours.
+
+## Low
+
+- **L-1.** A Studio item without files, or a cancelled one, is nothing to check.
+- **L-2.** Facebook addresses with a number (`profile.php?id=`, `/people/`, `/pages/`, `/p/name-number`), `fb.com`, LinkedIn school and showcase pages give the right handle. An address that is not a profile of that platform is refused.
+- **L-3.** A post counts for the month it was planned for. A month is looked at for 7 more days, so its last day alerts too. The key of the alert now ends with the month, and the title names it.
+- **L-4.** When Meta refuses a request over a figure (`graph.100`), the figures are asked one by one; the ones left are read, and the refused one is noted: `unusable_rows` on the run and on the account, which still counts as read. If every figure is refused the account fails as before. The same for the day figures of YouTube (`http_400`), as a whole.
+- **L-5.** LinkedIn: only a 403 on the first request marks the account as lost.
+- **L-6.** docs/08: how each token is made, the panel step for LinkedIn, `LIVE_CALLS`, and the app that is assigned to Meta's system user.
+- **L-7, L-8.** Remark and alert badges in the month and week table; the caption field has 6 lines, the checklist 12.
+- **L-9.** The checklist in use goes out only when another one comes in (`use_qc_template`, now security definer with its own Team Lead check).
+- **L-10.** Both rules have a test: a stand-in who worked on the post, and new Studio files behind a live post.
+
+## Also
+
+- **SOW line** (P2-T04): on the post's page and in its form, over `loadSowLines`.
+- **`qa_p1t04b_probes`:** one expected matrix for `content_items`, worked out from docs/04 note 12 and the guards before the run. It matched at the first run.
+- **F11 browser test** reread from the first step to the last: folded parts are opened through a visible-only helper, the QC names are looked up in their section, and pages are waited for before something is said to be absent. The steps fit the changed pages. **It has not been run** (CI).
+- docs/04: the note is ¹² at the row and in the text.
+
+## Output
+
+```
+kdb up: every migration of this tree applied
+7 changed database files: 527 tests, 2 failed (both faults of the new tests, corrected; then 170 and 42 pass)
+kdb test (studio_items, deliverables, alerts/, integrations/, rls/, schema/): files=76 tests=10092 failed_files=0
+content_items 170, alerts/11 42, integrations/05 46, deliverables 100, qa_p1t04b_probes 36
+social.test.ts 21 passed, 0 failed; runner.test.ts 35 passed, 0 failed; strict tsc clean
+web: typecheck clean; format:check clean; pnpm lint clean, and again on the changed folders after the last edit
+vitest agency + brands: 33 files, 452 tests, 1 failed (a test that used 41 equal lines, which are one point now); corrected, then content/ 53 of 53
+clientserver 0, clientconst 0, linkscan 0; spec.py ok
+```
+
+Two mutants, neither survives: without `openFirst` the 60-account test fails; without clearing QC on taking back, `content_items` fails.
+
+A first build of the database stopped at a real fault of mine (a `case` in a PL/pgSQL `if` without brackets), found and corrected before any test ran. After the last build only one comment line of that migration was changed.
+
+## For the merge
+
+- **Types must be regenerated:** `social_sync_done` has a fifth argument, `p_note`. No new columns. The casts in `content/` are gone, since the types are there.
+- `triggers/deliverables.test.sql` (P2-T04) changed in one place: its live post is taken back before its Studio item changes.
+- Changed for others: posts inserted as scheduled by a signed-in person need an account; a published post is not changed by a job.
+
+## Not done
+
+- The whole database suite and the full web suite were not run here (as agreed: CI).
+- YouTube leaves out all day figures when one of them is retired, not only that one.
+- A Facebook Page without a name is found when the number in its address is the Page id. Whether Meta always shows that number there can only be seen on a real Page.

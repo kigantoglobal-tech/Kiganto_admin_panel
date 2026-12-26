@@ -10,6 +10,9 @@
 // website, one request a day, because Meta gives those only as a total of the time asked for. Facebook: the same from
 // the Page's daily insights, in one request. Then the posts of the last 28 days with their figures. Stories are not in
 // Meta's list of posts and are not read.
+//
+// Meta retires figures from time to time and then refuses the whole request that names one. So the figures are asked one
+// by one after such a refusal: the ones that are left are read, and the run and the account say that one is missing.
 
 import { type Classify, type Context, type Page, SyncError } from "../_shared/connector.ts";
 import { Secret } from "../_shared/vault.ts";
@@ -23,10 +26,10 @@ export const GRAPH_VERSION = "v26.0";
 const HOST = "graph.facebook.com";
 /** Days of one Instagram account in one page of a run: one request each. */
 const DAYS_PER_PAGE = 5;
-const IG_DAY = "reach,views,total_interactions,saves,shares,website_clicks";
-const IG_POST = "reach,views,total_interactions";
-const FB_DAY = "page_follows,page_media_view,page_total_media_view_unique,page_post_engagements";
-const FB_POST = "post_media_view,post_total_media_view_unique";
+const IG_DAY = ["reach", "views", "total_interactions", "saves", "shares", "website_clicks"];
+const IG_POST = ["reach", "views", "total_interactions"];
+const FB_DAY = ["page_follows", "page_media_view", "page_total_media_view_unique", "page_post_engagements"];
+const FB_POST = ["post_media_view", "post_total_media_view_unique"];
 
 /** The highest use of a limit in percent, and the longest wait, in Meta's usage headers. */
 function usage(headers: Headers): { pct: number; waitMs: number } {
@@ -108,6 +111,33 @@ export function createMetaSocialConnector(store: SocialStore, now: () => number 
     const found = object(list.find((i) => i.name === name));
     return object(found.total_value).value ?? (Array.isArray(found.values) ? object(found.values[0]).value : undefined);
   };
+  /** Figures that Meta refused in this run, by the list they stand in. */
+  const retired = new Map<string[], Set<string>>();
+  const gone = (metrics: string[]): Raw[] => (retired.get(metrics)?.size ? [{ kind: "gone" }] : []);
+  /**
+   * Asks with these metrics; when Meta refuses the request, with each of them alone, and then with those it still knows.
+   * When it knows none of them, or all of them, something else is wrong, and the refusal stands.
+   */
+  const withMetrics = async <R>(metrics: string[], ask: (names: string) => Promise<R>): Promise<R> => {
+    const left = metrics.filter((m) => !retired.get(metrics)?.has(m));
+    try {
+      return await ask(left.join(","));
+    } catch (error) {
+      if (!(error instanceof SyncError) || error.kind !== "target" || error.code !== "graph.100") throw error;
+      const known: string[] = [];
+      for (const m of left) {
+        try {
+          await ask(m);
+          known.push(m);
+        } catch (e) {
+          if (!(e instanceof SyncError) || e.kind !== "target" || e.code !== "graph.100") throw e;
+        }
+      }
+      if (known.length === 0 || known.length === left.length) throw error;
+      retired.set(metrics, new Set(metrics.filter((m) => !known.includes(m))));
+      return await ask(known.join(","));
+    }
+  };
   const insightsOf = (post: Json): Json[] => (Array.isArray(object(post.insights).data) ? (object(post.insights).data as Json[]) : []);
 
   async function instagram(ctx: Context, target: SocialTarget, window: { from: string; to: string }, cursor: string | null): Promise<Page<Raw>> {
@@ -136,10 +166,9 @@ export function createMetaSocialConnector(store: SocialStore, now: () => number 
       let pauseMs: number | undefined;
       let day = from;
       for (let n = 0; n < DAYS_PER_PAGE && day <= to; n += 1, day = addDays(day, 1)) {
-        const { answer, pauseMs: wait } = await get(ctx, `${id}/insights`, {
-          metric: IG_DAY, metric_type: "total_value", period: "day",
-          since: String(dayStart(day, PACIFIC) / 1000), until: String(dayStart(addDays(day, 1), PACIFIC) / 1000 - 1),
-        });
+        const time = { since: String(dayStart(day, PACIFIC) / 1000), until: String(dayStart(addDays(day, 1), PACIFIC) / 1000 - 1) };
+        const { answer, pauseMs: wait } = await withMetrics(IG_DAY, (metric) =>
+          get(ctx, `${id}/insights`, { metric, metric_type: "total_value", period: "day", ...time }));
         const list = records(answer.data);
         const figures = {
           reach: insight(list, "reach"), impressions: insight(list, "views"), engagements: insight(list, "total_interactions"),
@@ -148,14 +177,14 @@ export function createMetaSocialConnector(store: SocialStore, now: () => number 
         out.push({ kind: "day", date: day, figures });
         pauseMs = Math.max(pauseMs ?? 0, wait ?? 0) || undefined;
       }
-      return { records: out, next: day <= to ? writePlace("days", id, day, to) : writePlace("posts", id, ""), pauseMs };
+      return { records: [...out, ...gone(IG_DAY)], next: day <= to ? writePlace("days", id, day, to) : writePlace("posts", id, ""), pauseMs };
     }
     if (stage !== "posts") throw badPlace();
     const query = { since: String(Math.floor(postsSince(now()) / 1000)), after: values[1] || null };
     const fields = "id,permalink,timestamp";
     let page;
     try {
-      page = await get(ctx, `${id}/media`, { ...query, fields: `${fields},insights.metric(${IG_POST})`, limit: "50" });
+      page = await withMetrics(IG_POST, (metric) => get(ctx, `${id}/media`, { ...query, fields: `${fields},insights.metric(${metric})`, limit: "50" }));
     } catch (error) {
       // One post without figures (from before the account was a business account) refuses the whole page. Then the posts
       // are asked one by one, and only that one stays without.
@@ -164,7 +193,7 @@ export function createMetaSocialConnector(store: SocialStore, now: () => number 
       for (const post of records(page.answer.data)) {
         const postId = text(post.id);
         if (postId === null || !/^\d{1,30}$/.test(postId)) continue;
-        post.insights = await get(ctx, `${postId}/insights`, { metric: IG_POST }).then(
+        post.insights = await withMetrics(IG_POST, (metric) => get(ctx, `${postId}/insights`, { metric })).then(
           (r) => r.answer,
           (e) => {
             if (e instanceof SyncError && e.kind === "target") return {};
@@ -173,14 +202,15 @@ export function createMetaSocialConnector(store: SocialStore, now: () => number 
         );
       }
     }
+    const posts = records(page.answer.data).map((post): Raw => {
+      const list = insightsOf(post);
+      return {
+        kind: "post", id: post.id, url: post.permalink, at: post.timestamp,
+        figures: { views: insight(list, "views"), reach: insight(list, "reach"), engagements: insight(list, "total_interactions") },
+      };
+    });
     return {
-      records: records(page.answer.data).map((post): Raw => {
-        const list = insightsOf(post);
-        return {
-          kind: "post", id: post.id, url: post.permalink, at: post.timestamp,
-          figures: { views: insight(list, "views"), reach: insight(list, "reach"), engagements: insight(list, "total_interactions") },
-        };
-      }),
+      records: [...posts, ...gone(IG_POST)],
       next: page.after === null ? null : writePlace("posts", id, page.after),
       pauseMs: page.pauseMs,
     };
@@ -206,14 +236,8 @@ export function createMetaSocialConnector(store: SocialStore, now: () => number 
     const { stage, values } = readPlace(cursor);
     if (stage === "days") {
       const days = platformDays(window, target, dayIn(now(), PACIFIC));
-      const { answer, pauseMs } = await get(
-        ctx, `${id}/insights`,
-        {
-          metric: FB_DAY, period: "day",
-          since: String(dayStart(days.from, PACIFIC) / 1000), until: String(dayStart(addDays(days.to, 1), PACIFIC) / 1000),
-        },
-        { token },
-      );
+      const time = { since: String(dayStart(days.from, PACIFIC) / 1000), until: String(dayStart(addDays(days.to, 1), PACIFIC) / 1000) };
+      const { answer, pauseMs } = await withMetrics(FB_DAY, (metric) => get(ctx, `${id}/insights`, { metric, period: "day", ...time }, { token }));
       const byDay = new Map<string, Json>();
       for (const metric of records(answer.data)) {
         for (const value of records(metric.values)) {
@@ -224,37 +248,38 @@ export function createMetaSocialConnector(store: SocialStore, now: () => number 
           if (day >= days.from && day <= days.to) byDay.set(day, { ...byDay.get(day), [String(metric.name)]: value.value });
         }
       }
+      const rows = [...byDay].map(([date, v]): Raw => ({
+        kind: "day", date,
+        figures: { followers: v.page_follows, impressions: v.page_media_view, reach: v.page_total_media_view_unique, engagements: v.page_post_engagements },
+      }));
       return {
-        records: [...byDay].map(([date, v]): Raw => ({
-          kind: "day", date,
-          figures: { followers: v.page_follows, impressions: v.page_media_view, reach: v.page_total_media_view_unique, engagements: v.page_post_engagements },
-        })),
+        records: [...rows, ...gone(FB_DAY)],
         next: writePlace("posts", ""),
         pauseMs,
       };
     }
     if (stage !== "posts") throw badPlace();
-    const { answer, after, pauseMs } = await get(
-      ctx, `${id}/published_posts`,
-      {
-        fields: `id,permalink_url,created_time,shares,reactions.limit(0).summary(total_count),comments.limit(0).summary(total_count),insights.metric(${FB_POST})`,
-        since: String(Math.floor(postsSince(now()) / 1000)), limit: "25", after: values[0] || null,
-      },
-      { token },
-    );
+    const counts = "id,permalink_url,created_time,shares,reactions.limit(0).summary(total_count),comments.limit(0).summary(total_count)";
+    const { answer, after, pauseMs } = await withMetrics(FB_POST, (metric) =>
+      get(
+        ctx, `${id}/published_posts`,
+        { fields: `${counts},insights.metric(${metric})`, since: String(Math.floor(postsSince(now()) / 1000)), limit: "25", after: values[0] || null },
+        { token },
+      ));
+    const posts = records(answer.data).map((post): Raw => {
+      const list = insightsOf(post);
+      const total = (edge: unknown) => object(object(edge).summary).total_count;
+      return {
+        kind: "post", id: post.id, url: post.permalink_url, at: post.created_time,
+        figures: {
+          views: insight(list, "post_media_view"), reach: insight(list, "post_total_media_view_unique"),
+          // Meta leaves "shares" out of a post that nobody shared; reactions and comments always have their total.
+          engagements: [total(post.reactions), total(post.comments), object(post.shares).count ?? 0],
+        },
+      };
+    });
     return {
-      records: records(answer.data).map((post): Raw => {
-        const list = insightsOf(post);
-        const total = (edge: unknown) => object(object(edge).summary).total_count;
-        return {
-          kind: "post", id: post.id, url: post.permalink_url, at: post.created_time,
-          figures: {
-            views: insight(list, "post_media_view"), reach: insight(list, "post_total_media_view_unique"),
-            // Meta leaves "shares" out of a post that nobody shared; reactions and comments always have their total.
-            engagements: [total(post.reactions), total(post.comments), object(post.shares).count ?? 0],
-          },
-        };
-      }),
+      records: [...posts, ...gone(FB_POST)],
       next: after === null ? null : writePlace("posts", after),
       pauseMs,
     };

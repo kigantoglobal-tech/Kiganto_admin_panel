@@ -4,7 +4,7 @@
 --   social_sync_targets        the accounts the team entered, of brands that have not left. The sync never makes one.
 --   social_sync_write          one page of rows of one account, on the natural keys: the same page twice is the same
 --                              data. A figure the platform did not send leaves the stored one as it is; it is never 0.
---   social_sync_done           one account's freshness, health and last error
+--   social_sync_done           one account's freshness, health and last error, or what could not be read of it
 --   social_sync_token_refused  the connection's token is refused: every account that worked shows it
 --
 -- social_accounts and content_items are audited, so a row that did not change is not written.
@@ -102,13 +102,15 @@ end $$;
 -- p_error null: the account was read to its end and holds every change up to p_read_to (not now(): a long account can
 -- have been begun earlier). Else a short code, and p_status when we have no access to it. An account that was never
 -- read stays request_sent: its access is still awaited, not lost.
+-- p_note: read to its end, but without a figure that the platform does not give any more. It stands in last_error, so it
+-- is seen, and the account counts as read.
 create or replace function public.social_sync_done(p_social_account_id uuid, p_read_to timestamptz, p_error text default null,
-                                                   p_status text default null) returns void
+                                                   p_status text default null, p_note text default null) returns void
   language sql volatile security definer set search_path = public, pg_temp as $$
   with x as (
     select a.id,
       case when p_error is null then greatest(a.last_synced_at, least(p_read_to, now())) else a.last_synced_at end as synced,
-      case when p_error is not null then private.sync_error_code(null, p_error) end as error,
+      private.sync_error_code(null, coalesce(p_error, p_note)) as error,
       case when p_error is null then 'connected'
            when p_status is null or (coalesce(a.connection_status, 'request_sent') = 'request_sent' and a.last_synced_at is null) then a.connection_status
            else p_status::public.connection_status end as status
@@ -132,11 +134,11 @@ $$;
 comment on function private.social_platforms(text) is 'P3-T05: the social platforms one connection reads.';
 comment on function public.social_sync_targets(text) is 'P3-T05 social sync: the social accounts of a provider that the team entered. service_role only.';
 comment on function public.social_sync_write(uuid, jsonb) is 'P3-T05 social sync: one page of an account''s profile, days and posts, on the natural keys. service_role only.';
-comment on function public.social_sync_done(uuid, timestamptz, text, text) is 'P3-T05 social sync: an account''s freshness, health and last error after its turn. service_role only.';
+comment on function public.social_sync_done(uuid, timestamptz, text, text, text) is 'P3-T05 social sync: an account''s freshness, health and last error after its turn. service_role only.';
 comment on function public.social_sync_token_refused(text, text) is 'P3-T05 social sync: marks the accounts of a provider token_expired. service_role only.';
 
 revoke all on function private.social_platforms(text) from public, anon, authenticated, service_role;
 revoke all on function public.social_sync_targets(text), public.social_sync_write(uuid, jsonb),
-  public.social_sync_done(uuid, timestamptz, text, text), public.social_sync_token_refused(text, text) from public, anon, authenticated;
+  public.social_sync_done(uuid, timestamptz, text, text, text), public.social_sync_token_refused(text, text) from public, anon, authenticated;
 grant execute on function public.social_sync_targets(text), public.social_sync_write(uuid, jsonb),
-  public.social_sync_done(uuid, timestamptz, text, text), public.social_sync_token_refused(text, text) to service_role;
+  public.social_sync_done(uuid, timestamptz, text, text, text), public.social_sync_token_refused(text, text) to service_role;

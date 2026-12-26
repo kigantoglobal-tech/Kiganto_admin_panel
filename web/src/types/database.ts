@@ -259,14 +259,14 @@ isOneToOne: false
                   ]
                 },"ad_metrics_daily": {
                   Row: {
-                    "ad_account_id": string,"campaign_id": string | null,"clicks": number | null,"date": string,"frequency": number | null,"id": number,"impressions": number | null,"leads": number | null,"purchases": number | null,"qualified_leads": number | null,"results": number | null,"revenue": number | null,"spend": number | null,"synced_at": string | null
+                    "ad_account_id": string,"campaign_id": string | null,"clicks": number | null,"date": string,"frequency": number | null,"id": number,"impressions": number | null,"leads": number | null,"purchases": number | null,"qualified_leads": number | null,"results": number | null,"revenue": number | null,"search_impression_share": number | null,"spend": number | null,"synced_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "ad_account_id": string,"campaign_id"?: string | null,"clicks"?: number | null,"date": string,"frequency"?: number | null,"id"?: never,"impressions"?: number | null,"leads"?: number | null,"purchases"?: number | null,"qualified_leads"?: number | null,"results"?: number | null,"revenue"?: number | null,"spend"?: number | null,"synced_at"?: string | null
+                    "ad_account_id": string,"campaign_id"?: string | null,"clicks"?: number | null,"date": string,"frequency"?: number | null,"id"?: never,"impressions"?: number | null,"leads"?: number | null,"purchases"?: number | null,"qualified_leads"?: number | null,"results"?: number | null,"revenue"?: number | null,"search_impression_share"?: number | null,"spend"?: number | null,"synced_at"?: string | null
                   }
                   Update: {
-                    "ad_account_id"?: string,"campaign_id"?: string | null,"clicks"?: number | null,"date"?: string,"frequency"?: number | null,"id"?: never,"impressions"?: number | null,"leads"?: number | null,"purchases"?: number | null,"qualified_leads"?: number | null,"results"?: number | null,"revenue"?: number | null,"spend"?: number | null,"synced_at"?: string | null
+                    "ad_account_id"?: string,"campaign_id"?: string | null,"clicks"?: number | null,"date"?: string,"frequency"?: number | null,"id"?: never,"impressions"?: number | null,"leads"?: number | null,"purchases"?: number | null,"qualified_leads"?: number | null,"results"?: number | null,"revenue"?: number | null,"search_impression_share"?: number | null,"spend"?: number | null,"synced_at"?: string | null
                   }
                   Relationships: [
                     {
@@ -941,16 +941,60 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"candidates": {
+                },"candidate_stages": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"email": string | null,"id": string,"joined": boolean | null,"joining_on": string | null,"name": string,"offer_accepted": boolean | null,"offer_issued_on": string | null,"owner_id": string | null,"requisition_id": string,"source": string | null,"stage": Database["public"]['Enums']["candidate_stage"] | null,"stage_at": string | null,"updated_at": string,"updated_by": string | null
+                    "candidate_id": string,"created_at": string,"created_by": string | null,"from_stage": Database["public"]['Enums']["candidate_stage"] | null,"id": string,"moved_at": string,"moved_by": string | null,"note": string | null,"to_stage": Database["public"]['Enums']["candidate_stage"],"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"email"?: string | null,"id"?: string,"joined"?: boolean | null,"joining_on"?: string | null,"name": string,"offer_accepted"?: boolean | null,"offer_issued_on"?: string | null,"owner_id"?: string | null,"requisition_id": string,"source"?: string | null,"stage"?: Database["public"]['Enums']["candidate_stage"] | null,"stage_at"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                    "candidate_id": string,"created_at"?: string,"created_by"?: string | null,"from_stage"?: Database["public"]['Enums']["candidate_stage"] | null,"id"?: string,"moved_at"?: string,"moved_by"?: string | null,"note"?: string | null,"to_stage": Database["public"]['Enums']["candidate_stage"],"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"email"?: string | null,"id"?: string,"joined"?: boolean | null,"joining_on"?: string | null,"name"?: string,"offer_accepted"?: boolean | null,"offer_issued_on"?: string | null,"owner_id"?: string | null,"requisition_id"?: string,"source"?: string | null,"stage"?: Database["public"]['Enums']["candidate_stage"] | null,"stage_at"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                    "candidate_id"?: string,"created_at"?: string,"created_by"?: string | null,"from_stage"?: Database["public"]['Enums']["candidate_stage"] | null,"id"?: string,"moved_at"?: string,"moved_by"?: string | null,"note"?: string | null,"to_stage"?: Database["public"]['Enums']["candidate_stage"],"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "candidate_stages_candidate_id_fkey"
+      columns: ["candidate_id"]
+isOneToOne: false
+      referencedRelation: "candidates"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "candidate_stages_candidate_id_fkey"
+      columns: ["candidate_id"]
+isOneToOne: false
+      referencedRelation: "candidates_public"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "candidate_stages_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "candidate_stages_moved_by_fkey"
+      columns: ["moved_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "candidate_stages_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"candidates": {
+                  Row: {
+                    "cleared_at": string | null,"consent_on": string | null,"created_at": string,"created_by": string | null,"email": string | null,"id": string,"joined": boolean | null,"joining_on": string | null,"name": string,"offer_accepted": boolean | null,"offer_issued_on": string | null,"owner_id": string | null,"requisition_id": string,"source": string | null,"stage": Database["public"]['Enums']["candidate_stage"] | null,"stage_at": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cleared_at"?: string | null,"consent_on"?: string | null,"created_at"?: string,"created_by"?: string | null,"email"?: string | null,"id"?: string,"joined"?: boolean | null,"joining_on"?: string | null,"name": string,"offer_accepted"?: boolean | null,"offer_issued_on"?: string | null,"owner_id"?: string | null,"requisition_id": string,"source"?: string | null,"stage"?: Database["public"]['Enums']["candidate_stage"] | null,"stage_at"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "cleared_at"?: string | null,"consent_on"?: string | null,"created_at"?: string,"created_by"?: string | null,"email"?: string | null,"id"?: string,"joined"?: boolean | null,"joining_on"?: string | null,"name"?: string,"offer_accepted"?: boolean | null,"offer_issued_on"?: string | null,"owner_id"?: string | null,"requisition_id"?: string,"source"?: string | null,"stage"?: Database["public"]['Enums']["candidate_stage"] | null,"stage_at"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -2057,6 +2101,88 @@ isOneToOne: false
       referencedColumns: ["id"]
     },{
       foreignKeyName: "integration_connections_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"interview_feedback": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"id": string,"interview_id": string,"notes": string | null,"person_id": string,"recommendation": string | null,"removed_at": string | null,"sent_at": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"interview_id": string,"notes"?: string | null,"person_id": string,"recommendation"?: string | null,"removed_at"?: string | null,"sent_at"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"interview_id"?: string,"notes"?: string | null,"person_id"?: string,"recommendation"?: string | null,"removed_at"?: string | null,"sent_at"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "interview_feedback_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "interview_feedback_interview_id_fkey"
+      columns: ["interview_id"]
+isOneToOne: false
+      referencedRelation: "interviews"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "interview_feedback_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "interview_feedback_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"interviews": {
+                  Row: {
+                    "cancelled_at": string | null,"candidate_id": string,"created_at": string,"created_by": string | null,"id": string,"meeting_id": string | null,"updated_at": string,"updated_by": string | null,"wanted_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cancelled_at"?: string | null,"candidate_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"meeting_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"wanted_by"?: string | null
+                  }
+                  Update: {
+                    "cancelled_at"?: string | null,"candidate_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"meeting_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"wanted_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "interviews_candidate_id_fkey"
+      columns: ["candidate_id"]
+isOneToOne: false
+      referencedRelation: "candidates"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "interviews_candidate_id_fkey"
+      columns: ["candidate_id"]
+isOneToOne: false
+      referencedRelation: "candidates_public"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "interviews_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "interviews_meeting_id_fkey"
+      columns: ["meeting_id"]
+isOneToOne: false
+      referencedRelation: "meetings"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "interviews_updated_by_fkey"
       columns: ["updated_by"]
 isOneToOne: false
       referencedRelation: "people"
@@ -3383,16 +3509,54 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"requisitions": {
+                },"requisition_events": {
                   Row: {
-                    "approved_at": string | null,"approved_by": string | null,"created_at": string,"created_by": string | null,"department_id": string,"first_shortlist_on": string | null,"id": string,"reason": string | null,"requested_by": string | null,"role_title": string,"skills": string | null,"status": Database["public"]['Enums']["requisition_status"] | null,"updated_at": string,"updated_by": string | null,"urgency": Database["public"]['Enums']["priority"] | null
+                    "at": string,"created_at": string,"created_by": string | null,"details": string | null,"id": string,"kind": string,"person_id": string | null,"requisition_id": string,"to_status": Database["public"]['Enums']["requisition_status"] | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "approved_at"?: string | null,"approved_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"department_id": string,"first_shortlist_on"?: string | null,"id"?: string,"reason"?: string | null,"requested_by"?: string | null,"role_title": string,"skills"?: string | null,"status"?: Database["public"]['Enums']["requisition_status"] | null,"updated_at"?: string,"updated_by"?: string | null,"urgency"?: Database["public"]['Enums']["priority"] | null
+                    "at"?: string,"created_at"?: string,"created_by"?: string | null,"details"?: string | null,"id"?: string,"kind": string,"person_id"?: string | null,"requisition_id": string,"to_status"?: Database["public"]['Enums']["requisition_status"] | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "approved_at"?: string | null,"approved_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"department_id"?: string,"first_shortlist_on"?: string | null,"id"?: string,"reason"?: string | null,"requested_by"?: string | null,"role_title"?: string,"skills"?: string | null,"status"?: Database["public"]['Enums']["requisition_status"] | null,"updated_at"?: string,"updated_by"?: string | null,"urgency"?: Database["public"]['Enums']["priority"] | null
+                    "at"?: string,"created_at"?: string,"created_by"?: string | null,"details"?: string | null,"id"?: string,"kind"?: string,"person_id"?: string | null,"requisition_id"?: string,"to_status"?: Database["public"]['Enums']["requisition_status"] | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "requisition_events_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "requisition_events_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "requisition_events_requisition_id_fkey"
+      columns: ["requisition_id"]
+isOneToOne: false
+      referencedRelation: "requisitions"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "requisition_events_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"requisitions": {
+                  Row: {
+                    "approved_at": string | null,"approved_by": string | null,"closed_at": string | null,"created_at": string,"created_by": string | null,"decision_note": string | null,"department_id": string,"first_shortlist_on": string | null,"id": string,"reason": string | null,"requested_by": string | null,"role_title": string,"skills": string | null,"status": Database["public"]['Enums']["requisition_status"] | null,"updated_at": string,"updated_by": string | null,"urgency": Database["public"]['Enums']["priority"] | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "approved_at"?: string | null,"approved_by"?: string | null,"closed_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"decision_note"?: string | null,"department_id": string,"first_shortlist_on"?: string | null,"id"?: string,"reason"?: string | null,"requested_by"?: string | null,"role_title": string,"skills"?: string | null,"status"?: Database["public"]['Enums']["requisition_status"] | null,"updated_at"?: string,"updated_by"?: string | null,"urgency"?: Database["public"]['Enums']["priority"] | null
+                  }
+                  Update: {
+                    "approved_at"?: string | null,"approved_by"?: string | null,"closed_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"decision_note"?: string | null,"department_id"?: string,"first_shortlist_on"?: string | null,"id"?: string,"reason"?: string | null,"requested_by"?: string | null,"role_title"?: string,"skills"?: string | null,"status"?: Database["public"]['Enums']["requisition_status"] | null,"updated_at"?: string,"updated_by"?: string | null,"urgency"?: Database["public"]['Enums']["priority"] | null
                   }
                   Relationships: [
                     {
@@ -4103,14 +4267,14 @@ isOneToOne: false
                   ]
                 },"sync_runs": {
                   Row: {
-                    "complete_at": string | null,"connection_id": string | null,"created_at": string,"created_by": string | null,"error": string | null,"finished_at": string | null,"has_more": boolean | null,"id": string,"job": string,"lease_until": string | null,"provider": Database["public"]['Enums']["provider"],"resume": Json | null,"rows_failed": number | null,"rows_in": number | null,"rows_upserted": number | null,"secret_ref": string | null,"started_at": string,"status": Database["public"]['Enums']["run_status"],"targets_failed": number | null,"targets_total": number | null,"up_to_date": boolean | null,"updated_at": string,"updated_by": string | null
+                    "complete_at": string | null,"connection_id": string | null,"created_at": string,"created_by": string | null,"error": string | null,"finished_at": string | null,"has_more": boolean | null,"id": string,"job": string,"lease_until": string | null,"operations": number | null,"provider": Database["public"]['Enums']["provider"],"resume": Json | null,"rows_failed": number | null,"rows_in": number | null,"rows_upserted": number | null,"secret_ref": string | null,"started_at": string,"status": Database["public"]['Enums']["run_status"],"targets_failed": number | null,"targets_total": number | null,"up_to_date": boolean | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "complete_at"?: string | null,"connection_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"error"?: string | null,"finished_at"?: string | null,"has_more"?: never,"id"?: string,"job": string,"lease_until"?: string | null,"provider": Database["public"]['Enums']["provider"],"resume"?: Json | null,"rows_failed"?: number | null,"rows_in"?: number | null,"rows_upserted"?: number | null,"secret_ref"?: string | null,"started_at"?: string,"status"?: Database["public"]['Enums']["run_status"],"targets_failed"?: number | null,"targets_total"?: number | null,"up_to_date"?: boolean | null,"updated_at"?: string,"updated_by"?: string | null
+                    "complete_at"?: string | null,"connection_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"error"?: string | null,"finished_at"?: string | null,"has_more"?: never,"id"?: string,"job": string,"lease_until"?: string | null,"operations"?: number | null,"provider": Database["public"]['Enums']["provider"],"resume"?: Json | null,"rows_failed"?: number | null,"rows_in"?: number | null,"rows_upserted"?: number | null,"secret_ref"?: string | null,"started_at"?: string,"status"?: Database["public"]['Enums']["run_status"],"targets_failed"?: number | null,"targets_total"?: number | null,"up_to_date"?: boolean | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "complete_at"?: string | null,"connection_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"error"?: string | null,"finished_at"?: string | null,"has_more"?: never,"id"?: string,"job"?: string,"lease_until"?: string | null,"provider"?: Database["public"]['Enums']["provider"],"resume"?: Json | null,"rows_failed"?: number | null,"rows_in"?: number | null,"rows_upserted"?: number | null,"secret_ref"?: string | null,"started_at"?: string,"status"?: Database["public"]['Enums']["run_status"],"targets_failed"?: number | null,"targets_total"?: number | null,"up_to_date"?: boolean | null,"updated_at"?: string,"updated_by"?: string | null
+                    "complete_at"?: string | null,"connection_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"error"?: string | null,"finished_at"?: string | null,"has_more"?: never,"id"?: string,"job"?: string,"lease_until"?: string | null,"operations"?: number | null,"provider"?: Database["public"]['Enums']["provider"],"resume"?: Json | null,"rows_failed"?: number | null,"rows_in"?: number | null,"rows_upserted"?: number | null,"secret_ref"?: string | null,"started_at"?: string,"status"?: Database["public"]['Enums']["run_status"],"targets_failed"?: number | null,"targets_total"?: number | null,"up_to_date"?: boolean | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -4652,7 +4816,7 @@ isOneToOne: false
                   ]
                 },"candidates_public": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"email": string | null,"id": string,"joined": boolean | null,"joining_on": string | null,"name": string,"offer_accepted": boolean | null,"offer_issued_on": string | null,"owner_id": string | null,"requisition_id": string,"source": string | null,"stage": Database["public"]['Enums']["candidate_stage"] | null,"stage_at": string | null,"updated_at": string,"updated_by": string | null
+                    "cleared_at": string | null,"consent_on": string | null,"created_at": string,"created_by": string | null,"email": string | null,"id": string,"joined": boolean | null,"joining_on": string | null,"name": string,"offer_accepted": boolean | null,"offer_issued_on": string | null,"owner_id": string | null,"requisition_id": string,"source": string | null,"stage": Database["public"]['Enums']["candidate_stage"] | null,"stage_at": string | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Relationships: [
@@ -5258,6 +5422,9 @@ isOneToOne: false
 "ads_sync_write":
 { Args: { "p_ad_account_id": string,"p_rows": Json }; Returns: number
                            },
+"ads_sync_write_google":
+{ Args: { "p_ad_account_id": string,"p_rows": Json }; Returns: number
+                           },
 "alert_act":
 { Args: { "p_action": string,"p_alert_id": string,"p_note"?: string,"p_owner"?: string,"p_until"?: string }; Returns: {
               "ack_note": string | null,
@@ -5315,8 +5482,14 @@ isOneToOne: false
 "approve_sow":
 { Args: { "p_seen": Json,"p_sow_id": string }; Returns: undefined
                            },
+"ask_interview":
+{ Args: { "p_candidate_id": string,"p_wanted_by": string }; Returns: undefined
+                           },
 "assign_policy":
 { Args: { "p_department_id"?: string,"p_person_id"?: string,"p_policy": string }; Returns: Json
+                           },
+"book_interview":
+{ Args: { "p_candidate_id": string,"p_conflict_reason"?: string,"p_details": Json,"p_interview_id": string,"p_people": (string)[],"p_seen"?: Json,"p_version": string }; Returns: Json
                            },
 "brand_changes":
 { Args: { "p_brand_id": string,"p_limit"?: number }; Returns: {
@@ -5542,6 +5715,9 @@ isOneToOne: false
 "can_see_brand_work":
 { Args: { "p_brand_id": string,"p_department_code": string }; Returns: boolean
                            },
+"can_see_candidate":
+{ Args: { "p_candidate_id": string }; Returns: boolean
+                           },
 "can_see_candidate_contacts":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
@@ -5583,6 +5759,9 @@ isOneToOne: false
                            },
 "can_see_influencer_pool":
 { Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"can_see_interview":
+{ Args: { "p_interview_id": string }; Returns: boolean
                            },
 "can_see_invoice":
 { Args: { "p_invoice_id": string }; Returns: boolean
@@ -5719,6 +5898,22 @@ isOneToOne: false
 "can_write_task_columns":
 { Args: { "p_assigned_by": string,"p_assignee_id": string,"p_due_at": string,"p_id": string }; Returns: boolean
                            },
+"cancel_interview":
+{ Args: { "p_interview_id": string,"p_version": string }; Returns: undefined
+                           },
+"candidate_history":
+{ Args: { "p_candidate_id": string }; Returns: {
+              "from_stage": Database["public"]['Enums']["candidate_stage"],"moved_at": string,"moved_by_name": string,"note": string,"to_stage": Database["public"]['Enums']["candidate_stage"]
+            }[]
+                           },
+"candidate_moves":
+{ Args: { "p_id": string }; Returns: (Database["public"]['Enums']["candidate_stage"])[]
+                           },
+"capacity_gaps":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "department_id": string,"department_name": string,"detail": string,"people": number,"role_title": string,"since": string,"waiting": number
+            }[]
+                           },
 "client_issue_owners":
 { Args: { "p_brand_id": string }; Returns: {
               "has_login": boolean,"person_id": string,"person_name": string
@@ -5772,6 +5967,9 @@ isOneToOne: false
 "decide_project_proposal":
 { Args: { "p_approve": boolean,"p_note"?: string,"p_project_id": string,"p_seen"?: Json }; Returns: undefined
                            },
+"decide_requisition":
+{ Args: { "p_approve": boolean,"p_id": string,"p_note"?: string,"p_seen": string }; Returns: undefined
+                           },
 "decide_setup_request":
 { Args: { "p_approve": boolean,"p_note"?: string,"p_request_id": string }; Returns: string
                            },
@@ -5796,6 +5994,9 @@ isOneToOne: false
 "dispatch_report":
 { Args: { "p_job"?: string,"p_results": Json }; Returns: number
                            },
+"drop_interview_request":
+{ Args: { "p_interview_id": string }; Returns: undefined
+                           },
 "edit_top_person":
 { Args: { "p_fields": Json,"p_person_id": string }; Returns: undefined
                            },
@@ -5808,6 +6009,16 @@ isOneToOne: false
 "handover_items":
 { Args: { "p_person_id": string }; Returns: {
               "kind": string,"label": string,"link_path": string,"record_id": string
+            }[]
+                           },
+"hiring_interviewers":
+{ Args: { "p_candidate_id": string }; Returns: {
+              "id": string,"name": string,"role": Database["public"]['Enums']["app_role"]
+            }[]
+                           },
+"hiring_interviews":
+{ Args: { "p_candidate_id"?: string }; Returns: {
+              "asked_at": string,"can_open": boolean,"candidate_id": string,"candidate_name": string,"ends_at": string,"interview_id": string,"location": string,"meeting_id": string,"organizer_id": string,"organizer_name": string,"panel": Json,"requisition_id": string,"role_title": string,"starts_at": string,"status": string,"version": string,"wanted_by": string
             }[]
                            },
 "import_rows":
@@ -5906,8 +6117,14 @@ isOneToOne: false
               "lost": number,"newest_at": string,"waiting": number
             }[]
                            },
+"move_candidate":
+{ Args: { "p_id": string,"p_note"?: string,"p_on"?: string,"p_seen": Database["public"]['Enums']["candidate_stage"],"p_to": Database["public"]['Enums']["candidate_stage"] }; Returns: undefined
+                           },
 "move_opportunity":
 { Args: { "p_lost_reason"?: string,"p_note"?: string,"p_nurture_until"?: string,"p_opportunity_id": string,"p_seen_stage"?: Database["public"]['Enums']["opp_stage"],"p_stage": Database["public"]['Enums']["opp_stage"] }; Returns: undefined
+                           },
+"move_requisition":
+{ Args: { "p_id": string,"p_note"?: string,"p_seen": Database["public"]['Enums']["requisition_status"],"p_to": Database["public"]['Enums']["requisition_status"] }; Returns: undefined
                            },
 "my_department_ids":
 { Args: Record<PropertyKey, never>; Returns: (string)[]
@@ -5971,6 +6188,9 @@ isOneToOne: false
               "key": string,"label": string,"place": number
             }[]
                            },
+"save_candidate":
+{ Args: { "p_id": string,"p_new": Json,"p_was": Json }; Returns: undefined
+                           },
 "save_competitor_snapshot":
 { Args: { "p_active_ads_google": number,"p_active_ads_meta": number,"p_channels": (string)[],"p_competitor_id": string,"p_differentiators": string,"p_main_formats": (string)[],"p_posts_per_week": number,"p_seen": string,"p_week": string }; Returns: string
                            },
@@ -5987,6 +6207,9 @@ isOneToOne: false
 { Args: { "p_limit"?: number,"p_query": string }; Returns: {
               "detail": string,"id": string,"kind": string,"label": string,"ref": string,"status": string
             }[]
+                           },
+"send_interview_feedback":
+{ Args: { "p_interview_id": string,"p_notes": string,"p_recommendation": string }; Returns: undefined
                            },
 "seo_overview":
 { Args: { "p_brand_id"?: string,"p_site_id"?: string }; Returns: {
@@ -6051,6 +6274,9 @@ isOneToOne: false
                            },
 "sync_progress":
 { Args: { "p_counts": Json,"p_lease_seconds"?: number,"p_resume": Json,"p_run_id": string }; Returns: boolean
+                           },
+"sync_run_operations":
+{ Args: { "p_operations": number,"p_provider": string }; Returns: undefined
                            },
 "sync_secret":
 { Args: { "p_run_id": string }; Returns: string

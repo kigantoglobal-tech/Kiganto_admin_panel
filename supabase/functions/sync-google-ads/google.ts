@@ -4,9 +4,10 @@
 // Two jobs on the one Google Ads connection, at different minutes (private.sync_registry_google_ads):
 //   google_ads.spend.hourly    each account's health, today's spend (ad_spend_intraday) and the metrics of every day
 //                              since the last read, for the account and for each campaign.
-//   google_ads.metrics.daily   the metrics of the last 7 full days again (conversions arrive late; back to the last
-//                              read after an outage, up to 90 days; 35 days until a nightly read of the account was
-//                              finished once, so that month to date is whole), then the list of campaigns.
+//   google_ads.metrics.daily   the metrics of today and the last 31 full days again: Google puts a conversion on the
+//                              day of its click, and it can arrive 30 days after it. Back to the last read after an
+//                              outage, up to 90 days; 35 days until a nightly read of the account was finished once.
+//                              Then the list of campaigns.
 //
 // Which accounts: the ones the team entered (public.ads_sync_targets). Others under the manager account are never
 // asked for and never created.
@@ -18,8 +19,10 @@
 //   days        the ad account's own time zone, as Google reports them.
 //   results     metrics.conversions: the conversions the account optimises for (its "primary" actions). A Google
 //               campaign has no objective, so its type (SEARCH, PERFORMANCE_MAX) is stored there.
-//   leads, purchases, revenue   the same conversions by their category (LEADS, PURCHASES), so a value that somebody
-//               put on a lead is never revenue.
+//   leads, purchases, revenue   the same conversions by their category, so a value that somebody put on a lead is
+//               never revenue. What "leads" means is decided for the account, from the conversion actions it counts
+//               (whatCounts), never from one day. An account that counts none has no leads, purchases or revenue:
+//               empty, not 0.
 //   share       search_impression_share as Google gives it; Google says 0.0999 for anything under 10%.
 //   missing     a number that is not in the answer stays empty, never 0 (G-10). A day on which nothing happened has
 //               no row at Google and none here.
@@ -46,16 +49,21 @@ import { withRetry } from "../_shared/retry.ts";
 import type { RpcClient } from "../_shared/runner.ts";
 import type { Secret } from "../_shared/vault.ts";
 import { accountWindow, dayIn, scaled } from "../sync-meta/meta.ts";
-import { classify, classifyToken, faultCode } from "./errors.ts";
+import { classify, classifyToken, faultCode, type Says } from "./errors.ts";
 
 /** Since 14 October 2026; Google ends it in November 2027. Read the release notes, then change it here. */
 export const API_VERSION = "v26";
 const HOST = "googleads.googleapis.com";
 const SCOPE = "https://www.googleapis.com/auth/adwords";
-/** Today and the 7 full days before it. */
-const DAYS = 8;
-/** Days in one page: the usual night is one page, in an account outside India too. */
-export const DAYS_PER_PAGE = 9;
+/**
+ * How long Google's numbers can still change: a click's conversions arrive for 30 days (its usual window), and a day
+ * is only over at midnight. A longer window (90 days at most) is not covered. docs/07 section 6, docs/08.
+ */
+export const CHANGES_FOR_DAYS = 31;
+/** Today and those days before it. */
+const DAYS = CHANGES_FOR_DAYS + 1;
+/** Days in one page: a first read of 35 is one page, in an account outside India too. Fewer when it is too large. */
+export const DAYS_PER_PAGE = 36;
 export const CAMPAIGNS_PER_PAGE = 2000;
 const DAY_MS = 86_400_000;
 
@@ -164,19 +172,42 @@ const share = (value: unknown): number | null => {
 
 // ---- Conversions by category -------------------------------------------------------------------------------
 
-/** Somebody got in touch. SIGNUP is not one of them: it can be a newsletter. */
-const LEADS = [
-  "SUBMIT_LEAD_FORM",
-  "PHONE_CALL_LEAD",
-  "MESSAGE_LEAD",
-  "IMPORTED_LEAD",
-  "CONTACT",
-  "REQUEST_QUOTE",
-  "BOOK_APPOINTMENT",
+/**
+ * The stages of one lead: somebody got in touch; the same lead sent back from a CRM; qualified; converted. An account
+ * can count several of them, so only one stage is "leads", or a lead would count twice. SIGNUP is in none: it can be a
+ * newsletter.
+ */
+const LEAD_STAGES = [
+  ["SUBMIT_LEAD_FORM", "PHONE_CALL_LEAD", "MESSAGE_LEAD", "CONTACT", "REQUEST_QUOTE", "BOOK_APPOINTMENT"],
+  ["IMPORTED_LEAD"],
+  ["QUALIFIED_LEAD"],
+  ["CONVERTED_LEAD"],
 ];
-/** The same lead again at a later stage: never added to the leads. */
-const LATER = ["QUALIFIED_LEAD", "CONVERTED_LEAD"];
 const PURCHASES = ["PURCHASE", "STORE_SALE"];
+/** How far back a conversion action must have been used to be preferred: the longest window Google has. */
+const USED_DAYS = 90;
+
+/** What an account counts, for every one of its days. leads: a stage of LEAD_STAGES, null: none is counted. */
+export interface Counted {
+  leads: number | null;
+  purchases: boolean;
+}
+/**
+ * From the account's conversion actions that go into metrics.conversions. The first stage that was used lately; when
+ * none was, the first there is: a form that still stands there after the account went over to qualified leads must not
+ * make them 0.
+ */
+export function whatCounts(actions: Json[]): Counted {
+  const counted = actions.filter((a) => part(a.conversionAction).includeInConversionsMetric === true);
+  const has = (categories: string[], used: boolean) =>
+    counted.some((a) =>
+      categories.includes(String(part(a.conversionAction).category)) &&
+      (!used || (Number(part(a.metrics).allConversions) || 0) > 0)
+    );
+  const stage = (used: boolean) => LEAD_STAGES.findIndex((categories) => has(categories, used));
+  const leads = stage(true) >= 0 ? stage(true) : stage(false);
+  return { leads: leads < 0 ? null : leads, purchases: has(PURCHASES, false) };
+}
 
 /** The conversions and their value in these categories, in millionths. */
 function inCategories(rows: Json[], categories: string[]): { n: bigint; value: bigint | null } {
@@ -199,7 +230,7 @@ export type Raw =
   /** The account's row of today; undefined: nothing was shown yet. */
   | { kind: "spend"; at: string; data: Json | undefined }
   /** conversions: the rows by category of the same day (and campaign). */
-  | { kind: "day"; currency: string | null; campaign: Json | null; data: Json; conversions: Json[] }
+  | { kind: "day"; currency: string | null; counted: Counted; campaign: Json | null; data: Json; conversions: Json[] }
   | { kind: "campaign"; currency: string | null; data: Json };
 
 /** CustomerStatus to connection_status. Google does not say whether a suspension is about a payment. */
@@ -234,7 +265,9 @@ export function mapRecord(raw: Raw): Row {
       const date = need(part(raw.data.segments).date);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("not a day");
       const all = missing(m.conversions) ? null : millionths(m.conversions);
-      const [leads, later, purchases] = [LEADS, LATER, PURCHASES].map((c) => inCategories(raw.conversions, c));
+      const { counted } = raw;
+      const leads = all === null || counted.leads === null ? null : inCategories(raw.conversions, LEAD_STAGES[counted.leads]);
+      const purchases = all === null || !counted.purchases ? null : inCategories(raw.conversions, PURCHASES);
       return {
         kind: "day",
         date,
@@ -245,10 +278,10 @@ export function mapRecord(raw: Raw): Row {
         impressions: count(m.impressions),
         clicks: count(m.clicks),
         results: all === null ? null : conversions(all),
-        // An account that counts only the later stages: how many leads there were is not known.
-        leads: all === null || (leads.n === 0n && later.n !== 0n) ? null : conversions(leads.n),
-        purchases: all === null ? null : conversions(purchases.n),
-        revenue: all === null || purchases.value === null || raw.currency !== "INR" ? null : hundredths(purchases.value).toString(),
+        leads: leads === null ? null : conversions(leads.n),
+        purchases: purchases === null ? null : conversions(purchases.n),
+        // A purchase whose value is not in the answer: the revenue of that day is not known.
+        revenue: purchases === null || purchases.value === null || raw.currency !== "INR" ? null : hundredths(purchases.value).toString(),
         frequency: null,
         search_impression_share: share(m.searchImpressionShare),
       };
@@ -320,20 +353,31 @@ async function signIn(ctx: Context, nowMs: number): Promise<{ token: string; unt
 
 // ---- Asking Google -----------------------------------------------------------------------------------------
 
-/** After the first page: what is read next, the days that are left, the currency, and the last campaign's id. */
+/** What the first page found out about the account, for its other pages. */
+interface About {
+  currency: string | null;
+  counted: Counted;
+  /** Cancelled, suspended or closed, by its own status. */
+  closed: boolean;
+}
+/** After the first page: what is read next, the days that are left, and the days in a page or the last campaign's id. */
 interface Place {
   stage: "days" | "campaigns";
   window: Window;
-  currency: string | null;
+  about: About;
   after: string;
 }
-const writePlace = (p: Place) => [p.stage, p.window.from, p.window.to, p.currency ?? "", p.after].join("|");
+/** days|2026-11-01|2026-11-19|INR|0PO|18: leads are stage 0, purchases are counted, the account is open. */
+const writePlace = ({ stage, window, about: { currency, counted, closed }, after }: Place) =>
+  [stage, window.from, window.to, currency ?? "", `${counted.leads ?? "N"}${counted.purchases ? "P" : "N"}${closed ? "C" : "O"}`, after].join("|");
 function readPlace(cursor: string): Place {
   // The numbers and dates go into a query, so nothing else may stand here.
-  const m = /^(days|campaigns)\|(\d{4}-\d{2}-\d{2})\|(\d{4}-\d{2}-\d{2})\|([A-Z]{3}|)\|(\d{1,19})$/.exec(cursor);
+  const m = /^(days|campaigns)\|(\d{4}-\d{2}-\d{2})\|(\d{4}-\d{2}-\d{2})\|([A-Z]{3}|)\|([0-3N])([PN])([CO])\|(\d{1,19})$/.exec(cursor);
   // The runner then begins the account again.
   if (!m) throw new SyncError("target", "unsafe_cursor");
-  return { stage: m[1] as Place["stage"], window: { from: m[2], to: m[3] }, currency: m[4] || null, after: m[5] };
+  const counted = { leads: m[5] === "N" ? null : Number(m[5]), purchases: m[6] === "P" };
+  const about = { currency: m[4] || null, counted, closed: m[7] === "C" };
+  return { stage: m[1] as Place["stage"], window: { from: m[2], to: m[3] }, about, after: m[8] };
 }
 const addDays = (day: string, n: number) => new Date(Date.parse(day) + n * DAY_MS).toISOString().slice(0, 10);
 
@@ -353,8 +397,24 @@ export function createGoogleConnectors(store: AdsStore, now: () => number = () =
   /** Queries sent by this run, those that failed included. A run has a Secret of its own. */
   const used = new WeakMap<Secret, number>();
 
+  /**
+   * The answers of the page that is being read. The runner asks a page again when one of its queries failed; the ones
+   * that were answered are not asked again, because Google counts every query.
+   */
+  let answered = { page: "", rows: new Map<string, Promise<Json[]>>() };
+  const search = (ctx: Context, customer: string, token: string, query: string, says: Says = {}): Promise<Json[]> => {
+    const key = `${customer} ${query}`;
+    const kept = answered.rows.get(key);
+    if (kept) return kept;
+    const { rows } = answered;
+    const answer = ask(ctx, customer, token, query, says);
+    rows.set(key, answer);
+    answer.catch(() => rows.delete(key));
+    return answer;
+  };
+
   /** One query, every row of its answer. login-customer-id: the manager account through which we have access. */
-  const search = async (ctx: Context, customer: string, token: string, query: string, accountNode = false): Promise<Json[]> => {
+  const ask = async (ctx: Context, customer: string, token: string, query: string, says: Says): Promise<Json[]> => {
     const manager = (ctx.accountRef ?? "").replaceAll("-", "");
     used.set(ctx.secret, (used.get(ctx.secret) ?? 0) + 1);
     const { body, headers } = await ctx.call(
@@ -364,28 +424,28 @@ export function createGoogleConnectors(store: AdsStore, now: () => number = () =
         headers: { Authorization: `Bearer ${token}`, "login-customer-id": manager, "Content-Type": "application/json" },
         body: JSON.stringify({ query }),
       },
-      classify(accountNode),
+      classify(says),
     );
     // A list of parts. Anything else, or an error in the middle of it: better a failed account than days that are
     // silently missing.
     if (!Array.isArray(body) || !body.every(isObject)) throw new SyncError("target", "bad_json");
-    if (body.some((b) => b.error)) throw classify(accountNode)(200, body, headers) ?? new SyncError("retry", "bad_json");
+    if (body.some((b) => b.error)) throw classify(says)(200, body, headers) ?? new SyncError("retry", "bad_json");
     return body.flatMap((b) => {
       if (b.results !== undefined && !Array.isArray(b.results)) throw new SyncError("target", "bad_json");
       return ((b.results ?? []) as unknown[]).map(part);
     });
   };
 
-  /** The newest days of the window, at most DAYS_PER_PAGE, for each campaign and for the account: three queries. */
-  const days = async (ctx: Context, customer: string, token: string, window: Window, currency: string | null) => {
-    const from = [addDays(window.to, 1 - DAYS_PER_PAGE), window.from].sort()[1];
+  /** The newest days of the window, at most `span`, for each campaign and for the account: three queries. */
+  const figures = async (ctx: Context, customer: string, token: string, window: Window, closed: boolean, span: number) => {
+    const from = [addDays(window.to, 1 - span), window.from].sort()[1];
     const when = `WHERE segments.date BETWEEN '${from}' AND '${window.to}'`;
     const [campaigns, account, byCategory] = await Promise.all([
       `SELECT segments.date, campaign.id, campaign.name, campaign.advertising_channel_type, ${DAY_METRICS} FROM campaign ${when}`,
       `SELECT segments.date, ${DAY_METRICS} FROM customer ${when}`,
       "SELECT segments.date, campaign.id, segments.conversion_action_category, metrics.conversions, metrics.conversions_value " +
       `FROM campaign ${when}`,
-    ].map((query) => search(ctx, customer, token, query)));
+    ].map((query) => search(ctx, customer, token, query, { closed })));
     // Without its campaign a row would be stored as the account's total.
     if ([...campaigns, ...byCategory].some((r) => text(part(r.campaign).id) === null)) throw new SyncError("target", "bad_json");
     const key = (row: Json, campaign: unknown = "") => `${part(row.segments).date}|${campaign}`;
@@ -399,18 +459,32 @@ export function createGoogleConnectors(store: AdsStore, now: () => number = () =
         else conversionsOf.set(k, [row]);
       }
     }
-    const day = (data: Json, campaign: Json | null): Raw => {
-      return { kind: "day", currency, campaign, data, conversions: conversionsOf.get(key(data, campaign?.id)) ?? [] };
+    /** What to store needs to know what the account counts, which the first page asks at the same time. */
+    const records = ({ currency, counted }: About): Raw[] => {
+      const day = (data: Json, campaign: Json | null): Raw => {
+        return { kind: "day", currency, counted, campaign, data, conversions: conversionsOf.get(key(data, campaign?.id)) ?? [] };
+      };
+      return [...campaigns.map((data) => day(data, part(data.campaign))), ...account.map((data) => day(data, null))];
     };
-    const records = [...campaigns.map((data) => day(data, part(data.campaign))), ...account.map((data) => day(data, null))];
-    return { records, account, left: from > window.from ? { from: window.from, to: addDays(from, -1) } : null };
+    return { records, account, span, left: from > window.from ? { from: window.from, to: addDays(from, -1) } : null };
+  };
+  /** The same with half the days, and so on, when an answer is too large. The next pages begin with what fitted. */
+  const days = async (ctx: Context, customer: string, token: string, window: Window, closed: boolean, most: number) => {
+    const inWindow = (Date.parse(window.to) - Date.parse(window.from)) / DAY_MS + 1;
+    for (let span = Math.min(most, inWindow);; span = Math.ceil(span / 2)) {
+      try {
+        return await figures(ctx, customer, token, window, closed, span);
+      } catch (error) {
+        if (!(error instanceof SyncError) || error.code !== "too_large" || span <= 1) throw error;
+      }
+    }
   };
 
   const connector = (hourly: boolean): Connector<GoogleTarget, Raw, Row> => {
     /** The days that are left, then (at night) the campaigns, then the end. */
-    const next = (left: Window | null, window: Window, currency: string | null): string | null => {
-      if (left !== null) return writePlace({ stage: "days", window: left, currency, after: "0" });
-      return hourly ? null : writePlace({ stage: "campaigns", window, currency, after: "0" });
+    const next = (left: Window | null, span: number, window: Window, about: About): string | null => {
+      if (left !== null) return writePlace({ stage: "days", window: left, about, after: String(span) });
+      return hourly ? null : writePlace({ stage: "campaigns", window, about, after: "0" });
     };
 
     /** The account and the newest of its days: one page. */
@@ -422,7 +496,7 @@ export function createGoogleConnectors(store: AdsStore, now: () => number = () =
         token,
         "SELECT customer.id, customer.descriptive_name, customer.currency_code, customer.time_zone, customer.status, " +
           "customer.manager FROM customer LIMIT 1",
-        true,
+        { account: true },
       );
       const node = part(rows[0]?.customer);
       if (String(node.id) !== customer) throw new SyncError("target", "bad_json");
@@ -432,12 +506,27 @@ export function createGoogleConnectors(store: AdsStore, now: () => number = () =
       const today = dayIn(at, zone, undefined);
       const own = accountWindow(window, today, zone === "Asia/Kolkata" || zone === "Asia/Calcutta", !hourly && target.isNew);
       const currency = /^[A-Z]{3}$/.test(String(node.currencyCode)) ? String(node.currencyCode) : null;
-      const { records, account, left } = await days(ctx, customer, token, own, currency);
+      const closed = accountStatus(node.status) !== "connected";
+      const [{ records: recordsOf, account, span, left }, actions] = await Promise.all([
+        days(ctx, customer, token, own, closed, DAYS_PER_PAGE),
+        // The dates are not selected, so an action without conversions has its row too.
+        search(
+          ctx,
+          customer,
+          token,
+          "SELECT conversion_action.id, conversion_action.category, conversion_action.include_in_conversions_metric, " +
+            "metrics.all_conversions FROM conversion_action WHERE conversion_action.status = 'ENABLED' " +
+            `AND segments.date BETWEEN '${addDays(today, 1 - USED_DAYS)}' AND '${today}'`,
+          { closed },
+        ),
+      ]);
+      const about = { currency, counted: whatCounts(actions), closed };
+      const records = recordsOf(about);
       if (hourly && currency === "INR") {
         // No row for today: nothing was spent yet, and that is known.
         records.push({ kind: "spend", at: new Date(at).toISOString(), data: account.find((r) => part(r.segments).date === today) });
       }
-      return { records: [{ kind: "account", data: node }, ...records], next: next(left, own, currency) };
+      return { records: [{ kind: "account", data: node }, ...records], next: next(left, span, own, about) };
     };
 
     /** Every campaign, the removed ones too, in the order of their ids. */
@@ -449,9 +538,10 @@ export function createGoogleConnectors(store: AdsStore, now: () => number = () =
         "SELECT campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type, campaign.start_date_time, " +
           "campaign_budget.amount_micros, campaign_budget.period, campaign_budget.explicitly_shared " +
           `FROM campaign WHERE campaign.id > ${place.after} ORDER BY campaign.id LIMIT ${CAMPAIGNS_PER_PAGE}`,
+        { closed: place.about.closed },
       );
       const last = String(part(rows.at(-1)?.campaign).id);
-      const records = rows.map((data): Raw => ({ kind: "campaign", currency: place.currency, data }));
+      const records = rows.map((data): Raw => ({ kind: "campaign", currency: place.about.currency, data }));
       return { records, next: rows.length < CAMPAIGNS_PER_PAGE ? null : writePlace({ ...place, after: last }) };
     };
 
@@ -471,13 +561,20 @@ export function createGoogleConnectors(store: AdsStore, now: () => number = () =
         if (!/^\d{10}$/.test(customer)) throw new SyncError("target", faultCode("INVALID_CUSTOMER_ID"), { status: "access_removed" });
         // The connection has no manager account id: our settings, so no account is marked.
         if (!/^\d{3}-?\d{3}-?\d{4}$/.test(ctx.accountRef ?? "")) throw new SyncError("target", faultCode("INVALID_LOGIN_CUSTOMER_ID"));
-        try {
-          const token = await accessToken(ctx);
+        const page = `${customer} ${cursor ?? ""}`;
+        if (answered.page !== page) answered = { page, rows: new Map() };
+        const read = async (token: string): Promise<Page<Raw>> => {
           if (cursor === null) return await first(ctx, target, customer, token, window);
           const place = readPlace(cursor);
           if (place.stage === "campaigns") return await campaigns(ctx, customer, token, place);
-          const { records, left } = await days(ctx, customer, token, place.window, place.currency);
-          return { records, next: next(left, place.window, place.currency) };
+          const { records, span, left } = await days(ctx, customer, token, place.window, place.about.closed, Number(place.after));
+          return { records: records(place.about), next: next(left, span, place.window, place.about) };
+        };
+        try {
+          const done = await read(await accessToken(ctx));
+          // Read to its end: the next time it is asked, it is a new question.
+          answered = { page: "", rows: new Map() };
+          return done;
         } catch (error) {
           // The run stops here and the runner tells no account: they are marked together.
           if (error instanceof SyncError && error.kind === "auth") await store.tokenRefused(error.code).catch(() => {});

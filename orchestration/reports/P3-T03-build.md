@@ -188,3 +188,80 @@ The stale limits are 3 and 30 hours. So about 40 accounts fit at the slower spee
 - [Linking accounts to a manager account](https://support.google.com/google-ads/answer/7459601)
 
 Not found on these pages, taken from general knowledge: that a `searchStream` error comes inside a list, and that JSON sends whole numbers as text.
+
+---
+
+# Round 2 (after P3-T03-review.md)
+
+On 54e14db. Nothing committed. Where round 1 says something else (last 7 days, 4 and 5 queries, "leads", `http_400`), this round replaces it.
+
+| Point | Done | Test that fails without it |
+|---|---|---|
+| **M-1** late conversions | Every night reads today and the last **31** full days of every account. Google's usual window is 30 days after the click, so a month is final **31 days after its end** (`CHANGES_FOR_DAYS`). It fits inside Basic, so no weekly read is needed. | 2 purchases added later to the clicks of 3, 7, 8, 12, 30 and 31 days ago are all read |
+| **M-2** "leads" | Decided for the account, from the conversion actions it counts (one more query, `conversion_action`). One stage only: got in touch, else imported, else qualified, else converted. The first stage used in the last 90 days wins, so an old form does not hide the qualified leads. No lead action: empty. The same for purchases and revenue. | the reviewer's case: 3 qualified leads on one day give 3, and 0 on the other days; an account that counts neither is empty on all days |
+| **M-3** setup | docs/08 rewritten: a project of its own for the Ads API (External, In production), the sign-in project stays Internal, publish the brand verification within 7 days, an exception to the key rule for that one project only (or a person's sign-in). docs/10 step 8.4 says why it stays Internal. | documentation |
+| **L-1** closed account | When the account's own status is closed, a "not enabled" on its figures or campaigns counts as lost, so it does not hold the others back. | hourly and nightly, and the opposite for an open account |
+| **L-2** imported leads | Solved by the stages: an imported lead is only counted where no "got in touch" action is. | in the M-2 test |
+| **L-3** `http_400` | A refused key is now always stored as `http_401`, which the Integrations page already calls "The token was refused". `http_400` is only a query that Google did not understand; docs/08 says: tell the developer. | both cases |
+| **L-4** rules without a test | Purchase without a value: revenue empty. Budget that is not per day: empty. `ORGANIZATION_NOT_APPROVED`: our project, not the key. | three checks |
+| **L-5** server error | The queries that were answered are kept while the page is asked again: 8 operations instead of 20 when one query fails three times. | counted |
+
+**Also new, because 32 days are one page now:** a page holds 36 days, so a normal night still takes one page. When an answer is over 5 MB the page is halved until it fits. Tested: 32, 16, 8, 8, 8, 8 days, every day once.
+
+**Not changed:** the migrations, the runner, sync-meta. The spec has one other sentence about when `ad_metrics_daily` is updated.
+
+**For P4-T03 (KPI formulas):** Google rows can still change for **31 days**, Meta rows for 7. docs/07 section 6 has the table. `leads`, `purchases` and `revenue` can be empty for a whole Google account; then CPL, CPA or ROAS is not known, not 0.
+
+## Operations and run times, measured again
+
+Real runner and connector on a virtual clock, 6 days of the real cron times, 30 campaigns an account with figures on every day, 0.05 s a database call. The speed of Google is assumed. An account takes 5 operations in an hourly run and 6 in a nightly one.
+
+```
+8 accounts, 1.2 s a request: hourly at worst 0.5 h old, nightly 20.2 h, operations 2688 a day
+9 accounts, 1.2 s a request: hourly at worst 0.5 h old, nightly 20.2 h, operations 3024 a day
+30 accounts, 1.2 s a request: hourly at worst 1.5 h old, nightly 21.8 h, operations 4560 a day
+40 accounts, 1.2 s a request: hourly at worst 2.5 h old, nightly 22.2 h, operations 4560 a day
+40 accounts, 0.6 s a request: hourly at worst 1.5 h old, nightly 21.3 h, operations 8496 a day
+40 accounts, 0.3 s a request: hourly at worst 0.5 h old, nightly 20.8 h, operations 12672 a day
+20 accounts, 2.5 s a request: hourly at worst 2.5 h old, nightly 22.2 h, operations 2400 a day
+25 accounts, 2.5 s a request: hourly at worst 3.5 h old, nightly 22.8 h, operations 2400 a day
+30 accounts, 2.5 s a request: hourly at worst 4.0 h old, nightly 23.2 h, operations 2400 a day
+40 accounts, 2.5 s a request: hourly at worst 4.5 h old, nightly 44.2 h, operations 2400 a day
+```
+
+- **At 1.2 s** 30 and 40 accounts stay inside the limits (3 and 30 hours) and take 4,560 of Basic's 15,000 operations. The number is the same for both because the 40 seconds of a run are full.
+- **At 2.5 s** the hourly data is over 3 hours old from 25 accounts on: "Data out of date: Google Ads" opens, and the cap alert stays silent with it. With 40 accounts the nightly job is late too (44 hours). No figure is lost, it only comes later.
+- **More cron times would help at 2.5 s, but not safely today:** when Google is fast, every run reads everyone again, and 40 accounts at 0.3 s already take 12,672. A runner option "do not begin a new round within N minutes" would allow a third hourly time. Not built.
+- **Explorer** (2,880) is enough for 8 accounts.
+
+## Commands run
+
+```
+sync-google-ads/google.test.ts  21 passed, 0 failed (21 tests)
+_shared/runner.test.ts          35 passed, 0 failed (35 tests)
+sync-meta/meta.test.ts          22 passed, 0 failed (22 tests)
+tsc --strict on google.test.ts and its imports: exit 0
+```
+
+Database, fresh `kdb.sh up t303`: integrations/, schema/, alerts/, rls/.
+
+```
+ok integrations/04_google_ads.test.sql plan=26 ok=26 not_ok=0 errors=0
+ok alerts/10_integration_stale.test.sql plan=38 ok=38 not_ok=0 errors=0
+ok integrations/01_framework.test.sql plan=118 ok=118 not_ok=0 errors=0
+ok integrations/02_slow_account.test.sql plan=9 ok=9 not_ok=0 errors=0
+ok integrations/03_ads_sync.test.sql plan=51 ok=51 not_ok=0 errors=0
+ok schema/00_spec_columns.test.sql plan=2589 ok=2589 not_ok=0 errors=0
+kdb summary: files=71 tests=9680 failed_files=0
+```
+
+Mutants (2, not in the worktree, both caught): 8 days instead of 32 (7 function tests fail, the late conversions among them); the account's closed status ignored (1 fails).
+
+`python spec/spec.py` was run after the last spec change. Web gates were not run: nothing under `web/` changed.
+
+## Still open
+
+- **Types:** need no regeneration in this round (no table, column or function changed).
+- **Only a real account can prove, new:** that `metrics.all_conversions` may be asked per conversion action with a date range, and that `include_in_conversions_metric` matches the "Conversions" column of the clients' accounts. The first comparison should be over 35 days, and again a week later.
+- **A window longer than 30 days** in a client's account is not covered, and nothing shows it in the panel. docs/08 says so.
+- **Shared conversion actions:** a client whose conversions are managed in the MCC also lists the MCC's other actions. The "used in the last 90 days" rule is meant to pick the right stage there; look at the first such account.

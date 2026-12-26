@@ -13195,7 +13195,7 @@
    "module": "Performance ads",
    "purpose": "Daily metrics per account and campaign. Ratios are always sum over sum.",
    "nk": null,
-   "when": "Hourly for today, daily backfill of 7 days",
+   "when": "Hourly for today; every night the last 7 days again (Meta) or 31 (Google)",
    "rls": "Same as the ad account.",
    "bare": true,
    "columns": [

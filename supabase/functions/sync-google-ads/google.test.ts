@@ -6,10 +6,11 @@ import { SyncError, type TargetOutcome } from "../_shared/connector.ts";
 import { type Finish, handleSync, type Resume, type RpcClient, runConnector, type SyncStore } from "../_shared/runner.ts";
 import { Secret } from "../_shared/vault.ts";
 import { classify, classifyToken } from "./errors.ts";
-import { ACCESS_TOKEN, ACCOUNT, type Answer, type Asked, fakeGoogle, FIXTURES, KEY, MANAGER, refusal } from "./fixtures.ts";
+import { ACCESS_TOKEN, ACCOUNT, action, type Answer, type Asked, fakeGoogle, FIXTURES, KEY, MANAGER, refusal } from "./fixtures.ts";
 import {
   accountStatus,
   CAMPAIGNS_PER_PAGE,
+  CHANGES_FOR_DAYS,
   createAdsStore,
   createGoogleConnectors,
   type GoogleTarget,
@@ -17,6 +18,7 @@ import {
   mapRecord,
   millionths,
   type Row,
+  whatCounts,
 } from "./google.ts";
 
 /** 14:30 on 24 December in India, 01:00 the same day in Los Angeles. */
@@ -139,8 +141,8 @@ Deno.test("hourly: health, today's spend, and today for the account and each cam
   const w = world([rupee], T0 - HOUR);
   const google = fakeGoogle();
   const out = await w.run("hourly", google);
-  assertEquals([out.state, out.rows_in, out.rows_failed, out.targets_failed, w.used.operations], ["ok", 5, 0, 0, 4], "the sign-in is no operation");
-  assertEquals(lists(google), ["token", "customer", "campaignDays", "accountDays", "categories"]);
+  assertEquals([out.state, out.rows_in, out.rows_failed, out.targets_failed, w.used.operations], ["ok", 5, 0, 0, 5], "the sign-in is no operation");
+  assertEquals(lists(google), ["token", "customer", "campaignDays", "accountDays", "categories", "actions"]);
   assertEquals(windows(google), ["2026-12-24 2026-12-24"]);
   assertEquals(w.row(rupee, "account"), { kind: "account", name: "Example Tea Store", currency: "INR", status: "connected" });
   assertEquals(w.row(rupee, "spend", "2026-12-24T09:00:00.000Z")?.spend, "234561");
@@ -169,11 +171,11 @@ Deno.test("hourly: health, today's spend, and today for the account and each cam
   assertEquals(w.done, [{ account: rupee.id, outcome: { ok: true, readTo: "2026-12-24T09:00:00.000Z" } }]);
 });
 
-Deno.test("daily: the last 7 full days again and today, then every campaign", async () => {
+Deno.test("daily: today and the last 31 full days again, then every campaign", async () => {
   const w = world([rupee], T0 - DAY);
   const google = fakeGoogle();
-  assertEquals([(await w.run("daily", google)).state, google.asked.length], ["ok", 6]);
-  assertEquals(windows(google), ["2026-12-17 2026-12-24"]);
+  assertEquals([(await w.run("daily", google)).state, google.asked.length], ["ok", 7]);
+  assertEquals(windows(google), ["2026-11-23 2026-12-24"]);
   assertEquals(w.row(rupee, "day", "2026-12-17")!.spend, "50000");
   assertEquals([w.row(rupee, "day", "2026-12-23")!.spend, w.row(rupee, "day", "2026-12-23")!.search_impression_share], ["100000", 0.4568]);
   assert(![...w.rows.keys()].some((k) => k.includes("/spend/")), "today's spend is the other job's");
@@ -246,36 +248,36 @@ Deno.test("a service account signs its own request; its key goes nowhere", async
 });
 
 Deno.test("after an outage every day since the last read, 90 at most; the same window twice is the same rows", async () => {
-  const w = world([rupee], T0 - 14 * DAY);
+  const w = world([rupee], T0 - 50 * DAY);
   const google = fakeGoogle();
   await w.run("daily", google);
-  assertEquals(windows(google), ["2026-12-16 2026-12-24", "2026-12-10 2026-12-15"], "the newest days first, 9 at a time");
+  assertEquals(windows(google), ["2026-11-19 2026-12-24", "2026-11-04 2026-11-18"], "the newest days first, 36 at a time");
   assertEquals(w.row(rupee, "day", "2026-12-10")!.spend, "41010");
   assertEquals(w.row(rupee, "day", "2026-12-10", "70001")!.spend, "41010");
   const before = structuredClone(w.rows);
   await w.run("daily", google);
-  assertEquals(windows(google)[2], "2026-12-17 2026-12-24");
+  assertEquals(windows(google)[2], "2026-11-23 2026-12-24");
   assertEquals(w.rows, before);
 
   const long = fakeGoogle();
   await world([rupee], T0 - 400 * DAY).run("daily", long);
   const asked = windows(long);
-  assertEquals([asked.length, asked.at(-1)!.split(" ")[0]], [10, "2026-09-26"], "90 days");
+  assertEquals([asked.length, asked.at(-1)!.split(" ")[0]], [3, "2026-09-26"], "90 days");
   // Every day once: no gap and no overlap between the pages.
   asked.forEach((x, i) => i === 0 || assertEquals(Date.parse(asked[i - 1].split(" ")[0]) - Date.parse(x.split(" ")[1]), DAY));
 
   // A first read: 35 days, by the nightly job, until it was finished once.
   const n = world([{ ...rupee, isNew: true }], T0 - DAY);
   const span = (g: { asked: Asked[] }) => `${windows(g).at(-1)!.split(" ")[0]} ${windows(g)[0].split(" ")[1]}`;
-  const [hourly, stopped, fresh, usual] = [fakeGoogle(), fakeGoogle((a) => (a.query.includes("2026-12-06") ? { body: {} } : null)), fakeGoogle(), fakeGoogle()];
+  const [hourly, stopped, fresh, usual] = [fakeGoogle(), fakeGoogle((a) => (a.what.endsWith(" campaigns") ? { body: {} } : null)), fakeGoogle(), fakeGoogle()];
   await n.run("hourly", hourly);
   assertEquals([span(hourly), n.history.size], ["2026-12-23 2026-12-24", 0]);
   await n.run("daily", stopped);
-  assertEquals([(n.done.at(-1)!.outcome as { code?: string }).code, n.history.size], ["bad_json", 0], "failed on its third page");
+  assertEquals([(n.done.at(-1)!.outcome as { code?: string }).code, n.history.size], ["bad_json", 0], "failed on its last page");
   await n.run("daily", fresh);
   assertEquals([span(fresh), n.history.size], ["2026-11-20 2026-12-24", 1], "all of it again");
   await n.run("daily", usual);
-  assertEquals(span(usual), "2026-12-17 2026-12-24");
+  assertEquals(span(usual), "2026-11-23 2026-12-24");
 });
 
 Deno.test("an account in dollars: marked, not converted; its days are its own", async () => {
@@ -293,7 +295,7 @@ Deno.test("an account in dollars: marked, not converted; its days are its own", 
   await w.run("hourly", google);
   assertEquals(windows(google)[1], "2026-12-23 2026-12-24");
   await w.run("daily", google);
-  assertEquals(windows(google)[2], "2026-12-16 2026-12-24", "one page, a day more");
+  assertEquals(windows(google)[2], "2026-11-22 2026-12-24", "one page, a day more");
   assertEquals([w.row(dollar, "day", "2026-12-24")!.purchases, w.row(dollar, "day", "2026-12-24")!.revenue], [2, null]);
   assertEquals(w.row(dollar, "campaign", "70005")!.daily_budget, null);
 });
@@ -301,9 +303,9 @@ Deno.test("an account in dollars: marked, not converted; its days are its own", 
 Deno.test("a refused key: the run stops, every account is marked together, and no text of Google's is kept", async () => {
   const revoked = refusal(401, "authenticationError", "OAUTH_TOKEN_REVOKED");
   const cases: [string, unknown, (a: Asked) => Answer | null, number][] = [
-    ["google.1718", KEY, (a) => (a.what.endsWith("accountDays") ? revoked : null), 4],
+    ["google.1718", KEY, (a) => (a.what.endsWith("accountDays") ? revoked : null), 5],
     ["http_401", KEY, (a) => (a.what === "token" ? null : { status: 401, body: "x" }), 1],
-    ["http_400", KEY, (a) => (a.what === "token" ? { status: 400, body: { error: "invalid_grant", error_description: ACCESS_TOKEN } } : null), 0],
+    ["http_401", KEY, (a) => (a.what === "token" ? { status: 400, body: { error: "invalid_grant", error_description: ACCESS_TOKEN } } : null), 0],
     ["token_missing", "just-a-text-and-no-json", say(null), 0],
     ["token_missing", { client_email: "a@b.test", private_key: "no key at all" }, say(null), 0],
   ];
@@ -326,7 +328,7 @@ Deno.test("one account without access is marked alone; the others are read", asy
   const w = world([rupee, dollar, closed, dashed], T0 - HOUR);
   const google = fakeGoogle();
   const out = await w.run("hourly", google);
-  assertEquals([out.state, out.error, out.targets_failed, w.used.operations], ["partial", "google.902", 2, 9]);
+  assertEquals([out.state, out.error, out.targets_failed, w.used.operations], ["partial", "google.902", 2, 11]);
   assertEquals(w.done.map((d) => [d.account.at(-1), d.outcome.ok ? "ok" : `${d.outcome.code} ${d.outcome.status}`]), [
     ["1", "ok"],
     ["2", "ok"],
@@ -347,7 +349,7 @@ Deno.test("one account without access is marked alone; the others are read", asy
 
 Deno.test("Google's errors: what is the account's fault, ours, and nobody's", async () => {
   const of = (category: string, name: string, status = 400, node = true, details?: Record<string, unknown>) => {
-    const e = classify(node)(status, refusal(status, category, name, details).body, new Headers())!;
+    const e = classify({ account: node })(status, refusal(status, category, name, details).body, new Headers())!;
     return [e.kind, e.code, e.status, e.retryAfterMs];
   };
   assertEquals(of("authorizationError", "CUSTOMER_NOT_ENABLED", 403), ["target", "google.924", "disconnected", null]);
@@ -357,9 +359,14 @@ Deno.test("Google's errors: what is the account's fault, ours, and nobody's", as
   assertEquals(of("quotaError", "RESOURCE_EXHAUSTED", 429), ["rate_limit", "google.1102", null, 60_000], "no wait named: not in this run");
   assertEquals(of("quotaError", "RESOURCE_TEMPORARILY_EXHAUSTED", 429, true, { quotaErrorDetails: { rateScope: "ACCOUNT", retryDelay: "4.5s" } })[3], 5_000);
   assertEquals(of("internalError", "TRANSIENT_ERROR", 500), ["retry", "google.1004", null, null]);
-  assertEquals(classify(true)(403, { error: { status: "PERMISSION_DENIED", details: [{ reason: "SERVICE_DISABLED" }] } }, new Headers())!.status, null);
-  assertEquals(classify(true)(500, null, new Headers()), null, "the status says enough");
+  assertEquals(classify({ account: true })(403, { error: { status: "PERMISSION_DENIED", details: [{ reason: "SERVICE_DISABLED" }] } }, new Headers())!.status, null);
+  assertEquals(classify({ account: true })(500, null, new Headers()), null, "the status says enough");
   assertEquals([400, 403, 429, 503].map((s) => classifyToken(s, null, new Headers())?.kind), ["auth", "auth", undefined, undefined]);
+  assertEquals(of("authenticationError", "ORGANIZATION_NOT_APPROVED", 401), ["target", "google.1727", null, null], "a 401 that is about our project, not about the key");
+  // A query that Google does not understand is the developer's matter: the key and the account stay as they are.
+  const odd = world([rupee], T0 - HOUR);
+  await odd.run("hourly", fakeGoogle((a) => (a.what.endsWith("accountDays") ? { status: 400, body: [{ error: { code: 400 } }] } : null)));
+  assertEquals([odd.done[0].outcome, odd.refused, odd.finished[0].connectionStatus], [{ ok: false, code: "http_400", status: null }, [], null]);
   // Our own project is not approved: every account fails, none is marked as lost.
   const w = world([rupee, dollar], T0 - HOUR);
   const out = await w.run("hourly", fakeGoogle((a) => (a.what === "token" ? null : refusal(403, "authorizationError", "CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION"))));
@@ -386,17 +393,17 @@ Deno.test("limits: a named wait is waited out; the daily limit ends the run and 
 });
 
 Deno.test("a stopped backfill goes on where it was; campaigns come in pages by id", async () => {
-  const w = world([rupee], T0 - 60 * DAY);
-  const slow = (g: ReturnType<typeof fakeGoogle>) => ({ ...g, fetch: ((i, init) => ((w.clock.t += 5_000), g.fetch(i, init))) as typeof g.fetch });
+  const w = world([rupee], T0 - 80 * DAY);
+  const slow = (g: ReturnType<typeof fakeGoogle>) => ({ ...g, fetch: ((i, init) => ((w.clock.t += 7_000), g.fetch(i, init))) as typeof g.fetch });
   const one = fakeGoogle();
   assertEquals((await w.run("daily", slow(one))).more, true);
   const cursor = (JSON.parse(w.stored.at(-1)!) as Finish).resume!.open[0].cursor!;
-  assertEquals(/^days\|2026-10-25\|(\S{10})\|INR\|0$/.test(cursor), true, cursor);
+  assertEquals(/^days\|2026-10-05\|2026-11-18\|INR\|0PO\|36$/.test(cursor), true, cursor);
   w.clock.t += HOUR;
   const two = fakeGoogle();
   await w.run("daily", two);
-  assertEquals(windows(two)[0].split(" ")[1], cursor.split("|")[2], "the day before the last page");
-  assertEquals(windows(two).find((x) => x.startsWith("2026-10-25")) !== undefined, true);
+  assertEquals(windows(two).slice(0, 2), ["2026-10-14 2026-11-18", "2026-10-05 2026-10-13"], "the days before the last page");
+  assertEquals(two.asked.filter((a) => a.what.endsWith("actions")).length, 0, "what the account counts is in the place, and not asked again");
 
   const many = Array.from({ length: CAMPAIGNS_PER_PAGE + 1 }, (_, i) => ({ campaign: { id: String(i + 1), name: `C${i + 1}`, status: "ENABLED" } }));
   const c = world([rupee], T0 - DAY);
@@ -430,20 +437,107 @@ Deno.test("an answer that is not what was asked for fails or is counted; it is n
   const row = bare.row(rupee, "day", "2026-12-24")!;
   assertEquals([row.spend, row.impressions, row.clicks, row.results, row.leads, row.purchases, row.revenue], ["1", null, null, null, null, null, null]);
   assertEquals([out.state, out.error, out.rows_failed], ["partial", "unusable_rows", 1]);
-  // Only later stages of a lead are counted there: how many leads there were is not known.
-  const later = mapRecord({
-    kind: "day",
-    currency: "INR",
-    campaign: null,
-    data: { ...today, metrics: { costMicros: "0", conversions: 2 } },
-    conversions: [{ segments: { conversionActionCategory: "CONVERTED_LEAD" }, metrics: { conversions: 2, conversionsValue: 9 } }],
-  });
-  assertEquals([later.results, later.leads, later.purchases, later.revenue, later.spend], [2, null, 0, "0", "0"]);
+  // A purchase without its value: the revenue of the day is not known, not too low.
+  const sold = (conversionsValue: number | undefined) => ({ segments: { conversionActionCategory: "PURCHASE" }, metrics: { conversions: 2, conversionsValue } });
+  const day = (conversions: Record<string, unknown>[]) =>
+    mapRecord({
+      kind: "day",
+      currency: "INR",
+      counted: { leads: null, purchases: true },
+      campaign: null,
+      data: { ...today, metrics: { costMicros: "0", conversions: 4 } },
+      conversions,
+    });
+  assertEquals([day([sold(9), sold(undefined)]).purchases, day([sold(9), sold(undefined)]).revenue, day([sold(9), sold(1)]).revenue], [4, null, "1000"]);
+  // A budget for the whole life of a campaign is no daily budget.
+  const total = { campaign: { id: "7" }, campaignBudget: { amountMicros: "5000000", period: "CUSTOM_PERIOD", explicitlyShared: false } };
+  assertEquals(mapRecord({ kind: "campaign", currency: "INR", data: total }).daily_budget, null);
   // Nothing shown yet today is a known 0; days on which nothing happened have no row.
   const quiet = world([rupee], T0 - HOUR);
   await quiet.run("hourly", fakeGoogle((a) => (a.query.includes("segments.date") ? { body: [] } : null)));
   assertEquals([...quiet.rows.values()].map((r) => [r.kind, r.spend]), [["account", undefined], ["spend", "0"]]);
   assertEquals(mapRecord({ kind: "account", data: { descriptiveName: "Tea\0 store" } }).name, "Tea store", "a zero character would stop the whole account in the database");
+});
+
+Deno.test("a conversion that arrives late is read on its click's day for 31 days; so a month is final 31 days after its end", async () => {
+  assertEquals(CHANGES_FOR_DAYS, 31);
+  const at = (n: number) => new Date(T0 - n * DAY).toISOString().slice(0, 10);
+  const rows = (n: number, purchases: number) => ({
+    day: { segments: { date: at(n) }, metrics: { costMicros: "10000", impressions: "9", clicks: "1", conversions: purchases } },
+    category: { campaign: { id: "70001" }, segments: { date: at(n), conversionActionCategory: "PURCHASE" }, metrics: { conversions: purchases, conversionsValue: purchases * 500 } },
+  });
+  /** Google as it stands: 2 purchases on each of these click days, or none yet. */
+  const google = (purchases: number) =>
+    fakeGoogle((a) => {
+      const from = /BETWEEN '(\S+)'/.exec(a.query)?.[1] ?? "";
+      const all = [3, 7, 8, 12, 30, 31, 32].map((n) => rows(n, purchases)).filter((r) => r.day.segments.date >= from);
+      if (a.what.endsWith("accountDays")) return { body: [{ results: all.map((r) => r.day) }] };
+      return a.what.endsWith("categories") ? { body: [{ results: purchases ? all.map((r) => r.category) : [] }] } : null;
+    });
+  const w = world([{ ...rupee, isNew: true }], T0 - DAY);
+  await w.run("daily", google(0));
+  w.clock.t += HOUR;
+  await w.run("daily", google(2));
+  assertEquals([3, 7, 8, 12, 30, 31, 32].map((n) => [n, w.row(rupee, "day", at(n))!.purchases, w.row(rupee, "day", at(n))!.revenue]), [
+    ...[3, 7, 8, 12, 30, 31].map((n) => [n, 2, "100000"]),
+    [32, 0, "0"],
+  ]);
+});
+
+Deno.test("what 'leads' means is decided for the account, never by one day; an account that counts none has no value", async () => {
+  const of = (...actions: Record<string, unknown>[]) => whatCounts(actions);
+  assertEquals(of(action("SUBMIT_LEAD_FORM", 3), action("QUALIFIED_LEAD", 9), action("PURCHASE", 0)), { leads: 0, purchases: true });
+  assertEquals(of(action("CONTACT", 3), action("IMPORTED_LEAD", 9)), { leads: 0, purchases: false }, "the form's lead sent back from a CRM is not added");
+  assertEquals(of(action("IMPORTED_LEAD", 9), action("CONVERTED_LEAD", 1)).leads, 1);
+  assertEquals(of(action("QUALIFIED_LEAD", 0), action("CONVERTED_LEAD", 0)).leads, 2, "none used yet: the first there is");
+  assertEquals(of(action("SUBMIT_LEAD_FORM", 0), action("QUALIFIED_LEAD", 4)).leads, 2, "a form that nobody uses any more");
+  assertEquals(of(action("SUBMIT_LEAD_FORM", 5, false), action("PURCHASE", 5, false), action("SIGNUP", 8)), { leads: null, purchases: false });
+
+  /** An account that counts these actions, with this conversion on one of its days. */
+  const month = async (actions: Record<string, unknown>[], category: string, n: number) => {
+    const w = world([rupee], T0 - DAY);
+    const results = [{ campaign: { id: "70001" }, segments: { date: "2026-12-10", conversionActionCategory: category }, metrics: { conversions: n, conversionsValue: 0 } }];
+    await w.run("daily", fakeGoogle((a) => (a.what.endsWith("actions") ? { body: [{ results: actions }] } : a.what.endsWith("categories") ? { body: [{ results }] } : null)));
+    return ["2026-12-10", "2026-12-17", "2026-12-23"].map((d) => w.row(rupee, "day", d)!).map((d) => [d.leads, d.purchases, d.revenue]);
+  };
+  // Found in the review: 3 qualified leads on one day, and 0 leads on every other one.
+  assertEquals(await month([action("QUALIFIED_LEAD", 3)], "QUALIFIED_LEAD", 3), [[3, null, null], [0, null, null], [0, null, null]]);
+  assertEquals(await month([action("PAGE_VIEW", 3)], "PAGE_VIEW", 3), [[null, null, null], [null, null, null], [null, null, null]]);
+});
+
+Deno.test("a closed account is lost, also when only its figures are refused", async () => {
+  const google = (list: string, status: string) =>
+    fakeGoogle((a) => {
+      if (a.what === "9000000011 customer") return { body: [{ results: [{ customer: { ...FIXTURES["9000000011"].customer, status } }] }] };
+      return a.what === `9000000011 ${list}` ? refusal(403, "authorizationError", "CUSTOMER_NOT_ENABLED") : null;
+    });
+  for (const [job, list] of [["hourly", "accountDays"], ["daily", "campaigns"]] as const) {
+    const w = world([rupee, dollar], T0 - HOUR);
+    await w.run(job, google(list, "CANCELED"));
+    assertEquals(w.done.map((d) => (d.outcome.ok ? "ok" : `${d.outcome.code} ${d.outcome.status}`)), ["google.924 disconnected", "ok"]);
+    assertEquals(w.finished[0].upToDate, true, "so it does not hold the other accounts back");
+  }
+  const open = world([rupee], T0 - HOUR);
+  await open.run("hourly", google("accountDays", "ENABLED"));
+  assertEquals(open.done[0].outcome, { ok: false, code: "google.924", status: null }, "its own status says it is open: a fault to look at");
+});
+
+Deno.test("a query that failed is asked again, the ones that were answered are not; a page that is too large is halved", async () => {
+  const w = world([rupee], T0 - HOUR);
+  let bad = 3;
+  const google = fakeGoogle((a) => (a.what.endsWith("categories") && bad-- > 0 ? { status: 500 } : null));
+  assertEquals([(await w.run("hourly", google)).state, w.used.operations], ["ok", 8], "5 queries, one of them 4 times");
+  assertEquals(w.row(rupee, "day", "2026-12-24")!.purchases, 4);
+
+  const big = world([rupee], T0 - DAY);
+  const days = (q: string) => {
+    const m = /BETWEEN '(\S+)' AND '(\S+)'/.exec(q);
+    return m ? (Date.parse(m[2]) - Date.parse(m[1])) / DAY + 1 : 0;
+  };
+  const large = fakeGoogle((a) => (a.what.endsWith("campaignDays") && days(a.query) > 10 ? { headers: { "content-length": "5000001" } } : null));
+  assertEquals((await big.run("daily", large)).state, "ok");
+  const read = large.asked.filter((a) => a.what.endsWith("campaignDays")).map((a) => days(a.query));
+  assertEquals(read, [32, 16, 8, 8, 8, 8], "every day once, and the size that fitted is kept for the next pages");
 });
 
 Deno.test("the database calls: names, arguments, and no text of an error", async () => {

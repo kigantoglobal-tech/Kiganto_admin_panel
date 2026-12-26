@@ -78,18 +78,26 @@ function failure(body: unknown): { names: string[]; waitMs: number | null } {
   };
 }
 
+/** What a refusal of this query says about the account. */
+export interface Says {
+  /** It is the question about the account itself. */
+  account?: boolean;
+  /** The account's own status said already that it is cancelled, suspended or closed. */
+  closed?: boolean;
+}
+
 /**
- * Only the question about the account itself (accountNode) says whether we have access to it; a refusal further on is
- * a fault to look at, not a lost account. A 403 without a name we know marks no account either: Google also says 403
+ * Only the question about the account itself says whether we have access to it; a refusal further on is a fault to
+ * look at, not a lost account, unless the account is closed by its own status and Google repeats that. A 403 without a name we know marks no account either: Google also says 403
  * when the project may not use the API.
  */
-export const classify = (accountNode: boolean): Classify => (status, body, headers) => {
+export const classify = ({ account = false, closed = false }: Says): Classify => (status, body, headers) => {
   const { names, waitMs } = failure(body);
   const codeIn = (list: Record<string, number>): string | null => {
     const name = names.find((n) => Object.hasOwn(list, n));
     return name === undefined ? null : `google.${list[name]}`;
   };
-  const lost = (state: LostStatus) => (accountNode ? { status: state } : {});
+  const lost = (state: LostStatus, sure: boolean) => (sure ? { status: state } : {});
   const found = (list: Record<string, number>, make: (code: string) => SyncError): SyncError | null => {
     const code = codeIn(list);
     return code === null ? null : make(code);
@@ -98,8 +106,8 @@ export const classify = (accountNode: boolean): Classify => (status, body, heade
     const after = Number(headers.get("retry-after") ?? NaN) * 1000;
     return new SyncError("rate_limit", code, { retryAfterMs: waitMs ?? (after >= 0 ? after : QUOTA_WAIT_MS) });
   };
-  return found(NO_ACCESS, (code) => new SyncError("target", code, lost("access_removed"))) ??
-    found(CLOSED, (code) => new SyncError("target", code, lost("disconnected"))) ??
+  return found(NO_ACCESS, (code) => new SyncError("target", code, lost("access_removed", account))) ??
+    found(CLOSED, (code) => new SyncError("target", code, lost("disconnected", account || closed))) ??
     found(OURS, (code) => new SyncError("target", code)) ??
     found(REFUSED, (code) => new SyncError("auth", code)) ??
     found(LIMIT, limited) ??
@@ -107,6 +115,10 @@ export const classify = (accountNode: boolean): Classify => (status, body, heade
     (status === 429 ? limited("http_429") : status === 403 ? new SyncError("target", "http_403") : null);
 };
 
-/** The token endpoint: a 4xx is about the key itself (revoked, deleted, wrong), so nothing on the connection works. */
+/**
+ * The token endpoint: a 4xx is about the key itself (revoked, deleted, wrong), so nothing on the connection works. It
+ * says 400 for most of them; stored as http_401, "the token was refused", because http_400 is also a query that Google
+ * did not understand, and that is no reason to make a new key.
+ */
 export const classifyToken: Classify = (status) =>
-  status >= 400 && status < 500 && ![408, 425, 429].includes(status) ? new SyncError("auth", `http_${status}`) : null;
+  status >= 400 && status < 500 && ![408, 425, 429].includes(status) ? new SyncError("auth", "http_401") : null;

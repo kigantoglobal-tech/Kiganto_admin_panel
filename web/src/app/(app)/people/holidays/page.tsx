@@ -25,7 +25,8 @@ export default async function HolidaysPage({
 }) {
   const me = await requireMe();
   const asked = (await searchParams).year;
-  const today = istDateKey(new Date());
+  const now = new Date();
+  const today = istDateKey(now);
   const canChange = keepsHolidays(me.role);
   const holidays = await loadHolidays();
   const years = holidayYears(holidays ?? [], today);
@@ -71,6 +72,7 @@ export default async function HolidaysPage({
               key={year}
               rows={rows}
               today={today}
+              now={now.getTime()}
               canChange={canChange}
             />
           </>
@@ -106,7 +108,12 @@ export default async function HolidaysPage({
             Due times that are already set do not move when the list changes.
             Change those on the task, the issue or the request itself.
           </li>
-          <li>A holiday that has passed stays as it is.</li>
+          <li>
+            A holiday that has passed stays as it is. HR can take one off the
+            list for 7 days after adding it, if it was added by mistake. The day
+            then counts as a working day again, for daily updates and for the
+            KPIs of the current period and the one before it.
+          </li>
         </ul>
       </Card>
     </div>

@@ -321,6 +321,7 @@ create table public.holidays (
   id uuid default gen_random_uuid() primary key,
   day date not null unique,
   name text not null,
+  added_at timestamptz default now() not null,
   removed_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
@@ -332,6 +333,7 @@ comment on table public.holidays is 'Company holidays; due dates and SLAs skip t
 comment on column public.holidays.id is 'Primary key [filled by: sys]';
 comment on column public.holidays.day is 'Holiday date [filled by: hr]';
 comment on column public.holidays.name is 'Holiday name [filled by: hr]';
+comment on column public.holidays.added_at is 'When it was put on the list, or put back; one that has passed can be taken off for 7 days from then [filled by: sys]';
 comment on column public.holidays.removed_at is 'When it was taken off the list; it no longer counts and nobody reads it [filled by: sys]';
 comment on column public.holidays.created_at is 'Created [filled by: sys]';
 comment on column public.holidays.created_by is 'Creator [filled by: sys]';

@@ -19,6 +19,7 @@ import {
 } from "../../_components/Filled";
 import { addHoliday, changeHoliday, removeHoliday } from "../actions";
 import type { Holiday } from "../_lib/model";
+import { holidayMoves } from "../_lib/moves";
 
 function Message({ state }: { state: PeopleFormState }) {
   if (state.error)
@@ -83,11 +84,14 @@ export function AddHolidayForm({ from }: { from: string }) {
 export function HolidayList({
   rows,
   today,
+  now,
   canChange,
 }: {
   rows: Holiday[];
   /** Today in India, YYYY-MM-DD. */
   today: string;
+  /** The time the page was made. */
+  now: number;
   canChange: boolean;
 }) {
   const [said, setSaid] = useState("");
@@ -107,45 +111,64 @@ export function HolidayList({
         {said}
       </p>
       <ul className="divide-y" aria-label="Holidays" hidden={rows.length === 0}>
-        {rows.map((row) => (
-          <li
-            key={row.id}
-            data-holiday={row.day}
-            className="flex flex-col gap-2 py-2.5 text-sm"
-          >
-            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5">
-              <time dateTime={row.day} className="w-36 shrink-0 tabular-nums">
-                {formatDate(row.day)}
-              </time>
-              <span className="min-w-0 font-medium break-words">
-                {row.name}
-              </span>
-              {row.day < today ? (
-                <span className="text-muted-foreground">Passed</span>
-              ) : row.day === today ? (
-                <span className="text-muted-foreground">Today</span>
-              ) : null}
-            </div>
-            {canChange && row.day >= today ? (
-              <Change row={row}>
-                <ChangeForm row={row} today={today} onRemoved={removed} />
-              </Change>
-            ) : null}
-          </li>
-        ))}
+        {rows.map((row) => {
+          const moves = canChange ? holidayMoves(row, today, now) : "none";
+          return (
+            <li
+              key={row.id}
+              data-holiday={row.day}
+              className="flex flex-col gap-2 py-2.5 text-sm"
+            >
+              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5">
+                <time dateTime={row.day} className="w-36 shrink-0 tabular-nums">
+                  {formatDate(row.day)}
+                </time>
+                <span className="min-w-0 font-medium break-words">
+                  {row.name}
+                </span>
+                {row.day < today ? (
+                  <span className="text-muted-foreground">Passed</span>
+                ) : row.day === today ? (
+                  <span className="text-muted-foreground">Today</span>
+                ) : null}
+              </div>
+              {moves === "none" ? null : (
+                <Change
+                  row={row}
+                  words={moves === "change" ? "Change or remove" : "Remove"}
+                >
+                  <ChangeForm
+                    row={row}
+                    today={today}
+                    passed={moves === "remove"}
+                    onRemoved={removed}
+                  />
+                </Change>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </>
   );
 }
 
-function Change({ row, children }: { row: Holiday; children: ReactNode }) {
+function Change({
+  row,
+  words,
+  children,
+}: {
+  row: Holiday;
+  words: string;
+  children: ReactNode;
+}) {
   return (
     <details>
       <summary
         className="text-link w-fit cursor-pointer underline underline-offset-4"
-        aria-label={`Change or remove ${row.name}, ${formatDate(row.day)}`}
+        aria-label={`${words} ${row.name}, ${formatDate(row.day)}`}
       >
-        Change or remove
+        {words}
       </summary>
       <div className="mt-3">{children}</div>
     </details>
@@ -155,10 +178,13 @@ function Change({ row, children }: { row: Holiday; children: ReactNode }) {
 function ChangeForm({
   row,
   today,
+  passed,
   onRemoved,
 }: {
   row: Holiday;
   today: string;
+  /** It has passed: it can only be removed. */
+  passed: boolean;
   onRemoved: (row: Holiday) => void;
 }) {
   const filled = useFilled(row);
@@ -179,43 +205,56 @@ function ChangeForm({
   );
   return (
     <div className="flex max-w-xl flex-col gap-3">
-      <form
-        action={change}
-        aria-label={`Change ${start.name}`}
-        className="flex flex-col gap-3"
-      >
-        {hidden}
-        <div key={filled.round} className="grid gap-4 sm:grid-cols-2">
-          <Field id={`day-${row.id}`} label="Day" error={state.fields?.day}>
-            <input
-              id={`day-${row.id}`}
-              name="day"
-              type="date"
-              required
-              min={today}
-              defaultValue={v.day ?? start.day}
-              className={INPUT}
-            />
-          </Field>
-          <Field id={`name-${row.id}`} label="Name" error={state.fields?.name}>
-            <input
+      {passed ? (
+        <p>
+          This day has passed. Remove it only if it was added by mistake: it
+          then counts as a working day again. Daily updates nobody sent that day
+          show as not submitted, and the KPIs of the current period and the one
+          before it are worked out again the next night.
+        </p>
+      ) : (
+        <form
+          action={change}
+          aria-label={`Change ${start.name}`}
+          className="flex flex-col gap-3"
+        >
+          {hidden}
+          <div key={filled.round} className="grid gap-4 sm:grid-cols-2">
+            <Field id={`day-${row.id}`} label="Day" error={state.fields?.day}>
+              <input
+                id={`day-${row.id}`}
+                name="day"
+                type="date"
+                required
+                min={today}
+                defaultValue={v.day ?? start.day}
+                className={INPUT}
+              />
+            </Field>
+            <Field
               id={`name-${row.id}`}
-              name="name"
-              required
-              maxLength={100}
-              autoComplete="off"
-              defaultValue={v.name ?? start.name}
-              className={INPUT}
-            />
-          </Field>
-        </div>
-        <Message state={state} />
-        <div>
-          <Button type="submit" size="sm" disabled={busy}>
-            {changing ? "Saving" : "Save"}
-          </Button>
-        </div>
-      </form>
+              label="Name"
+              error={state.fields?.name}
+            >
+              <input
+                id={`name-${row.id}`}
+                name="name"
+                required
+                maxLength={100}
+                autoComplete="off"
+                defaultValue={v.name ?? start.name}
+                className={INPUT}
+              />
+            </Field>
+          </div>
+          <Message state={state} />
+          <div>
+            <Button type="submit" size="sm" disabled={busy}>
+              {changing ? "Saving" : "Save"}
+            </Button>
+          </div>
+        </form>
+      )}
       <FilledNotice filled={filled} state={gone.stale ? gone : state} />
       <form
         action={remove}

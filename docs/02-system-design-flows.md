@@ -403,7 +403,7 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 - **HR requests** are queries with an SLA: `settings.hr_request_sla_working_hours`, 18 working hours until it is decided (Q-09).
 - **A leave request** should be decided within `settings.leave_request_sla_working_hours`, 18 working hours until it is decided (Q-09); KPI HR-03 measures it.
 - **Policies** are assigned by HR and acknowledged by the person only.
-- **Holidays** (`/people/holidays`): everyone reads the list by year. HR adds, changes and removes days, or loads `holidays.csv` for a whole year. A holiday is no working day for anyone: no daily update is asked for, and due times, SLAs, alert steps and KPIs that count working time skip it. Due times that are already set do not move. A holiday that has passed stays as it is. A removed one is marked, never deleted; nobody reads it and nothing counts it.
+- **Holidays** (`/people/holidays`): everyone reads the list by year. HR adds, changes and removes days, or loads `holidays.csv` for a whole year. A holiday is no working day for anyone: no daily update is asked for, and due times, SLAs, alert steps and KPIs that count working time skip it. Due times that are already set do not move. A holiday that has passed stays as it is; one that was added by mistake can be taken off for 7 days after adding it (`holidays.added_at`), and the day then counts as a working day again. A removed one is marked, never deleted; nobody reads it and nothing counts it.
 - **Hiring** (`/hiring`, for Talent, HR, the department's Team Lead, the Founder and the Business Head):
   1. a Team Lead raises a requisition (Talent and the Business Head may too); `capacity_overload` for 2 weeks pre-fills one with the department, the usual role and how many people are overloaded, never who;
   2. the Founder or Business Head approves, their own too (user decision, 2026-12-26), and nobody else. The history keeps who raised it, who changed the department, role or reason, and who approved it; the Founder is told when the Business Head approves what they raised or changed. What was approved stays; a change is a new requisition;
@@ -453,10 +453,14 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 - **Admin, Imports:** upload a CSV built from `templates/import/<table>.csv`.
 - **Validation:** every row is validated (types, enums, references by email, slug or code, money in rupees) and every error is shown with its row and column. Nothing is written until every row passes. It is then applied in one transaction and recorded in `imports`.
 - **Load order:** the order in `templates/import/README.md`.
+- **Money:** a column that holds money is named with `_inr` and takes rupees. The bare name is refused in every sheet, because it would be read as paise.
 - **Contracts of clients from before the panel** (`contracts.csv`, then `contract_services.csv`; the Business Head or the Head of Sales, once at go-live):
   - a contract has no deal, so it comes in with the status it has now and needs its number, by which a service names it;
-  - refused: a number that is there already, a client whose live contract came from a deal, an active or paused contract whose term is over, a service on a contract that was not loaded this way;
-  - nobody gets a message. `contracts.imported_on` is the day; `invoice_not_sent` counts from the month after it, and Billing shows the contract at once. `renewal_due` fires only for a contract that does renew within 30 days.
+  - refused: a number that is there already, also in other capitals, spaces or dashes; a client whose live contract came from a deal; an active or paused contract whose term is over, or of a client who has left; an end before the start; a start before 2010 or more than a year ahead; a service on a contract that was not loaded this way;
+  - the GST rate and the payment terms are taken as the file has them (0 to 40 percent, 0 to 180 days); left out, they are 18 percent and 7 days;
+  - services that do not add up to the contract's fee are taken, and the check names the contract;
+  - nobody gets a message. `contracts.imported_on` is the day; `invoice_not_sent` and KPI AM-09 count from the month after it, whichever day of the month it was loaded, and Billing shows the contract at once. `renewal_due` fires only for a contract that does renew within 30 days;
+  - a mistake is corrected on the brand's **Billing** tab, for every contract without a deal: the Business Head and the Head of Sales change its number, dates, fees and its services' dates and fees, Finance its number, GST rate and payment terms. The audit log keeps what it was.
 
 ### F26. AI and Tech delivery
 
@@ -555,5 +559,6 @@ All times IST. The jobs run as pg_cron in Postgres; the ones that call outside A
 | `private.open_competitor_snapshots()` | Monday 06:00 | An empty snapshot per competitor, for the team to count (F23) |
 | `threads.auto_resolve()` | hourly | Done-check older than `settings.remark_auto_resolve_working_days` (3) |
 | `private.clear_old_candidates()` | 02:45 | Retention: clears candidates who were not hired, 12 months after closing |
-| `private.remove_old_rows()` | 04:00 | Retention (Q-30): notifications older than 12 months, read or not, and hourly ad spend older than 90 days, in batches. Never the totals per day, never the audit log |
+| `private.remove_old_notifications()` | 04:00 | Retention (Q-30): notifications older than 12 months, read or not, in batches |
+| `private.remove_old_ad_spend()` | 04:10 | Retention (Q-30): hourly ad spend older than 90 days, in batches. Never the totals per day |
 | `housekeeping` | 04:00 | Expire grants and delegations, purge push subscriptions |

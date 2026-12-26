@@ -270,6 +270,7 @@ Company holidays; due dates and SLAs skip them.
 |---|---|---|---|---|
 | `day` | date | required, unique, imp | HR | Holiday date |
 | `name` | text | required, imp | HR | Holiday name |
+| `added_at` | timestamptz | required, default `now()` | System (computed or set automatically) | When it was put on the list, or put back; one that has passed can be taken off for 7 days from then |
 | `removed_at` | timestamptz |  | System (computed or set automatically) | When it was taken off the list; it no longer counts and nobody reads it |
 
 ### sectors

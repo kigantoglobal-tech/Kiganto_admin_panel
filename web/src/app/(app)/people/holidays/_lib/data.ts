@@ -7,6 +7,7 @@ const rowSchema = z.object({
   id: z.string(),
   day: z.string(),
   name: z.string(),
+  added_at: z.string(),
   updated_at: z.string(),
 });
 
@@ -16,7 +17,7 @@ export async function loadHolidays(): Promise<Holiday[] | null> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("holidays")
-    .select("id, day, name, updated_at")
+    .select("id, day, name, added_at, updated_at")
     .order("day")
     .limit(1000);
   const rows = z.array(rowSchema).safeParse(data);

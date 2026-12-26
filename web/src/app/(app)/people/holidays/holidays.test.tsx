@@ -55,6 +55,7 @@ const row = (n: number, day: string, name: string): Holiday => ({
   id: `72000000-0000-4000-8000-00000000000${n}`,
   day,
   name,
+  added_at: "2026-12-01T05:00:00+00:00",
   updated_at: SEEN,
 });
 const LIST = [
@@ -135,11 +136,43 @@ describe("the page", () => {
     expect(days()).toHaveLength(3);
   });
 
+  it.each([
+    ["2027-03-15T04:00:00+00:00", 1],
+    ["2027-03-15T03:59:00+00:00", 0],
+  ])(
+    "HR removes a passed holiday for 7 days after adding it (added %s)",
+    async (added_at, times) => {
+      result = {
+        data: [{ ...row(1, "2027-01-26", "By mistake"), added_at }],
+        error: null,
+      };
+      await open();
+      expect(screen.queryAllByText("Remove")).toHaveLength(times);
+      expect(screen.queryByText("Change or remove")).toBeNull();
+      expect(
+        screen.queryByRole("form", { name: "Change By mistake" }),
+      ).toBeNull();
+      expect(
+        screen.queryAllByRole("form", { name: "Remove By mistake" }),
+      ).toHaveLength(times);
+      expect(
+        screen.queryAllByText(/Daily updates nobody sent that day show/),
+      ).toHaveLength(times);
+      cleanup();
+      requireMe.mockResolvedValue(meFor("employee"));
+      await open();
+      expect(screen.queryByText("Remove")).toBeNull();
+    },
+  );
+
   it("says what a holiday changes, and that set due times stay", async () => {
     await open();
     expect(document.body).toHaveTextContent("no daily update is asked for");
     expect(document.body).toHaveTextContent(
       "Due times that are already set do not move when the list changes.",
+    );
+    expect(document.body).toHaveTextContent(
+      "HR can take one off the list for 7 days after adding it",
     );
   });
 
@@ -262,7 +295,12 @@ describe("the actions", () => {
 
 describe("the list", () => {
   const list = (rows: Holiday[]) => (
-    <HolidayList rows={rows} today="2027-03-22" canChange />
+    <HolidayList
+      rows={rows}
+      today="2027-03-22"
+      now={Date.parse("2027-03-22T04:00Z")}
+      canChange
+    />
   );
 
   it("an open form keeps the version its fields were filled from", async () => {

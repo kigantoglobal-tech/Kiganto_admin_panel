@@ -1,4 +1,10 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { meFor } from "@/components/layout/testing";
@@ -44,6 +50,15 @@ const data = vi.hoisted(() => ({
   loadSeesBilling: vi.fn(),
 }));
 vi.mock("./_lib/data", () => ({ BILLING_LIMIT: 500, ...data }));
+const loadLooseContracts = vi.hoisted(() => vi.fn());
+vi.mock("./_lib/contracts", async (original) => ({
+  ...(await original<object>()),
+  loadLooseContracts,
+}));
+vi.mock("./contract-actions", () => ({
+  correctContract: vi.fn(),
+  correctContractService: vi.fn(),
+}));
 
 const ID = "d0000000-0000-4000-8000-000000000001";
 const BRAND = {
@@ -197,6 +212,22 @@ describe("to send", () => {
     expect(screen.getByText("Demo Foods")).toBeTruthy();
     expect(screen.getByText("Started after the due day")).toBeTruthy();
     expect(screen.queryByText(/· late/)).toBeNull();
+  });
+
+  it("says that a contract loaded from a file is not asked for that month", async () => {
+    data.loadContracts.mockResolvedValue([
+      {
+        id: CONTRACT,
+        number: "C-9",
+        pricing_model: "retainer",
+        imported_on: "2026-11-01",
+        brand: BRAND,
+      },
+    ]);
+    data.loadDueInvoices.mockResolvedValue([{ ...late, due_by: null }]);
+    await show(true);
+    expect(screen.getByText("Loaded this month, not asked for")).toBeTruthy();
+    expect(screen.queryByText("Started after the due day")).toBeNull();
   });
 
   it("a failed read is an error, not an empty list", async () => {
@@ -395,6 +426,98 @@ describe("BrandBilling", () => {
       "₹1,18,000.00",
     );
     expect(screen.queryByRole("link", { name: "Add invoice" })).toBeNull();
+  });
+
+  const LOOSE = {
+    id: "c0000000-0000-4000-8000-000000000009",
+    number: "KG-9",
+    status: "active",
+    start_on: "2024-04-01",
+    end_on: null,
+    term_months: 12,
+    monthly_fee: 4500000,
+    one_time_fee: null,
+    gst_rate: 18,
+    payment_terms_days: 30,
+    updated_at: "v1",
+    lines: [
+      {
+        id: "l0000000-0000-4000-8000-000000000001",
+        contract_id: "c0000000-0000-4000-8000-000000000009",
+        service_name: "SEO",
+        monthly_fee: 4000000,
+        one_time_fee: null,
+        start_on: null,
+        end_on: null,
+        updated_at: "v1",
+      },
+    ],
+  };
+
+  it.each([
+    [
+      "business_head",
+      ["Correct contract KG-9", "Correct SEO in contract KG-9"],
+    ],
+    ["sales_head", ["Correct contract KG-9", "Correct SEO in contract KG-9"]],
+    ["finance", ["Correct contract KG-9"]],
+    ["founder", []],
+    ["account_manager", []],
+  ] as const)(
+    "%s corrects a contract without a deal: %j",
+    async (role, can) => {
+      as(role);
+      data.loadInvoices.mockResolvedValue([]);
+      loadLooseContracts.mockResolvedValue([LOOSE]);
+      render(await BrandBilling({ brand: { ...BRAND, kind: "client" } }));
+      expect(
+        screen
+          .queryAllByRole("button", { name: /^Correct / })
+          .map((button) => button.textContent),
+      ).toEqual(can);
+      if (can.length === 0) {
+        expect(loadLooseContracts).not.toHaveBeenCalled();
+        return;
+      }
+      expect(loadLooseContracts).toHaveBeenCalledWith(BRAND.id);
+      expect(
+        screen.getByText(/Its services add up to a monthly fee of/).textContent,
+      ).toBe(
+        "Its services add up to a monthly fee of ₹40,000, the contract says ₹45,000.",
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Correct contract KG-9" }),
+      );
+      const labels = within(
+        screen.getByRole("form", { name: "Correct contract KG-9" }),
+      )
+        .getAllByRole("textbox")
+        .map((field) => (field as HTMLInputElement).labels?.[0].textContent);
+      expect(labels).toEqual(
+        role === "finance"
+          ? [
+              "Contract number",
+              "GST (percent) (required)",
+              "Days to pay after the invoice (required)",
+            ]
+          : [
+              "Contract number",
+              "Committed months",
+              "Monthly fee (rupees)",
+              "One-time fee (rupees)",
+            ],
+      );
+    },
+  );
+
+  it("says when the contracts without a deal could not be read", async () => {
+    as("finance");
+    data.loadInvoices.mockResolvedValue([]);
+    loadLooseContracts.mockResolvedValue(null);
+    render(await BrandBilling({ brand: { ...BRAND, kind: "client" } }));
+    expect(
+      screen.getByText(/contracts without a deal could not be loaded/),
+    ).toBeTruthy();
   });
 
   it("says nothing about invoices to someone who may not read them (R-1)", async () => {

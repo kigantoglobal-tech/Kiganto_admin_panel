@@ -6,7 +6,8 @@
 --
 --   A. holidays.removed_at; the select policy leaves removed rows out.
 --   B. holidays_10_check, for signed-in callers: a holiday that has passed stays as it is, because the updates and
---      KPIs of that day were counted with it. One that was forgotten may still be added, back to 1 January.
+--      KPIs of that day were counted with it. One that was forgotten may still be added, back to 1 January, and one that
+--      was added by mistake may be taken off within 7 days of adding it (holidays.added_at), also when it has passed.
 --   C. holidays_20_back: adding a day that was removed takes the old row back, so a day stays unique, also in a file.
 --   D. public.remove_holiday().
 --   E. Every function that reads the holidays leaves the removed ones out, changed where it stands.
@@ -17,6 +18,9 @@
 -- A. The column and who reads it
 -- =====================================================================================================
 alter table public.holidays add column removed_at timestamptz;
+alter table public.holidays add column added_at timestamptz not null default now();
+update public.holidays set added_at = created_at;
+comment on column public.holidays.added_at is 'When it was put on the list, or put back; one that has passed can be taken off for 7 days from then [filled by: sys]';
 comment on column public.holidays.removed_at is 'When it was taken off the list; it no longer counts and nobody reads it [filled by: sys]';
 
 alter policy holidays_select on public.holidays
@@ -45,6 +49,8 @@ begin
     raise exception using errcode = '42501', column = 'removed_at',
       message = 'A holiday is taken off the list on the Holidays page.';
   end if;
+  -- Nobody types when it was added: an insert is now, whatever was sent.
+  new.added_at := case when tg_op = 'UPDATE' then old.added_at else now() end;
   new.name := btrim(new.name);
   if new.name = '' or length(new.name) > 100 then
     raise exception using errcode = 'P0001', column = 'name', message = 'Give the holiday a name of at most 100 characters.';
@@ -67,7 +73,7 @@ begin
   return new;
 end $$;
 comment on function private.check_holiday() is
-  'P5 loose ends A: signed-in callers never change a holiday that has passed, nor removed_at by hand.';
+  'P5 loose ends A: signed-in callers never change a holiday that has passed, nor added_at and removed_at by hand.';
 
 -- Runs as the owner, because nobody signed in reads a removed row. Anyone but HR falls through, and the policy refuses
 -- the insert as before.
@@ -83,7 +89,7 @@ begin
     return new;
   end if;
   if private.writes_holidays() then
-    update public.holidays h set removed_at = null, name = new.name where h.day = new.day and h.removed_at is not null;
+    update public.holidays h set removed_at = null, added_at = now(), name = new.name where h.day = new.day and h.removed_at is not null;
     if found then
       return null;
     end if;
@@ -113,13 +119,13 @@ begin
   if not found or h.updated_at is distinct from p_seen then
     raise exception using errcode = 'P0001', message = 'This holiday was changed or removed after you opened the page.';
   end if;
-  if h.day < work.local_date(now()) then
-    raise exception using errcode = 'P0001', message = 'This holiday has passed, so it stays as it is.';
+  if h.day < work.local_date(now()) and h.added_at < now() - interval '7 days' then
+    raise exception using errcode = 'P0001', message = 'This holiday has passed and was added more than 7 days ago, so it stays as it is.';
   end if;
   update public.holidays x set removed_at = now() where x.id = h.id;
 end $$;
 comment on function public.remove_holiday(uuid, timestamptz) is
-  'P5 loose ends A: takes a holiday that has not passed off the list, if nobody changed it since p_seen. HR.';
+  'P5 loose ends A: takes a holiday off the list, if nobody changed it since p_seen: one that has not passed, or one added in the last 7 days. HR.';
 
 revoke all on function private.writes_holidays(), private.check_holiday(), private.holiday_back(),
   public.remove_holiday(uuid, timestamptz) from public, anon, authenticated;

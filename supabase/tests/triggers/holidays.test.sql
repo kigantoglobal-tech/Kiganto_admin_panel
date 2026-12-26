@@ -2,7 +2,7 @@
 -- off the list, and one that has passed stays as it is. Fictional rows in a rolled-back transaction; every day is worked
 -- out from today in India.
 begin;
-select plan(27);
+select plan(31);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create function pg_temp.p(n int) returns uuid language sql immutable as $$ select ('a0000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
@@ -89,10 +89,22 @@ select is(pg_temp.got(format('select string_agg((id = %L)::text || '' '' || name
 select matches(pg_temp.act(11, format('insert into public.holidays (day, name) values (%L, ''Twice'')', pg_temp.d(1))), '^23505', 'a day that is on the list is not added twice');
 
 -- ---- what is refused
-insert into public.holidays (day, name) values (work.local_date(now()) - 1, 'Yesterday');
+insert into public.holidays (day, name, added_at) values (work.local_date(now()) - 1, 'Yesterday', now() - interval '7 days 1 minute');
 select is(array[pg_temp.act(11, format('update public.holidays set name = ''X'' where day = %L', work.local_date(now()) - 1)),
                 pg_temp.act(11, pg_temp.remove(work.local_date(now()) - 1))],
-  array['P0001: This holiday has passed, so it stays as it is.', 'P0001: This holiday has passed, so it stays as it is.'], 'one that has passed is neither changed nor removed');
+  array['P0001: This holiday has passed, so it stays as it is.', 'P0001: This holiday has passed and was added more than 7 days ago, so it stays as it is.'],
+  'one that has passed is neither changed nor removed');
+-- L-3: a past day that was added by mistake.
+update public.holidays set added_at = now() - interval '7 days' where day = work.local_date(now()) - 1;
+select is(pg_temp.all14(pg_temp.remove(work.local_date(now()) - 1)), '42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501', 'within 7 days of adding it HR removes one that has passed, nobody else');
+select is(pg_temp.act(11, pg_temp.remove(work.local_date(now()) - 1)), '', 'it is off the list');
+select is(work.is_working_day(work.local_date(now()) - 1) = (extract(isodow from work.local_date(now()) - 1) <> 7), true, 'and the day counts as a working day again, unless it is a Sunday');
+update public.holidays set created_at = now() - interval '60 days' where day = work.local_date(now()) - 1;
+select is(pg_temp.act(11, format('insert into public.holidays (day, name, added_at) values (%L, ''Again'', ''2020-01-01'')', work.local_date(now()) - 1))
+          || ' ' || pg_temp.got(format('select added_at = now() from public.holidays where day = %L', work.local_date(now()) - 1)), 'ok true',
+  'put back, it counts as added now, whatever was sent, so a second mistake can be undone too');
+delete from public.holidays where day = work.local_date(now()) - 1;
+insert into public.holidays (day, name, added_at) values (work.local_date(now()) - 1, 'Yesterday', now() - interval '8 days');
 select is(pg_temp.act(11, format('update public.holidays set day = %L where day = %L', work.local_date(now()) - 2, pg_temp.d(2))),
   'P0001: The new day has passed already. Choose a day from today on.', 'and none is moved into the past');
 select is(array[pg_temp.act(11, format('insert into public.holidays (day, name) values (%L, ''X'')', date_trunc('year', work.local_date(now())::timestamp)::date - 1)),

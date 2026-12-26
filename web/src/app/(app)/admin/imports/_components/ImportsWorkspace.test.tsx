@@ -248,6 +248,28 @@ describe("checking a file", () => {
     ).toBeInTheDocument();
   });
 
+  it("a file that passed can carry a note: it is shown, and does not stop Apply", async () => {
+    const note =
+      "Contract KG-9: the monthly fee of its services does not add up to the monthly fee on the contract.";
+    fetchMock.mockImplementation(() =>
+      answer(200, {
+        ok: true,
+        import: importOf({
+          errors: [{ row: null, column: null, message: note }],
+        }),
+      }),
+    );
+    renderWorkspace();
+    chooseFile(FIXED_CSV);
+    fireEvent.click(screen.getByRole("button", { name: "Check file" }));
+    const notes = await screen.findByRole("list", {
+      name: "Notes of the check",
+    });
+    expect(notes).toHaveTextContent(note);
+    expect(screen.queryByText(/problem/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Apply 2 rows" })).toBeEnabled();
+  });
+
   it.each([
     [
       429,

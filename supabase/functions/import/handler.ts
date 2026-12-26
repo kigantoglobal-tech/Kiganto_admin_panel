@@ -345,7 +345,14 @@ export function readFile(sheet: string, csv: string): FileRead {
     } else if (seen.has(h)) {
       problems.push({ row: 1, column: h, message: "Appears twice in the header." });
     } else if (!template.columns.includes(h)) {
-      problems.push({ row: 1, column: h, message: `Is not a column of the ${sheet} template.` });
+      problems.push({
+        row: 1,
+        column: h,
+        // Rupees and paise are 100 apart, so a money column says which it holds.
+        message: template.columns.includes(`${h}_inr`)
+          ? `Holds money: name the column ${h}_inr and give rupees, e.g. 35000.50.`
+          : `Is not a column of the ${sheet} template.`,
+      });
     }
     seen.add(h);
   });

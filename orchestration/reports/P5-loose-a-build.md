@@ -174,3 +174,91 @@ tests 40 failed 0
 ?? web/src/app/(app)/people/_lib/tabs.ts
 ?? web/src/app/(app)/people/holidays/
 ```
+
+# Round 2 (2026-12-27)
+
+Answer to `P5-loose-a-review.md` (FAIL: 3 Medium, 5 Low), on ce3fe5d. Nothing committed. Where round 1 above says something else, this holds.
+
+**Types must be regenerated:** one new column, `holidays.added_at`. The web typechecks without it.
+
+## Findings
+
+| # | Done |
+|---|---|
+| M-1 | `kpi.am_09` leaves a loaded contract out for the month of the load, by the condition of `invoices_to_send`, changed in place. Tests: loaded on the 1st, the 2nd, the 6th and the last day of the month before. The list on Billing said "Started after the due day" for such a contract; it now says "Loaded this month, not asked for" |
+| M-2 | While the sheet is loaded, `gst_rate` (0 to 40) and `payment_terms_days` (0 to 180) are taken as the file has them. Neither column had limits before; signed-in people now have these everywhere. The brand's Billing tab has a form for contracts without a deal, see below |
+| M-3 | A money column without `_inr` is refused in all 41 sheets: "holds money: name the column monthly_fee_inr and give rupees, e.g. 35000.50". The upload on the page refused it before too, but only as an unknown column; it now names the right one. No test and no page used the bare name. Followers and average views of a creator are the only two numbers of that size that are not rupees; `followers_inr` was taken as money until now and is refused |
+| L-1 | `on delete set null` on `held_back_digest_id`, and one job for each table (04:00 and 04:10), so a fault in one leaves the other alone |
+| L-2 | See "Rules for contracts" |
+| L-3 | A passed holiday can be removed for 7 days after it was added (`added_at`; putting a day back counts as adding). The page and the form say what that does |
+| L-4 | Both mutants are caught now |
+| L-5 | The line for LOG.md is below |
+
+**Other places that read contracts.** I read every KPI, alert rule and trigger that does. Only AM-09 asked for something a loaded contract cannot have had. Two that I left:
+
+- `renewal_due` still opens for a loaded contract that renews within 30 days. It asks to book a review, which is right.
+- **P4-T10's home** counts the rows of `invoices_to_send`, so loaded contracts count under "Invoices to send" in the month of the load, as on Billing. If the number should leave them out, `private.home_facts`, case `'invoices-to-send'` needs: `join public.contracts c on c.id = i.contract_id and coalesce(c.imported_on < date_trunc('month', v_today)::date, true)`.
+
+## Correcting a contract without a deal
+
+On the brand's **Billing** tab, under the contracts:
+
+- The Business Head and the Head of Sales change number, dates, committed months and fees, and each service's fees and dates. Finance changes number, GST rate and payment terms. These are the rights the policies and guards gave before; no policy or guard of rights was changed. All 14 roles are tested.
+- Everyone else sees no form. A contract with a deal is not listed, and the action refuses it.
+- A field somebody else changed in the meantime is named and not saved over. The audit log has who corrected it.
+- The tab also says when the services do not add up to the fee, with both amounts. Only people who read fees see the tab.
+- The status is not in the form, as the order lists it. No page can end a contract today, not even one from a deal.
+
+## Rules for contracts
+
+For every contract a signed-in person writes, from a deal too:
+
+- Two numbers that differ only in capitals, spaces or the kind of dash are the same number. A unique index holds this as well.
+- No end before the start; for a service without its own start, the contract's start counts.
+
+For loaded contracts, in the file and in the form:
+
+- The start lies between 1 January 2010 and one year from today (`TODO(user question, 2026-12-27)`, my choice). Committed months: 1 to 120.
+- An active or paused contract of a client who has left is refused.
+- Services that do not add up to the fee pass. The check says "Contract KG-9: the monthly fee of its services does not add up to the monthly fee on the contract." There is no amount in it, because the Portal Admin reads the imports and no fees. The page shows it under "Please look at this", and Apply still works.
+
+## Commands run and real output
+
+Database `loosea`, built from the final migrations, removed afterwards:
+
+```
+imports, schema, notifications, helpers, handover, seed, the rls files of roles and pins, and the files of
+sales, billing, onboarding, audit, deliverables, clients, delivery:
+kdb summary: files=59 tests=9600 failed_files=0
+kpis/20_commercial_kpis  plan=195 ok=195     delivery/06_retention  plan=16 ok=16
+triggers/holidays        plan=31  ok=31      imports/contracts_holidays  plan=48 ok=48
+```
+
+Mutants, all caught: a load on the 1st in `invoices_to_send`; the deal check only for active contracts (the two that survived the review); a load on the 1st in AM-09; 30 days instead of 7 to undo a holiday.
+
+```
+import function under Node with a shim (CI runs Deno):  tests 41 failed 0
+tsc: 0 errors   eslint: 0   prettier: all matched files use Prettier code style
+Test Files  206 passed (206)
+     Tests  3091 passed (3091)
+clientserver.py: found 0   clientconst.py: found 0   linkscan.py: nothing in the changed pages
+python spec/spec.py: no difference
+```
+
+Not run: the browser tests (one new test in `f20-billing.spec.ts`: Finance corrects payment terms), `kdb.sh all`, `pnpm build`.
+
+## For the merge
+
+- **P2-T11:** besides the places of round 1, `contractWriter` in `billing/_lib/access.ts` decides who sees the form. Its patch of `private.guard_contracts` still finds its line (`public.my_role() is distinct from 'finance'`).
+- `web/src/app/(app)/sales/_lib/schema.ts` exports three helpers more, and a deal's service line now refuses an end before its start.
+
+**Line for LOG.md** (adjust round, CI run and commit):
+
+```
+2026-12-27 | P5-loose-a | rounds: 2 | PASS | TODO: Q-30. G-17, approved by the coordinator: two nightly jobs on staging and production delete rows, private.remove_old_notifications() (notifications older than 12 months, read or not) and private.remove_old_ad_spend() (ad_spend_intraday older than 90 days), migration 20261226232000_14k_retention.sql; never daily totals, never the audit log. Combined review FAIL (AM-09 in the month of a contract load, no way to correct a loaded contract, money columns without _inr), fixed in round 2; CI run <run> on <commit>.
+```
+
+## Questions for the user
+
+1. May a contract from before the panel start at the earliest on 1 January 2010? Is any older?
+2. Should there be a way to end a contract in the panel? There is none today.

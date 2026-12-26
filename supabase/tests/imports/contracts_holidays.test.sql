@@ -1,7 +1,7 @@
 -- P5 loose ends A: holidays.csv for HR, and the contracts of clients from before the panel with their services
 -- (20261226234000_18b_import_contracts_holidays). Fictional rows in a rolled-back transaction.
 begin;
-select plan(30);
+select plan(48);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create function pg_temp.p(n int) returns uuid language sql immutable as $$ select ('a0000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
@@ -41,6 +41,19 @@ create function pg_temp.may(sheet text) returns text language sql as $$
   select string_agg(case when pg_temp.call_as(n, format('select to_jsonb(private.import_may_load(%L))', sheet)) = 'true' then right(pg_temp.p(n)::text, 2) end, ' ' order by n)
   from generate_series(1, 14) n $$;
 
+-- What a load for the client with a contract from a deal says when that contract is in this state; undone.
+create function pg_temp.got_status(s text) returns text language plpgsql as $$
+declare
+  r text;
+begin
+  begin
+    update public.contracts set status = s::public.contract_status where number = 'P5-DEAL';
+    r := pg_temp.load(5, 'contracts', '{brand_slug,number,pricing_model,status,start_on}', array['p5-dealt,P5-D2,retainer,active,2024-04-01'], false);
+    raise exception using errcode = 'XT009', message = case when r = 'ready 1' then 'taken' when r like '%came from a deal%' then 'refused' else r end;
+  exception when sqlstate 'XT009' then r := sqlerrm;
+  end;
+  return r;
+end $$;
 select is(array[pg_temp.may('holidays'), pg_temp.may('contracts'), pg_temp.may('contract_services')], '{11 14,02 05 14,02 05 14}'::text[],
   'who may load them: HR; the Business Head and the Head of Sales (the Portal Admin may send any file, and its rows are refused)');
 
@@ -95,7 +108,7 @@ select is((select string_agg(concat_ws(' ', number, status, monthly_fee, renewal
            from public.contracts where number in ('P5-1', 'P5-2')), 'P5-1 active 4500000 true 05, P5-2 active 5000050 20 true 05',
   'each with the status it has, the fee in paise, its renewal, the day it was loaded and who did it');
 select is(pg_temp.load(5, 'contracts', (select c from h), (select rows from file)),
-  'failed 0: 2 number already exists: another row has the same number | 3 number already exists: another row has the same number | 4 number already exists: another row has the same number',
+  (select 'failed 0: ' || string_agg(n || ' number Another contract has this number already. Capitals, spaces and the kind of dash make no difference.', ' | ' order by n) from generate_series(2, 4) n),
   'the same file twice: refused');
 
 select is(pg_temp.load(2, 'contract_services', (select s from h), array['P5-1,social_media,45000', 'P5-9,social_media,1', 'P5-DEAL,social_media,1']),
@@ -124,6 +137,106 @@ select is((select count(*)::int from public.invoices_to_send(pg_temp.today()) s 
   'Billing shows them this month, with no day they were due');
 select is(pg_temp.hits('renewal_due', pg_temp.today()), 'P5-2', 'only the one that really renews within 30 days is due for renewal');
 
+-- =====================================================================================================
+-- Round 2: money without _inr, terms, odd rows, notes
+-- =====================================================================================================
+create temp table w as select '{brand_slug,number,pricing_model,status,start_on,end_on,term_months,monthly_fee_inr,gst_rate,payment_terms_days}'::text[] as c,
+  '{contract_number,service_code,monthly_fee_inr,one_time_fee_inr,start_on,end_on}'::text[] as s;
+select is(pg_temp.load(5, 'contracts', '{brand_slug,number,pricing_model,status,start_on,monthly_fee}', array['p5-old-one,P5-M,retainer,active,2024-04-01,45000']),
+  'failed 0: 1 monthly_fee holds money: name the column monthly_fee_inr and give rupees, e.g. 35000.50', 'M-3: a fee without _inr is refused, and the right name is said');
+-- Every sheet: a whole number of this size a role fills is money, but the two counts of a creator.
+select is((select string_agg(t || '.' || c.header || ' ' || coalesce(c.problem, 'taken'), ' | ' order by t, c.ord)
+           from unnest(public.import_sheets()) t cross join lateral private.import_columns(('public.' || t)::regclass,
+             array(select a.attname::text from pg_attribute a where a.attrelid = ('public.' || t)::regclass and a.attnum > 0 and a.atttypid = 'bigint'::regtype order by a.attname)) c
+           where coalesce(c.problem, '') !~ ('^(is set by the system|holds money: name the column ' || c.header || '_inr and give rupees, e.g. 35000.50)$')),
+  'creators.avg_views taken | creators.followers taken', 'M-3: so it is in every one of the 41 sheets');
+select is((select count(*)::int from unnest(public.import_sheets()) t cross join lateral private.import_columns(('public.' || t)::regclass,
+             array(select a.attname::text from pg_attribute a where a.attrelid = ('public.' || t)::regclass and a.attnum > 0 and a.atttypid = 'bigint'::regtype)) c
+           where c.problem like 'holds money%'), 19, 'the 19 money columns of the templates');
+select is((select string_agg(c.header || ' ' || coalesce(c.problem, 'taken'), ' | ' order by c.ord) from private.import_columns('public.creators', '{followers,followers_inr}') c),
+  'followers taken | followers_inr is not a column of this sheet', 'and followers are not rupees');
+
+create function pg_temp.row_(p_number text, p_status text default 'active', p_start text default '2024-04-01', p_end text default '', p_term text default '', p_gst text default '', p_terms text default '', p_brand text default 'p5-old-one')
+  returns text language sql as $$ select concat_ws(',', p_brand, p_number, 'retainer', p_status, p_start, p_end, p_term, '45000', p_gst, p_terms) $$;
+insert into public.brands (id, slug, name, kind, status, account_manager_id) values ('b5000000-0000-4000-8000-000000000004', 'p5-gone', 'P5 Gone (fictional)', 'client', 'churned', pg_temp.p(8));
+select is(pg_temp.load(5, 'contracts', (select c from w), array[
+    pg_temp.row_('p5-1'), pg_temp.row_(E'P5\u20131'), pg_temp.row_('P5 - 1'),
+    pg_temp.row_('P5-10', 'ended', '2024-04-01', '2024-03-01'), pg_temp.row_('P5-11', 'active', '1024-04-01'), pg_temp.row_('P5-12', 'active', '2099-01-01'),
+    pg_temp.row_('P5-13', p_term => '0'), pg_temp.row_('P5-14', p_gst => '41'), pg_temp.row_('P5-15', p_terms => '181'), pg_temp.row_('P5-16', p_brand => 'p5-gone')]),
+  (select 'failed 0: ' || string_agg((o + 1) || ' ' || m, ' | ' order by o) from unnest(array[
+    'number Another contract has this number already. Capitals, spaces and the kind of dash make no difference.',
+    'number Another contract has this number already. Capitals, spaces and the kind of dash make no difference.',
+    'number Another contract has this number already. Capitals, spaces and the kind of dash make no difference.',
+    'end_on The end date is before the start date.',
+    'start_on The start date must lie between 1 January 2010 and one year from today. Check the year.',
+    'start_on The start date must lie between 1 January 2010 and one year from today. Check the year.',
+    'term_months Enter whole months, from 1 to 120.', 'gst_rate The GST rate must be from 0 to 40 percent.',
+    'payment_terms_days The payment terms must be from 0 to 180 days.',
+    'status this client has left; set the status to ended, or put the client back to active first']) with ordinality u(m, o)),
+  'L-2, M-2: the same number written another way, dates the wrong way round, a wrong year, a term, GST and terms out of range, a live contract of a client who left');
+select is(pg_temp.load(5, 'contracts', (select c from w), array[
+    pg_temp.row_('P5-20', p_gst => '5', p_terms => '30'), pg_temp.row_('P5-21', 'ended', '2020-04-01', '2021-03-31', p_brand => 'p5-gone'), pg_temp.row_('P5-22', p_gst => '0')]),
+  'applied 3', 'M-2: the Head of Sales loads other terms and another GST rate');
+select is((select string_agg(concat_ws(' ', number, gst_rate, payment_terms_days), ', ' order by number) from public.contracts where number in ('P5-20', 'P5-21', 'P5-22')),
+  'P5-20 5.00 30, P5-21 18.00 7, P5-22 0.00 7', 'as the file has them; what it leaves out is 18 and 7');
+-- A live contract from a deal, whatever its state (L-4).
+select is((select string_agg(pg_temp.got_status(s), ' ' order by s) from unnest('{active,draft,ended,paused}'::text[]) s), 'refused refused taken refused',
+  'L-4: a client with a draft, active or paused contract from a deal is refused; one whose deal contract has ended is not');
+
+select is(pg_temp.load(2, 'contract_services', (select s from w), array['P5-20,social_media,45000,,2024-05-01,2024-04-01', 'P5-20,seo_ai_search,1,,,2024-03-01', 'P5-20,creative_design,1,,1024-01-01,']),
+  'failed 0: 2 end_on The end date is before the start date. | 3 end_on The end date is before the start date. | 4 start_on The start date must lie between 1 January 2010 and one year from today. Check the year.',
+  'L-2: a service does not end before it starts, nor before its contract does');
+create function pg_temp.notes(rows text[]) returns text language plpgsql as $$
+declare
+  v_id uuid;
+begin
+  -- Rows made earlier in this transaction have its time too: set them back, so that only this load is new.
+  update public.contract_services set created_at = created_at - interval '1 day' where created_at = now();
+  insert into public.imports (sheet, file_name, created_by) values ('contract_services', 'contract_services.csv', pg_temp.p(5)) returning id into v_id;
+  perform pg_temp.call_as(5, format('select public.import_rows(%L::uuid, %L::text[], %L::jsonb, false)', v_id, (select s from w),
+    (select jsonb_agg(jsonb_build_object('row', o + 1, 'values', to_jsonb(string_to_array(r, ',')))) from unnest(rows) with ordinality u(r, o))));
+  return (select i.status || ' ' || i.rows_error || coalesce(': ' || string_agg(coalesce(e ->> 'row', '-') || ' ' || (e ->> 'message'), ' | '), '')
+          from public.imports i left join lateral jsonb_array_elements(i.errors) e on true where i.id = v_id group by i.status, i.rows_error);
+end $$;
+select is(pg_temp.notes(array['P5-20,social_media,45000,,,', 'P5-22,social_media,45000,,,']), 'ready 0', 'services that add up: nothing to say');
+select is(pg_temp.notes(array['P5-20,social_media,40000,,,', 'P5-20,seo_ai_search,4999,,,', 'P5-22,social_media,45000,,,']),
+  'ready 0: - Contract P5-20: the monthly fee of its services does not add up to the monthly fee on the contract. Compare them on the brand''s Billing tab.',
+  'L-2: services that do not add up pass, and the check names the contract, without an amount');
+select is(pg_temp.notes(array['P5-20,social_media,,,,']), 'ready 0', 'a service without a fee is not compared');
+update public.contract_services set created_at = now() - interval '1 day' where created_at = now();
+
+-- ---- M-1, L-4: the month of the load, whichever day it was
+create function pg_temp.due(p_loaded date, p_month date) returns text language plpgsql as $$
+declare
+  r text;
+begin
+  update public.contracts set imported_on = p_loaded where number = 'P5-20';
+  select coalesce(to_char(s.due_by, 'DD'), 'no day') into r from public.invoices_to_send(p_month) s join public.contracts c on c.id = s.contract_id where c.number = 'P5-20';
+  return coalesce(r, 'not listed');
+end $$;
+select is(array[pg_temp.due((select this from months), (select this from months)), pg_temp.due((select this + 1 from months), (select this from months)), pg_temp.due((select this + 5 from months), (select this from months)),
+                pg_temp.due((select this - 1 from months), (select this from months)), pg_temp.due((select this from months), (select next from months))],
+  '{no day,no day,no day,05,05}'::text[], 'loaded on the 1st, the 2nd or the 6th: no invoice is asked for that month; loaded the day before, or a month later: by the 5th');
+
+-- =====================================================================================================
+-- Round 2: correcting a loaded contract (the brand's Billing tab), with the rights there were
+-- =====================================================================================================
+create function pg_temp.fix(n int, p_set text, p_table text default 'contracts', p_where text default 'number = ''P5-20''') returns text language sql as $$
+  select coalesce(r ->> 'message', r #>> '{}') from pg_temp.call_as(n, format('with x as (update public.%I set %s where %s returning id) select to_jsonb(count(*)) from x', p_table, p_set, p_where)) r $$;
+select is((select string_agg(n || ' ' || left(pg_temp.fix(n, format('monthly_fee = %s, end_on = ''2031-03-31'', term_months = null', 4600000 + n)), 5), ', ' order by n) from generate_series(1, 14) n),
+  '1 0, 2 1, 3 0, 4 0, 5 1, 6 0, 7 0, 8 0, 9 0, 10 0, 11 0, 12 0, 13 42501, 14 0', 'fees and dates: the Business Head and the Head of Sales, as before');
+select is((select string_agg(n || ' ' || left(pg_temp.fix(n, 'gst_rate = 12, payment_terms_days = 45'), 5), ', ' order by n) from generate_series(1, 14) n),
+  '1 0, 2 42501, 3 0, 4 0, 5 42501, 6 0, 7 0, 8 0, 9 0, 10 0, 11 0, 12 0, 13 1, 14 0', 'the GST rate and the payment terms: Finance, as before');
+select is(array[pg_temp.fix(5, 'end_on = ''2020-01-01'''), pg_temp.fix(5, 'start_on = ''1999-01-01'''), pg_temp.fix(5, 'number = ''p5 - 22'''), pg_temp.fix(5, 'number = null'),
+                pg_temp.fix(13, 'gst_rate = 99'), pg_temp.fix(5, 'end_on = ''2020-01-01''', 'contract_services', 'contract_id = (select id from public.contracts where number = ''P5-1'')')],
+  array['P0001: The end date is before the start date.', 'P0001: The start date must lie between 1 January 2010 and one year from today. Check the year.',
+        'P0001: Another contract has this number already. Capitals, spaces and the kind of dash make no difference.', 'P0001: A contract that was loaded from a file keeps a number.',
+        'P0001: The GST rate must be from 0 to 40 percent.', 'P0001: The end date is before the start date.'], 'the same limits, in the same words');
+select is((select count(*)::int from public.audit_log a where a.table_name = 'contracts' and a.record_id = (select id from public.contracts where number = 'P5-20') and a.action = 'update' and a.actor_id = pg_temp.p(5)), 1,
+  'the audit log has who corrected it');
+select is(pg_temp.call_as(5, format('with x as (insert into public.contracts (brand_id, number, pricing_model, start_on, gst_rate) values (%L, ''P5-H2'', ''retainer'', %L, 5) returning id) select to_jsonb(count(*)) from x',
+    'b5000000-0000-4000-8000-000000000001', pg_temp.today())) ->> 'message', '42501: Finance sets the GST rate and the payment terms. Leave them as they are.', 'by hand a new contract still has 18 percent and 7 days, unless Finance writes it');
+
 -- ---- outside an import everything is as it was
 select is(pg_temp.call_as(5, format('with x as (insert into public.contracts (brand_id, number, pricing_model, status, start_on) values (%L, ''P5-H'', ''retainer'', ''active'', %L) returning id) select to_jsonb(count(*)) from x',
     'b5000000-0000-4000-8000-000000000001', pg_temp.today())) ->> 'message', '42501: A new contract starts as a draft.', 'by hand a contract still starts as a draft, also after an import in the same session');
@@ -133,8 +246,8 @@ select is(pg_temp.call_as(2, $$ with x as (update public.contracts set imported_
   '42501: The day a contract was loaded from a file is filled in by the system.', 'nor takes it away');
 select is(pg_temp.call_as(2, $$ with x as (update public.contracts set status = 'paused' where number = 'P5-1' returning id) select to_jsonb(count(*)) from x $$), '1', 'the rest is edited as before');
 select is(pg_temp.call_as(10, $$ select to_jsonb(count(*)) from public.contracts where number like 'P5-_' $$), '0', 'an employee reads none of them');
-select is(array(select p.proname || ' ' || p.prosecdef from pg_proc p where p.oid = any (array['private.importing_sheet()', 'private.check_contract_import()', 'private.check_contract_service_import()']::regprocedure[]) order by 1),
-  '{check_contract_import false,check_contract_service_import false,importing_sheet false}'::text[], 'no new function runs with more rights than the uploader');
+select is(array(select p.proname || ' ' || p.prosecdef from pg_proc p where p.oid = any (array['private.importing_sheet()', 'private.check_contract()', 'private.check_contract_service()', 'private.contract_number_key(text)', 'private.contract_start_ok(date)', 'private.sheet_notes(text)']::regprocedure[]) order by 1),
+  '{check_contract false,check_contract_service false,contract_number_key false,contract_start_ok false,importing_sheet false,sheet_notes false}'::text[], 'no new function runs with more rights than the uploader');
 
 -- ---- Finance's sheet names a contract by number too
 select is(pg_temp.load(13, 'invoices', '{brand_slug,contract_number,kind,period_month,amount_inr}', array[format('p5-old-one,P5-1,tax_invoice,%s,45000', (select this from months))]), 'applied 1',

@@ -138,7 +138,12 @@ export default async function BrandPage({
       {tab === "reports" ? <BrandReports brand={brand} /> : null}
       {tab === "billing" ? (
         <BrandBilling
-          brand={{ id: brand.id, name: brand.name, kind: brand.kind }}
+          brand={{
+            id: brand.id,
+            slug: brand.slug,
+            name: brand.name,
+            kind: brand.kind,
+          }}
         />
       ) : null}
       {tab === "links" ? (

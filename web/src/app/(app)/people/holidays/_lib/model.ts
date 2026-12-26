@@ -13,6 +13,8 @@ export interface Holiday {
   /** YYYY-MM-DD. */
   day: string;
   name: string;
+  /** When it was put on the list, or put back. */
+  added_at: string;
   updated_at: string;
 }
 
@@ -53,6 +55,7 @@ export const removeHolidaySchema = z.object({ id, seen });
 /** The database's own sentences (37_holidays), which hold no value. */
 const OWN: readonly RegExp[] = [
   /^This holiday has passed, so it stays as it is\.$/,
+  /^This holiday has passed and was added more than 7 days ago, so it stays as it is\.$/,
   /^The new day has passed already\. Choose a day from today on\.$/,
   /^This day is in an earlier year\. Check the year\.$/,
   /^This day is more than ten years ahead\. Check the year\.$/,

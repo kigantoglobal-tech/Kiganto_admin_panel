@@ -24,6 +24,7 @@ import {
   type RowsResult,
   withRetry,
 } from "./handler.ts";
+import { TEMPLATES } from "./templates.ts";
 
 const HR = "Bearer hr-token";
 const FIN = "Bearer fin-token";
@@ -501,6 +502,23 @@ Deno.test("templates: 41 sheets in load order; may_upload follows the caller's r
   // P1-T24: the Account Manager is offered the two brand sheets; an employee none.
   assertEquals(await mayUpload(AM), ["brands", "brand_members"]);
   assertEquals(await mayUpload(EMP), []);
+});
+
+Deno.test("a money column named without _inr is refused in every template, and the message has the right name", () => {
+  let money = 0;
+  for (const [sheet, t] of Object.entries(TEMPLATES)) {
+    for (const column of t.columns.filter((c) => c.endsWith("_inr"))) {
+      money += 1;
+      const bare = column.replace(/_inr$/, "");
+      const file = readFile(sheet, `${t.columns.map((c) => (c === column ? bare : c)).join(",")}\n1\n`);
+      assertEquals(file, {
+        ok: false,
+        rows_total: 1,
+        problems: [{ row: 1, column: bare, message: `Holds money: name the column ${column} and give rupees, e.g. 35000.50.` }],
+      });
+    }
+  }
+  assertEquals(money, 19);
 });
 
 Deno.test("SHEETS_BY_ROLE mirrors private.import_may_load: P1-T24 brand sheets for the Founder, Business Head and the leads and heads", () => {

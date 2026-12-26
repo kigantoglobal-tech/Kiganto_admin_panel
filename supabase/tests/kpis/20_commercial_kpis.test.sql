@@ -6,7 +6,7 @@
 -- of March is followed to 30 April. Office hours 09:30 to 18:30, Monday to Saturday, no holidays. Fixtures are fictional
 -- and rolled back; triggers are off while they are written, so the times below are the times stored.
 begin;
-select plan(193);
+select plan(195);
 
 -- ---- helpers -------------------------------------------------------------------------------------------
 create function pg_temp.i(p text) returns uuid language sql immutable as $$ select md5('p4t02:' || p)::uuid $$;
@@ -309,6 +309,10 @@ select is(pg_temp.got('AM-08', 'am1'), '1/1 100 [1] complete', 'AM-08: B1');
 -- B3's only contract, so the invoice without one is its. Not V5 (project), V6 (began on the 6th), V7 (paused), V8 (our own).
 select is(pg_temp.got('AM-09'), '2/4 50 [4] complete', 'AM-09: 2 of 4 invoices sent by the 5th');
 select is(pg_temp.got('AM-09', 'am2'), '1/3 33.33 [3] complete', 'AM-09: B2 and B3');
+-- P5: a contract from before the panel, loaded that month: its invoice was dealt with outside, as public.invoices_to_send has it.
+select is((select string_agg(pg_temp.after(format($$update public.contracts set imported_on = '2025-%s' where id = pg_temp.i('V3')$$, d), 'AM-09'), ', ' order by o) from unnest('{03-01,03-02,03-06}'::text[]) with ordinality u(d, o)),
+  '2/3 66.67 [3] complete, 2/3 66.67 [3] complete, 2/3 66.67 [3] complete', 'AM-09: a contract loaded on the 1st, the 2nd or the 6th is not asked for that month');
+select is(pg_temp.after($$update public.contracts set imported_on = '2025-02-28' where id = pg_temp.i('V3')$$, 'AM-09'), '2/4 50 [4] complete', 'AM-09: loaded the month before, it is');
 select is(pg_temp.got('AM-09', 'company', '[2025-03-01,2025-03-04]'), '0/0 - [0] complete', 'AM-09: nothing is due before the 5th is over');
 -- W1 paid on the 10th, signed on the 13th; W2 on the 11th and 15th; W4 (27 February, due 2 March) signed at once, replaced
 -- later. W3 is due on 2 April.

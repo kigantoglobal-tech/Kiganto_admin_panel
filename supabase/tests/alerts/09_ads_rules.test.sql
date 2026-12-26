@@ -2,7 +2,7 @@
 -- archived and left accounts and, for money, for accounts not in rupees (docs/02 F12, docs/03 §5).
 -- Mon 15 Mar 2027 is the day of most of it: 14 whole days of a month of 31.
 begin;
-select plan(64);
+select plan(68);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 
@@ -51,6 +51,18 @@ begin
   execute 'reset role';
   perform set_config('request.jwt.claims', '', true);
   return r;
+end $$;
+-- The Inbox's Alerts tab of that person (P4-T12), alerts of one rule: "<title> <why>".
+create function pg_temp.mine(p int, r text) returns text language plpgsql as $$
+declare res text;
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', pg_temp.p(p), 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  select string_agg(m.title || ' ' || m.why, ', ' order by m.title, m.id) into res
+  from public.my_alerts() m join public.alerts a on a.id = m.id where a.rule_code = r;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '', true);
+  return res;
 end $$;
 -- Every account we have access to was read at t, and its first read is finished.
 create function pg_temp.read_at(t timestamptz) returns void language sql as $$
@@ -104,6 +116,9 @@ select pg_temp.run('ad_spend_cap', '2027-03-15 08:31+00');
 select is(pg_temp.keys('ad_spend_cap'), '01:2027-03-15:over, 06:2027-03-15:near', '100%: the next step takes the place of the first, one alert at a time');
 select is((select severity::text || ' ' || title from pg_temp.live('ad_spend_cap:' || pg_temp.a(1) || ':2027-03-15:over')), 'high Daily cap reached: Meta', 'at 100% it is high');
 select is(pg_temp.told('ad_spend_cap:' || pg_temp.a(1) || ':2027-03-15:over'), 'alert_escalated 03, alert_raised 92', 'the owner is told again, and the Digital Marketing Head at once');
+select is(pg_temp.mine(3, 'ad_spend_cap'), 'Daily cap reached: Meta escalated', 'P4-T12: it is among the Digital Marketing Head''s alerts, though it is at level 0');
+select is(pg_temp.mine(92, 'ad_spend_cap') || ' / ' || coalesce(pg_temp.mine(2, 'ad_spend_cap'), 'none'), 'Daily cap reached: Meta owner / none',
+  'and the owner''s; not among those of the Business Head, who was not told');
 select is((select a.escalation_level || ' ' || string_agg(e.kind || ' ' || coalesce(e.note, '-'), ', ' order by e.kind) from public.alerts a join public.alert_events e on e.alert_id = a.id
            where a.dedupe_key = 'ad_spend_cap:' || pg_temp.a(1) || ':2027-03-15:over' group by a.escalation_level), '0 escalated For the Digital Marketing Head: ' || alerts.name_of(pg_temp.p(3)) || '; told 1 of 1, raised -',
   'the alert''s history says so, and its owner may still say "I''m on it"');
@@ -180,6 +195,8 @@ select pg_temp.read_at('2027-03-17 02:40+00');
 select pg_temp.run('roas_below_floor', '2027-03-17 02:41+00');
 select is(pg_temp.keys('roas_below_floor'), '01:again', 'two bad days in a row: the second step takes the place of the first');
 select is(pg_temp.told('roas_below_floor:' || pg_temp.a(1) || ':again'), 'alert_escalated 03, alert_raised 92', 'and the Digital Marketing Head is told');
+select ok(pg_temp.mine(3, 'roas_below_floor') like '%escalated', 'P4-T12: and has it among their alerts');
+select ok(coalesce(pg_temp.mine(8, 'roas_below_floor'), 'none') = 'none', 'the Account Manager, who only reads it, has not');
 update public.ad_metrics_daily set revenue = 9000000 where ad_account_id = pg_temp.a(1) and date = '2027-03-15';
 select pg_temp.run('roas_below_floor', '2027-03-18 02:30+00');
 select is((select dedupe_key || ' ' || split_part(detail, ' Conv', 1) from pg_temp.live('roas_below_floor:' || pg_temp.a(1) || ':again')),

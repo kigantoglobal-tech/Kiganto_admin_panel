@@ -1,6 +1,7 @@
 import { Plus, SquareCheckBig } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
 import { buttonVariants } from "@/components/ui/button";
@@ -72,6 +73,8 @@ export default async function TasksPage({
   const views = access === "own" ? VIEWS.filter((v) => v.id === "mine") : VIEWS;
 
   const params = await searchParams;
+  // Get started "Review handoffs and blockers waiting" (spec ROLE_STEPS): they have pages of their own.
+  if (one(params.view) === "blockers") redirect("/blockers");
   const view: TaskView = views.some((item) => item.id === one(params.view))
     ? (one(params.view) as TaskView)
     : "mine";

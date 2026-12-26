@@ -310,6 +310,14 @@ export async function MyAlertsSection({ ctx }: { ctx: HomeContext }) {
           label="My open alerts, highest first"
         />
       )}
+      <p className="text-sm">
+        <Link
+          href="/inbox?tab=alerts"
+          className="text-link underline underline-offset-4"
+        >
+          All my alerts, and those escalated to me
+        </Link>
+      </p>
     </HomeSection>
   );
 }

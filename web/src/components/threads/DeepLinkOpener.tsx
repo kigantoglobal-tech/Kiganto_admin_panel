@@ -11,7 +11,7 @@ import { useThreads } from "./PopoverProvider";
  * page: the page loads normally, then this reads the link, fetches the remark
  * (RLS), scrolls to its anchor and outlines it, and opens its chat. A remark
  * the person cannot read opens the no-access panel and no text is fetched.
- * `?alert=` is P1-T13's AlertPopover.
+ * `?alert=` is AlertsProvider's (components/alerts).
  */
 export function DeepLinkOpener() {
   const params = useSearchParams();

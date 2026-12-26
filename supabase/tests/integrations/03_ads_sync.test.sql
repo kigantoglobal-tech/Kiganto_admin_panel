@@ -7,8 +7,8 @@
 -- The rows between BEGIN and END are what sync-meta sends for its fixtures: meta.test.ts compares them with this
 -- file, so change both. Tokens, names and figures are made up; everything is rolled back.
 begin;
-select plan(42);
-update public.people set auth_user_id = id where id in ('a0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000010');
+select plan(51);
+update public.people set auth_user_id = id where id in ('a0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000010');
 create temp table sent (job text, n int, rows jsonb) on commit drop;
 insert into sent values
 -- BEGIN rows
@@ -32,6 +32,16 @@ $$;
 create function pg_temp.health(n int) returns text language sql stable as $$
   select concat_ws(' ', a.connection_status, coalesce(a.last_error, '-'), a.last_synced_at is not null) from pg_temp.a(n) a;
 $$;
+-- An account entered as the owner of the table, undone: 'ok' or the SQLSTATE.
+create function pg_temp.enter(p_platform text, p_id text) returns text language plpgsql as $$
+declare res text;
+begin
+  insert into public.ad_accounts (brand_id, platform, external_id) values ((select id from public.brands order by id limit 1), p_platform::public.ad_platform, p_id);
+  raise exception using errcode = 'XT003';
+exception
+  when sqlstate 'XT003' then return 'ok';
+  when others then return sqlstate;
+end $$;
 create function pg_temp.audits() returns bigint language sql stable as $$
   select count(*) from public.audit_log where table_name in ('ad_accounts', 'ad_campaigns', 'ad_creatives');
 $$;
@@ -41,15 +51,15 @@ $$;
 -- =====================================================================================================
 select is(
   (select string_agg(f || ' ' || r, ', ')
-   from unnest(array['public.ads_sync_targets(text)', 'public.ads_sync_write(uuid, jsonb)', 'public.ads_sync_done(uuid, timestamptz, text, text)',
+   from unnest(array['public.ads_sync_targets(text)', 'public.ads_sync_write(uuid, jsonb)', 'public.ads_sync_done(uuid, timestamptz, text, text, boolean)',
                      'public.ads_sync_token_refused(text, text)', 'private.ads_platform(text)', 'private.sync_registry_meta()']) f
    cross join unnest(array['anon', 'authenticated', 'service_role']) r
    where has_function_privilege(r, f, 'EXECUTE') is distinct from (r = 'service_role' and f like 'public.%')), null,
   'the ads sync functions: service_role only; the private ones: owner only');
 select results_eq(
   $$ select job, function_name, provider, cadence, cron, token from private.sync_jobs() where provider = 'meta' order by job $$,
-  $$ values ('meta.insights.daily', 'sync-meta', 'meta', 'daily', '17,47 20-23 * * *', 'vault'),
-            ('meta.spend.hourly', 'sync-meta', 'meta', 'hourly', '7,37 * * * *', 'vault') $$,
+  $$ values ('meta.insights.daily', 'sync-meta', 'meta', 'daily', '2,12,22,32,42,52 20-23 * * *', 'vault'),
+            ('meta.spend.hourly', 'sync-meta', 'meta', 'hourly', '7,27,47 * * * *', 'vault') $$,
   'two Meta jobs, at different minutes');
 
 -- =====================================================================================================
@@ -58,11 +68,15 @@ select results_eq(
 insert into public.ad_accounts (id, brand_id, platform, external_id, objective, daily_cap, owner_id)
 select ('ad000000-0000-4000-8000-' || lpad(x.n::text, 12, '0'))::uuid, (select id from public.brands order by id limit 1), x.platform::public.ad_platform,
        x.external_id, 'sales', 500000, 'a0000000-0000-4000-8000-000000000010'
-from (values (1, 'meta', 'act_900000000000001'), (2, 'meta', '900000000000002'), (3, 'meta', 'act_900000000000003'), (4, 'google', '9000000004')) x (n, platform, external_id);
+from (values (1, 'meta', '900000000000001'), (2, 'meta', '900000000000002'), (3, 'meta', '900000000000003'), (4, 'google', '9000000004')) x (n, platform, external_id);
 select results_eq(
-  $$ select external_id, objective, is_new from public.ads_sync_targets('meta') where external_id like '%90000000000000%' order by 1 $$,
-  $$ values ('900000000000002', 'sales', true), ('act_900000000000001', 'sales', true), ('act_900000000000003', 'sales', true) $$,
+  $$ select external_id, objective, is_new, awaited from public.ads_sync_targets('meta') where external_id like '%90000000000000%' order by 1 $$,
+  $$ values ('900000000000001', 'sales', true, true), ('900000000000002', 'sales', true, true), ('900000000000003', 'sales', true, true) $$,
   'the accounts the team entered, awaited ones too; not the other platform''s');
+select is((select array_agg(pg_temp.enter(x.platform, x.id) order by x.n)
+           from (values (1, 'meta', 'act_900000000000001'), (2, 'meta', ' 900000000000001'), (3, 'meta', '0900000000000001'), (4, 'google', '900-000-0004'),
+                        (5, 'meta', '900000000000001'), (6, 'google', '9000000004'), (7, 'meta', '900000000000009')) x (n, platform, id)),
+  '{23514,23514,23514,23514,23505,23505,ok}', 'digits only, for both platforms: another spelling is refused, the same number twice too');
 select is((select count(*)::int from public.ads_sync_targets('youtube')), 0, 'a provider without ad accounts has none');
 
 select vault.create_secret('Fixture-Ads-Token-0003', 'integ_meta_ads_test');
@@ -168,8 +182,35 @@ select results_eq(
   $$ values ('USD', 'currency_not_inr', 'payment_issue', null::bigint, null::bigint, 1000::bigint) $$, 'dollars: marked, counts kept, money empty and not 0');
 select is((select count(*)::int from public.ad_spend_intraday where ad_account_id = (pg_temp.a(2)).id), 0, 'and no spend for the cap alert');
 select is((select count(*)::int from public.ad_metrics_daily where ad_account_id in ((pg_temp.a(3)).id, (pg_temp.a(4)).id)), 0, 'no other account is touched');
-insert into public.ad_metrics_daily (ad_account_id, date, spend) values ((pg_temp.a(3)).id, (now() at time zone 'Asia/Kolkata')::date - 8, 1);
-select is((select is_new from public.ads_sync_targets('meta') where ad_account_id = (pg_temp.a(3)).id), false, 'an account with older days needs no long first read');
+-- The same campaign number in another account is another campaign.
+select public.ads_sync_write((pg_temp.a(2)).id, '[{"kind": "day", "date": "2026-12-24", "campaign": "91001", "campaign_name": "Not campaign 1", "spend": null, "impressions": 7},
+  {"kind": "campaign", "id": "91001", "name": "Not campaign 1", "status": "ACTIVE", "started_on": "2026-12-24"}]');
+select results_eq(
+  $$ select a.external_id, c.name, m.impressions from public.ad_metrics_daily m join public.ad_campaigns c on c.id = m.campaign_id join public.ad_accounts a on a.id = m.ad_account_id
+     where c.external_id = '91001' and m.date = '2026-12-24' order by 1 $$,
+  $$ values ('900000000000001', 'Campaign 1', 8000::bigint), ('900000000000002', 'Not campaign 1', 7) $$, 'each day is on the campaign of its own account');
+
+-- 35 days until a nightly read was finished, whatever days are stored (review M-1).
+create function pg_temp.fresh(n int) returns text language sql stable as $$
+  select concat_ws(' ', t.is_new, t.awaited, (pg_temp.a(n)).history_read_at is not null) from public.ads_sync_targets((pg_temp.a(n)).platform::text || case n when 4 then '_ads' else '' end) t
+  where t.ad_account_id = (pg_temp.a(n)).id;
+$$;
+insert into public.ad_accounts (id, brand_id, platform, external_id)
+select ('ad000000-0000-4000-8000-00000000000' || n)::uuid, (pg_temp.a(1)).brand_id, 'meta', '90000000000000' || n from generate_series(5, 6) n;
+select public.ads_sync_write((pg_temp.a(5)).id, '[{"kind": "account", "currency": "INR", "status": "connected"}, {"kind": "day", "date": "2026-11-01", "spend": "1"}]');
+select public.ads_sync_done((pg_temp.a(5)).id, now());
+select is(pg_temp.fresh(5), 't f f', 'an hourly read that wrote old days: still new, no longer awaited');
+select public.ads_sync_done((pg_temp.a(5)).id, null, 'graph.100', null, true);
+select is(pg_temp.fresh(5), 't f f', 'a nightly read that failed half way: still new');
+select public.ads_sync_done((pg_temp.a(5)).id, now(), p_history_read => true);
+select is(pg_temp.fresh(5), 'f f t', 'a nightly read to the end: not new');
+update public.ad_accounts set history_read_at = now() - interval '3 days' where id = (pg_temp.a(5)).id;
+select public.ads_sync_done((pg_temp.a(5)).id, now(), p_history_read => true);
+select is((pg_temp.a(5)).history_read_at, now() - interval '3 days', 'the first one counts');
+select is(pg_temp.fresh(4), 't t f', 'the same for Google Ads: new');
+select public.ads_sync_write((pg_temp.a(4)).id, '[{"kind": "account", "name": "Example Google", "currency": "INR", "status": "connected"}]');
+select public.ads_sync_done((pg_temp.a(4)).id, now(), p_history_read => true);
+select is(pg_temp.fresh(4), 'f f t', 'until its own nightly read is finished');
 select throws_ok($$ select public.ads_sync_write(gen_random_uuid(), '[]') $$, '22023', null, 'an account nobody entered is refused');
 select throws_ok($$ select public.ads_sync_write((pg_temp.a(1)).id, (select jsonb_agg('{}'::jsonb) from generate_series(1, 501))) $$, '22023', null, 'and so are more than 500 rows');
 
@@ -187,13 +228,23 @@ select is(pg_temp.health(1) || ' ' || (pg_temp.a(1)).name, 'connected - t Exampl
 select public.ads_sync_done((pg_temp.a(1)).id, null, 'Error for Example Tea Store', null);
 select is(pg_temp.health(1), 'connected unspecified_error t', 'a fault changes no health, and a provider''s text is not kept');
 select public.ads_sync_token_refused('meta', 'graph.190');
-select is(pg_temp.health(1) || ', ' || pg_temp.health(2) || ', ' || pg_temp.health(3) || ', ' || (pg_temp.a(4)).connection_status,
-  'token_expired graph.190 t, token_expired graph.190 t, request_sent graph.100 f, request_sent', 'a refused token: every Meta account that worked, and no other');
+select is(pg_temp.health(1) || ', ' || pg_temp.health(2) || ', ' || pg_temp.health(3) || ', ' || pg_temp.health(4),
+  'token_expired graph.190 t, token_expired graph.190 t, request_sent graph.100 f, connected - t', 'a refused token: every Meta account that worked, and no other');
 select public.ads_sync_done((pg_temp.a(1)).id, now() + interval '1 day');
 select is(pg_temp.health(1) || ' ' || ((pg_temp.a(1)).last_synced_at <= now()), 'connected - t true', 'an account read to its end has a working token; never fresh in the future');
 create temp table quiet on commit drop as select pg_temp.audits() as n;
 select public.ads_sync_done((pg_temp.a(1)).id, now() + interval '1 minute');
 select is(pg_temp.audits(), (select n from quiet), 'the same news within the hour writes nothing');
+create function pg_temp.as_dmh(q text) returns text language plpgsql as $$
+declare res text := 'ok';
+begin
+  perform set_config('request.jwt.claims', '{"sub": "a0000000-0000-4000-8000-000000000003", "role": "authenticated"}', true);
+  execute 'set local role authenticated';
+  begin execute q; exception when others then res := sqlstate; end;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '', true);
+  return res;
+end $$;
 create function pg_temp.as_person(q text) returns text language plpgsql as $$
 declare res text := 'ok';
 begin
@@ -208,5 +259,22 @@ select is(pg_temp.as_person($$ select public.ads_sync_write(gen_random_uuid(), '
   || pg_temp.as_person($$ insert into public.ad_spend_intraday values (gen_random_uuid(), now(), 1) $$), '42501 42501', 'nobody signed in writes them, the Founder included');
 select is((select count(*)::int from public.sync_runs r where r.provider = 'meta' and to_jsonb(r)::text like '%Fixture-Ads-Token%')
   + (select count(*)::int from public.audit_log l where to_jsonb(l)::text like '%Fixture-Ads-Token%'), 0, 'the token is in no run and no audit row');
+-- Only the sync says that the history was read.
+select is(pg_temp.as_dmh($$ update public.ad_accounts set history_read_at = now() where id = 'ad000000-0000-4000-8000-000000000001' $$) || ' '
+  || pg_temp.as_dmh($$ update public.ad_accounts set daily_cap = 600000 where id = 'ad000000-0000-4000-8000-000000000001' $$), '42501 ok', 'the Digital Marketing Head sets the cap, not history_read_at');
+-- The only account awaits access (review M-4): the runner closes such a run as no_accounts. The connection was set
+-- up 2 days ago and its first nightly run failed: late, and no longer late after that run.
+update public.integration_connections set created_at = now() - interval '2 days', connected_at = now() - interval '2 days' where provider = 'meta';
+insert into public.sync_runs (provider, job, connection_id, status, started_at, finished_at)
+values ('meta', 'meta.insights.daily', 'c3020000-0000-4000-8000-000000000001', 'failed', now() - interval '2 days', now() - interval '2 days');
+create function pg_temp.late() returns text language sql stable as $$
+  select coalesce(string_agg(job, ' '), '-') from private.stale_sources(now()) where provider = 'meta' and job = 'meta.insights.daily';
+$$;
+create temp table waiting on commit drop as
+  select pg_temp.late() as before, (public.sync_start('c3020000-0000-4000-8000-000000000001', 'meta.insights.daily') ->> 'run_id')::uuid as id;
+select public.sync_finish((select id from waiting), 'partial', '{"targets_total": 1, "targets_failed": 1}', 'no_accounts', null, p_up_to_date => true);
+select results_eq(
+  $$ select w.before, pg_temp.late(), c.status::text, c.last_error, c.last_ok_at = now() from waiting w, public.integration_connections c where c.provider = 'meta' $$,
+  $$ values ('meta.insights.daily', '-', 'connected', 'no_accounts', true) $$, 'nothing to read yet: the connection works and says so, and no source is late');
 select * from finish();
 rollback;

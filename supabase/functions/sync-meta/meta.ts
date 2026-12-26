@@ -3,9 +3,9 @@
 // Two jobs on the one Meta connection, at different minutes (private.sync_registry_meta):
 //   meta.spend.hourly     each account's health, today's spend (ad_spend_intraday) and the metrics of every day
 //                         since the last read, for the account and for each campaign.
-//   meta.insights.daily   the metrics of the last 7 days again (conversions arrive late; back to the last read
-//                         after an outage, up to 90 days; 35 days for an account with no history, so that month to
-//                         date is whole), then campaigns, ads with their fatigue inputs, and the ads that were
+//   meta.insights.daily   the metrics of the last 7 whole days and today again (conversions arrive late; back to the
+//                         last read after an outage, up to 90 days; 35 days until a nightly read of the account was
+//                         finished once, so that month to date is whole), then campaigns, ads with their fatigue inputs, and the ads that were
 //                         archived or deleted.
 //
 // Which accounts: the ones the team entered (public.ads_sync_targets). An account the token can also reach but
@@ -48,17 +48,18 @@ export const GRAPH_VERSION = "v26.0";
 const HOST = "graph.facebook.com";
 /** TODO(Q-26): the default, for every account. */
 export const ATTRIBUTION = ["7d_click", "1d_view"] as const;
-const DAYS = 7;
+/** Today, which is two hours old when the nightly job runs, and the 7 whole days before it. */
+const DAYS = 8;
 const FIRST_DAYS = 35;
 const DAY_MS = 86_400_000;
 
 // ---- The database side (20261226020000_30_ads_sync.sql) ----------------------------------------------------
 
 export interface MetaTarget extends Target {
-  /** As the team entered it: act_123 or 123. */
+  /** The account's number, digits only (a check on ad_accounts). */
   externalId: string;
   objective: string | null;
-  /** Nothing older than a week is stored yet. */
+  /** No nightly read of it was finished yet. */
   isNew: boolean;
 }
 
@@ -68,7 +69,8 @@ export type Row = { kind: Raw["kind"] } & Record<string, unknown>;
 export interface AdsStore {
   targets(): Promise<MetaTarget[]>;
   write(accountId: string, rows: Row[]): Promise<number>;
-  done(accountId: string, outcome: TargetOutcome): Promise<void>;
+  /** historyRead: this was a nightly read. */
+  done(accountId: string, outcome: TargetOutcome, historyRead: boolean): Promise<void>;
   /** The connection's token was refused: every account that worked shows it. */
   tokenRefused(code: string): Promise<void>;
 }
@@ -89,15 +91,17 @@ export function createAdsStore(db: RpcClient): AdsStore {
         externalId: String(a.external_id),
         objective: typeof a.objective === "string" ? a.objective : null,
         isNew: a.is_new === true,
+        awaited: a.awaited === true,
       }));
     },
     write: async (accountId, rows) => Number(await call("ads_sync_write", { p_ad_account_id: accountId, p_rows: rows })),
-    done: async (accountId, outcome) => {
+    done: async (accountId, outcome, historyRead) => {
       await call("ads_sync_done", {
         p_ad_account_id: accountId,
         p_read_to: outcome.ok ? outcome.readTo : null,
         p_error: outcome.ok ? null : outcome.code,
         p_status: outcome.ok ? null : outcome.status,
+        p_history_read: outcome.ok && historyRead,
       });
     },
     tokenRefused: async (code) => {
@@ -110,7 +114,8 @@ export function createAdsStore(db: RpcClient): AdsStore {
 
 type Json = Record<string, unknown>;
 const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
-const text = (v: unknown): string | null => (typeof v === "string" && v.trim() !== "" ? v.trim() : null);
+/** Without what Postgres cannot store (a zero character, half a surrogate pair): one name must not stop an account. */
+const text = (v: unknown): string | null => (typeof v === "string" ? v.replaceAll("\0", "").toWellFormed().trim() || null : null);
 const list = (v: unknown): Json[] => (Array.isArray(v) ? v.filter(isObject) : []);
 
 /** A decimal as a whole number of 1/10^places, half rounded away from 0. Refuses anything that is not a number. */
@@ -389,6 +394,8 @@ export function pauseFor(headers: Headers): number | undefined {
 export const classify = (accountNode: boolean): Classify => (status, body, headers) => {
   const error = isObject(body) && isObject(body.error) ? body.error : null;
   const code = error?.code;
+  // Refused by something before Meta's API, further on: no lost account either (the runner's default for 403).
+  if (code === undefined && status === 403 && !accountNode) return new SyncError("target", "http_403");
   if (typeof code !== "number" || !Number.isInteger(code) || code < 0 || code > 999_999) return null;
   const name = `graph.${code}`;
   // Expired, revoked, password changed, app removed (190 with any subcode), or the session behind it is gone.
@@ -554,13 +561,12 @@ export function createMetaConnectors(store: AdsStore, now: () => number = () => 
       hosts: [HOST],
       // Rules that read this data (P3-T04 adds them; a name with no rule yet does nothing).
       alertRules: hourly ? ["ad_account_disconnected", "ad_spend_cap"] : ["ad_account_disconnected"],
+      // From about 10 accounts, everyone takes more than one run.
+      openFirst: true,
       window: (at, lastRead) => lastDays(at, hourly ? 1 : DAYS, lastRead),
       listTargets: () => store.targets(),
       async fetchPage(ctx, target, window, cursor) {
-        const digits = /^(?:act_)?(\d{3,24})$/.exec(target.externalId.trim())?.[1];
-        // Not an ad account's number: Meta's "invalid parameter", without asking. The other accounts go on.
-        if (digits === undefined) throw new SyncError("target", "graph.100", { status: "access_removed" });
-        const account = `act_${digits}`;
+        const account = `act_${encodeURIComponent(target.externalId)}`;
         try {
           if (cursor === null) return await first(ctx, target, account, window, hourly);
           const place = readPlace(cursor);
@@ -575,7 +581,7 @@ export function createMetaConnectors(store: AdsStore, now: () => number = () => 
       },
       map: mapRecord,
       upsert: (rows, target) => store.write(target.id, rows),
-      targetDone: (target, outcome) => store.done(target.id, outcome),
+      targetDone: (target, outcome) => store.done(target.id, outcome, !hourly),
     };
   };
   return [connector(true), connector(false)];

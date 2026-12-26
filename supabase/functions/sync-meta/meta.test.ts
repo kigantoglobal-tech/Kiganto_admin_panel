@@ -28,7 +28,8 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const { rupee, dollar, closed } = ACCOUNT;
 
-function world(targets: MetaTarget[], lastRead: number | null = null) {
+function world(entered: MetaTarget[], lastRead: number | null = null) {
+  const targets = structuredClone(entered);
   const clock = { t: T0 };
   const lines: string[] = [];
   const stored: string[] = [];
@@ -65,8 +66,12 @@ function world(targets: MetaTarget[], lastRead: number | null = null) {
       for (const r of batch) rows.set([account, r.kind, r.date ?? r.at ?? r.id ?? "", r.campaign ?? ""].join("/"), r);
       return Promise.resolve(batch.length);
     },
-    done: (account: string, outcome: TargetOutcome) => {
+    done: (account: string, outcome: TargetOutcome, historyRead: boolean) => {
       done.push({ account, outcome });
+      // As public.ads_sync_done and ads_sync_targets do.
+      const target = targets.find((t) => t.id === account)!;
+      if (outcome.ok) target.awaited = false;
+      if (outcome.ok && historyRead) target.isNew = false;
       return Promise.resolve();
     },
     tokenRefused: (code: string) => {
@@ -189,11 +194,11 @@ Deno.test("hourly: health, today's spend, and today for the account and each cam
   assertEquals(w.done, [{ account: rupee.id, outcome: { ok: true, readTo: "2026-12-24T09:00:00.000Z" } }]);
 });
 
-Deno.test("daily: 7 days again, campaigns, ads with their fatigue inputs, and ads that are gone", async () => {
+Deno.test("daily: today and 7 whole days again, campaigns, ads with their fatigue inputs, and ads that are gone", async () => {
   const w = world([rupee], T0 - DAY);
   const graph = fakeGraph();
   assertEquals((await w.run("daily", graph)).state, "ok");
-  assertEquals(range(graph.asked[1]), { since: "2026-12-18", until: "2026-12-24" });
+  assertEquals(range(graph.asked[1]), { since: "2026-12-17", until: "2026-12-24" }, "a conversion added to the 17th is still read");
   assertEquals([...w.rows.keys()].filter((k) => k.includes("/day/") && k.endsWith("/")).length, 3, "the account's own days in the window");
   assertEquals(w.row(rupee, "day", "2026-12-23")!.spend, "100001", "half a paisa rounds up");
   assert(!w.rows.has(`${rupee.id}/spend/`), "today's spend is the other job's");
@@ -254,12 +259,58 @@ Deno.test("after an outage the window starts at the last good read; the same win
   assertEquals(w.row(rupee, "day", "2026-12-10")!.spend, "41010");
   const before = structuredClone(w.rows);
   await w.run("daily", graph);
-  assertEquals(range(graph.asked.filter((x) => x.what.endsWith("insights account"))[1]), { since: "2026-12-18", until: "2026-12-24" });
+  assertEquals(range(graph.asked.filter((x) => x.what.endsWith("insights account"))[1]), { since: "2026-12-17", until: "2026-12-24" });
   assertEquals(w.rows, before);
-  // An account with nothing older than a week: 35 days, so that its month to date is whole.
-  const fresh = fakeGraph();
-  await world([{ ...rupee, isNew: true }]).run("daily", fresh);
-  assertEquals(range(fresh.asked[1]), { since: "2026-11-20", until: "2026-12-24" });
+});
+
+Deno.test("35 days until a nightly read was finished: neither an hourly run nor a nightly one that failed half way ends that", async () => {
+  const w = world([{ ...rupee, isNew: true }], T0 - 10 * DAY);
+  const asked = async (job: "hourly" | "daily", graph = fakeGraph()) => {
+    await w.run(job, graph);
+    w.clock.t += HOUR;
+    return range(graph.asked[1]).since;
+  };
+  // Access came late: the hourly run writes the 10 days since the account was entered.
+  assertEquals(await asked("hourly"), "2026-12-14");
+  // The totals are written, then the campaigns' days are refused.
+  assertEquals(await asked("daily", fakeGraph((a) => (a.what.endsWith("insights campaign") ? refusal(100, { error_subcode: 1487534 }) : null))), "2026-11-20");
+  assertEquals([w.done.at(-1)!.outcome.ok, w.rows.has(`${rupee.id}/day/2026-12-10/`)], [false, true]);
+  assertEquals(await asked("daily"), "2026-11-20", "again from the start, campaigns included");
+  assert(await asked("daily") >= "2026-12-14", "finished: the usual days from now on");
+});
+
+Deno.test("30 accounts of 60 ads, 1.2 s a request: with the registry's own times everyone is read inside both limits", async () => {
+  const sql = await Deno.readTextFile(new URL("../../migrations/20261226021000_14f_meta_cron.sql", import.meta.url));
+  const slots = (job: string) => {
+    const [, minutes, hours] = sql.match(new RegExp(`'meta.${job}', 'sync-meta', 'meta', '[a-z]+', '([0-9,]+) (\\S+) \\* \\* \\*'`))!;
+    const [from, to] = hours === "*" ? [0, 23] : hours.split("-").map(Number);
+    const day = Array.from({ length: to - from + 1 }, (_, h) => minutes.split(",").map((m) => (from + h) * HOUR + Number(m) * 60_000)).flat();
+    return [0, 1, 2, 3, 4].flatMap((d) => day.map((ms) => Date.parse("2026-12-24T00:00:00Z") + d * DAY + ms));
+  };
+  const node = FIXTURES.act_900000000000001.node;
+  const many = Array.from({ length: 30 }, (_, i) => ({ ...rupee, id: `ad000000-0000-4000-8000-0000000001${10 + i}`, externalId: String(910000000000000 + i) }));
+  for (const [job, name, limit] of [["hourly", "spend.hourly", 3], ["daily", "insights.daily", 30]] as const) {
+    // And one that awaits access: it must not hold up the rounds.
+    const w = world([...many, { ...closed, awaited: true }]);
+    const graph = fakeGraph((a) => {
+      w.clock.t += 1_200;
+      if (a.what.startsWith("act_900000000000003")) return null;
+      const more = a.what.endsWith("/ads") && !a.url.searchParams.has("after");
+      return { body: a.what.endsWith("/") ? node : { data: a.what.endsWith("/ads") ? [{ id: "1" }] : [], paging: more ? { cursors: { after: "50" }, next: "x" } : {} } };
+    });
+    let good = NaN;
+    let worst = 0;
+    for (const [i, at] of slots(name).entries()) {
+      // Just before each run, from the second day on.
+      if (at - slots(name)[0] >= DAY) worst = Math.max(worst, at - good);
+      w.clock.t = at;
+      await w.run(job, graph);
+      assert(w.clock.t - at < 60_000, "a run ends before the next minute that is not free");
+      const complete = w.finished[i].completeAt;
+      if (complete !== null) good = Date.parse(complete);
+    }
+    assert(worst > 0 && worst < limit * HOUR, `${name}: ${(worst / HOUR).toFixed(1)} h`);
+  }
 });
 
 Deno.test("an account in dollars: marked, not converted; its day edge is its own", async () => {
@@ -293,7 +344,7 @@ Deno.test("error 190: the run stops, every account is marked together, and no te
 });
 
 Deno.test("one account without access is marked alone; a missing permission further on is not a lost account", async () => {
-  const w = world([rupee, dollar, closed, { ...closed, id: "ad000000-0000-4000-8000-000000000004", externalId: "tea store" }]);
+  const w = world([rupee, dollar, closed, { ...closed, id: "ad000000-0000-4000-8000-000000000004", externalId: "900000000000004" }]);
   const out = await w.run("hourly", fakeGraph());
   assertEquals([out.state, out.error, out.targets_failed], ["partial", "graph.100", 2]);
   assertEquals(w.done.map((d) => [d.account.at(-1), d.outcome.ok, d.outcome.ok ? null : d.outcome.status]), [
@@ -311,6 +362,21 @@ Deno.test("one account without access is marked alone; a missing permission furt
   const ads = world([rupee]);
   await ads.run("daily", fakeGraph((a) => (a.what.endsWith("/ads") ? refusal(200) : null)));
   assertEquals(ads.done[0].outcome, { ok: false, code: "graph.200", status: null });
+  // The same for a 403 that is not Meta's own: only the account's own request can say that access is gone.
+  for (const [what, status] of [["/", "access_removed"], ["insights campaign", null]] as const) {
+    const wall = world([rupee]);
+    await wall.run("hourly", fakeGraph((a) => (a.what.endsWith(what) ? { status: 403, body: "no" } : null)));
+    assertEquals(wall.done[0].outcome, { ok: false, code: "http_403", status });
+  }
+});
+
+Deno.test("the only account awaits access: nothing to read, not a failed sync; once it was read it is one", async () => {
+  const w = world([{ ...closed, awaited: true, isNew: true }]);
+  const out = await w.run("hourly", fakeGraph());
+  assertEquals([out.state, out.error, w.finished[0].upToDate, w.finished[0].completeAt], ["partial", "no_accounts", true, null]);
+  assertEquals(w.done[0].outcome, { ok: false, code: "graph.100", status: "access_removed" });
+  assertEquals((await world([closed]).run("hourly", fakeGraph())).state, "failed");
+  assertEquals((await world([{ ...closed, awaited: true }]).run("hourly", fakeGraph(say(refusal(100))))).state, "failed", "another fault is a fault");
 });
 
 Deno.test("rate limits: waits as long as Meta says, slows down past 75%, and leaves an account that has to wait too long", async () => {
@@ -372,6 +438,16 @@ Deno.test("an answer that is not what was asked for fails or is counted; it is n
   assertEquals([out.state, out.error, out.rows_failed], ["partial", "unusable_rows", 3]);
   assert(!bad.rows.has(`${rupee.id}/day/2026-12-24/`));
 
+  // More pages, and no cursor to ask for them: not the end of the list.
+  const cut = world([rupee]);
+  await cut.run("hourly", fakeGraph((a) => (a.what.endsWith("insights campaign") ? { body: { data: [], paging: { next: "https://graph.facebook.com/x" } } } : null)));
+  assertEquals(cut.done[0].outcome, { ok: false, code: "bad_json", status: null });
+
+  // A name Postgres cannot store: without those characters, and the account goes on.
+  const odd = world([rupee]);
+  await odd.run("hourly", fakeGraph((a) => (a.what.endsWith("/") ? { body: { ...FIXTURES.act_900000000000001.node, name: "Tea\0 store \ud83d" } } : null)));
+  assertEquals([odd.done[0].outcome.ok, odd.row(rupee, "account")!.name], [true, "Tea store \ufffd"]);
+
   // Nothing spent yet today is a known 0; days without delivery have no row.
   const quiet = world([rupee]);
   await quiet.run("hourly", fakeGraph((a) => (a.what.includes("insights") ? { body: { data: [] } } : null)));
@@ -388,21 +464,21 @@ Deno.test("the database calls: names, arguments, and no text of an error", async
     rpc: (name, args) => ({
       abortSignal: () => {
         calls.push([name, args]);
-        const data = name === "ads_sync_targets" ? [{ ad_account_id: rupee.id, external_id: "act_1", objective: null, is_new: true }] : 4;
+        const data = name === "ads_sync_targets" ? [{ ad_account_id: rupee.id, external_id: "101", objective: null, is_new: true, awaited: true }] : 4;
         return Promise.resolve({ data, error: null });
       },
     }),
   };
   const store = createAdsStore(db);
-  assertEquals(await store.targets(), [{ id: rupee.id, externalId: "act_1", objective: null, isNew: true }]);
+  assertEquals(await store.targets(), [{ id: rupee.id, externalId: "101", objective: null, isNew: true, awaited: true }]);
   assertEquals(await store.write(rupee.id, [{ kind: "ad_gone" }]), 4);
-  await store.done(rupee.id, { ok: true, readTo: "2026-12-24T09:00:00Z" });
-  await store.done(rupee.id, { ok: false, code: "graph.10", status: "access_removed" });
+  await store.done(rupee.id, { ok: true, readTo: "2026-12-24T09:00:00Z" }, true);
+  await store.done(rupee.id, { ok: false, code: "graph.10", status: "access_removed" }, true);
   await store.tokenRefused("graph.190");
   assertEquals(calls.slice(1), [
     ["ads_sync_write", { p_ad_account_id: rupee.id, p_rows: [{ kind: "ad_gone" }] }],
-    ["ads_sync_done", { p_ad_account_id: rupee.id, p_read_to: "2026-12-24T09:00:00Z", p_error: null, p_status: null }],
-    ["ads_sync_done", { p_ad_account_id: rupee.id, p_read_to: null, p_error: "graph.10", p_status: "access_removed" }],
+    ["ads_sync_done", { p_ad_account_id: rupee.id, p_read_to: "2026-12-24T09:00:00Z", p_error: null, p_status: null, p_history_read: true }],
+    ["ads_sync_done", { p_ad_account_id: rupee.id, p_read_to: null, p_error: "graph.10", p_status: "access_removed", p_history_read: false }],
     ["ads_sync_token_refused", { p_provider: "meta", p_error: "graph.190" }],
   ]);
 });

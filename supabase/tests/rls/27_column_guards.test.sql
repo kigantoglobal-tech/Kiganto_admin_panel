@@ -193,7 +193,7 @@ select is(
   array(select g.table_name || ' ' || g.kind || ' ' || coalesce(g.role, '-') || ' ' || array_to_string(g.columns, ',')
         from private.column_guard_rules() g order by 1),
   array['ad_accounts frozen - name,currency,connection_status',
-        'ad_accounts system - last_synced_at,last_error',
+        'ad_accounts system - last_synced_at,last_error,history_read_at',
         'ad_campaigns only * planned_launch_on,priority',
         'ad_campaigns roles team_lead priority',
         'ad_creatives only * studio_item_id',

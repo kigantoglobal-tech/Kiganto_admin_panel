@@ -4,9 +4,9 @@ import type { FetchLike } from "../_shared/http.ts";
 
 export const TOKEN = "Fixture-Meta-Token-Not-A-Credential-0002";
 export const ACCOUNT = {
-  rupee: { id: "ad000000-0000-4000-8000-000000000001", externalId: "act_900000000000001", objective: "sales", isNew: false },
-  dollar: { id: "ad000000-0000-4000-8000-000000000002", externalId: "900000000000002", objective: "leads", isNew: false },
-  closed: { id: "ad000000-0000-4000-8000-000000000003", externalId: "act_900000000000003", objective: null, isNew: false },
+  rupee: { id: "ad000000-0000-4000-8000-000000000001", externalId: "900000000000001", objective: "sales", isNew: false, awaited: false },
+  dollar: { id: "ad000000-0000-4000-8000-000000000002", externalId: "900000000000002", objective: "leads", isNew: false, awaited: false },
+  closed: { id: "ad000000-0000-4000-8000-000000000003", externalId: "900000000000003", objective: null, isNew: false, awaited: false },
 };
 
 type Json = Record<string, unknown>;

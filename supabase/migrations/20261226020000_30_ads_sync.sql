@@ -1,5 +1,5 @@
 -- P3-T02 (1 of 2): what an ads sync writes (docs/08 "Meta Marketing API"). Called by the edge function with the
--- service role only; no table, column, policy or grant on a table changes. Written for both ad platforms: sync-meta
+-- service role only; no policy and no grant on a table changes. Written for both ad platforms: sync-meta
 -- uses it now, and a second platform only sends the same rows.
 --
 --   ads_sync_targets        the accounts the team entered. The sync never creates one.
@@ -12,20 +12,40 @@
 -- Money arrives in paise. An account that is not in INR sends none (its money columns are empty), and says so in
 -- last_error: currency_not_inr.
 -- ad_accounts, ad_campaigns and ad_creatives are audited, so a row that did not change is not written.
+--
+-- Two changes on ad_accounts: history_read_at (spec/spec.py, G-03), and one form of the account's number, digits
+-- only. With act_123 and 123 both accepted one account was read twice and its brand's spend doubled.
+
+alter table public.ad_accounts add column history_read_at timestamptz;
+comment on column public.ad_accounts.history_read_at is 'When the first nightly read, which goes back 35 days, was finished; empty: the next one goes back as far [filled by: sys]';
+comment on column public.ad_accounts.external_id is 'The account number, digits only: no act_, no dashes [filled by: tl, admin]';
+alter table public.ad_accounts add constraint ad_accounts_external_id_digits check (external_id ~ '^[1-9][0-9]{2,23}$');
+-- Nobody signed in writes history_read_at. The list of guards belongs to every module, so its one line is changed
+-- where it stands: whatever else it holds by now is kept.
+do $$
+declare
+  v_def text := pg_get_functiondef('private.column_guard_rules()'::regprocedure);
+  v_old constant text := '(''ad_accounts'', ''system'', null, array[''last_synced_at'', ''last_error'']';
+begin
+  if position(v_old in v_def) = 0 then
+    raise exception 'P3-T02: the ad_accounts line of private.column_guard_rules was not found';
+  end if;
+  execute replace(v_def, v_old, '(''ad_accounts'', ''system'', null, array[''last_synced_at'', ''last_error'', ''history_read_at'']');
+end $$;
 
 create or replace function private.ads_platform(p_provider text) returns public.ad_platform
   language sql immutable set search_path = public, pg_temp as $$
   select (case p_provider when 'meta' then 'meta' when 'google_ads' then 'google' end)::public.ad_platform;
 $$;
 
--- is_new: no total older than a week is stored, so the first reads go back further than the usual 7 days.
+-- is_new: no nightly read was finished yet, so it goes back further than the usual days. Not judged by the days that
+-- are stored: an hourly run, or a nightly one that failed half way, may have written old ones.
+-- awaited: never read, and the platform may not have given us access yet (Target.awaited in _shared/connector.ts).
 create or replace function public.ads_sync_targets(p_provider text)
-  returns table (ad_account_id uuid, external_id text, objective text, is_new boolean)
+  returns table (ad_account_id uuid, external_id text, objective text, is_new boolean, awaited boolean)
   language sql stable security definer set search_path = public, pg_temp as $$
   select a.id, a.external_id, a.objective::text,
-         not exists (select 1 from public.ad_metrics_daily m
-                     where m.ad_account_id = a.id and m.campaign_id is null
-                       and m.date < (now() at time zone 'Asia/Kolkata')::date - 7)
+         a.history_read_at is null, a.connection_status = 'request_sent' and a.last_synced_at is null
   from public.ad_accounts a
   where a.platform = private.ads_platform(p_provider)
   order by a.id;
@@ -153,9 +173,10 @@ end $$;
 -- p_error null: the account was read to its end, and holds every change up to p_read_to (not now(): a long account
 -- can have been begun hours ago). Else a short code, and p_status when we have no access to it.
 -- An account that was never read stays request_sent: its access is still awaited, not lost.
+-- p_history_read: it was a nightly read, with everything it brings; the next one needs no 35 days.
 -- last_synced_at moves by 50 minutes or more, because the table is audited (as sync_finish does).
 create or replace function public.ads_sync_done(p_ad_account_id uuid, p_read_to timestamptz, p_error text default null,
-                                                p_status text default null) returns void
+                                                p_status text default null, p_history_read boolean default false) returns void
   language sql volatile security definer set search_path = public, pg_temp as $$
   with x as (
     select a.id,
@@ -165,14 +186,15 @@ create or replace function public.ads_sync_done(p_ad_account_id uuid, p_read_to 
       case when p_error is null and a.connection_status = 'token_expired' then 'connected'
            when p_error is null or p_status is null
                 or (a.connection_status = 'request_sent' and a.last_synced_at is null) then a.connection_status
-           else p_status::public.connection_status end as status
+           else p_status::public.connection_status end as status,
+      case when p_error is null and p_history_read then coalesce(a.history_read_at, now()) else a.history_read_at end as history
     from public.ad_accounts a where a.id = p_ad_account_id
   )
   update public.ad_accounts a
-  set last_synced_at = x.synced, last_error = x.error, connection_status = x.status, updated_at = now()
+  set last_synced_at = x.synced, last_error = x.error, connection_status = x.status, history_read_at = x.history, updated_at = now()
   from x
   where a.id = x.id
-    and ((a.last_error, a.connection_status) is distinct from (x.error, x.status)
+    and ((a.last_error, a.connection_status, a.history_read_at) is distinct from (x.error, x.status, x.history)
          or coalesce(a.last_synced_at, '-infinity') < x.synced - interval '50 minutes');
 $$;
 
@@ -185,11 +207,11 @@ $$;
 
 comment on function public.ads_sync_targets(text) is 'P3-T02 ads sync: the ad accounts of a provider that the team entered. service_role only.';
 comment on function public.ads_sync_write(uuid, jsonb) is 'P3-T02 ads sync: one page of accounts, days, spend, campaigns and ads of one account, on the natural keys. service_role only.';
-comment on function public.ads_sync_done(uuid, timestamptz, text, text) is 'P3-T02 ads sync: an account''s freshness, health and last error after its turn. service_role only.';
+comment on function public.ads_sync_done(uuid, timestamptz, text, text, boolean) is 'P3-T02 ads sync: an account''s freshness, health and last error after its turn. service_role only.';
 comment on function public.ads_sync_token_refused(text, text) is 'P3-T02 ads sync: marks the accounts of a provider token_expired. service_role only.';
 
 revoke all on function private.ads_platform(text) from public, anon, authenticated, service_role;
 revoke all on function public.ads_sync_targets(text), public.ads_sync_write(uuid, jsonb),
-  public.ads_sync_done(uuid, timestamptz, text, text), public.ads_sync_token_refused(text, text) from public, anon, authenticated;
+  public.ads_sync_done(uuid, timestamptz, text, text, boolean), public.ads_sync_token_refused(text, text) from public, anon, authenticated;
 grant execute on function public.ads_sync_targets(text), public.ads_sync_write(uuid, jsonb),
-  public.ads_sync_done(uuid, timestamptz, text, text), public.ads_sync_token_refused(text, text) to service_role;
+  public.ads_sync_done(uuid, timestamptz, text, text, boolean), public.ads_sync_token_refused(text, text) to service_role;

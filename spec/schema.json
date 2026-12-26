@@ -12402,7 +12402,7 @@
       "tl",
       "admin"
      ],
-     "desc": "act_... or customer id without dashes",
+     "desc": "The account number, digits only: no act_, no dashes",
      "imp": true,
      "pii": false
     },
@@ -12591,6 +12591,20 @@
       "sys"
      ],
      "desc": "Last sync error",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "history_read_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When the first nightly read, which goes back 35 days, was finished; empty: the next one goes back as far",
      "imp": false,
      "pii": false
     },

@@ -95,7 +95,7 @@ select is((select string_agg(distinct state || ' ' || resolution_note, ', ') fro
 
 -- One ad account that is not being read while the others are.
 insert into public.ad_accounts (id, brand_id, platform, external_id, connection_status, last_synced_at, created_at)
-select ('c3030000-0000-4000-8000-00000000000' || n)::uuid, (select id from public.brands order by created_at, id limit 1), 'meta', 'act_t301' || n,
+select ('c3030000-0000-4000-8000-00000000000' || n)::uuid, (select id from public.brands order by created_at, id limit 1), 'meta', '900000301' || n,
        s::public.connection_status, pg_temp.t(h), pg_temp.t(-1000)
 from (values (1, 'connected', 57), (2, 'connected', 60.5), (3, 'access_removed', 1)) x(n, s, h);
 select pg_temp.run(61);

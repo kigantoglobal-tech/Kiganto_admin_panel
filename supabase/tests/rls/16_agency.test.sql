@@ -157,8 +157,8 @@ insert into public.studio_items (id, brand_id, type, title, owner_id, due_on) va
    'a0000000-0000-4000-8000-000000000004', '2026-12-30');
 -- AA1 on b1, AA2 on b3.
 insert into public.ad_accounts (id, brand_id, platform, external_id, name) values
-  ('16100000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', 'meta', 't04-act-1', 'Demo foods Meta'),
-  ('16100000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000003', 'google', 't04-act-2', 'Sample skincare Google');
+  ('16100000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', 'meta', '9000004001', 'Demo foods Meta'),
+  ('16100000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000003', 'google', '9000004002', 'Sample skincare Google');
 insert into public.ad_campaigns (id, ad_account_id, external_id, name) values
   ('16110000-0000-4000-8000-000000000001', '16100000-0000-4000-8000-000000000001', 't04-cmp-1', 'Winter menu'),
   ('16110000-0000-4000-8000-000000000002', '16100000-0000-4000-8000-000000000002', 't04-cmp-2', 'Serum launch');
@@ -225,7 +225,7 @@ insert into public.creator_outreach (id, creator_id, brand_id, campaign_id, by_i
 select is(pg_temp.matrix('select 1 from public.ad_accounts'),
   pg_temp.want('2 2 2 0 2 0 0 2 1 1 0 0 0 0'), 'ad_accounts: reads by brand and the Performance Ads department');
 select is(pg_temp.matrix($q$ insert into public.ad_accounts (brand_id, platform, external_id)
-    values ('b0000000-0000-4000-8000-000000000001', 'meta', 't04-act-9') returning id $q$),
+    values ('b0000000-0000-4000-8000-000000000001', 'meta', '9000004009') returning id $q$),
   pg_temp.want('42501 42501 1 42501 42501 42501 42501 42501 1 1 42501 42501 42501 42501'),
   'ad_accounts insert (b1): DMH, TL, Employee (§3 W); the Founder, BH, Head of Sales and the AM only read');
 select is(pg_temp.matrix($q$ update public.ad_accounts set daily_cap = 5000 where id = '16100000-0000-4000-8000-000000000002' $q$),
@@ -458,7 +458,7 @@ select is(pg_temp.reads_on('a0000000-0000-4000-8000-000000000003', array(select 
           pg_temp.each(array(select t from mod) || array['creators_public'], ' 0'),
   'exit_on passed, status unchanged: the DMH reads nothing in every agency table and view');
 select is(pg_temp.run_on('a0000000-0000-4000-8000-000000000003', -1,
-    $q$ insert into public.ad_accounts (brand_id, platform, external_id) values ('b0000000-0000-4000-8000-000000000001', 'meta', 't04-act-y') $q$),
+    $q$ insert into public.ad_accounts (brand_id, platform, external_id) values ('b0000000-0000-4000-8000-000000000001', 'meta', '9000004008') $q$),
   '42501', 'exit_on passed: the DMH cannot write an ad account');
 
 -- The DMH reads rows in all 19 tables above. Once exited, nothing.
@@ -467,7 +467,7 @@ select is(pg_temp.reads_of('a0000000-0000-4000-8000-000000000003', array(select 
   pg_temp.each(array(select t from mod) || array['creators_public'], ' 0'),
   'exited DMH: 0 rows in every agency table and view');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000003',
-    $q$ insert into public.ad_accounts (brand_id, platform, external_id) values ('b0000000-0000-4000-8000-000000000001', 'meta', 't04-act-x') $q$),
+    $q$ insert into public.ad_accounts (brand_id, platform, external_id) values ('b0000000-0000-4000-8000-000000000001', 'meta', '9000004007') $q$),
   '42501', 'exited DMH: cannot write');
 
 select * from finish();

@@ -180,3 +180,86 @@ Also tested: the outage window, one account without access, another currency, a 
 - [Authorization](https://developers.facebook.com/docs/marketing-api/get-started/authorization/), [system user tokens](https://developers.facebook.com/docs/business-management-apis/system-users/install-apps-and-generate-tokens)
 
 Not found on these pages, taken from general knowledge: subcode 33, error 803, `collection_thumbnails`, the `ad.id` filter, that budgets are in paise, and that spend is in rupees.
+
+# Round 2
+
+Answers `P3-T02-review.md` (FAIL: 4 Medium, 5 Low). Started from df87fad. The two unmerged migrations were changed in place. Nothing committed. Where round 1 above says something else (times, 7 days, `act_123`, the open point "same account twice"), this part holds.
+
+## What was fixed
+
+| Point | Fix | Test that holds it |
+|---|---|---|
+| **M-1** 35 days lost | New column `ad_accounts.history_read_at` (spec). Set when a nightly read of the account ends; `is_new` now means it is empty. Both providers | `meta.test.ts` "35 days until a nightly read was finished" (access after 10 days; campaigns refused half way). `03_ads_sync`: the same in SQL, and for a Google account |
+| **M-2** entered twice | Check `ad_accounts_external_id_digits`: digits only, no leading zero, 3 to 24 digits, for **both** platforms. `act_123` is refused, and a second `123` by the unique key | `03_ads_sync`: 7 spellings |
+| **M-3** late with 10 accounts | `openFirst` in the runner, set by both Meta jobs: a run goes on with what the last one left open before it asks the others. Times: hourly at :07, :27, :47; nightly every 10 minutes from 20:02 to 23:52 UTC | `meta.test.ts` runs the real runner with 30 accounts of 60 ads at the times read from the migration. `runner.test.ts` "openFirst" |
+| **M-4** false alert | The runner knows `Target.awaited` (never read, access not given yet). When there are no others the run closes as `no_accounts` | `runner.test.ts`, `meta.test.ts`; `03_ads_sync`: a late source is no longer late after such a run |
+| **L-1** | 8 days: today and the 7 whole days before it | "daily: today and 7 whole days again" |
+| **L-2** | `docs/08` setup: app given to the system user, under 15% errors, `LIVE_CALLS` reminder (one switch for email, push, WhatsApp and Calendar too), and that the page to enter accounts comes with P3-T04, so steps 4 to 6 wait for it | |
+| **L-3** | A 403 without Meta's body on a later request: `http_403`, health unchanged. On the account's own request it still means no access | "one account without access is marked alone" |
+| **L-4** | Zero characters and half surrogate pairs are taken out of texts | "an answer that is not what was asked for" |
+| **L-5** | Three tests: more pages without a cursor; the same campaign number in two accounts; a refused token leaves a **connected** Google account alone | `meta.test.ts`, `03_ads_sync` |
+
+**M-3, what I tried.** I first also blocked a new round while anything was open. The simulation showed that this changes nothing, and a mutant without it passed every test, so I took it out. Going on with the open ones first is what helps. A slow account still gets half of the time at most, and the 33 old runner tests are unchanged.
+
+## The review's simulation again
+
+1.2 s a request, 0.05 s a database call, 60 ads each, 8 days, the real runner and connector. "Good up to": the oldest value just before a run.
+
+| Accounts | Hourly (limit 3 h) | Nightly (limit 30 h) |
+|---|---|---|
+| 10 | 0.3 h | 21.2 h |
+| 20 | 1.3 h | 22.0 h |
+| **30** | **2.0 h** | **23.0 h** |
+| 40 | 2.7 h | 23.8 h |
+| 30, new times but the old runner | 2.7 h | 46.7 h, late |
+| 30, old nightly times but the new runner | | 69.0 h, late |
+| 30, at 2 s a request and 0.2 s a database call | 3.7 h, late | 45.5 h, late |
+
+**The last line is the limit of this fix:** if Meta answers much slower than assumed, 30 accounts need more times in `private.sync_registry_meta()`. The page and the alert will say so. Real speed can only be measured on a real connection.
+
+## Commands run and real output
+
+```
+function tests (Node shim)
+  sync-meta/meta.test.ts      22 passed, 0 failed (22 tests)
+  _shared/runner.test.ts      35 passed, 0 failed (35 tests)     33 old ones, 2 new
+strict tsc on both test files and what they import: exit 0
+
+kdb.sh up t302: 87 migrations; integrations/, alerts/, rls/, schema/, threads/02, triggers/audit*
+kdb summary: files=69 tests=9665 failed_files=0
+  integrations/01 118, 02 9, 03 51; alerts/10 38; rls/27 103; schema/00_spec_columns 2564
+python spec/spec.py twice: no further diff (1633 columns, 2564 schema tests)
+```
+
+After that run one test in `03_ads_sync` was made stronger (M-4) and the file run again: 51 of 51. One comment line of `20261226021000` also changed. Not run: `kdb.sh all` (as told), Deno, web. `kdb-t302` is removed.
+
+**Mutants** (2, both caught, undone):
+- the runner ignores `openFirst`: 1 runner test and the test with 30 accounts fail;
+- a campaign looked up without its account (survived in the review): 1 pgTAP test fails.
+
+A third change, dropping the extra rule on new rounds, is the one described under M-3. The review's other two survivors now have tests, but I did not run those mutants again.
+
+## Changed files in this round
+
+- `supabase/functions/_shared/connector.ts` (`openFirst`, `Target.awaited`), `runner.ts`, `runner.test.ts`
+- `supabase/functions/sync-meta/` (`meta.ts`, `fixtures.ts`, `meta.test.ts`), both `20261226020000` and `20261226021000`, `03_ads_sync.test.sql`
+- `spec/spec.py` (one column, one description) and its generated files, `docs/08-integrations.md`, `ci.yml` (sync-meta's test may read the migrations)
+- `rls/27`: the guard list names `history_read_at`. `alerts/10`, `rls/16`, `rls/24`, `rls/29`, `threads/02`: made-up account numbers are digits now
+
+The guard list (`private.column_guard_rules`) is changed in place, one line, as P3-T01 did, so other branches' lines stay.
+
+## For P3-T03
+
+- `ads_sync_targets(p_provider)` returns one more column: `awaited boolean`. Put it on the target.
+- `ads_sync_done(p_ad_account_id, p_read_to, p_error, p_status, p_history_read boolean default false)`. The nightly job must send `true`, or `is_new` never ends.
+- `is_new` means `ad_accounts.history_read_at is null`.
+- Google customer ids: digits only, checked by the database.
+- Set `openFirst: true` when the accounts need more than one run.
+- `ads_sync_write` is unchanged. Names with a zero character must be cleaned in TypeScript, as `text()` in `meta.ts` does.
+
+## Open
+
+- **Types must be regenerated:** `ad_accounts.history_read_at`, `ads_sync_targets.awaited`, `ads_sync_done.p_history_read`.
+- Free minutes for P3-T05 on this connection: :17, :37, :57.
+- More than about 33 awaited accounts and none working: one run cannot ask them all, so it can still end as `failed`. Not handled.
+- The button names for giving an app to a system user are from general knowledge; the review could not open Meta's help page either.

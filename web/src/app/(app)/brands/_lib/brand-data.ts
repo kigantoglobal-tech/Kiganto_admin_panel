@@ -284,6 +284,8 @@ export interface BrandContact {
   receives_daily_report: boolean | null;
   whatsapp_opt_in: boolean | null;
   whatsapp_opt_in_at: string | null;
+  /** This number said STOP on WhatsApp, on whatever brand (P3-T09); nothing goes there until newer consent. */
+  whatsapp_stopped_at?: string | null;
   /** Sent back with an edit (Filled.tsx). */
   updated_at: string;
 }
@@ -299,7 +301,7 @@ export async function loadContacts(
       .from("brand_contacts_public")
       .select(
         "id, name, designation, email, phone, is_primary, is_decision_maker, is_billing, is_approver, " +
-          "receives_daily_report, whatsapp_opt_in, whatsapp_opt_in_at, updated_at",
+          "receives_daily_report, whatsapp_opt_in, whatsapp_opt_in_at, whatsapp_stopped_at, updated_at",
       )
       .eq("brand_id", brandId)
       .is("archived_at", null) // archived ones are in History

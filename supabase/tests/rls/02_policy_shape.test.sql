@@ -23,9 +23,9 @@ insert into t03_tables values
   ('brands'), ('brand_contacts'), ('brand_members'), ('brand_links'), ('client_issues'),
   -- Catalogue (6)
   ('services'), ('contracts'), ('contract_services'), ('sows'), ('sow_items'), ('monthly_deliverables'),
-  -- Sales (7)
+  -- Sales (8; platform_access since P2-T05)
   ('opportunities'), ('opportunity_stage_history'), ('calls'), ('growth_plans'), ('proposals'),
-  ('proposal_follow_ups'), ('onboarding_items'),
+  ('proposal_follow_ups'), ('onboarding_items'), ('platform_access'),
   -- Billing (2)
   ('invoices'), ('payments');
 
@@ -71,13 +71,13 @@ select is(
 select is_empty(
   $$ select c.relname::text from pg_class c join t03_tables t on t.t = c.relname
      where c.relnamespace = 'public'::regnamespace and not c.relrowsecurity $$,
-  'RLS is on for the 31 tables');
+  'RLS is on for the 32 tables');
 select results_eq(
   $$ select t.t, coalesce((select string_agg(p.cmd, ',' order by p.cmd) from pg_policies p
                           where p.schemaname = 'public' and p.tablename = t.t), '')
      from t03_tables t order by 1 $$,
   $$ select t, 'INSERT,SELECT,UPDATE' from t03_tables order by 1 $$,
-  'each of the 31 tables has exactly one select, one insert and one update policy');
+  'each of the 32 tables has exactly one select, one insert and one update policy');
 select is_empty(
   $$ select p.tablename || '.' || p.policyname from pg_policies p join t03_tables t on t.t = p.tablename
      where p.schemaname = 'public' and (p.roles <> '{authenticated}'::name[] or p.permissive <> 'PERMISSIVE') $$,
@@ -129,6 +129,7 @@ select is(
         'brands.guard_stamp_health -> guard_stamp_health',
         'budget_plans.guard_columns -> guard_columns',
         'business_units.guard_head_person_id -> guard_top_only_columns',
+        'calls.guard_calls -> guard_calls',
         'campaign_creators.guard_columns -> guard_columns',
         'campaign_creators.guard_creator_stage -> guard_creator_stage',
         'candidates.guard_columns -> guard_columns',
@@ -136,6 +137,7 @@ select is(
         'competitor_snapshots.guard_columns -> guard_columns',
         'content_items.guard_columns -> guard_columns',
         'content_items.guard_content_items -> guard_content_items',
+        'contract_services.guard_contract_services -> guard_contract_services',
         'contracts.guard_columns -> guard_columns',
         'contracts.guard_contracts -> guard_contracts',
         'creator_outreach.guard_creator_outreach -> guard_creator_outreach',
@@ -145,8 +147,11 @@ select is(
         'decisions.guard_decisions -> guard_decisions',
         'departments.guard_columns -> guard_columns',
         'departments.guard_lead_person_id -> guard_top_only_columns',
+        'employee_onboarding_items.guard_onboarding_items -> guard_onboarding_items',
+        'growth_plans.guard_growth_plans -> guard_growth_plans',
         'handoffs.guard_handoff_studio_item -> guard_handoff_studio_item',
         'handoffs.guard_handoffs -> guard_handoffs',
+        'hr_requests.guard_hr_requests -> guard_hr_requests',
         'hr_requests.guard_request_decisions -> guard_request_decisions',
         'imports.guard_columns -> guard_columns',
         'imports.guard_imports -> guard_imports',
@@ -154,16 +159,24 @@ select is(
         'integration_connections.guard_columns -> guard_integration_connections',  -- P3-T01
         'invoices.guard_columns -> guard_columns',
         'invoices.guard_invoices -> guard_invoices',
-        'leave_requests.guard_request_decisions -> guard_request_decisions',
+        'leave_requests.guard_leave_requests -> guard_leave_requests',
+    'leave_requests.guard_request_decisions -> guard_request_decisions',
         'meeting_participants.guard_columns -> guard_columns',
         'meetings.guard_columns -> guard_columns',
         'monthly_deliverables.guard_columns -> guard_columns',
+        'onboarding_items.guard_onboarding_items -> guard_deal_onboarding_items',
         'opportunities.guard_account_manager -> guard_account_manager',
+        'opportunities.guard_leads -> guard_leads',
+        'opportunities.guard_opportunities -> guard_opportunities',
         'payments.guard_columns -> guard_columns',
         'payments.guard_payments -> guard_payments',
         'people.guard_people -> guard_people',
         'people.guard_people_self -> guard_people_self',
+        'people_private.guard_people_private -> guard_people_private',
         'performance_reviews.guard_performance_reviews -> guard_performance_reviews',
+        'platform_access.guard_platform_access -> guard_platform_access',
+        'policy_acknowledgements.guard_policy_acknowledgements -> guard_policy_acknowledgements',
+        'proposal_follow_ups.guard_proposal_follow_ups -> guard_proposal_follow_ups',
         'proposals.guard_columns -> guard_columns',
         'proposals.guard_proposal_preparer -> guard_proposal_preparer',
         'proposals.guard_proposals -> guard_proposals',
@@ -179,9 +192,11 @@ select is(
         'setup_requests.guard_setup_approver -> guard_setup_approver',
         'social_accounts.guard_columns -> guard_columns',
         'social_accounts.guard_social_accounts -> guard_social_accounts',
+        'sow_items.guard_sow_items -> guard_sow_items',
+        'sows.guard_sows -> guard_sows',
         'studio_items.guard_studio_items -> guard_studio_items',
         'tasks.guard_tasks -> guard_tasks'],
-  'the guard triggers exist: unit head, department lead, people, service department and unit; alert rules and performance reviews (P1-T04 round 2, QA D-6 and M-3; checked in 03_policy_shape_t04); tasks and handoffs (P1-T04m round 2, L-3 and L-2; checked in 25_workflow_integrity); the P1-T04b column guards (pinned with their trigger types and the column table in 27_column_guards); P2-T06 invoices and payments (checked in triggers/billing)');
+  'the guard triggers exist: unit head, department lead, people, service department and unit; alert rules and performance reviews (P1-T04 round 2, QA D-6 and M-3; checked in 03_policy_shape_t04); tasks and handoffs (P1-T04m round 2, L-3 and L-2; checked in 25_workflow_integrity); the P1-T04b column guards (pinned with their trigger types and the column table in 27_column_guards); the P2-T02 sales guards (triggers/sales); P2-T06 invoices and payments (checked in triggers/billing); P4-T06 leave, HR requests, policies, joiner items and private details (checked in triggers/people)');
 select is_empty(
   $$ select p.oid::regprocedure::text from pg_proc p
      where p.pronamespace = 'private'::regnamespace and p.proname in ('guard_top_only_columns', 'guard_people')

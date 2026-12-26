@@ -8,7 +8,7 @@
 -- has passed in IST gets nothing, whatever their status; exit_on today changes nothing; then an exited
 -- person gets nothing either.
 begin;
-select plan(22);
+select plan(24);
 
 -- ---- sign-in (same harness as P1-T03 10_org .. 14_billing) ---------------------------------------------
 -- Each seeded person is linked to a fictional auth user id equal to their person id, inside this
@@ -174,12 +174,12 @@ select is(pg_temp.matrix('select 1 from public.defects'),
 select is(pg_temp.matrix($q$ insert into public.defects (project_id, title, severity, reported_on)
     values ('18000000-0000-4000-8000-000000000001', 'Typo', 'low', '2026-12-22') returning id $q$),
   pg_temp.want('42501 1 42501 1 42501 42501 42501 42501 42501 1 42501 42501 42501 42501'), 'defects insert (TP1): BH, OH, member Employee');
-select is(pg_temp.matrix($q$ update public.defects set status = 'fixing' where id = '18100000-0000-4000-8000-000000000002' $q$),
+select is(pg_temp.matrix($q$ update public.defects set status = 'fixed' where id = '18100000-0000-4000-8000-000000000002' $q$),
   pg_temp.want('0 1 0 1 0 1 0 1 0 0 0 0 0 0'), 'defects update (TP2): BH, OH, owner exec, AM; the TL and the Employee read only');
 select is(pg_temp.matrix($q$ update public.defects set project_id = '18000000-0000-4000-8000-000000000002'
                              where id = '18100000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 1 0 1 0 0 0 0 0 42501 0 0 0 0'),
-  'moving a TP1 defect to TP2: BH and OH write both; the Employee works on TP1 only');
+  pg_temp.want('0 42501 0 42501 0 0 0 0 0 42501 0 0 0 0'),
+  'moving a TP1 defect to TP2: refused to all (P4-T08: a defect stays on its project)');
 
 -- ---- releases ---------------------------------------------------------------------------------------
 select is(pg_temp.matrix('select 1 from public.releases'),
@@ -195,11 +195,16 @@ select is(pg_temp.matrix('select 1 from public.incidents'),
   pg_temp.want('1 1 0 1 0 0 0 0 0 1 0 0 0 0'), 'incidents: as TP1');
 select is(pg_temp.matrix($q$ insert into public.incidents (project_id, severity, started_at, release_id)
     values ('18000000-0000-4000-8000-000000000001', 'high', now(), '18200000-0000-4000-8000-000000000001') returning id $q$),
-  pg_temp.want('42501 1 42501 1 42501 42501 42501 42501 42501 1 42501 42501 42501 42501'), 'incidents insert (TP1, its release): TP1''s workers');
+  pg_temp.want('42501 1 42501 1 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501'), 'incidents insert (TP1, naming its release): BH, OH (P4-T08: the lead side names the release)');
+select is(pg_temp.matrix($q$ insert into public.incidents (project_id, severity, started_at)
+    values ('18000000-0000-4000-8000-000000000001', 'high', now()) returning id $q$),
+  pg_temp.want('42501 1 42501 1 42501 42501 42501 42501 42501 1 42501 42501 42501 42501'), 'incidents insert (TP1): TP1''s workers');
 select is(pg_temp.matrix($q$ insert into public.incidents (project_id, severity, started_at, release_id)
     values ('18000000-0000-4000-8000-000000000001', 'high', now(), '18200000-0000-4000-8000-000000000002') returning id $q$),
   pg_temp.everyone('42501'), 'R2: a TP1 incident naming TP2''s release: refused to all');
 select is(pg_temp.matrix($q$ update public.incidents set cause = 'Config' where id = '18300000-0000-4000-8000-000000000001' $q$),
+  pg_temp.want('0 1 0 1 0 0 0 0 0 42501 0 0 0 0'), 'incidents cause (TP1): BH, OH (P4-T08: the lead side); the Employee is refused');
+select is(pg_temp.matrix($q$ update public.incidents set restored_at = now() where id = '18300000-0000-4000-8000-000000000001' $q$),
   pg_temp.want('0 1 0 1 0 0 0 0 0 1 0 0 0 0'), 'incidents update (TP1): TP1''s workers');
 select is(pg_temp.matrix($q$ update public.incidents set release_id = '18200000-0000-4000-8000-000000000002'
                              where id = '18300000-0000-4000-8000-000000000001' $q$),
@@ -215,7 +220,7 @@ select is(pg_temp.matrix($q$ insert into public.evaluations (project_id, release
     values ('18000000-0000-4000-8000-000000000002', '18200000-0000-4000-8000-000000000001', 'lcp_ms', 1800) returning id $q$),
   pg_temp.everyone('42501'), 'R2: a TP2 evaluation naming TP1''s release: refused to all');
 select is(pg_temp.matrix($q$ update public.evaluations set target = 90 where id = '18400000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 1 0 1 0 1 0 1 0 0 0 0 0 0'), 'evaluations update (TP2): TP2''s workers');
+  pg_temp.want('0 1 0 1 0 42501 0 42501 0 0 0 0 0 0'), 'evaluations update (TP2): BH, OH (P4-T08: the lead side corrects a run); the owner and the AM are refused');
 
 -- =====================================================================================================
 create temp table mod (t text) on commit drop;

@@ -54,7 +54,7 @@ insert into public.invoices (id, brand_id, kind, period_month, issued_on, due_on
   ('09700000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', 'tax_invoice', '2026-11-01',
    '2026-11-01', '2026-11-08', 15000000, 2700000, 17700000, 'sent');
 insert into public.ad_accounts (id, brand_id, platform, external_id, name) values
-  ('09700000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000001', 'meta', 't09-act-1', 'Demo foods Meta');
+  ('09700000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000001', 'meta', '9000007001', 'Demo foods Meta');
 insert into public.studio_items (id, brand_id, type, title, owner_id, due_on) values
   ('09700000-0000-4000-8000-000000000003', 'b0000000-0000-4000-8000-000000000003', 'photo', 'Serum flat lays',
    'a0000000-0000-4000-8000-000000000004', '2026-12-30');

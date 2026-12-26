@@ -1,0 +1,681 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useActionState, useState } from "react";
+import { Field } from "@/app/(app)/tasks/_components/BlockerForms";
+import { FormSelect } from "@/components/forms/FormSelect";
+import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
+import { Button } from "@/components/ui/button";
+import { ENUM_VALUES, enumLabel } from "@/lib/enums";
+import {
+  acknowledgePolicy,
+  askHr,
+  askLeave,
+  assignPolicy,
+  moveHrRequest,
+  moveLeave,
+  type PeopleFormState,
+  saveCapacity,
+  savePerson,
+  savePrivate,
+} from "../actions";
+import type { PrivateDetails } from "../_lib/data";
+import { LEAVE_KINDS, LEAVE_LABEL, type Place, WEEKDAYS } from "../_lib/model";
+import type { PersonFields } from "../_lib/schema";
+import { FilledNotice, useFilled, useFilledAction } from "./Filled";
+import { tickJoinerItem } from "./JoinerSetupPanel.actions";
+
+const FORM = "flex max-w-xl flex-col gap-4";
+
+function Message({ state }: { state: PeopleFormState }) {
+  if (state.error)
+    return (
+      <p role="alert" className="text-status-critical text-sm">
+        {state.error}
+      </p>
+    );
+  if (state.saved)
+    return (
+      <p role="status" className="text-status-ok text-sm">
+        {state.message ?? "Saved."}
+      </p>
+    );
+  return null;
+}
+
+// -------------------------------------------------------------------- leave
+
+export function AskLeaveForm() {
+  const [state, action, pending] = useActionState(askLeave, {});
+  const v = state.values ?? {};
+  const f = state.fields ?? {};
+  return (
+    <form action={action} className={FORM} aria-label="Ask for leave">
+      <Field id="leave-kind" label="Kind of leave" error={f.kind}>
+        <FormSelect
+          id="leave-kind"
+          name="kind"
+          required
+          defaultValue={v.kind ?? ""}
+          className={INPUT}
+        >
+          <option value="">Choose the kind</option>
+          {LEAVE_KINDS.map((kind) => (
+            <option key={kind} value={kind}>
+              {LEAVE_LABEL[kind]}
+            </option>
+          ))}
+        </FormSelect>
+      </Field>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field id="leave-from" label="First day" error={f.from_date}>
+          <input
+            id="leave-from"
+            name="from_date"
+            type="date"
+            required
+            defaultValue={v.from_date ?? ""}
+            className={INPUT}
+          />
+        </Field>
+        <Field id="leave-to" label="Last day" error={f.to_date}>
+          <input
+            id="leave-to"
+            name="to_date"
+            type="date"
+            required
+            defaultValue={v.to_date ?? ""}
+            className={INPUT}
+          />
+        </Field>
+      </div>
+      <Field
+        id="leave-reason"
+        label="Reason (optional)"
+        error={f.reason}
+        hint="Your managers and HR read it. Your team sees only that you are away."
+      >
+        <textarea
+          id="leave-reason"
+          name="reason"
+          rows={2}
+          maxLength={500}
+          defaultValue={v.reason ?? ""}
+          className={INPUT}
+        />
+      </Field>
+      <Message state={state} />
+      <div>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Sending" : "Ask for leave"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** Buttons that move a request on, each one naming whose it is. */
+function MoveButtons({
+  action: move,
+  id,
+  seen,
+  moves,
+  about,
+}: {
+  action: typeof moveLeave;
+  id: string;
+  seen: string;
+  moves: readonly { to: string; label: string; primary?: boolean }[];
+  about: string;
+}) {
+  const [state, action, pending] = useActionState(move, {});
+  return (
+    <form
+      action={action}
+      className="flex flex-wrap items-center gap-2"
+      aria-label={`Move ${about}`}
+    >
+      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="seen" value={seen} />
+      {moves.map((m) => (
+        <Button
+          key={m.to}
+          type="submit"
+          name="to"
+          value={m.to}
+          size="sm"
+          variant={m.primary ? "default" : "outline"}
+          disabled={pending}
+          aria-label={`${m.label}, ${about}`}
+        >
+          {m.label}
+        </Button>
+      ))}
+      <Message state={state} />
+    </form>
+  );
+}
+
+export function LeaveButtons({
+  id,
+  seen,
+  about,
+  decide,
+  cancel,
+}: {
+  id: string;
+  seen: string;
+  about: string;
+  decide: boolean;
+  cancel: "Withdraw" | "Cancel leave" | null;
+}) {
+  const moves = [
+    ...(decide
+      ? [
+          { to: "approved", label: "Approve", primary: true },
+          { to: "declined", label: "Decline" },
+        ]
+      : []),
+    ...(cancel ? [{ to: "cancelled", label: cancel }] : []),
+  ];
+  return moves.length === 0 ? null : (
+    <MoveButtons
+      action={moveLeave}
+      id={id}
+      seen={seen}
+      moves={moves}
+      about={about}
+    />
+  );
+}
+
+// -------------------------------------------------------------- HR requests
+
+export function AskHrForm() {
+  const [state, action, pending] = useActionState(askHr, {});
+  return (
+    <form action={action} className={FORM} aria-label="Ask HR">
+      <Field
+        id="hr-summary"
+        label="What do you need?"
+        error={state.fields?.summary}
+        hint="Only HR reads this. Never write salary, bank, PAN or Aadhaar details."
+      >
+        <textarea
+          id="hr-summary"
+          name="summary"
+          rows={3}
+          required
+          maxLength={1000}
+          defaultValue={state.values?.summary ?? ""}
+          className={INPUT}
+        />
+      </Field>
+      <Message state={state} />
+      <div>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Sending" : "Send to HR"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export function HrRequestButtons({
+  id,
+  seen,
+  about,
+  status,
+  mine,
+}: {
+  id: string;
+  seen: string;
+  about: string;
+  status: string;
+  mine: boolean;
+}) {
+  const moves = mine
+    ? [{ to: "cancelled", label: "Withdraw" }]
+    : [
+        ...(status === "open" ? [{ to: "in_progress", label: "Start" }] : []),
+        { to: "resolved", label: "Mark answered", primary: true },
+      ];
+  return (
+    <MoveButtons
+      action={moveHrRequest}
+      id={id}
+      seen={seen}
+      moves={moves}
+      about={about}
+    />
+  );
+}
+
+// ----------------------------------------------------------------- policies
+
+export function AcknowledgeButton({
+  id,
+  policy,
+}: {
+  id: string;
+  policy: string;
+}) {
+  const [state, action, pending] = useActionState(acknowledgePolicy, {});
+  return (
+    <form
+      action={action}
+      className="flex flex-wrap items-center gap-2"
+      aria-label={`Acknowledge ${policy}`}
+    >
+      <input type="hidden" name="id" value={id} />
+      <Button
+        type="submit"
+        size="sm"
+        disabled={pending}
+        aria-label={`I have read it: ${policy}`}
+      >
+        I have read it
+      </Button>
+      <Message state={state} />
+    </form>
+  );
+}
+
+export function AssignPolicyForm({
+  known,
+  departments,
+  people,
+}: {
+  known: string[];
+  departments: Place[];
+  people: Place[];
+}) {
+  const [state, action, pending] = useActionState(assignPolicy, {});
+  const v = state.values ?? {};
+  const f = state.fields ?? {};
+  return (
+    <form action={action} className={FORM} aria-label="Assign a policy">
+      <Field
+        id="policy-name"
+        label="Policy or training"
+        error={f.policy}
+        hint="For a new version use a new name, such as Leave policy 2027: people who already have a name are skipped."
+      >
+        <input
+          id="policy-name"
+          name="policy"
+          list="policy-known"
+          required
+          maxLength={200}
+          autoComplete="off"
+          defaultValue={v.policy ?? ""}
+          className={INPUT}
+        />
+      </Field>
+      <datalist id="policy-known">
+        {known.map((name) => (
+          <option key={name} value={name} />
+        ))}
+      </datalist>
+      <Field id="policy-who" label="Who it is for" error={f.who}>
+        <FormSelect
+          id="policy-who"
+          name="who"
+          defaultValue={v.who ?? "everyone"}
+          className={INPUT}
+        >
+          <option value="everyone">Everyone</option>
+          <optgroup label="A department">
+            {departments.map((d) => (
+              <option key={d.id} value={`department:${d.id}`}>
+                {d.name}
+              </option>
+            ))}
+          </optgroup>
+          <optgroup label="One person">
+            {people.map((p) => (
+              <option key={p.id} value={`person:${p.id}`}>
+                {p.name}
+              </option>
+            ))}
+          </optgroup>
+        </FormSelect>
+      </Field>
+      <Message state={state} />
+      <div>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Assigning" : "Assign"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+// ------------------------------------------------------------------- person
+
+/** What HR's form is filled from; null where nothing is recorded. */
+export type PersonStart = {
+  [K in keyof PersonFields]: PersonFields[K] | null;
+};
+
+const text = (value: unknown) =>
+  value === null || value === undefined ? "" : String(value);
+
+export function PersonForm({
+  id,
+  current,
+  managers,
+}: {
+  id: string;
+  current: PersonStart;
+  /** Null when HR does not set this person's manager (docs/04 §7). */
+  managers: Place[] | null;
+}) {
+  const filled = useFilled(current);
+  const [state, action, pending] = useFilledAction(savePerson, filled);
+  const { start } = filled;
+  const v = state.values;
+  const f = state.fields ?? {};
+  const input = (
+    name: keyof PersonFields,
+    label: string,
+    options: { type?: string; required?: boolean } = {},
+  ) => (
+    <Field id={`person-${name}`} label={label} error={f[name]}>
+      <input
+        id={`person-${name}`}
+        name={name}
+        type={options.type ?? "text"}
+        required={options.required}
+        autoComplete="off"
+        defaultValue={v?.[name] ?? text(start[name])}
+        className={INPUT}
+      />
+    </Field>
+  );
+  return (
+    <form action={action} className={FORM} aria-label="Edit the record">
+      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="was" value={JSON.stringify(start)} />
+      <div key={filled.round} className="flex flex-col gap-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          {input("full_name", "Full name", { required: true })}
+          {input("display_name", "Display name")}
+          {input("designation", "Designation")}
+          {input("employee_code", "Employee code")}
+          {input("work_phone", "Work phone", { type: "tel" })}
+          {input("location", "Location")}
+          <Field
+            id="person-employment_type"
+            label="Employment type"
+            error={f.employment_type}
+          >
+            <FormSelect
+              id="person-employment_type"
+              name="employment_type"
+              defaultValue={v?.employment_type ?? text(start.employment_type)}
+              className={INPUT}
+            >
+              {start.employment_type === null ? (
+                <option value="">Not recorded</option>
+              ) : null}
+              {ENUM_VALUES.employment_type.map((value) => (
+                <option key={value} value={value}>
+                  {enumLabel("employment_type", value)}
+                </option>
+              ))}
+            </FormSelect>
+          </Field>
+          <Field
+            id="person-employment_status"
+            label="Status"
+            error={f.employment_status}
+          >
+            <FormSelect
+              id="person-employment_status"
+              name="employment_status"
+              defaultValue={
+                v?.employment_status ?? text(start.employment_status)
+              }
+              className={INPUT}
+            >
+              {ENUM_VALUES.employment_status
+                .filter((value) => value !== "exited")
+                .map((value) => (
+                  <option key={value} value={value}>
+                    {enumLabel("employment_status", value)}
+                  </option>
+                ))}
+            </FormSelect>
+          </Field>
+          {input("joined_on", "Joining date", { type: "date" })}
+          {input("probation_ends_on", "Probation ends", { type: "date" })}
+          {managers ? (
+            <Field id="person-manager_id" label="Manager" error={f.manager_id}>
+              <FormSelect
+                id="person-manager_id"
+                name="manager_id"
+                defaultValue={v?.manager_id ?? text(start.manager_id)}
+                className={INPUT}
+              >
+                <option value="">No manager</option>
+                {managers.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </FormSelect>
+            </Field>
+          ) : null}
+          {input("capacity_points_per_week", "Capacity, points a week", {
+            type: "number",
+          })}
+        </div>
+        <fieldset className="flex flex-col gap-1">
+          <legend className="text-sm font-medium">Working days</legend>
+          <div className="flex flex-wrap gap-4">
+            {WEEKDAYS.map((name, i) => (
+              <label key={name} className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  name={`day_${i + 1}`}
+                  defaultChecked={
+                    v
+                      ? v[`day_${i + 1}`] === "on"
+                      : (start.working_days?.includes(i + 1) ?? false)
+                  }
+                />
+                {name}
+              </label>
+            ))}
+          </div>
+          {f.working_days ? (
+            <p className="text-status-critical text-sm">{f.working_days}</p>
+          ) : null}
+        </fieldset>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            name="daily_update_required"
+            defaultChecked={
+              v
+                ? v.daily_update_required === "on"
+                : start.daily_update_required === true
+            }
+          />
+          Must send a daily update
+        </label>
+      </div>
+      <Message state={state} />
+      <FilledNotice filled={filled} state={state} />
+      <div>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Saving" : "Save the record"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** A Team Lead plans the capacity of the people in their line. */
+export function CapacityForm({
+  id,
+  current,
+}: {
+  id: string;
+  current: { capacity_points_per_week: number | null };
+}) {
+  const filled = useFilled(current);
+  const [state, action, pending] = useFilledAction(saveCapacity, filled);
+  return (
+    <form action={action} className={FORM} aria-label="Set the capacity">
+      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="was" value={JSON.stringify(filled.start)} />
+      <Field
+        id="capacity-points"
+        label="Capacity, points a week"
+        error={state.fields?.capacity_points_per_week}
+      >
+        <input
+          key={filled.round}
+          id="capacity-points"
+          name="capacity_points_per_week"
+          type="number"
+          min={0}
+          max={200}
+          required
+          defaultValue={
+            state.values?.capacity_points_per_week ??
+            text(filled.start.capacity_points_per_week)
+          }
+          className={INPUT}
+        />
+      </Field>
+      <Message state={state} />
+      <FilledNotice filled={filled} state={state} />
+      <div>
+        <Button type="submit" variant="outline" disabled={pending}>
+          {pending ? "Saving" : "Save the capacity"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** HR only (docs/04 §5): the page renders it for nobody else, and the database answers nobody else. */
+export function PrivateForm({
+  id,
+  current,
+  ownNote = null,
+}: {
+  id: string;
+  current: PrivateDetails;
+  /** On HR's own record: who ticks the documents, in place of the tick box. */
+  ownNote?: string | null;
+}) {
+  const filled = useFilled(current);
+  const [state, action, pending] = useFilledAction(savePrivate, filled);
+  const { start } = filled;
+  const v = state.values;
+  const input = (
+    name: Exclude<keyof PrivateDetails, "documents_complete" | "version">,
+    label: string,
+    type = "text",
+  ) => (
+    <Field
+      id={`private-${name}`}
+      label={label}
+      error={state.fields?.[name]}
+      hint={start[name] === "" ? "Not recorded yet." : undefined}
+    >
+      <input
+        id={`private-${name}`}
+        name={name}
+        type={type}
+        autoComplete="off"
+        defaultValue={v?.[name] ?? start[name]}
+        className={INPUT}
+      />
+    </Field>
+  );
+  return (
+    <form action={action} className={FORM} aria-label="Private details">
+      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="version" value={start.version} />
+      <div key={filled.round} className="flex flex-col gap-4">
+        {input("personal_email", "Personal email", "email")}
+        {input("personal_phone", "Personal phone", "tel")}
+        {input("date_of_birth", "Date of birth", "date")}
+        {input("emergency_contact", "Emergency contact, name and number")}
+        {ownNote === null ? (
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              name="documents_complete"
+              defaultChecked={
+                v ? v.documents_complete === "on" : start.documents_complete
+              }
+            />
+            All joining documents are received
+          </label>
+        ) : (
+          <>
+            {start.documents_complete ? (
+              <input type="hidden" name="documents_complete" value="on" />
+            ) : null}
+            <p className="text-sm">
+              Joining documents:{" "}
+              {start.documents_complete ? "received" : "not all received yet"}.{" "}
+              {ownNote}
+            </p>
+          </>
+        )}
+      </div>
+      <Message state={state} />
+      <FilledNotice filled={filled} state={state} />
+      <div>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Saving" : "Save the private details"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** One tick on the joiner checklist; the box shows what is stored. */
+export function TickItem({
+  id,
+  item,
+  done,
+}: {
+  id: string;
+  item: string;
+  done: boolean;
+}) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <>
+      <input
+        type="checkbox"
+        checked={done}
+        disabled={busy}
+        aria-label={`${item}: ${done ? "done" : "not done"}`}
+        onChange={async (e) => {
+          setBusy(true);
+          setError(null);
+          const result = await tickJoinerItem({ id, done: e.target.checked });
+          setBusy(false);
+          if (result.ok) router.refresh();
+          else setError(result.message);
+        }}
+      />
+      {error ? (
+        <span role="alert" className="text-status-critical text-xs">
+          {error}
+        </span>
+      ) : null}
+    </>
+  );
+}

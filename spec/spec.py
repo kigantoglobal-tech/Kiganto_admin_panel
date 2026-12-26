@@ -71,7 +71,7 @@ E("member_role", "account_manager team_lead executor reviewer observer")
 E("link_kind", "meta_ads_manager google_ads meta_business_suite instagram facebook youtube_studio linkedin google_analytics search_console drive_folder website crm brand_guidelines other")
 E("pricing_model", "retainer project performance hybrid", "From the company profile: monthly retainer, one-time project, performance-based.")
 E("contract_status", "draft active paused ended cancelled")
-E("sow_status", "draft sent signed superseded")
+E("sow_status", "draft in_review approved sent signed superseded")
 E("opp_stage", "lead contacted c1 c2 growth_plan proposal negotiation pro_forma payment sow onboarding active review lost nurture",
   "negotiation is optional (blueprint stage 8). sow sits between payment and onboarding.")
 E("lead_source", "website referral meta_ads google_ads outbound event partner crm import other")
@@ -330,10 +330,12 @@ summary: text req imp @am -- What the client asked or complained about
 severity: enum:severity def:'medium' imp @am -- Drives the SLA
 owner_id: uuid fk:people imp @am -- Who answers
 department_id: uuid fk:departments imp @am -- Department responsible
-due_at: timestamptz @sys -- raised_on + SLA for the severity (settings)
-responded_at: timestamptz @am/tl -- First answer to the client
+due_at: timestamptz @sys -- raised_on (or reopened_at) + SLA for the severity (settings)
+responded_at: timestamptz @am/tl -- First answer to the client since it was raised or last reopened
 resolved_at: timestamptz @am/tl -- Closed
 status: enum:issue_status def:'open' @am/tl -- open, responded, resolved
+reopened_at: timestamptz @sys -- When it was last reopened; the response time starts again from here
+earlier_rounds: jsonb @sys -- One entry per reopening: opened_at, due_at, responded_at, resolved_at, status before it
 """, when="As clients raise things", rls="Same as the brand.")
 
 # ---------------- Catalogue and contracts ----------------
@@ -365,7 +367,7 @@ payment_terms_days: int def:7 imp @finance -- Days to pay after invoice
 renewal_on: date @sys -- end_on, or start_on + term_months
 signed_on: date imp @sales_head -- Deed signed
 signed_deed_url: text imp @sales_head -- Link to the signed deed
-approved_by: uuid fk:people @founder/bh -- Commercial approver
+approved_by: uuid fk:people @sys -- Not used (Q-15: deal amounts are informed, not approved)
 below_billing_rule: boolean gen @sys -- True when under the per-category or per-deed minimum
 """, when="At closing; on renewal", rls="Founder, Business Head, Head of Sales, Finance, the brand's Account Manager.")
 
@@ -378,13 +380,20 @@ start_on: date imp @sales_head -- Start
 end_on: date imp @sales_head -- End
 """, when="At closing", rls="Same as contracts; delivery teams see service names without fees.")
 
-T("sows", "Catalogue", "Scope of work. Written after the final invoice is paid; the client signs it; it gates onboarding.", """
+T("sows", "Catalogue", "Scope of work. Written after the final invoice is paid; the Business Head or Founder approves it; the client signs it; it gates onboarding.", """
 brand_id: uuid fk:brands @sys -- Set when the brand exists
 opportunity_id: uuid fk:opportunities imp @am -- Deal
 contract_id: uuid fk:contracts imp @am -- Contract it details
 version: int req def:1 @sys -- New version supersedes the old
-status: enum:sow_status req def:'draft' imp @am -- draft, sent, signed, superseded
+status: enum:sow_status req def:'draft' imp @am -- draft, in_review, approved, sent, signed, superseded
 written_by: uuid fk:people @sys -- Account Manager
+proposal_id: uuid fk:proposals @sys -- The deal's latest proposal: the price this SOW carries (read it there; SOW readers may not see prices)
+start_on: date imp @am -- Work starts
+end_on: date imp @am -- Work ends (empty = ongoing)
+file_url: text imp @am -- The SOW file sent for approval, before signing
+review_requested_at: timestamptz @sys -- When it was last sent for approval
+approved_by: uuid fk:people @sys -- Business Head or Founder who approved it
+approved_at: timestamptz @sys -- Approved; empties when the price, file, services or dates change
 sent_on: date imp @am -- Sent to client
 signed_on: date imp @am -- Client signed
 signed_file_url: text imp @am -- Signed SOW file
@@ -404,14 +413,19 @@ timeline: text imp @am/tl -- e.g. by the 25th each month
 exclusions: text imp @am/tl -- What is not included
 acceptance_criteria: text imp @am/tl -- How the client accepts it
 goal_metric: text imp @am/tl -- Service goal, e.g. ROAS 2.5x or 40 qualified leads a month
+archived_at: timestamptz @am/tl -- Taken off the SOW before signing; the line counts nowhere
 """, when="With the SOW", rls="Same as sows.")
 
-T("monthly_deliverables", "Catalogue", "Planned vs delivered per SOW line per month. delivered_qty is counted from linked work where possible.", """
+T("monthly_deliverables", "Catalogue", "Planned vs delivered per SOW line per month. delivered_qty is counted from linked work; the Team Lead's correction is a separate number.", """
 brand_id: uuid req fk:brands @sys -- Brand
 sow_item_id: uuid req fk:sow_items @sys -- SOW line
 month: date req @sys -- First day of the month
-planned_qty: numeric @sys -- From the SOW line
-delivered_qty: numeric @sys/tl -- Counted from content, studio and task records; Team Lead corrects
+planned_qty: numeric @sys -- From the SOW line; 0 when the line is not planned this month
+delivered_qty: numeric @sys -- Counted from linked work: content published, studio items delivered, tasks closed
+correction_qty: numeric @tl -- The Team Lead's correction, added to the count; can be negative
+correction_note: text @tl -- Why the count is corrected; required with a correction
+corrected_by: uuid fk:people @sys -- Who corrected it
+corrected_at: timestamptz @sys -- When
 note: text @tl -- Why it is behind
 """, when="Created on the 1st; updated as work is delivered", rls="Same as the brand.")
 
@@ -487,17 +501,19 @@ file_url: text imp @am -- Plan file (Drive)
 status: text def:'draft' @am -- draft, presented, accepted, revised
 """, when="After C2", rls="Same as the opportunity. Founder and Business Head can list every plan.")
 
-T("proposals", "Sales", "Proposal versions with approval and follow-up.", """
+T("proposals", "Sales", "Proposal versions with their price and follow-up.", """
 opportunity_id: uuid req fk:opportunities imp @am/sales -- Deal
 version: int req def:1 @sys -- Version
 status: enum:proposal_status req def:'drafting' @am/sales/bh -- Lifecycle
 brief_sent_at: timestamptz @am -- Internal proposal brief sent to Team Leads (SLA)
 prepared_by: uuid fk:people imp @am/sales -- Commercial owner
-approver_id: uuid fk:people @sys -- Who must approve pricing and scope
-approved_at: timestamptz @founder/bh/sales_head -- Approval
+approver_id: uuid fk:people @sys -- Not used (Q-15: deal amounts are informed, not approved)
+approved_at: timestamptz @sys -- Not used (Q-15: deal amounts are informed, not approved)
 value: money imp @am/sales -- Total value (paise)
 monthly_value: money imp @am/sales -- Monthly part (paise)
 term_months: int imp @am/sales -- Term
+services: text[] @am/sales -- Service codes this version prices (from the deal unless named)
+below_billing_rule: boolean gen @sys -- True when under the per-category or per-deed minimum; empty while there is no price
 file_url: text imp @am/sales -- Proposal file
 sent_at: timestamptz @am/sales -- Sent to the client
 valid_until: date imp @am/sales -- Validity
@@ -516,15 +532,27 @@ next_follow_up_on: date @am/sales -- Next chase
 
 T("onboarding_items", "Sales", "Client onboarding checklist (blueprint 6.3). Not applicable needs a reason.", """
 brand_id: uuid req fk:brands @sys -- Brand
+opportunity_id: uuid fk:opportunities @sys -- The deal this onboarding belongs to; a second deal of the brand has its own checklist
 item_code: text req @sys -- signed_scope, commercials, contacts, goals, assets_access, owners_assigned, timeline, cadence, kickoff, final_review
 label: text req @sys -- Checklist text
 owner_id: uuid fk:people @am -- Who does it
 due_on: date @am -- Due
 status: enum:checklist_status req def:'pending' @am/tl -- pending, done, not_applicable
 na_reason: text @am -- Required for not_applicable
-done_by: uuid fk:people @sys -- Who ticked it
+done_by: uuid fk:people @sys -- Who closed it (done or not applicable); empty when the panel read it from the records
 done_at: timestamptz @sys -- When
 """, when="During onboarding", rls="Same as the brand.")
+
+T("platform_access", "Sales", "Access to the client's accounts, one row per platform: partner or manager access only, never a password (G-07).", """
+brand_id: uuid req fk:brands @sys/am -- Brand
+platform: text req @sys/am -- meta_business, google_ads, google_analytics, search_console, youtube, linkedin
+status: text req def:'not_requested' @am -- not_requested, request_sent, connected, not_needed
+not_needed_reason: text @am -- Required for not_needed
+requested_at: timestamptz @sys -- When the request was sent
+requested_by: uuid fk:people @sys -- Who sent it
+connected_at: timestamptz @sys -- When the access was confirmed
+connected_by: uuid fk:people @sys -- Who confirmed it
+""", when="During onboarding; when access is lost", rls="Same as the brand.")
 
 # ---------------- Billing ----------------
 T("invoices", "Billing", "Pro forma and monthly invoices. If Finance Invoice (in Kiganto CRM) issues them, this is a synced copy.", """
@@ -576,7 +604,13 @@ target_end_on: date imp @tl -- Target end
 next_milestone_id: uuid fk:milestones @sys -- Earliest open milestone
 value: money imp @sales_head/am/bh/founder/finance -- Project value (paise)
 approver_id: uuid fk:people @tl -- Internal approver of the proposal (AI and Tech)
-waiting_since: timestamptz @sys -- Entered awaiting_approval
+waiting_since: timestamptz @sys -- Entered awaiting_approval; empty once approved or returned
+approval_owner_ids: uuid[] @sys -- Everyone who has owned it since its approval was first asked for; they do not approve it (AI and Tech)
+approval_asker_ids: uuid[] @sys -- Who asked for the running approval, or changed the owner or the approver while it waits; they do not approve it (AI and Tech)
+approved_by: uuid fk:people @sys -- Who approved the proposal (AI and Tech)
+approved_at: timestamptz @sys -- Approved; empties when the proposal changes or goes back to drafting (AI and Tech)
+proposal_version: int req def:1 @sys -- Goes up when the name, kind, brand, value or scope changes: an approval is for the version the approver saw
+needs_approval: boolean @sys -- True from proposal drafting until its first approval, then false; empty when it never had a proposal (AI and Tech)
 docs_complete: boolean def:false @tl -- Architecture, runbook, configuration, handover notes done (AI and Tech)
 description: text imp @tl -- Scope summary
 """, nk="code", when="When work is planned", rls="Brand visibility rules plus project_members; internal projects: unit and department.")
@@ -595,6 +629,7 @@ status: enum:milestone_status req def:'planned' @tl/emp -- Lifecycle
 acceptance_criteria: text imp @tl -- How it is accepted
 accepted_by: uuid fk:people @tl/am -- Reviewer or client proxy
 accepted_at: timestamptz @sys -- When accepted
+accept_barred_ids: uuid[] @sys -- Who handed it in, or owned the project then or since; they do not accept it
 """, when="At planning; on acceptance", rls="Same as the project.")
 
 T("tasks", "Work", "The operating backbone (blueprint section 5). Every change is logged in task_events.", """
@@ -605,6 +640,7 @@ acceptance_criteria: text imp @tl -- How it will be checked
 brand_id: uuid fk:brands imp @tl/am -- Brand
 project_id: uuid fk:projects imp @tl -- Project
 milestone_id: uuid fk:milestones @tl -- Milestone
+sow_item_id: uuid fk:sow_items @tl/am -- SOW line it delivers
 unit_id: uuid fk:business_units @sys -- From department
 department_id: uuid req fk:departments imp @tl -- Where the work belongs
 assigned_by: uuid req fk:people @sys -- Creator or delegator
@@ -773,7 +809,7 @@ cleared_at: timestamptz @integ.calendar -- When it left their calendar (kept, ne
 T("ad_accounts", "Performance ads", "Each brand's Meta ad account and Google Ads customer, connected through partner or manager access.", """
 brand_id: uuid req fk:brands imp @tl/admin -- Brand
 platform: enum:ad_platform req imp @tl/admin -- meta or google
-external_id: text req imp @tl/admin -- act_... or customer id without dashes
+external_id: text req imp @tl/admin -- The account number, digits only: no act_, no dashes
 name: text @integ.meta/integ.google_ads -- Account name
 currency: text def:'INR' @integ.meta/integ.google_ads -- Account currency
 connection_status: enum:connection_status def:'request_sent' @sys/integ.meta/integ.google_ads -- Health of the link
@@ -786,6 +822,7 @@ cpa_target: money imp @tl -- Target cost per acquisition (paise)
 owner_id: uuid fk:people imp @tl -- Ads executive on it
 last_synced_at: timestamptz @sys -- Freshness
 last_error: text @sys -- Last sync error
+history_read_at: timestamptz @sys -- When the first nightly read, which goes back 35 days, was finished; empty: the next one goes back as far
 """, when="At onboarding; caps when budgets change", rls="Brand visibility; Performance Ads department; Digital Marketing Head.")
 
 T("ad_campaigns", "Performance ads", "Campaigns from the platforms plus planned launch dates.", """
@@ -895,6 +932,7 @@ status: enum:content_status req def:'idea' @emp/tl/am -- Lifecycle
 owner_id: uuid req fk:people imp @tl -- Social executive
 designer_id: uuid fk:people imp @tl -- Designer or editor
 studio_item_id: uuid fk:studio_items @emp -- Studio asset used
+sow_item_id: uuid fk:sow_items @emp/tl -- SOW line it delivers
 qc_checklist: jsonb @tl -- The answered QC checklist, stored with the pass: {template_id, name, version, items: [{code, question, required, answer}]}
 qc_passed_by: uuid fk:people @tl -- QC reviewer (never someone who worked on the post)
 qc_passed_at: timestamptz @sys -- When QC passed (required before scheduling; empty again when the post changes)
@@ -1060,7 +1098,7 @@ severity: enum:severity req @tl -- Severity
 status: text def:'open' @emp/tl -- open, fixed, closed
 owner_id: uuid fk:people @tl -- Fixer
 reported_on: date req @emp/tl/am -- Reported
-due_on: date @sys -- reported_on + SLA by severity
+due_on: date @sys -- reported_on + SLA by severity (settings.defect_sla_hours, working hours)
 resolved_on: date @emp -- Fixed
 """, when="As found", rls="Same as the project.")
 
@@ -1069,7 +1107,7 @@ project_id: uuid req fk:projects @emp/tl -- Project
 version: text req @emp/tl -- Version
 released_at: timestamptz req @emp/tl -- When
 rolled_back: boolean def:false @tl -- Rolled back
-caused_incident: boolean def:false @tl -- Caused a production incident
+caused_incident: boolean def:false @sys -- Caused a production incident: true while an incident names this release
 notes: text @emp -- What shipped
 """, when="Every release", rls="Same as the project.")
 
@@ -1094,18 +1132,20 @@ run_at: timestamptz req def:now() @emp -- When
 # ---------------- Insight and planning ----------------
 T("competitors", "Insight", "A brand's competitors.", """
 brand_id: uuid req fk:brands imp @am/tl -- Brand
-name: text req imp @am/tl -- Competitor
+name: text req imp @am/tl -- Competitor. A brand has each one once while it is not archived, compared as brand names are
 website: text imp @am/tl -- Website
 meta_page_id: text imp @am/tl -- For Meta Ad Library
 google_advertiser_id: text imp @am/tl -- For Google Ads Transparency Center
 notes: text imp @am/tl -- Notes
+archived_at: timestamptz @sys -- When the competitor was archived (kept, never deleted, with its snapshots). It gets no new snapshots
+archived_by: uuid fk:people @sys -- Who archived it
 """, when="At onboarding; quarterly", rls="Brand visibility.")
 
 T("competitor_snapshots", "Insight", "Weekly snapshot of what each competitor runs.", """
 competitor_id: uuid req fk:competitors @integ.adlibrary/emp -- Competitor
-captured_on: date req @sys -- Date
-active_ads_meta: int @integ.adlibrary/emp -- Active Meta ads
-active_ads_google: int @integ.adlibrary/emp -- Active Google ads
+captured_on: date req @sys -- Monday of the week counted, one row per competitor and week
+active_ads_meta: int @integ.adlibrary/emp -- Active Meta ads; empty means not counted, 0 means none
+active_ads_google: int @integ.adlibrary/emp -- Active Google ads; empty means not counted, 0 means none
 main_formats: text[] @emp -- Formats seen
 channels: text[] @emp -- Channels used
 posts_per_week: numeric @emp -- Organic cadence
@@ -1123,9 +1163,10 @@ T("budget_plans", "Insight", "Channel split of a client's ad budget, each share 
 brand_id: uuid req fk:brands @am/tl -- Brand
 month: date req @am/tl -- Month (first day)
 total: money req @am/tl -- Paise
-splits: jsonb req @am/tl -- [{channel, share_pct, amount_paise, reason}] summing to 100
-status: text def:'draft' @am/tl/dmh -- draft, approved
+splits: jsonb req @am/tl -- [{channel, share_pct, amount_paise, reason}] summing to 100; the database works out amount_paise
+status: text def:'draft' @am/tl/dmh -- draft, approved. A change of the plan makes it a draft again
 approved_by: uuid fk:people @dmh/am -- Approver
+approved_at: timestamptz @sys -- When it was approved
 """, when="Monthly or on budget change", rls="Brand visibility.")
 
 T("client_reports", "Insight", "Every report due to a client and when it was sent.", """
@@ -1178,7 +1219,7 @@ period_type: enum:period_type req imp @founder/bh/tl -- Period
 target_value: numeric req imp @founder/bh/tl -- Target
 baseline_value: numeric imp @founder/bh/tl -- Baseline
 effective_from: date req imp @founder/bh/tl -- From
-""", when="Quarterly", rls="Person reads own; managers read their teams; Founder, Business Head, HR read all.")
+""", when="Quarterly", rls="Person reads own; managers read their teams; Founder, Business Head, HR read all, HR none made of money (unit inr, ADS-02, ADS-05).")
 
 T("kpi_measurements", "Management", "Computed KPI values with the source record ids, so every number can be traced.", """
 kpi_code: text req fk:kpi_definitions @sys -- KPI
@@ -1192,8 +1233,9 @@ actual_value: numeric @sys -- Value
 target_value: numeric @sys -- Target in force
 source_record_ids: uuid[] @sys -- Records counted
 data_complete: boolean @sys -- False when inputs were missing or stale
+breakdown: jsonb @sys -- The number split up: [{"by", "key", "num", "den", "unit"}], fixed keys only, no names; {"by": "status", "key": "not_calculated"} when the last run failed
 computed_at: timestamptz req def:now() @sys -- When
-""", when="Nightly 01:00 IST; weekly and monthly roll-ups", rls="Same as kpi_targets.")
+""", when="Nightly 01:00 IST; weekly and monthly roll-ups", rls="Same as kpi_targets. source_record_ids is read only through kpi_measurement_records().")
 
 T("performance_reviews", "Management", "Review cycles built on the KPI snapshot.", """
 person_id: uuid req fk:people @hr -- Employee
@@ -1685,8 +1727,10 @@ UNIQUES = {
     "kpi_measurements": [("unique", "kpi_code subject_type subject_id period_start period_end")],
     "kpi_targets": [("unique", "kpi_code scope_type scope_id period_type effective_from")],
     "alerts": [("where state in ('open','acknowledged','snoozed')", "dedupe_key")],
-    "onboarding_items": [("unique", "brand_id item_code")],
+    "onboarding_items": [("unique", "brand_id opportunity_id item_code")],
+    "platform_access": [("unique", "brand_id platform")],
     "invoices": [("where kind = 'tax_invoice' and status <> 'void'", "brand_id contract_id period_month")],
+    "competitor_snapshots": [("unique", "competitor_id captured_on")],
     "budget_plans": [("unique", "brand_id month")],
     "client_reports": [("unique", "brand_id kind service_code period_start")],
     "sows": [("unique", "opportunity_id version")],
@@ -1882,9 +1926,9 @@ A("call_notes_missing","Sales","Call notes missing","Call held and notes not com
 A("deal_stuck","Sales","Deal stuck in a stage","More than 7 days in the same stage (stages lead to sow).","Lead owner or Account Manager","Head of Sales","medium","Daily 09:00","Stage changes.","opportunities.stage opportunities.stage_entered_at",{"days":7})
 A("growth_plan_missing","Sales","Growth plan not recorded","In growth_plan stage for 3 days without a growth plan record.","Account Manager","Head of Sales","medium","Daily 09:00","Growth plan recorded.","opportunities.stage growth_plans.opportunity_id",{"days":3})
 A("proposal_followup_due","Sales","Proposal not followed up","Proposal sent and follow_up_due_on passed with no follow-up logged.","Proposal owner (daily)","Head of Sales after 7 days.","medium","Daily 09:00","A follow-up is logged or the proposal is decided.","proposals.sent_at proposals.follow_up_due_on proposals.last_follow_up_at",{"head_after_days":7})
-A("proposal_approval_waiting","Sales","Proposal waiting for approval","Proposal or AI/Tech project waiting more than 3 days for internal approval.","Approver","Business Head","medium","Daily 09:00","Approved or returned.","proposals.status proposals.approved_at projects.waiting_since projects.approver_id",{"days":3})
-A("below_billing_rule","Sales","Below billing rule","Deal under the per-category monthly minimum or the per-deed minimum.","Lead owner","Business Head","medium","On save","Values raised or an approval is recorded.","contracts.below_billing_rule proposals.monthly_value proposals.value")
-A("sow_not_signed","Sales","SOW not signed","Payment received and SOW not written or not signed within 3 days.","Account Manager","Head of Sales","medium; high after 3 days","Daily 09:00","SOW marked signed.","sows.status sows.signed_on opportunities.won_at",{"days":3})
+A("proposal_approval_waiting","Sales","Project waiting for approval","AI/Tech project waiting more than 3 days for internal approval.","Approver","Business Head","medium","Daily 09:00","Approved or returned.","projects.status projects.waiting_since projects.approver_id",{"days":3})
+A("sow_approval_waiting","Sales","SOW waiting for approval","SOW sent for approval more than 3 days ago and not approved.","Business Head","Founder","medium","Daily 09:00","Approved, changed or withdrawn.","sows.status sows.review_requested_at sows.approved_at",{"days":3})
+A("sow_not_signed","Sales","SOW not signed","Payment received and SOW not written or not signed within 3 days.","Account Manager","Head of Sales","medium; high after 3 days","Daily 09:00","The latest SOW version is approved and signed.","sows.status sows.signed_on sows.approved_at opportunities.won_at",{"days":3})
 A("onboarding_incomplete","Sales","Onboarding incomplete","Onboarding open more than 7 days, or kickoff within 2 days with items pending.","Account Manager","Head of Sales and the delivery Team Lead.","medium","Daily 09:00","All items done or not applicable.","onboarding_items.status onboarding_items.due_on",{"days":7})
 A("invoice_not_sent","Billing","Invoice not sent","This month's invoice not sent by the 5th for an active client.","Account Manager","Head of Sales, Business Head","high","5th 10:00, then daily","Marked sent or synced as sent.","invoices.period_month invoices.sent_on brands.status brands.kind",{"day":5})
 A("invoice_unpaid","Billing","Invoice unpaid","Sent invoice past due_on and not paid.","Account Manager","Business Head after 7 days; Founder after 30.","high","Daily 10:00","Paid or voided.","invoices.due_on invoices.status invoices.paid_on")
@@ -1901,7 +1945,7 @@ A("posts_behind_plan","Social media","Posts behind plan","Published this month b
 A("qc_skipped","Social media","Published without QC","A post is live, scheduled or published without a passed QC.","Social Team Lead","Digital Marketing Head after 1 day","high","On change","QC recorded after the fact with a reason.","content_items.qc_passed_at content_items.status content_items.published_at")
 A("client_report_not_sent","Insight","Client report not sent","Daily report not sent 15 minutes after due_at, or monthly report past due.","Account Manager","Digital Marketing Head","high","Every 15 min","Sent.","client_reports.due_at client_reports.sent_at")
 A("studio_item_late","Studio","Studio item late","Past due_on and not delivered.","Studio owner","Studio Team Lead after 1 day; Operations Head after 3.","medium","Daily 09:00","Delivered or date moved.","studio_items.due_on studio_items.delivered_on studio_items.stage")
-A("deliverables_behind","Catalogue","SOW deliverables behind","delivered_qty below the month's pro-rated planned_qty by more than 20% after the 15th.","Owning Team Lead","Account Manager and Operations Head.","medium","Daily 10:00","Back within 20%.","monthly_deliverables.planned_qty monthly_deliverables.delivered_qty",{"pct":20})
+A("deliverables_behind","Catalogue","SOW deliverables behind","delivered_qty below the month's pro-rated planned_qty by more than 20% after the 15th.","Owning Team Lead","Account Manager, then Digital Marketing Head or Operations Head.","medium","Daily 10:00","Back within 20%.","monthly_deliverables.planned_qty monthly_deliverables.delivered_qty monthly_deliverables.correction_qty",{"pct":20})
 A("meeting_conflict","Work","Meeting conflict","A person is a required participant in two overlapping meetings.","The person and both organisers","Head of Sales for client calls.","high","On create or change","One meeting moves or the person declines.","meetings.starts_at meetings.ends_at meeting_participants.person_id meeting_participants.required")
 A("access_request_pending","Collaboration","Access request waiting","Access request pending more than 24 hours.","Team Lead (or delegate)","Business Head","low","Hourly","Decided.","access_requests.status access_requests.created_at",{"hours":24})
 A("joining_documents_due","People","Joining documents due","New joiner's documents not complete 48 hours after joining.","HR","Business Head","medium","Daily 10:00","documents_complete true.","people_private.documents_complete people_private.documents_due_on")
@@ -1935,6 +1979,7 @@ NOTIFS = [
     ("task_submitted",      "normal",  1, "if_unread", 0, 1, "Work is waiting for your review"),
     ("task_returned",       "high",    1, "if_unread", 0, 0, "Your work came back with changes"),
     ("task_approved",       "low",     0, "none",      0, 1, "Your work was approved"),
+    ("issue_assigned",      "high",    1, "if_unread", 0, 0, "A client issue was assigned to you"),
     ("access_requested",    "normal",  1, "if_unread", 0, 1, "Someone asked for access"),
     ("access_decided",      "normal",  1, "if_unread", 0, 1, "Your access request was decided"),
     ("meeting_invite",      "normal",  1, "none",      0, 1, "You were added to a meeting"),
@@ -1945,6 +1990,7 @@ NOTIFS = [
     ("welcome",             "normal",  0, "now",       0, 0, "Welcome email: sign-in link and first steps"),
     ("new_joiner",          "normal",  1, "if_unread", 0, 1, "Someone joins your team; set their first tasks"),
     ("role_changed",        "high",    1, "now",       0, 0, "Your role or department changed; new steps are waiting"),
+    ("deal_amount",         "normal",  1, "if_unread", 0, 0, "A deal has an amount, or its amount changed"),
     ("setup_request",       "high",    1, "if_unread", 0, 0, "HR asked you to approve access or a role for a new joiner"),
     # sheet_ready ("Your Google Sheet is ready") was removed by P1-T25 (panel only, 2026-12-24); no code sent it.
     ("digest",              "low",     0, "now",       0, 1, "Morning digest of open items"),
@@ -2375,6 +2421,7 @@ SETTINGS = {  # key: (value, description). Values marked Q-xx are placeholders u
     "client_daily_report_time": ("07:30", "Client daily report time, AM or PM to confirm (Q-10)"),
     "billing_rules": ({"min_monthly_per_category_paise": 3500000, "min_per_deed_paise": 10000000}, "Billing minimums (Q-15)"),
     "client_issue_sla_hours": ({"critical": 2, "high": 4, "medium": 9, "low": 18}, "Client issue response SLA in working hours (Q-13)"),
+    "defect_sla_hours": ({"critical": 9, "high": 18, "medium": 45, "low": 90}, "Time to fix a defect in working hours, by severity; a day is 9 (P4-T08 default, not confirmed)"),
     "review_sla_working_days": (1, "Review turnaround SLA"),
     "lead_routing_sla_working_hours": (2, "Lead assignment SLA"),
     "lead_first_response_sla_working_hours": (4, "First response SLA"),
@@ -2398,6 +2445,8 @@ SETTINGS = {  # key: (value, description). Values marked Q-xx are placeholders u
         {"code": "figma", "label": "Figma seat", "owner": "team_lead"},
         {"code": "github", "label": "GitHub organisation", "owner": "team_lead"}],
         "Tools offered in the New joiner panel; each becomes a joiner checklist item for its owner (Q-41)"),
+    "people_requests_in_panel": ({"leave": True, "hr_requests": True}, "Whether leave and HR requests are asked for in the panel; set one to false when HRMS takes it over (Q-09)"),
+    "hr_request_sla_working_hours": (18, "HR request response time in working hours, 18 = 2 working days (placeholder, Q-09)"),
     "sheet_sync_minutes": (15, "How often each person's Google Sheet is read (F28)"),
     "people_sheets_folder": ("Shared drive / People sheets", "Where new Google Sheets are made; set by Portal Admin (Q-42)"),
     "page_owners": ({"ads": "department_lead", "content": "department_lead", "seo": "department_lead", "creators": "department_lead",

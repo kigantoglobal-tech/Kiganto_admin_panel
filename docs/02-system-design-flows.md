@@ -15,7 +15,7 @@ This replaces v1 ([Claude Doc, rev 17](https://claude.ai/artifact/S5GdACjnUKQfDk
 | F1 | Sign-in, access and home page | everyone | 1 |
 | F2 | Lead intake and routing | Sales Ops, Sales | 2 |
 | F3 | Sales pipeline: 14 stages, lead to active | Sales, Account Manager, Head of Sales | 2 |
-| F4 | Pricing approval and billing rules | Head of Sales, Business Head | 2 |
+| F4 | Deal amounts and billing minimums | Head of Sales, Business Head | 2 |
 | F5 | Client onboarding | Account Manager, Team Leads | 2 |
 | F6 | SOW and monthly deliverables | Account Manager, Team Leads | 2 |
 | F7 | Brand page and account management | Account Manager | 2 |
@@ -62,10 +62,11 @@ Each flow below lists: the trigger, the steps, the records written, the alerts, 
 
 - **Trigger:** a new lead from the website form, a Meta lead form, Kiganto CRM, an import, or by hand.
 - **Steps:**
-  1. Create `opportunities` (stage `lead`). Duplicates are detected by email, phone and company name, and Sales Ops marks `duplicate_of`.
+  1. Create `opportunities` (stage `lead`). Duplicates are detected by email, phone and company name, and Sales Ops marks `duplicate_of`. Nothing is merged or dropped by itself. Someone who may not see the other deal learns only that there is one. A marked duplicate leaves the open deals and stays under All.
   2. Sales Ops assigns `owner_id` within 2 working hours (`owner_assigned_at`).
-  3. The owner records first contact (`first_contacted_at`) within 4 working hours.
-  4. Qualify, or mark disqualified with a reason.
+  3. The owner records first contact (`first_contacted_at`) within 4 working hours. Both times count from the lead's arrival (KPIs SOP-01, SAL-02) and are settings.
+  4. Qualify, or mark disqualified with a reason: the deal is then lost with that reason. Opened again, it is to be qualified anew.
+- **Who:** the queue on `/sales` is for Sales Ops, the Head of Sales and the Business Head; the Founder reads it. A lead is given to a Sales executive or the Head of Sales.
 - **Alerts:** `deal_stuck`.
 - **KPIs:** SOP-01, SOP-02, SOP-03, SAL-01, SAL-02.
 - **Integration:** if Kiganto CRM stays the lead system (Q-07), `crm_lead_id` links the two and the panel reads stage changes from it.
@@ -80,23 +81,32 @@ Each flow below lists: the trigger, the steps, the records written, the alerts, 
 | c1 | C1 call held, discovery form complete (`calls.notes_complete`) | Sales or AM | Call must have an owner (`call_unclaimed`) |
 | c2 | C2 call held, form complete | AM | — |
 | growth_plan | `growth_plans` row presented | AM, with Team Leads | `growth_plan_missing` after 3 days |
-| proposal | `proposals` approved internally, then sent | AM, Head of Sales | Below the billing rule needs approval (F4) |
+| proposal | Latest `proposals` version sent to the client | AM, Head of Sales | No approval; the Business Head and Founder are told the amount (F4) |
 | negotiation | Changes logged as a new proposal version | AM | Optional |
 | pro_forma | Pro forma invoice issued (`invoices.kind = pro_forma`) | AM, Finance | — |
 | payment | Final invoice paid, sales deed signed (`contracts.signed_on`) | Finance, Head of Sales | `won_at` set |
-| sow | SOW written with Team Leads and signed by the client | AM | **Cannot move to onboarding until `sows.status = signed`**. `sow_not_signed` after 3 days |
-| onboarding | Checklist done (F5) | AM | — |
+| sow | SOW written with Team Leads, approved by the Business Head or Founder, then signed by the client (F5) | AM | **Cannot move to onboarding until the latest SOW version is approved and signed, and the fee, the pricing and the term of the deal's contract are the approved ones**, also when the deal comes back from nurture or lost. `sow_approval_waiting` and `sow_not_signed` after 3 days |
+| onboarding | Checklist done (F5) | AM | **Cannot move to active until every checklist item is done or not applicable.** The SOW and the contract's fee, pricing and term are checked again |
 | active | Brand live, SOW lines become monthly deliverables (F6) | system | — |
 
+- A move goes from the stage the person saw: if someone else moved the deal meanwhile, nothing moves (`stage_changed`).
 - Every stage change writes `opportunity_stage_history`, which drives conversion KPIs and days-in-stage.
 - **Lost** needs `lost_reason`, and the stage it was lost at is kept.
-- **Alerts:** `call_unclaimed`, `call_notes_missing`, `deal_stuck`, `growth_plan_missing`, `proposal_followup_due`, `proposal_approval_waiting`, `sow_not_signed`.
+- **Alerts:** `call_unclaimed`, `call_notes_missing`, `deal_stuck`, `growth_plan_missing`, `proposal_followup_due`, `sow_approval_waiting`, `sow_not_signed`.
 - **KPIs:** SAL-03 to SAL-08, AM-01 to AM-05, AM-10.
 
-### F4. Pricing approval and billing rules
+### F4. Deal amounts and billing minimums
 
-- **Rule:** at least ₹35,000 a month per service category and ₹1,00,000 per deed. The values sit in `settings.billing_rules` and are to be confirmed in Q-15.
-- Saving a proposal or contract below either minimum sets `contracts.below_billing_rule` and needs approval from the Business Head or Founder (`approved_by`). The `below_billing_rule` alert goes to the lead owner until it is approved or changed.
+User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in the panel.**
+
+- The Business Head and the Founder get a notification (`deal_amount`) when a deal first has an amount and each time the amount changes: once per real change, none for saving the same amount again. The deal's amount is the price of its latest proposal version. The link opens the deal with its remarks, where they can write one. Only those two are told, because others who see the deal may not see its price ([04 §6](04-roles-permissions.md)).
+- They are also told when a price is taken out, and when a change of services alone puts the price below the minimum.
+- **Contract:** a fee on the deal's contract that is not the approved price is told in the same way, and so is each later change of it. Monthly and one-time fees are compared separately, and an empty one counts as zero. Without a fee on the contract, its service lines count; they also count when they add up to more than the fee. Several contracts of a deal add up. Saving a contract is never blocked because of its amount. What happens to the SOW is in F5.
+- **Contract pricing:** the pricing model and the performance terms count like the fee. A proposal states a fixed price, so a contract that earns on performance is told, and so is each later change of it. If the approver saw a contract, its pricing stays as they saw it.
+- **Contract term:** until the deal is active, a start, end or number of months on the contract that is not the SOW's dates and the proposal's months is told in the same way, and so is each later change of it. An end and a number of months that mean the same are the same. A contract without an end or months has no length yet, so there is nothing to compare. Renewals after the deal is active are not told.
+- **Minimums:** ₹35,000 a month per service category and ₹1,00,000 per deed (`settings.billing_rules`). A proposal or contract below either is flagged (`below_billing_rule`), never blocked. The flag is as hidden as the price.
+- What is approved is the SOW (F5).
+- Sales Ops adds proposal versions, never a price: the database refuses it.
 - **Pricing models:**
   - retainer (`monthly_fee`);
   - project (`one_time_fee`, with milestones);
@@ -106,29 +116,57 @@ Each flow below lists: the trigger, the steps, the records written, the alerts, 
 
 ### F5. Client onboarding
 
-- **Trigger:** the SOW is signed.
+- **Trigger:** the SOW is approved, then signed (user decision, 2026-12-25, Q-15).
+  - The AM writes the SOW (file, start and end dates, one line per deliverable) and sends it for approval. The Business Head and the Founder are asked at once. Either of them approves it, their own included; nobody else can.
+  - The approval covers the values the approver saw: the price of the latest proposal, the fee, the pricing and the term of the deal's contract, the file, the services and lines, and the dates. If any of them changes before signing, the approval is cleared and the SOW must be approved again. A contract added later at the approved price and term changes nothing.
+  - After signing nothing in it changes. A change of scope or price is a new SOW version, approved and signed again; it then replaces the old one.
+  - If the fee, the pricing or the term of the contract changes after signing, the SOW stays signed, but the deal does not go to onboarding, or from there to active, until they are the approved ones again or a new SOW version is approved and signed.
+  - Once a contract was on the deal with that approval, taking it off, cancelling it or emptying its fee or length does not open the way: a contract at the approved fee and term is needed again, or a new SOW version. A deal that never had a contract is not held up by this.
+  - Once the deal is active, its contract is renewed and re-dated as usual, and the term no longer counts.
+  - Sending the same SOW for approval again asks nobody twice; after a change, or after an approval was taken back, they are asked again.
+  - A new version that is not signed can be withdrawn (`superseded`). It is kept, and the signed version counts again.
+  - A line added by mistake is taken off before signing (`sow_items.archived_at`). That clears the approval, and the line counts nowhere.
 - **Steps:**
-  1. Create `brands` (or link an existing one) and `brand_members`: the AM plus a Team Lead for each department in the SOW.
-  2. Generate 10 `onboarding_items`: signed scope, commercials, contacts, goals, assets and access, owners assigned, timeline, reporting cadence, kickoff, final review.
-  3. **Platform access.** Ask the client to grant **partner access** in Meta Business Manager and **manager-account access** in Google Ads (Kiganto's MCC). `ad_accounts.connection_status` goes from `request_sent` to `connected` when the sync can read the account. **Never ask for or store a client password.**
+  1. Create `brands` (or link an existing one) and `brand_members`: the AM plus a Team Lead for each department in the SOW. The database does this when the deal moves to onboarding, once, whoever moves it.
+     - A deal whose contract is on a brand uses that brand. Another existing brand is linked on the deal page before the move, by those who write both. A company with the name of an existing brand is not made a second time: the move is refused until the deal is linked. From the signed SOW on, only the Business Head and the Head of Sales change the company name.
+     - Without an Account Manager on the deal the move is refused. A department without a Team Lead shows as missing; nobody is guessed.
+  2. Generate 10 `onboarding_items`: signed scope, commercials, contacts, goals, assets and access, owners assigned, timeline, reporting cadence, kickoff, final review. Each deal has its own ten. The owner is the AM and they are due in 7 days, until someone changes that; the kickoff has no day until it is planned.
+     - The panel checks four from the records, and nobody ticks them: signed scope (the SOW), contacts (day to day, who approves creatives, who receives the daily report), assets and access (every platform connected or not needed, and the Drive folder), owners assigned.
+     - A person ticks the others. A tick is refused while the records say otherwise: a contract at another fee or term, a kickoff still to come, a final review before the rest.
+     - Not applicable needs a reason. An item opened again opens the final review too.
+     - When the deal becomes active the brand does too, also a churned one, and the checklist is kept as it was. A paused brand or one in notice keeps its status.
+     - A deal lost before it was ever active leaves its brand churned, unless another deal of the brand is not lost. A brand that was active keeps its status. The brand's History shows each change of status.
+     - A new Account Manager on the brand takes over the open items. While the deal and the brand have different ones, the Head of Sales gets the alert.
+     - A deal without a contract shows "No contract recorded" and is not stopped by it. TODO(user question, 2026-12-26): should it be?
+  3. **Platform access.** Ask the client to grant **partner access** in Meta Business Manager and **manager-account access** in Google Ads (Kiganto's MCC). `ad_accounts.connection_status` goes from `request_sent` to `connected` when the sync can read the account. **Never ask for or store a client password.** Until the syncs exist, `platform_access` holds each platform's state (not requested, request sent, connected, not needed) with who and when; a person confirms the connection.
   4. Add `brand_links` (Drive folder, Ads Manager, analytics) and `brand_contacts` (who receives the daily report and who approves creatives).
   5. Kickoff meeting (F16) with a Meet link.
-- **Alerts:** `onboarding_incomplete`, `ad_account_disconnected`.
+- **Alerts:** `onboarding_incomplete`, `ad_account_disconnected`. A Team Lead cannot open deals ([04 §3](04-roles-permissions.md)), so theirs is an alert of its own that opens the brand.
 - **KPIs:** AM-06.
 
 ### F6. SOW and monthly deliverables
 
 - A SOW has one `sow_items` line per deliverable per service, holding: quantity per month, owning department and person, timeline, exclusions, acceptance criteria, and the goal metric.
-- On the 1st of each month a job creates a `monthly_deliverables` row per active SOW line, with `planned_qty`.
-- `delivered_qty` is counted automatically from linked work:
+- On the 1st of each month a job creates a `monthly_deliverables` row per active SOW line, with `planned_qty` (P2-T04).
+  - A line is active when its SOW version is signed and in force on a day of that month, and the brand is active, onboarding or on notice. A version is in force from the later of its start and its signing, to its end or the day before the next signed version takes over.
+  - A brand on notice has months until its last day: the latest `end_on` of its running contracts (user decision, 2026-12-26). When none runs any more it is the latest end of those that ended. An open-ended running contract, or no contract with a date, means no last day: the months go on until the brand is churned. The last day also caps what is due in its month.
+  - `planned_qty` is the quantity of a full month, never pro-rated. A SOW that starts, ends or is replaced during the month is only expected to deliver for the working days it ran; an old and a new version each keep their own row that month. Days on which the brand was paused are not due.
+  - A SOW signed during the month, or a brand that becomes active, opens its rows at once. A version that turns out not to be in force on any day of the month, because the next one was signed for an earlier day, loses its plan for that month. The job runs every night at 00:30, so a missed night is made good; running it again changes nothing.
+- `delivered_qty` is counted automatically from linked work, never typed:
   - content items published;
   - studio items delivered;
   - tasks closed with that `sow_item_id`.
 
-  The Team Lead can correct it with a note.
+  Each counts once, in the month (India time) it happened.
+  - Work that is reopened, cancelled, linked to another line or moved to another brand no longer counts where it did. Finished again, it counts in the month it was finished **again**.
+  - A studio item and the posts made from it on the same line count together: as many as there are published posts, and at least 1 once the item is delivered. Of the delivery date and the publishing dates the earliest ones count, each in its own month. So three posts from one item count 3; an item delivered in November with one post in December counts once, in November; with three posts in December it counts 1 in November and 2 in December.
+  - Finished work without a date counts in no month; the brand page says so.
+  - Work for a line that is not planned that month is shown with nothing planned.
+- Work names a line of its own brand's signed SOW (`sow_item_id` on tasks, content and studio items), chosen by someone who may edit that work.
+- The Team Lead of the department that delivers a line can correct the count, with a reason. The correction (`correction_qty`) is a number beside the count, shown as such, and stays when the count changes. It can be made for the running month and the one before; older months are closed. The department is the line's own, else its service's; the lead of the service's department does not correct a line another department delivers.
 - A change to the scope makes a new SOW version (`superseded`), never an edit to a signed one.
-- **Alerts:** `deliverables_behind` (after the 15th, more than 20% below the pro-rated plan).
-- **Brand page:** a "This month" strip shows planned against delivered for every line.
+- **Alerts:** `deliverables_behind` (from the 16th, more than 20% below the pro-rated plan: planned × working days run so far ÷ working days of the month). It goes on for a brand on notice until its last day. The Team Lead of the line's department has it; after 1 working day the Account Manager is told, after 3 the Digital Marketing Head or the Operations Head, whoever runs that department and can open the brand.
+- **Brand page:** a "This month" strip shows planned against delivered for every line, the correction and what is behind, then the five months before, without prices. A brand without a signed SOW says so.
 
 ### F7. Brand page and account management
 
@@ -159,6 +197,7 @@ Each flow below lists: the trigger, the steps, the records written, the alerts, 
 - **Who can assign:**
   - Team Leads, the AM on their brands, the Founder, Business Head and Operations Head;
   - employees can only create tasks for themselves or a handoff (F9).
+- **Milestones** of every project follow the same steps (the ones of F26): planned, in progress, handed in, then accepted or sent back. A planned one is not accepted at once. The Team Lead side or the brand's Account Manager accepts it, never whoever handed it in or has owned the project since then (the Business Head excepted). The database writes when and by whom; the due day of an accepted milestone does not change.
 - **Recurring work:** `task_templates` with an RRULE. A daily job creates the next tasks 7 days ahead, for example the monthly SEO report on the 25th or the weekly tracking check on Monday.
 - **Alerts:** `task_overdue`, `task_blocked`, `task_review_waiting`, `capacity_overload`.
 - **KPIs:** TL-01 to TL-06, EMP-01 to EMP-05, and the department scorecards.
@@ -246,7 +285,10 @@ Each flow below lists: the trigger, the steps, the records written, the alerts, 
 
 - **Trigger:** a client raises a query or complaint (call, email, WhatsApp, meeting).
 - The AM logs it with a severity. `due_at` comes from the SLA for that severity (`settings.client_issue_sla`, default critical 2 h, high 4 h, medium 1 working day, low 2 working days; Q-13).
-- It is responded to, then resolved.
+- It is responded to, then resolved. The person it is assigned to is told.
+- Reopening an answered issue starts a new response time from that moment; the times of the round before stay in its history.
+- Reopening a cancelled issue that was never answered undoes the cancelling: it keeps its due time, and its alert goes on where it was.
+- Once `due_at` has passed, changing the severity or the time it was raised cannot give the issue more time. The time it was raised is never later than when it was logged.
 - **Alerts:** `client_issue_sla`.
 - **KPIs:** AM-07, DMH-06, TL-07.
 
@@ -288,7 +330,8 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 2. The Founder or Business Head sets a weight, target and baseline (`kpi_targets`), then activates the KPI. **No target, no score.** The KPI shows as "tracking only".
 3. **Nightly compute (01:00 IST):**
    - `kpi.compute(code, period)` writes `kpi_measurements` with numerator, denominator, value, target and `source_record_ids`;
-   - `data_complete` is false when an input was missing or stale.
+   - `data_complete` is false when an input was missing or stale;
+   - a past period keeps the due dates, statuses and people it had then. So a wrong due date noticed after its day, or a duplicate cancelled after its day, still counts as missed: the panel has no way to correct it yet (P4-T01).
 4. **Click any KPI value** to open the KPI detail panel showing the formula, the records counted (links), who fills each input, and the trend.
 5. **Performance reviews** take a `kpi_snapshot` at cycle start. The manager adds a score and comments. The employee sees it after it is submitted and acknowledges it.
 6. During the first two months of rollout, KPIs are reviewed monthly, then quarterly (blueprint).
@@ -309,9 +352,9 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
   1. HR adds `people` and `people_private`; everything else is set up automatically (F27);
   2. the `employee_onboarding_items` checklist is created from the role profile: Google account, laptop, documents, intro, first tasks, role items;
   3. documents are due within 48 hours (`joining_documents_due`).
-- **Leave:** request, then the manager decides; the request leaves "who is away" on the team calendar. The panel stores no balances: those stay in HRMS (Q-09).
-- **HR requests** are queries with an SLA.
-- **Policies** are assigned and acknowledged.
+- **Leave:** request, then the manager decides (or HR); nobody decides their own. Approved leave shows as "Away" on the team calendar, without the kind or the reason, to the person's team (`team_away`). The panel stores no balances: those stay in HRMS (Q-09). `settings.people_requests_in_panel` turns leave or HR requests off here when HRMS takes them over.
+- **HR requests** are queries with an SLA: `settings.hr_request_sla_working_hours`, 18 working hours until it is decided (Q-09).
+- **Policies** are assigned by HR and acknowledged by the person only.
 - **Hiring:**
   1. a Team Lead raises a requisition; `capacity_overload` for 2 weeks pre-fills one;
   2. the Founder or Business Head approves;
@@ -331,9 +374,10 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 
 - **Competitors:**
   - each brand has competitors with their Meta page id and Google advertiser id;
-  - a weekly snapshot (Monday 06:00) records the active ads count from the Meta Ad Library API and Google Ads Transparency Center, plus formats and cadence noted by the team;
+  - every Monday at 06:00 a job opens an empty snapshot for each competitor that is not archived. The team opens the Meta Ad Library and the Google Ads Transparency Center from the page, counts the active ads and notes formats, channels and cadence (docs/08 says why it is not automatic). Until then the week reads "Not counted yet", never 0; a week that was not counted stays that way;
+  - a competitor is archived, never deleted; its snapshots stay;
   - recommendations are tracked to done.
-- **Budget plans:** monthly channel splits that add up to 100%, each share with a reason, and approval.
+- **Budget plans:** one per month and brand. The shares add up to exactly 100%, each with a reason; the database works out the amounts in paise. A plan is a draft until the brand's Account Manager or the Digital Marketing Head approves it. The approval covers only the version that was on their screen, and any change makes the plan a draft again.
 
 ### F24. Handover
 
@@ -354,12 +398,19 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 
 - **Projects** run `proposal_drafting → awaiting_approval → proposal_sent → planning → build → uat → live`, with milestones and acceptance.
 - **Internal approval** is required before a proposal is sent (`proposal_approval_waiting` after 3 days).
+  - This is the internal check of an AI or Tech project. Sales proposals are not approved.
+  - The approver is the Business Head, or a head or Team Lead who can open the project. Whoever covers the approver's approvals (F17) may decide.
+  - These never approve it, in any number of saves: whoever has owned the project since the approval was first asked for, whoever asked, and whoever changed its owner or approver while it waits. The Business Head is excepted (user decision). A change of owner or approver starts the wait again.
+  - The approval is for what the approver's page showed. If the name, kind, brand, value or scope changed meanwhile it is refused, and says only that the proposal changed, because not every approver may read the value (04 §6). The approver is told of a change while it waits.
+  - Approving is recorded with who and when; the proposal is then marked sent as a separate step. Returning it needs what to change, which becomes a remark to the owner. A change after the approval asks for it again.
+  - A project whose proposal was never approved comes back from a hold or a cancellation only to proposal drafting.
+- **Milestones** follow the steps in F8.
 - **Tracking:**
-  - defects by severity with an SLA;
+  - defects by severity with an SLA: `due_on` is `reported_on` plus the severity's working hours (`settings.defect_sla_hours`: critical 9, high 18, medium 45, low 90, a default to confirm); open, fixed, then closed by the Team Lead;
   - releases (rolled back, or caused an incident);
   - incidents with time to restore;
   - AI evaluations against targets;
-  - `docs_complete` at each milestone.
+  - `docs_complete`, which the Team Lead confirms and checks again at each milestone.
 - **KPIs:** AI-01 to AI-06, TEC-01 to TEC-06.
 
 ---
@@ -430,9 +481,9 @@ All times IST. The jobs run as pg_cron in Postgres; the ones that call outside A
 | `sync-finance` (edge) | every 15 min | Invoices and payments from Finance Invoice |
 | `daily-client-report` (edge) | 07:30 | Client daily reports |
 | `kpi.compute_all()` | 01:00 | KPI measurements |
-| `deliverables.open_month()` | 1st, 00:30 | Monthly deliverables |
+| `deliverables.open_month()` | 00:30 every night | Opens the month's deliverables on the 1st; the other nights it adds what was missed and recounts |
 | `tasks.create_recurring()` | 00:15 | Recurring tasks 7 days ahead |
 | `alerts.run('daily')` people rules | 10:00 | `joiner_not_signed_in`, `setup_incomplete`, `joining_documents_due` |
-| `competitors.snapshot` (edge) | Monday 06:00 | Ad Library and Transparency Center counts |
+| `private.open_competitor_snapshots()` | Monday 06:00 | An empty snapshot per competitor, for the team to count (F23) |
 | `threads.auto_resolve()` | hourly | Done-check older than 3 working days |
 | `housekeeping` | 04:00 | Expire grants and delegations, purge push subscriptions, retention |

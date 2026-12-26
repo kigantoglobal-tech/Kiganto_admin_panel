@@ -79,7 +79,7 @@ admin_panel/                          ← repository root (git init in P0-T02)
 │   │   ├── import/                   CSV validate + apply
 │   │   ├── daily-client-report/      7:30 reports
 │   │   ├── sync-meta/  sync-google-ads/  sync-social/  sync-seo/
-│   │   ├── sync-calendar/  sync-finance/  competitors-snapshot/
+│   │   ├── sync-calendar/  sync-finance/
 │   │   ├── whatsapp-webhook/  email-webhook/
 │   │   └── revoke-sessions/          sign out exited people
 │   └── tests/                        pgTAP (`supabase test db`)

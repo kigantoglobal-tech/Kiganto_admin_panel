@@ -165,7 +165,7 @@ end $$;
 select is((select role::text from public.people where id = pg_temp.me()), 'founder', 'the signed-in person holds the role of this file');
 
 -- ==== 1. The seed alone (docs/04 §8 item 1) ====================================================
-select is((pg_temp.seen(pg_temp.me()))::text, 'access_grants=2 alert_rules=all allowed_email_domains=all audit_log=some brand_members=13 brands=6 business_units=all departments=all kpi_definitions=all opportunities=8 people=14 qc_templates=all role_profiles=all sectors=all services=all settings=all sheet_template_columns=all sheet_templates=all studio_categories=all tasks=40 opportunities_public=8',
+select is((pg_temp.seen(pg_temp.me()))::text, 'access_grants=2 alert_rules=all allowed_email_domains=all audit_log=some brand_members=13 brands=6 business_units=all departments=all kpi_definitions=all opportunities=8 opportunity_stage_history=8 people=14 qc_templates=all role_profiles=all sectors=all services=all settings=all sheet_template_columns=all sheet_templates=all studio_categories=all tasks=40 opportunities_public=8',
   '§8.1 rows read per table and view of public, seed only (reference tables: all = every row)');
 select is((pg_temp.value(pg_temp.me(), 'select string_agg(slug, '' '' order by slug) from public.brands'))::text, 'demo-foods demo-internal-lab mock-motors placeholder-fitness sample-skincare test-threads',
   '§8.1 brands, by slug');
@@ -383,7 +383,7 @@ insert into qa (k, label, q, want) values
  (100, 'W21 sow_items: TL moves the social media line to Studio (service and owning department)', 'update public.sow_items s set service_id = (select id from public.services where code = ''photography''), owner_department_id = (select id from public.departments where code = ''studio'') where s.id = ''98000000-0000-4000-8000-000000000001''', '0'),
  (101, 'W22 sow_items: edit the social media line', 'update public.sow_items set deliverable = deliverable where id = ''98000000-0000-4000-8000-000000000001''', '0'),
  (102, 'W23 sow_items: edit the photography line', 'update public.sow_items set deliverable = deliverable where id = ''98000000-0000-4000-8000-000000000002''', '0'),
- (103, 'W24 monthly_deliverables: correct the social media line', 'update public.monthly_deliverables set delivered_qty = 3 where id = ''99000000-0000-4000-8000-000000000041''', '0'),
+ (103, 'W24 monthly_deliverables: correct the social media line', 'update public.monthly_deliverables set correction_qty = 3, correction_note = ''x'' where id = ''99000000-0000-4000-8000-000000000041''', '0'),
  (104, 'W25 people: HR promotes the Employee to Business Head', 'update public.people set role = ''business_head'' where id = ''a0000000-0000-4000-8000-000000000010''', '0'),
  (105, 'W26 people: edit the Employee''s designation', 'update public.people set designation = designation where id = ''a0000000-0000-4000-8000-000000000010''', '0'),
  (106, 'W27 people: HR edits own row', 'update public.people set designation = designation where id = ''a0000000-0000-4000-8000-000000000011''', '0'),
@@ -515,9 +515,9 @@ insert into qa (k, label, q, want) values
  (232, 'D16 sows: pre-brand S2 brand -> demo-foods (Harishs)', 'update public.sows set brand_id = ''b0000000-0000-4000-8000-000000000001'' where id = ''97000000-0000-4000-8000-000000000002''', '0'),
  (233, 'D17 sows: pre-brand S2 brand -> placeholder-fitness', 'update public.sows set brand_id = ''b0000000-0000-4000-8000-000000000005'' where id = ''97000000-0000-4000-8000-000000000002''', '0'),
  (234, 'D20 monthly_deliverables: MD1 brand -> placeholder-fitness', 'update public.monthly_deliverables set brand_id = ''b0000000-0000-4000-8000-000000000005'' where id = ''99000000-0000-4000-8000-000000000041''', '0'),
- (235, 'D21 monthly_deliverables: MD1 delivered_qty', 'update public.monthly_deliverables set delivered_qty = 3 where id = ''99000000-0000-4000-8000-000000000041''', '0'),
+ (235, 'D21 monthly_deliverables: MD1 correction', 'update public.monthly_deliverables set correction_qty = 3, correction_note = ''x'' where id = ''99000000-0000-4000-8000-000000000041''', '0'),
  (236, 'D22 monthly_deliverables: MD1 moved to the pre-brand SEO line (S2)', 'update public.monthly_deliverables set sow_item_id = ''98000000-0000-4000-8000-000000000003'' where id = ''99000000-0000-4000-8000-000000000041''', '0'),
- (237, 'D23 monthly_deliverables: MD2 (Studio line) delivered_qty', 'update public.monthly_deliverables set delivered_qty = 1 where id = ''99000000-0000-4000-8000-000000000042''', '0'),
+ (237, 'D23 monthly_deliverables: MD2 (Studio line) correction', 'update public.monthly_deliverables set correction_qty = 1, correction_note = ''x'' where id = ''99000000-0000-4000-8000-000000000042''', '0'),
  (238, 'D30 calls: OPP-0003 + demo-foods', 'insert into public.calls (opportunity_id, brand_id, kind, scheduled_at) values (''c0000000-0000-4000-8000-000000000003'', ''b0000000-0000-4000-8000-000000000001'', ''sales_call'', now())', '42501'),
  (239, 'D31 calls: OPP-0002 + demo-internal-lab (QA W34)', 'insert into public.calls (opportunity_id, brand_id, kind, scheduled_at) values (''c0000000-0000-4000-8000-000000000002'', ''b0000000-0000-4000-8000-000000000006'', ''sales_call'', now())', '42501'),
  (240, 'D32 calls: CL1 (OPP-0002) filed under demo-foods', 'update public.calls set brand_id = ''b0000000-0000-4000-8000-000000000001'' where id = ''99000000-0000-4000-8000-000000000023''', '0'),
@@ -630,8 +630,8 @@ select is((pg_temp.run_as(pg_temp.me(), 'select 1 from public.thread_messages'))
   '§8.5 Postgres Changes on thread_messages: the rows this role can select');
 select is((pg_temp.run_as(pg_temp.me(), 'select 1 from public.message_reactions'))::text, '0',
   '§8.5 Postgres Changes on message_reactions: the rows this role can select');
-select is((pg_temp.run_as(pg_temp.me(), 'select 1 from public.notifications'))::text, '0',
-  '§8.5 Postgres Changes on notifications: the rows this role can select');
+select is((pg_temp.run_as(pg_temp.me(), 'select 1 from public.notifications'))::text, '5',
+  '§8.5 Postgres Changes on notifications: the rows this role can select [P2-T02 deal_amount: the 4 fixture proposals, and contract K7, whose deal OPP-0004 has no proposal price]');
 select is((pg_temp.run_as(pg_temp.me(), 'select 1 from public.notifications where recipient_id is distinct from public.current_person_id()'))::text, '0',
   '§8.5 notifications of anyone else: none');
 select is((pg_temp.run_as(pg_temp.me(), 'select 1 where public.can_use_realtime_topic(''thread:07070000-0000-4000-8000-000000000001'')'))::text, '1',

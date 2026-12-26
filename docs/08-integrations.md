@@ -15,6 +15,8 @@
 |---|---|---|---|---|---|---|
 | Google Workspace sign-in | OAuth (Supabase Auth Google provider) | profile, email | — | on sign-in | `people` | 1 |
 | Google Calendar and Meet | OAuth per user (calendar scope), or domain-wide delegation (Q-20) | events, free/busy | create events with Meet link | 15 min plus push channel | `meetings`, `meeting_participants` | 2 |
+| Website form (`lead-intake`) | shared secret, HMAC over time and body | leads | — | on event | `opportunities` | 2 |
+| Meta lead ads (`lead-intake`, optional) | app secret signature; page token with `leads_retrieval` | leads | — | on event | `opportunities` | 2 |
 | Kiganto CRM and Finance Invoice | API key or OAuth (Q-07, Q-08) | leads, invoices, payments | lead stage (optional) | 15 min | `opportunities`, `invoices`, `payments` | 2 |
 | Meta Marketing API | Business Manager **system user** token, partner access to client ad accounts | ad accounts, campaigns, ads, insights | — (phase 6: pause) | hourly; 7-day backfill nightly | `ad_accounts`, `ad_campaigns`, `ad_creatives`, `ad_metrics_daily`, `ad_spend_intraday` | 3 |
 | Google Ads API | OAuth refresh token of a Kiganto user with MCC access; `login-customer-id` = MCC id | customers, campaigns, metrics | — (phase 6: pause) | hourly; 7-day backfill nightly | same as Meta | 3 |
@@ -46,6 +48,21 @@
   - the panel uses **7-day click, 1-day view** for every account, and the report says so (Q-26).
 - **Rate limits:** Meta uses business-use-case limits per ad account. The connector reads the `x-business-use-case-usage` header and backs off when usage passes 75%.
 - **Connection status:** errors code 190 (expired token), 200 or 10 (permission removed), and account `disable_reason` or a payment issue are mapped to `ad_accounts.connection_status`. These raise `ad_account_disconnected`.
+- **Built (P3-T02, TODO(Q-24), TODO(Q-26)):** edge function `sync-meta` with two jobs on the one Meta connection: `meta.spend.hourly` (:07, :27 and :47; health, today's spend, today's metrics) and `meta.insights.daily` (every 10 minutes from 01:32 to 05:22 India time; today and the last 7 whole days again, campaigns, ads; 35 days back until a nightly read of the account was finished once, `ad_accounts.history_read_at`). The mapping rules are at the top of `sync-meta/meta.ts`; the SQL (`public.ads_sync_*`) is written for Google Ads too.
+  - **Accounts:** only those the team entered in `ad_accounts`, by their number, **digits only** (without `act_`; for Google without dashes): the database refuses any other spelling, and the same number a second time. Others the token can reach are never created. An account that was never read stays `request_sent`, with the error code, until Meta gives us access. While every account is still waiting, the Integrations page says there is nothing to read yet; that is no alert.
+  - **Results:** 7-day click plus 1-day view, never Meta's own `value` (it follows each ad set's setting). Leads are `lead`, purchases `omni_purchase`; results follow the campaign's objective, and for the account's total the objective entered in the panel. Awareness has no result number.
+  - **Not in INR:** not converted. The account shows its currency and `currency_not_inr`; money columns are empty, counts are kept, and there is no snapshot for the cap alert.
+  - **Days** are the ad account's own. For an account in another time zone "today" starts and ends at another hour than in India.
+  - **Status:** 3, 7, 8, 9 or a payment `disable_reason`: `payment_issue`. Otherwise disabled or closed: `disconnected`. Both are still read.
+  - **For the Ads pages:** a day without delivery has no row; `launched_on` is empty for a campaign that began before we read it; a reel shows as `video`; picture links expire, so the page needs a stand-in; the campaigns' sum can be under the account's total, because Meta may leave out deleted ones; an account of a client who left is still read until its access is removed.
+- **Setting it up** (production; needs an admin of Kiganto's Business Manager, Q-24):
+  1. Clients share their ad accounts through **partner access**. In **Business settings**, **System users**, add "Kiganto OS" and assign it those ad accounts with **View performance** only.
+  2. A Meta app of type Business in the same Business Manager, with the **Marketing API**. In **App Review**, ask for **Advanced access** to `ads_read` and for **Full access** to the Marketing API: Meta asks for both before an app may read other companies' accounts in production. For Full access it wants 500 calls in the last 15 days with fewer than 15% errors, so the first weeks run on the lower limits. Leave **Require app secret** off: the panel stores no app secret.
+  3. Give the system user the app as well (**Assign assets**, **Apps**), or no token can be made for it. Then, on the system user, **Generate new token** for that app with `ads_read` (`business_management`, `pages_read_engagement` and `instagram_basic` only when Social needs them), without an expiry if Meta offers it. Some businesses only get 60-day tokens: then enter the expiry date in the panel and replace the token in time. Put it straight into Supabase Vault as `integ_meta`; never into a chat, a file or the panel.
+  4. Panel, **Integrations**, Meta, **Set up**: the Business Manager id and the name `integ_meta`.
+  5. `CRON_SECRET` and the two `kiganto_*` Vault secrets as for the other syncs (docs/11), and `LIVE_CALLS` = `1`. **`LIVE_CALLS` is one switch for everything:** from then on email, push, WhatsApp and Google Calendar are live too, wherever their own keys are set. Check those keys first.
+  6. Enter each ad account on its brand, digits only. **The page for this comes with P3-T04.** Until then there is no way to enter one in the panel, and nobody can import `ad_accounts.csv` (`templates/import/README.md`). So do steps 1 to 3 early, because Meta's approvals take weeks, and steps 4 to 6 after P3-T04.
+- **To check on the first real connection** (the tests use hand-written answers, not recordings): that the token works in the `Authorization` header; that every action has the `7d_click` and `1d_view` numbers; compare one account's spend, leads and purchases of 7 days with Ads Manager (7-day click, 1-day view); the size of a page for the biggest account.
 
 ### Google Ads API
 
@@ -108,6 +125,59 @@
   - **read leads** (if the CRM stays the lead system);
   - a stable client id to map to `brands.crm_account_id`.
 - **If there is no API yet:** a scheduled CSV export to a Drive folder, imported nightly, as a stopgap; or the panel becomes the invoice record (option B in F20).
+
+### Lead intake: website form and Meta lead ads
+
+Built in P2-T09: edge function `lead-intake`. Leads live in the panel; `crm_lead_id` links one to Kiganto CRM later, and nothing is read from the CRM (TODO(Q-07): option A). Setting it up: [docs/11, Lead intake](11-staging-setup.md#lead-intake-optional).
+
+**Website form.** `POST https://<project reference>.supabase.co/functions/v1/lead-intake/website`, sent by the website's **server**, never from the visitor's browser, because the secret would be readable there.
+
+| Field | Rule |
+|---|---|
+| `delivery_id` | Required. A new UUID for each form that is sent |
+| `company_name` | Required, up to 200 characters, no web address |
+| `email`, `phone` | At least one. Phone: digits, spaces and `+ ( ) - . /` |
+| `contact_name`, `city`, `page` | Up to 200, 120 and 200 characters. `page` is where the form was filled in |
+| `services` | Service codes, for example `["social_media"]`. A code the panel does not know is left out |
+| `message` | Up to 2,000 characters |
+
+- **Signature:** the header `x-kiganto-signature: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<body>")>` over the exact body that is sent. It is good for 5 minutes, so sign again when you send again.
+
+  ```js
+  import { createHmac, randomUUID } from "node:crypto";
+
+  const body = JSON.stringify({ delivery_id: randomUUID(), company_name: "Demo Foods", email: "riya@demo-foods.test" });
+  const t = Math.floor(Date.now() / 1000);
+  const v1 = createHmac("sha256", process.env.WEBSITE_LEAD_SECRET).update(`${t}.${body}`).digest("hex");
+  await fetch(`${functionsUrl}/lead-intake/website`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-kiganto-signature": `t=${t},v1=${v1}` },
+    body,
+  });
+  ```
+
+  To check your own code: secret `0123456789abcdef0123456789abcdef`, `t` 1798000000 and the body `{"company_name":"Demo Foods"}` give `baa8285fbf2d985b5c030a12a4062d7d1943c1759e7b6ee770ce05bd8897c1d5`.
+
+| Answer | What the website does |
+|---|---|
+| 202 | Taken. A delivery sent twice gives 202 again and makes one lead |
+| 400 `invalid` | `fields` names the fields that are wrong |
+| 401 | Signature, time or secret is wrong. The function's log says which |
+| 409 | This `delivery_id` was used for another form. Use a new one |
+| 413 | Larger than 16 KB |
+| 429, 503, no answer | Keep the form and send it again later with the same `delivery_id`. 30 forms in 10 minutes are taken |
+
+No answer says whether a lead like it exists. The website should have its own protection against bots: a flood of false forms would use up the 30.
+
+**Meta lead ads (optional).** Callback address `.../functions/v1/lead-intake/meta`. Meta sends only an id, signed with the app secret; the panel keeps it. The lead itself is read from the Graph API only with `LIVE_CALLS=1` and `META_LEADS_ACCESS_TOKEN`.
+
+- **Pages:** only leads of the pages in `META_LEADS_PAGE_IDS` are taken, so a client's page connected to the same app does not fill Kiganto's sales. Without the list the route is off. A log line "0 announced" means that a page's id is missing in it.
+- **A lead that cannot be read:** an outage, an expired token or a rate limit answers 503, so Meta sends again. After ten refusals of the lead itself, or after 90 days (Meta deletes it then), it is final. `/sales` shows Sales Operations how many wait and how many will not come. They add them by hand from Meta's Leads Centre and click "They are all added".
+- **To check on the first real connection:** the Graph version, field names and error codes (`lead-intake/meta.ts`). The tests follow the API reference and are not recorded.
+
+**Text** from both is made plain: no invisible characters, no half emoji. A company name needs a letter or a digit. A Meta form without a company gives "Company not given (contact name)".
+
+**Duplicates** are found by email, phone (an Indian number in any spelling) and company name (without Pvt Ltd, LLP and the like). A lead shows the three most alike, with the reason, and how many more there are. They are never merged.
 
 ### WhatsApp Cloud API
 
@@ -189,6 +259,7 @@ Pages read on 26 December 2026: [Instagram account insights](https://developers.
   1. the job prepares a row per competitor with direct links to their Ad Library and Transparency Center pages;
   2. a team member fills the counts and formats.
 - The rule "do not scrape sites against their terms" applies (CLAUDE.md G-12). Revisit if Meta extends the API.
+- **Where a connector would go:** the job is SQL only (`private.open_competitor_snapshots()`, P3-T10), so there is no edge function. A later `sync-*` connector (contract below, nothing called without `LIVE_CALLS=1`) reads this week's `competitor_snapshots` rows whose `active_ads_meta` is empty and whose competitor has a `meta_page_id`, and fills only that column, only while it is still empty. A number a person typed is never replaced.
 
 ## Connector contract (every edge function `sync-*`)
 
@@ -200,6 +271,7 @@ interface Connector<T extends Target, Raw, Row> {
   job: string;                                          // e.g. 'meta.insights.hourly'
   hosts: readonly string[];                             // the only hosts it may call, e.g. ['graph.facebook.com']
   alertRules?: string[];                                // rules to run when the run ends
+  openFirst?: boolean;                                  // more work than one run: finish what is open first
   window(now, lastRead): Window;                        // the days to read of one account, e.g. lastDays(now, 7, lastRead)
   listTargets(ctx): Promise<T[]>;                       // e.g. connected ad_accounts
   fetchPage(ctx, target, window, cursor): Promise<Page<Raw>>;  // one page and the next cursor
@@ -215,6 +287,8 @@ What the runner does for every connector:
 - **Records the run:** records read, written and unusable, accounts read and failed, a short error code. One account that fails does not stop the others; the run is then `partial`.
 - **Waits and retries:** a server error or timeout is tried 4 times in all; a rate limit is waited out when there is time. When there is not, that account is left for the next run and the others go on; refused again there, with no page in between, it counts as failed. Two accounts limited in a row stop the run: the limit is then the whole connection's.
 - **Asks every account in every run:** an account that needs more than one turn stays open, with its own window and page, and goes on after the others with the time that is left, in this run and the next ones. While others wait, one account takes at most half of the time that is left. When one run is too short to ask everyone, the next one asks the rest first.
+- **`openFirst`, for more work than one run:** a connector that sets it goes on with what the last run left open before it asks those who were not asked yet. Without it every run opens more accounts than it ends, and with many accounts the time to which everyone was read falls behind although each one is read.
+- **Awaited accounts:** a target the connector marks `awaited` was never read and may have no access yet. When there are no others, the run closes as `no_accounts`: nothing to read, not a failed sync.
 - **Ends every account:** a next page that repeats, more than 1,000 pages in one window, or an answer over 5 MB fails that account only. An empty next page is the end. A failed account is read again in the next round, from where it was last read to.
 - **Stops at 40 seconds** and saves its place after every page.
 - **Says how good the data is:** up to the time to which **every** account was read, not up to the last run. One slow or failing account holds that time back: the page says "Not every account is read yet", `integration_stale` opens when that time is more than 3 hours (hourly) or 30 hours (daily) ago, and `alerts.source_stale()` is true from the first run until everyone was read once. Only an account we have no access to does not hold it back.
@@ -234,7 +308,7 @@ What the runner does for every connector:
 2. **Function `sync-<name>`:** `Deno.serve((req) => handleSync(req, "sync-<name>", [connectors], { store: createSyncStore(db), fetch, live: liveFromEnv(env), log, cronSecret }))`, with `verify_jwt = false` in `config.jsonc` as `dispatch` has.
 3. **Migration:** a function `private.sync_registry_<name>()` returning `(job, function_name, provider, cadence, cron, token)`: cadence `hourly` or `daily`, cron in UTC, token `vault`. Revoke execute on it from `public, anon, authenticated, service_role`. End with `select private.schedule_sync_jobs(true);`. Nothing else is needed for the schedule or for `integration_stale`.
    - **Two jobs on one connection** never run together: the second answers `busy` and does nothing until its next time. Give them different minutes (Meta ads and social share the Meta connection).
-   - **More than 40 seconds of work** needs more than one cron time: a daily job that needs 3 runs gets 3 or more times a night, an hourly one runs every 20 minutes. Otherwise the data is late by design, and the page and the alert say so.
+   - **More than 40 seconds of work** needs more than one cron time: a daily job that needs 3 runs gets 3 or more times a night, an hourly one runs every 20 minutes. Set `openFirst` as well. Otherwise the data is late by design, and the page and the alert say so.
 4. **CI:** a step for the new function in `.github/workflows/ci.yml`.
 5. **Alert rules on the data:** begin the rule with `where not alerts.source_stale('<provider>', p_now)`, and name it in the connector's `alertRules`, so that it runs when the sync ends.
 

@@ -18,6 +18,8 @@ describe("the brand's tabs", () => {
       "overview",
       "work",
       "content",
+      "competitors",
+      "budget",
       "billing",
       "links",
       "history",
@@ -225,6 +227,9 @@ describe("the history", () => {
         detail: "Late payments",
       }),
       change("something_new", null, null, { at: "2026-01-01T05:00:00Z" }),
+      change("status", "onboarding", "churned", {
+        at: "2025-12-31T05:00:00Z",
+      }),
     ],
   };
   const events = buildHistory(rows, "demo-foods", "2026-03-10");
@@ -252,16 +257,18 @@ describe("the history", () => {
       "change:2026-01-03T05:00:00Z:1",
       "change:2026-01-02T05:00:00Z:2",
       "change:2026-01-01T05:00:00Z:3",
+      "change:2025-12-31T05:00:00Z:5",
     ]);
   });
 
   it("says what changed on the brand, and what can be brought back", () => {
-    const last = events.slice(-4);
+    const last = events.slice(-5);
     expect(last.map((e) => e.text)).toEqual([
       "Contact archived: Ravi",
       "Link brought back: Drive folder",
       "Account Manager changed from Harish to Isha",
       "Health changed from not set to red",
+      "Status changed from onboarding to churned",
     ]);
     expect(last[3]).toMatchObject({ who: "Asha", detail: "Late payments" });
     expect(last[0].archived).toEqual({

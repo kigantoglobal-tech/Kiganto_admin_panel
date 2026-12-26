@@ -149,7 +149,7 @@ insert into public.competitor_snapshots (id, competitor_id, captured_on, active_
 insert into public.recommendations (id, brand_id, text) values
   ('19200000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000003', 'Test a bundle offer');
 insert into public.budget_plans (id, brand_id, month, total, splits) values
-  ('19300000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000002', '2027-01-01', 20000000, '{"meta": 0.7, "google": 0.3}');
+  ('19300000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000002', '2027-01-01', 20000000, '[{"channel": "Meta", "share_pct": 70, "reason": "Fixture"}, {"channel": "Google", "share_pct": 30, "reason": "Fixture"}]');
 insert into public.client_reports (id, brand_id, kind, period_start, period_end, due_at) values
   ('19400000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000006', 'monthly', '2026-11-01', '2026-11-30', '2026-12-05 10:00+05:30');
 
@@ -185,9 +185,9 @@ select is(pg_temp.matrix($q$ update public.recommendations set status = 'done' w
 select is(pg_temp.matrix('select 1 from public.budget_plans'),
   pg_temp.want('1 1 0 0 1 0 1 1 1 1 0 0 1 0'), 'budget_plans: as the brand');
 select is(pg_temp.matrix($q$ insert into public.budget_plans (brand_id, month, total, splits)
-    values ('b0000000-0000-4000-8000-000000000002', '2027-02-01', 1, '{}') returning id $q$),
+    values ('b0000000-0000-4000-8000-000000000002', '2027-02-01', 1, '[{"channel": "Meta", "share_pct": 70, "reason": "Fixture"}, {"channel": "Google", "share_pct": 30, "reason": "Fixture"}]') returning id $q$),
   pg_temp.want('42501 1 42501 42501 42501 42501 42501 1 1 42501 42501 42501 42501 42501'), 'budget_plans insert (b2): BH, AM, TL');
-select is(pg_temp.matrix($q$ update public.budget_plans set status = 'proposed' where id = '19300000-0000-4000-8000-000000000001' $q$),
+select is(pg_temp.matrix($q$ update public.budget_plans set total = total + 1 where id = '19300000-0000-4000-8000-000000000001' $q$),
   pg_temp.want('0 1 0 0 0 0 0 1 1 0 0 0 0 0'), 'budget_plans update (b2): BH, AM, TL');
 
 -- ---- client_reports: CRP1 b6 (founder bh hos ops fin dmh tl emp) -------------------------------------

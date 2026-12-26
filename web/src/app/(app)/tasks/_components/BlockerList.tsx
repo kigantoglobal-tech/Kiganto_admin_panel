@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { StatusChip } from "@/components/data/StatusChip";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import {
@@ -120,7 +121,7 @@ export function BlockerTable({
   caption: string;
 }) {
   return (
-    <div className="overflow-x-auto rounded-xl border">
+    <ScrollRegion label={caption} className="rounded-xl border">
       <table className="w-full text-[13px]" aria-label={caption}>
         <thead className="bg-muted/40 text-muted-foreground text-left">
           <tr>
@@ -212,6 +213,6 @@ export function BlockerTable({
           })}
         </tbody>
       </table>
-    </div>
+    </ScrollRegion>
   );
 }

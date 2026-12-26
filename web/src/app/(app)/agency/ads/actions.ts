@@ -18,7 +18,14 @@ import { isUuid } from "@/lib/deeplink";
 import { ENUM_VALUES } from "@/lib/enums";
 import { parseRupees } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
-import { DETAILS, LIMITS, PLAN, readNumber, versionOf } from "./_lib/model";
+import {
+  DETAILS,
+  LIMITS,
+  PLAN,
+  readNumber,
+  STUDIO_LINK,
+  versionOf,
+} from "./_lib/model";
 
 /**
  * Writes of the Ads pages (P3-T04, docs/02 F12), as the signed-in person. The
@@ -190,7 +197,7 @@ export async function addAccount(
  * change of the same fields changes nothing, and says so.
  */
 async function saveOver(
-  table: "ad_accounts" | "ad_campaigns",
+  table: "ad_accounts" | "ad_campaigns" | "ad_creatives",
   columns: readonly string[],
   patch: Record<string, unknown>,
   values: Values,
@@ -276,6 +283,27 @@ export async function saveCampaign(
       // Only a Team Lead's form has the tick box.
       ...(values.sets_priority ? { priority: values.priority === "on" } : {}),
     },
+    values,
+  );
+}
+
+/** Which Studio item an ad was made from: the one thing people write on a synced ad. */
+export async function saveStudioLink(
+  _previous: BrandFormState,
+  formData: FormData,
+): Promise<BrandFormState> {
+  await requireMe();
+  const values = readValues(formData);
+  const item = values.studio_item_id ?? "";
+  if (item && !isUuid(item))
+    return {
+      fields: { studio_item_id: "Choose an item from the list." },
+      values,
+    };
+  return saveOver(
+    "ad_creatives",
+    STUDIO_LINK,
+    { studio_item_id: item || null },
     values,
   );
 }

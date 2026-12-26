@@ -102,6 +102,15 @@ describe("the header", () => {
 });
 
 describe("the list", () => {
+  it("only the person's own brands when asked", async () => {
+    await loadBrands(me);
+    expect(filters.flat(3)).not.toContain("account_manager_id");
+    await loadBrands(me, true);
+    expect(filters.flat(3)).toEqual(
+      expect.arrayContaining(["account_manager_id", me.person.id]),
+    );
+  });
+
   it.each(["contract_services_public", "contracts_public"])(
     "says services could not be loaded when %s fails, not that there are none",
     async (table) => {

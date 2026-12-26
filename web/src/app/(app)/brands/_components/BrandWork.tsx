@@ -3,6 +3,7 @@ import Link from "next/link";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { StatusChip } from "@/components/data/StatusChip";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { buttonVariants } from "@/components/ui/button";
@@ -327,11 +328,9 @@ export function Members({ members }: { members: BrandMemberRow[] }) {
           People appear here when they are added to the brand.
         </EmptyState>
       ) : (
-        <div
-          role="region"
-          aria-label="People assigned to the brand, scrolls sideways"
-          tabIndex={0}
-          className="bg-card focus-visible:ring-ring/50 overflow-x-auto rounded-xl border outline-none focus-visible:ring-3"
+        <ScrollRegion
+          label="People assigned to the brand, scrolls sideways"
+          className="bg-card rounded-xl border"
         >
           <table className="w-full text-sm">
             <caption className="sr-only">
@@ -377,7 +376,7 @@ export function Members({ members }: { members: BrandMemberRow[] }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollRegion>
       )}
     </div>
   );
@@ -458,7 +457,7 @@ export function Tasks({
               <div className="flex flex-wrap items-center gap-2">
                 <Link
                   href={`/tasks/${encodeURIComponent(task.key)}`}
-                  className="min-w-0 flex-1 font-medium hover:underline"
+                  className="min-w-0 flex-1 basis-56 font-medium hover:underline"
                 >
                   {task.key} · {task.title}
                 </Link>

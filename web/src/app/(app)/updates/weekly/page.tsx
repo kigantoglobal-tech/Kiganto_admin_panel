@@ -11,6 +11,7 @@ import Link from "next/link";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { keyId } from "@/components/threads/model";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { buttonVariants } from "@/components/ui/button";
@@ -352,7 +353,7 @@ async function SummaryPanel({ id, rows }: { id: string; rows: WeeklyRow[] }) {
           className="opacity-100"
         />
       </div>
-      <dl className="grid gap-3 sm:grid-cols-2">
+      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {items.map(([label, value]) => (
           <div key={label} className="flex flex-col gap-0.5">
             <dt className="text-muted-foreground text-xs font-medium">
@@ -382,7 +383,10 @@ function WeeklyBoard({ rows }: { rows: WeeklyRow[] }) {
     ),
   ];
   return (
-    <div className="bg-card overflow-x-auto rounded-xl border">
+    <ScrollRegion
+      label="Weekly summaries per department, last 6 weeks"
+      className="bg-card rounded-xl border"
+    >
       <table className="w-full min-w-[640px] border-collapse text-left text-sm">
         <caption className="sr-only">
           Weekly summaries per department, last 6 weeks
@@ -492,6 +496,6 @@ function WeeklyBoard({ rows }: { rows: WeeklyRow[] }) {
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollRegion>
   );
 }

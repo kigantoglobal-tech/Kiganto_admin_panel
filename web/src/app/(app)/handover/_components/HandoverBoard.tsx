@@ -384,7 +384,7 @@ function Section({
       className="bg-card flex flex-col gap-2 rounded-xl border p-4"
     >
       <div className="flex flex-wrap items-center gap-3">
-        <h2 id={id} className="flex-1 text-base font-semibold">
+        <h2 id={id} className="flex-1 basis-56 text-base font-semibold">
           {title}
         </h2>
         {how !== "follow" && records.length > 1 ? (
@@ -423,7 +423,7 @@ function Section({
                 className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2 text-sm"
               >
                 {how === "follow" ? (
-                  <span className="min-w-0 flex-1 break-words">
+                  <span className="min-w-0 flex-1 basis-56 break-words">
                     {record.label}
                     {record.detail ? (
                       <span className="text-muted-foreground block text-xs">
@@ -432,7 +432,7 @@ function Section({
                     ) : null}
                   </span>
                 ) : (
-                  <label className="flex min-w-0 flex-1 items-start gap-2">
+                  <label className="flex min-w-0 flex-1 basis-56 items-start gap-2">
                     <input
                       type="checkbox"
                       className="mt-0.5 size-4 shrink-0"

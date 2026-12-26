@@ -55,10 +55,18 @@ function Cut({ children }: { children: string }) {
 const TAKEN_OVER =
   "This is handled in HRMS now. What was asked here before stays below.";
 
+/**
+ * `view` comes from two Get started steps: a Team Lead confirms their team
+ * (?view=my-team, their department), the Digital Marketing Head the leads of
+ * the Agency (?unit=agency, the Team Leads of their own unit). The form shows
+ * what was chosen, so a new search starts from there.
+ */
 export async function DirectoryTab({
   asked,
+  view = null,
 }: {
-  asked: Record<keyof DirectoryFilters, string>;
+  asked: Record<Exclude<keyof DirectoryFilters, "unit">, string>;
+  view?: "my-team" | "unit-leads" | null;
 }) {
   const me = await requireMe();
   const directory = await loadDirectory();
@@ -66,10 +74,17 @@ export async function DirectoryTab({
   const leavers = seesLeavers(me.role);
   const filters: DirectoryFilters = {
     q: asked.q.slice(0, 80),
-    department: UUID.test(asked.department) ? asked.department : "",
+    department: UUID.test(asked.department)
+      ? asked.department
+      : view === "my-team"
+        ? (me.department?.id ?? "")
+        : "",
     role: (APP_ROLES as readonly string[]).includes(asked.role)
       ? asked.role
-      : "",
+      : view === "unit-leads"
+        ? "team_lead"
+        : "",
+    unit: view === "unit-leads" ? me.unit.id : undefined,
     status:
       ["onboarding", "active"].includes(asked.status) ||
       (leavers && ["on_leave", "notice", "exited"].includes(asked.status))
@@ -93,6 +108,11 @@ export async function DirectoryTab({
       />
       <p role="status" className="text-muted-foreground text-sm">
         {rows.length === 1 ? "1 person" : `${rows.length} people`}
+        {view === "my-team" && me.department
+          ? ` in ${me.department.name}`
+          : view === "unit-leads"
+            ? ` leading a team in ${me.unit.name}`
+            : ""}
         {directory.cut
           ? `. Only the first ${PEOPLE_LIMIT} people were read, so some may be missing.`
           : ""}

@@ -113,7 +113,7 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/brands/[slug]` | Brand page with tabs `overview, work, content, ads, seo, influencers, studio, competitors, budget, reports, billing, links, history` | scoped |
 | `/sales` | Pipeline board and table; stage filters; days in stage | sales roles, AM |
 | `/sales/[code]` | Opportunity: stages, calls (C1/C2 forms), growth plan, proposals, pro forma, payment, **SOW** (`#sow` anchor kept from the prototype), onboarding | sales roles, AM |
-| `/tasks` | My tasks, team tasks (TL), review queue; board and table | all |
+| `/tasks` | My tasks, team tasks (TL), review queue; board and table; `?tab=templates` recurring work, to read | all |
 | `/tasks/[key]` | Task detail | scoped |
 | `/projects`, `/projects/[code]` | Projects with milestones, AI and Tech fields | scoped |
 | `/updates` | My daily update form; team view (TL): submitted, late or missing | all |
@@ -181,7 +181,8 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 
 - WCAG 2.2 AA: contrast, focus rings, keyboard reach for everything, ARIA on the remark window (`role=dialog`, `aria-modal`, labelled by the record, focus returned to the badge on close), live region for toasts, and reduced-motion respected.
 - Badges have accessible names, e.g. "3 open remarks, 1 unread, on Urban Threads".
-- Playwright runs `axe` on every page in CI (BUILD_PLAN P5).
+- Playwright runs `axe` on every page in CI, at 1280 and 375 px (`web/e2e/a11y.spec.ts`). The pages come from the file tree: a new page without a line in `web/e2e/helpers/routes.ts` fails the web tests.
+- What is wider than a phone scrolls in `components/data/ScrollRegion.tsx`, which the keyboard can reach and scroll.
 
 ## 8. New joiner setup panel (HR)
 

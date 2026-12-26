@@ -215,6 +215,41 @@ describe("/people", () => {
     expect(screen.getByRole("link", { name: "Gone T." })).toBeVisible();
   });
 
+  it("the Get started steps open the exact view: my team, and the leads of my unit", async () => {
+    const other = "c0000000-0000-4000-8000-000000000009";
+    tables.departments.push({ id: other, name: "SEO" });
+    tables.people.push(
+      person("a0000000-0000-4000-8000-000000000020", "Uma", {
+        department_id: other,
+        role: "team_lead",
+      }),
+      person("a0000000-0000-4000-8000-000000000021", "Tej", {
+        unit_id: "b0000000-0000-4000-8000-000000000009",
+        role: "team_lead",
+      }),
+    );
+    const names = () =>
+      screen
+        .getAllByRole("link", { name: / T[.]$/ })
+        .map((link) => link.textContent);
+    as("team_lead");
+    await people({ view: "my-team" });
+    expect(new Set(names())).toEqual(new Set(["Isha T.", "Jai T.", "Tej T."]));
+    expect(screen.getByLabelText("Department")).toHaveValue(DEPT);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "3 people in social_media",
+    );
+    cleanup();
+    as("digital_marketing_head");
+    await people({ unit: "agency" });
+    expect(new Set(names())).toEqual(new Set(["Isha T.", "Uma T."]));
+    expect(screen.getByLabelText("Role")).toHaveValue("team_lead");
+    cleanup();
+    // Another unit than the person's own changes nothing.
+    await people({ unit: "studio" });
+    expect(new Set(names()).size).toBe(4);
+  });
+
   it.each(APP_ROLES)("%s: who is on notice or on leave (S-4)", async (role) => {
     as(role);
     const sees3 = ["hr", "founder", "business_head"].includes(role);

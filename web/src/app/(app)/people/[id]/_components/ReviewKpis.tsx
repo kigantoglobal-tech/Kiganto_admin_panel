@@ -1,4 +1,5 @@
 import { KpiChip } from "@/components/data/KpiTile";
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { humanizeEnumValue } from "@/lib/enums";
 import { formatDate, formatDateTime } from "@/lib/format";
 import {
@@ -49,11 +50,9 @@ export function ReviewKpis({ kpis }: { kpis: Kpis }) {
         </p>
       ) : null}
       {/* relative: the screen-reader text inside must not widen the page. A stop for the keyboard, which scrolls it. */}
-      <div
-        role="region"
-        aria-label="KPI numbers of the period"
-        tabIndex={0}
-        className="focus-visible:ring-ring/50 relative overflow-x-auto rounded-xl border outline-none focus-visible:ring-3"
+      <ScrollRegion
+        label="KPI numbers of the period"
+        className="rounded-xl border"
       >
         <table
           className="w-full text-[13px]"
@@ -84,7 +83,7 @@ export function ReviewKpis({ kpis }: { kpis: Kpis }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollRegion>
     </>
   );
 }

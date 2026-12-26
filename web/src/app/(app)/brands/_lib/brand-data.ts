@@ -78,18 +78,19 @@ const SERVICE_COLUMNS = "brand_id, contract_id, service_name, end_on";
 
 export async function loadBrands(
   me: Me,
+  /** Only the brands this person is the Account Manager of. */
+  mine = false,
 ): Promise<{ brands: BrandListRow[]; cut: boolean } | null> {
-  void me; // only proof that requireMe() has run
   const supabase = await createClient();
+  let list = supabase
+    .from("brands")
+    .select(
+      "id, slug, name, kind, status, health, health_updated_at, " +
+        "manager:people!brands_account_manager_id_fkey(full_name, display_name)",
+    );
+  if (mine) list = list.eq("account_manager_id", me.person.id);
   const [brands, services, closed] = await Promise.all([
-    supabase
-      .from("brands")
-      .select(
-        "id, slug, name, kind, status, health, health_updated_at, " +
-          "manager:people!brands_account_manager_id_fkey(full_name, display_name)",
-      )
-      .order("name")
-      .limit(BRAND_LIMIT + 1),
+    list.order("name").limit(BRAND_LIMIT + 1),
     supabase
       .from("contract_services_public")
       .select(SERVICE_COLUMNS)

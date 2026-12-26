@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { StatusChip } from "@/components/data/StatusChip";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import type { EnumValue } from "@/lib/enums";
@@ -64,7 +65,7 @@ export interface TaskListProps {
 /** The task table (docs/09 §5 DataTable layout: 36 px rows, a badge column). */
 export function TaskTable({ rows, alerts, now, caption }: TaskListProps) {
   return (
-    <div className="overflow-x-auto rounded-xl border">
+    <ScrollRegion label={caption} className="rounded-xl border">
       <table className="w-full text-[13px]" aria-label={caption}>
         <thead className="bg-muted/40 text-muted-foreground text-left">
           <tr>
@@ -126,7 +127,7 @@ export function TaskTable({ rows, alerts, now, caption }: TaskListProps) {
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollRegion>
   );
 }
 
@@ -144,7 +145,7 @@ export function TaskBoard({ rows, alerts, now, caption }: TaskListProps) {
     <div
       aria-label={caption}
       role="region"
-      className="grid gap-3 md:grid-cols-5"
+      className="grid grid-cols-1 gap-3 md:grid-cols-5"
     >
       {BOARD_COLUMNS.map((column) => {
         const cards = rows.filter((row) =>

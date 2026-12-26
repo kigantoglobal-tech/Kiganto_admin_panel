@@ -4,6 +4,7 @@ import Link from "next/link";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { StatusChip } from "@/components/data/StatusChip";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { buttonVariants } from "@/components/ui/button";
@@ -70,7 +71,7 @@ export default async function ProjectsPage() {
           member of show here once they are planned.
         </EmptyState>
       ) : (
-        <div className="overflow-x-auto rounded-xl border">
+        <ScrollRegion label="Projects" className="rounded-xl border">
           <table className="w-full text-[13px]" aria-label="Projects">
             <thead className="bg-muted/40 text-muted-foreground text-left">
               <tr>
@@ -167,7 +168,7 @@ export default async function ProjectsPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollRegion>
       )}
     </div>
   );

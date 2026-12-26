@@ -156,7 +156,11 @@ jobs:
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
       - name: Start local Supabase
-        run: supabase start -x studio,imgproxy
+        # The runner sometimes hands one of these ports to another connection just before Docker wants it: keep them
+        # free, and if a container still cannot start, clean up and try once more. A second failure is a real one.
+        run: |
+          sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+          supabase start -x studio,imgproxy || { supabase stop --no-backup; sleep 10; supabase start -x studio,imgproxy; }
       - name: Pass the local URL and publishable key to the web app
         # Local defaults built into the CLI, not project secrets; the secret key is never exported.
         run: |

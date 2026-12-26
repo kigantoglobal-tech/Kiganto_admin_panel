@@ -190,12 +190,17 @@ Each flow below lists: the trigger, the steps, the records written, the alerts, 
 
 - **Statuses:** `idea → brief → in_production → internal_review → (changes_requested) → client_review → approved → scheduled → published`.
 - **QC gate:**
-  - the reviewer fills the `qc_templates` checklist (Kiganto QC checklist and editing SOP, Q-21);
-  - `qc_passed_at` is required before `scheduled`, enforced by a database trigger, not only in the UI;
-  - publishing without it raises `qc_skipped`.
-- Client approval is recorded by the AM (`client_approved_at`).
-- After publishing, `published_url` is filled and Meta and YouTube metrics are attached by the sync.
-- **Alerts:** `posts_behind_plan`, `qc_skipped`.
+  - the reviewer fills the `qc_templates` checklist (Kiganto QC checklist and editing SOP, Q-21; a general 10-point list until then). One checklist is in use at a time; every point is yes, or "does not apply" where that is allowed;
+  - QC is done at internal review by a Team Lead who did not work on the post (04 §3, note 10). Nothing goes to the client, is approved, scheduled or published before it. `qc_passed_at` is required before `scheduled` and `published`, enforced by a database trigger for every writer, not only in the UI;
+  - another format, caption, account or creative (new files on its Studio item too) clears QC and the client's approval, and the post goes back to internal review. Another planned time or working title does not;
+  - a post that went out without QC is said, not hidden: its link is recorded, the status waits, `qc_skipped` is raised, and the Team Lead does QC afterwards with a reason.
+- Asking for changes is a review with a note; it moves the post to `changes_requested`. A passed QC is the internal review (SOC-03).
+- Client approval is recorded by the AM (`client_approved_at`) while the post is at client review. The Team Lead may go on without it; the page then says it is missing. An internal brand has no client review.
+- Only the Team Lead and the Digital Marketing Head cancel a post, open it again, or take back that it was published.
+- Once a post is live, what went out and its planned time stay as recorded.
+- After publishing, `published_url` is filled, and every night for 28 days the sync adds the post's figures, found by that link. A post nobody recorded is not brought in.
+- **Social accounts** (`/agency/content/accounts`): the Team Lead or the Digital Marketing Head enters the handle, the planned posts a month and the owner; the sync finds the rest. A handle written in two ways is one account.
+- **Alerts:** `posts_behind_plan` (per account: published this month against the calendar until yesterday, or the monthly plan so far if that is higher), `qc_skipped`.
 - **KPIs:** SOC-01 to SOC-06.
 
 ### F12. Performance ads

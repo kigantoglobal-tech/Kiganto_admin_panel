@@ -1,0 +1,524 @@
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { meFor } from "@/components/layout/testing";
+import { BrandContent } from "@/app/(app)/brands/_components/BrandContent";
+import PostPage from "./[id]/page";
+import AccountsPage from "./accounts/page";
+import ChecklistsPage from "./checklists/page";
+import NewPostPage from "./new/page";
+import ContentPage from "./page";
+import { PostForm } from "./_components/forms";
+import type { Account, PostDetail } from "./_lib/data";
+import { postStart } from "./_lib/start";
+
+const requireMe = vi.fn();
+vi.mock("@/lib/auth/require-me", () => ({ requireMe: () => requireMe() }));
+const data = vi.hoisted(() => ({
+  loadPosts: vi.fn(),
+  loadPost: vi.fn(),
+  loadPostRights: vi.fn(),
+  loadQcReviewers: vi.fn(),
+  loadPostReviews: vi.fn(),
+  loadOptions: vi.fn(),
+  loadBrandChoices: vi.fn(),
+  loadTemplates: vi.fn(),
+  loadAccounts: vi.fn(),
+}));
+vi.mock("./_lib/data", () => ({
+  ...data,
+  POST_LIMIT: 500,
+  accountLabel: (a: { platform: string; handle: string }) =>
+    `${a.platform}, ${a.handle}`,
+}));
+const server = vi.hoisted(() => ({
+  sent: [] as Record<string, string>[],
+  answer: null as null | object,
+}));
+vi.mock("./actions", () => {
+  const act = async (_previous: object, form: FormData) => {
+    const values = Object.fromEntries(form) as Record<string, string>;
+    server.sent.push(values);
+    return server.answer ?? { error: "Refused", values };
+  };
+  return Object.fromEntries(
+    "chooseTemplate createAccount createPost createTemplate movePost passQc publishPost recordLive reviewPost saveAccount saveCorrect saveLive savePeople savePost saveTemplate takeBackLive"
+      .split(" ")
+      .map((name) => [name, act]),
+  );
+});
+vi.mock("@/app/(app)/tasks/_shared/alert-badges", () => ({
+  loadAlertBadges: async () => new Map(),
+}));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+}));
+vi.mock("@/components/threads/ThreadBadge", () => ({
+  ThreadBadge: (props: { label: string; recordId: string }) => (
+    <button
+      type="button"
+      aria-label={`Remarks on ${props.label}`}
+      data-record={props.recordId}
+    />
+  ),
+}));
+vi.mock("@/components/threads/PageRemarksBar", () => ({
+  PageRemarksBar: ({ pageKey }: { pageKey: string }) => (
+    <button type="button">Remarks on this page: {pageKey}</button>
+  ),
+}));
+
+const ID = "33000000-0000-4000-8000-000000000001";
+const BRAND = "b0000000-0000-4000-8000-000000000001";
+const ACCOUNT = "33000000-0000-4000-8000-0000000000a1";
+const OTHER = { id: "p9", name: "Kavya F." };
+const POST: PostDetail = {
+  id: ID,
+  title: "Soup of the week",
+  format: "reel",
+  status: "internal_review",
+  brand_id: BRAND,
+  brand: { id: BRAND, slug: "demo", name: "Demo Foods", kind: "client" },
+  social_account_id: ACCOUNT,
+  account: { id: ACCOUNT, platform: "instagram", handle: "@demo" },
+  planned_publish_at: "2026-12-24T12:30:00Z",
+  owner_id: "p9",
+  owner: OTHER,
+  qc_passed_at: null,
+  client_approved_at: null,
+  published_at: null,
+  published_url: null,
+  caption: "Warm\nsoup <b>today</b>",
+  designer_id: null,
+  designer: null,
+  studio_item_id: null,
+  studio_item: null,
+  asset_url: "javascript:alert(1)",
+  content_version: 3,
+  worker_ids: ["p9"],
+  qc_checklist: null,
+  qc_passer: null,
+  qc_late_reason: null,
+  publish_correct: true,
+  views: null,
+  reach: null,
+  engagements: null,
+  external_post_id: null,
+};
+const TEMPLATE = {
+  id: "33000000-0000-4000-8000-0000000000c1",
+  name: "General post checklist",
+  items: [
+    { code: "spelling", question: "Spelling is right", required: true },
+    { code: "sound", question: "Works without sound", required: false },
+  ],
+  active: true,
+  updated_at: "2026-12-01T00:00:00Z",
+};
+const OPTIONS = {
+  brands: [{ id: BRAND, label: "Demo Foods" }],
+  owners: [{ id: "p9", label: "Kavya F." }],
+};
+const as = (role: Parameters<typeof meFor>[0]) =>
+  requireMe.mockResolvedValue(meFor(role));
+const rights = (write: boolean, review = false, clientAnswer = false) =>
+  data.loadPostRights.mockResolvedValue({ write, review, clientAnswer });
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-24T09:00:00Z") });
+  server.sent.length = 0;
+  server.answer = null;
+  as("team_lead");
+  data.loadPosts.mockResolvedValue([POST]);
+  data.loadPost.mockResolvedValue(POST);
+  data.loadPostReviews.mockResolvedValue([]);
+  data.loadOptions.mockResolvedValue(OPTIONS);
+  data.loadBrandChoices.mockResolvedValue({ accounts: [], studioItems: [] });
+  data.loadTemplates.mockResolvedValue([TEMPLATE]);
+  data.loadQcReviewers.mockResolvedValue(["Kavya F."]);
+  data.loadAccounts.mockResolvedValue([]);
+  rights(true, true);
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.clearAllMocks();
+});
+
+const calendar = async (query: Record<string, string> = {}) =>
+  render(await ContentPage({ searchParams: Promise.resolve(query) }));
+const page = async (more: Partial<PostDetail> = {}) => {
+  data.loadPost.mockResolvedValue({ ...POST, ...more });
+  render(await PostPage({ params: Promise.resolve({ id: ID }) }));
+};
+
+describe("the calendar", () => {
+  it("shows the month as a table of days, and the same posts day by day for a phone", async () => {
+    await calendar();
+    expect(data.loadPosts.mock.calls[0][1]).toMatchObject({
+      from: "2026-11-30",
+      to: "2027-01-03",
+    });
+    const grid = screen.getByRole("table", { name: "Posts this month" });
+    expect(grid.parentElement!.className).toMatch(/relative hidden .*md:block/);
+    const cell = grid.querySelector('[data-day="2026-12-24"]') as HTMLElement;
+    expect(within(cell).getByRole("link").getAttribute("href")).toBe(
+      `/agency/content/${ID}`,
+    );
+    expect(cell.textContent).toContain("today");
+    const list = screen.getByRole("list", { name: "Posts by day" });
+    expect(list.className).toContain("md:hidden");
+    expect(within(list).getByRole("button").dataset.record).toBe(ID);
+    // One remark badge for the post on the page, not two.
+    expect(
+      screen.getAllByRole("button", { name: "Remarks on Soup of the week" }),
+    ).toHaveLength(1);
+  });
+
+  it("keeps the filters, the view and the day in its links, and ignores what is no filter", async () => {
+    await calendar({
+      view: "week",
+      day: "2026-12-10",
+      brand: BRAND,
+      platform: "instagram",
+      status: "nonsense",
+      owner: "nobody",
+    });
+    expect(data.loadPosts.mock.calls[0][0]).toEqual({
+      brand: BRAND,
+      platform: "instagram",
+      account: null,
+      owner: null,
+      status: null,
+    });
+    const next = new URL(
+      screen.getByRole("link", { name: "Next week" }).getAttribute("href")!,
+      "http://x",
+    );
+    expect(Object.fromEntries(next.searchParams)).toEqual({
+      view: "week",
+      day: "2026-12-14",
+      brand: BRAND,
+      platform: "instagram",
+    });
+    expect(
+      screen.getByRole("link", { name: "Clear filters" }).getAttribute("href"),
+    ).toBe("/agency/content?view=week&day=2026-12-10");
+    expect(
+      screen.queryByRole("table", { name: "Posts this month" }),
+    ).toBeNull();
+  });
+
+  it("opens the account an alert is about", async () => {
+    await calendar({ account: ACCOUNT });
+    expect(data.loadPosts.mock.calls[0][0].account).toBe(ACCOUNT);
+    screen.getByText("Only the posts of one social account are shown.");
+  });
+
+  it("has only the days in the list view", async () => {
+    await calendar({ view: "list" });
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(
+      screen.getByRole("list", { name: "Posts by day" }).className,
+    ).not.toContain("hidden");
+  });
+
+  it("says when there is nothing, when it failed, and to whom it is closed", async () => {
+    data.loadPosts.mockResolvedValue([]);
+    await calendar();
+    screen.getByText("No posts planned in December 2026");
+    cleanup();
+    data.loadPosts.mockResolvedValue(null);
+    await calendar();
+    screen.getByText(/The posts could not be loaded/);
+    cleanup();
+    for (const role of [
+      "hr",
+      "finance",
+      "portal_admin",
+      "sales_exec",
+    ] as const) {
+      as(role);
+      data.loadPosts.mockClear();
+      await calendar();
+      expect(data.loadPosts, role).not.toHaveBeenCalled();
+      cleanup();
+    }
+    as("account_manager");
+    await calendar();
+    expect(screen.queryByRole("link", { name: "New post" })).toBeNull();
+  });
+
+  it("marks a post that is late, or live without QC", async () => {
+    data.loadPosts.mockResolvedValue([
+      { ...POST, planned_publish_at: "2026-12-23T12:30:00Z" },
+      { ...POST, id: "x", published_at: "2026-12-24T08:00:00Z" },
+    ]);
+    await calendar({ view: "list" });
+    screen.getByText("Not out yet");
+    screen.getByText("Live without QC");
+  });
+});
+
+describe("a post", () => {
+  it("shows text as text, and no link that is not https", async () => {
+    await page();
+    expect(
+      screen.getByText(/soup <b>today<\/b>/, { selector: "p" }).innerHTML,
+    ).toContain("&lt;b&gt;");
+    expect(
+      screen.queryByRole("link", { name: /Open the final creative/ }),
+    ).toBeNull();
+  });
+
+  it("gives the checklist to a Team Lead who did not work on it, for the version on the page", async () => {
+    await page();
+    const form = screen.getByRole("form", { name: "QC checklist" });
+    const [first, second] = within(form).getAllByRole("group");
+    expect(within(first).getAllByRole("radio")).toHaveLength(2);
+    expect(within(second).getAllByRole("radio")).toHaveLength(3);
+    fireEvent.click(within(first).getByRole("radio", { name: "Yes" }));
+    fireEvent.click(
+      within(second).getByRole("radio", { name: "Does not apply" }),
+    );
+    fireEvent.click(within(form).getByRole("button", { name: "Pass QC" }));
+    await waitFor(() => expect(server.sent).toHaveLength(1));
+    expect(server.sent[0]).toEqual({
+      id: ID,
+      version: "3",
+      template_id: TEMPLATE.id,
+      "answer:spelling": "yes",
+      "answer:sound": "na",
+    });
+    // Refused: the answers are still there.
+    await screen.findByText("Refused");
+    expect(
+      (within(first).getByRole("radio", { name: "Yes" }) as HTMLInputElement)
+        .checked,
+    ).toBe(true);
+    expect(
+      within(form).queryByLabelText("Why does QC come after the post?"),
+    ).toBeNull();
+  });
+
+  it("names who can do QC to everyone else, and to a lead who worked on it", async () => {
+    as("employee");
+    rights(true);
+    await page();
+    expect(screen.queryByRole("form", { name: "QC checklist" })).toBeNull();
+    screen.getByText("Can do it: Kavya F.");
+    cleanup();
+    as("team_lead");
+    rights(true, true);
+    await page({ worker_ids: ["p9", meFor("team_lead").person.id] });
+    expect(screen.queryByRole("form", { name: "QC checklist" })).toBeNull();
+    expect(screen.queryByRole("form", { name: "Ask for changes" })).toBeNull();
+    screen.getByText(/You worked on this post, so another Team Lead/);
+  });
+
+  it("asks why for a post that went out without QC", async () => {
+    await page({
+      status: "in_production",
+      published_at: "2026-12-24T08:00:00Z",
+      published_url: "https://www.instagram.com/p/x/",
+    });
+    screen.getByText(/This post is live without QC\./);
+    screen.getByLabelText("Why does QC come after the post?");
+    expect(screen.queryByRole("form", { name: "Move the post" })).toBeNull();
+    expect(screen.queryByRole("form", { name: "Post" })).toBeNull();
+    screen.getByRole("button", { name: /take the link back/ });
+  });
+
+  it("gives the client's answer to who may record it, and nothing else to the Account Manager", async () => {
+    as("account_manager");
+    rights(false, true, true);
+    await page({
+      status: "client_review",
+      qc_passed_at: "2026-12-23T08:00:00Z",
+    });
+    screen.getByRole("form", { name: "Client answer" });
+    expect(screen.getAllByRole("form")).toHaveLength(1);
+    cleanup();
+    await page();
+    expect(screen.queryByRole("form")).toBeNull();
+  });
+
+  it("offers publishing with the link once it is scheduled, and warns before a change", async () => {
+    as("employee");
+    rights(true);
+    await page({ status: "scheduled", qc_passed_at: "2026-12-23T08:00:00Z" });
+    screen.getByRole("form", { name: "Mark as published" });
+    screen.getByText(/takes QC and the client's approval away/);
+    const moves = screen.getByRole("form", { name: "Move the post" });
+    expect(
+      within(moves)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Take off the schedule", "Back to internal review"]);
+  });
+
+  it("shows figures that were read, and says when there are none", async () => {
+    const live = {
+      status: "published" as const,
+      qc_passed_at: "2026-12-23T08:00:00Z",
+      published_at: "2026-12-24T08:00:00Z",
+      published_url: "https://www.instagram.com/p/x/",
+    };
+    await page(live);
+    screen.getByText(/No figures read yet/);
+    cleanup();
+    await page({ ...live, external_post_id: "1", views: 150000, reach: null });
+    screen.getByText("1,50,000");
+    expect(screen.getAllByText("Not available")).toHaveLength(2);
+  });
+
+  it("hides the forms when the database cannot say what is allowed", async () => {
+    data.loadPostRights.mockResolvedValue(null);
+    await page();
+    screen.getByText(/could not be checked/);
+    expect(screen.queryByRole("form")).toBeNull();
+  });
+
+  it("does not tell a hidden post from a missing one", async () => {
+    data.loadPost.mockResolvedValue(null);
+    render(await PostPage({ params: Promise.resolve({ id: ID }) }));
+    screen.getByText("This post is not available");
+    cleanup();
+    data.loadPost.mockClear();
+    render(await PostPage({ params: Promise.resolve({ id: "x" }) }));
+    screen.getByText("This post is not available");
+    expect(data.loadPost).not.toHaveBeenCalled();
+  });
+});
+
+describe("an open form while somebody else saves", () => {
+  const form = (more: Partial<PostDetail> = {}) => (
+    <PostForm
+      id={ID}
+      start={postStart({ ...POST, ...more })}
+      accounts={[]}
+      studioItems={[]}
+    />
+  );
+  it("sends what it was opened with, and waits with the new values", async () => {
+    const { rerender } = render(form());
+    fireEvent.change(screen.getByLabelText("Working title"), {
+      target: { value: "Soup of the year" },
+    });
+    rerender(form({ caption: "Somebody else's words" }));
+    expect(
+      (screen.getByLabelText("Caption (optional)") as HTMLTextAreaElement)
+        .value,
+    ).toBe(POST.caption);
+    screen.getByRole("button", { name: "Load the new values" });
+    fireEvent.click(screen.getByRole("button", { name: "Save post" }));
+    await waitFor(() => expect(server.sent).toHaveLength(1));
+    // The old caption travels with the old "was": the save then leaves the newer one alone.
+    expect(server.sent[0]["was:caption"].replace(/\r/g, "")).toBe(POST.caption);
+    expect(server.sent[0]["was:title"]).toBe(POST.title);
+  });
+});
+
+describe("the other pages", () => {
+  it("opens a new post for the asked brand and day; only the Team Lead gives it to others", async () => {
+    const open = async () =>
+      render(
+        await NewPostPage({
+          searchParams: Promise.resolve({ brand: BRAND, day: "2026-12-30" }),
+        }),
+      );
+    await open();
+    expect((screen.getByLabelText("Brand") as HTMLSelectElement).value).toBe(
+      BRAND,
+    );
+    expect(
+      (screen.getByLabelText("Planned date and time") as HTMLInputElement)
+        .value,
+    ).toBe("2026-12-30T18:00");
+    screen.getByLabelText("Owner");
+    cleanup();
+    as("employee");
+    await open();
+    expect(screen.queryByLabelText("Owner")).toBeNull();
+    cleanup();
+    as("account_manager");
+    await open();
+    expect(screen.queryByRole("form")).toBeNull();
+  });
+
+  it("lists the accounts with what was read, and no error code; the lead side edits", async () => {
+    const account: Account = {
+      id: ACCOUNT,
+      platform: "instagram",
+      handle: "a".repeat(80),
+      brand_id: BRAND,
+      brand: { id: BRAND, slug: "demo", name: "Demo Foods" },
+      connection_status: "access_removed",
+      posts_per_month_target: null,
+      owner_id: null,
+      owner: null,
+      last_synced_at: "2026-12-23T20:30:00Z",
+      last_error: "graph.10",
+      external_id: "1",
+      followers: { count: 123456, date: "2026-12-23" },
+    };
+    data.loadAccounts.mockResolvedValue([account]);
+    const open = async () =>
+      render(await AccountsPage({ searchParams: Promise.resolve({}) }));
+    await open();
+    screen.getByText(/1,23,456 followers on Wed 23 Dec/);
+    expect(document.body.textContent).toContain("Access was taken away");
+    expect(document.body.textContent).not.toContain("graph");
+    screen.getByRole("form", { name: /^Edit instagram/ });
+    screen.getByRole("form", { name: "New social account" });
+    cleanup();
+    as("employee");
+    await open();
+    expect(screen.queryByRole("form")).toBeNull();
+    expect(data.loadOptions).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the checklists to all and lets Team Leads change them", async () => {
+    data.loadTemplates.mockResolvedValue([
+      TEMPLATE,
+      { ...TEMPLATE, id: "t2", name: "Reels", active: false },
+    ]);
+    render(await ChecklistsPage());
+    screen.getByRole("form", { name: "Use Reels" });
+    expect(
+      screen.queryByRole("form", { name: "Use General post checklist" }),
+    ).toBeNull();
+    screen.getByRole("form", { name: "New checklist" });
+    cleanup();
+    as("employee");
+    data.loadTemplates.mockResolvedValue([{ ...TEMPLATE, active: false }]);
+    render(await ChecklistsPage());
+    expect(screen.queryByRole("form")).toBeNull();
+    screen.getByText(/No checklist is in use, so no QC can pass/);
+  });
+
+  it("has the brand's posts on its Content tab, for who reads posts", async () => {
+    render(await BrandContent({ brand: { id: BRAND, name: "Demo Foods" } }))!;
+    expect(data.loadPosts.mock.calls[0]).toEqual([
+      {
+        brand: BRAND,
+        platform: null,
+        account: null,
+        owner: null,
+        status: null,
+      },
+      { from: "2026-12-10", to: "2027-01-23" },
+    ]);
+    screen.getByRole("link", { name: "Soup of the week" });
+    as("finance");
+    expect(
+      await BrandContent({ brand: { id: BRAND, name: "Demo Foods" } }),
+    ).toBeNull();
+  });
+});

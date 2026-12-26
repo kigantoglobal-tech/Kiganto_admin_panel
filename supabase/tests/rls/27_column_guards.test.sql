@@ -176,6 +176,7 @@ select is(
         'proposals.guard_columns -> guard_columns 23',
         'proposals.guard_proposal_preparer -> guard_proposal_preparer 7',
         'proposals.guard_proposals -> guard_proposals 23',
+        'qc_templates.guard_qc_templates -> guard_qc_templates 23',
         'reviews.guard_studio_reviews -> guard_studio_reviews 23',
         'role_profiles.guard_columns -> guard_columns 23',
         'saved_views.guard_columns -> guard_columns 23',
@@ -186,6 +187,7 @@ select is(
         'setup_requests.guard_request_decisions -> guard_request_decisions 19',
         'setup_requests.guard_setup_approver -> guard_setup_approver 7',
         'social_accounts.guard_columns -> guard_columns 23',
+        'social_accounts.guard_social_accounts -> guard_social_accounts 23',
         'studio_items.guard_studio_items -> guard_studio_items 23',
         'tasks.guard_tasks -> guard_tasks 23'],
   'the guard triggers (BEFORE ROW; 7 insert, 19 update, 24 insert or update): the list in the 05c header (round 3: alerts out; billing, deliverables, role profiles, synced tables and the stamping guards in)');
@@ -258,7 +260,8 @@ select is_empty(
                          'guard_request_decisions', 'guard_setup_approver', 'guard_imports', 'guard_settings', 'guard_daily_updates',
                          'guard_proposals', 'guard_contracts', 'guard_decisions', 'guard_stamp_health', 'guard_stamp_stage',
                          'guard_content_items', 'guard_creators', 'guard_creator_outreach',
-                         'guard_influencer_campaigns', 'guard_creator_stage', 'column_guard_rules')
+                         'guard_influencer_campaigns', 'guard_creator_stage', 'guard_qc_templates', 'guard_content_reviews',
+                         'guard_social_accounts', 'column_guard_rules')
        and (p.prosecdef or p.proconfig is distinct from array['search_path=public, pg_temp']
             or has_function_privilege('public', p.oid, 'EXECUTE')
             or has_function_privilege('anon', p.oid, 'EXECUTE')

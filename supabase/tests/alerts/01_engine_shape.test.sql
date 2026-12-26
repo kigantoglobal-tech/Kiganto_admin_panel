@@ -87,13 +87,13 @@ select is((select string_agg(code || ' ' || bucket, ', ' order by code) from ale
           'access_request_pending hourly, blocker_unowned hourly, brand_health_red 15m, capacity_overload daily, '
           'daily_update_missing 15m, decision_overdue daily, handoff_not_accepted hourly, integration_stale 15m, '
           'invoice_not_sent daily, invoice_unpaid daily, joiner_not_signed_in daily, joiner_setup_stale daily, '
-          'meeting_conflict 15m, remark_overdue 15m, renewal_due daily, setup_incomplete daily, setup_request_pending hourly, '
+          'meeting_conflict 15m, posts_behind_plan daily, qc_skipped 15m, remark_overdue 15m, renewal_due daily, setup_incomplete daily, setup_request_pending hourly, '
           'studio_item_late daily, task_blocked 15m, task_overdue 15m, task_review_waiting 15m, weekly_summary_missing 15m',
           'the engine runs every built rule (one more per task that adds one), each in its schedule');
 select is((select count(*)::int from alerts.rules() r
            where to_regprocedure('alerts.rule_' || r.code || '(timestamptz)') is not null
              and (select p.prorettype = 'alerts.hit'::regtype and p.proretset
-                  from pg_proc p where p.oid = to_regprocedure('alerts.rule_' || r.code || '(timestamptz)'))), 22,
+                  from pg_proc p where p.oid = to_regprocedure('alerts.rule_' || r.code || '(timestamptz)'))), 24,
           'every registered rule is alerts.rule_<code>(timestamptz) returning setof alerts.hit');
 select is((select count(*)::int from alerts.rules() r where not exists (select 1 from public.alert_rules a where a.code = r.code)), 0,
           'every registered rule is a seeded alert rule');

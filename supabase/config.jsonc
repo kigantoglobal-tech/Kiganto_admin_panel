@@ -535,6 +535,10 @@
     "sync-calendar": {
       "verify_jwt": false
     },
+    // sync-social (P3-T05) is called the same way, by private.call_sync_job.
+    "sync-social": {
+      "verify_jwt": false
+    },
     // attachment-check (P1-T07, P1-T10 review L-2) is called from the browser with the signed-in
     // person's JWT right after an upload; it confirms the file's type from its first bytes. The gateway
     // checks the JWT (on, as for import), and the function reads as the caller through RLS.

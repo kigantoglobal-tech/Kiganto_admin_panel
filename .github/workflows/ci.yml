@@ -123,6 +123,11 @@ jobs:
         run: |
           deno check index.ts handler.ts handler.test.ts
           deno test handler.test.ts
+      - name: Type-check and test sync-social (made-up platforms, no network calls from the tests; reads its database test and its schedule)
+        working-directory: supabase/functions/sync-social
+        run: |
+          deno check index.ts social.ts meta_social.ts youtube.ts linkedin.ts fixtures.ts social.test.ts
+          deno test --allow-read=../../tests/integrations,../../migrations social.test.ts
       - name: Type-check and test import (mocked, no network calls from the tests; reads the templates and migrations)
         working-directory: supabase/functions/import
         run: |

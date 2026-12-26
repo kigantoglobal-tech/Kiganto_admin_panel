@@ -26,7 +26,7 @@ export interface BrandTab {
 const TABS: readonly (BrandTab & { built: boolean; clientOnly?: boolean })[] = [
   { id: "overview", label: "Overview", built: true },
   { id: "work", label: "Work", built: true },
-  { id: "content", label: "Content", built: false }, // P3
+  { id: "content", label: "Content", built: true },
   { id: "ads", label: "Ads", built: false }, // P3
   { id: "seo", label: "SEO", built: false }, // P3
   { id: "influencers", label: "Influencers", built: false }, // P3

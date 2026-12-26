@@ -129,6 +129,58 @@
   - the Workspace sending limits apply.
 - **Content:** every email has the title, record, a short preview and a button to the deep link. No sensitive figures (fees, personal data) in email bodies; they say "Open in Kiganto OS".
 
+### Instagram, Facebook Pages, YouTube and LinkedIn (P3-T05)
+
+Edge function `sync-social`, read-only, once a night in several short runs. Until a platform is connected nothing is called, and `/agency/content/accounts` says "Not read yet".
+
+| | Instagram and Facebook Pages | YouTube | LinkedIn company pages |
+|---|---|---|---|
+| Job | `meta.social.daily`, on the Meta connection | `youtube.social.daily` | `linkedin.social.daily` |
+| API | Graph API v26.0 (the same as `sync-meta`) | Data API v3, Analytics API v2 | Community Management API, version 202611 |
+| Followers | now | now, public to three digits; none when the channel hides them | now |
+| Per day | reach, views, interactions; Instagram also saves, shares and website clicks | views, likes + comments + shares, only for channels the connected Google user owns | reach, impressions, interactions, shares, clicks |
+| Per post, for 28 days | views, reach, interactions | views, likes + comments | impressions, reach, interactions |
+| A day is | Pacific time | Pacific time | UTC |
+
+- **Which accounts:** the handles entered at `/agency/content/accounts`. The platform's id is found from the handle and kept. Accounts of a client who left are not read.
+- **Which posts:** those whose live link was recorded on the calendar. For LinkedIn the link must have `urn:li:share` or `urn:li:ugcPost` in it; the short "activity" link names a different number and is not matched.
+- **Missing is not 0:** a figure the platform does not send stays empty. A sum is empty when a part of it is. Instagram stories are not read.
+- **First read:** 30 days back. After that the last 3 finished days every night, because Meta's figures can be 48 hours late, and further back after an outage.
+- **Failures:** each account fails on its own and says so. A refused token marks every account of that connection; a refused Page token only that Page.
+
+**Setting up Instagram and Facebook** (after the Meta connection of the ads stands):
+
+1. In Meta Business settings, ask each client to share their Facebook Page, with the Instagram account linked to it, with Kiganto's Business Manager as a partner. The Instagram account must be a business or creator account. Never take a password.
+2. Give the system user "Kiganto OS" those Pages, with insights.
+3. Make its token again with these permissions beside the ones for ads: `pages_show_list`, `pages_read_engagement`, `pages_read_user_content`, `read_insights`, `instagram_basic`, `instagram_manage_insights`. For Pages of other businesses the Meta app needs advanced access for them (App Review).
+4. Put the new token into the same Vault secret (`integ_meta`).
+5. In the panel, `/agency/content/accounts`: enter each handle. The next morning the account says "Read every night" and shows its followers.
+
+**Setting up YouTube:**
+
+1. In a Google Cloud project enable the YouTube Data API v3 and the YouTube Analytics API, and make an OAuth client.
+2. Sign in once with one Kiganto Google user and allow the scopes `youtube.readonly` and `yt-analytics.readonly`. Keep the refresh token. The consent screen must be published: in testing, Google ends the token after 7 days.
+3. Vault secret `integ_youtube`: one line of JSON with `client_id`, `client_secret` and `refresh_token`.
+4. In the panel, **Integrations**, **Set up** YouTube with that name. Subscribers and video figures are public, so they work for every channel at once. The figures per day need the channel's owner: for a client's channel they stay empty.
+
+**Setting up LinkedIn** needs LinkedIn's approval first, so it is built and tested against made-up answers only:
+
+1. Make an app at the LinkedIn developer site, for Kiganto's own company page, and let a page admin verify it.
+2. Ask for the product "Community Management API". LinkedIn checks the business email, the company, its website and privacy policy. First comes the Development tier; for daily use ask for the Standard tier, which needs a screen recording.
+3. A Kiganto member must be administrator of every client page. Sign in with that member and allow `rw_organization_admin` and `r_organization_social`.
+4. Vault secret `integ_linkedin`: the access token. It ends after about 60 days: enter the date in the panel and replace the secret before then.
+5. LinkedIn ends each API version after about a year. A refused version shows as `http_426`: change `VERSION` in `sync-social/linkedin.ts`.
+
+**To check on the first real connection** (nothing below was recorded; the fixtures follow the references):
+
+- the token works in the header, and `me/accounts` gives the system user's Pages with their tokens;
+- which day Meta puts a figure under when one Pacific day is asked for: compare three days with Instagram's own insights;
+- `insights.metric(...)` inside the lists of posts; if Meta refuses it, posts are asked one by one (Instagram) or the account shows an error (Facebook);
+- the Page metrics `page_follows`, `page_media_view`, `page_total_media_view_unique` and `page_post_engagements` still answer;
+- LinkedIn's lists in an address (`List(...)`, `timeIntervals=(...)`).
+
+Pages read on 26 December 2026: [Instagram account insights](https://developers.facebook.com/docs/instagram-platform/api-reference/instagram-user/insights/), [media insights](https://developers.facebook.com/docs/instagram-platform/reference/instagram-media/insights/), [media list](https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media), [Page insights](https://developers.facebook.com/docs/graph-api/reference/insights/), [Page posts](https://developers.facebook.com/docs/graph-api/reference/page/published_posts/), [YouTube channels](https://developers.google.com/youtube/v3/docs/channels), [YouTube Analytics](https://developers.google.com/youtube/analytics/reference/reports/query), [LinkedIn share statistics](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/share-statistics), [organizations](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-lookup-api), [posts](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api), [app review](https://learn.microsoft.com/en-us/linkedin/marketing/community-management-app-review).
+
 ### Competitor ads
 
 - The **Meta Ad Library API** returns ads about social issues, elections or politics, and ads delivered in the EU. It does **not** return ordinary commercial ads shown only in India.

@@ -250,13 +250,13 @@ insert into public.content_items (id, brand_id, social_account_id, format, title
   ('28e70000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000001', '28e70000-0000-4000-8000-000000000001',
    'reel', 'Soup of the week', now() + interval '2 days', 'a0000000-0000-4000-8000-000000000010');
 select is(pg_temp.matrix($q$ update public.content_items set caption = 'New' where id = '28e70000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 0 1 0 0 0 0 1 1 1 0 0 0 0'), 'control: CI1''s writers (DMH, AM, TL, the owner Employee) edit the caption');
+  pg_temp.want('0 0 1 0 0 0 0 42501 1 1 0 0 0 0'), 'control: CI1''s writers (DMH, TL, the owner Employee) edit the caption; the AM does not (P3-T05)');
 select is(pg_temp.matrix($q$ update public.content_items set qc_passed_by = public.current_person_id() where id = '28e70000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 0 42501 0 0 0 0 42501 1 42501 0 0 0 0'), 'content_items: only the TL passes QC');
+  pg_temp.want('0 0 42501 0 0 0 0 42501 22023 42501 0 0 0 0'), 'content_items: only the TL passes QC, and only with the answered checklist (22023; triggers/content_items)');
 select is(pg_temp.matrix($q$ update public.content_items set owner_id = 'a0000000-0000-4000-8000-000000000009' where id = '28e70000-0000-4000-8000-000000000002' $q$),
   pg_temp.want('0 0 42501 0 0 0 0 42501 1 42501 0 0 0 0'), 'content_items: only the TL assigns the owner (the owner never hands it on)');
 select is(pg_temp.matrix($q$ update public.content_items set client_approved_at = now() where id = '28e70000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 0 42501 0 0 0 0 1 42501 42501 0 0 0 0'), 'content_items: only the AM records the client''s approval');
+  pg_temp.want('0 0 42501 0 0 0 0 42501 42501 42501 0 0 0 0'), 'content_items: nobody types the client''s approval; the AM records it as a review (P3-T05)');
 select is(pg_temp.matrix($q$ update public.content_items set reach = 100, engagements = 10 where id = '28e70000-0000-4000-8000-000000000002' $q$),
   pg_temp.want('0 0 42501 0 0 0 0 42501 42501 42501 0 0 0 0'), 'content_items: nobody types the synced reach and engagements');
 

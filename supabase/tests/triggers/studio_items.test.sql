@@ -311,12 +311,12 @@ select is(array(select kind || ' ' || decision from public.reviews where record_
 select is(pg_temp.act(pg_temp.p(91), format($$insert into public.reviews (record_type, record_id, reviewer_id, decision, kind, files_url) values ('studio_item', %L, %L, 'approved', 'client', 'https://drive.example/a')$$, pg_temp.it(14), pg_temp.p(91))),
   'done 1', 'a review sent as the client''s');
 select is(array(select kind from public.reviews where record_id = pg_temp.it(14)), '{internal}'::text[], 'L-3: is stored as what it is');
-insert into public.content_items (id, brand_id, title, format, owner_id, planned_publish_at)
-values (pg_temp.it(50), 'b0000000-0000-4000-8000-000000000001', 'Fictional post', 'reel', pg_temp.p(10), '2027-03-01');
-select is(pg_temp.act(pg_temp.p(9), format($$insert into public.reviews (record_type, record_id, reviewer_id, decision, kind) values ('content_item', %L, %L, 'approved', 'client')$$, pg_temp.it(50), pg_temp.p(9))),
+insert into public.content_items (id, brand_id, title, format, owner_id, planned_publish_at, status)
+values (pg_temp.it(50), 'b0000000-0000-4000-8000-000000000001', 'Fictional post', 'reel', pg_temp.p(10), '2027-03-01', 'internal_review');
+select is(pg_temp.act(pg_temp.p(9), format($$insert into public.reviews (record_type, record_id, reviewer_id, decision, note, kind) values ('content_item', %L, %L, 'changes_requested', 'Fictional', 'client')$$, pg_temp.it(50), pg_temp.p(9))),
   'done 1', 'a content review sent as the client''s');
-select is(pg_temp.act(pg_temp.p(9), format($$update public.reviews set kind = 'client' where record_id = %L$$, pg_temp.it(50))), 'done 1', 'and changed to it');
-select is(array(select kind from public.reviews where record_id = pg_temp.it(50)), '{internal}'::text[], 'L-3: stays internal: only a studio item has a client''s answer');
+select matches(pg_temp.act(pg_temp.p(9), format($$update public.reviews set kind = 'client' where record_id = %L$$, pg_temp.it(50))), '^42501', 'and not changed to it afterwards');
+select is(array(select kind from public.reviews where record_id = pg_temp.it(50)), '{internal}'::text[], 'L-3: stays internal: a post has a client''s answer at client review only (P3-T05)');
 select matches(pg_temp.act(pg_temp.p(91), format($$insert into public.reviews (record_type, record_id, reviewer_id, decision, score, files_url) values ('studio_item', %L, %L, 'approved', 999, 'https://drive.example/a')$$, pg_temp.it(14), pg_temp.p(91))),
   '^23514', 'L-4: no score of 999');
 

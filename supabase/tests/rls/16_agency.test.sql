@@ -331,14 +331,14 @@ select is(pg_temp.matrix($q$ insert into public.content_items (brand_id, social_
     values ('b0000000-0000-4000-8000-000000000001', '16200000-0000-4000-8000-000000000002', 'story', 'Teaser', now(), public.current_person_id())
     returning id $q$),
   pg_temp.everyone('42501'), 'R2: a b1 content item on SA2 (a b5 account): refused to all');
-select is(pg_temp.matrix($q$ update public.content_items set status = 'approved' where id = '16210000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 1 0 0 0 0 1 1 1 0 0 0 0'), 'content_items update (CI1): the b1 social writers and the AM of b1');
+select is(pg_temp.matrix($q$ update public.content_items set status = 'brief' where id = '16210000-0000-4000-8000-000000000001' $q$),
+  pg_temp.want('0 0 1 0 0 0 0 42501 1 1 0 0 0 0'), 'content_items update (CI1): the b1 social writers; the AM of b1 records only the client''s answer, as a review (P3-T05)');
 select is(pg_temp.matrix($q$ update public.content_items set caption = 'New' where id = '16210000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 0 1 0 0 0 0 1 1 0 0 0 0 0'),
-  'content_items update (CI2, b3): DMH, TL (department), the AM of b3; the designer Employee reads but cannot write');
+  pg_temp.want('0 0 1 0 0 0 0 42501 1 0 0 0 0 0'),
+  'content_items update (CI2, b3): DMH, TL (department); not the AM of b3 (P3-T05); the designer Employee reads but cannot write');
 
-select is(pg_temp.matrix('select 1 from public.qc_templates'), pg_temp.everyone('1'), 'qc_templates: everyone signed in reads');
-select is(pg_temp.matrix($q$ insert into public.qc_templates (name, applies_to, items) values ('Post QC', 'post', '[]') returning id $q$),
+select is(pg_temp.matrix('select 1 from public.qc_templates'), pg_temp.everyone('2'), 'qc_templates: everyone signed in reads (the seeded one too)');
+select is(pg_temp.matrix($q$ insert into public.qc_templates (name, applies_to, items) values ('Creative QC', 'ad_creative', '[{"code": "logo", "question": "Is the logo right?", "required": true}]') returning id $q$),
   pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501'), 'qc_templates insert: Team Leads');
 select is(pg_temp.matrix($q$ update public.qc_templates set active = false where id = '16220000-0000-4000-8000-000000000001' $q$),
   pg_temp.want('0 0 0 0 0 0 0 0 1 0 0 0 0 0'), 'qc_templates update: Team Leads');

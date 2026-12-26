@@ -11,6 +11,7 @@ import { seoAccess } from "@/app/(app)/agency/seo/_lib/model";
 import { ErrorState } from "@/components/data/ErrorState";
 import { requireMe } from "@/lib/auth/require-me";
 import { BrandAlerts, BrandHeader } from "../_components/BrandHeader";
+import { BrandContent, showsBrandContent } from "../_components/BrandContent";
 import { BrandHistory } from "../_components/BrandHistory";
 import { BrandLinks } from "../_components/BrandLinks";
 import { BrandOverview } from "../_components/BrandOverview";
@@ -89,6 +90,7 @@ export default async function BrandPage({
     ...(adsAccess(me.role) ? [] : ["ads"]),
     // Sales Ops and Finance read brands but not the agency's work (docs/04 §3).
     ...(seoAccess(me.role) ? [] : ["seo"]),
+    ...(showsBrandContent(me.role) ? [] : ["content"]),
   ];
   const tab = pickTab(
     brand.kind,
@@ -123,6 +125,7 @@ export default async function BrandPage({
       {tab === "work" ? (
         <BrandWork brand={brand} fromParam={from} toParam={to} />
       ) : null}
+      {tab === "content" ? <BrandContent brand={brand} /> : null}
       {tab === "seo" ? (
         <BrandSeo brand={{ id: brand.id, name: brand.name }} />
       ) : null}

@@ -1,0 +1,447 @@
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { BrandHeaderData, BrandRecord } from "../_lib/brand-data";
+import { brandTabs } from "../_lib/brand";
+import { ContactForm, HealthForm } from "./BrandForms";
+import { BrandAlerts, BrandHeader } from "./BrandHeader";
+import { HistoryList } from "./BrandHistory";
+import { LinkList } from "./BrandLinks";
+import { BrandList } from "./BrandList";
+import { Contacts, Health, MemberTable } from "./BrandOverview";
+import { BrandTabs } from "./BrandParts";
+
+vi.mock("../actions", () => ({
+  addMember: vi.fn(),
+  createBrand: vi.fn(),
+  endMember: vi.fn(),
+  reviewHealth: vi.fn(),
+  saveBrand: vi.fn(),
+  saveContact: vi.fn(),
+  saveLink: vi.fn(),
+  setContactArchived: vi.fn(),
+  setLinkArchived: vi.fn(),
+}));
+vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+}));
+// ThreadBadge needs the signed-in shell's providers; its own tests cover it.
+vi.mock("@/components/threads/ThreadBadge", () => ({
+  ThreadBadge: ({ label }: { label: string }) => (
+    <button type="button" aria-label={`Remarks on ${label}`} />
+  ),
+}));
+afterEach(cleanup);
+
+// Fictional (G-13).
+const BRAND: BrandRecord = {
+  id: "b1",
+  slug: "demo-foods",
+  name: "Demo Foods",
+  kind: "client",
+  status: "active",
+  health: "red",
+  health_reason: "Late approvals",
+  health_updated_at: new Date().toISOString(),
+  industry: "Snacks",
+  city: "Pune",
+  website: "https://demo-foods.example",
+  client_since: null,
+  next_review_on: null,
+  drive_folder_url: null,
+  notes: null,
+  manager: "Harish T.",
+  account_manager_id: "p8",
+  updated_at: "2026-03-01T05:00:00.123456+00:00",
+};
+const DATA: BrandHeaderData = {
+  services: ["SEO", "Social media"],
+  contracts: [
+    {
+      start_on: "2026-01-01",
+      end_on: null,
+      renewal_on: "2027-01-01",
+      status: "active",
+    },
+  ],
+  alerts: [],
+};
+
+describe("the brand header", () => {
+  it("shows the Account Manager, services, contract, health and a remark badge", () => {
+    render(<BrandHeader brand={BRAND} data={DATA} />);
+    const header = screen.getByRole("banner");
+    expect(header).toHaveTextContent("Account Manager Harish T.");
+    expect(header).toHaveTextContent("SEO, Social media");
+    expect(header).toHaveTextContent(/renews Fri 1 Jan 2027/);
+    expect(header).toHaveTextContent("Red");
+    expect(header).not.toHaveTextContent(/not reviewed/i);
+    expect(header).not.toHaveTextContent("Internal");
+    expect(
+      screen.getByRole("button", { name: "Remarks on Demo Foods" }),
+    ).toBeInTheDocument();
+    expect(header).toHaveAttribute("data-remark-anchor", "brand|b1||");
+  });
+
+  it("says Internal, with no contract line, for an internal brand", () => {
+    render(
+      <BrandHeader
+        brand={{ ...BRAND, kind: "internal" }}
+        data={{ ...DATA, contracts: [] }}
+      />,
+    );
+    const header = screen.getByRole("banner");
+    expect(header).toHaveTextContent("Internal");
+    expect(header).not.toHaveTextContent(/contract/i);
+  });
+
+  it("tells a hidden contract from a missing one and a failed read", () => {
+    const show = (contracts: BrandHeaderData["contracts"]) => {
+      cleanup();
+      render(<BrandHeader brand={BRAND} data={{ ...DATA, contracts }} />);
+      return screen.getByRole("banner").textContent;
+    };
+    expect(show("hidden")).not.toMatch(/contract/i);
+    expect(show([])).toContain("No contract recorded");
+    expect(show(null)).toContain("Contract could not be loaded");
+  });
+
+  it("marks a stale or missing health call as not reviewed", () => {
+    render(
+      <BrandHeader
+        brand={{ ...BRAND, health_updated_at: "2026-01-01T00:00:00Z" }}
+        data={DATA}
+      />,
+    );
+    expect(screen.getByRole("banner")).toHaveTextContent(/not reviewed/i);
+  });
+});
+
+describe("the tabs", () => {
+  it("are links with the current one marked", () => {
+    render(
+      <BrandTabs slug="demo-foods" tabs={brandTabs("client")} current="work" />,
+    );
+    const nav = screen.getByRole("navigation", { name: "Brand pages" });
+    const work = within(nav).getByRole("link", { name: "Work" });
+    expect(work).toHaveAttribute("href", "/brands/demo-foods?tab=work");
+    expect(work).toHaveAttribute("aria-current", "page");
+    expect(
+      within(nav).getByRole("link", { name: "History" }),
+    ).not.toHaveAttribute("aria-current");
+  });
+});
+
+describe("the alert strip", () => {
+  it("lists the brand's alerts, shows nothing without one, and says when it failed", () => {
+    const { container, rerender } = render(
+      <BrandAlerts slug="demo-foods" view={{ tab: "work" }} alerts={[]} />,
+    );
+    expect(container).toBeEmptyDOMElement();
+    rerender(
+      <BrandAlerts
+        slug="demo-foods"
+        view={{ tab: "work", from: "2026-03-01", to: undefined }}
+        alerts={[
+          {
+            id: "a1",
+            title: "Brand turned red: Demo Foods",
+            detail: "Red since 4 Mar.",
+            severity: "high",
+            state: "open",
+            first_seen_at: "2026-03-04T05:00:00Z",
+          },
+        ]}
+      />,
+    );
+    expect(
+      screen.getByRole("link", { name: /Brand turned red/ }),
+    ).toHaveAttribute(
+      "href",
+      "/brands/demo-foods?tab=work&from=2026-03-01&alert=a1",
+    );
+    rerender(<BrandAlerts slug="demo-foods" view={{}} alerts={null} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("could not be loaded");
+  });
+});
+
+describe("health", () => {
+  it("asks for the reason only for amber and red", () => {
+    render(
+      <HealthForm brand={{ ...BRAND, health: "green", health_reason: null }} />,
+    );
+    expect(screen.queryByLabelText("Reason")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "Red" }));
+    expect(screen.getByLabelText("Reason")).toBeRequired();
+    fireEvent.click(screen.getByRole("radio", { name: "Green" }));
+    expect(screen.queryByLabelText("Reason")).not.toBeInTheDocument();
+  });
+
+  it("keeps the stored reason for its own colour, and asks a new colour for a new one", () => {
+    render(<HealthForm brand={{ ...BRAND, health: "amber" }} />);
+    expect(screen.getByLabelText("Reason")).toHaveValue("Late approvals");
+    fireEvent.click(screen.getByRole("radio", { name: "Red" }));
+    expect(screen.getByLabelText("Reason")).toHaveValue("");
+    fireEvent.click(screen.getByRole("radio", { name: "Amber" }));
+    expect(screen.getByLabelText("Reason")).toHaveValue("Late approvals");
+  });
+
+  it("offers the review only to those who may change the brand", () => {
+    const { rerender } = render(<Health brand={BRAND} mayEdit={false} />);
+    expect(screen.getByText("Late approvals")).toBeInTheDocument();
+    expect(screen.queryByText("Review health")).not.toBeInTheDocument();
+    rerender(<Health brand={BRAND} mayEdit />);
+    expect(screen.getByText("Review health")).toBeInTheDocument();
+  });
+});
+
+describe("contacts", () => {
+  const contact = {
+    id: "c1",
+    name: "Test Contact",
+    designation: "Owner",
+    email: null,
+    phone: null,
+    is_primary: true,
+    is_decision_maker: false,
+    is_billing: false,
+    is_approver: false,
+    receives_daily_report: false,
+    whatsapp_opt_in: false,
+    whatsapp_opt_in_at: null,
+    updated_at: "v1",
+  };
+  it("tells a hidden detail from one that was not given", () => {
+    const { rerender } = render(
+      <Contacts
+        brandId="b1"
+        contacts={[contact]}
+        seesDetails
+        mayEdit={false}
+      />,
+    );
+    expect(screen.getAllByText("Not given")).toHaveLength(2);
+    rerender(
+      <Contacts
+        brandId="b1"
+        contacts={[contact]}
+        seesDetails={false}
+        mayEdit={false}
+      />,
+    );
+    expect(screen.getAllByText("Not shown to you")).toHaveLength(2);
+    expect(screen.queryByText("Edit Test Contact")).not.toBeInTheDocument();
+    expect(screen.queryByText("Archive Test Contact")).not.toBeInTheDocument();
+  });
+
+  const other = { ...contact, id: "c2", name: "Second", is_primary: false };
+  const show = (contacts: (typeof contact)[]) => {
+    cleanup();
+    render(<Contacts brandId="b1" contacts={contacts} seesDetails mayEdit />);
+  };
+  const archive = (name: string) =>
+    screen.getByRole("form", { name: `Archive ${name}`, hidden: true });
+
+  it("asks who takes over from the only day-to-day contact, and only then", () => {
+    show([contact, other]);
+    const next = within(archive("Test Contact")).getByLabelText(
+      "New day-to-day contact",
+    );
+    expect(next).toBeRequired();
+    expect(within(next).getByText("Second")).toBeInTheDocument();
+    expect(within(next).queryByText("Test Contact")).not.toBeInTheDocument();
+    expect(archive("Second").querySelector("select")).toBeNull();
+    show([contact, { ...other, is_primary: true }]);
+    expect(archive("Test Contact").querySelector("select")).toBeNull();
+  });
+
+  it("asks to confirm that the brand will have no contact", () => {
+    show([contact]);
+    expect(
+      within(archive("Test Contact")).getByLabelText(
+        "The brand will have no client contact",
+      ),
+    ).toBeRequired();
+    show([contact, other]);
+    expect(archive("Test Contact").querySelector("[type=checkbox]")).toBeNull();
+  });
+
+  it("says when no day-to-day contact is set", () => {
+    show([other]);
+    expect(
+      screen.getByText(/No day-to-day contact is set/),
+    ).toBeInTheDocument();
+    show([contact]);
+    expect(screen.queryByText(/No day-to-day contact/)).not.toBeInTheDocument();
+  });
+
+  it("ticks the day-to-day box on the first contact of a brand", () => {
+    const { rerender } = render(<ContactForm brandId="b1" startsPrimary />);
+    expect(screen.getByLabelText("Day-to-day contact")).toBeChecked();
+    rerender(<ContactForm key="2" brandId="b1" />);
+    expect(screen.getByLabelText("Day-to-day contact")).not.toBeChecked();
+  });
+});
+
+describe("members", () => {
+  it("shows current people first, then past ones with their last day", () => {
+    render(
+      <MemberTable
+        mayAssign
+        today="2026-03-10"
+        members={[
+          {
+            id: "1",
+            person: "Past P.",
+            role: "executor",
+            department: null,
+            from_date: "2025-01-01",
+            to_date: "2026-01-31",
+          },
+          {
+            id: "2",
+            person: "Now N.",
+            role: "team_lead",
+            department: "SEO",
+            from_date: "2026-01-01",
+            to_date: null,
+          },
+        ]}
+      />,
+    );
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(rows[0]).toHaveTextContent("Now N.");
+    expect(rows[0]).toHaveTextContent("Current");
+    expect(rows[1]).toHaveAttribute("data-member", "past");
+    expect(rows[1]).toHaveTextContent("Not set");
+    expect(screen.getByText("End Now N.")).toBeInTheDocument();
+    expect(screen.queryByText("End Past P.")).not.toBeInTheDocument();
+    // A wrong last day can be corrected.
+    expect(screen.getByText("Correct Past P.'s last day")).toBeInTheDocument();
+    expect(
+      rows[1].querySelector<HTMLInputElement>('input[name="to_date"]')?.value,
+    ).toBe("2026-01-31");
+    expect(
+      rows[1].querySelector<HTMLInputElement>('input[name="ended"]')?.value,
+    ).toBe("2026-01-31");
+    expect(rows[0].querySelector('input[name="ended"]')).toBeNull();
+    // A last day that has passed moves only to another day before today (N-1).
+    expect(rows[1].querySelector('input[name="to_date"]')).toHaveAttribute(
+      "max",
+      "2026-03-09",
+    );
+    expect(rows[1]).toHaveTextContent("another day before today");
+    expect(rows[0]).not.toHaveTextContent("another day before today");
+    expect(rows[0].querySelector('input[name="to_date"]')).not.toHaveAttribute(
+      "max",
+    );
+  });
+});
+
+describe("links", () => {
+  it("opens web addresses in a new tab and never links anything else", () => {
+    render(
+      <LinkList
+        brand={{ ...BRAND, website: "javascript:alert(1)" }}
+        links={[
+          {
+            id: "l1",
+            kind: "drive_folder",
+            label: "Creatives",
+            url: "https://drive.example/x",
+            updated_at: "v1",
+          },
+        ]}
+        mayEdit={false}
+      />,
+    );
+    const links = screen.getAllByRole("link");
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.getByText(/not a web address/)).toBeInTheDocument();
+  });
+});
+
+describe("history", () => {
+  it("says what is missing and never shows a failed read as empty", () => {
+    render(
+      <HistoryList history={{ events: [], failed: ["sows"], cut: false }} />,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Data incomplete: SOW versions could not be loaded",
+    );
+    expect(screen.queryByText("No history yet")).not.toBeInTheDocument();
+  });
+
+  it("offers to bring back what is still archived, to who may edit", () => {
+    const history = {
+      events: [
+        {
+          id: "1",
+          kind: "contact" as const,
+          at: "2026-03-01T05:00:00Z",
+          text: "Contact archived: Ravi",
+          archived: { kind: "contact" as const, id: "c1", name: "Ravi" },
+        },
+        {
+          id: "2",
+          kind: "link" as const,
+          at: "2026-02-01T05:00:00Z",
+          text: "Link archived: Creatives",
+          detail: "https://drive.example/a-very-long-address",
+        },
+      ],
+      failed: [],
+      cut: false,
+    };
+    const { rerender } = render(<HistoryList history={history} />);
+    expect(screen.getByText("Contact archived: Ravi")).toBeInTheDocument();
+    // One long word: without this it scrolls a phone sideways (review L-6).
+    expect(screen.getByText(/a-very-long-address/)).toHaveClass(
+      "wrap-anywhere",
+    );
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    rerender(<HistoryList history={history} mayEdit />);
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    expect(
+      screen.getByRole("button", { name: "Bring back Ravi" }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("the list", () => {
+  it("shows health, Internal, services, alerts and a badge per brand", () => {
+    const row = {
+      id: "b1",
+      slug: "demo-lab",
+      name: "Demo Lab",
+      kind: "internal",
+      status: "active" as const,
+      health: null,
+      health_updated_at: null,
+      manager: "Harish T.",
+      services: [],
+      alerts: { recordId: "b1", open: 1, severity: "high" } as never,
+    };
+    const { rerender } = render(<BrandList brands={[row]} />);
+    const item = screen.getByRole("listitem");
+    expect(item).toHaveTextContent("Internal");
+    expect(item).toHaveTextContent(/not reviewed/i);
+    expect(item).toHaveTextContent("No services recorded");
+    expect(
+      within(item).getByRole("img", { name: /1 open alert on Demo Lab/ }),
+    ).toBeInTheDocument();
+    expect(
+      within(item).getByRole("button", { name: "Remarks on Demo Lab" }),
+    ).toBeInTheDocument();
+    rerender(<BrandList brands={[{ ...row, services: null }]} />);
+    expect(item).toHaveTextContent("Services could not be loaded");
+    expect(item).not.toHaveTextContent("No services recorded");
+  });
+});

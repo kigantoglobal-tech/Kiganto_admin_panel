@@ -1,0 +1,519 @@
+"use client";
+
+import { roleLabel } from "@/lib/enums";
+import { createClient } from "@/lib/supabase/browser";
+import type { Json } from "@/types/database";
+import { checkUpload, uploadPath } from "./mime";
+import {
+  type Attachment,
+  badgeKey,
+  type BadgeCounts,
+  type ConversationKey,
+  type DbRights,
+  keyId,
+  keyOfBadgeRow,
+  MESSAGE_COLUMNS,
+  type MessageRow,
+  type AppRole,
+  PARTICIPANT_COLUMNS,
+  type ParticipantRow,
+  type PersonInfo,
+  THREAD_COLUMNS,
+  type ThreadRow,
+  type ThreadType,
+} from "./model";
+
+/**
+ * Every read and write of the threads UI, in the browser, as the signed-in
+ * person (publishable key and the session cookie, G-05). RLS decides every
+ * row (G-04): a remark the person cannot read simply never comes back, so its
+ * text never reaches the browser (N3). Errors carry no database text (G-06).
+ */
+
+export class ThreadsError extends Error {
+  override name = "ThreadsError";
+  constructor(
+    message: string,
+    readonly code: string | null = null,
+  ) {
+    super(message);
+  }
+}
+
+function db() {
+  return createClient();
+}
+
+/** The reason the database gave for a refused write, when it is one of ours ("… can't see this record"). */
+function reasonOf(
+  error: { code?: string; message?: string } | null,
+): string | null {
+  if (!error?.message) return null;
+  // Our own guard messages end with the doc they come from; others are not shown.
+  const ours = /^(.{1,200}?)\s*\(docs\/0\d [^)]*\)$/.exec(error.message);
+  return ours ? ours[1] : null;
+}
+
+function fail(
+  error: { code?: string; message?: string } | null,
+  fallback: string,
+): never {
+  throw new ThreadsError(reasonOf(error) ?? fallback, error?.code ?? null);
+}
+
+const FALLBACK = "That did not work. Nothing was changed. Try again.";
+
+export interface ConversationData {
+  threads: ThreadRow[];
+  messages: MessageRow[];
+  participants: ParticipantRow[];
+  people: Map<string, PersonInfo>;
+}
+
+async function peopleById(
+  ids: Iterable<string>,
+): Promise<Map<string, PersonInfo>> {
+  const list = [...new Set(ids)];
+  const map = new Map<string, PersonInfo>();
+  if (list.length === 0) return map;
+  const { data, error } = await db()
+    .from("people")
+    .select("id, display_name, full_name, role")
+    .in("id", list);
+  if (error) fail(null, "Names could not be loaded.");
+  for (const p of data ?? []) {
+    map.set(p.id, {
+      id: p.id,
+      name: p.display_name || p.full_name,
+      roleLabel: roleLabel(p.role as AppRole),
+    });
+  }
+  return map;
+}
+
+/** Every remark, message and participant of one conversation the person can read. */
+export async function loadConversation(
+  key: ConversationKey,
+): Promise<ConversationData> {
+  let query = db()
+    .from("threads")
+    .select(THREAD_COLUMNS)
+    .eq("record_type", key.recordType);
+  if (key.recordType === "page") {
+    query = query.is("record_id", null).eq("page_key", key.pageKey ?? "");
+  } else {
+    query = query.eq("record_id", key.recordId ?? "");
+    if (key.anchor !== null) query = query.eq("anchor", key.anchor);
+  }
+  const { data: threads, error } = await query.order("created_at").limit(100);
+  if (error) fail(null, "The conversation could not be loaded.");
+  const rows = (threads ?? []) as ThreadRow[];
+  if (rows.length === 0) {
+    return { threads: [], messages: [], participants: [], people: new Map() };
+  }
+  const ids = rows.map((t) => t.id);
+  const [messages, participants] = await Promise.all([
+    db()
+      .from("thread_messages")
+      .select(MESSAGE_COLUMNS)
+      .in("thread_id", ids)
+      .order("created_at")
+      .limit(2000),
+    db()
+      .from("thread_participants")
+      .select(PARTICIPANT_COLUMNS)
+      .in("thread_id", ids),
+  ]);
+  if (messages.error || participants.error)
+    fail(null, "The conversation could not be loaded.");
+  const msgs = (messages.data ?? []) as MessageRow[];
+  const parts = (participants.data ?? []) as ParticipantRow[];
+  const people = await peopleById([
+    ...msgs.map((m) => m.author_id),
+    ...parts.map((p) => p.person_id),
+    ...rows.flatMap((t) => (t.assignee_id ? [t.assignee_id] : [])),
+  ]);
+  return { threads: rows, messages: msgs, participants: parts, people };
+}
+
+/** One remark by id, or null when it does not exist or the person cannot read it (the same answer). */
+export async function loadThread(threadId: string): Promise<ThreadRow | null> {
+  const { data, error } = await db()
+    .from("threads")
+    .select(THREAD_COLUMNS)
+    .eq("id", threadId)
+    .maybeSingle();
+  if (error) return null;
+  return (data as ThreadRow | null) ?? null;
+}
+
+export async function loadRights(
+  threadIds: readonly string[],
+): Promise<Map<string, DbRights>> {
+  const out = new Map<string, DbRights>();
+  await Promise.all(
+    threadIds.map(async (id) => {
+      const { data } = await db().rpc("thread_rights", { p_thread_id: id });
+      const row = Array.isArray(data) ? data[0] : null;
+      if (row) out.set(id, row as DbRights);
+    }),
+  );
+  return out;
+}
+
+export async function brandSlug(brandId: string): Promise<string | null> {
+  const { data } = await db()
+    .from("brands")
+    .select("slug")
+    .eq("id", brandId)
+    .maybeSingle();
+  return data?.slug ?? null;
+}
+
+/** A reply in the person's own name. The database adds them as a watcher (N22). */
+export async function sendReply(input: {
+  threadId: string;
+  authorId: string;
+  body: string;
+  mentions: string[];
+  attachments: Attachment[];
+}): Promise<MessageRow> {
+  const { data, error } = await db()
+    .from("thread_messages")
+    .insert({
+      thread_id: input.threadId,
+      author_id: input.authorId,
+      body: input.body,
+      mentions: input.mentions.length > 0 ? input.mentions : null,
+      attachments:
+        input.attachments.length > 0
+          ? (input.attachments as unknown as Json)
+          : null,
+    })
+    .select(MESSAGE_COLUMNS)
+    .single();
+  if (error || !data) fail(error, "Your message was not sent.");
+  return data as MessageRow;
+}
+
+/** A new remark and its first message in one transaction (public.start_thread, as the person). */
+export async function startRemark(input: {
+  key: ConversationKey;
+  pageKey: string;
+  type: ThreadType;
+  body: string;
+  assigneeId: string | null;
+  dueAt: string | null;
+  mentions: string[];
+  high?: boolean;
+}): Promise<string> {
+  const { data, error } = await db().rpc("start_thread", {
+    p_record_type: input.key.recordType,
+    p_record_id: (input.key.recordType === "page"
+      ? null
+      : input.key.recordId) as string,
+    p_page_key:
+      input.key.recordType === "page"
+        ? (input.key.pageKey ?? input.pageKey)
+        : input.pageKey,
+    p_anchor: input.key.anchor as string,
+    p_type: input.type,
+    p_body: input.body,
+    p_assignee_id: input.assigneeId ?? undefined,
+    p_due_at: input.dueAt ?? undefined,
+    p_mentions: input.mentions.length > 0 ? input.mentions : undefined,
+    p_priority: input.high ? "high" : undefined,
+  });
+  if (error || typeof data !== "string")
+    fail(error, "Your remark was not started.");
+  return data;
+}
+
+export type StatusMove = "done_check" | "resolved" | "reopened" | "cancelled";
+
+export async function moveThread(
+  threadId: string,
+  status: StatusMove,
+): Promise<void> {
+  const { data, error } = await db()
+    .from("threads")
+    .update({ status })
+    .eq("id", threadId)
+    .select("id");
+  if (error || !data || data.length === 0) fail(error, FALLBACK);
+}
+
+export async function watchThread(
+  threadId: string,
+  personId: string,
+): Promise<void> {
+  const { error } = await db()
+    .from("thread_participants")
+    .insert({ thread_id: threadId, person_id: personId, role: "watcher" });
+  if (error && error.code !== "23505") fail(error, FALLBACK);
+}
+
+/** Opening a chat marks it read: the person's own participant rows and notifications (mark_threads_read). */
+export async function markRead(threadIds: readonly string[]): Promise<void> {
+  if (threadIds.length === 0) return;
+  await db().rpc("mark_threads_read", {
+    p_thread_ids: [...threadIds].slice(0, 200),
+  });
+}
+
+/** Badge counts for many conversations in one call (thread_badges_for, N14). */
+export async function fetchBadges(
+  keys: readonly ConversationKey[],
+): Promise<Map<string, BadgeCounts>> {
+  const out = new Map<string, BadgeCounts>();
+  if (keys.length === 0) return out;
+  const { data, error } = await db().rpc("thread_badges_for", {
+    p_keys: keys.slice(0, 500).map(badgeKey) as unknown as Json,
+  });
+  if (error)
+    throw new ThreadsError(
+      "Remark counts could not be loaded.",
+      error.code ?? null,
+    );
+  for (const row of data ?? []) {
+    out.set(keyId(keyOfBadgeRow(row)), {
+      open: row.open_count,
+      unread: row.unread_for_me,
+      overdue: row.overdue,
+      escalation: row.escalation,
+    });
+  }
+  return out;
+}
+
+export interface Defaults {
+  assigneeId: string | null;
+  assigneeName: string | null;
+  dueAt: string | null;
+  canStart: boolean;
+}
+
+/** New remark defaults: owner, reply-by, and whether the person may start that type (thread_defaults). */
+export async function loadDefaults(
+  key: ConversationKey,
+  pageKey: string,
+  type: ThreadType,
+): Promise<Defaults | null> {
+  const { data, error } = await db().rpc("thread_defaults", {
+    p_record_type: key.recordType,
+    p_record_id: (key.recordType === "page" ? null : key.recordId) as string,
+    p_page_key: key.recordType === "page" ? (key.pageKey ?? pageKey) : pageKey,
+    p_anchor: key.anchor as string,
+    p_type: type,
+  });
+  const row = Array.isArray(data) ? data[0] : null;
+  if (error || !row) return null;
+  return {
+    assigneeId: row.assignee_id,
+    assigneeName: row.assignee_name,
+    dueAt: row.due_at,
+    canStart: row.can_start,
+  };
+}
+
+export interface MentionAnswer {
+  id: string;
+  name: string;
+  canSee: boolean;
+}
+
+/** Which of these people can see the record (thread_mention_check, N13); at most 50. */
+export async function mentionCheck(
+  key: ConversationKey,
+  pageKey: string,
+  people: readonly string[],
+): Promise<MentionAnswer[]> {
+  if (people.length === 0) return [];
+  const { data, error } = await db().rpc("thread_mention_check", {
+    p_record_type: key.recordType,
+    p_record_id: (key.recordType === "page" ? null : key.recordId) as string,
+    p_page_key: key.recordType === "page" ? (key.pageKey ?? pageKey) : pageKey,
+    p_people: people.slice(0, 50) as string[],
+  });
+  if (error) throw new ThreadsError("Could not check who can see this record.");
+  return (
+    (data ?? []) as {
+      person_id: string;
+      display_name: string;
+      can_see: boolean;
+    }[]
+  ).map((r) => ({ id: r.person_id, name: r.display_name, canSee: r.can_see }));
+}
+
+/** People whose name matches, for the @mention and owner pickers (the directory every signed-in person reads). */
+export async function searchPeople(text: string): Promise<PersonInfo[]> {
+  const q = text.replace(/[^\p{L}\p{N} .'-]/gu, "").trim();
+  let query = db()
+    .from("people")
+    .select("id, display_name, full_name, role")
+    .neq("employment_status", "exited")
+    .order("full_name")
+    .limit(8);
+  if (q) query = query.or(`display_name.ilike.%${q}%,full_name.ilike.%${q}%`);
+  const { data, error } = await query;
+  if (error) return [];
+  return (data ?? []).map((p) => ({
+    id: p.id,
+    name: p.display_name || p.full_name,
+    roleLabel: roleLabel(p.role as AppRole),
+  }));
+}
+
+/** Uploads one file into the remark's folder and attaches it (07_threads Section K). */
+export async function uploadAttachment(
+  threadId: string,
+  file: File,
+): Promise<Attachment> {
+  const checked = await checkUpload(file);
+  if (!checked.ok) throw new ThreadsError(checked.reason);
+  const path = uploadPath(threadId, crypto.randomUUID(), file.name);
+  const supabase = db();
+  const { error: upload } = await supabase.storage
+    .from("attachments")
+    .upload(path, file, { contentType: checked.mime, upsert: false });
+  if (upload) throw new ThreadsError(`${file.name} could not be uploaded.`);
+  const { error } = await supabase.from("attachments").insert({
+    record_type: "thread",
+    record_id: threadId,
+    storage_path: path,
+    name: file.name.slice(0, 200),
+    size_bytes: file.size,
+  });
+  if (error) throw new ThreadsError(`${file.name} could not be attached.`);
+  await confirmAttachment(file.name, path);
+  return { name: file.name.slice(0, 200), path };
+}
+
+/**
+ * The server reads the file's first bytes and confirms its type (P1-T07,
+ * P1-T10 review L-2: the attachment-check edge function). Until it has, only
+ * the uploader can read the file and no message can attach it. A file whose
+ * bytes do not match its type is removed and the person is told why.
+ */
+async function confirmAttachment(fileName: string, path: string) {
+  const { error } = await db().functions.invoke("attachment-check", {
+    body: { path },
+  });
+  if (!error) return;
+  const answer = await answerOf(error);
+  if (answer.status === 422) {
+    throw new ThreadsError(
+      `${fileName}: ${answer.message ?? "its contents don't match its type, so it was not attached."}`,
+      "type_mismatch",
+    );
+  }
+  throw new ThreadsError(
+    `${fileName} could not be checked, so it was not attached. Try again.`,
+  );
+}
+
+/** The function's status and its own plain message (never other text). */
+async function answerOf(
+  error: unknown,
+): Promise<{ status: number | null; message: string | null }> {
+  const context = (error as { context?: unknown } | null)?.context;
+  if (!(context instanceof Response)) return { status: null, message: null };
+  try {
+    const body = (await context.clone().json()) as { message?: unknown };
+    const message =
+      typeof body.message === "string" && body.message.length <= 200
+        ? body.message
+        : null;
+    return { status: context.status, message };
+  } catch {
+    return { status: context.status, message: null };
+  }
+}
+
+export interface ListData {
+  threads: ThreadRow[];
+  raised: Set<string>;
+  latest: Map<string, MessageRow>;
+  people: Map<string, PersonInfo>;
+}
+
+/** Every remark the person can read (RLS), newest first, for the Remarks list (N20). */
+export async function loadRemarksList(meId: string): Promise<ListData> {
+  const [threads, mine] = await Promise.all([
+    db()
+      .from("threads")
+      .select(THREAD_COLUMNS)
+      .order("last_message_at", { ascending: false, nullsFirst: false })
+      .limit(300),
+    db()
+      .from("thread_participants")
+      .select("thread_id, role")
+      .eq("person_id", meId),
+  ]);
+  if (threads.error) fail(null, "Your remarks could not be loaded.");
+  const rows = (threads.data ?? []) as ThreadRow[];
+  const raised = new Set(
+    (mine.data ?? [])
+      .filter((p) => p.role === "raiser")
+      .map((p) => p.thread_id),
+  );
+  const latest = new Map<string, MessageRow>();
+  const since = rows.reduce<string | null>((min, t) => {
+    const at = t.last_message_at;
+    return at && (!min || at < min) ? at : min;
+  }, null);
+  if (rows.length > 0 && since) {
+    const { data } = await db()
+      .from("thread_messages")
+      .select(MESSAGE_COLUMNS)
+      .in(
+        "thread_id",
+        rows.slice(0, 150).map((t) => t.id),
+      )
+      .eq("kind", "message")
+      .gte("created_at", since)
+      .order("created_at", { ascending: false })
+      .limit(1000);
+    for (const m of (data ?? []) as MessageRow[]) {
+      if (!latest.has(m.thread_id)) latest.set(m.thread_id, m);
+    }
+  }
+  const people = await peopleById([...latest.values()].map((m) => m.author_id));
+  return { threads: rows, raised, latest, people };
+}
+
+/** How many remarks have an unread notification for the person (the top bar's Remarks count). */
+export async function unreadRemarkCount(): Promise<number> {
+  const { data, error } = await db()
+    .from("notifications")
+    .select("thread_id")
+    .is("read_at", null)
+    .not("thread_id", "is", null)
+    .limit(500);
+  if (error) return 0;
+  return new Set((data ?? []).map((n) => n.thread_id)).size;
+}
+
+/** The manager's name, for "an escalation also tells their manager" (docs/03 §2). */
+export async function managerName(personId: string): Promise<string | null> {
+  const { data } = await db()
+    .from("people")
+    .select("manager_id")
+    .eq("id", personId)
+    .maybeSingle();
+  if (!data?.manager_id) return null;
+  const names = await peopleById([data.manager_id]);
+  return names.get(data.manager_id)?.name ?? null;
+}
+
+/**
+ * May the person see remarks on this page (public.can_see_page: the roles
+ * whose docs/04 §3 modules include it)? The rail is hidden when not; the
+ * database refuses page remarks either way.
+ */
+export async function canSeePage(pageKey: string): Promise<boolean> {
+  const { data, error } = await db().rpc("can_see_page", {
+    p_page_key: pageKey,
+  });
+  return !error && data === true;
+}

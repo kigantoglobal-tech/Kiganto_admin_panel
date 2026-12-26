@@ -79,7 +79,7 @@
       "enabled": true,
       // Specifies an ordered list of seed files to load during db reset.
       // Supports glob patterns relative to supabase directory: "./seeds/*.sql"
-      "sql_paths": ["./seed.sql"]
+      "sql_paths": ["./seed/reference.sql", "./seed.sql"]
     },
 
     "network_restrictions": {
@@ -191,7 +191,22 @@
     // The public URL that Auth serves on. Defaults to the API external URL with `/auth/v1` appended.
     // "external_url": "",
     // A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
-    "additional_redirect_urls": ["http://127.0.0.1:3000/auth/callback", "http://localhost:3000/auth/callback"],
+    // Kiganto OS (P1-T06): the sign-in button sends /auth/callback?next=<path> so deep links survive
+    // sign-in. Entries are globs (gobwas/glob, matched against the whole URL): an unescaped "?" would
+    // match ANY one character, so "/auth/callbacks" and "/auth/callbackX/..." would pass (QA D-3,
+    // security L-1). "\?" is a literal "?" (the backslash is doubled here because this is a JSON
+    // string), and "**" then matches the rest of the query. The exact entries cover a callback with no
+    // query. Staging's list has the same shape, on the exact https://<site>.netlify.app host, and never a
+    // wildcard host such as "https://*.netlify.app/**": every Netlify customer shares that domain. It is
+    // pinned by scripts/staging-settings.mjs (P1-T23), never by `supabase config push`. Note: Supabase
+    // Auth also accepts any URL whose host name is site_url's, whatever the path: it compares the host
+    // name only (P1-T23 note in BUILD_PLAN).
+    "additional_redirect_urls": [
+      "http://127.0.0.1:3000/auth/callback",
+      "http://127.0.0.1:3000/auth/callback\\?**",
+      "http://localhost:3000/auth/callback",
+      "http://localhost:3000/auth/callback\\?**"
+    ],
     // How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
     "jwt_expiry": 3600,
     // JWT issuer URL. If not set, defaults to auth.external_url.
@@ -210,10 +225,12 @@
     // Allow/disallow testing manual linking of accounts
     "enable_manual_linking": false,
     // Passwords shorter than this value will be rejected as weak. Minimum 6, recommended 8 or more.
-    "minimum_password_length": 6,
+    // Kiganto OS (P1-T06, P0-T03 security M-3): passwords exist only for the fictional test sign-in
+    // accounts; staff sign in with Google. 12 or more, with upper and lower case letters and digits.
+    "minimum_password_length": 12,
     // Passwords that do not meet the following requirements will be rejected as weak. Supported values
     // are: `letters_digits`, `lower_upper_letters_digits`, `lower_upper_letters_digits_symbols`
-    "password_requirements": "",
+    "password_requirements": "lower_upper_letters_digits",
 
     // Configure passkey sign-ins.
     // "passkey": {
@@ -254,23 +271,31 @@
     "email": {
       // Allow/disallow the email provider. When false, users can't sign up or sign in with email.
       // To block new signups only, set enable_signup = false under [auth] instead.
+      // Kiganto OS (P1-T06): on locally only for the e2e test sign-in (/login/test). The Before User
+      // Created hook refuses every email sign-up except the fictional kigantoglobal.test people, and only
+      // where auth_hooks.test_sign_in_enabled() is true; such accounts are never linked to a person.
+      // Production: the email provider is off (dashboard, P5-T06). Staging: on only for the test
+      // sign-in, with enable_confirmations true so nobody can make a usable account by signing up, and
+      // the Send Email hook auth_hooks.drop_email so no auth mail leaves staging (P1-T23,
+      // scripts/staging-settings.mjs). Test accounts there are made only on kigantoglobal.test.
       "enabled": true,
       // If enabled, a user will be required to confirm any email change on both the old, and new email
       // addresses. If disabled, only the new email is required to confirm.
       "double_confirm_changes": true,
       // If enabled, users need to confirm their email address before signing in.
+      // Local only: false, so local and CI e2e can make a test account without a mailbox. Staging: true.
       "enable_confirmations": false,
       // If enabled, users will need to reauthenticate or have logged in recently to change their password.
-      "secure_password_change": false,
+      "secure_password_change": true,
       // If enabled, users will need to provide their current password to change their password, unless
       // they signed in with a one-time password, magic link, or recovery link.
       // "require_current_password": true,
       // Controls the minimum amount of time that must pass before sending another signup confirmation or password reset email.
-      "max_frequency": "1s",
+      "max_frequency": "60s",
       // Number of characters used in the email OTP.
       "otp_length": 6,
       // Number of seconds before the email OTP expires (defaults to 1 hour).
-      "otp_expiry": 3600,
+      "otp_expiry": 900,
 
       // Use a production-ready SMTP server
       // "smtp": {
@@ -336,12 +361,13 @@
     //   "inactivity_timeout": "8h"
     // },
 
-    // Kiganto OS: the Before User Created hook refuses other domains and people not in the allowlist (docs/07 §1).
-    // Placeholder until P1-T06 adds the function in *_13_auth_hook.sql; then set "enabled": true.
+    // Kiganto OS: the Before User Created hook refuses other domains, other providers and people not in
+    // the allowlist (docs/07 §1). Defined in supabase/migrations/*_13_auth_hook.sql, in the auth_hooks
+    // schema, which the Data API does not expose; only supabase_auth_admin may execute it (P0-T03 L-1).
     "hook": {
       "before_user_created": {
-        "enabled": false,
-        "uri": "pg-functions://postgres/public/hook_before_user_created"
+        "enabled": true,
+        "uri": "pg-functions://postgres/auth_hooks/before_user_created"
       }
     },
 
@@ -376,14 +402,26 @@
     // `discord`, `facebook`, `github`, `gitlab`, `google`, `keycloak`, `linkedin_oidc`, `notion`, `twitch`,
     // `twitter`, `x`, `slack_oidc`, `spotify`, `workos`, `zoom`.
     "external": {
-      // Kiganto OS: Google sign-in only (docs/07 §1). The client ID and secret come from supabase/.env,
-      // copied from supabase/.env.example and filled in by a person; agents never read it (CLAUDE.md G-06).
-      // Off until docs/10 step 8 creates the local client; P1-T06 turns it on. TODO(Q-02)
+      // Kiganto OS: Google sign-in only (docs/07 §1), with the "Kiganto OS local" client of docs/10
+      // step 8. Its ID and secret live only in supabase/.env, copied from supabase/.env.example and filled
+      // in by a person; agents never read it (CLAUDE.md G-06). P1-T06g.
+      // How Google is turned on: "enabled" stays false in this file, and supabase/.env sets
+      // SUPABASE_AUTH_EXTERNAL_GOOGLE_ENABLED=true. The CLI loads supabase/.env and reads any
+      // SUPABASE_<SECTION>_<KEY> variable as that key, so Google is on only where supabase/.env exists.
+      // Without it (CI, every agent's machine) Google stays off and the literal env(...) text below never
+      // reaches Supabase Auth as a client ID. An empty variable counts as unset: ENABLED=true with an empty
+      // client ID turns Google on with the literal text, so fill in both values first (Google will not
+      // know that client; the hook still guards every sign-up). Do not write "enabled": "env(...)":
+      // CLI 3.7.0 then refuses the whole config when the variable is unset ("is not true or false"),
+      // which breaks supabase start for everyone without supabase/.env.
+      // All four cases were tried with CLI 3.7.0 (orchestration/reports/P1-T06g-build.md).
+      // The redirect is the API's own callback; it must match the local client's authorised redirect URI
+      // exactly. Staging's client and secret are set in the dashboard, not here.
       "google": {
         "enabled": false,
         "client_id": "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)",
         "secret": "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)",
-        "redirect_uri": "",
+        "redirect_uri": "http://127.0.0.1:54321/auth/v1/callback",
         "url": "",
         "skip_nonce_check": false,
         "email_optional": false
@@ -472,6 +510,50 @@
     // "secrets": {
     //   "secret_key": "env(SECRET_VALUE)"
     // },
+  },
+
+  // Kiganto OS: per-function settings.
+  "functions": {
+    // revoke-sessions (P1-T06) checks its callers itself: a signed-in person's JWT whose people.role
+    // may end sessions, or the optional shared secret header for server callers (off unless the
+    // function secret CRON_SECRET is set). The gateway's JWT check would refuse a secret-header call,
+    // which carries no JWT. The scheduled sweep is SQL (P1-T12 cron calls revoke_exited_sessions()).
+    "revoke-sessions": {
+      "verify_jwt": false
+    },
+    // dispatch and digest (P1-T12) are called only by pg_cron through pg_net with the x-cron-signature
+    // header (a timestamp and its HMAC with the shared secret, P1-T07; Vault: kiganto_cron_secret;
+    // function secret CRON_SECRET) and refuse everything else with a 401. That call carries no JWT, so
+    // the gateway check is off for them.
+    "dispatch": {
+      "verify_jwt": false
+    },
+    "digest": {
+      "verify_jwt": false
+    },
+    // sync-calendar (P2-T08) is called the same way, by pg_cron with the signed header.
+    "sync-calendar": {
+      "verify_jwt": false
+    },
+    // lead-intake (P2-T09) is called by the website's server and by Meta, who have no panel sign-in. Each
+    // route checks its own signature over the body and refuses everything else.
+    "lead-intake": {
+      "verify_jwt": false
+    },
+    // sync-meta (P3-T02) is called the same way, by private.call_sync_job.
+    "sync-meta": {
+      "verify_jwt": false
+    },
+    // sync-google-ads (P3-T03) is called the same way, by private.call_sync_job.
+    "sync-google-ads": {
+      "verify_jwt": false
+    },
+    // attachment-check (P1-T07, P1-T10 review L-2) is called from the browser with the signed-in
+    // person's JWT right after an upload; it confirms the file's type from its first bytes. The gateway
+    // checks the JWT (on, as for import), and the function reads as the caller through RLS.
+    "attachment-check": {
+      "verify_jwt": true
+    }
   },
 
   // Kiganto OS: off locally. On Windows the log collector (vector) cannot list Docker containers

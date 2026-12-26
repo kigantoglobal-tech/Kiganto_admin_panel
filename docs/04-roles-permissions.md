@@ -16,7 +16,7 @@ The access rules are enforced in Postgres with row level security (RLS) on every
 | `account_manager` | Account Manager | Own brands (`brands.account_manager_id`) and assigned opportunities |
 | `team_lead` | Head of a department | Own department's people, tasks, projects; brands with a service of their department |
 | `employee` | Everyone else | Own work; brands, projects and tasks they are a member of |
-| `hr` | HR | All people records incl. `people_private`; leave, HR requests, joiner checklists; submitted-or-missing status of updates; performance reviews |
+| `hr` | HR | All people records incl. `people_private`; `people_costs` (read and write, user decision 2026-12-23); leave, HR requests, joiner checklists; submitted-or-missing status of updates; performance reviews |
 | `talent` | Talent Management | Requisitions, candidates, interviews |
 | `finance` | Finance / accounts | Contracts, invoices, payments, `people_costs` |
 | `portal_admin` | IT | Settings, integrations, imports, sync runs, audit log; **no** business records beyond names |
@@ -47,28 +47,49 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 | Module | Founder | BH | DMH | Ops | Sales head | Sales | Sales ops | AM | TL | Emp | HR | Talent | Finance | Admin |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | Home dashboards | R | R | S | S | S | O | S | S | S | O | S | S | S | S |
-| Brands | RW | RW | S | S | RW | — | R | S W | S | S | — | — | R | — |
+| Brands | RW | RW | S, assign⁴ | S, assign⁴ | RW | — | R | S W | S, assign⁴ | S | — | — | R | — |
 | Sales pipeline | R | RW | — | — | RW | O W | RW | S W | brief only | — | — | — | R | — |
 | Contracts and fees | R | RW | — | — | RW | — | — | S | — | — | — | — | RW | — |
-| SOW | R | R | S | S | R | — | — | S W | S W | S | — | — | R | — |
-| Invoices and payments | R | R | — | — | R | — | — | S W | — | — | — | — | RW | — |
+| SOW⁷ | R, approve | R, approve | S | S | R | — | — | S W | S W | S | — | — | R | — |
+| Invoices and payments | R | R | — | — | R | — | — | S, mark sent⁶ | — | — | — | — | RW | — |
 | Tasks and projects | R | RW | S W | S W | S | O | O | S W | S W | O W | — | — | — | — |
-| Content, ads, SEO, influencer, studio | R | R | S W | S | R | — | — | S | S W | S W | — | — | — | — |
-| Daily updates | R | R | S | S | S | O W | O W | O W | S | O W | submitted or missing | O W | O W | — |
+| Content, ads, SEO, influencer, studio⁸ | R | R | S W | S | R | — | — | S | S W | S W | — | — | — | — |
+| Daily updates | R | R | S | S | S | O W | O W | O W, brand lines⁵ | S | O W | submitted or missing | O W | O W | — |
 | Weekly summaries | R | R | S | S | S | — | — | — | S W | — | — | — | — | — |
 | People directory | R | R | R | R | R | R | R | R | R | R | RW | R | R | R |
 | People private | flag only | — | — | — | — | — | — | — | — | — | RW | — | — | — |
-| People costs | R | R | — | — | — | — | — | — | — | — | — | — | RW | — |
-| KPIs and targets | RW | RW | S | S | S | O | O | O | S W targets | O | R | O | O | — |
+| People costs | R | R | — | — | — | — | — | — | — | — | RW¹ | — | RW | — |
+| KPIs and targets | RW | RW | S | S | S | O | O | O | S W targets | O | R, no money⁹ | O | O | — |
 | Performance reviews | R | R | S | — | S | O | O | O | S W | O | RW | O | O | — |
 | Leave, HR requests | R | R | — | — | — | O | O | O | S decide | O | RW | O | O | — |
-| Hiring | R | RW | — | — | — | — | — | — | S W | — | R | RW | — | — |
+| Hiring¹⁴ | R, approve | RW, approve | — | — | — | — | — | — | S W | — | R, offer answer and joining | RW | — | — |
 | Decisions | RW | RW | raise | raise | raise | — | — | raise | raise | — | — | — | — | — |
 | Remarks | on what they can see, plus threads they are in | | | | | | | | | | | | | |
 | Alerts | R all | R all | S | S | S | O | O | O | S | O | S | S | S | integration only |
 | Settings, alert thresholds | RW | RW | — | — | — | — | — | — | — | — | — | — | — | RW (no business thresholds) |
-| Integrations, imports, sync runs | R | R | — | — | — | — | — | — | — | — | import people | — | import billing | RW |
+| Integrations, imports, sync runs | R, import brands, brand members³ | R, import brands, brand members³ | import brands, brand members³ | import brands, brand members³ | import brands, brand members³ | — | — | import brands, brand members³ | import brands, brand members³ | — | import people, people costs¹ | — | import billing, people costs | RW² |
 | Audit log | R | — | — | — | — | — | — | — | — | — | — | — | — | R |
+
+¹ User decision, 2026-12-23: "HR may upload `people_costs.csv` and may read `people_costs`, for now. Finance keeps both rights." HR writes people costs as Finance does (insert, update; P1-T18 round 2).
+
+² Connections are set up by the Portal Admin. The Founder and the Business Head read them, their health and the sync runs (user decision, 2026-12-25). Nobody reads a token in the panel, whatever their role: it is in Supabase Vault, and the panel says only whether one is stored; a run's saved place and Vault name are hidden from everyone too (P3-T01).
+
+   The Portal Admin may upload any import sheet, but every row is written as the uploader, through these same rules, so it loads only the reference sheets it may write (allowed email domains, business units, departments, sectors, services); business sheets are refused row by row (§1: no business records). `templates/import/README.md` lists who can load each sheet (P1-T07, P1-T18 QA O-1).
+
+³ User decision, 2026-12-24: the Business Head and the leads and heads (Digital Marketing Head, Operations Head, Head of Sales, Account Manager, Team Lead) may upload `brands.csv` and `brand_members.csv` at go-live, instead of typing the brands into the panel by hand; the Founder, who writes brands, is included. The Business Head fills the files privately, and in the panel each person still sees only the brands they are on. Upload only: no write right is widened. Every row is written as the uploader, through the same rules as the panel (note ²), so each role loads only the rows it may already write and every other row is refused with its row number and reason; one refused row writes nothing. The Founder, the Business Head and the Head of Sales load both files; the Account Manager loads the members of its own brands but no brands (only those three create a brand or set its Account Manager); the Digital Marketing Head, the Operations Head and the Team Lead load no brand, and load members in their own area (note ⁴).
+
+⁴ User decision, 2026-12-24 (second message), narrowed after the first security and QA reviews (P1-T24 round 2, architect decisions 2026-12-24): the Operations Head, the Digital Marketing Head and the Team Lead assign people to brands in their own area, in the panel and by uploading `brand_members.csv`; they never create or edit brands. Their area is the home or led one only, never a read grant (`access_grants`) or a stand-in turn (delegation): the Operations Head and the Digital Marketing Head work in the units they head (`business_units.head_person_id`) plus their home unit unless it is Management; the Team Lead in its home department plus the departments it leads (`departments.lead_person_id`). The person and a live contract line of the brand (contract draft, active or paused; line not ended) must be in the same unit (Operations Head, Digital Marketing Head) or the same department (Team Lead; the row names that department). None of the three assigns themselves, the Founder or the Business Head, or names a member as `account_manager` (the brand's AM is set on the brand by the Head of Sales or the Business Head). Anything outside the area is refused. Contracts come first: a brand with no live contract line of their unit or department is refused with "No live contract line of your unit or department on this brand yet. Ask the Business Head to add this person, or add the contract first.", so at go-live, before contracts are entered, the Business Head loads the members. An assignment is ended with `to_date`, never deleted. The Founder and the Business Head keep full rights on brands and members; the Head of Sales and the Account Manager are unchanged; no `brands` write is widened (helper `can_edit_brand_members`, P1-T24).
+
+⁵ User decision, 2026-12-24 ("brand lines only"): the Account Manager is the bridge between sales, the company and the brand. For each brand they manage (`brands.account_manager_id`), they see who is assigned (`brand_members`, current and past), every task's status and history on the brand (already in "Tasks and projects S W"), and, per person and day, the daily update lines logged to that brand: the linked task, the hours, the person and `work_date`, and whether the day's update was submitted ("Update not submitted" when it was not, G-10). They never see the rest of the daily update: not `completed`, `in_progress`, `pending`, `blocker`, `next_step`, `dept_fields`, `submitted_at` or `is_late`, not lines for other brands, not lines with no brand. This is a read-only, brand-scoped path, the `security definer` function `public.brand_work_lines(brand, from, to)` (P1-T26); the `daily_updates` and `daily_update_items` policies are not widened. It serves the brand's AM, the Founder and the Business Head only; the Head of Sales, other AMs, Team Leads, employees and every other role get nothing from it. A line on a task the AM cannot read shows without the task. Days with no update owed (day off, holiday, approved leave, before joining) read "No update due", without the reason.
+
+⁶ 2026-12-25, coordinator's choice, told to the user (P2-T06 security review M-1): the Account Manager reads the invoices and payments of their own brands and marks an invoice sent. They may take "sent" back until the due date has passed (India time); after that only Finance does, because it would restart the unpaid alert (coordinator's decision, 2026-12-25, R-2). While it is not sent they may also correct its month, contract or brand. Adding an invoice, its amounts, voiding it or bringing it back, credit notes and payments are Finance's (`private.writes_billing()`). Before this the row said "S W".
+
+⁷ User decision, 2026-12-25 (Q-15): the Business Head and the Founder approve any SOW, one they wrote themselves included; nobody else approves one (function `approve_sow`). The amount of a deal is not approved by anyone. The SOW is read by delivery teams, so it holds no price: the approver sees the price and the contract's fee, pricing and term through `sow_approval_values`, which answers only those two. Keep prices out of the SOW file too, because everyone who reads the SOW can open its link.
+
+⁸ User decisions, 2026-12-25 (P3-T08 round 2), Studio only. No read or write right is widened. (a) An item leaves internal review only when someone who has neither owned it since production started nor put in final files has approved its files as they are now: a Team Lead who works on an item needs another reviewer. The same people do not check its handover. The Business Head and the Founder may approve their own. New files, or going back to Changes, void the approval; from client review on only the lead changes the files, and nobody does once they are handed over. (b) The client's answer is recorded at client review by the brand's Account Manager, the Business Head, the Founder, or an active delegate who covers the Account Manager's approvals (F17), as far as the cover rules already allow it: only a reviewer who reads the brand's Studio items and did not work on this one. A cover gives no new read access: someone who covers approvals but does not read the brand cannot record it. It is optional before delivery, and the page says when it is missing. (c) The Account Manager and the Digital Marketing Head have the Studio menu link and see there what they could already read. The Business Head and the Founder get the writing itself with P2-T11: until then `can_edit_brand_work` and `can_review` decide as before.
+
+⁹ 2026-12-26, coordinator's choice, told to the user (P4-T01 review M-5): HR reads every scorecard except the KPIs made of money, because HR reads no deals, contracts or ad accounts. Money is a KPI in rupees (`kpi_definitions.unit = 'inr'`: FND-04, SAL-06, ADS-03, ADS-04) or a ratio of two amounts (ADS-02, ADS-05). The rule covers the number, its breakdown, its records and its target (`can_see_kpi`). Rates and counts stay: HR needs them for appraisals.
+¹⁴ Defaults of P4-T07, 2026-12-26, to be confirmed by the user. (a) **Requisitions:** Team Leads raise them for their department, Talent and the Business Head for any. The Founder or the Business Head approves, their own too, and nobody else (user decision, 2026-12-26); the page and the history show who raised it and who last changed the department, role or reason, and the Founder is told when the Business Head approves their own. After approval Talent and the Business Head open, hold, fill or cancel. (b) **Candidates:** Talent and the Business Head change the details and move a candidate through every step (only HR or the Business Head says someone joined); the hiring Team Lead adds one and moves them up to the interviews or out; HR records the answer to the offer and the joining. (c) **Interviewers** are only people this row already lets see the candidate: Founder, Business Head, HR, Talent, the department's Team Lead. An employee does not interview in the panel, because they would then see personal data nobody gave them. (d) **Feedback** is each interviewer's own, sent once. Everyone who sees the candidate reads it, except an interviewer who has not sent theirs yet. (e) **The meeting** of an interview carries the role and no name, agenda, outcome or guest, because the managers of everyone on it can read a meeting; its place does not name the candidate either. Whoever may book for a candidate calls it off, whoever booked it. An interviewer on approved leave is shown as busy, never as on leave. Talent sees every interview on the Hiring page; the Calendar shows a person only the meetings they may read. (f) No candidate is named in a notification, an alert, the search or the audit log.
 
 ## 4. How RLS is written
 
@@ -86,6 +107,7 @@ All are `security definer` with `search_path = public` and `stable`. They live i
 | `can_see_brand(brand_id)` | top, or sales_head, or AM of the brand, or member, or the brand has a contract service whose department is mine, or DMH and the brand has an Agency service, or granted |
 | `can_see_project(project_id)`, `can_see_task(task_id)`, `can_see_opportunity(id)` | Same pattern |
 | `can_see_record(record_type, record_id)` | Dispatcher used by threads, alerts, notifications, attachments |
+| `can_see_kpi_scope(scope_type, scope_id)`, `can_see_kpi(code, scope_type, scope_id)` | True if I may see that scorecard; and this KPI on it (HR: none made of money, §3 note 9) |
 | `delegated_to_me(person_id, what)` | Active delegation from that person to me covering `what` |
 
 ### Policy pattern
@@ -134,13 +156,20 @@ Channels are created with `config: { private: true }`. Public channels are not u
 
 | Data | Visible to |
 |---|---|
-| Contract and proposal fees (`monthly_fee`, `value`) | Founder, BH, Head of Sales, Finance, the brand's AM. Delivery teams see service names only (view `contract_services_public`) |
+| Contract and proposal fees (`monthly_fee`, `value`), and whether they are below the billing minimum | Founder, BH, Head of Sales, Finance, the brand's AM. Delivery teams see service names only (view `contract_services_public`) |
 | Client contact email and phone | Brand members except `observer` role, AM, Head of Sales |
+| Lead contact email and phone, and what the prospect wrote in a form | Founder, BH, Head of Sales, Sales Ops, the lead's owner, the deal's AM. A lead's owner and AM are also told that a deal they may not see has the same email, phone or company, and nothing more about it; whoever tries out many numbers that way learns only that a match exists, and the changes are in the audit log (accepted, 2026-12-26) |
 | Creator contact fields | Influencer department, DMH |
 | `people.work_phone` | Everyone signed in (needed for WhatsApp alerts); personal phone in `people_private` |
-| Daily update content | Author, line managers, Founder, BH. HR gets `submitted_at` and `is_late` only (view `daily_update_status`) |
+| Daily update content | Author, line managers, Founder, BH. HR gets `submitted_at` and `is_late` only (view `daily_update_status`). The brand's AM gets only the lines logged to their brands (task, hours), never the text or the times (function `brand_work_lines`, §3 note 5) |
 | Performance review | Employee after submit, reviewer, line managers, HR, Founder, BH |
-| `people_costs` | Founder, BH, Finance |
+| `people_costs` | Founder, BH, Finance, HR (user decision 2026-12-23, §3 note 1) |
+| Candidate email | Founder, BH, HR, Talent; not the hiring Team Lead |
+| Candidate name, stage and reasons, interviews and feedback | Founder, BH, HR, Talent, the department's Team Lead (§3 note 9). Cleared 12 months after closing when they were not hired (Q-30) |
+| Who is away | The person's team (the same department, the others under the same manager, their direct manager, everyone below them) and HR, Founder, BH: the name and the days of approved leave, about a month back at most, never the kind or the reason (function `team_away`, P4-T06) |
+| On notice, on leave (`people.employment_status`) | On the People pages: HR, Founder, BH. Everyone else sees such a person as active (coordinator's decision, 2026-12-26, P4-T06 review S-4) |
+| `kpi_measurements.source_record_ids` | Nobody directly. `kpi_measurement_records(id)` gives a reader of the measurement the records they may open anyway |
+| `milestones.accepted_at`, `accepted_by` | Read like the milestone; written only by the database when the project's lead side or the brand's AM accepts it, never by whoever handed it in or has owned the project since (Business Head excepted) |
 
 These are implemented as **views with `security_invoker = true`**, plus column grants. The base table is not selectable by roles that may only see the view.
 

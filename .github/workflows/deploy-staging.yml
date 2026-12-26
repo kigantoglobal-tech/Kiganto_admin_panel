@@ -1,0 +1,257 @@
+name: Deploy staging
+
+# P1-T23: a push (merge) to `staging` runs the whole CI first, then:
+#   1. database: refuses unless the target says app.environment = 'staging', applies the migrations and
+#      the seeds (supabase/seed.sql starts with its production guard), deploys the edge functions, and
+#      pins the hosted Auth and Realtime settings (scripts/staging-settings.mjs apply);
+#   2. web: builds web/ here with the pinned Netlify CLI and publishes it to the staging Netlify project
+#      (P1-T27, free plan), which serves it at vars.STAGING_APP_ORIGIN;
+#   3. verify: smoke checks (exposed schemas, public Realtime channels, the app is up, test sign-in off,
+#      security headers, open redirects) and the full settings check.
+# A failed job leaves the earlier ones done: if `web` fails, the database is new and the app is old; if
+# `verify` fails, the new version is already live. Fix the cause and re-run; do not undo the database
+# (docs/11-staging-setup.md step 9, The staging branch and the first deploy).
+# The human steps (accounts, secrets, first deploy, Google) are in docs/11-staging-setup.md.
+#
+# Secrets are referred to by name only, passed as step-level environment variables to the steps that
+# use them (never job-level, so setup actions and installers do not see them; never inline in a script)
+# and never echoed; GitHub masks their values in the log. Third-party actions are pinned by tag, as in
+# ci.yml; pinning by commit is a repository-wide change for later. Never run `supabase config push` here:
+# supabase/config.jsonc is the LOCAL stack (confirmations off, 127.0.0.1 site URL).
+# The secrets are in the `staging` environment, which only the `staging` branch may use, so a workflow on
+# another branch cannot read them. GitHub Free has environments for public repositories only. If this one
+# becomes private on Free, the environment and its secrets stop working and the deploy stops at "Not set"
+# (docs/11-staging-setup.md step 4, GitHub Actions secrets and one variable).
+
+on:
+  push:
+    branches: [staging]
+  workflow_dispatch:
+    inputs:
+      ban_probe:
+        description: "Also run the rolled-back ban probe (once a person is linked, after the Founder's first sign-in)"
+        type: boolean
+        default: false
+      include_all:
+        description: "Pass --include-all to db push (a migration sorts before the last one applied on staging)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: deploy-staging
+  # Never cancel a deploy half way (a migration may be running); a newer push waits its turn.
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "26"
+  SUPABASE_CLI_VERSION: "3.7.0"
+  NETLIFY_CLI_VERSION: "27.33.0"
+
+jobs:
+  ci:
+    name: CI
+    # Only the staging branch deploys, also when started by hand.
+    if: github.ref == 'refs/heads/staging'
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  database:
+    name: Migrate the staging database and pin its settings
+    needs: ci
+    environment: staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      # Not secrets. Every secret is set on the step that needs it (security L-1).
+      STAGING_APP_ORIGIN: ${{ vars.STAGING_APP_ORIGIN }}
+      INCLUDE_ALL: ${{ inputs.include_all && 'yes' || 'no' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: supabase/setup-cli@v1
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+      - name: Every setting this job needs is present (names only)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.STAGING_DB_PASSWORD }}
+          STAGING_PROJECT_REF: ${{ secrets.STAGING_PROJECT_REF }}
+        run: |
+          missing=()
+          for name in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD STAGING_PROJECT_REF STAGING_APP_ORIGIN; do
+            [ -n "${!name}" ] || missing+=("$name")
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Not set: ${missing[*]} (docs/11-staging-setup.md step 4, GitHub Actions secrets and one variable)"
+            exit 1
+          fi
+          if ! [[ "$STAGING_PROJECT_REF" =~ ^[a-z0-9]{20}$ ]]; then
+            echo "::error::STAGING_PROJECT_REF must be exactly 20 lower-case letters and digits (docs/11-staging-setup.md step 3, Supabase values for CI)"
+            exit 1
+          fi
+      - name: Preflight, the target database must say app.environment = staging
+        # Fails closed: unset, production or anything else stops the deploy before any change.
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          STAGING_PROJECT_REF: ${{ secrets.STAGING_PROJECT_REF }}
+        run: node scripts/staging-settings.mjs preflight
+      - name: Link the staging project
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.STAGING_DB_PASSWORD }}
+          STAGING_PROJECT_REF: ${{ secrets.STAGING_PROJECT_REF }}
+        run: supabase link --project-ref "$STAGING_PROJECT_REF"
+      # CLI 3.x: db push targets the LOCAL database unless --remote is given, so every remote command names
+      # the staging ref explicitly. The database password comes from SUPABASE_DB_PASSWORD (step env), never
+      # the command line. --skip-vault: config.jsonc holds no Vault values for staging (docs/11-staging-setup.md
+      # step 7, Vault secrets).
+      - name: Migrations and seeds, dry run (lists what will be applied)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.STAGING_DB_PASSWORD }}
+          STAGING_PROJECT_REF: ${{ secrets.STAGING_PROJECT_REF }}
+        run: |
+          flags=(--remote="$STAGING_PROJECT_REF" --include-seed --skip-vault)
+          [ "$INCLUDE_ALL" = yes ] && flags+=(--include-all)
+          supabase db push --dry-run "${flags[@]}"
+      - name: Apply the migrations and seeds
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.STAGING_DB_PASSWORD }}
+          STAGING_PROJECT_REF: ${{ secrets.STAGING_PROJECT_REF }}
+        run: |
+          flags=(--remote="$STAGING_PROJECT_REF" --include-seed --skip-vault --yes)
+          [ "$INCLUDE_ALL" = yes ] && flags+=(--include-all)
+          supabase db push "${flags[@]}"
+      - name: Deploy the edge functions
+        # All of supabase/functions (folders starting with _ are shared code, not functions), bundled
+        # server-side. verify_jwt per function comes from supabase/config.jsonc. Function secrets (APP_URL,
+        # CRON_SECRET, ...) are set by the human in the dashboard and checked by the verify job.
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          STAGING_PROJECT_REF: ${{ secrets.STAGING_PROJECT_REF }}
+        run: supabase functions deploy --remote="$STAGING_PROJECT_REF" --use-api --yes
+      - name: Pin the Auth and Realtime settings
+        # After the migrations, so both Auth hooks exist before they are switched on. apply runs the
+        # preflight again itself and refuses unless the target says staging (security M-2).
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          STAGING_PROJECT_REF: ${{ secrets.STAGING_PROJECT_REF }}
+        run: node scripts/staging-settings.mjs apply
+
+  web:
+    name: Deploy web/ to Netlify
+    needs: database
+    environment: staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Not secrets. NETLIFY_AUTH_TOKEN is set only on the check and the deploy steps (security L-1): not on
+      # the setup actions, the dependency install or the CLI install.
+      STAGING_APP_ORIGIN: ${{ vars.STAGING_APP_ORIGIN }}
+      NETLIFY_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Every setting this job needs is present (names only)
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+          # Used by the verify job only; checked here so that it is not found missing after publishing.
+          STAGING_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.STAGING_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          missing=()
+          for name in NETLIFY_AUTH_TOKEN NETLIFY_SITE_ID STAGING_SUPABASE_PUBLISHABLE_KEY STAGING_APP_ORIGIN; do
+            [ -n "${!name}" ] || missing+=("$name")
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Not set: ${missing[*]} (docs/11-staging-setup.md step 4, GitHub Actions secrets and one variable)"
+            exit 1
+          fi
+          case "$STAGING_APP_ORIGIN" in
+            https://*/*|https://*\?*) echo "::error::STAGING_APP_ORIGIN must be https://<host> with no path (docs/11-staging-setup.md step 1, The staging app address)"; exit 1 ;;
+            https://?*) ;;
+            *) echo "::error::STAGING_APP_ORIGIN must start with https:// (docs/11-staging-setup.md step 1, The staging app address)"; exit 1 ;;
+          esac
+      - name: Install web/'s dependencies
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+      - name: Install the Netlify CLI (pinned)
+        run: npm install --global "netlify-cli@${NETLIFY_CLI_VERSION}"
+      - name: Build and publish
+        # Builds on this runner (the CLI's default; its --build flag is deprecated) with the Netlify project's
+        # own environment variables, then publishes. --prod because the project exists only for staging and its
+        # main address is the staging origin; --context names the same values explicitly (the CLI default is
+        # "dev"). web/netlify.toml takes the token out of the environment before `next build` runs. The test
+        # sign-in stays off: web/ refuses it on every Netlify deploy (web/src/lib/hosting.ts), and the verify
+        # job checks it. Netlify project settings: (docs/11-staging-setup.md step 2, A Netlify project).
+        working-directory: web
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+        run: |
+          netlify deploy --prod --context production --message "staging ${GITHUB_SHA::7}"
+          echo "Published to the staging Netlify project; the next job checks $STAGING_APP_ORIGIN." >> "$GITHUB_STEP_SUMMARY"
+
+  verify:
+    name: Smoke checks and the settings check
+    needs: web
+    environment: staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Not secrets. Every secret is set on the step that needs it (security L-1).
+      STAGING_APP_ORIGIN: ${{ vars.STAGING_APP_ORIGIN }}
+      SMOKE_APP_ORIGIN: ${{ vars.STAGING_APP_ORIGIN }}
+      BAN_PROBE: ${{ inputs.ban_probe && 'yes' || 'no' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: The Data API exposes only public and graphql_public
+        env:
+          STAGING_PROJECT_REF: ${{ secrets.STAGING_PROJECT_REF }}
+          SMOKE_SUPABASE_ANON_KEY: ${{ secrets.STAGING_SUPABASE_PUBLISHABLE_KEY }}
+        run: SMOKE_SUPABASE_URL="https://${STAGING_PROJECT_REF}.supabase.co" node scripts/smoke-exposed-schemas.mjs
+      - name: Realtime refuses an anonymous public channel
+        if: ${{ !cancelled() }}
+        env:
+          STAGING_PROJECT_REF: ${{ secrets.STAGING_PROJECT_REF }}
+          SMOKE_SUPABASE_ANON_KEY: ${{ secrets.STAGING_SUPABASE_PUBLISHABLE_KEY }}
+        run: SMOKE_SUPABASE_URL="https://${STAGING_PROJECT_REF}.supabase.co" node scripts/smoke-realtime.mjs
+      - name: The app is up, the test sign-in is off, security headers are set, no open redirect
+        if: ${{ !cancelled() }}
+        run: node scripts/smoke-app.mjs
+      - name: Auth, Realtime, API, database and function-secret settings
+        if: ${{ !cancelled() }}
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          STAGING_PROJECT_REF: ${{ secrets.STAGING_PROJECT_REF }}
+        run: node scripts/staging-settings.mjs check
+      - name: Ban probe (rolled back)
+        # ban-probe runs the preflight itself first and refuses unless the target says staging (M-2).
+        if: ${{ !cancelled() && env.BAN_PROBE == 'yes' }}
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          STAGING_PROJECT_REF: ${{ secrets.STAGING_PROJECT_REF }}
+        run: node scripts/staging-settings.mjs ban-probe

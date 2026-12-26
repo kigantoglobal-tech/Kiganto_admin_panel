@@ -1,0 +1,526 @@
+/**
+ * Sidebar items per role (docs/09 §2 and §4, docs/04 §3).
+ *
+ * UI only. Hiding an item is a convenience, never the control: access is
+ * enforced in Postgres by RLS (G-04), so a page opened by URL still shows only
+ * what the database returns, or the no-access panel.
+ *
+ * How the lists are chosen:
+ * - a role gets a module when docs/04 §3 gives it any reach there (R, W, S or O);
+ * - docs/04 §3 lumps content, ads, SEO, influencer and studio into one row, so
+ *   for those pages (and AI and Tech) the roles named in docs/09 §4 decide;
+ *   Founder, Business Head, Operations Head and Head of Sales see every one of
+ *   them in their reach, the Digital Marketing Head sees the Agency ones and
+ *   Studio, the Account Manager sees Studio (user decision 2026-12-25), and
+ *   team leads and employees see their own department's page;
+ * - routes are the `web/src/app/(app)/` folders in FILE_STRUCTURE.md.
+ */
+
+import { APP_ROLES, type AppRole } from "./enums";
+
+// The roles come from the generated types through enums.ts (P1-T08).
+// nav.test.ts still checks them against spec/schema.json.
+export { APP_ROLES, type AppRole };
+
+/** `departments.code` values (supabase/seed/reference.sql) that have their own delivery page. */
+export type DeliveryDepartment =
+  | "social_media"
+  | "performance_ads"
+  | "seo"
+  | "influencer"
+  | "studio"
+  | "ai"
+  | "tech";
+
+/**
+ * Names of lucide-react icons; the layout maps them to components. None may be
+ * marked deprecated in the installed package (nav.test.ts checks).
+ */
+export type NavIcon =
+  | "ArrowLeftRight"
+  | "BellRing"
+  | "Briefcase"
+  | "CalendarCheck"
+  | "CalendarDays"
+  | "Clapperboard"
+  | "ClipboardList"
+  | "Cpu"
+  | "FileChartColumn"
+  | "FolderKanban"
+  | "Gauge"
+  | "IdCard"
+  | "Images"
+  | "Inbox"
+  | "KeyRound"
+  | "LayoutDashboard"
+  | "Layers"
+  | "Megaphone"
+  | "NotebookPen"
+  | "Plug"
+  | "Receipt"
+  | "RefreshCw"
+  | "Scale"
+  | "ScrollText"
+  | "SearchCheck"
+  | "Settings"
+  | "ShieldCheck"
+  | "SquareCheckBig"
+  | "Star"
+  | "Target"
+  | "Upload"
+  | "UserCheck"
+  | "UserCog"
+  | "UserPlus"
+  | "Users";
+
+export interface NavLink {
+  id: string;
+  label: string;
+  href: string;
+  icon: NavIcon;
+}
+
+/** A heading with links under it (Work, Agency, Admin). Shown only when it has links. */
+export interface NavGroup {
+  id: string;
+  label: string;
+  icon: NavIcon;
+  items: NavLink[];
+}
+
+export type NavEntry = NavLink | NavGroup;
+
+export function isNavGroup(entry: NavEntry): entry is NavGroup {
+  return "items" in entry;
+}
+
+interface LinkSpec extends NavLink {
+  /** Roles that see the link. */
+  roles: readonly AppRole[];
+  /** Team leads and employees also see it when their home department is one of these. */
+  departments?: readonly DeliveryDepartment[];
+}
+
+interface GroupSpec {
+  id: string;
+  label: string;
+  icon: NavIcon;
+  items: readonly LinkSpec[];
+}
+
+const ALL = APP_ROLES;
+const TOP = ["founder", "business_head"] as const;
+/** docs/04 §3 "Tasks and projects": everyone with reach there. */
+const WORK_ROLES = [
+  ...TOP,
+  "digital_marketing_head",
+  "operations_head",
+  "sales_head",
+  "sales_exec",
+  "sales_ops",
+  "account_manager",
+  "team_lead",
+  "employee",
+] as const;
+/** Every role but Portal Admin, which sees no business records (docs/04 §1). */
+const NOT_ADMIN = ALL.filter((role) => role !== "portal_admin");
+const ADMIN_PAGES = [...TOP, "portal_admin"] as const;
+
+const NAV: readonly (LinkSpec | GroupSpec)[] = [
+  { id: "home", label: "Home", href: "/", icon: "LayoutDashboard", roles: ALL },
+  { id: "inbox", label: "Inbox", href: "/inbox", icon: "Inbox", roles: ALL },
+  {
+    id: "brands",
+    label: "Brands",
+    href: "/brands",
+    icon: "Briefcase",
+    roles: [
+      ...TOP,
+      "digital_marketing_head",
+      "operations_head",
+      "sales_head",
+      "sales_ops",
+      "account_manager",
+      "team_lead",
+      "employee",
+      "finance",
+    ],
+  },
+  {
+    // Team leads get only the brief of an opportunity (docs/04 §3), not the pipeline page.
+    id: "sales",
+    label: "Sales",
+    href: "/sales",
+    icon: "Target",
+    roles: [
+      ...TOP,
+      "sales_head",
+      "sales_exec",
+      "sales_ops",
+      "account_manager",
+      "finance",
+    ],
+  },
+  {
+    id: "billing",
+    label: "Billing",
+    href: "/billing",
+    icon: "Receipt",
+    roles: [...TOP, "sales_head", "account_manager", "finance"],
+  },
+  {
+    id: "reports",
+    label: "Client reports",
+    href: "/reports",
+    icon: "FileChartColumn",
+    roles: [...TOP, "digital_marketing_head", "account_manager"],
+  },
+  {
+    id: "work",
+    label: "Work",
+    icon: "ClipboardList",
+    items: [
+      // Everyone can be assigned a task (D9, P1-T14 round 2b), so every role
+      // sees Tasks: tasksAccess() gives each role "work", "own" or "read".
+      // For an "own" role (Head of Sales, Sales executive, Sales Ops, HR,
+      // Talent, Finance, the Portal Admin) /tasks opens My tasks, its only
+      // view. Projects stay with docs/04 §3 "Tasks and projects".
+      {
+        id: "tasks",
+        label: "Tasks",
+        href: "/tasks",
+        icon: "SquareCheckBig",
+        roles: ALL,
+      },
+      {
+        id: "projects",
+        label: "Projects",
+        href: "/projects",
+        icon: "FolderKanban",
+        roles: WORK_ROLES,
+      },
+      {
+        id: "updates",
+        label: "Updates",
+        href: "/updates",
+        icon: "NotebookPen",
+        // docs/04 §3 "Daily updates": HR gets the status-only view
+        // ("submitted or missing", P1-T15) and writes its own update
+        // (people.daily_update_required); its page remarks stay closed to
+        // HR (threads.pages). Portal Admin sees no business records.
+        roles: NOT_ADMIN,
+      },
+      {
+        id: "weekly",
+        label: "Weekly summaries",
+        href: "/updates/weekly",
+        icon: "CalendarCheck",
+        roles: [
+          ...TOP,
+          "digital_marketing_head",
+          "operations_head",
+          "sales_head",
+          "team_lead",
+        ],
+      },
+      {
+        id: "calendar",
+        label: "Calendar",
+        href: "/calendar",
+        icon: "CalendarDays",
+        roles: ALL,
+      },
+    ],
+  },
+  {
+    id: "agency",
+    label: "Agency",
+    icon: "Layers",
+    items: [
+      {
+        id: "content",
+        label: "Content calendar",
+        href: "/agency/content",
+        icon: "Images",
+        roles: [
+          ...TOP,
+          "digital_marketing_head",
+          "operations_head",
+          "sales_head",
+          "account_manager",
+        ],
+        departments: ["social_media", "studio"],
+      },
+      {
+        id: "ads",
+        label: "Ads",
+        href: "/agency/ads",
+        icon: "Megaphone",
+        roles: [
+          ...TOP,
+          "digital_marketing_head",
+          "operations_head",
+          "sales_head",
+          "account_manager",
+        ],
+        departments: ["performance_ads"],
+      },
+      {
+        id: "seo",
+        label: "SEO",
+        href: "/agency/seo",
+        icon: "SearchCheck",
+        roles: [
+          ...TOP,
+          "digital_marketing_head",
+          "operations_head",
+          "sales_head",
+        ],
+        departments: ["seo"],
+      },
+      {
+        id: "influencers",
+        label: "Influencers",
+        href: "/agency/influencers",
+        icon: "Star",
+        // The Account Manager records the client's answer there (P3-T07 round 2).
+        roles: [
+          ...TOP,
+          "digital_marketing_head",
+          "operations_head",
+          "sales_head",
+          "account_manager",
+        ],
+        departments: ["influencer"],
+      },
+    ],
+  },
+  {
+    id: "studio",
+    label: "Studio",
+    href: "/studio",
+    icon: "Clapperboard",
+    // The Account Manager records the client's answer there (P3-T08 round 2).
+    roles: [
+      ...TOP,
+      "digital_marketing_head",
+      "operations_head",
+      "sales_head",
+      "account_manager",
+    ],
+    departments: ["studio"],
+  },
+  {
+    id: "tech",
+    label: "AI and Tech",
+    href: "/tech",
+    icon: "Cpu",
+    roles: [...TOP, "operations_head"],
+    departments: ["ai", "tech"],
+  },
+  { id: "kpis", label: "KPIs", href: "/kpis", icon: "Gauge", roles: NOT_ADMIN },
+  { id: "people", label: "People", href: "/people", icon: "Users", roles: ALL },
+  {
+    id: "hiring",
+    label: "Hiring",
+    href: "/hiring",
+    icon: "UserPlus",
+    roles: [...TOP, "team_lead", "hr", "talent"],
+  },
+  {
+    id: "handover",
+    label: "Handover",
+    href: "/handover",
+    icon: "ArrowLeftRight",
+    roles: ["team_lead", "hr"],
+  },
+  {
+    id: "decisions",
+    label: "Decisions",
+    href: "/decisions",
+    icon: "Scale",
+    roles: [
+      ...TOP,
+      "digital_marketing_head",
+      "operations_head",
+      "sales_head",
+      "account_manager",
+      "team_lead",
+    ],
+  },
+  {
+    // P1-T17 (docs/02 F17): everyone but the Portal Admin may ask for access
+    // and may be an approver; the Portal Admin neither asks nor decides
+    // (docs/04 §1, QA D-1), as the page and the database say.
+    id: "access-requests",
+    label: "Access requests",
+    href: "/access-requests",
+    icon: "KeyRound",
+    roles: NOT_ADMIN,
+  },
+  {
+    // P1-T17: cover while away; the page shows the Portal Admin no-access.
+    id: "delegation",
+    label: "Delegation",
+    href: "/settings/delegation",
+    icon: "UserCheck",
+    roles: NOT_ADMIN,
+  },
+  {
+    id: "admin",
+    label: "Admin",
+    icon: "ShieldCheck",
+    items: [
+      {
+        id: "admin-settings",
+        label: "Settings",
+        href: "/admin/settings",
+        icon: "Settings",
+        roles: ADMIN_PAGES,
+      },
+      {
+        id: "alert-rules",
+        label: "Alert rules",
+        href: "/admin/alert-rules",
+        icon: "BellRing",
+        roles: ADMIN_PAGES,
+      },
+      {
+        // role_profiles: Founder, Business Head and HR write (spec); Portal Admin sets the home page.
+        id: "role-profiles",
+        label: "Role profiles",
+        href: "/admin/role-profiles",
+        icon: "IdCard",
+        roles: [...ADMIN_PAGES, "hr"],
+      },
+      {
+        id: "people-roles",
+        label: "People and roles",
+        href: "/admin/people-roles",
+        icon: "UserCog",
+        roles: ADMIN_PAGES,
+      },
+      {
+        id: "integrations",
+        label: "Integrations",
+        href: "/admin/integrations",
+        icon: "Plug",
+        roles: ADMIN_PAGES,
+      },
+      {
+        id: "sync-runs",
+        label: "Sync runs",
+        href: "/admin/sync-runs",
+        icon: "RefreshCw",
+        roles: ADMIN_PAGES,
+      },
+      {
+        // HR imports people, Finance imports billing (docs/04 §3); P1-T24 (user
+        // decision 2026-12-24): the leads and heads load brands and brand members.
+        id: "imports",
+        label: "Imports",
+        href: "/admin/imports",
+        icon: "Upload",
+        roles: [
+          ...ADMIN_PAGES,
+          "digital_marketing_head",
+          "operations_head",
+          "sales_head",
+          "account_manager",
+          "team_lead",
+          "hr",
+          "finance",
+        ],
+      },
+      {
+        id: "audit",
+        label: "Audit log",
+        href: "/admin/audit",
+        icon: "ScrollText",
+        roles: ["founder", "portal_admin"],
+      },
+    ],
+  },
+];
+
+export interface NavOptions {
+  /**
+   * The person's home `departments.code`. Team leads and employees see their
+   * department's delivery page (Ads, SEO, Studio and so on); without one they
+   * see none of those pages.
+   */
+  department?: string | null;
+}
+
+function sees(
+  spec: LinkSpec,
+  role: AppRole,
+  department: string | null,
+): boolean {
+  if (spec.roles.includes(role)) return true;
+  return (
+    (role === "team_lead" || role === "employee") &&
+    department !== null &&
+    (spec.departments as readonly string[] | undefined)?.includes(
+      department,
+    ) === true
+  );
+}
+
+function toLink({ id, label, href, icon }: LinkSpec): NavLink {
+  return { id, label, href, icon };
+}
+
+/** The sidebar for a role, in display order. Groups without links are left out. */
+export function navForRole(
+  role: AppRole,
+  options: NavOptions = {},
+): NavEntry[] {
+  const department = options.department ?? null;
+  const entries: NavEntry[] = [];
+  for (const spec of NAV) {
+    if ("items" in spec) {
+      const items = spec.items
+        .filter((item) => sees(item, role, department))
+        .map(toLink);
+      if (items.length > 0) {
+        entries.push({
+          id: spec.id,
+          label: spec.label,
+          icon: spec.icon,
+          items,
+        });
+      }
+    } else if (sees(spec, role, department)) {
+      entries.push(toLink(spec));
+    }
+  }
+  return entries;
+}
+
+/** Every link in order, groups opened up: for the mobile "More" sheet and the command palette. */
+export function flattenNav(entries: readonly NavEntry[]): NavLink[] {
+  return entries.flatMap((entry) =>
+    isNavGroup(entry) ? entry.items : [entry],
+  );
+}
+
+/**
+ * The href of the link to mark as the current page: the longest one that is
+ * `pathname` or a parent of it ("/brands" for "/brands/urban-threads"). "/" only
+ * matches the home page itself.
+ */
+export function activeHref(
+  pathname: string,
+  entries: readonly NavEntry[],
+): string | null {
+  let best: string | null = null;
+  for (const { href } of flattenNav(entries)) {
+    const matches =
+      href === "/"
+        ? pathname === "/"
+        : pathname === href || pathname.startsWith(`${href}/`);
+    if (matches && (best === null || href.length > best.length)) best = href;
+  }
+  return best;
+}

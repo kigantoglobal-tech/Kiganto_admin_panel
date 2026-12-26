@@ -19,9 +19,9 @@ The prototype (`prototype/index.html`) is the reference for layout and wording. 
   | `--acc` | `#2451f5` | `#3d61f5` | Accent: primary buttons, focus ring, current page |
   | `--acc2` | `#1a3fd1` | `#8ea8ff` | Accent text and links |
   | `--accs` | `#eaf0ff` | `#172040` | Accent tint: selected rows, current nav item |
-  | `--ok` / `--red` / `--orn` / `--yel` / `--blu` | `#137a36` / `#d92d3a` / `#a8530a` / `#8a6700` / `#0a6fae` | `#2fb457` / `#f06060` / `#f2994a` / `#f2c94c` / `#4eb4fc` | Status only |
+  | `--ok` / `--red` / `--orn` / `--yel` / `--blu` | `#137a36` / `#d32535` / `#a8530a` / `#8a6700` / `#0a6fae` | `#2fb457` / `#f06060` / `#f2994a` / `#f2c94c` / `#4eb4fc` | Status only |
 
-  Text on the accent is white. Text colours meet WCAG 2.2 AA (4.5:1) on the canvas and on cards in both themes, measured: main text 16.7 / 18.0, secondary 5.5 / 6.3, accent text 7.8 / 8.1, white on accent 5.9 / 5.0, status colours 4.8 or more (day) and 5.8 or more (night). Tertiary grey `--ter` is `#68707f` / `#80889a`. Unit colours: Agency cobalt `#2f5bff`, Studio rose `#e8577a`, AI orange `#f2994a`, Tech green `#27a644`.
+  Text on the accent is white. Text colours meet WCAG 2.2 AA (4.5:1) on every surface they sit on (`--bg`, `--s1`, `--s2`, `--s3` and `--accs`) in both themes. Lowest ratios, day / night: main text 15.9 / 14.6, secondary 5.3 / 5.4, tertiary 4.6 / 4.5, accent text 6.9 / 7.0, white on accent 5.9 / 5.0, status colours 4.5 / 5.0. The focus ring (`--acc`) is 3:1 or more on every surface. `web/src/components/layout/theme-contrast.test.ts` measures every pair from `globals.css` and checks this table. Tertiary grey `--ter` is `#656d7c` / `#81899b`. Unit colours: Agency cobalt `#2f5bff`, Studio rose `#e8577a`, AI orange `#f2994a`, Tech green `#27a644`.
 - **Type:** Inter (or the brand font, Q-22) at 14 px for the body and 13 px in tables. Numbers use tabular figures.
 - **Density:** table rows 36 px, sidebar 240 px (collapsible to 56 px), content max-width 1440 px.
 - **Status colours:**
@@ -110,7 +110,7 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/` | Role home (04 §2) | all |
 | `/inbox` | Inbox: conversation list, chat and details, like a messenger (03 §4) | all |
 | `/brands` | Brand list: health, AM, services, this month's delivery, alerts, badges | scoped |
-| `/brands/[slug]` | Brand page with tabs `overview, work, content, ads, seo, influencers, studio, reports, billing, links, history` | scoped |
+| `/brands/[slug]` | Brand page with tabs `overview, work, content, ads, seo, influencers, studio, competitors, budget, reports, billing, links, history` | scoped |
 | `/sales` | Pipeline board and table; stage filters; days in stage | sales roles, AM |
 | `/sales/[code]` | Opportunity: stages, calls (C1/C2 forms), growth plan, proposals, pro forma, payment, **SOW** (`#sow` anchor kept from the prototype), onboarding | sales roles, AM |
 | `/tasks` | My tasks, team tasks (TL), review queue; board and table | all |
@@ -123,7 +123,7 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/agency/ads` | Ad accounts: today's spend against cap, pacing, ROAS, alerts; change log; tracking checks | Ads, DMH, AM |
 | `/agency/seo` | Sites, keywords, issues | SEO |
 | `/agency/influencers` | Creators, campaigns | Influencer |
-| `/studio` | Production board by stage and category | Studio |
+| `/studio` | Production board by stage and category | Studio, AM, DMH |
 | `/tech` | AI and Tech projects, defects, releases, incidents, evaluations | AI, Tech |
 | `/billing` | Invoices to send, unpaid, payments | Finance, AM, Sales head |
 | `/reports` | Client reports due and sent | AM, DMH |
@@ -179,7 +179,9 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 
 ## 8. New joiner setup panel (HR)
 
-When someone is hired, HR fills one **joiner sheet** in a side panel, and that starts everything for the new person (F27). (The joiner sheet is the panel's form. It is not the person's Google Sheet, which step ⑤ sets up.)
+When someone is hired, HR fills one **joiner sheet** in a side panel, and that starts everything for the new person (F27). (The joiner sheet is the panel's form.)
+
+**Panel only (user decision 2026-12-24, P1-T25).** Daily work is entered in the panel and saved to the database from there. Nobody gets a per-person Google Sheet, and no screen offers one. The unused sheet columns and tables stay in the database (no drop, G-17), with `sheet_setup_by` defaulting to `none`, so the feature can come back.
 
 - **Opening it:** People page, **+ New joiner**, or ⌘K then "New joiner". The panel opens on the right at 560 px. The People list stays visible on the left, so HR can see other joiners while working. The URL gets `?joiner=<id>`, so HR can close it and come back later.
 - **Saving:** every field saves as a draft by itself (`joiner_setups.draft`). Nothing reaches the new person until HR clicks **Create**.
@@ -188,11 +190,11 @@ When someone is hired, HR fills one **joiner sheet** in a side panel, and that s
 ```
  People  [+ New joiner]                     ┌─ New joiner · Asha Rao ── Draft saved 10:42 ── ✕ ┐
  ┌──────────────────────────────┐           │ ① Person ✓ ② Private ✓ ③ Job ● ④ Work setup      │
-                                            │ ⑤ Google Sheet ⑥ Daily work and KPIs             │
- │ Joiners                      │           │ ⑦ First week ⑧ Review                            │
+                                            │ ⑤ Daily work and KPIs ⑥ First week ⑦ Review      │
+ │ Joiners                      │           │                                                  │
  │ Asha Rao   6 Jan  Draft  ③   │           ├──────────────────────────────────────────────────┤
  │ Vikram S   2 Jan  Signed in  │           │ Role        [ Employee ▾ ]                       │
- │            ▓▓▓▓▓░ 5/8 steps  │           │   Sees: own tasks, brands and projects they      │
+ │            ▓▓▓▓▓░ 5/7 steps  │           │   Sees: own tasks, brands and projects they      │
  │ Meera K   29 Dec  Set up ✓   │           │   join, their KPIs. Fills: daily update, tasks.  │
  └──────────────────────────────┘           │ Unit        [ Kiganto Agency ▾ ]                 │
                                             │ Department  [ Social media ▾ ]                   │
@@ -205,7 +207,7 @@ When someone is hired, HR fills one **joiner sheet** in a side panel, and that s
                                             └──────────────────────────────────────────────────┘
 ```
 
-### The eight steps
+### The seven steps
 
 | Step | Fields HR fills | Filled in for HR | Checks |
 |---|---|---|---|
@@ -213,10 +215,9 @@ When someone is hired, HR fills one **joiner sheet** in a side panel, and that s
 | ② Private 🔒 | Personal email, personal phone, date of birth, emergency contact | — | HR only. A banner says: never enter salary, bank, PAN or Aadhaar here. Saved to `people_private` on Create and removed from the draft |
 | ③ Job | Role, unit, department, designation, manager, employment type, joining date, probation end, working days | The manager is suggested from the department lead (or the unit head for heads). Working days come from the settings. Each role card shows one line on what the person will see and fill | A department is needed for Team Leads and employees. A manager is needed for everyone except the Founder. The joining date cannot be in the past (HR can override with a reason) |
 | ④ Work setup | Changes with the role (below). Each item becomes a **setup request** to the person allowed to approve it | Current holders are shown, e.g. "Neha is the Social media lead today" | Approvers are worked out and shown before Create |
-| ⑤ Google Sheet | Who makes it (HR now, the joiner at first sign-in, or no sheet); new sheet or link to one they have; optional columns on or off; extra columns | Columns from the template for their role and department (`sheet_templates`); a preview of the header row; who it is shared with | A link must be a Google Sheets link. Required columns cannot be turned off. Column names must be unique |
-| ⑥ Daily work and KPIs | Daily update on or off, capacity points, KPI targets "set later by the manager" or now | From the role profile; the department's extra daily-update fields are previewed | — |
-| ⑦ First week | Intro meeting time (creates a Meet on the joining day with the manager and team), buddy, tools and access needed (from `settings.joiner_tools`), policies to acknowledge, a short welcome note | All policies ticked; tools preset by department (e.g. Meta Business Manager and Google Ads for Performance ads, Adobe and Figma for Studio, GitHub for Tech) | Tools are access requests only, never passwords |
-| ⑧ Review and create | — | A preview of everything that will happen: the sign-in date; what they will see; the forms they will fill; their Google Sheet and its columns; the KPI scorecard; the joiner checklist with owners and due dates; their get-started steps; the approvals requested; and the messages that go out and when | **Create** is enabled only when every blocking check is green. Warnings, such as a Google account not found, are allowed and turn into checklist items |
+| ⑤ Daily work and KPIs | Daily update on or off, capacity points, KPI targets "set later by the manager" or now | From the role profile; the department's extra daily-update fields are previewed | — |
+| ⑥ First week | Intro meeting time (creates a Meet on the joining day with the manager and team), buddy, tools and access needed (from `settings.joiner_tools`), policies to acknowledge, a short welcome note | All policies ticked; tools preset by department (e.g. Meta Business Manager and Google Ads for Performance ads, Adobe and Figma for Studio, GitHub for Tech) | Tools are access requests only, never passwords |
+| ⑦ Review and create | — | A preview of everything that will happen: the sign-in date; what they will see; the forms they will fill; the KPI scorecard; the joiner checklist with owners and due dates; their get-started steps; the approvals requested; and the messages that go out and when | **Create** is enabled only when every blocking check is green. Warnings, such as a Google account not found, are allowed and turn into checklist items |
 
 ### Step ④ by role
 
@@ -232,17 +233,6 @@ When someone is hired, HR fills one **joiner sheet** in a side panel, and that s
 
 Each request reaches its approver as a `setup_request` notification. They approve or decline it in the window in the middle of whatever page they are on (03 §2), and approval applies the change at once. If a request waits more than 1 working day, `setup_request_pending` fires.
 
-### Step ⑤ Google Sheet
-
-Every person who fills a daily update gets **one Google Sheet** for their daily work (F28). It sits in the company shared drive (`settings.people_sheets_folder`), so the company owns it, not the person.
-
-- **Who makes it.** *HR, now*: the sheet is made when HR clicks Create, and the link goes in the welcome email. *The joiner, at first sign-in*: a "Create my Google Sheet" step waits in their Get started list; one click makes it. *No sheet*: they use the panel forms. The default comes from the template (no sheet for the Founder, Business Head and Portal Admin).
-- **New or existing.** HR can link a sheet the person already uses. The system adds any missing columns at the right end and locks the header row.
-- **Columns by role.** The template for the role and department sets the columns: five common ones (Date, Brand or project, What I did, Hours, Blockers) plus the department's own (for example Platform, Campaign, Spend, Results for Performance ads; Posts created, scheduled and published for Social media; Client calls, Reports sent, Client mood for Account Managers). Team Leads also get Reviews done and Team blockers. Required columns feed the daily update and KPIs and stay on. HR can turn optional ones off and add their own (text, number, amount in ₹, date, yes or no, list).
-- **Sharing.** The person can edit; their manager and HR can view. Nobody else.
-- **Reading it.** Every 15 minutes the system reads new and changed rows, checks them and copies them into `work_sheet_rows`. A row for a working day counts as that day's daily update (Q-42). A cell that cannot be read (a required cell empty, text in a number column) shows **red** to the person and to HR, and `work_sheet_rows_invalid` fires.
-- **Changing it later.** HR adds a column from the progress view; the system adds it to the sheet at the next read and tells the person (`sheet_ready`). Turning a column off archives it; old rows keep their values.
-
 ### What Create does
 
 In one transaction:
@@ -250,8 +240,7 @@ In one transaction:
 1. Creates `people` with status `onboarding`, plus `people_private`.
 2. Creates the setup requests.
 3. Runs `setup.apply_role()` (F27), which sets up defaults, the KPI scorecard, the joiner checklist (role items plus one item per chosen tool, each with its owner), get-started steps, the intro meeting, and notifications. The manager is told now. The welcome email goes to the work email 1 working day before joining.
-4. Makes or links their Google Sheet when HR sets it up, or adds the "Create my Google Sheet" get-started step when the joiner does (F28).
-5. Marks the joiner sheet `created`.
+4. Marks the joiner sheet `created`.
 
 From then on the panel for that person shows a **progress view** instead of the form:
 
@@ -260,7 +249,6 @@ From then on the panel for that person shows a **progress view** instead of the 
 - joiner checklist, which HR can tick its own items in;
 - get-started steps;
 - approvals;
-- their Google Sheet: status, columns, rows read, red cells to fix, and **Add a column**; while it waits for the joiner, HR can make it for them;
 - a thread badge for remarks about the joiner.
 
 ### Joiners tab (People page)
@@ -273,7 +261,6 @@ From then on the panel for that person shows a **progress view** instead of the 
 | Checklist | e.g. 4/9 with the next item and its owner |
 | Get started | e.g. 2/7 |
 | Approvals | Pending count, with the approver's name |
-| Google Sheet | Waiting for joiner, or rows read and red cells to fix, with the time of the last read |
 | 💬 | Thread badge |
 
 Clicking a row opens the same side panel: the form for a draft, the progress view after Create.

@@ -1,0 +1,96 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { meFor } from "@/components/layout/testing";
+import type { AppRole } from "@/lib/enums";
+import BrandPage from "./page";
+
+// R-1: the Billing tab is for who may read this brand's invoices, not for a role.
+const mocks = vi.hoisted(() => ({
+  requireMe: vi.fn(),
+  loadBrand: vi.fn(),
+  loadBrandHeader: vi.fn(),
+  mayEditBrand: vi.fn(),
+}));
+vi.mock("@/lib/auth/require-me", () => ({ requireMe: mocks.requireMe }));
+vi.mock("../_lib/brand-data", () => ({
+  loadBrand: mocks.loadBrand,
+  loadBrandHeader: mocks.loadBrandHeader,
+  mayEditBrand: mocks.mayEditBrand,
+}));
+vi.mock("@/app/(app)/billing/_components/BrandBilling", async () => ({
+  showsBrandBilling: (
+    await vi.importActual<typeof import("@/app/(app)/billing/_lib/access")>(
+      "@/app/(app)/billing/_lib/access",
+    )
+  ).showsBrandBilling,
+  BrandBilling: () => <p>Billing panel</p>,
+}));
+vi.mock("../_components/BrandOverview", () => ({
+  BrandOverview: () => <p>Overview panel</p>,
+}));
+vi.mock("../_components/BrandHeader", () => ({
+  BrandHeader: () => null,
+  BrandAlerts: () => null,
+}));
+vi.mock("../_components/BrandHistory", () => ({ BrandHistory: () => null }));
+vi.mock("../_components/BrandLinks", () => ({ BrandLinks: () => null }));
+vi.mock("../_components/BrandWork", () => ({ BrandWork: () => null }));
+vi.mock("./_components/Competitors", () => ({
+  CompetitorsTab: () => <p>Competitors panel</p>,
+}));
+vi.mock("./_components/Budget", () => ({
+  BudgetTab: () => <p>Budget panel</p>,
+}));
+vi.mock("@/components/access/RequestAccessPanel", () => ({
+  RequestAccessPanel: () => null,
+}));
+
+afterEach(cleanup);
+beforeEach(() => {
+  mocks.loadBrand.mockResolvedValue({
+    id: "b1",
+    slug: "demo-foods",
+    name: "Demo Foods",
+    kind: "client",
+  });
+  mocks.mayEditBrand.mockResolvedValue(false);
+});
+
+async function open(role: AppRole, contracts: [] | "hidden" | null) {
+  mocks.requireMe.mockResolvedValue(meFor(role));
+  mocks.loadBrandHeader.mockResolvedValue({
+    services: [],
+    contracts,
+    alerts: [],
+  });
+  render(
+    await BrandPage({
+      params: Promise.resolve({ slug: "demo-foods" }),
+      searchParams: Promise.resolve({ tab: "billing" }),
+    }),
+  );
+}
+
+describe("the Billing tab of a brand", () => {
+  it("is hidden from a former Account Manager, and ?tab=billing opens Overview", async () => {
+    await open("account_manager", "hidden");
+    expect(screen.queryByRole("link", { name: "Billing" })).toBeNull();
+    expect(screen.queryByText("Billing panel")).toBeNull();
+    expect(screen.getByText("Overview panel")).toBeTruthy();
+  });
+
+  it.each([
+    ["account_manager", []],
+    ["finance", null], // the contracts did not load; they may read them
+  ] as const)("is shown to %s who may read it", async (role, contracts) => {
+    await open(role, contracts as [] | null);
+    expect(screen.getByRole("link", { name: "Billing" })).toBeTruthy();
+    expect(screen.getByText("Billing panel")).toBeTruthy();
+  });
+
+  it("is hidden from a role that does not read billing", async () => {
+    await open("team_lead", []);
+    expect(screen.queryByRole("link", { name: "Billing" })).toBeNull();
+    expect(screen.getByText("Overview panel")).toBeTruthy();
+  });
+});

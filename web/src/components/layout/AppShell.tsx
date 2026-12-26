@@ -1,0 +1,102 @@
+"use client";
+
+import { usePathname } from "next/navigation";
+import { type ReactNode, useEffect, useState } from "react";
+import { NotificationsProvider } from "@/components/notifications/NotificationsProvider";
+import {
+  PopoverProvider,
+  type Viewer,
+} from "@/components/threads/PopoverProvider";
+import { flattenNav, type NavEntry } from "@/lib/nav";
+import { CommandPalette, paletteActions } from "./CommandPalette";
+import { MobileNav } from "./MobileNav";
+import type { ShellPerson } from "./shell-types";
+import { Sidebar } from "./Sidebar";
+import { TopBar } from "./TopBar";
+
+/** True for ⌘K on a Mac and Ctrl+K elsewhere. */
+export function isPaletteShortcut(event: KeyboardEvent): boolean {
+  return (
+    (event.metaKey || event.ctrlKey) &&
+    !event.altKey &&
+    !event.shiftKey &&
+    event.key.toLowerCase() === "k"
+  );
+}
+
+/**
+ * The signed-in frame (docs/09 §2): sidebar, top bar, page, the bottom bar on
+ * phones and the ⌘K palette. Built by app/(app)/layout.tsx from the person's
+ * role; it receives only the nav for that role and a few display fields.
+ */
+export function AppShell({
+  entries,
+  person,
+  viewer,
+  children,
+}: {
+  entries: NavEntry[];
+  person: ShellPerson;
+  /** Who the remarks layer acts for (P1-T10); without it the shell has no remarks (unit tests). */
+  viewer?: Viewer;
+  children: ReactNode;
+}) {
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  // The Inbox is a messenger over the whole content area (docs/03 §4): no page padding.
+  const fullBleed = usePathname() === "/inbox";
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (!isPaletteShortcut(event)) return;
+      event.preventDefault();
+      setPaletteOpen((open) => !open);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const frame = (
+    <div className="flex w-full flex-1">
+      <a
+        href="#main"
+        className="bg-primary text-primary-foreground sr-only z-50 rounded-md px-3 py-2 text-sm focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
+      >
+        Skip to content
+      </a>
+      <Sidebar entries={entries} />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <TopBar
+          entries={entries}
+          person={person}
+          onOpenSearch={() => setPaletteOpen(true)}
+          remarks={viewer !== undefined}
+        />
+        <main
+          id="main"
+          tabIndex={-1}
+          className={
+            fullBleed
+              ? "flex min-h-0 w-full flex-1 flex-col pb-16 outline-none md:pb-0"
+              : "mx-auto w-full max-w-[1440px] flex-1 px-4 pt-6 pb-24 outline-none md:px-6 md:pb-10"
+          }
+        >
+          {children}
+        </main>
+      </div>
+      <MobileNav entries={entries} person={person} />
+      <CommandPalette
+        open={paletteOpen}
+        onOpenChange={setPaletteOpen}
+        pages={flattenNav(entries)}
+        actions={paletteActions(viewer?.role)}
+      />
+    </div>
+  );
+  return viewer ? (
+    <PopoverProvider viewer={viewer}>
+      <NotificationsProvider>{frame}</NotificationsProvider>
+    </PopoverProvider>
+  ) : (
+    frame
+  );
+}

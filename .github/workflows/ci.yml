@@ -6,12 +6,16 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main, staging]
+    # staging is not listed: deploy-staging.yml calls this workflow first on every push to staging
+    # (workflow_call), so CI runs once there and the deploy waits for it (P1-T23).
+    branches: [main]
   workflow_dispatch:
+  workflow_call:
 
 concurrency:
   group: ci-${{ github.ref }}
-  # Newer pushes cancel older runs on pull requests only; runs on main and staging always finish.
+  # Newer pushes cancel older runs on pull requests only; runs on main and staging (called from
+  # deploy-staging.yml) always finish.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -68,6 +72,11 @@ jobs:
           git diff --exit-code -- "${paths[@]}"
           untracked=$(git status --porcelain --untracked-files=all -- "${paths[@]}")
           if [ -n "$untracked" ]; then echo "$untracked"; echo "::error::Generated files are missing from git"; exit 1; fi
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Deploy scripts' unit tests (fakes and recorded fixtures only, no network; P1-T07, P1-T23)
+        run: node --test scripts/
       - name: No service_role key in web/ (G-05)
         # Matches the variable names (legacy SERVICE_ROLE, new SUPABASE_SECRET, SERVICE_KEY), new-style
         # secret keys, and "service_role" inside a base64 JWT payload (all three alignments).
@@ -77,6 +86,68 @@ jobs:
             echo "::error::A service_role key or its variable is in web/ (CLAUDE.md G-05)"
             exit 1
           fi
+
+  functions:
+    name: Edge functions (deno check and test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check and test revoke-sessions (mocked, no network calls from the tests)
+        working-directory: supabase/functions/revoke-sessions
+        run: |
+          deno check index.ts handler.ts handler.test.ts
+          deno test handler.test.ts
+      - name: Type-check and test the shared delivery code (web push, Gmail and Resend email, render; no network calls; reads the spec and migrations)
+        working-directory: supabase/functions/_shared
+        run: |
+          deno check auth.ts base64url.ts config.ts connector.ts email.ts gcal.ts gmail.ts http.ts render.ts retry.ts runner.ts vault.ts webpush.ts whatsapp.ts fixtures/fixture_connector.ts email.test.ts gcal.test.ts gmail.test.ts kinds.test.ts render.test.ts runner.test.ts webpush.test.ts
+          deno test --allow-read=../../../spec,../../migrations,../../tests/integrations email.test.ts gcal.test.ts gmail.test.ts kinds.test.ts render.test.ts runner.test.ts webpush.test.ts
+      - name: Type-check and test dispatch (mock adapters, no network calls from the tests)
+        working-directory: supabase/functions/dispatch
+        run: |
+          deno check index.ts handler.ts handler.test.ts
+          deno test handler.test.ts
+      - name: Type-check and test digest (mock email provider, no network calls from the tests)
+        working-directory: supabase/functions/digest
+        run: |
+          deno check index.ts handler.ts handler.test.ts
+          deno test handler.test.ts
+      - name: Type-check and test sync-calendar (a fake Google Calendar, no network calls from the tests)
+        working-directory: supabase/functions/sync-calendar
+        run: |
+          deno check index.ts handler.ts handler.test.ts
+          deno test handler.test.ts
+      - name: Type-check and test lead-intake (mocked, no network calls from the tests)
+        working-directory: supabase/functions/lead-intake
+        run: |
+          deno check index.ts handler.ts meta.ts text.ts handler.test.ts
+          deno test handler.test.ts
+      - name: Type-check and test sync-meta (a fake Graph API, no network calls from the tests; reads its database test)
+        working-directory: supabase/functions/sync-meta
+        run: |
+          deno check index.ts meta.ts fixtures.ts meta.test.ts
+          deno test --allow-read=../../tests/integrations,../../migrations meta.test.ts
+      - name: Type-check and test sync-google-ads (a fake Google Ads API, no network calls from the tests; reads its database test)
+        working-directory: supabase/functions/sync-google-ads
+        run: |
+          deno check index.ts google.ts errors.ts fixtures.ts google.test.ts
+          deno test --allow-read=../../tests/integrations google.test.ts
+      - name: Type-check and test import (mocked, no network calls from the tests; reads the templates and migrations)
+        working-directory: supabase/functions/import
+        run: |
+          deno check index.ts handler.ts csv.ts templates.ts templates.gen.ts handler.test.ts csv.test.ts templates.test.ts
+          deno test --allow-read=../../../templates,../../migrations,. handler.test.ts csv.test.ts templates.test.ts
+      - name: Type-check and test attachment-check (mocked, no network calls from the tests; reads its own index.ts)
+        working-directory: supabase/functions/attachment-check
+        run: |
+          deno check index.ts handler.ts handler.test.ts ../_shared/sniff.ts
+          deno test --allow-read=. handler.test.ts
 
   local:
     name: Database tests and e2e against local Supabase
@@ -90,7 +161,11 @@ jobs:
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
       - name: Start local Supabase
-        run: supabase start -x studio,imgproxy
+        # The runner sometimes hands one of these ports to another connection just before Docker wants it: keep them
+        # free, and if a container still cannot start, clean up and try once more. A second failure is a real one.
+        run: |
+          sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+          supabase start -x studio,imgproxy || { supabase stop --no-backup; sleep 10; supabase start -x studio,imgproxy; }
       - name: Pass the local URL and publishable key to the web app
         # Local defaults built into the CLI, not project secrets; the secret key is never exported.
         run: |
@@ -101,6 +176,19 @@ jobs:
           rm /tmp/status.json
           echo "NEXT_PUBLIC_SUPABASE_URL=$url" >> "$GITHUB_ENV"
           echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$key" >> "$GITHUB_ENV"
+      - name: Settings for the F1 e2e (test sign-in and local fixture database)
+        # Local-only values: the test sign-in switch, a password made for this run, and the local
+        # database URL for the exit test's fixture (the test refuses any host but a local one).
+        run: |
+          supabase status -o json > /tmp/status.json
+          db=$(jq -er .DB_URL /tmp/status.json)
+          rm /tmp/status.json
+          echo "::add-mask::$db"
+          echo "E2E_DATABASE_URL=$db" >> "$GITHUB_ENV"
+          password="$(openssl rand -hex 16)Aa1"
+          echo "::add-mask::$password"
+          echo "E2E_TEST_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo "KIGANTO_TEST_SIGN_IN=on" >> "$GITHUB_ENV"
       - name: supabase test db
         # The generated schema test expects every spec table, so it runs from the
         # first migration (P1-T01) on (BUILD_PLAN rule 7).

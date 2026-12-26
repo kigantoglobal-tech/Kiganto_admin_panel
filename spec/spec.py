@@ -5,6 +5,7 @@
 #
 # It regenerates (never edit these by hand):
 #   spec/schema.json, spec/kpis.json, spec/alert_rules.json, spec/notification_kinds.json
+#   spec/notification_kinds.sql, spec/push_endpoint.sql, spec/push_hosts.json (copied by migrations / read by tests)
 #   docs/03a-alert-rules.generated.md
 #   docs/05-data-model.generated.md
 #   docs/06-role-data-sheets-and-kpis.generated.md
@@ -70,7 +71,7 @@ E("member_role", "account_manager team_lead executor reviewer observer")
 E("link_kind", "meta_ads_manager google_ads meta_business_suite instagram facebook youtube_studio linkedin google_analytics search_console drive_folder website crm brand_guidelines other")
 E("pricing_model", "retainer project performance hybrid", "From the company profile: monthly retainer, one-time project, performance-based.")
 E("contract_status", "draft active paused ended cancelled")
-E("sow_status", "draft sent signed superseded")
+E("sow_status", "draft in_review approved sent signed superseded")
 E("opp_stage", "lead contacted c1 c2 growth_plan proposal negotiation pro_forma payment sow onboarding active review lost nurture",
   "negotiation is optional (blueprint stage 8). sow sits between payment and onboarding.")
 E("lead_source", "website referral meta_ads google_ads outbound event partner crm import other")
@@ -126,16 +127,19 @@ E("message_kind", "message system")
 E("participant_role", "raiser assignee mentioned watcher")
 E("notif_priority", "low normal high critical")
 E("alert_state", "open acknowledged snoozed resolved auto_resolved")
-E("access_status", "pending approved declined expired revoked")
+E("access_status", "pending approved declined expired revoked withdrawn")
 E("scope_type", "unit department brand project")
-E("provider", "meta google_ads ga4 search_console google_calendar google_drive google_sheets gmail whatsapp youtube linkedin kiganto_crm finance_invoice resend")
+E("provider", "meta google_ads ga4 search_console google_calendar google_drive google_sheets gmail whatsapp youtube linkedin kiganto_crm finance_invoice resend web_push")
 E("run_status", "running ok partial failed")
+E("delivery_state", "waiting sending sent skipped failed provider_off",
+  "One channel of one notification (dispatch, P1-T12). Empty until dispatch decides; waiting = a retry is due at *_next_at; provider_off = it was due while that channel had no live provider, so it was never sent and never will be.")
 E("import_status", "validating ready applied failed cancelled")
 E("issue_status", "open responded resolved cancelled")
-E("joiner_setup_status", "draft created cancelled")
+E("joiner_setup_status", "draft submitted created cancelled",
+  "submitted = sent to the Business Head or the Founder, for a role HR does not add alone (P1-T21 round 2).")
 E("setup_request_kind", "department_lead unit_head scope_grant brand_account_manager brand_member project_member",
   "Reach beyond the role asked for in the New joiner panel; each goes to its approver.")
-E("sheet_setup_by", "hr joiner none", "Who makes a person's Google Sheet: HR on Create, the joiner at first sign-in, or nobody.")
+E("sheet_setup_by", "hr joiner none", "Who makes a person's Google Sheet: HR on Create, the joiner at first sign-in, or nobody. Unused since 2026-12-24 (P1-T25, panel only: daily work is entered in the panel); kept so the feature can come back.")
 E("work_sheet_status", "pending created linked sync_error archived")
 E("sheet_column_type", "text number money date yes_no list")
 
@@ -204,7 +208,7 @@ role_changed_at: timestamptz @sys -- Last role or department change (re-runs set
 """, nk="work_email", when="When someone joins, moves or leaves", rls="Everyone reads name, role, unit, department, manager. HR, Founder and Business Head write. Nobody else sees exit reasons.")
 
 T("people_private", "Organisation", "Restricted HR fields. Kept apart so a mistake in another table cannot expose them. No salary, bank or ID numbers are stored: those stay in payroll / HRMS.", """
-person_id: uuid pk fk:people @hr -- One row per person
+person_id: uuid pk fk:people imp @hr -- One row per person
 personal_email: citext pii imp @hr -- Personal address
 personal_phone: text pii imp @hr -- Personal number
 date_of_birth: date pii imp @hr -- For HR only
@@ -214,10 +218,10 @@ documents_due_on: date @sys -- joined_on + 2 days; drives the joining-documents 
 """, bare=True, when="At joining; when details change", rls="HR only. Founder reads documents_complete only.")
 
 T("people_costs", "Organisation", "Monthly cost per person for brand profitability. Optional; Phase 4.", """
-person_id: uuid req fk:people imp @finance -- Person
-monthly_cost: money req pii imp @finance -- Fully loaded monthly cost in paise
-effective_from: date req imp @finance -- Start of this cost
-""", when="Monthly or on change", rls="Founder, Business Head and Finance only.")
+person_id: uuid req fk:people imp @finance/hr -- Person
+monthly_cost: money req pii imp @finance/hr -- Fully loaded monthly cost in paise
+effective_from: date req imp @finance/hr -- Start of this cost
+""", when="Monthly or on change", rls="Founder, Business Head, Finance and HR only.")
 
 T("access_grants", "Organisation", "Extra reach beyond a role's default, e.g. the Operations Head's units or an employee added to a brand.", """
 person_id: uuid req fk:people @admin/tl/sys -- Who gets access
@@ -226,6 +230,7 @@ scope_id: uuid req @admin/tl/sys -- Id of the unit, department, brand or project
 reason: text @admin/tl -- Why
 expires_at: timestamptz @admin/tl -- Optional end
 granted_by: uuid fk:people @sys -- Approver
+request_id: uuid fk:access_requests @sys -- The approved access request it came from, if any (F17)
 """, when="On an approved access request or a remit change", rls="Person reads own. Founder, Business Head, Portal Admin read all. Writes through approved access requests only.")
 
 T("delegations", "Organisation", "Cover while someone is away: approvals, remark replies and alerts route to the delegate.", """
@@ -253,11 +258,12 @@ name: text req imp @admin -- e.g. Fitness and sports
 T("studio_categories", "Organisation", "The 28 Studio production categories (list to be confirmed).", """
 code: text req uniq imp @tl -- e.g. product_photography
 name: text req imp @tl -- Display name
+active: boolean req def:true @tl -- Offered on new items; false keeps the category on old items only (nothing is deleted)
 """, nk="code", when="Once", rls="Everyone reads. Studio Team Lead writes.")
 
 # ---------------- Clients ----------------
 T("brands", "Clients", "Every client brand and Kiganto's own internal brands.", """
-slug: text req uniq imp @am/sales_head -- URL key, e.g. urban-threads
+slug: text req uniq imp @am/sales_head -- URL key, e.g. urban-threads. Made from the name when left blank; a new name keeps it, so old links work
 name: text req imp @am/sales_head -- Brand name
 legal_name: text imp @am/finance -- For invoices
 kind: enum:brand_kind req def:'client' imp @sales_head/bh -- client or internal
@@ -265,6 +271,7 @@ status: enum:brand_status req def:'onboarding' imp @am/sales_head -- Lifecycle s
 health: enum:health def:'green' imp @am -- Account Manager's call, reviewed weekly
 health_reason: text imp @am -- Required when amber or red
 health_updated_at: timestamptz @sys -- Freshness of the health call
+health_since: timestamptz @sys -- When the health last changed colour (brand_health_red counts 14 days of amber from here; a weekly review that keeps the colour does not move it)
 sector_id: uuid fk:sectors imp @am -- One of the 28 sectors
 industry: text imp @am -- Free text category, e.g. Skincare D2C
 city: text imp @am -- Main city
@@ -293,6 +300,8 @@ is_approver: boolean def:false imp @am -- Approves creatives
 receives_daily_report: boolean def:false imp @am -- Gets the 7:30 report
 whatsapp_opt_in: boolean def:false imp @am -- Agreed to WhatsApp messages (record when)
 whatsapp_opt_in_at: timestamptz @am -- When consent was given
+archived_at: timestamptz @sys -- When the contact was archived (kept, never deleted). Archived contacts receive nothing: every reader leaves them out
+archived_by: uuid fk:people @sys -- Who archived it
 """, when="At onboarding; when people change", rls="Same as the brand. Phone and email hidden from employees who are only observers.")
 
 T("brand_members", "Clients", "Who works on which brand, with history kept (to_date set, never deleted).", """
@@ -302,13 +311,15 @@ role_on_brand: enum:member_role req imp @am/tl -- account_manager, team_lead, ex
 department_id: uuid fk:departments imp @am/tl -- Which department they serve it for
 from_date: date req def:current_date imp @am/tl -- Start
 to_date: date imp @am/tl -- End (keeps history)
-""", when="When staffing changes", rls="Same as the brand.")
+""", when="When staffing changes", rls="Same as the brand. Written by the brand's writers; the Operations Head and the Digital Marketing Head also assign people of a unit they head (or their home unit, never management) to brands with a live contract line of that unit, the Team Lead people of its home or led department to brands with a live line of it; never themselves, the Founder or the Business Head, never through grants or delegations (user decision 2026-12-24, P1-T24).")
 
 T("brand_links", "Clients", "Quick-access links on the brand page (Ads Manager, Drive, analytics). Never passwords.", """
 brand_id: uuid req fk:brands imp @am/tl -- Brand
 kind: enum:link_kind req imp @am/tl -- Which platform
 label: text imp @am/tl -- Button text
 url: text req imp @am/tl -- https address only
+archived_at: timestamptz @sys -- When the link was archived (kept, never deleted)
+archived_by: uuid fk:people @sys -- Who archived it
 """, when="At onboarding", rls="Same as the brand.")
 
 T("client_issues", "Clients", "Client queries and complaints, for response and resolution SLAs.", """
@@ -319,10 +330,12 @@ summary: text req imp @am -- What the client asked or complained about
 severity: enum:severity def:'medium' imp @am -- Drives the SLA
 owner_id: uuid fk:people imp @am -- Who answers
 department_id: uuid fk:departments imp @am -- Department responsible
-due_at: timestamptz @sys -- raised_on + SLA for the severity (settings)
-responded_at: timestamptz @am/tl -- First answer to the client
+due_at: timestamptz @sys -- raised_on (or reopened_at) + SLA for the severity (settings)
+responded_at: timestamptz @am/tl -- First answer to the client since it was raised or last reopened
 resolved_at: timestamptz @am/tl -- Closed
 status: enum:issue_status def:'open' @am/tl -- open, responded, resolved
+reopened_at: timestamptz @sys -- When it was last reopened; the response time starts again from here
+earlier_rounds: jsonb @sys -- One entry per reopening: opened_at, due_at, responded_at, resolved_at, status before it
 """, when="As clients raise things", rls="Same as the brand.")
 
 # ---------------- Catalogue and contracts ----------------
@@ -354,7 +367,7 @@ payment_terms_days: int def:7 imp @finance -- Days to pay after invoice
 renewal_on: date @sys -- end_on, or start_on + term_months
 signed_on: date imp @sales_head -- Deed signed
 signed_deed_url: text imp @sales_head -- Link to the signed deed
-approved_by: uuid fk:people @founder/bh -- Commercial approver
+approved_by: uuid fk:people @sys -- Not used (Q-15: deal amounts are informed, not approved)
 below_billing_rule: boolean gen @sys -- True when under the per-category or per-deed minimum
 """, when="At closing; on renewal", rls="Founder, Business Head, Head of Sales, Finance, the brand's Account Manager.")
 
@@ -367,13 +380,20 @@ start_on: date imp @sales_head -- Start
 end_on: date imp @sales_head -- End
 """, when="At closing", rls="Same as contracts; delivery teams see service names without fees.")
 
-T("sows", "Catalogue", "Scope of work. Written after the final invoice is paid; the client signs it; it gates onboarding.", """
+T("sows", "Catalogue", "Scope of work. Written after the final invoice is paid; the Business Head or Founder approves it; the client signs it; it gates onboarding.", """
 brand_id: uuid fk:brands @sys -- Set when the brand exists
 opportunity_id: uuid fk:opportunities imp @am -- Deal
 contract_id: uuid fk:contracts imp @am -- Contract it details
 version: int req def:1 @sys -- New version supersedes the old
-status: enum:sow_status req def:'draft' imp @am -- draft, sent, signed, superseded
+status: enum:sow_status req def:'draft' imp @am -- draft, in_review, approved, sent, signed, superseded
 written_by: uuid fk:people @sys -- Account Manager
+proposal_id: uuid fk:proposals @sys -- The deal's latest proposal: the price this SOW carries (read it there; SOW readers may not see prices)
+start_on: date imp @am -- Work starts
+end_on: date imp @am -- Work ends (empty = ongoing)
+file_url: text imp @am -- The SOW file sent for approval, before signing
+review_requested_at: timestamptz @sys -- When it was last sent for approval
+approved_by: uuid fk:people @sys -- Business Head or Founder who approved it
+approved_at: timestamptz @sys -- Approved; empties when the price, file, services or dates change
 sent_on: date imp @am -- Sent to client
 signed_on: date imp @am -- Client signed
 signed_file_url: text imp @am -- Signed SOW file
@@ -393,14 +413,19 @@ timeline: text imp @am/tl -- e.g. by the 25th each month
 exclusions: text imp @am/tl -- What is not included
 acceptance_criteria: text imp @am/tl -- How the client accepts it
 goal_metric: text imp @am/tl -- Service goal, e.g. ROAS 2.5x or 40 qualified leads a month
+archived_at: timestamptz @am/tl -- Taken off the SOW before signing; the line counts nowhere
 """, when="With the SOW", rls="Same as sows.")
 
-T("monthly_deliverables", "Catalogue", "Planned vs delivered per SOW line per month. delivered_qty is counted from linked work where possible.", """
+T("monthly_deliverables", "Catalogue", "Planned vs delivered per SOW line per month. delivered_qty is counted from linked work; the Team Lead's correction is a separate number.", """
 brand_id: uuid req fk:brands @sys -- Brand
 sow_item_id: uuid req fk:sow_items @sys -- SOW line
 month: date req @sys -- First day of the month
-planned_qty: numeric @sys -- From the SOW line
-delivered_qty: numeric @sys/tl -- Counted from content, studio and task records; Team Lead corrects
+planned_qty: numeric @sys -- From the SOW line; 0 when the line is not planned this month
+delivered_qty: numeric @sys -- Counted from linked work: content published, studio items delivered, tasks closed
+correction_qty: numeric @tl -- The Team Lead's correction, added to the count; can be negative
+correction_note: text @tl -- Why the count is corrected; required with a correction
+corrected_by: uuid fk:people @sys -- Who corrected it
+corrected_at: timestamptz @sys -- When
 note: text @tl -- Why it is behind
 """, when="Created on the 1st; updated as work is delivered", rls="Same as the brand.")
 
@@ -476,17 +501,19 @@ file_url: text imp @am -- Plan file (Drive)
 status: text def:'draft' @am -- draft, presented, accepted, revised
 """, when="After C2", rls="Same as the opportunity. Founder and Business Head can list every plan.")
 
-T("proposals", "Sales", "Proposal versions with approval and follow-up.", """
+T("proposals", "Sales", "Proposal versions with their price and follow-up.", """
 opportunity_id: uuid req fk:opportunities imp @am/sales -- Deal
 version: int req def:1 @sys -- Version
 status: enum:proposal_status req def:'drafting' @am/sales/bh -- Lifecycle
 brief_sent_at: timestamptz @am -- Internal proposal brief sent to Team Leads (SLA)
 prepared_by: uuid fk:people imp @am/sales -- Commercial owner
-approver_id: uuid fk:people @sys -- Who must approve pricing and scope
-approved_at: timestamptz @founder/bh/sales_head -- Approval
+approver_id: uuid fk:people @sys -- Not used (Q-15: deal amounts are informed, not approved)
+approved_at: timestamptz @sys -- Not used (Q-15: deal amounts are informed, not approved)
 value: money imp @am/sales -- Total value (paise)
 monthly_value: money imp @am/sales -- Monthly part (paise)
 term_months: int imp @am/sales -- Term
+services: text[] @am/sales -- Service codes this version prices (from the deal unless named)
+below_billing_rule: boolean gen @sys -- True when under the per-category or per-deed minimum; empty while there is no price
 file_url: text imp @am/sales -- Proposal file
 sent_at: timestamptz @am/sales -- Sent to the client
 valid_until: date imp @am/sales -- Validity
@@ -505,15 +532,27 @@ next_follow_up_on: date @am/sales -- Next chase
 
 T("onboarding_items", "Sales", "Client onboarding checklist (blueprint 6.3). Not applicable needs a reason.", """
 brand_id: uuid req fk:brands @sys -- Brand
+opportunity_id: uuid fk:opportunities @sys -- The deal this onboarding belongs to; a second deal of the brand has its own checklist
 item_code: text req @sys -- signed_scope, commercials, contacts, goals, assets_access, owners_assigned, timeline, cadence, kickoff, final_review
 label: text req @sys -- Checklist text
 owner_id: uuid fk:people @am -- Who does it
 due_on: date @am -- Due
 status: enum:checklist_status req def:'pending' @am/tl -- pending, done, not_applicable
 na_reason: text @am -- Required for not_applicable
-done_by: uuid fk:people @sys -- Who ticked it
+done_by: uuid fk:people @sys -- Who closed it (done or not applicable); empty when the panel read it from the records
 done_at: timestamptz @sys -- When
 """, when="During onboarding", rls="Same as the brand.")
+
+T("platform_access", "Sales", "Access to the client's accounts, one row per platform: partner or manager access only, never a password (G-07).", """
+brand_id: uuid req fk:brands @sys/am -- Brand
+platform: text req @sys/am -- meta_business, google_ads, google_analytics, search_console, youtube, linkedin
+status: text req def:'not_requested' @am -- not_requested, request_sent, connected, not_needed
+not_needed_reason: text @am -- Required for not_needed
+requested_at: timestamptz @sys -- When the request was sent
+requested_by: uuid fk:people @sys -- Who sent it
+connected_at: timestamptz @sys -- When the access was confirmed
+connected_by: uuid fk:people @sys -- Who confirmed it
+""", when="During onboarding; when access is lost", rls="Same as the brand.")
 
 # ---------------- Billing ----------------
 T("invoices", "Billing", "Pro forma and monthly invoices. If Finance Invoice (in Kiganto CRM) issues them, this is a synced copy.", """
@@ -542,6 +581,10 @@ amount: money req imp @finance/integ.crm -- Paise
 received_on: date req imp @finance/integ.crm -- Date
 method: enum:payment_method imp @finance -- How
 reference: text imp @finance -- UTR or receipt number
+tds: money imp @finance/integ.crm -- Tax the client withheld (TDS), in paise; counts towards settling the invoice, never as money received
+cancelled_at: timestamptz @sys -- When it was cancelled; a cancelled payment counts nowhere
+cancelled_by: uuid fk:people @sys -- Who cancelled it
+cancel_reason: text @finance -- Why; writing it cancels the payment (payments are never deleted)
 """, when="When money arrives", rls="Same as invoices.")
 
 # ---------------- Work ----------------
@@ -559,9 +602,15 @@ health_reason: text @tl -- Required when amber or red
 start_on: date imp @tl -- Start
 target_end_on: date imp @tl -- Target end
 next_milestone_id: uuid fk:milestones @sys -- Earliest open milestone
-value: money imp @tl/sales_head -- Project value (paise)
+value: money imp @sales_head/am/bh/founder/finance -- Project value (paise)
 approver_id: uuid fk:people @tl -- Internal approver of the proposal (AI and Tech)
-waiting_since: timestamptz @sys -- Entered awaiting_approval
+waiting_since: timestamptz @sys -- Entered awaiting_approval; empty once approved or returned
+approval_owner_ids: uuid[] @sys -- Everyone who has owned it since its approval was first asked for; they do not approve it (AI and Tech)
+approval_asker_ids: uuid[] @sys -- Who asked for the running approval, or changed the owner or the approver while it waits; they do not approve it (AI and Tech)
+approved_by: uuid fk:people @sys -- Who approved the proposal (AI and Tech)
+approved_at: timestamptz @sys -- Approved; empties when the proposal changes or goes back to drafting (AI and Tech)
+proposal_version: int req def:1 @sys -- Goes up when the name, kind, brand, value or scope changes: an approval is for the version the approver saw
+needs_approval: boolean @sys -- True from proposal drafting until its first approval, then false; empty when it never had a proposal (AI and Tech)
 docs_complete: boolean def:false @tl -- Architecture, runbook, configuration, handover notes done (AI and Tech)
 description: text imp @tl -- Scope summary
 """, nk="code", when="When work is planned", rls="Brand visibility rules plus project_members; internal projects: unit and department.")
@@ -580,6 +629,7 @@ status: enum:milestone_status req def:'planned' @tl/emp -- Lifecycle
 acceptance_criteria: text imp @tl -- How it is accepted
 accepted_by: uuid fk:people @tl/am -- Reviewer or client proxy
 accepted_at: timestamptz @sys -- When accepted
+accept_barred_ids: uuid[] @sys -- Who handed it in, or owned the project then or since; they do not accept it
 """, when="At planning; on acceptance", rls="Same as the project.")
 
 T("tasks", "Work", "The operating backbone (blueprint section 5). Every change is logged in task_events.", """
@@ -590,6 +640,7 @@ acceptance_criteria: text imp @tl -- How it will be checked
 brand_id: uuid fk:brands imp @tl/am -- Brand
 project_id: uuid fk:projects imp @tl -- Project
 milestone_id: uuid fk:milestones @tl -- Milestone
+sow_item_id: uuid fk:sow_items @tl/am -- SOW line it delivers
 unit_id: uuid fk:business_units @sys -- From department
 department_id: uuid req fk:departments imp @tl -- Where the work belongs
 assigned_by: uuid req fk:people @sys -- Creator or delegator
@@ -606,7 +657,7 @@ reviewed_at: timestamptz @sys -- First review decision
 approved_at: timestamptz @sys -- Approved
 closed_at: timestamptz @sys -- Closed
 first_pass: boolean gen @sys -- Approved without changes requested
-deliverable_url: text @emp -- Evidence link
+deliverable_url: text @emp -- Evidence link (http or https address only)
 blocked_reason: text @emp -- Required when blocked
 blocked_needed_from: uuid fk:people @emp -- Who can unblock
 cancelled_reason: text @tl -- Required when cancelled
@@ -662,6 +713,8 @@ status: enum:handoff_status def:'requested' @tl -- requested, accepted, declined
 accepted_by: uuid fk:people @tl -- Receiving Team Lead
 accepted_at: timestamptz @sys -- When accepted
 notes_complete: boolean def:false @emp -- Handed over with notes, links and next action
+decline_reason: text @tl -- Why the receiving side declined; required when declined (docs/02 F9)
+studio_item_id: uuid fk:studio_items @tl/emp -- Studio item handed over (from Studio only; same brand, delivered with its files; docs/02 F13)
 """, when="When work crosses departments", rls="Both departments, their managers, Operations Head, Founder, Business Head.")
 
 T("reviews", "Work", "Every review decision on a task, content item, studio item, milestone or creator post. Feeds first-pass quality.", """
@@ -674,6 +727,8 @@ score: int @tl -- Optional 1-5 quality score
 note: text @tl/am -- Required for changes_requested
 decided_at: timestamptz req def:now() @sys -- When
 submitted_at: timestamptz @sys -- When it was submitted (turnaround)
+kind: text req def:'internal' @sys -- internal, or client (the client's answer to a studio item, written down for them)
+files_url: text @sys -- The final files link a studio approval was given for; it must be the item's link at that moment
 """, when="Every review", rls="Same as the reviewed record.")
 
 T("daily_updates", "Work", "Five-field end-of-day update (blueprint 5.4). Missing shows as missing, never as no work.", """
@@ -695,7 +750,7 @@ daily_update_id: uuid req fk:daily_updates @emp -- Update
 task_id: uuid fk:tasks @emp -- Task
 brand_id: uuid fk:brands @emp -- Brand
 hours: numeric(4,2) @emp -- Hours on it (optional)
-""", when="Daily", rls="Same as the daily update.")
+""", when="Daily", rls="Same as the daily update. The brand's Account Manager, the Founder and the Business Head read the lines of a brand (task, hours, never the update's text) through public.brand_work_lines (P1-T26).")
 
 T("department_summaries", "Work", "Team Lead's weekly summary (blueprint 5.5, 12).", """
 department_id: uuid req fk:departments @tl -- Department
@@ -726,6 +781,9 @@ gcal_event_id: text @integ.calendar -- Calendar event id
 agenda: text @am/tl -- Agenda
 outcome: text @am/tl -- Outcome
 status: text def:'scheduled' @am/tl -- scheduled, done, cancelled
+conflict_reason: text @am/tl/emp -- Why it was saved although a required person was busy
+gcal_synced_at: timestamptz @integ.calendar -- When the calendar event last matched this meeting; empty while a change waits
+gcal_error: text @integ.calendar -- Why Google Calendar refused it (a short code)
 """, when="When booked", rls="Participants; organiser; Head of Sales for client calls; managers of participants; Founder, Business Head.")
 
 T("meeting_participants", "Work", "Who is in a meeting (for conflicts).", """
@@ -734,13 +792,23 @@ person_id: uuid fk:people @am/tl/integ.calendar -- Internal person
 external_email: citext pii @am/integ.calendar -- Client or candidate
 response: enum:rsvp def:'needs_action' @integ.calendar -- RSVP
 required: boolean def:true @am/tl -- Required attendee
+removed_at: timestamptz @sys -- When they were taken off the meeting (kept, never deleted)
+gcal_response: enum:rsvp @integ.calendar -- The last answer seen in Google Calendar; the newer of the two answers wins
 """, when="When booked", rls="Same as the meeting.")
+
+T("calendar_busy", "Work", "Busy times read from people's Google Calendars, for conflicts: the time only, never the title or the guests.", """
+person_id: uuid req fk:people @integ.calendar -- Whose calendar
+gcal_event_id: text req @integ.calendar -- Calendar event id
+starts_at: timestamptz req @integ.calendar -- Busy from
+ends_at: timestamptz req @integ.calendar -- Busy until
+cleared_at: timestamptz @integ.calendar -- When it left their calendar (kept, never deleted)
+""", when="Calendar sync, every 15 min", rls="The person. Others only learn that they are busy, through the conflict check. Only the sync writes.")
 
 # ---------------- Agency: performance ads ----------------
 T("ad_accounts", "Performance ads", "Each brand's Meta ad account and Google Ads customer, connected through partner or manager access.", """
 brand_id: uuid req fk:brands imp @tl/admin -- Brand
 platform: enum:ad_platform req imp @tl/admin -- meta or google
-external_id: text req imp @tl/admin -- act_... or customer id without dashes
+external_id: text req imp @tl/admin -- The account number, digits only: no act_, no dashes
 name: text @integ.meta/integ.google_ads -- Account name
 currency: text def:'INR' @integ.meta/integ.google_ads -- Account currency
 connection_status: enum:connection_status def:'request_sent' @sys/integ.meta/integ.google_ads -- Health of the link
@@ -753,6 +821,7 @@ cpa_target: money imp @tl -- Target cost per acquisition (paise)
 owner_id: uuid fk:people imp @tl -- Ads executive on it
 last_synced_at: timestamptz @sys -- Freshness
 last_error: text @sys -- Last sync error
+history_read_at: timestamptz @sys -- When the first nightly read, which goes back 35 days, was finished; empty: the next one goes back as far
 """, when="At onboarding; caps when budgets change", rls="Brand visibility; Performance Ads department; Digital Marketing Head.")
 
 T("ad_campaigns", "Performance ads", "Campaigns from the platforms plus planned launch dates.", """
@@ -781,8 +850,9 @@ qualified_leads: numeric @integ.crm -- Leads marked qualified in the client's CR
 purchases: numeric def:0 @integ.meta/integ.google_ads -- Purchases
 revenue: money def:0 @integ.meta/integ.google_ads -- Attributed revenue (paise)
 frequency: numeric(6,2) @integ.meta -- Meta frequency
+search_impression_share: numeric(5,4) @integ.google_ads -- Google Search: share of the possible impressions, 0 to 1 (0.0999: under 10%). Shown per day, never averaged
 synced_at: timestamptz @sys -- When pulled
-""", bare=True, when="Hourly for today, daily backfill of 7 days", rls="Same as the ad account.")
+""", bare=True, when="Hourly for today; every night the last 7 days again (Meta) or 31 (Google)", rls="Same as the ad account.")
 
 T("ad_spend_intraday", "Performance ads", "Today's spend snapshots for cap alerts.", """
 ad_account_id: uuid req fk:ad_accounts @integ.meta/integ.google_ads -- Account
@@ -861,6 +931,7 @@ status: enum:content_status req def:'idea' @emp/tl/am -- Lifecycle
 owner_id: uuid req fk:people imp @tl -- Social executive
 designer_id: uuid fk:people imp @tl -- Designer or editor
 studio_item_id: uuid fk:studio_items @emp -- Studio asset used
+sow_item_id: uuid fk:sow_items @emp/tl -- SOW line it delivers
 qc_checklist: jsonb @emp/tl -- Kiganto QC checklist answers
 qc_passed_by: uuid fk:people @tl -- QC reviewer
 qc_passed_at: timestamptz @sys -- When QC passed (required before scheduling)
@@ -926,7 +997,7 @@ T("creators", "Influencers", "Creator database across 28 sectors.", """
 name: text req imp @emp/tl -- Creator name
 handle: text req imp @emp/tl -- @handle
 platform: enum:social_platform req imp @emp/tl -- Main platform
-profile_url: text imp @emp/tl -- Profile link
+profile_url: text imp @emp/tl -- Profile link (https)
 sector_id: uuid req fk:sectors imp @emp/tl -- One of the 28 sectors
 categories: text[] imp @emp/tl -- Niche tags
 city: text imp @emp/tl -- City
@@ -947,11 +1018,12 @@ creator_id: uuid req fk:creators @emp -- Creator
 brand_id: uuid fk:brands @emp -- Brand
 campaign_id: uuid fk:influencer_campaigns @emp -- Campaign
 by_id: uuid fk:people @sys -- Who contacted
-at: timestamptz req def:now() @sys -- When
+at: timestamptz req def:now() @sys -- When it was logged
 channel: enum:contact_channel @emp -- How
 responded: boolean def:false @emp -- Replied
 responded_at: timestamptz @emp -- When
-outcome: text @emp -- Result
+outcome: text @emp -- Result; closes the contact
+follow_up_on: date @emp -- When to contact again; empty once there is an outcome
 """, when="Every outreach", rls="Influencer department.")
 
 T("influencer_campaigns", "Influencers", "A brand's creator campaign.", """
@@ -962,7 +1034,7 @@ budget: money @tl -- Paise
 start_on: date @tl -- Start
 end_on: date @tl -- End
 owner_id: uuid fk:people @tl -- Owner
-status: text def:'planning' @tl -- planning, live, done
+status: text def:'planning' @tl -- planning, live, done, cancelled
 """, when="Per campaign", rls="Brand visibility; Influencer department.")
 
 T("campaign_creators", "Influencers", "Creators in a campaign, from shortlist to paid, with rights.", """
@@ -973,11 +1045,11 @@ fee: money @tl -- Agreed fee (paise)
 deliverables: text @emp/tl -- What they post
 due_on: date @emp/tl -- Content due
 received_on: date @emp -- Content received
-live_url: text @emp -- Live post
+live_url: text @emp -- Live post (https link)
 disclosure_ok: boolean @tl -- Ad disclosure present
 approved: boolean @tl -- Approved against brief
 usage_rights_until: date @emp/tl -- Rights expiry
-rights_doc_url: text @emp/tl -- Signed agreement
+rights_doc_url: text @emp/tl -- Signed agreement (https link)
 reach: bigint @emp/integ.meta -- Reach
 engagements: bigint @emp/integ.meta -- Engagements
 clicks: bigint @emp -- Clicks
@@ -995,16 +1067,20 @@ owner_id: uuid req fk:people imp @tl -- Owner
 sow_item_id: uuid fk:sow_items @tl -- SOW line it delivers
 brief_ready: boolean def:false @emp/tl -- Brief, shot list, product and resources ready
 brief_ready_at: timestamptz @sys -- When
-shot_list_url: text @emp -- Shot list
+shot_list_url: text @emp -- Brief or shot list (https link)
 shoot_date: date imp @tl -- Shoot date
 location: text @tl -- Location
 due_on: date req imp @tl -- Delivery due
 delivered_on: date @emp -- Delivered
-asset_url: text @emp -- Final files (Drive)
+asset_url: text @emp -- Final files (Drive, https link)
 handover_ok: boolean @tl -- Files named, organised and shared
 rework: boolean def:false @tl -- Needed rework from internal error
 rework_reason: text @tl -- Why
 updated_by_name: text gen @sys -- Last person who updated (shown on the board)
+worker_ids: uuid[] @sys -- Everyone who owned it since production first started or put in final files; they do not review it or check its handover
+handover_files_url: text @sys -- The files link the Team Lead saw when they checked it; it must be the item's link at that moment
+approved_by_id: uuid fk:people @sys -- Who approved the current work in internal review; empty again when it goes back or its files change
+client_approved_at: timestamptz @sys -- When the client's approval of the current work was recorded; empty again when it goes back or its files change
 """, when="Daily as production moves", rls="Brand visibility; Studio department; Operations Head.")
 
 # ---------------- AI and Tech ----------------
@@ -1015,7 +1091,7 @@ severity: enum:severity req @tl -- Severity
 status: text def:'open' @emp/tl -- open, fixed, closed
 owner_id: uuid fk:people @tl -- Fixer
 reported_on: date req @emp/tl/am -- Reported
-due_on: date @sys -- reported_on + SLA by severity
+due_on: date @sys -- reported_on + SLA by severity (settings.defect_sla_hours, working hours)
 resolved_on: date @emp -- Fixed
 """, when="As found", rls="Same as the project.")
 
@@ -1024,7 +1100,7 @@ project_id: uuid req fk:projects @emp/tl -- Project
 version: text req @emp/tl -- Version
 released_at: timestamptz req @emp/tl -- When
 rolled_back: boolean def:false @tl -- Rolled back
-caused_incident: boolean def:false @tl -- Caused a production incident
+caused_incident: boolean def:false @sys -- Caused a production incident: true while an incident names this release
 notes: text @emp -- What shipped
 """, when="Every release", rls="Same as the project.")
 
@@ -1049,18 +1125,20 @@ run_at: timestamptz req def:now() @emp -- When
 # ---------------- Insight and planning ----------------
 T("competitors", "Insight", "A brand's competitors.", """
 brand_id: uuid req fk:brands imp @am/tl -- Brand
-name: text req imp @am/tl -- Competitor
+name: text req imp @am/tl -- Competitor. A brand has each one once while it is not archived, compared as brand names are
 website: text imp @am/tl -- Website
 meta_page_id: text imp @am/tl -- For Meta Ad Library
 google_advertiser_id: text imp @am/tl -- For Google Ads Transparency Center
 notes: text imp @am/tl -- Notes
+archived_at: timestamptz @sys -- When the competitor was archived (kept, never deleted, with its snapshots). It gets no new snapshots
+archived_by: uuid fk:people @sys -- Who archived it
 """, when="At onboarding; quarterly", rls="Brand visibility.")
 
 T("competitor_snapshots", "Insight", "Weekly snapshot of what each competitor runs.", """
 competitor_id: uuid req fk:competitors @integ.adlibrary/emp -- Competitor
-captured_on: date req @sys -- Date
-active_ads_meta: int @integ.adlibrary/emp -- Active Meta ads
-active_ads_google: int @integ.adlibrary/emp -- Active Google ads
+captured_on: date req @sys -- Monday of the week counted, one row per competitor and week
+active_ads_meta: int @integ.adlibrary/emp -- Active Meta ads; empty means not counted, 0 means none
+active_ads_google: int @integ.adlibrary/emp -- Active Google ads; empty means not counted, 0 means none
 main_formats: text[] @emp -- Formats seen
 channels: text[] @emp -- Channels used
 posts_per_week: numeric @emp -- Organic cadence
@@ -1078,9 +1156,10 @@ T("budget_plans", "Insight", "Channel split of a client's ad budget, each share 
 brand_id: uuid req fk:brands @am/tl -- Brand
 month: date req @am/tl -- Month (first day)
 total: money req @am/tl -- Paise
-splits: jsonb req @am/tl -- [{channel, share_pct, amount_paise, reason}] summing to 100
-status: text def:'draft' @am/tl/dmh -- draft, approved
+splits: jsonb req @am/tl -- [{channel, share_pct, amount_paise, reason}] summing to 100; the database works out amount_paise
+status: text def:'draft' @am/tl/dmh -- draft, approved. A change of the plan makes it a draft again
 approved_by: uuid fk:people @dmh/am -- Approver
+approved_at: timestamptz @sys -- When it was approved
 """, when="Monthly or on budget change", rls="Brand visibility.")
 
 T("client_reports", "Insight", "Every report due to a client and when it was sent.", """
@@ -1133,7 +1212,7 @@ period_type: enum:period_type req imp @founder/bh/tl -- Period
 target_value: numeric req imp @founder/bh/tl -- Target
 baseline_value: numeric imp @founder/bh/tl -- Baseline
 effective_from: date req imp @founder/bh/tl -- From
-""", when="Quarterly", rls="Person reads own; managers read their teams; Founder, Business Head, HR read all.")
+""", when="Quarterly", rls="Person reads own; managers read their teams; Founder, Business Head, HR read all, HR none made of money (unit inr, ADS-02, ADS-05).")
 
 T("kpi_measurements", "Management", "Computed KPI values with the source record ids, so every number can be traced.", """
 kpi_code: text req fk:kpi_definitions @sys -- KPI
@@ -1147,8 +1226,9 @@ actual_value: numeric @sys -- Value
 target_value: numeric @sys -- Target in force
 source_record_ids: uuid[] @sys -- Records counted
 data_complete: boolean @sys -- False when inputs were missing or stale
+breakdown: jsonb @sys -- The number split up: [{"by", "key", "num", "den", "unit"}], fixed keys only, no names; {"by": "status", "key": "not_calculated"} when the last run failed
 computed_at: timestamptz req def:now() @sys -- When
-""", when="Nightly 01:00 IST; weekly and monthly roll-ups", rls="Same as kpi_targets.")
+""", when="Nightly 01:00 IST; weekly and monthly roll-ups", rls="Same as kpi_targets. source_record_ids is read only through kpi_measurement_records().")
 
 T("performance_reviews", "Management", "Review cycles built on the KPI snapshot.", """
 person_id: uuid req fk:people @hr -- Employee
@@ -1173,9 +1253,20 @@ reason: text imp @tl -- e.g. load 140% of capacity for 4 weeks
 requested_by: uuid fk:people @sys -- Requester
 approved_by: uuid fk:people @founder/bh -- Approver
 approved_at: timestamptz @sys -- When approved
-status: enum:requisition_status def:'draft' @talent/bh -- Lifecycle
+status: enum:requisition_status def:'draft' @talent/bh -- Lifecycle; draft waits for approval
 first_shortlist_on: date @sys -- Time to shortlist
+decision_note: text @founder/bh/talent -- Why it was declined, put on hold or cancelled
+closed_at: timestamptz @sys -- When it was filled or cancelled; candidates not hired are cleared 12 months later (Q-30)
 """, when="When a role is needed", rls="Talent, HR, the department's Team Lead, Founder, Business Head.")
+
+T("requisition_events", "Hiring", "What happened to a requisition: who raised it, changed it, approved it and moved it.", """
+requisition_id: uuid req fk:requisitions @sys -- Requisition
+kind: text req @sys -- raised, changed (role, department or reason), adjusted (skills or urgency), moved
+at: timestamptz req def:now() @sys -- When
+person_id: uuid fk:people @sys -- Who; empty for the system
+to_status: enum:requisition_status @sys -- The status it moved to
+details: text @sys -- What it said before and after, or the reason given
+""", when="Automatic", rls="As the requisition. Written by a trigger only.")
 
 T("candidates", "Hiring", "Candidate pipeline.", """
 requisition_id: uuid req fk:requisitions @talent -- Requisition
@@ -1189,7 +1280,34 @@ offer_issued_on: date @talent/hr -- Offer issued
 offer_accepted: boolean @talent/hr -- Offer accepted
 joining_on: date @talent/hr -- Joining date
 joined: boolean @hr -- Joined
+consent_on: date @talent/tl -- When the candidate agreed that we keep their details (Q-30)
+cleared_at: timestamptz @sys -- When the personal details were cleared (Q-30)
 """, when="As candidates move", rls="Talent, HR, hiring Team Lead, Founder, Business Head.")
+
+T("candidate_stages", "Hiring", "Every stage a candidate moved to, forward and back.", """
+candidate_id: uuid req fk:candidates @sys -- Candidate
+from_stage: enum:candidate_stage @sys -- Before; empty when they were added
+to_stage: enum:candidate_stage req @sys -- After
+moved_at: timestamptz req def:now() @sys -- When
+moved_by: uuid fk:people @sys -- Who
+note: text pii @talent/tl/hr -- Why (needed to reject, for a withdrawal and to move back)
+""", when="Automatic, as candidates move", rls="As the candidate. Written by the panel's functions only.")
+
+T("interviews", "Hiring", "An interview asked for, then booked as a meeting that never names the candidate.", """
+candidate_id: uuid req fk:candidates @sys -- Candidate
+wanted_by: date @talent/tl -- The agreed date to hold it by
+meeting_id: uuid fk:meetings @sys -- The meeting; empty while it waits to be booked
+cancelled_at: timestamptz @sys -- No longer needed before it was booked
+""", when="When a candidate is accepted for interview", rls="As the candidate. Written by the panel's functions only.")
+
+T("interview_feedback", "Hiring", "The interviewers of an interview and what each of them said.", """
+interview_id: uuid req fk:interviews @sys -- Interview
+person_id: uuid req fk:people @sys -- Interviewer
+recommendation: text pii @founder/bh/hr/talent/tl -- strong_yes, yes, no, strong_no; empty until sent
+notes: text pii @founder/bh/hr/talent/tl -- What they saw
+sent_at: timestamptz @sys -- When it was sent; it does not change afterwards
+removed_at: timestamptz @sys -- When they were taken off as an interviewer (kept, never deleted)
+""", when="After the interview", rls="As the candidate; an interviewer reads the others' only after sending their own. Written by the panel's functions only.")
 
 T("leave_requests", "People", "Leave requests and decisions (until HRMS takes over).", """
 person_id: uuid req fk:people @emp -- Employee
@@ -1233,17 +1351,17 @@ daily_update_required: boolean def:true @founder/bh/hr -- Default for new people
 capacity_points_per_week: int def:20 @founder/bh/hr -- Default capacity
 default_kpi_codes: text[] @founder/bh -- KPIs on this role's scorecard (department scorecards are added by department)
 get_started_steps: jsonb req @founder/bh/hr -- [{code, label, link_path, required, due_working_days}] shown to the person at first sign-in
-joiner_items: jsonb req @hr -- [{item, category, owner, due_working_days}] for HR, IT and the manager
+joiner_items: jsonb req @founder/bh/hr -- [{item, category, owner, due_working_days}] for HR, IT and the manager
 """, bare=True, when="Rarely; seeded from spec", rls="Everyone reads. Founder, Business Head and HR write.")
 
-T("joiner_setups", "People", "The new joiner sheet. HR fills it in the New joiner side panel (docs/09 §8); it is a draft until HR clicks Create, which creates the person and starts everything in F27.", """
+T("joiner_setups", "People", "The new joiner sheet. HR fills it in the New joiner side panel (docs/09 §8); it is a draft until HR clicks Create, which creates the person and starts everything in F27. For a role HR does not add alone (anything but employee, sales executive and talent) Create sends it to the Business Head, or the Founder, who approves it and so creates the person.", """
 work_email: citext req @hr -- Company Google address of the new joiner
 full_name: text req @hr -- Name
 role: enum:app_role @hr -- Planned role
 department_id: uuid fk:departments @hr -- Planned department
 manager_id: uuid fk:people @hr -- Planned manager
 joining_on: date @hr -- Joining date
-status: enum:joiner_setup_status req def:'draft' @hr/sys -- draft, created, cancelled
+status: enum:joiner_setup_status req def:'draft' @hr/sys -- draft, submitted (waiting for the approver), created, cancelled
 step: int def:1 @sys -- Step HR was last on; the panel reopens there
 draft: jsonb @hr -- Every panel field while a draft. Private fields move to people_private on Create and are removed from here
 checks: jsonb @sys -- Live checks: domain allowed, email not used, Google account found, manager set, department set, joining date set
@@ -1252,13 +1370,18 @@ policies: text[] @hr -- Policies to acknowledge
 intro_meeting_at: timestamptz @hr -- Intro meeting on day one (creates a meeting with a Meet link)
 buddy_id: uuid fk:people @hr -- First-week buddy (optional)
 welcome_note: text @hr -- Short note shown on the person's first sign-in
-sheet_setup_by: enum:sheet_setup_by def:'hr' @hr -- Who makes their Google Sheet: HR on Create, the joiner at first sign-in, or none
+sheet_setup_by: enum:sheet_setup_by def:'none' @hr -- Who makes their Google Sheet: HR on Create, the joiner at first sign-in, or none. Not asked since P1-T25 (panel only); always none
 sheet_template_id: uuid fk:sheet_templates @hr -- Template for their sheet's columns (picked from role and department)
 sheet_link: text @hr -- An existing Google Sheet to link instead of making a new one
 sheet_columns: jsonb @hr -- Optional template columns turned off and columns HR added; applied on Create
 person_id: uuid fk:people @sys -- Set on Create
 created_person_at: timestamptz @sys -- When Create was clicked
 cancelled_reason: text @hr -- Why it was cancelled
+approver_id: uuid fk:people @sys -- Who approves the sheet when HR does not add the role alone: the Business Head, or the Founder (no Business Head, or a unit head post)
+submitted_at: timestamptz @sys -- When HR sent it for approval
+submitted_by: uuid fk:people @sys -- Which HR person sent it (never its decider, nor who started it)
+decided_at: timestamptz @sys -- When the approver approved or declined it
+decision_note: text @bh/founder -- The approver's note; required to decline
 """, when="When someone is hired", rls="HR, Founder, Business Head. The planned manager reads it after Create.")
 
 T("setup_requests", "People", "Reach beyond the role that HR asks for in the setup panel (department lead, unit head, units to oversee, brands, projects). Each goes to the person allowed to approve it; approval applies it.", """
@@ -1280,7 +1403,7 @@ role: enum:app_role req @founder/bh/hr -- Role it applies to
 department_id: uuid fk:departments @founder/bh/hr -- Department it applies to (null = every department of the role)
 name: text req @founder/bh/hr -- e.g. Employee · Performance ads
 row_grain: text req def:'working_day' @founder/bh/hr -- One row per working_day (default), task or post
-default_setup_by: enum:sheet_setup_by req def:'hr' @founder/bh/hr -- Who makes the sheet by default for this role
+default_setup_by: enum:sheet_setup_by req def:'none' @founder/bh/hr -- Who makes the sheet by default for this role. none since P1-T25 (panel only)
 active: boolean req def:true @founder/bh/hr -- Offered in the New joiner panel
 """, when="Rarely; seeded from spec", rls="Everyone reads. Founder, Business Head and HR write.")
 
@@ -1421,6 +1544,20 @@ snoozed_until: timestamptz @emp -- Snoozed
 push_sent_at: timestamptz @sys -- Web push sent
 email_sent_at: timestamptz @sys -- Email sent
 whatsapp_sent_at: timestamptz @sys -- WhatsApp sent
+on_behalf_of: uuid fk:people @sys -- The person away, when a delegate gets it in their place (F17)
+push_state: enum:delivery_state @sys -- Web push delivery: waiting, sending, sent, skipped, failed or provider_off (empty until dispatch decides)
+push_attempts: int req def:0 @sys -- Web push tries so far (at most 4: one try and 3 retries)
+push_next_at: timestamptz @sys -- Web push: earliest next look (held for quiet hours or a delay, retry backoff, or the lease of the run that is sending)
+push_detail: text @sys -- Web push: why it was skipped or failed, or the provider that sent it; a short code, never personal data
+email_state: enum:delivery_state @sys -- Email delivery: waiting, sending, sent, skipped, failed or provider_off (empty until dispatch decides)
+email_attempts: int req def:0 @sys -- Email tries so far (at most 4: one try and 3 retries)
+email_next_at: timestamptz @sys -- Email: earliest next look (held for quiet hours or a delay, retry backoff, or the lease of the run that is sending)
+email_detail: text @sys -- Email: why it was skipped or failed, or the provider that sent it; a short code, never personal data
+whatsapp_state: enum:delivery_state @sys -- WhatsApp delivery: waiting, sending, sent, skipped, failed or provider_off (empty until dispatch decides)
+whatsapp_attempts: int req def:0 @sys -- WhatsApp tries so far (at most 4: one try and 3 retries)
+whatsapp_next_at: timestamptz @sys -- WhatsApp: earliest next look (held for quiet hours or a delay, retry backoff, or the lease of the run that is sending)
+whatsapp_detail: text @sys -- WhatsApp: why it was skipped or failed, or the provider that sent it; a short code, never personal data
+held_back_digest_id: uuid fk:notifications @sys -- A send cap held it back: the digest that listed it; listed again until a digest with it is sent
 """, when="Automatic", rls="Recipient only.")
 
 T("notification_preferences", "Collaboration", "Per person and kind: which channels. Critical items cannot be switched off.", """
@@ -1443,11 +1580,20 @@ theme: text def:'system' @emp -- light, dark, system
 
 T("push_subscriptions", "Collaboration", "Browser push endpoints (PWA).", """
 person_id: uuid req fk:people @sys -- Person
-endpoint: text req uniq @sys -- Push endpoint
+endpoint: text req uniq @sys -- Push endpoint: https on a push service host in PUSH_HOSTS (checked by the database)
 p256dh: text req @sys -- Key
 auth: text req @sys -- Key
 user_agent: text @sys -- Device
+expired_at: timestamptz @sys -- The push service answered 404 or 410: never used again
 """, when="When a person enables push", rls="Owner only.")
+
+# Push service hosts (and their subdomains) a push_subscriptions endpoint may point at. One list for the
+# three places that check it: the CHECK push_subscriptions_endpoint_allowed (spec/push_endpoint.sql, which
+# a migration copies; schema/02_push_endpoint.test.sql pins it), /api/push/subscribe (web) and dispatch
+# (supabase/functions/_shared/webpush.ts PUSH_HOSTS). spec/push_hosts.json is what the web unit test
+# compares both copies with. Expired rows are exempt, so dispatch can always expire an old row.
+PUSH_HOSTS = ["fcm.googleapis.com", "android.googleapis.com", "push.services.mozilla.com", "push.apple.com", "notify.windows.com"]
+PUSH_ENDPOINT_MAX = 1000
 
 T("alert_rules", "Collaboration", "Alert rule settings (seeded from spec/alert_rules.json). Thresholds are editable.", """
 code: text pk @sys -- e.g. task_overdue
@@ -1468,6 +1614,7 @@ record_id: uuid @sys -- Record id
 brand_id: uuid fk:brands @sys -- For visibility
 department_id: uuid fk:departments @sys -- For visibility
 owner_id: uuid req fk:people @sys -- First responsible person
+rule_owner_id: uuid fk:people @sys -- The owner the rule names; escalation targets follow it even after a hand-over
 severity: enum:severity req @sys -- Current severity
 title: text req @sys -- e.g. Urban Threads
 detail: text req @sys -- e.g. Over daily cap: 1.09L spent of 1L
@@ -1476,10 +1623,11 @@ link_query: text @sys -- Opens the record panel
 state: enum:alert_state req def:'open' @sys/emp -- Lifecycle
 first_seen_at: timestamptz req def:now() @sys -- Raised
 last_seen_at: timestamptz req def:now() @sys -- Still true at
-acknowledged_by: uuid fk:people @emp -- I'm on it
-acknowledged_at: timestamptz @sys -- When
+acknowledged_by: uuid fk:people @sys -- I'm on it (set by the database from the caller)
+acknowledged_at: timestamptz @sys -- First I'm on it of the episode (the 24 hours run from it)
 ack_note: text @emp -- What they are doing
 snoozed_until: timestamptz @emp -- Snooze (high and critical: max 24 hours)
+snooze_seconds: int req def:0 @sys -- Snooze time granted in this episode, against its cap (24 hours high and critical, 7 days otherwise)
 escalation_level: int def:0 @sys -- 0 owner, 1 manager, 2 head, 3 Business Head and Founder
 escalated_at: timestamptz @sys -- Last escalation
 resolved_at: timestamptz @sys -- Cleared
@@ -1505,6 +1653,7 @@ status: enum:access_status def:'pending' @tl/founder/bh -- Decision
 decider_id: uuid fk:people @sys -- Who decided
 decided_at: timestamptz @sys -- When
 decision_note: text @tl -- Note
+grant_until: timestamptz @tl -- When the access ends if approved: 30 days by default, at most 90 (F17)
 """, when="As requested", rls="Requester, their Team Lead and delegates, Founder, Business Head, Portal Admin.")
 
 # ---------------- Platform ----------------
@@ -1515,18 +1664,21 @@ storage_path: text req @sys -- Private bucket path
 name: text req @emp -- File name
 mime: text @sys -- Type
 size_bytes: bigint @sys -- Size (max 25 MB)
+checked_mime: text @sys -- Type read from the file's first bytes by the attachment-check function (P1-T07); null until checked
 """, when="On upload", rls="Same as the record.")
 
 T("integration_connections", "Platform", "Company-level connections. Secrets live in Supabase Vault; only the reference is here.", """
 provider: enum:provider req @admin -- Which system
 account_ref: text @admin -- Business Manager id, MCC id, sender address
 status: enum:connection_status def:'request_sent' @sys -- Health
-scopes: text[] @admin -- Granted scopes
-secret_ref: text @admin -- Vault secret name (never the secret)
+scopes: text[] @sys -- Granted scopes
+secret_ref: text @admin -- Vault secret name, integ_<provider> or integ_<provider>_... (never the secret)
+token_expires_at: timestamptz @admin -- When the token stops working, if it does
 connected_by: uuid fk:people @sys -- Who
+connected_at: timestamptz @sys -- When this secret name was set; lateness counts from here
 last_ok_at: timestamptz @sys -- Last success
 last_error: text @sys -- Last error
-""", when="Once per provider", rls="Portal Admin, Founder.")
+""", when="Once per provider", rls="Portal Admin; Founder and Business Head read.")
 
 T("sync_runs", "Platform", "Every sync job run.", """
 provider: enum:provider req @sys -- Source
@@ -1536,7 +1688,18 @@ finished_at: timestamptz @sys -- End
 status: enum:run_status req def:'running' @sys -- Result
 rows_in: int @sys -- Read
 rows_upserted: int @sys -- Written
-error: text @sys -- Error
+rows_failed: int @sys -- Read but not usable
+targets_total: int @sys -- Accounts, pages or sites to read
+targets_failed: int @sys -- Of those, how many failed
+operations: int @sys -- Requests that count against the provider's daily limit (Google Ads)
+error: text @sys -- First error, a short code (never a provider's text)
+connection_id: uuid fk:integration_connections @sys -- The connection it ran for; one running run each
+lease_until: timestamptz @sys -- A running run past this has died
+resume: jsonb @sys -- Where the next run goes on (accounts, windows, pages); empty when complete. Nobody signed in reads it
+has_more: boolean gen @sys -- Something is left for the next run
+up_to_date: boolean @sys -- False while an account is unread since the last good sync
+complete_at: timestamptz @sys -- Every account was read up to this time
+secret_ref: text @sys -- The Vault name the run started with. Nobody signed in reads it
 """, when="Automatic", rls="Portal Admin, Founder, Business Head.")
 
 T("imports", "Platform", "CSV imports from the templates in templates/import.", """
@@ -1548,6 +1711,7 @@ rows_ok: int @sys -- Valid rows
 rows_error: int @sys -- Rows with errors
 errors: jsonb @sys -- [{row, column, message}]
 applied_at: timestamptz @sys -- Applied
+file_sha256: text @sys -- SHA-256 of the checked file (apply must send the same file)
 """, when="When migrating sheets", rls="Uploader, Portal Admin, Founder.")
 
 T("settings", "Platform", "Company settings: thresholds, cut-offs, billing rules, report time.", """
@@ -1584,6 +1748,7 @@ UNIQUES = {
     "thread_participants": [("pk", "thread_id person_id")],
     "message_reactions": [("pk", "message_id person_id emoji")],
     "notification_preferences": [("pk", "person_id kind")],
+    "notifications": [("where kind = 'digest'", "recipient_id group_key")],
     "ad_metrics_daily": [("unique", "ad_account_id date campaign_id")],
     "ad_spend_intraday": [("pk", "ad_account_id captured_at")],
     "social_metrics_daily": [("pk", "social_account_id date")],
@@ -1594,8 +1759,10 @@ UNIQUES = {
     "kpi_measurements": [("unique", "kpi_code subject_type subject_id period_start period_end")],
     "kpi_targets": [("unique", "kpi_code scope_type scope_id period_type effective_from")],
     "alerts": [("where state in ('open','acknowledged','snoozed')", "dedupe_key")],
-    "onboarding_items": [("unique", "brand_id item_code")],
+    "onboarding_items": [("unique", "brand_id opportunity_id item_code")],
+    "platform_access": [("unique", "brand_id platform")],
     "invoices": [("where kind = 'tax_invoice' and status <> 'void'", "brand_id contract_id period_month")],
+    "competitor_snapshots": [("unique", "competitor_id captured_on")],
     "budget_plans": [("unique", "brand_id month")],
     "client_reports": [("unique", "brand_id kind service_code period_start")],
     "sows": [("unique", "opportunity_id version")],
@@ -1604,6 +1771,7 @@ UNIQUES = {
     "people_costs": [("unique", "person_id effective_from")],
     "seo_keywords": [("unique", "site_id keyword")],
     "creators": [("unique", "platform handle")],
+    "campaign_creators": [("unique", "campaign_id creator_id")],
     "ad_accounts": [("unique", "platform external_id")],
     "ad_campaigns": [("unique", "ad_account_id external_id")],
     "ad_creatives": [("unique", "ad_account_id external_ad_id")],
@@ -1611,6 +1779,9 @@ UNIQUES = {
     "brand_members": [("where to_date is null", "brand_id person_id department_id")],
     "contract_services": [("unique", "contract_id service_id")],
     "meeting_participants": [("unique", "meeting_id person_id external_email")],
+    "calendar_busy": [("unique", "person_id gcal_event_id")],
+    "interviews": [("where meeting_id is not null", "meeting_id")],
+    "interview_feedback": [("unique", "interview_id person_id")],
     "access_requests": [("where status = 'pending'", "person_id scope_type scope_id")],
     "saved_views": [("unique", "person_id page_key name")],
     "person_setup_steps": [("unique", "person_id step_code")],
@@ -1696,8 +1867,8 @@ K("AM-10","account_manager","SOW signed on time","SOWs signed within 3 days of p
 # Talent (4.7)
 K("TAL-01","talent","Requisition intake completeness","Open requisitions with role, skills, urgency, owner and approval / open x 100.","requisitions.role_title requisitions.skills requisitions.urgency requisitions.approved_by","week")
 K("TAL-02","talent","Time to shortlist","Days from approval to first shortlist (median).","requisitions.approved_at requisitions.first_shortlist_on","cycle","days","down")
-K("TAL-03","talent","Shortlist quality","Candidates accepted for interview / candidates submitted x 100.","candidates.stage","month")
-K("TAL-04","talent","Interview coordination","Interviews scheduled by the agreed date / requested x 100.","meetings.kind meetings.starts_at","week")
+K("TAL-03","talent","Shortlist quality","Candidates accepted for interview / candidates submitted x 100.","candidates.stage candidate_stages.to_stage","month")
+K("TAL-04","talent","Interview coordination","Interviews scheduled by the agreed date / requested x 100.","interviews.wanted_by meetings.kind meetings.starts_at","week")
 K("TAL-05","talent","Offer acceptance","Offers accepted / offers issued x 100.","candidates.offer_issued_on candidates.offer_accepted","month")
 K("TAL-06","talent","Joining completion","Joined / accepted offers x 100.","candidates.offer_accepted candidates.joined","month")
 # Team Lead common (4.8)
@@ -1778,8 +1949,8 @@ def A(code, module, name, condition, first_to, escalation, severity, schedule, c
 A("task_overdue","Work","Task overdue","due_at passed and status not in approved, closed, cancelled.","Assignee","Team Lead after 3 days; Business Head and Founder after 7.","medium; high after 3 days","Every 15 min","Task approved, closed or cancelled, or due date moved (audited).","tasks.due_at tasks.status tasks.assignee_id",{"tl_after_days":3,"top_after_days":7})
 A("task_blocked","Work","Task blocked too long","status = blocked for more than 3 days.","Assignee and Team Lead","Business Head","high","Every 15 min","Status leaves blocked.","tasks.status task_events.at",{"days":3})
 A("task_review_waiting","Work","Review waiting","Submitted and not reviewed within the review SLA.","Reviewer","Team Lead after 2 working days.","medium","Every 15 min","A review decision is recorded.","tasks.submitted_at tasks.reviewed_at tasks.reviewer_id",{"working_days":1})
-A("daily_update_missing","Work","Daily update missing","No daily update by the cut-off on a working day for someone who must submit.","Person (reminder 18:00)","Team Lead next morning 09:30.","low","18:00 reminder, 19:00 mark","Update submitted.","daily_updates.work_date people.daily_update_required people.working_days holidays.day",{"remind":"18:00","cutoff":"19:00"})
-A("weekly_summary_missing","Work","Weekly summary missing","Team Lead has not submitted the weekly department summary by Monday 11:00.","Team Lead","Operations Head or Digital Marketing Head, then Business Head.","medium","Monday 11:00","Summary submitted.","department_summaries.week_start department_summaries.submitted_at",{"due":"Mon 11:00"})
+A("daily_update_missing","Work","Daily update missing","No daily update by the cut-off on a working day for someone who must submit.","Person (reminder 18:00)","Team Lead next morning 09:30.","low","18:00 reminder, 19:00 mark","Update submitted.","daily_updates.work_date people.daily_update_required people.working_days holidays.day")  # cut-off and reminder: settings.daily_update_cutoff and daily_update_reminder (P1-T15 round 2, one source)
+A("weekly_summary_missing","Work","Weekly summary missing","Team Lead has not submitted the weekly department summary by Monday 11:00.","Team Lead","Operations Head or Digital Marketing Head, then Business Head.","medium","Monday 11:00","Summary submitted.","department_summaries.week_start department_summaries.submitted_at")  # due: settings.weekly_summary_due (P1-T15 round 2, one source)
 A("blocker_unowned","Work","Blocker without owner or review date","Open blocker missing owner, next action or review date for 24 hours.","Team Lead","Operations Head","medium","Hourly","Fields filled or blocker resolved.","blockers.owner_id blockers.next_action blockers.review_on blockers.status",{"hours":24})
 A("handoff_not_accepted","Work","Handoff not accepted","Handoff requested and not accepted within 1 working day, or past due_on.","Receiving Team Lead","Operations Head","medium","Hourly","Accepted, declined or done.","handoffs.status handoffs.due_on handoffs.created_at",{"working_days":1})
 A("remark_overdue","Collaboration","Remark not answered","Thread with an assignee past due_at with status open or reopened.","Assignee","Their manager after 24 hours; the raiser sees it as overdue.","medium; high for escalation type","Every 15 min","Assignee replies, marks done, or the raiser resolves.","threads.due_at threads.status threads.assignee_id",{"manager_after_hours":24})
@@ -1789,15 +1960,15 @@ A("call_notes_missing","Sales","Call notes missing","Call held and notes not com
 A("deal_stuck","Sales","Deal stuck in a stage","More than 7 days in the same stage (stages lead to sow).","Lead owner or Account Manager","Head of Sales","medium","Daily 09:00","Stage changes.","opportunities.stage opportunities.stage_entered_at",{"days":7})
 A("growth_plan_missing","Sales","Growth plan not recorded","In growth_plan stage for 3 days without a growth plan record.","Account Manager","Head of Sales","medium","Daily 09:00","Growth plan recorded.","opportunities.stage growth_plans.opportunity_id",{"days":3})
 A("proposal_followup_due","Sales","Proposal not followed up","Proposal sent and follow_up_due_on passed with no follow-up logged.","Proposal owner (daily)","Head of Sales after 7 days.","medium","Daily 09:00","A follow-up is logged or the proposal is decided.","proposals.sent_at proposals.follow_up_due_on proposals.last_follow_up_at",{"head_after_days":7})
-A("proposal_approval_waiting","Sales","Proposal waiting for approval","Proposal or AI/Tech project waiting more than 3 days for internal approval.","Approver","Business Head","medium","Daily 09:00","Approved or returned.","proposals.status proposals.approved_at projects.waiting_since projects.approver_id",{"days":3})
-A("below_billing_rule","Sales","Below billing rule","Deal under the per-category monthly minimum or the per-deed minimum.","Lead owner","Business Head","medium","On save","Values raised or an approval is recorded.","contracts.below_billing_rule proposals.monthly_value proposals.value")
-A("sow_not_signed","Sales","SOW not signed","Payment received and SOW not written or not signed within 3 days.","Account Manager","Head of Sales","medium; high after 3 days","Daily 09:00","SOW marked signed.","sows.status sows.signed_on opportunities.won_at",{"days":3})
+A("proposal_approval_waiting","Sales","Project waiting for approval","AI/Tech project waiting more than 3 days for internal approval.","Approver","Business Head","medium","Daily 09:00","Approved or returned.","projects.status projects.waiting_since projects.approver_id",{"days":3})
+A("sow_approval_waiting","Sales","SOW waiting for approval","SOW sent for approval more than 3 days ago and not approved.","Business Head","Founder","medium","Daily 09:00","Approved, changed or withdrawn.","sows.status sows.review_requested_at sows.approved_at",{"days":3})
+A("sow_not_signed","Sales","SOW not signed","Payment received and SOW not written or not signed within 3 days.","Account Manager","Head of Sales","medium; high after 3 days","Daily 09:00","The latest SOW version is approved and signed.","sows.status sows.signed_on sows.approved_at opportunities.won_at",{"days":3})
 A("onboarding_incomplete","Sales","Onboarding incomplete","Onboarding open more than 7 days, or kickoff within 2 days with items pending.","Account Manager","Head of Sales and the delivery Team Lead.","medium","Daily 09:00","All items done or not applicable.","onboarding_items.status onboarding_items.due_on",{"days":7})
 A("invoice_not_sent","Billing","Invoice not sent","This month's invoice not sent by the 5th for an active client.","Account Manager","Head of Sales, Business Head","high","5th 10:00, then daily","Marked sent or synced as sent.","invoices.period_month invoices.sent_on brands.status brands.kind",{"day":5})
 A("invoice_unpaid","Billing","Invoice unpaid","Sent invoice past due_on and not paid.","Account Manager","Business Head after 7 days; Founder after 30.","high","Daily 10:00","Paid or voided.","invoices.due_on invoices.status invoices.paid_on")
 A("renewal_due","Billing","Renewal due","Contract renewal within 30 days and no account review held in the last 60 days.","Account Manager","Head of Sales","medium","Daily 09:00","Review held or contract renewed.","contracts.renewal_on calls.kind calls.held_at",{"days":30})
 A("client_issue_sla","Clients","Client issue past SLA","Client issue not responded by due_at.","Issue owner","Account Manager, then Digital Marketing Head or Operations Head.","high","Every 15 min","Responded.","client_issues.due_at client_issues.responded_at")
-A("brand_health_red","Clients","Brand turned red","Brand health set to red, or amber for 14 days.","Account Manager","Business Head and Founder","high","On change; daily","Health back to green or amber within 14 days.","brands.health brands.health_updated_at")
+A("brand_health_red","Clients","Brand turned red","Brand health set to red, or amber for 14 days.","Account Manager","Business Head and Founder","high","On change; daily","Health back to green or amber within 14 days.","brands.health brands.health_since")
 A("ad_spend_cap","Performance ads","Ad spend near or over cap","Today's spend at 85% (medium) or 100% (high) of daily_cap.","Ads owner","Digital Marketing Head at 100%.","medium; high at 100%","Hourly","Next day, or cap raised.","ad_spend_intraday.spend_today ad_accounts.daily_cap",{"warn_pct":85,"over_pct":100})
 A("roas_below_floor","Performance ads","ROAS below floor","Yesterday's ROAS under roas_floor on a sales-objective account with spend over 2,000 rupees.","Ads owner","Digital Marketing Head after 2 days in a row.","medium","Daily 08:00","ROAS back above the floor.","ad_metrics_daily.revenue ad_metrics_daily.spend ad_accounts.roas_floor ad_accounts.objective",{"min_spend_rupees":2000})
 A("budget_pacing_off","Performance ads","Budget pacing off","Month-to-date spend outside 80-110% of pace after day 5.","Ads owner","Digital Marketing Head","medium","Daily 08:00","Back inside the band.","ad_metrics_daily.spend ad_accounts.monthly_budget",{"low_pct":80,"high_pct":110})
@@ -1808,7 +1979,7 @@ A("posts_behind_plan","Social media","Posts behind plan","Published to date belo
 A("qc_skipped","Social media","Published without QC","A content item reached scheduled or published without qc_passed_at.","Social Team Lead","Digital Marketing Head","high","On change","QC recorded after the fact with a reason.","content_items.qc_passed_at content_items.status")
 A("client_report_not_sent","Insight","Client report not sent","Daily report not sent 15 minutes after due_at, or monthly report past due.","Account Manager","Digital Marketing Head","high","Every 15 min","Sent.","client_reports.due_at client_reports.sent_at")
 A("studio_item_late","Studio","Studio item late","Past due_on and not delivered.","Studio owner","Studio Team Lead after 1 day; Operations Head after 3.","medium","Daily 09:00","Delivered or date moved.","studio_items.due_on studio_items.delivered_on studio_items.stage")
-A("deliverables_behind","Catalogue","SOW deliverables behind","delivered_qty below the month's pro-rated planned_qty by more than 20% after the 15th.","Owning Team Lead","Account Manager and Operations Head.","medium","Daily 10:00","Back within 20%.","monthly_deliverables.planned_qty monthly_deliverables.delivered_qty",{"pct":20})
+A("deliverables_behind","Catalogue","SOW deliverables behind","delivered_qty below the month's pro-rated planned_qty by more than 20% after the 15th.","Owning Team Lead","Account Manager, then Digital Marketing Head or Operations Head.","medium","Daily 10:00","Back within 20%.","monthly_deliverables.planned_qty monthly_deliverables.delivered_qty monthly_deliverables.correction_qty",{"pct":20})
 A("meeting_conflict","Work","Meeting conflict","A person is a required participant in two overlapping meetings.","The person and both organisers","Head of Sales for client calls.","high","On create or change","One meeting moves or the person declines.","meetings.starts_at meetings.ends_at meeting_participants.person_id meeting_participants.required")
 A("access_request_pending","Collaboration","Access request waiting","Access request pending more than 24 hours.","Team Lead (or delegate)","Business Head","low","Hourly","Decided.","access_requests.status access_requests.created_at",{"hours":24})
 A("joining_documents_due","People","Joining documents due","New joiner's documents not complete 48 hours after joining.","HR","Business Head","medium","Daily 10:00","documents_complete true.","people_private.documents_complete people_private.documents_due_on")
@@ -1836,11 +2007,13 @@ NOTIFS = [
     ("remark_overdue",      "high",    1, "now",       0, 0, "A remark is past its reply-by time"),
     ("alert_raised",        "by_severity",1,"by_severity",1, 0, "A rule raised an alert you own"),
     ("alert_escalated",     "high",    1, "now",       1, 0, "An alert was escalated to you"),
+    ("alert_auto_resolved", "normal",  1, "if_unread", 0, 1, "A high or critical alert you own cleared itself"),
     ("task_assigned",       "normal",  1, "if_unread", 0, 1, "A task was assigned to you"),
     ("task_due_soon",       "normal",  1, "none",      0, 1, "A task is due in 24 hours"),
     ("task_submitted",      "normal",  1, "if_unread", 0, 1, "Work is waiting for your review"),
     ("task_returned",       "high",    1, "if_unread", 0, 0, "Your work came back with changes"),
     ("task_approved",       "low",     0, "none",      0, 1, "Your work was approved"),
+    ("issue_assigned",      "high",    1, "if_unread", 0, 0, "A client issue was assigned to you"),
     ("access_requested",    "normal",  1, "if_unread", 0, 1, "Someone asked for access"),
     ("access_decided",      "normal",  1, "if_unread", 0, 1, "Your access request was decided"),
     ("meeting_invite",      "normal",  1, "none",      0, 1, "You were added to a meeting"),
@@ -1851,8 +2024,9 @@ NOTIFS = [
     ("welcome",             "normal",  0, "now",       0, 0, "Welcome email: sign-in link and first steps"),
     ("new_joiner",          "normal",  1, "if_unread", 0, 1, "Someone joins your team; set their first tasks"),
     ("role_changed",        "high",    1, "now",       0, 0, "Your role or department changed; new steps are waiting"),
+    ("deal_amount",         "normal",  1, "if_unread", 0, 0, "A deal has an amount, or its amount changed"),
     ("setup_request",       "high",    1, "if_unread", 0, 0, "HR asked you to approve access or a role for a new joiner"),
-    ("sheet_ready",         "normal",  1, "none",      0, 1, "Your Google Sheet is ready, or HR added a column to it"),
+    # sheet_ready ("Your Google Sheet is ready") was removed by P1-T25 (panel only, 2026-12-24); no code sent it.
     ("digest",              "low",     0, "now",       0, 1, "Morning digest of open items"),
 ]
 
@@ -2058,6 +2232,38 @@ def write_alerts_doc():
     with open(os.path.join(ROOT, "docs/03a-alert-rules.generated.md"), "w", encoding="utf8", newline="\n") as f:
         f.write("".join(L))
 
+# Who can load each sheet (P1-T07, P1-T18 QA O-1, P1-T24). The upload rule is private.import_may_load
+# (docs/04 §3): the Portal Admin uploads any sheet, Finance invoices, payments and people_costs, HR people,
+# people_private and people_costs, and (P1-T24, user decision 2026-12-24) the Founder, the Business Head,
+# the Digital Marketing Head, the Operations Head, the Head of Sales, the Account Manager and the Team Lead
+# brands and brand_members. Every row is then written as the uploader, through RLS and the column guards,
+# so a sheet loads only for an uploader who may also write its rows; this map lists those real loaders,
+# a (code, note) pair when the role loads only some rows. The Portal Admin writes no business records
+# (docs/04 §1), so it loads only the reference sheets below. brands: only the Founder, the Business Head
+# and the Head of Sales insert brands (brands_insert), so the AM, DMH, Operations Head and Team Lead may
+# upload brands.csv but every row is refused; brand_members (can_edit_brand_members): the AM writes
+# members of its own brands, the Operations Head and the DMH people of units they head (or their home
+# unit, never management) on brands with a live line of that unit, the Team Lead people of its home or
+# led department on brands with a live line of it; never via grants or delegations, never themselves
+# (P1-T24 round 2). Sheets with no loader are
+# entered in the panel by the roles in "Filled by" until a go-live load is decided (P1-T07 report).
+IMPORT_LOADERS = {
+    "allowed_email_domains": ["admin"], "business_units": ["admin"], "departments": ["admin"],
+    "sectors": ["admin"], "services": ["admin"],
+    "people": ["hr"], "people_private": ["hr"], "people_costs": ["finance", "hr"],
+    "invoices": ["finance"], "payments": ["finance"],
+    "brands": ["founder", "bh", "sales_head"],
+    "brand_members": ["founder", "bh", "sales_head", ("am", "own brands"), ("dmh", "units it heads, once contracts exist"),
+                      ("ops", "units it heads, once contracts exist"), ("tl", "own or led department, once contracts exist")],
+}
+
+def loader_name(b):
+    code, note = b if isinstance(b, tuple) else (b, None)
+    name = ROLE_NAME[code]
+    if not note:
+        return name
+    return name[:-1] + f"; {note})" if name.endswith(")") else f"{name} ({note})"
+
 def write_templates():
     d = os.path.join(ROOT, "templates/import"); os.makedirs(d, exist_ok=True)
     for fn in os.listdir(d):
@@ -2076,11 +2282,14 @@ def write_templates():
         fillers = sorted({b for c in t["columns"] if c["imp"] for b in c["by"] if b in ROLE_CODES})
         rows.append((order.index(t["name"]) if t["name"] in order else 99, t, h, fillers))
     rows.sort(key=lambda r: r[0])
-    L = ["# CSV import templates\n\nGenerated by `spec/spec.py`. One file per sheet, header row only. Load them in the order below (later sheets refer to earlier ones) from **Admin, Imports** in the panel. Each file is validated row by row before anything is written; nothing is applied until every row passes.\n\n",
+    L = ["# CSV import templates\n\nGenerated by `spec/spec.py`. One file per sheet, header row only. Load them in the order below (later sheets refer to earlier ones) from **Admin, Imports** in the panel. One exception to the order: `brand_members.csv` (14) comes before contracts (16, 17, entered in the panel), so at go-live the Business Head loads it; the Digital Marketing Head, the Operations Head and the Team Lead can add people to a brand only once it has a contract with a service of their unit or department. Each file is validated row by row before anything is written; nothing is applied until every row passes.\n\n",
          "**Formats.** Dates `YYYY-MM-DD`. Times `YYYY-MM-DD HH:MM` in IST. Money columns end in `_inr` and take rupees (`35000` or `35000.50`); the importer stores paise. Yes/no columns take `true` or `false`. Lists (e.g. `services_interested`) are separated by `;`. Columns ending in `_email`, `_slug`, `_code` or `_key` refer to another sheet by that value (a person by work email, a brand by slug, a service by code).\n\n",
-         "**Never put passwords, tokens, bank account, card, PAN or Aadhaar numbers in any sheet.** The importer rejects columns it does not know.\n\n| Order | File | Filled by | Columns |\n|---|---|---|---|\n"]
+         "**Never put passwords, tokens, bank account, card, PAN or Aadhaar numbers in any sheet.** The importer rejects columns it does not know.\n\n",
+         "**Who loads a sheet.** \"Filled by\" is who owns the data in it. \"Loaded by\" is who can load the file: the upload rule (docs/04 §3) lets the Portal Admin upload any sheet, Finance its billing sheets, HR its people sheets, and the Founder, the Business Head and the leads and heads (Digital Marketing Head, Operations Head, Head of Sales, Account Manager, Team Lead) `brands.csv` and `brand_members.csv` (user decision 2026-12-24). Every row is then written as the uploader, through the same row and column rules as the panel. So a sheet loads only for an uploader who may also write its rows: the Account Manager, the Digital Marketing Head, the Operations Head and the Team Lead may upload `brands.csv` but every row is refused (only the Founder, the Business Head and the Head of Sales create brands); of `brand_members.csv` the Account Manager loads the rows of its own brands; the Digital Marketing Head and the Operations Head load people of a unit they head (or their home unit) onto brands with a live contract line of that same unit; the Team Lead loads people of its own or led department, for that department, onto brands with a live contract line of it. None of the three adds themselves, the Founder or the Business Head, or an `account_manager` row. Contracts come first: until a brand has a contract with a service of their unit or department, these three are refused with \"No live contract line of your unit or department on this brand yet\", so at go-live the Business Head loads all the members. The Portal Admin holds no business records (docs/04 §1), so it loads the reference sheets only. A sheet marked \"in the panel\" is entered on its page by the roles that fill it.\n\n",
+         "| Order | File | Filled by | Loaded by | Columns |\n|---|---|---|---|---|\n"]
     for i, (o, t, h, fillers) in enumerate(rows, 1):
-        L.append(f"| {i} | `{t['name']}.csv` | {', '.join(ROLE_NAME[b] for b in fillers) or 'Portal Admin'} | {', '.join(h)} |\n")
+        loaders = ', '.join(loader_name(b) for b in IMPORT_LOADERS.get(t['name'], [])) or 'in the panel (no uploader may write these rows)'
+        L.append(f"| {i} | `{t['name']}.csv` | {', '.join(ROLE_NAME[b] for b in fillers) or 'Portal Admin'} | {loaders} | {', '.join(h)} |\n")
     with open(os.path.join(d, "README.md"), "w", encoding="utf8", newline="\n") as f:
         f.write("".join(L))
     return len(rows)
@@ -2190,6 +2399,39 @@ SERVICES = [  # unit, department, code, name, deliverable unit
     ("ai_studio", "ai", "workflow_automation", "Workflow automation", "milestones"),
     ("ai_studio", "ai", "ai_consulting", "AI consulting", "hours"),
 ]
+# TODO(Q-16): a DRAFT of the 28 sectors (the prototype's list), used by brands, leads and the creator database,
+# until the real list is confirmed. Change a line here before go-live. Seeded once (on conflict do nothing), so a
+# name the Portal Admin changes stays; nothing is deleted (G-02).
+SECTORS = [  # code, name
+    ("beauty", "Beauty"), ("fashion", "Fashion"), ("food", "Food"), ("fitness_sports", "Fitness and sports"),
+    ("wellness", "Wellness"), ("tech_gadgets", "Tech and gadgets"), ("home_decor", "Home and decor"), ("travel", "Travel"),
+    ("parenting", "Parenting"), ("finance", "Finance"), ("education", "Education"), ("health", "Health"),
+    ("automotive", "Automotive"), ("gaming", "Gaming"), ("comedy", "Comedy"), ("music", "Music"),
+    ("lifestyle", "Lifestyle"), ("jewellery", "Jewellery"), ("real_estate", "Real estate"), ("pets", "Pets"),
+    ("books", "Books"), ("art_design", "Art and design"), ("business", "Business"), ("photography", "Photography"),
+    ("sustainability", "Sustainability"), ("regional", "Regional"), ("weddings", "Weddings"),
+    ("entertainment", "Entertainment"),
+]
+assert len(SECTORS) == 28 and len({c for c, _ in SECTORS}) == 28
+# TODO(Q-17): a DRAFT of the 28 Studio categories, until the list is confirmed. Seeded once (on conflict do
+# nothing), so names the Studio Team Lead changes at /studio/categories stay. Change a line here, or there.
+STUDIO_CATEGORIES = [  # code, name
+    ("product_photography", "Product photography"), ("model_photography", "Model photography"),
+    ("lifestyle_photography", "Lifestyle photography"), ("food_photography", "Food photography"),
+    ("fashion_photography", "Fashion and lookbook photography"), ("location_photography", "Store and location photography"),
+    ("event_photography", "Event photography"), ("team_photography", "Founder and team portraits"),
+    ("ad_film", "Ad film"), ("brand_film", "Brand film"), ("product_video", "Product video"),
+    ("reel", "Reels and short videos"), ("testimonial_video", "Testimonial video"),
+    ("explainer_video", "Explainer video"), ("event_video", "Event video"), ("podcast_video", "Podcast and interview video"),
+    ("ugc_video", "UGC video"), ("behind_the_scenes", "Behind the scenes"),
+    ("video_editing", "Video editing"), ("photo_retouching", "Photo retouching"),
+    ("motion_graphics", "Motion graphics"), ("animation_2d", "2D animation"), ("animation_3d", "3D animation and renders"),
+    ("social_creative", "Social media creatives"), ("ad_creative", "Ad creatives"),
+    ("marketplace_listing", "Marketplace listing images"), ("print_packaging", "Print and packaging design"),
+    ("ai_creative", "AI creatives"),
+]
+assert len(STUDIO_CATEGORIES) == 28 and len({c for c, _ in STUDIO_CATEGORIES}) == 28
+
 SETTINGS = {  # key: (value, description). Values marked Q-xx are placeholders until QUESTIONS.md is answered.
     "timezone": ("Asia/Kolkata", "Display time zone"),
     "daily_update_cutoff": ("19:00", "Daily update cut-off (Q-11)"),
@@ -2198,6 +2440,7 @@ SETTINGS = {  # key: (value, description). Values marked Q-xx are placeholders u
     "client_daily_report_time": ("07:30", "Client daily report time, AM or PM to confirm (Q-10)"),
     "billing_rules": ({"min_monthly_per_category_paise": 3500000, "min_per_deed_paise": 10000000}, "Billing minimums (Q-15)"),
     "client_issue_sla_hours": ({"critical": 2, "high": 4, "medium": 9, "low": 18}, "Client issue response SLA in working hours (Q-13)"),
+    "defect_sla_hours": ({"critical": 9, "high": 18, "medium": 45, "low": 90}, "Time to fix a defect in working hours, by severity; a day is 9 (P4-T08 default, not confirmed)"),
     "review_sla_working_days": (1, "Review turnaround SLA"),
     "lead_routing_sla_working_hours": (2, "Lead assignment SLA"),
     "lead_first_response_sla_working_hours": (4, "First response SLA"),
@@ -2221,6 +2464,8 @@ SETTINGS = {  # key: (value, description). Values marked Q-xx are placeholders u
         {"code": "figma", "label": "Figma seat", "owner": "team_lead"},
         {"code": "github", "label": "GitHub organisation", "owner": "team_lead"}],
         "Tools offered in the New joiner panel; each becomes a joiner checklist item for its owner (Q-41)"),
+    "people_requests_in_panel": ({"leave": True, "hr_requests": True}, "Whether leave and HR requests are asked for in the panel; set one to false when HRMS takes it over (Q-09)"),
+    "hr_request_sla_working_hours": (18, "HR request response time in working hours, 18 = 2 working days (placeholder, Q-09)"),
     "sheet_sync_minutes": (15, "How often each person's Google Sheet is read (F28)"),
     "people_sheets_folder": ("Shared drive / People sheets", "Where new Google Sheets are made; set by Portal Admin (Q-42)"),
     "page_owners": ({"ads": "department_lead", "content": "department_lead", "seo": "department_lead", "creators": "department_lead",
@@ -2336,6 +2581,13 @@ def write_reference_sql():
     for unit, dept, code, name, du in SERVICES:
         L.append(f"insert into public.services (unit_id, department_id, code, name, deliverable_unit, min_monthly_fee) select u.id, d.id, {q(code)}, {q(name)}, {q(du)}, 3500000 from public.business_units u, public.departments d where u.code = {q(unit)} and d.code = {q(dept)} on conflict (code) do update set name = excluded.name, unit_id = excluded.unit_id, department_id = excluded.department_id, deliverable_unit = excluded.deliverable_unit;\n")
     L.append("\n")
+    L.append("-- TODO(Q-16): draft list, to be confirmed. Never overwrites a name changed since.\n")
+    for code, name in SECTORS:
+        L.append(f"insert into public.sectors (code, name) values ({q(code)}, {q(name)}) on conflict (code) do nothing;\n")
+    L.append("-- TODO(Q-17): draft list, to be confirmed. Never overwrites a name changed in the panel.\n")
+    for code, name in STUDIO_CATEGORIES:
+        L.append(f"insert into public.studio_categories (code, name) values ({q(code)}, {q(name)}) on conflict (code) do nothing;\n")
+    L.append("\n")
     for k, (v, desc) in SETTINGS.items():
         L.append(f"insert into public.settings (key, value, description) values ({q(k)}, {q(json.dumps(v))}::jsonb, {q(desc)}) on conflict (key) do nothing;\n")
     L.append("\n")
@@ -2370,10 +2622,135 @@ def write_pgtap():
             tests.append(f"select has_column('public', {sql_lit(t['name'])}, {sql_lit(c['name'])}, '{t['name']}.{c['name']} exists');")
             if "req" in c["flags"] or "pk" in c["flags"]:
                 tests.append(f"select col_not_null('public', {sql_lit(t['name'])}, {sql_lit(c['name'])}, '{t['name']}.{c['name']} not null');")
+            if c["pii"]:
+                # The audit trigger (P1-T05) masks columns whose comment carries this marker.
+                tests.append(f"select ok(coalesce((select col_description(a.attrelid, a.attnum) from pg_attribute a where a.attrelid = 'public.{t['name']}'::regclass and a.attname = {sql_lit(c['name'])}) like '%[restricted personal data]%', false), '{t['name']}.{c['name']} is marked restricted, so the audit log masks it');")
+    npii = sum(1 for t in TABLES for c in t["columns"] if c["pii"])
+    tests.append(f"select is((select count(*)::int from pg_attribute a join pg_class r on r.oid = a.attrelid join pg_namespace n on n.oid = r.relnamespace where n.nspname = 'public' and r.relkind = 'r' and a.attnum > 0 and not a.attisdropped and col_description(a.attrelid, a.attnum) like '%[restricted personal data]%'), {npii}, 'exactly the {npii} spec pii columns carry the restricted marker');")
     body = "-- Generated by spec/spec.py. Fails when migrations drift from the spec.\nbegin;\nselect plan(%d);\n%s\nselect * from finish();\nrollback;\n" % (len(tests), "\n".join(tests))
     with open(os.path.join(d, "00_spec_columns.test.sql"), "w", encoding="utf8", newline="\n") as f:
         f.write(body)
     return len(tests)
+
+def notification_kind_rows():
+    """NOTIFS sorted by kind, the order the generated SQL and its pin test use."""
+    return sorted(NOTIFS, key=lambda n: n[0])
+
+def write_notification_kinds_sql():
+    """The notification kinds in SQL (P1-T12). spec/notification_kinds.sql holds the two functions the
+    database reads them from; a migration copies the file verbatim (supabase/migrations/*_14_cron.sql
+    first), and supabase/tests/schema/01_notification_kinds.test.sql pins what the database returns to
+    this list, so a spec change fails the test until a new migration copies the regenerated file."""
+    rows = notification_kind_rows()
+    def prio(n): return "null" if n[1] == "by_severity" else sql_lit(n[1])
+    kinds = ",\n    ".join(f"({sql_lit(n[0])}, {prio(n)}::public.notif_priority, {'true' if n[5] else 'false'})" for n in rows)
+    chans = ",\n    ".join(f"({sql_lit(n[0])}, {'true' if n[2] else 'false'}, {sql_lit(n[3])}, {'true' if n[4] else 'false'})" for n in rows)
+    sql = ("-- Generated by spec/spec.py from NOTIFS. Do not edit by hand. A migration copies this file verbatim;\n"
+           "-- supabase/tests/schema/01_notification_kinds.test.sql pins the database to the same list.\n"
+           "-- Needs schemas threads (P1-T09) and delivery (P1-T12).\n\n"
+           f"-- Kind, default priority (null = the caller passes it: alert_raised goes by severity) and whether a\n"
+           f"-- person may mute it. {len(rows)} kinds.\n"
+           "create or replace function threads.notification_kinds()\n"
+           "  returns table (kind text, priority public.notif_priority, can_mute boolean)\n"
+           "  language sql stable set search_path = public, pg_temp as $$\n"
+           f"  values\n    {kinds};\n$$;\n\n"
+           "-- Default channels per kind (in-app is always on): push, email (now, if_unread, digest, none or\n"
+           "-- by_severity) and WhatsApp (critical items only, for people who opted in).\n"
+           "create or replace function delivery.kind_channels()\n"
+           "  returns table (kind text, push boolean, email text, whatsapp boolean)\n"
+           "  language sql stable set search_path = public, pg_temp as $$\n"
+           f"  values\n    {chans};\n$$;\n")
+    with open(os.path.join(ROOT, "spec/notification_kinds.sql"), "w", encoding="utf8", newline="\n") as f:
+        f.write(sql)
+    want_k = ",\n         ".join(f"({sql_lit(n[0])}, {'null::text' if n[1] == 'by_severity' else sql_lit(n[1]) + '::text'}, {'true' if n[5] else 'false'})" for n in rows)
+    want_c = ",\n         ".join(f"({sql_lit(n[0])}, {'true' if n[2] else 'false'}, {sql_lit(n[3])}::text, {'true' if n[4] else 'false'})" for n in rows)
+    test = ("-- Generated by spec/spec.py from NOTIFS. Fails when the notification kinds in the database drift from\n"
+            "-- the spec: copy spec/notification_kinds.sql into a new migration after changing NOTIFS.\n"
+            "begin;\nselect plan(3);\n"
+            "select results_eq(\n  $$ select k.kind, k.priority::text, k.can_mute from threads.notification_kinds() k order by k.kind collate \"C\" $$,\n"
+            f"  $$ values\n         {want_k} $$,\n"
+            f"  'threads.notification_kinds(): the {len(rows)} kinds of the spec, with priority (null = by severity) and can_mute');\n"
+            "select results_eq(\n  $$ select k.kind, k.push, k.email, k.whatsapp from delivery.kind_channels() k order by k.kind collate \"C\" $$,\n"
+            f"  $$ values\n         {want_c} $$,\n"
+            f"  'delivery.kind_channels(): push, email and WhatsApp defaults of the {len(rows)} kinds');\n"
+            "select is_empty(\n  $$ select kind from threads.notification_kinds() except select kind from delivery.kind_channels() $$,\n"
+            "  'every kind notify() accepts has delivery defaults');\n"
+            "select * from finish();\nrollback;\n")
+    d = os.path.join(ROOT, "supabase", "tests", "schema"); os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, "01_notification_kinds.test.sql"), "w", encoding="utf8", newline="\n") as f:
+        f.write(test)
+
+def push_endpoint_check():
+    """The CHECK expression on push_subscriptions (P1-T11): an active row's endpoint is https, at most
+    PUSH_ENDPOINT_MAX characters, on a PUSH_HOSTS host or a subdomain of one, port 443 or none, then a
+    path with no space, control character or backslash (written \x5c: Postgres does not take "\\" in a
+    bracket expression). No user name or password can pass: '@' is not
+    allowed in the host part. Expired rows are exempt, so dispatch can always mark an old row expired."""
+    hosts = "|".join(h.replace(".", "\\.") for h in PUSH_HOSTS)
+    pattern = "^https://([a-z0-9-]+\\.)*(" + hosts + ")(:443)?/[^[:space:][:cntrl:]\\x5c]*$"
+    return f"expired_at is not null or (length(endpoint) <= {PUSH_ENDPOINT_MAX} and endpoint ~* {sql_lit(pattern)})"
+
+def write_push_endpoint():
+    """spec/push_hosts.json (read by the web pin test), spec/push_endpoint.sql (a migration copies it
+    verbatim) and supabase/tests/schema/02_push_endpoint.test.sql (pins the database to the spec)."""
+    NL = "\n"
+    for h in PUSH_HOSTS:
+        if not re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", h): problems.append(f"PUSH_HOSTS: bad host {h}")
+    expr = push_endpoint_check()
+    with open(os.path.join(ROOT, "spec/push_hosts.json"), "w", encoding="utf8", newline=NL) as f:
+        json.dump({"hosts": PUSH_HOSTS, "max_length": PUSH_ENDPOINT_MAX}, f, indent=1)
+    sql = NL.join([
+        "-- Generated by spec/spec.py from PUSH_HOSTS. Do not edit by hand. A migration copies this file verbatim;",
+        "-- supabase/tests/schema/02_push_endpoint.test.sql pins the database to the same check. A later change to",
+        "-- PUSH_HOSTS needs a new migration that replaces the constraint.",
+        "alter table public.push_subscriptions",
+        "  add constraint push_subscriptions_endpoint_allowed",
+        f"  check ({expr});", ""])
+    with open(os.path.join(ROOT, "spec/push_endpoint.sql"), "w", encoding="utf8", newline=NL) as f:
+        f.write(sql)
+    good = []
+    for h in PUSH_HOSTS:
+        good += [f"https://{h}/send/a1", f"https://a-1.b2.{h}/send/a2", f"https://{h}:443/w/?token=a3"]
+    bad = ["http://fcm.googleapis.com/send/b1", "https://push.example.test/send/b2",
+           "https://fcm.googleapis.com.evil.test/send/b3", "https://evilfcm.googleapis.com.test/send/b4",
+           "https://evil-fcm.googleapis.com.example/b5", "https://user@fcm.googleapis.com/send/b6",
+           "https://fcm.googleapis.com@evil.test/send/b7", "https://fcm.googleapis.com:8443/send/b8",
+           "https://fcm.googleapis.com", "https://fcm.googleapis.com?x=b10", "https://fcm.googleapis.com/send/b 11",
+           "https://fcm.googleapis.com/send" + "\\" + "b12", "https://fcm.googleapis.com/send/" + "x" * PUSH_ENDPOINT_MAX,
+           "ftp://fcm.googleapis.com/send/b14", "https://127.0.0.1/send/b15", "https://localhost/send/b16"]
+    tests = [
+        NL.join(["select is(",
+                 "  (select pg_get_constraintdef(c.oid) from pg_constraint c",
+                 "    where c.conrelid = 'public.push_subscriptions'::regclass and c.conname = 'push_subscriptions_endpoint_allowed'),",
+                 "  (select pg_get_constraintdef(c.oid) from pg_constraint c",
+                 "    where c.conrelid = 'pg_temp.spec_push'::regclass and c.conname = 'spec_push_endpoint_allowed'),",
+                 "  'push_subscriptions_endpoint_allowed is exactly the spec check (PUSH_HOSTS)');"]),
+        NL.join(["select is((select convalidated from pg_constraint",
+                 "    where conrelid = 'public.push_subscriptions'::regclass and conname = 'push_subscriptions_endpoint_allowed'), true,",
+                 "  'the check is validated: every stored row passes it');"])]
+    def label(e):
+        return (e if len(e) < 80 else e[:40] + f"... ({len(e)} characters)").replace("'", "''")
+    for e in good:
+        tests.append(f"select lives_ok($$ insert into pg_temp.spec_push (endpoint) values ({sql_lit(e)}) $$, 'allowed: {label(e)}');")
+    for e in bad:
+        tests.append(f"select throws_ok($$ insert into pg_temp.spec_push (endpoint) values ({sql_lit(e)}) $$, '23514', null, 'refused: {label(e)}');")
+    tests.append(NL.join(["select lives_ok($$ insert into pg_temp.spec_push (endpoint, expired_at) values ('https://push.example.test/old', now()) $$,",
+                          "  'an expired row is exempt, so dispatch can always mark an old row expired');"]))
+    tests.append(NL.join(["select throws_ok($$ update pg_temp.spec_push set expired_at = null where endpoint = 'https://push.example.test/old' $$, '23514', null,",
+                          "  'and it cannot become active again on a refused host');"]))
+    body = NL.join([
+        "-- Generated by spec/spec.py from PUSH_HOSTS. Fails when the push endpoint check in the database drifts",
+        "-- from the spec: copy spec/push_endpoint.sql into a new migration after changing PUSH_HOSTS.",
+        "begin;",
+        f"select plan({len(tests)});",
+        "create temporary table spec_push (endpoint text not null, expired_at timestamptz,",
+        f"  constraint spec_push_endpoint_allowed check ({expr}));",
+        *tests,
+        "select * from finish();",
+        "rollback;", ""])
+    d = os.path.join(ROOT, "supabase", "tests", "schema"); os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, "02_push_endpoint.test.sql"), "w", encoding="utf8", newline=NL) as f:
+        f.write(body)
 
 if __name__ == "__main__":
     parse()
@@ -2383,6 +2760,6 @@ if __name__ == "__main__":
             if not c["by"]: problems.append(f"{t['name']}.{c['name']}: nobody fills it")
     if problems:
         print("SPEC CHECK FAILED:"); [print(" -", p) for p in problems]; sys.exit(1)
-    write_json(); write_data_model(); write_sheets_and_kpis(); write_alerts_doc(); write_sql(); write_reference_sql(); nt = write_pgtap(); n = write_templates()
+    write_json(); write_data_model(); write_sheets_and_kpis(); write_alerts_doc(); write_sql(); write_reference_sql(); write_notification_kinds_sql(); write_push_endpoint(); nt = write_pgtap(); n = write_templates()
     ncols = sum(len(t["columns"]) for t in TABLES)
     print(f"ok: {len(TABLES)} tables, {ncols} columns, {len(ENUMS)} enums, {len(KPIS)} KPIs, {len(ALERTS)} alert rules, {len(NOTIFS)} notification kinds, {n} import templates, {nt} schema tests")

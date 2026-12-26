@@ -72,10 +72,7 @@
    "people.working_days",
    "holidays.day"
   ],
-  "params": {
-   "remind": "18:00",
-   "cutoff": "19:00"
-  }
+  "params": {}
  },
  {
   "code": "weekly_summary_missing",
@@ -91,9 +88,7 @@
    "department_summaries.week_start",
    "department_summaries.submitted_at"
   ],
-  "params": {
-   "due": "Mon 11:00"
-  }
+  "params": {}
  },
  {
   "code": "blocker_unowned",
@@ -264,16 +259,15 @@
  {
   "code": "proposal_approval_waiting",
   "module": "Sales",
-  "name": "Proposal waiting for approval",
-  "condition": "Proposal or AI/Tech project waiting more than 3 days for internal approval.",
+  "name": "Project waiting for approval",
+  "condition": "AI/Tech project waiting more than 3 days for internal approval.",
   "first_to": "Approver",
   "escalation": "Business Head",
   "severity": "medium",
   "schedule": "Daily 09:00",
   "clears_when": "Approved or returned.",
   "inputs": [
-   "proposals.status",
-   "proposals.approved_at",
+   "projects.status",
    "projects.waiting_since",
    "projects.approver_id"
   ],
@@ -282,21 +276,23 @@
   }
  },
  {
-  "code": "below_billing_rule",
+  "code": "sow_approval_waiting",
   "module": "Sales",
-  "name": "Below billing rule",
-  "condition": "Deal under the per-category monthly minimum or the per-deed minimum.",
-  "first_to": "Lead owner",
-  "escalation": "Business Head",
+  "name": "SOW waiting for approval",
+  "condition": "SOW sent for approval more than 3 days ago and not approved.",
+  "first_to": "Business Head",
+  "escalation": "Founder",
   "severity": "medium",
-  "schedule": "On save",
-  "clears_when": "Values raised or an approval is recorded.",
+  "schedule": "Daily 09:00",
+  "clears_when": "Approved, changed or withdrawn.",
   "inputs": [
-   "contracts.below_billing_rule",
-   "proposals.monthly_value",
-   "proposals.value"
+   "sows.status",
+   "sows.review_requested_at",
+   "sows.approved_at"
   ],
-  "params": {}
+  "params": {
+   "days": 3
+  }
  },
  {
   "code": "sow_not_signed",
@@ -307,10 +303,11 @@
   "escalation": "Head of Sales",
   "severity": "medium; high after 3 days",
   "schedule": "Daily 09:00",
-  "clears_when": "SOW marked signed.",
+  "clears_when": "The latest SOW version is approved and signed.",
   "inputs": [
    "sows.status",
    "sows.signed_on",
+   "sows.approved_at",
    "opportunities.won_at"
   ],
   "params": {
@@ -419,7 +416,7 @@
   "clears_when": "Health back to green or amber within 14 days.",
   "inputs": [
    "brands.health",
-   "brands.health_updated_at"
+   "brands.health_since"
   ],
   "params": {}
  },
@@ -603,13 +600,14 @@
   "name": "SOW deliverables behind",
   "condition": "delivered_qty below the month's pro-rated planned_qty by more than 20% after the 15th.",
   "first_to": "Owning Team Lead",
-  "escalation": "Account Manager and Operations Head.",
+  "escalation": "Account Manager, then Digital Marketing Head or Operations Head.",
   "severity": "medium",
   "schedule": "Daily 10:00",
   "clears_when": "Back within 20%.",
   "inputs": [
    "monthly_deliverables.planned_qty",
-   "monthly_deliverables.delivered_qty"
+   "monthly_deliverables.delivered_qty",
+   "monthly_deliverables.correction_qty"
   ],
   "params": {
    "pct": 20

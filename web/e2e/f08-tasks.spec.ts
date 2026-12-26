@@ -1,0 +1,442 @@
+import {
+  expect,
+  test,
+  type APIRequestContext,
+  type Browser,
+  type Page,
+} from "@playwright/test";
+import { expectNoAxeViolations } from "./helpers/axe";
+import {
+  isLocalDatabase,
+  isLocalSupabaseUrl,
+  localSql,
+  requireLocalSupabaseUrl,
+} from "./helpers/local-db";
+
+// F8 tasks (P1-T14): assign -> acknowledge -> start -> submit -> changes
+// requested -> rework -> submit -> approve on /tasks, against local Supabase.
+//
+// Settings (names only), as shell.spec.ts: NEXT_PUBLIC_SUPABASE_URL (local
+// only), NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, KIGANTO_TEST_SIGN_IN=on,
+// E2E_TEST_PASSWORD, E2E_DATABASE_URL (local only), E2E_PSQL (optional).
+//
+// People: two fixtures of this file in the seeded Social media department
+// (ids e2e14000-...), so the seeded Isha and Jai that shell.spec.ts links
+// are left alone when the files run in parallel:
+// - a Team Lead whose home department is Social media (a Team Lead's home
+//   department is in its scope, private.work_department_ids), who assigns
+//   and reviews;
+// - an employee of Social media, the assignee.
+// Each account signs in BEFORE it is linked (no sign_in audit row), as in
+// shell.spec.ts. Identity ids start with "e2e14-".
+//
+// Cleanup (afterAll, local database only): the fixtures' tasks with their
+// task_events and reviews, the test accounts and the links. The fixtures
+// act on tasks, so the append-only audit_log names them and they stay,
+// unlinked (as f-imports.spec.ts does, G-02, G-17).
+
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+const PUBLISHABLE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "";
+const TEST_PASSWORD = process.env.E2E_TEST_PASSWORD ?? "";
+const TEST_SIGN_IN_ON = process.env.KIGANTO_TEST_SIGN_IN === "on";
+const DATABASE_URL = process.env.E2E_DATABASE_URL ?? "";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+requireLocalSupabaseUrl(SUPABASE_URL);
+
+const ready =
+  isLocalSupabaseUrl(SUPABASE_URL) &&
+  PUBLISHABLE_KEY !== "" &&
+  TEST_PASSWORD.length >= 12 &&
+  TEST_SIGN_IN_ON &&
+  isLocalDatabase(DATABASE_URL);
+
+interface Person {
+  person: string;
+  email: string;
+  role: "team_lead" | "employee";
+  name: string;
+  display: string;
+}
+
+const LEAD: Person = {
+  person: "e2e14000-0000-4000-8000-000000000001",
+  email: "e2e14.lead@kigantoglobal.test",
+  role: "team_lead",
+  name: "E2E Lead Fixture",
+  display: "E2E Lead",
+};
+const WORKER: Person = {
+  person: "e2e14000-0000-4000-8000-000000000002",
+  email: "e2e14.worker@kigantoglobal.test",
+  role: "employee",
+  name: "E2E Worker Fixture",
+  display: "E2E Worker",
+};
+
+const TITLE = "E2E14 write the March caption set";
+
+async function ensureTestAccount(request: APIRequestContext, email: string) {
+  const response = await request.post(`${SUPABASE_URL}/auth/v1/signup`, {
+    headers: {
+      apikey: PUBLISHABLE_KEY,
+      Authorization: `Bearer ${PUBLISHABLE_KEY}`,
+      "Content-Type": "application/json",
+    },
+    data: { email, password: TEST_PASSWORD },
+    failOnStatusCode: false,
+  });
+  if (response.ok()) return;
+  const body = (await response.json()) as { error_code?: string };
+  expect(body.error_code, `sign-up of ${email}`).toBe("user_already_exists");
+}
+
+function addFixture(who: Person) {
+  localSql(
+    `insert into public.people (id, work_email, full_name, display_name, role, unit_id, department_id,
+                                manager_id, employment_status)
+     select :'person', :'email', :'name', :'display', :'role'::public.app_role, d.unit_id, d.id,
+            case when :'role' = 'employee' then :'lead'::uuid end, 'active'
+     from public.departments d where d.code = 'social_media'
+     on conflict (id) do update set employment_status = 'active', exit_on = null, auth_user_id = null;`,
+    {
+      person: who.person,
+      email: who.email,
+      name: who.name,
+      display: who.display,
+      role: who.role,
+      lead: LEAD.person,
+    },
+  );
+}
+
+function authUser(who: Person): string {
+  return localSql(`select id from auth.users where lower(email) = :'email';`, {
+    email: who.email,
+  });
+}
+
+/** Stands in for a first Google sign-in: the linking trigger sets people.auth_user_id. */
+function link(who: Person) {
+  const user = authUser(who);
+  expect(user).toMatch(UUID);
+  localSql(
+    `insert into auth.identities (provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+     values ('e2e14-' || :'user', :'user'::uuid,
+             jsonb_build_object('iss', 'https://accounts.google.com', 'sub', 'e2e14-' || :'user',
+                                'email', :'email', 'email_verified', true),
+             'google', now(), now(), now());`,
+    { user, email: who.email },
+  );
+  expect(
+    localSql(`select auth_user_id from public.people where id = :'person';`, {
+      person: who.person,
+    }),
+  ).toBe(user);
+}
+
+function unlink(who: Person) {
+  localSql(
+    `update public.people set auth_user_id = null, first_sign_in_at = null where id = :'person';
+     delete from auth.identities where provider_id like 'e2e14-%'
+       and user_id in (select id from auth.users where lower(email) = :'email');
+     delete from auth.users where lower(email) = :'email';
+     delete from public.people where id = :'person'
+       and not exists (select 1 from public.audit_log where actor_id = :'person');`,
+    { person: who.person, email: who.email },
+  );
+}
+
+/** What this file leaves in business tables: the fixtures' tasks, their history and reviews. */
+function removeTaskData() {
+  localSql(
+    `create temp table e2e14_tasks as
+       select id from public.tasks
+       where assigned_by in (:'lead', :'worker') or assignee_id in (:'lead', :'worker');
+     delete from public.reviews where record_type = 'task' and record_id in (select id from e2e14_tasks);
+     delete from public.task_events where task_id in (select id from e2e14_tasks);
+     delete from public.tasks where id in (select id from e2e14_tasks);`,
+    { lead: LEAD.person, worker: WORKER.person },
+  );
+}
+
+/**
+ * Runs SQL as the signed-in person (role authenticated, their JWT subject),
+ * the way PostgREST does, so RLS and the guards apply. Returns the error
+ * text, or "" when the statement went through.
+ */
+function asPerson(
+  who: Person,
+  sql: string,
+  vars: Record<string, string> = {},
+): string {
+  try {
+    localSql(
+      `begin;
+       set local role authenticated;
+       select set_config('request.jwt.claims',
+                         json_build_object('sub', :'user', 'role', 'authenticated')::text, true);
+       ${sql};
+       commit;`,
+      { ...vars, user: authUser(who) },
+    );
+    return "";
+  } catch (error) {
+    const stderr = (error as { stderr?: string }).stderr ?? String(error);
+    return stderr;
+  }
+}
+
+async function signInAndLink(
+  page: Page,
+  request: APIRequestContext,
+  who: Person,
+) {
+  await ensureTestAccount(request, who.email);
+  await page.goto("/login/test?next=%2Ftasks");
+  await page.getByLabel("Test account email").fill(who.email);
+  await page.getByLabel("Password").fill(TEST_PASSWORD);
+  await page
+    .getByRole("button", { name: "Sign in with a test account" })
+    .click();
+  await expect(page).toHaveURL((url) => url.pathname === "/no-access");
+  link(who);
+  await page.goto("/tasks");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Tasks" }),
+  ).toBeVisible();
+}
+
+async function newPage(browser: Browser) {
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 900 },
+  });
+  return context.newPage();
+}
+
+async function move(page: Page, label: string) {
+  await page.getByRole("button", { name: label, exact: true }).click();
+}
+
+async function expectStatus(page: Page, label: string) {
+  await expect(
+    page
+      .getByRole("heading", { level: 1 })
+      .locator("xpath=following-sibling::*[1]"),
+  ).toHaveText(label);
+}
+
+test.describe("F8 tasks", () => {
+  test.skip(
+    !ready,
+    "needs Supabase, KIGANTO_TEST_SIGN_IN=on, E2E_TEST_PASSWORD and the local E2E_DATABASE_URL",
+  );
+  test.describe.configure({ mode: "default" });
+
+  test.beforeAll(() => {
+    removeTaskData();
+    for (const who of [LEAD, WORKER]) unlink(who);
+    addFixture(LEAD);
+    addFixture(WORKER);
+  });
+  test.afterAll(() => {
+    removeTaskData();
+    for (const who of [WORKER, LEAD]) unlink(who);
+  });
+
+  test("assign, acknowledge, submit, changes requested, approve; first_pass; the assignee cannot move due_at", async ({
+    browser,
+    request,
+  }) => {
+    test.setTimeout(240_000);
+    const lead = await newPage(browser);
+    const worker = await newPage(browser);
+    await signInAndLink(lead, request, LEAD);
+    await signInAndLink(worker, request, WORKER);
+
+    // 1. The Team Lead assigns a task (docs/02 F8); the database gives the key.
+    await lead.getByRole("link", { name: "New task" }).first().click();
+    await expect(
+      lead.getByRole("heading", { level: 1, name: "New task" }),
+    ).toBeVisible();
+    await expectNoAxeViolations(lead, "/tasks/new");
+    await lead.getByLabel("Title (required)").fill(TITLE);
+    await lead
+      .getByLabel("Expected outcome")
+      .fill("Twelve captions, approved tone, in the brand sheet.");
+    await expect(lead.getByLabel("Department (required)")).toHaveValue(
+      /[0-9a-f-]{36}/,
+    );
+    await lead
+      .getByLabel("Assignee (required)")
+      .selectOption({ label: WORKER.display });
+    await lead.getByLabel("Priority (required)").selectOption("high");
+    await lead.getByRole("button", { name: "Create task" }).click();
+    await expect(lead).toHaveURL(/\/tasks\/KG-\d+$/);
+    const key = decodeURIComponent(
+      new URL(lead.url()).pathname.split("/").pop() ?? "",
+    );
+    await expect(lead.getByRole("heading", { level: 1 })).toContainText(TITLE);
+    await expectStatus(lead, "Assigned");
+    await expect(
+      lead.getByRole("button", { name: `Remarks on ${key} · ${TITLE}` }),
+    ).toBeVisible();
+    const taskId = localSql(`select id from public.tasks where key = :'key';`, {
+      key,
+    });
+    expect(taskId).toMatch(UUID);
+    expect(
+      localSql(
+        `select assigned_by || ' ' || assignee_id || ' ' || status from public.tasks where id = :'id';`,
+        {
+          id: taskId,
+        },
+      ),
+    ).toBe(`${LEAD.person} ${WORKER.person} assigned`);
+
+    // 2. The assignee finds it in My tasks and works it through to submitted.
+    await worker.goto("/tasks");
+    const row = worker.locator(`tr[data-task-key="${key}"]`);
+    await expect(row).toContainText(TITLE);
+    await expectNoAxeViolations(worker, "/tasks");
+    await row.getByRole("link", { name: key }).click();
+    await expect(worker).toHaveURL(new RegExp(`/tasks/${key}$`));
+    await move(worker, "Acknowledge");
+    await expectStatus(worker, "Acknowledged");
+    await move(worker, "Start work");
+    await expectStatus(worker, "In progress");
+    // The assignee is never offered the decision.
+    await expect(worker.getByRole("button", { name: "Approve" })).toHaveCount(
+      0,
+    );
+    await move(worker, "Submit for review");
+    const submit = worker.getByRole("form", { name: "Submit for review" });
+    await submit
+      .getByLabel("Evidence link (optional)")
+      .fill("https://example.com/e2e14/captions-v1");
+    await submit.getByRole("button", { name: "Submit for review" }).click();
+    await expectStatus(worker, "Submitted");
+    await expectNoAxeViolations(worker, "/tasks/[key] submitted");
+
+    // 3. The assignee cannot move due_at (docs/04 §4), whatever path it takes.
+    const dueBefore = localSql(
+      `select due_at from public.tasks where id = :'id';`,
+      { id: taskId },
+    );
+    const refused = asPerson(
+      WORKER,
+      `update public.tasks set due_at = due_at + interval '3 days' where id = :'id'`,
+      { id: taskId },
+    );
+    expect(refused).toMatch(
+      /does not move the due date|row-level security|permission/,
+    );
+    expect(
+      localSql(`select due_at from public.tasks where id = :'id';`, {
+        id: taskId,
+      }),
+    ).toBe(dueBefore);
+
+    // 4. The Team Lead asks for changes: a note is required.
+    await lead.goto("/tasks?view=review");
+    await expect(lead.locator(`tr[data-task-key="${key}"]`)).toBeVisible();
+    await lead.goto(`/tasks/${key}`);
+    await expectStatus(lead, "Submitted");
+    await move(lead, "Request changes");
+    const changes = lead.getByRole("form", { name: "What should change?" });
+    await changes.getByRole("button", { name: "Request changes" }).click();
+    // The browser refuses the empty required note; nothing moved.
+    await expectStatus(lead, "Submitted");
+    await changes
+      .getByLabel("Note for the assignee (required)")
+      .fill("Shorten captions 4 and 9.");
+    await changes.getByRole("button", { name: "Request changes" }).click();
+    await expectStatus(lead, "Changes requested");
+    await expect(lead.getByText("Round 1")).toBeVisible();
+    await expect(
+      lead.getByText("Shorten captions 4 and 9.").first(),
+    ).toBeVisible();
+
+    // 5. The assignee reworks and submits again.
+    await worker.reload();
+    await expectStatus(worker, "Changes requested");
+    await move(worker, "Start the changes");
+    await expectStatus(worker, "In progress");
+    await move(worker, "Submit for review");
+    await worker
+      .getByRole("form", { name: "Submit for review" })
+      .getByRole("button", { name: "Submit for review" })
+      .click();
+    await expectStatus(worker, "Submitted");
+
+    // 6. The Team Lead approves with a score.
+    await lead.reload();
+    await move(lead, "Approve");
+    const approve = lead.getByRole("form", { name: "Approve this task" });
+    await approve.getByLabel("Quality score (optional)").selectOption("4");
+    await approve.getByRole("button", { name: "Approve" }).click();
+    await expectStatus(lead, "Approved");
+    await expect(lead.getByText("No, changes were requested")).toBeVisible();
+    await expectNoAxeViolations(lead, "/tasks/[key] approved");
+
+    // first_pass is false (changes were requested first), set by the database.
+    expect(
+      localSql(
+        `select first_pass || ' ' || (approved_at is not null) || ' ' || (reviewed_at < approved_at)
+           || ' ' || (acknowledged_at is not null) || ' ' || (started_at is not null)
+         from public.tasks where id = :'id';`,
+        { id: taskId },
+      ),
+    ).toBe("false true true true true");
+    expect(
+      localSql(
+        `select string_agg(round || ':' || decision || ':' || coalesce(score::text, '-'), ',' order by round)
+         from public.reviews where record_type = 'task' and record_id = :'id';`,
+        { id: taskId },
+      ),
+    ).toBe("1:changes_requested:-,2:approved:4");
+    expect(
+      localSql(
+        `select string_agg(to_value, ',' order by at) from public.task_events
+         where task_id = :'id' and kind = 'status';`,
+        { id: taskId },
+      ),
+    ).toBe(
+      "acknowledged,in_progress,submitted,changes_requested,in_progress,submitted,approved",
+    );
+
+    // 7. A task approved at its first review gets first_pass true (same rules, through task_move).
+    const second = localSql(
+      `insert into public.tasks (key, title, department_id, unit_id, assigned_by, assignee_id, priority, effort, due_at, status)
+       select '', 'E2E14 second task', d.id, d.unit_id, :'lead', :'worker', 'normal', 's',
+              now() + interval '2 days', 'assigned'
+       from public.departments d where d.code = 'social_media'
+       returning id;`,
+      { lead: LEAD.person, worker: WORKER.person },
+    );
+    expect(second).toMatch(UUID);
+    for (const to of ["in_progress", "submitted"]) {
+      expect(
+        asPerson(WORKER, `select * from public.task_move(:'id', :'to')`, {
+          id: second,
+          to,
+        }),
+      ).toBe("");
+    }
+    expect(
+      asPerson(
+        LEAD,
+        `select * from public.task_move(:'id', 'approved', null, null, 5)`,
+        { id: second },
+      ),
+    ).toBe("");
+    expect(
+      localSql(`select first_pass from public.tasks where id = :'id';`, {
+        id: second,
+      }),
+    ).toBe("t");
+
+    await lead.context().close();
+    await worker.context().close();
+  });
+});

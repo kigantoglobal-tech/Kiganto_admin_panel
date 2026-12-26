@@ -258,11 +258,12 @@ name: text req imp @admin -- e.g. Fitness and sports
 T("studio_categories", "Organisation", "The 28 Studio production categories (list to be confirmed).", """
 code: text req uniq imp @tl -- e.g. product_photography
 name: text req imp @tl -- Display name
+active: boolean req def:true @tl -- Offered on new items; false keeps the category on old items only (nothing is deleted)
 """, nk="code", when="Once", rls="Everyone reads. Studio Team Lead writes.")
 
 # ---------------- Clients ----------------
 T("brands", "Clients", "Every client brand and Kiganto's own internal brands.", """
-slug: text req uniq imp @am/sales_head -- URL key, e.g. urban-threads
+slug: text req uniq imp @am/sales_head -- URL key, e.g. urban-threads. Made from the name when left blank; a new name keeps it, so old links work
 name: text req imp @am/sales_head -- Brand name
 legal_name: text imp @am/finance -- For invoices
 kind: enum:brand_kind req def:'client' imp @sales_head/bh -- client or internal
@@ -299,6 +300,8 @@ is_approver: boolean def:false imp @am -- Approves creatives
 receives_daily_report: boolean def:false imp @am -- Gets the 7:30 report
 whatsapp_opt_in: boolean def:false imp @am -- Agreed to WhatsApp messages (record when)
 whatsapp_opt_in_at: timestamptz @am -- When consent was given
+archived_at: timestamptz @sys -- When the contact was archived (kept, never deleted). Archived contacts receive nothing: every reader leaves them out
+archived_by: uuid fk:people @sys -- Who archived it
 """, when="At onboarding; when people change", rls="Same as the brand. Phone and email hidden from employees who are only observers.")
 
 T("brand_members", "Clients", "Who works on which brand, with history kept (to_date set, never deleted).", """
@@ -315,6 +318,8 @@ brand_id: uuid req fk:brands imp @am/tl -- Brand
 kind: enum:link_kind req imp @am/tl -- Which platform
 label: text imp @am/tl -- Button text
 url: text req imp @am/tl -- https address only
+archived_at: timestamptz @sys -- When the link was archived (kept, never deleted)
+archived_by: uuid fk:people @sys -- Who archived it
 """, when="At onboarding", rls="Same as the brand.")
 
 T("client_issues", "Clients", "Client queries and complaints, for response and resolution SLAs.", """
@@ -673,6 +678,7 @@ accepted_by: uuid fk:people @tl -- Receiving Team Lead
 accepted_at: timestamptz @sys -- When accepted
 notes_complete: boolean def:false @emp -- Handed over with notes, links and next action
 decline_reason: text @tl -- Why the receiving side declined; required when declined (docs/02 F9)
+studio_item_id: uuid fk:studio_items @tl/emp -- Studio item handed over (from Studio only; same brand, delivered with its files; docs/02 F13)
 """, when="When work crosses departments", rls="Both departments, their managers, Operations Head, Founder, Business Head.")
 
 T("reviews", "Work", "Every review decision on a task, content item, studio item, milestone or creator post. Feeds first-pass quality.", """
@@ -685,6 +691,8 @@ score: int @tl -- Optional 1-5 quality score
 note: text @tl/am -- Required for changes_requested
 decided_at: timestamptz req def:now() @sys -- When
 submitted_at: timestamptz @sys -- When it was submitted (turnaround)
+kind: text req def:'internal' @sys -- internal, or client (the client's answer to a studio item, written down for them)
+files_url: text @sys -- The final files link a studio approval was given for; it must be the item's link at that moment
 """, when="Every review", rls="Same as the reviewed record.")
 
 T("daily_updates", "Work", "Five-field end-of-day update (blueprint 5.4). Missing shows as missing, never as no work.", """
@@ -1020,16 +1028,20 @@ owner_id: uuid req fk:people imp @tl -- Owner
 sow_item_id: uuid fk:sow_items @tl -- SOW line it delivers
 brief_ready: boolean def:false @emp/tl -- Brief, shot list, product and resources ready
 brief_ready_at: timestamptz @sys -- When
-shot_list_url: text @emp -- Shot list
+shot_list_url: text @emp -- Brief or shot list (https link)
 shoot_date: date imp @tl -- Shoot date
 location: text @tl -- Location
 due_on: date req imp @tl -- Delivery due
 delivered_on: date @emp -- Delivered
-asset_url: text @emp -- Final files (Drive)
+asset_url: text @emp -- Final files (Drive, https link)
 handover_ok: boolean @tl -- Files named, organised and shared
 rework: boolean def:false @tl -- Needed rework from internal error
 rework_reason: text @tl -- Why
 updated_by_name: text gen @sys -- Last person who updated (shown on the board)
+worker_ids: uuid[] @sys -- Everyone who owned it since production first started or put in final files; they do not review it or check its handover
+handover_files_url: text @sys -- The files link the Team Lead saw when they checked it; it must be the item's link at that moment
+approved_by_id: uuid fk:people @sys -- Who approved the current work in internal review; empty again when it goes back or its files change
+client_approved_at: timestamptz @sys -- When the client's approval of the current work was recorded; empty again when it goes back or its files change
 """, when="Daily as production moves", rls="Brand visibility; Studio department; Operations Head.")
 
 # ---------------- AI and Tech ----------------
@@ -2301,6 +2313,24 @@ SECTORS = [  # code, name
     ("entertainment", "Entertainment"),
 ]
 assert len(SECTORS) == 28 and len({c for c, _ in SECTORS}) == 28
+# TODO(Q-17): a DRAFT of the 28 Studio categories, until the list is confirmed. Seeded once (on conflict do
+# nothing), so names the Studio Team Lead changes at /studio/categories stay. Change a line here, or there.
+STUDIO_CATEGORIES = [  # code, name
+    ("product_photography", "Product photography"), ("model_photography", "Model photography"),
+    ("lifestyle_photography", "Lifestyle photography"), ("food_photography", "Food photography"),
+    ("fashion_photography", "Fashion and lookbook photography"), ("location_photography", "Store and location photography"),
+    ("event_photography", "Event photography"), ("team_photography", "Founder and team portraits"),
+    ("ad_film", "Ad film"), ("brand_film", "Brand film"), ("product_video", "Product video"),
+    ("reel", "Reels and short videos"), ("testimonial_video", "Testimonial video"),
+    ("explainer_video", "Explainer video"), ("event_video", "Event video"), ("podcast_video", "Podcast and interview video"),
+    ("ugc_video", "UGC video"), ("behind_the_scenes", "Behind the scenes"),
+    ("video_editing", "Video editing"), ("photo_retouching", "Photo retouching"),
+    ("motion_graphics", "Motion graphics"), ("animation_2d", "2D animation"), ("animation_3d", "3D animation and renders"),
+    ("social_creative", "Social media creatives"), ("ad_creative", "Ad creatives"),
+    ("marketplace_listing", "Marketplace listing images"), ("print_packaging", "Print and packaging design"),
+    ("ai_creative", "AI creatives"),
+]
+assert len(STUDIO_CATEGORIES) == 28 and len({c for c, _ in STUDIO_CATEGORIES}) == 28
 
 SETTINGS = {  # key: (value, description). Values marked Q-xx are placeholders until QUESTIONS.md is answered.
     "timezone": ("Asia/Kolkata", "Display time zone"),
@@ -2451,6 +2481,9 @@ def write_reference_sql():
     L.append("-- TODO(Q-16): draft list, to be confirmed. Never overwrites a name changed since.\n")
     for code, name in SECTORS:
         L.append(f"insert into public.sectors (code, name) values ({q(code)}, {q(name)}) on conflict (code) do nothing;\n")
+    L.append("-- TODO(Q-17): draft list, to be confirmed. Never overwrites a name changed in the panel.\n")
+    for code, name in STUDIO_CATEGORIES:
+        L.append(f"insert into public.studio_categories (code, name) values ({q(code)}, {q(name)}) on conflict (code) do nothing;\n")
     L.append("\n")
     for k, (v, desc) in SETTINGS.items():
         L.append(f"insert into public.settings (key, value, description) values ({q(k)}, {q(json.dumps(v))}::jsonb, {q(desc)}) on conflict (key) do nothing;\n")

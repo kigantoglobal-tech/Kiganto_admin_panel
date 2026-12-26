@@ -77,6 +77,35 @@ insert into public.sectors (code, name) values ('sustainability', 'Sustainabilit
 insert into public.sectors (code, name) values ('regional', 'Regional') on conflict (code) do nothing;
 insert into public.sectors (code, name) values ('weddings', 'Weddings') on conflict (code) do nothing;
 insert into public.sectors (code, name) values ('entertainment', 'Entertainment') on conflict (code) do nothing;
+-- TODO(Q-17): draft list, to be confirmed. Never overwrites a name changed in the panel.
+insert into public.studio_categories (code, name) values ('product_photography', 'Product photography') on conflict (code) do nothing;
+insert into public.studio_categories (code, name) values ('model_photography', 'Model photography') on conflict (code) do nothing;
+insert into public.studio_categories (code, name) values ('lifestyle_photography', 'Lifestyle photography') on conflict (code) do nothing;
+insert into public.studio_categories (code, name) values ('food_photography', 'Food photography') on conflict (code) do nothing;
+insert into public.studio_categories (code, name) values ('fashion_photography', 'Fashion and lookbook photography') on conflict (code) do nothing;
+insert into public.studio_categories (code, name) values ('location_photography', 'Store and location photography') on conflict (code) do nothing;
+insert into public.studio_categories (code, name) values ('event_photography', 'Event photography') on conflict (code) do nothing;
+insert into public.studio_categories (code, name) values ('team_photography', 'Founder and team portraits') on conflict (code) do nothing;
+insert into public.studio_categories (code, name) values ('ad_film', 'Ad film') on conflict (code) do nothing;
+insert into public.studio_categories (code, name) values ('brand_film', 'Brand film') on conflict (code) do nothing;
+insert into public.studio_categories (code, name) values ('product_video', 'Product video') on conflict (code) do nothing;
+insert into public.studio_categories (code, name) values ('reel', 'Reels and short videos') on conflict (code) do nothing;
+insert into public.studio_categories (code, name) values ('testimonial_video', 'Testimonial video') on conflict (code) do nothing;
+insert into public.studio_categories (code, name) values ('explainer_video', 'Explainer video') on conflict (code) do nothing;
+insert into public.studio_categories (code, name) values ('event_video', 'Event video') on conflict (code) do nothing;
+insert into public.studio_categories (code, name) values ('podcast_video', 'Podcast and interview video') on conflict (code) do nothing;
+insert into public.studio_categories (code, name) values ('ugc_video', 'UGC video') on conflict (code) do nothing;
+insert into public.studio_categories (code, name) values ('behind_the_scenes', 'Behind the scenes') on conflict (code) do nothing;
+insert into public.studio_categories (code, name) values ('video_editing', 'Video editing') on conflict (code) do nothing;
+insert into public.studio_categories (code, name) values ('photo_retouching', 'Photo retouching') on conflict (code) do nothing;
+insert into public.studio_categories (code, name) values ('motion_graphics', 'Motion graphics') on conflict (code) do nothing;
+insert into public.studio_categories (code, name) values ('animation_2d', '2D animation') on conflict (code) do nothing;
+insert into public.studio_categories (code, name) values ('animation_3d', '3D animation and renders') on conflict (code) do nothing;
+insert into public.studio_categories (code, name) values ('social_creative', 'Social media creatives') on conflict (code) do nothing;
+insert into public.studio_categories (code, name) values ('ad_creative', 'Ad creatives') on conflict (code) do nothing;
+insert into public.studio_categories (code, name) values ('marketplace_listing', 'Marketplace listing images') on conflict (code) do nothing;
+insert into public.studio_categories (code, name) values ('print_packaging', 'Print and packaging design') on conflict (code) do nothing;
+insert into public.studio_categories (code, name) values ('ai_creative', 'AI creatives') on conflict (code) do nothing;
 
 insert into public.settings (key, value, description) values ('timezone', '"Asia/Kolkata"'::jsonb, 'Display time zone') on conflict (key) do nothing;
 insert into public.settings (key, value, description) values ('daily_update_cutoff', '"19:00"'::jsonb, 'Daily update cut-off (Q-11)') on conflict (key) do nothing;

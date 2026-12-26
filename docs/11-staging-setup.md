@@ -196,6 +196,24 @@ docs/10 step 8.8 may already have turned Google on in the staging project, befor
    - "/login is not the Kiganto OS page": the project's address and `STAGING_APP_ORIGIN` differ. Correct the `STAGING_APP_ORIGIN` variable (step 4.3) and `APP_URL` (step 6) to match the project, then **Re-run all jobs**. If it is the project's name that must change, follow the order in step 1.3.
    - "/login says sign-in is not set up": the two Supabase values are missing on Netlify (step 2.6). Add them, then **Re-run all jobs**: they are read when the app is built.
    - "inserted before the last migration": a migration sorts before one already applied. Ask the coordinator; the run can be started by hand (**Run workflow**, branch `staging`, tick `include_all`).
+
+   **Before a deploy that brings the brand rules (P2-T01, P2-T10) to a database that already has brands**, run this in the **SQL Editor**. It only reads:
+
+   ```sql
+   select 'health without a reason' as problem, count(*) from public.brands
+    where health in ('amber', 'red')
+      and coalesce(health_reason, '') !~ '[^[:space:]\u00a0\u1680\u2000-\u200b\u2028-\u202f\u205f\u3000\ufeff]'
+   union all
+   select 'health reason over 500 characters', count(*) from public.brands
+    where health in ('amber', 'red') and char_length(health_reason) > 500
+   union all
+   select 'member who ends before they start', count(*) from public.brand_members where to_date < from_date
+   union all
+   select 'link that is not a plain https address', count(*) from public.brand_links
+    where url !~* '^https://[^/?#@[:space:]\\]+([/?#][^[:space:]]*)?$';
+   ```
+
+   Every count must be 0. The first, third and fourth stop the migration. The second lets it pass, but then every later change to that brand is refused until its reason is shortened. If a count is not 0, send the names of the problems to the coordinator, not the rows.
 6. **Protect `staging`** now that the branch exists: repeat step 4.5 with the name `staging` and the pattern `staging`. From now on, staging changes only through a pull request from `p1-foundation` into `staging` with green checks. Except in step 1.3, do not change Auth URL settings, hooks, providers or Realtime "Allow public access" by hand: the next deploy puts the pinned values back. Google is the one exception: you turn it on in step 10, and the deploy leaves it as it is.
 
 ### 10. Google sign-in on staging

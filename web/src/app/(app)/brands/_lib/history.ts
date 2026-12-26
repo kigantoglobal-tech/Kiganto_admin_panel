@@ -2,8 +2,10 @@ import { enumLabel, type EnumValue } from "@/lib/enums";
 
 /**
  * The History tab (docs/02 F7): every remark, decision, stage change, SOW
- * version, member change and alert on the brand, newest first. This module
- * turns the rows RLS returned into one list; brand-data.ts reads them.
+ * version, member change and alert on the brand, and (P2-T10) every change of
+ * health and of Account Manager and every contact or link archived, newest
+ * first. This module turns the rows the database returned into one list;
+ * brand-data.ts reads them.
  */
 
 export const HISTORY_KINDS = [
@@ -13,6 +15,10 @@ export const HISTORY_KINDS = [
   "sow",
   "member",
   "alert",
+  "health",
+  "manager",
+  "contact",
+  "link",
 ] as const;
 export type HistoryKind = (typeof HISTORY_KINDS)[number];
 
@@ -23,6 +29,10 @@ export const HISTORY_LABEL: Readonly<Record<HistoryKind, string>> = {
   sow: "SOW version",
   member: "Member change",
   alert: "Alert",
+  health: "Health",
+  manager: "Account Manager",
+  contact: "Client contact",
+  link: "Link",
 };
 
 export interface HistoryEvent {
@@ -34,6 +44,8 @@ export interface HistoryEvent {
   detail?: string | null;
   who?: string | null;
   href?: string | null;
+  /** A contact or link that is still archived, to bring back. */
+  archived?: { kind: "contact" | "link"; id: string; name: string };
 }
 
 export interface Person {
@@ -100,6 +112,17 @@ export interface HistoryRows {
     resolved_at: string | null;
     resolution_note: string | null;
     resolver: Person | null;
+  }[];
+  /** public.brand_changes(). */
+  changes: {
+    at: string;
+    what: string;
+    who: string | null;
+    old_value: string | null;
+    new_value: string | null;
+    detail: string | null;
+    record_id: string | null;
+    still_archived: boolean;
   }[];
 }
 
@@ -248,6 +271,56 @@ export function buildHistory(
         href,
       });
   }
+
+  rows.changes.forEach((c, i) => {
+    const id = `change:${c.at}:${i}`;
+    const [subject, act] = c.what.split("_");
+    if (c.what === "health") {
+      const colour = (value: string | null) =>
+        value
+          ? enumLabel("health", value as EnumValue<"health">).toLowerCase()
+          : "not set";
+      events.push({
+        id,
+        kind: "health",
+        at: c.at,
+        text: `Health changed from ${colour(c.old_value)} to ${colour(c.new_value)}`,
+        detail: c.detail,
+        who: c.who,
+      });
+    } else if (c.what === "account_manager") {
+      events.push({
+        id,
+        kind: "manager",
+        at: c.at,
+        text: `Account Manager changed from ${c.old_value ?? HIDDEN} to ${c.new_value ?? HIDDEN}`,
+        who: c.who,
+      });
+    } else if (
+      (subject === "contact" || subject === "link") &&
+      (act === "archived" || act === "restored")
+    ) {
+      const name =
+        c.new_value ||
+        (subject === "link" && c.old_value
+          ? enumLabel("link_kind", c.old_value as EnumValue<"link_kind">)
+          : "No name");
+      events.push({
+        id,
+        kind: subject,
+        at: c.at,
+        text: `${subject === "contact" ? "Contact" : "Link"} ${
+          act === "archived" ? "archived" : "brought back"
+        }: ${name}`,
+        detail: c.detail,
+        who: c.who,
+        archived:
+          act === "archived" && c.still_archived && c.record_id
+            ? { kind: subject, id: c.record_id, name }
+            : undefined,
+      });
+    }
+  });
 
   return events.sort(
     (a, b) => epoch(b.at) - epoch(a.at) || (a.id < b.id ? 1 : -1),

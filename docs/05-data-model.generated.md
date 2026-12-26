@@ -296,6 +296,7 @@ The 28 Studio production categories (list to be confirmed).
 |---|---|---|---|---|
 | `code` | text | required, unique, imp | Team Lead (department head) | e.g. product_photography |
 | `name` | text | required, imp | Team Lead (department head) | Display name |
+| `active` | boolean | required, default `true` | Team Lead (department head) | Offered on new items; false keeps the category on old items only (nothing is deleted) |
 
 ## Clients
 
@@ -309,7 +310,7 @@ Every client brand and Kiganto's own internal brands.
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
-| `slug` | text | required, unique, imp | Account Manager, Head of Sales | URL key, e.g. urban-threads |
+| `slug` | text | required, unique, imp | Account Manager, Head of Sales | URL key, e.g. urban-threads. Made from the name when left blank; a new name keeps it, so old links work |
 | `name` | text | required, imp | Account Manager, Head of Sales | Brand name |
 | `legal_name` | text | imp | Account Manager, Finance / accounts | For invoices |
 | `kind` | enum brand_kind | required, imp, default `'client'` | Head of Sales, Business Head | client or internal |
@@ -354,6 +355,8 @@ People at the client.
 | `receives_daily_report` | boolean | imp, default `false` | Account Manager | Gets the 7:30 report |
 | `whatsapp_opt_in` | boolean | imp, default `false` | Account Manager | Agreed to WhatsApp messages (record when) |
 | `whatsapp_opt_in_at` | timestamptz |  | Account Manager | When consent was given |
+| `archived_at` | timestamptz |  | System (computed or set automatically) | When the contact was archived (kept, never deleted). Archived contacts receive nothing: every reader leaves them out |
+| `archived_by` | uuid | → `people` | System (computed or set automatically) | Who archived it |
 
 ### brand_members
 
@@ -387,6 +390,8 @@ Quick-access links on the brand page (Ads Manager, Drive, analytics). Never pass
 | `kind` | enum link_kind | required, imp | Account Manager, Team Lead (department head) | Which platform |
 | `label` | text | imp | Account Manager, Team Lead (department head) | Button text |
 | `url` | text | required, imp | Account Manager, Team Lead (department head) | https address only |
+| `archived_at` | timestamptz |  | System (computed or set automatically) | When the link was archived (kept, never deleted) |
+| `archived_by` | uuid | → `people` | System (computed or set automatically) | Who archived it |
 
 ### client_issues
 
@@ -940,6 +945,7 @@ Cross-department handoffs (e.g. Ads asks Studio for creatives).
 | `accepted_at` | timestamptz |  | System (computed or set automatically) | When accepted |
 | `notes_complete` | boolean | default `false` | Employee | Handed over with notes, links and next action |
 | `decline_reason` | text |  | Team Lead (department head) | Why the receiving side declined; required when declined (docs/02 F9) |
+| `studio_item_id` | uuid | → `studio_items` | Team Lead (department head), Employee | Studio item handed over (from Studio only; same brand, delivered with its files; docs/02 F13) |
 
 ### reviews
 
@@ -959,6 +965,8 @@ Every review decision on a task, content item, studio item, milestone or creator
 | `note` | text |  | Team Lead (department head), Account Manager | Required for changes_requested |
 | `decided_at` | timestamptz | required, default `now()` | System (computed or set automatically) | When |
 | `submitted_at` | timestamptz |  | System (computed or set automatically) | When it was submitted (turnaround) |
+| `kind` | text | required, default `'internal'` | System (computed or set automatically) | internal, or client (the client's answer to a studio item, written down for them) |
+| `files_url` | text |  | System (computed or set automatically) | The final files link a studio approval was given for; it must be the item's link at that moment |
 
 ### daily_updates
 
@@ -1504,16 +1512,20 @@ Every production item: shoot, photo, video, edit, design, UGC, AI creative.
 | `sow_item_id` | uuid | → `sow_items` | Team Lead (department head) | SOW line it delivers |
 | `brief_ready` | boolean | default `false` | Employee, Team Lead (department head) | Brief, shot list, product and resources ready |
 | `brief_ready_at` | timestamptz |  | System (computed or set automatically) | When |
-| `shot_list_url` | text |  | Employee | Shot list |
+| `shot_list_url` | text |  | Employee | Brief or shot list (https link) |
 | `shoot_date` | date | imp | Team Lead (department head) | Shoot date |
 | `location` | text |  | Team Lead (department head) | Location |
 | `due_on` | date | required, imp | Team Lead (department head) | Delivery due |
 | `delivered_on` | date |  | Employee | Delivered |
-| `asset_url` | text |  | Employee | Final files (Drive) |
+| `asset_url` | text |  | Employee | Final files (Drive, https link) |
 | `handover_ok` | boolean |  | Team Lead (department head) | Files named, organised and shared |
 | `rework` | boolean | default `false` | Team Lead (department head) | Needed rework from internal error |
 | `rework_reason` | text |  | Team Lead (department head) | Why |
 | `updated_by_name` | text | computed | System (computed or set automatically) | Last person who updated (shown on the board) |
+| `worker_ids` | uuid[] |  | System (computed or set automatically) | Everyone who owned it since production first started or put in final files; they do not review it or check its handover |
+| `handover_files_url` | text |  | System (computed or set automatically) | The files link the Team Lead saw when they checked it; it must be the item's link at that moment |
+| `approved_by_id` | uuid | → `people` | System (computed or set automatically) | Who approved the current work in internal review; empty again when it goes back or its files change |
+| `client_approved_at` | timestamptz |  | System (computed or set automatically) | When the client's approval of the current work was recorded; empty again when it goes back or its files change |
 
 ## AI and Tech
 

@@ -24,14 +24,16 @@ const BRAND_UPLOADERS = [
   "team_lead",
 ] as const;
 
-/** GET /import/templates as the function answers it for each role (may_upload mirrors RLS). */
+/** GET /import/templates as the function answers it for each role: what its rows may be (handler.ts `offers`). */
 function templatesFor(role: AppRole) {
   const allowed: Record<string, string[]> = {
     hr: ["people", "people_private"],
     finance: ["invoices", "payments"],
-    ...Object.fromEntries(
-      BRAND_UPLOADERS.map((r) => [r, ["brands", "brand_members"]]),
-    ),
+    portal_admin: ["business_units"],
+    ...Object.fromEntries(BRAND_UPLOADERS.map((r) => [r, ["brand_members"]])),
+    founder: ["brands", "brand_members"],
+    business_head: ["brands", "brand_members"],
+    sales_head: ["brands", "brand_members"],
   };
   return [
     { sheet: "business_units", order: 1, columns: ["code", "name"] },
@@ -44,11 +46,10 @@ function templatesFor(role: AppRole) {
       columns: ["brand_slug", "person_work_email"],
     },
     { sheet: "invoices", order: 24, columns: ["brand_slug", "amount_inr"] },
-    { sheet: "payments", order: 25, columns: ["invoice_id", "amount_inr"] },
+    { sheet: "payments", order: 25, columns: ["brand_slug", "invoice_number"] },
   ].map((item) => ({
     ...item,
-    may_upload:
-      role === "portal_admin" || (allowed[role] ?? []).includes(item.sheet),
+    may_upload: (allowed[role] ?? []).includes(item.sheet),
   }));
 }
 
@@ -112,24 +113,25 @@ describe("/admin/imports", () => {
     expect(sheetOptions()).toEqual(["people", "people_private"]);
   });
 
-  it("the Portal Admin can pick every sheet, in load order", async () => {
+  it("the Portal Admin is offered no business sheet, and reads no rule for one", async () => {
     await renderAs("portal_admin");
-    expect(sheetOptions()).toEqual([
-      "business_units",
-      "people",
-      "people_private",
-      "brands",
-      "brand_members",
-      "invoices",
-      "payments",
-    ]);
+    expect(sheetOptions()).toEqual(["business_units"]);
+    expect(document.body.textContent).not.toMatch(
+      /every sheet|only the Founder, the Business Head|Payments: name|What those clients/,
+    );
+    cleanup();
+    await renderAs("finance", "finance");
+    expect(document.body.textContent).toMatch(/Payments: name the invoice/);
   });
 
   it.each(BRAND_UPLOADERS)(
-    "a %s can pick brands and brand_members only (P1-T24)",
+    "a %s can pick the brand sheets whose rows it may write (P1-T24)",
     async (role) => {
       await renderAs(role);
-      expect(sheetOptions()).toEqual(["brands", "brand_members"]);
+      const adds = ["founder", "business_head", "sales_head"].includes(role);
+      expect(sheetOptions()).toEqual(
+        adds ? ["brands", "brand_members"] : ["brand_members"],
+      );
       expect(loadTemplates).toHaveBeenCalledTimes(1);
       expect(loadHistory).toHaveBeenCalledTimes(1);
     },

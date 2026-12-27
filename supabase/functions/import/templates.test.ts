@@ -3,9 +3,11 @@
 //   * templates.ts is exactly what templates.gen.ts makes from templates/import (spec/spec.py output);
 //   * the database's list of sheets, public.import_sheets() in the P1-T18 migration, is the same list in
 //     the same order;
+//   * the page offers each role the sheets that templates/import/README.md says it loads;
 //   * index.ts uses the service-role client for the imports bookkeeping only, and every business call goes
 //     through the caller's client.
 import { assert, assertEquals } from "@std/assert";
+import { offers } from "./handler.ts";
 import { readTemplateFiles, renderTemplates, TEMPLATE_DIR } from "./templates.gen.ts";
 import { TEMPLATES } from "./templates.ts";
 
@@ -27,6 +29,31 @@ Deno.test("public.import_sheets() lists the same sheets in the same order", asyn
   const sheets = [...body[1].matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
   const byOrder = Object.entries(TEMPLATES).sort((a, b) => a[1].order - b[1].order).map(([s]) => s);
   assertEquals(sheets, byOrder);
+});
+
+Deno.test("the sheets the page offers are the ones the README says a role loads", async () => {
+  const readme = await Deno.readTextFile(new URL("README.md", TEMPLATE_DIR));
+  const rows = readme.split(/\r?\n/).map((line) => line.split("|").map((c) => c.trim())).filter((c) => /^`[a-z_]+\.csv`$/.test(c[2] ?? ""));
+  assertEquals(rows.length, 41);
+  // The Founder and the Business Head load more than the table says once P2-T11 is in (README, "Who loads a sheet").
+  const roles = {
+    portal_admin: "Portal Admin",
+    hr: "HR",
+    finance: "Finance / accounts",
+    sales_head: "Head of Sales",
+    account_manager: "Account Manager",
+    digital_marketing_head: "Digital Marketing Head",
+    operations_head: "Operations Head",
+    team_lead: "Team Lead",
+  };
+  for (const [role, name] of Object.entries(roles)) {
+    const says = rows.filter((c) => c[4].split(/,\s*(?![^()]*\))/).some((loader) => loader === name || loader.startsWith(`${name} (`)));
+    assertEquals(
+      Object.keys(TEMPLATES).filter((sheet) => offers(role, sheet)).sort(),
+      says.map((c) => c[2].slice(1, -5)).sort(),
+      role,
+    );
+  }
 });
 
 Deno.test("index.ts: the service-role client touches the imports table only, and never import_rows", async () => {

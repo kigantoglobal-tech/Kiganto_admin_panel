@@ -16,6 +16,8 @@ const load = vi.hoisted(() => ({
   loadUnits: vi.fn(),
   loadManagerChoices: vi.fn(),
   loadGrants: vi.fn(),
+  loadLeadPosts: vi.fn(),
+  loadLeadChoices: vi.fn(),
   loadPersonChanges: vi.fn(),
   CHANGES_LIMIT: 100,
 }));
@@ -33,12 +35,28 @@ vi.mock("./actions", () => ({
   saveExit: vi.fn(),
   giveRemit: vi.fn(),
   endGrant: vi.fn(),
+  saveLead: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 const JAI = "a0000000-0000-4000-8000-000000000010";
 const U = "b0000000-0000-4000-8000-000000000001";
+
+const POST = {
+  scope: "department",
+  id: "c0000000-0000-4000-8000-000000000001",
+  name: "SEO",
+  unit_name: "Agency",
+  people: 2,
+  person_id: null,
+  person_name: null,
+  person_role: null,
+  leaves_on: null,
+  problem: "Nobody leads it",
+  changed_at: null,
+  changed_by: null,
+};
 
 /** Server components in the tree are async: resolve them, then render. */
 async function resolve(node: ReactNode): Promise<ReactNode> {
@@ -105,6 +123,8 @@ beforeEach(() => {
   ]);
   load.loadManagerChoices.mockResolvedValue([]);
   load.loadGrants.mockResolvedValue([]);
+  load.loadLeadPosts.mockResolvedValue([POST]);
+  load.loadLeadChoices.mockResolvedValue([]);
   load.loadPersonChanges.mockResolvedValue([]);
   loadOpenWork.mockResolvedValue([
     { how: "set", total: 3, one: "task", many: "tasks" },
@@ -124,6 +144,48 @@ describe("/admin/people-roles", () => {
       screen.queryByRole("table", { name: "People and roles" }) !== null,
     ).toBe(opens);
     expect(people.loadDirectory).toHaveBeenCalledTimes(opens ? 1 : 0);
+  });
+
+  it.each(APP_ROLES)(
+    "who leads what: %s opens it, or is told who does",
+    async (role) => {
+      as(role);
+      const { container } = await page({ view: "leads" });
+      const opens = ["founder", "business_head", "hr", "portal_admin"].includes(
+        role,
+      );
+      expect(
+        screen.queryByRole("region", { name: "Who leads what" }) !== null,
+      ).toBe(opens);
+      expect(load.loadLeadPosts).toHaveBeenCalledTimes(opens ? 1 : 0);
+      expect(container.querySelector("form")).toBeNull();
+    },
+  );
+
+  it("the list of people says how many departments need a look, also when that cannot be read", async () => {
+    await page();
+    expect(
+      screen.getByRole("link", { name: "Who leads what (1 to look at)" }),
+    ).toHaveAttribute("href", "/admin/people-roles?view=leads");
+    cleanup();
+    load.loadLeadPosts.mockResolvedValue(null);
+    await page();
+    expect(screen.getByRole("link", { name: "Who leads what" })).toBeVisible();
+    cleanup();
+    await page({ view: "leads" });
+    expect(
+      screen.getByText(/Who leads what could not be loaded/),
+    ).toBeVisible();
+  });
+
+  it("one department by its link", async () => {
+    await page({ view: "leads", department: POST.id });
+    expect(
+      screen.getByRole("heading", { level: 2, name: "SEO" }),
+    ).toBeVisible();
+    cleanup();
+    await page({ view: "leads", department: JAI });
+    expect(screen.getByText("No such department or unit")).toBeVisible();
   });
 
   it("the Portal Admin reads one person and has no form", async () => {

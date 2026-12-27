@@ -518,23 +518,24 @@ Scope of work. Written after the final invoice is paid; the Business Head or Fou
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
 | `brand_id` | uuid | → `brands` | System (computed or set automatically) | Set when the brand exists |
-| `opportunity_id` | uuid | imp, → `opportunities` | Account Manager | Deal |
+| `opportunity_id` | uuid | → `opportunities` | Account Manager | Deal |
 | `contract_id` | uuid | imp, → `contracts` | Account Manager | Contract it details |
 | `version` | int | required, default `1` | System (computed or set automatically) | New version supersedes the old |
-| `status` | enum sow_status | required, imp, default `'draft'` | Account Manager | draft, in_review, approved, sent, signed, superseded |
+| `status` | enum sow_status | required, default `'draft'` | Account Manager | draft, in_review, approved, sent, signed, superseded |
 | `written_by` | uuid | → `people` | System (computed or set automatically) | Account Manager |
 | `proposal_id` | uuid | → `proposals` | System (computed or set automatically) | The deal's latest proposal: the price this SOW carries (read it there; SOW readers may not see prices) |
 | `start_on` | date | imp | Account Manager | Work starts |
 | `end_on` | date | imp | Account Manager | Work ends (empty = ongoing) |
-| `file_url` | text | imp | Account Manager | The SOW file sent for approval, before signing |
+| `file_url` | text |  | Account Manager | The SOW file sent for approval, before signing |
 | `review_requested_at` | timestamptz |  | System (computed or set automatically) | When it was last sent for approval |
 | `approved_by` | uuid | → `people` | System (computed or set automatically) | Business Head or Founder who approved it |
 | `approved_at` | timestamptz |  | System (computed or set automatically) | Approved; empties when the price, file, services or dates change |
-| `sent_on` | date | imp | Account Manager | Sent to client |
+| `sent_on` | date |  | Account Manager | Sent to client |
 | `signed_on` | date | imp | Account Manager | Client signed |
 | `signed_file_url` | text | imp | Account Manager | Signed SOW file |
 | `client_signatory` | text | imp | Account Manager | Who signed at the client |
 | `reporting_cadence` | text | imp | Account Manager | e.g. daily 7:30 report, monthly review |
+| `imported_on` | date |  | System (computed or set automatically) | Loaded from a file on this day: the signed scope of a client from before the panel; its deliverables count from then |
 
 ### sow_items
 

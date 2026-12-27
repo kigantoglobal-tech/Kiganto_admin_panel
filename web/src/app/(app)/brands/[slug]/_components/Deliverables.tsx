@@ -14,10 +14,12 @@ import { Disclosure } from "../../_components/BrandForms";
 import { type DeliverablesLoad, loadDeliverables } from "./DeliverablesData";
 import { CorrectionForm } from "./DeliverablesForms";
 import {
+  canTakeBack,
   correctionText,
   correctionValues,
   deliveredText,
   type DeliverableRow,
+  endsScopes,
   lineStatus,
   monthName,
   noPlanText,
@@ -26,6 +28,7 @@ import {
   undatedText,
 } from "./DeliverablesModel";
 import { IssueFocus } from "./IssuesForms";
+import { ScopeForm } from "./ScopeForms";
 
 interface Brand {
   id: string;
@@ -49,7 +52,7 @@ export async function DeliverablesSection({
   brand: Brand;
   lineParam?: string;
 }) {
-  await requireMe();
+  const me = await requireMe();
   const load = await loadDeliverables(brand.id);
   return (
     <section
@@ -77,7 +80,10 @@ export async function DeliverablesSection({
       ) : load.state === "error" ? (
         <ErrorState description="The deliverables could not be loaded. Try again in a moment." />
       ) : (
-        <Months brand={brand} load={load} focus={lineParam?.toLowerCase()} />
+        <>
+          <Months brand={brand} load={load} focus={lineParam?.toLowerCase()} />
+          <LoadedScopes load={load} canEnd={endsScopes(me.role)} />
+        </>
       )}
     </section>
   );
@@ -148,6 +154,41 @@ function Months({
   );
 }
 
+/** A client from before the panel: where its plan comes from, and for whoever loads one, ending it. */
+function LoadedScopes({ load, canEnd }: { load: Loaded; canEnd: boolean }) {
+  if (load.loaded.length === 0) return null;
+  return (
+    <ul className="flex flex-col gap-3" aria-label="Loaded from a file">
+      {load.loaded.map((scope) => {
+        const name = scope.contract ? `contract ${scope.contract}` : "this SOW";
+        return (
+          <li key={scope.id} className="flex flex-col gap-1 text-sm">
+            <p className="max-w-2xl break-words">
+              {`What ${name} covers was signed on ${formatDate(scope.signed_on)} and loaded from a file on ${formatDate(scope.imported_on)}. It counts from that day; earlier months are not shown.`}
+              {scope.end_on
+                ? ` Its last day is ${formatDate(scope.end_on)}.`
+                : ""}
+            </p>
+            {canEnd ? (
+              <Disclosure label="End it or take it back" about={name}>
+                <ScopeForm
+                  current={{
+                    id: scope.id,
+                    end_on: scope.end_on,
+                    version: scope.version,
+                  }}
+                  name={name}
+                  canTakeBack={canTakeBack(scope.imported_on, load.today)}
+                />
+              </Disclosure>
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function monthSummary(rows: DeliverableRow[]): string {
   const short = rows.filter(
     (row) => lineStatus(row, false)?.tone === "attention",
@@ -176,7 +217,11 @@ function Line({
 }) {
   const isCurrent = row.month === load.month;
   const status = lineStatus(row, isCurrent);
-  const period = periodText(row, load.today);
+  const period = periodText(
+    row,
+    load.today,
+    load.loaded.find((s) => s.imported_on === row.from_day)?.imported_on,
+  );
   const undated = undatedText(row.undated);
   // Under "Earlier months" (h3) one level lower than under "This month" (h2).
   const Name = isCurrent ? "h3" : "h4";

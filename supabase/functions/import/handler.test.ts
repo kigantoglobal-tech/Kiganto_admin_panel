@@ -16,6 +16,7 @@ import {
   MAX_BODY_BYTES,
   MAX_ROWS,
   maxRowsFor,
+  offers,
   readFile,
   SHEET_MAX_ROWS,
   SHEETS_BY_ROLE,
@@ -499,8 +500,8 @@ Deno.test("templates: 41 sheets in load order; may_upload follows the caller's r
   };
   assertEquals(await mayUpload(FIN), ["people_costs", "invoices", "payments"]);
   assertEquals(await mayUpload(HR), ["holidays", "people", "people_private", "people_costs"]);
-  // P1-T24: the Account Manager is offered the two brand sheets; an employee none.
-  assertEquals(await mayUpload(AM), ["brands", "brand_members"]);
+  // The Account Manager adds no brand, so only the members are offered (docs/04 §3 note 3); an employee gets none.
+  assertEquals(await mayUpload(AM), ["brand_members"]);
   assertEquals(await mayUpload(EMP), []);
 });
 
@@ -528,14 +529,25 @@ Deno.test("SHEETS_BY_ROLE mirrors private.import_may_load: P1-T24 brand sheets f
     finance: ["invoices", "payments", "people_costs"],
     hr: ["people", "people_private", "people_costs", "holidays"],
     founder: brand,
-    business_head: [...brand, "contracts", "contract_services"],
+    business_head: [...brand, "contracts", "contract_services", "sows", "sow_items"],
     digital_marketing_head: brand,
     operations_head: brand,
-    sales_head: [...brand, "contracts", "contract_services"],
+    sales_head: [...brand, "contracts", "contract_services", "sows", "sow_items"],
     account_manager: brand,
     team_lead: brand,
   });
   for (const role of ["sales_exec", "sales_ops", "employee", "talent"]) assertEquals(Object.hasOwn(SHEETS_BY_ROLE, role), false);
+});
+
+Deno.test("offers: nobody is offered a sheet whose rows are always refused for them (docs/04 §3 notes 2 and 3)", () => {
+  const offered = (role: string) => Object.keys(TEMPLATES).filter((sheet) => offers(role, sheet)).sort();
+  assertEquals(offered("portal_admin"), ["allowed_email_domains", "business_units", "departments", "sectors", "services"]);
+  for (const role of ["account_manager", "digital_marketing_head", "operations_head", "team_lead"]) assertEquals(offered(role), ["brand_members"]);
+  assertEquals(offered("founder"), ["brand_members", "brands"]);
+  assertEquals(offered("sales_head"), ["brand_members", "brands", "contract_services", "contracts", "sow_items", "sows"]);
+  assertEquals(offered("finance"), ["invoices", "payments", "people_costs"]);
+  assertEquals(offered("employee"), []);
+  assertEquals(offers(null, "brands"), false);
 });
 
 Deno.test("validate: an Account Manager's brand_members.csv goes to import_start and import_rows with the AM's own token", async () => {

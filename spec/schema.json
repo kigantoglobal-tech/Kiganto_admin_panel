@@ -5376,7 +5376,7 @@
    "name": "sows",
    "module": "Catalogue",
    "purpose": "Scope of work. Written after the final invoice is paid; the Business Head or Founder approves it; the client signs it; it gates onboarding.",
-   "nk": null,
+   "nk": "contract_number",
    "when": "Within 3 days of payment",
    "rls": "Same as the brand; Team Leads of the services in it.",
    "bare": false,
@@ -5415,16 +5415,14 @@
      "name": "opportunity_id",
      "type": "uuid",
      "sql": "uuid",
-     "flags": [
-      "imp"
-     ],
+     "flags": [],
      "fk": "opportunities",
      "default": null,
      "by": [
       "am"
      ],
      "desc": "Deal",
-     "imp": true,
+     "imp": false,
      "pii": false
     },
     {
@@ -5464,8 +5462,7 @@
      "type": "enum:sow_status",
      "sql": "sow_status",
      "flags": [
-      "req",
-      "imp"
+      "req"
      ],
      "fk": null,
      "default": "'draft'",
@@ -5473,7 +5470,7 @@
       "am"
      ],
      "desc": "draft, in_review, approved, sent, signed, superseded",
-     "imp": true,
+     "imp": false,
      "pii": false
     },
     {
@@ -5540,16 +5537,14 @@
      "name": "file_url",
      "type": "text",
      "sql": "text",
-     "flags": [
-      "imp"
-     ],
+     "flags": [],
      "fk": null,
      "default": null,
      "by": [
       "am"
      ],
      "desc": "The SOW file sent for approval, before signing",
-     "imp": true,
+     "imp": false,
      "pii": false
     },
     {
@@ -5598,16 +5593,14 @@
      "name": "sent_on",
      "type": "date",
      "sql": "date",
-     "flags": [
-      "imp"
-     ],
+     "flags": [],
      "fk": null,
      "default": null,
      "by": [
       "am"
      ],
      "desc": "Sent to client",
-     "imp": true,
+     "imp": false,
      "pii": false
     },
     {
@@ -5672,6 +5665,20 @@
      ],
      "desc": "e.g. daily 7:30 report, monthly review",
      "imp": true,
+     "pii": false
+    },
+    {
+     "name": "imported_on",
+     "type": "date",
+     "sql": "date",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Loaded from a file on this day: the signed scope of a client from before the panel; its deliverables count from then",
+     "imp": false,
      "pii": false
     },
     {
@@ -8590,7 +8597,7 @@
    "name": "invoices",
    "module": "Billing",
    "purpose": "Pro forma and monthly invoices. If Finance Invoice (in Kiganto CRM) issues them, this is a synced copy.",
-   "nk": null,
+   "nk": "number",
    "when": "Monthly; at pro forma",
    "rls": "Founder, Business Head, Head of Sales, Finance, the brand's Account Manager.",
    "bare": false,

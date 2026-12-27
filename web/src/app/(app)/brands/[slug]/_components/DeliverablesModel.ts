@@ -1,4 +1,4 @@
-import type { EnumValue, Tone } from "@/lib/enums";
+import type { AppRole, EnumValue, Tone } from "@/lib/enums";
 import { enumLabel } from "@/lib/enums";
 import { formatDate } from "@/lib/format";
 
@@ -45,6 +45,29 @@ export interface SowPeriod {
   start_on: string | null;
   end_on: string | null;
   signed_on: string | null;
+  /** Loaded from a file on this day (sows.csv). */
+  imported_on?: string | null;
+}
+
+/** A signed scope that came from a file (sows.csv): a client from before the panel. */
+export interface LoadedScope extends SowPeriod {
+  id: string;
+  imported_on: string;
+  version: string;
+  /** The contract's number; null when the reader may not see it. */
+  contract: string | null;
+}
+
+/** Who loads such a scope also ends it (private.loads_sows). UI only: the database decides. */
+export function endsScopes(role: AppRole | undefined): boolean {
+  return role === "business_head" || role === "sales_head";
+}
+
+/** How long it can be taken back, as end_loaded_sow has it. TODO(user question, 2026-12-27). */
+const TAKE_BACK_DAYS = 30;
+export function canTakeBack(importedOn: string, today: string): boolean {
+  const days = (Date.parse(today) - Date.parse(importedOn)) / 86_400_000;
+  return days < TAKE_BACK_DAYS;
 }
 
 const QTY = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
@@ -82,7 +105,12 @@ function lastDay(month: string): string {
 }
 
 /** Says which days count when the SOW does not run the whole month. */
-export function periodText(row: DeliverableRow, today: string): string | null {
+export function periodText(
+  row: DeliverableRow,
+  today: string,
+  /** The day this line's scope was loaded from a file, if it was. */
+  loadedOn?: string,
+): string | null {
   const end = lastDay(row.month);
   const from =
     row.from_day && row.from_day > row.month && row.from_day <= end
@@ -97,6 +125,8 @@ export function periodText(row: DeliverableRow, today: string): string | null {
     return to < today
       ? `This SOW ran from ${formatDate(from)} to ${formatDate(to)}.`
       : `This SOW runs from ${formatDate(from)} to ${formatDate(to)}.`;
+  if (from && from === loadedOn)
+    return `Counted since ${formatDate(from)}, when this SOW was loaded from a file.`;
   if (from) return `This SOW runs since ${formatDate(from)}.`;
   if (to && to < today)
     return `This SOW ran until ${formatDate(to)}; it ended or a newer one replaced it.`;
@@ -143,7 +173,7 @@ export function noPlanText(
         }
       : {
           title: "No signed SOW yet",
-          text: "What is planned and delivered each month shows here once the client has signed the SOW.",
+          text: "What is planned and delivered each month shows here once the client has signed the SOW. For a client from before the panel, the Business Head or the Head of Sales loads what was signed, under Imports.",
         };
   const title = "Nothing is planned this month";
   if (brand.status === "paused" || brand.status === "churned")
@@ -166,6 +196,12 @@ export function noPlanText(
     return {
       title,
       text: "The brand is on notice. No month is opened after its last day; until then the lines of the signed SOW are added overnight.",
+    };
+  // A loaded line opens the month at once, so there is none.
+  if (running.every((s) => s.imported_on))
+    return {
+      title: "Its lines are not loaded yet",
+      text: "What the client signed came from a file, without what is delivered each month. The Business Head or the Head of Sales loads that with sow_items.csv, under Imports.",
     };
   return {
     title: "This month is not open yet",

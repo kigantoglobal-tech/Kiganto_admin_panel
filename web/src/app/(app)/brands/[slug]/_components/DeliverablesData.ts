@@ -5,7 +5,11 @@ import {
   loadAlertBadges,
 } from "../../../tasks/_shared/alert-badges";
 import { istToday } from "../../../updates/_lib/dates";
-import type { DeliverableRow, SowPeriod } from "./DeliverablesModel";
+import type {
+  DeliverableRow,
+  LoadedScope,
+  SowPeriod,
+} from "./DeliverablesModel";
 
 /**
  * Reads for the "This month" strip (P2-T04), as the signed-in person (G-04):
@@ -24,6 +28,8 @@ export type DeliverablesLoad =
       /** Newest first; only months that have lines. */
       earlier: { month: string; rows: DeliverableRow[] }[];
       sows: SowPeriod[];
+      /** Signed scopes from a file that are not over. */
+      loaded: LoadedScope[];
       alerts: Map<string, AlertBadgeCount>;
     }
   | { state: "no_access" }
@@ -41,7 +47,9 @@ export async function loadDeliverables(
     }),
     supabase
       .from("sows")
-      .select("status, start_on, end_on, signed_on")
+      .select(
+        "id, status, start_on, end_on, signed_on, imported_on, updated_at, contract:contracts(number)",
+      )
       .eq("brand_id", brandId)
       .order("version", { ascending: false })
       .limit(50),
@@ -66,6 +74,27 @@ export async function loadDeliverables(
       .reverse()
       .map((m) => ({ month: m, rows: rows.filter((r) => r.month === m) })),
     sows: (sows.data ?? []) as SowPeriod[],
+    loaded: (
+      (sows.data ?? []) as unknown as (Omit<
+        LoadedScope,
+        "version" | "contract" | "imported_on"
+      > & {
+        imported_on: string | null;
+        updated_at: string;
+        contract: { number: string | null } | null;
+      })[]
+    ).flatMap(({ updated_at, contract, imported_on, ...s }) =>
+      imported_on && s.status === "signed" && (!s.end_on || s.end_on >= today)
+        ? [
+            {
+              ...s,
+              imported_on,
+              version: updated_at,
+              contract: contract?.number ?? null,
+            },
+          ]
+        : [],
+    ),
     alerts: await loadAlertBadges(
       "monthly_deliverable",
       current.map((row) => row.id),

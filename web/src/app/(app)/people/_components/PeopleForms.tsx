@@ -365,9 +365,12 @@ export function PersonForm({
   id,
   current,
   managers,
+  writesUpdates = true,
 }: {
   id: string;
   current: PersonStart;
+  /** False for a role that writes no daily updates: then none is asked of them. */
+  writesUpdates?: boolean;
   /** Null when HR does not set this person's manager (docs/04 §7). */
   managers: Place[] | null;
 }) {
@@ -493,18 +496,22 @@ export function PersonForm({
             <p className="text-status-critical text-sm">{f.working_days}</p>
           ) : null}
         </fieldset>
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            name="daily_update_required"
-            defaultChecked={
-              v
-                ? v.daily_update_required === "on"
-                : start.daily_update_required === true
-            }
-          />
-          Must send a daily update
-        </label>
+        {writesUpdates ? (
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              name="daily_update_required"
+              defaultChecked={
+                v
+                  ? v.daily_update_required === "on"
+                  : start.daily_update_required === true
+              }
+            />
+            Must send a daily update
+          </label>
+        ) : (
+          <p className="text-sm">This role writes no daily updates.</p>
+        )}
       </div>
       <Message state={state} />
       <FilledNotice filled={filled} state={state} />

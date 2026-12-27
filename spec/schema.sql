@@ -741,6 +741,7 @@ create table public.sows (
   signed_file_url text,
   client_signatory text,
   reporting_cadence text,
+  imported_on date,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -768,6 +769,7 @@ comment on column public.sows.signed_on is 'Client signed [filled by: am]';
 comment on column public.sows.signed_file_url is 'Signed SOW file [filled by: am]';
 comment on column public.sows.client_signatory is 'Who signed at the client [filled by: am]';
 comment on column public.sows.reporting_cadence is 'e.g. daily 7:30 report, monthly review [filled by: am]';
+comment on column public.sows.imported_on is 'Loaded from a file on this day: the signed scope of a client from before the panel; its deliverables count from then [filled by: sys]';
 comment on column public.sows.created_at is 'Created [filled by: sys]';
 comment on column public.sows.created_by is 'Creator [filled by: sys]';
 comment on column public.sows.updated_at is 'Last change [filled by: sys]';

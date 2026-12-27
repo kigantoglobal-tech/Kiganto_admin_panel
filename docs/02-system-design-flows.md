@@ -165,6 +165,10 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - Work names a line of its own brand's signed SOW (`sow_item_id` on tasks, content and studio items), chosen by someone who may edit that work.
 - The Team Lead of the department that delivers a line can correct the count, with a reason. The correction (`correction_qty`) is a number beside the count, shown as such, and stays when the count changes. It can be made for the running month and the one before; older months are closed. The department is the line's own, else its service's; the lead of the service's department does not correct a line another department delivers.
 - A change to the scope makes a new SOW version (`superseded`), never an edit to a signed one.
+- **A client from before the panel** has no deal, so what it signed is loaded from a file (`sows.csv`, then `sow_items.csv`; F25). Such a SOW is signed on the day the file says, without an approval and without a message, and `sows.imported_on` says when it was loaded.
+  - Its deliverables count from the day of the load: no month before is opened, and in the month of the load only the days from then on are due. The brand page says so.
+  - Two contracts of a client each have their own scope, side by side.
+  - Whoever loads contracts gives it a last day, or takes it back within 30 days of the load (TODO(user question, 2026-12-27)), on the brand page under **This month** (`end_loaded_sow`). A new scope is written on a deal and approved there, and the old one is ended.
 - **Alerts:** `deliverables_behind` (from the 16th, more than 20% below the pro-rated plan: planned × working days run so far ÷ working days of the month). It goes on for a brand on notice until its last day. The Team Lead of the line's department has it; after 1 working day the Account Manager is told, after 3 the Digital Marketing Head or the Operations Head, whoever runs that department and can open the brand.
 - **Brand page:** a "This month" strip shows planned against delivered for every line, the correction and what is behind, then the five months before, without prices. A brand without a signed SOW says so.
 
@@ -199,7 +203,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - Team Leads, the AM on their brands, the Founder, Business Head and Operations Head;
   - employees can only create tasks for themselves or a handoff (F9).
 - **Milestones** of every project follow the same steps (the ones of F26): planned, in progress, handed in, then accepted or sent back. A planned one is not accepted at once. The Team Lead side or the brand's Account Manager accepts it, never whoever handed it in or has owned the project since then (the Business Head excepted). The database writes when and by whom; the due day of an accepted milestone does not change.
-- **Recurring work:** `task_templates` with an RRULE. A daily job creates the next tasks 7 days ahead, for example the monthly SEO report on the 25th or the weekly tracking check on Monday.
+- **Recurring work:** `task_templates` with an RRULE. A job at 00:15 creates the next tasks 7 days ahead, for example the monthly SEO report on the 25th or the weekly tracking check on Monday.
 - **Alerts:** `task_overdue`, `task_blocked`, `task_review_waiting`, `capacity_overload`.
 - **KPIs:** TL-01 to TL-06, EMP-01 to EMP-05, and the department scorecards.
 
@@ -218,6 +222,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - **Daily update:** five fields (completed, in progress, pending, blocker or "no blocker", tomorrow), plus department fields (blueprint section 7), plus optional task, brand and hours lines.
   - The cut-off is 19:00 IST (Q-11) with a reminder at 18:00. Both are settings; the reminder is at least 15 minutes before the cut-off (P4-T11).
   - People with `daily_update_required = false` (Founder and others decided in Q-12) are exempt.
+  - The Portal Admin delivers no work and writes none (04 §3): the role never owes one, is not reminded and raises no alert (`private.writes_daily_updates`).
   - Holidays and the person's non-working days are skipped.
 - **Weekly summary:** each Team Lead submits one by Monday 11:00, covering milestones, deliverables, client issues, blockers, next priorities and decisions needed.
 - **Visibility:**
@@ -467,7 +472,11 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
   - the GST rate and the payment terms are taken as the file has them (0 to 40 percent, 0 to 180 days); left out, they are 18 percent and 7 days;
   - services that do not add up to the contract's fee are taken, and the check names the contract;
   - nobody gets a message. `contracts.imported_on` is the day; `invoice_not_sent` and KPI AM-09 count from the month after it, whichever day of the month it was loaded, and Billing shows the contract at once. `renewal_due` fires only for a contract that does renew within 30 days;
+  - what the client signed comes with `sows.csv` (contract number, from, until, the day it was signed), then `sow_items.csv` (contract number, service, what, how many a month), by the same two roles. Refused: a contract that was not loaded from a file or does not run, a scope signed after the contract was loaded (it goes through a deal, where it is approved), a second scope for a contract, a line for a service the contract does not have or without a quantity, the same line twice. Lines can be added for 30 days (F6);
   - a mistake is corrected on the brand's **Billing** tab, for every contract without a deal: the Business Head and the Head of Sales change its number, dates, fees and its services' dates and fees, Finance its number, GST rate and payment terms. The audit log keeps what it was.
+
+- **Payments** (`payments.csv`, Finance): the invoice by its number, with the client beside it. A number that belongs to another client is refused, and so is the same payment again (invoice, amount, date and reference); a second one needs its own reference. Everything else is checked as in the form.
+- **The list of sheets** shows each person only the ones whose rows they may write (04 §3, notes ² and ³).
 
 ### F26. AI and Tech delivery
 
@@ -541,7 +550,7 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 
 ## Scheduled jobs
 
-All times IST. The jobs run as pg_cron in Postgres; the ones that call outside APIs go through an edge function using `pg_net`.
+All times IST. The jobs run as pg_cron in Postgres, on staging and production only; the ones that call outside APIs go through an edge function using `pg_net`. `scripts/scheduled-jobs.test.mjs` compares this table with what the migrations schedule: a job named here without a schedule fails CI, and so does a schedule that is not named here. A job with — under When is not built.
 
 | Job | When | What |
 |---|---|---|
@@ -556,17 +565,21 @@ All times IST. The jobs run as pg_cron in Postgres; the ones that call outside A
 | `sync-seo` (edge) | nightly, in several runs: 01:33 to 04:29 | GSC, GA4 |
 | `sync-calendar` (edge) | every 15 min, plus push notifications | Meetings and conflicts |
 | `sync-sheets` (edge) | — (parked, F28) | Each person's Google Sheet into `work_sheet_rows` and daily updates (F28; not built: panel only) |
-| `sync-finance` (edge) | every 15 min | Invoices and payments from Finance Invoice |
+| `sync-finance` (edge) | — (waits for Q-08) | Invoices and payments from Finance Invoice. Until then they are entered or loaded in the panel (F20) |
 | `private.run_client_reports()` and `daily-client-report` (edge) | every 5 min; daily reports from 07:30 (`settings.client_daily_report_time`) | Opens and fixes the daily reports; the edge function is called only when a message waits |
 | `private.monthly_reports_tick()` | 06:11 | Monthly drafts, 1st to 5th; their numbers until the 10th |
 | `kpi.compute_all()` | 01:00 | KPI measurements |
+| `kpi.delivery_late_ads()` | 01:15 | Ads KPIs of an earlier period, while late sales can still change them |
 | `private.end_due_contracts()` | 00:05 every night | Contracts whose decided last day is over become `ended` |
 | `deliverables.open_month()` | 00:30 every night | Opens the month's deliverables on the 1st; the other nights it adds what was missed and recounts |
-| `tasks.create_recurring()` | 00:15 | Recurring tasks 7 days ahead |
+| `tasks.create_recurring()` | 00:15 every night | Recurring tasks 7 days ahead; a missed night is made good by the next, and nothing is made twice |
 | `alerts.run('daily')` people rules | 10:00 | `joiner_not_signed_in`, `setup_incomplete`, `joining_documents_due` |
 | `private.open_competitor_snapshots()` | Monday 06:00 | An empty snapshot per competitor, for the team to count (F23) |
+| `setup.send_due_welcomes()` | 09:00 | The welcome of joiners whose first day is at most 1 working day away (F27) |
+| `public.revoke_exited_sessions()` | hourly | Ends what is left of the sessions of people whose access has ended (F1) |
 | `threads.auto_resolve()` | hourly | Done-check older than `settings.remark_auto_resolve_working_days` (3) |
 | `private.clear_old_candidates()` | 02:45 | Retention: clears candidates who were not hired, 12 months after closing |
 | `private.remove_old_notifications()` | 04:00 | Retention (Q-30): notifications older than 12 months, read or not, in batches |
 | `private.remove_old_ad_spend()` | 04:10 | Retention (Q-30): hourly ad spend older than 90 days, in batches. Never the totals per day |
-| `housekeeping` | 04:00 | Expire grants and delegations, purge push subscriptions |
+
+No job ends access grants, covers or push subscriptions, and none is needed: a grant after `expires_at` and a cover after `ends_on` count for nothing from that moment, because every rule reads the date; a browser that is gone is marked `expired_at` when the push service says so, is never used again and is never deleted (docs/03 §6).

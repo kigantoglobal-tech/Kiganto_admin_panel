@@ -42,9 +42,11 @@ import {
   PlaceForm,
   RemitForm,
 } from "./_components/PeopleRolesForms";
+import { LEADS, LeadsList, OnePost } from "./_components/Leads";
 import {
   CHANGES_LIMIT,
   loadGrants,
+  loadLeadPosts,
   loadManagerChoices,
   loadPersonChanges,
   loadUnits,
@@ -79,6 +81,7 @@ export default async function PeopleRolesPage({
   const me = await requireMe();
   const params = await searchParams;
   const asked = one(params.person);
+  const leads = !asked && one(params.view) === "leads";
   return (
     <div className="flex flex-col gap-5">
       <h1 className="text-2xl font-semibold">People and roles</h1>
@@ -95,6 +98,12 @@ export default async function PeopleRolesPage({
         </NoAccess>
       ) : asked ? (
         <OnePerson id={asked} me={me} />
+      ) : leads ? (
+        <Leads
+          me={me}
+          department={one(params.department)}
+          unit={one(params.unit)}
+        />
       ) : (
         <List
           me={me}
@@ -110,6 +119,78 @@ export default async function PeopleRolesPage({
   );
 }
 
+/** People, or who leads what: two views of one page, with how many posts need a look. */
+function Views({
+  now,
+  problems,
+}: {
+  now: "people" | "leads";
+  problems: number;
+}) {
+  return (
+    <nav aria-label="People and roles" className="flex flex-wrap gap-2">
+      {(
+        [
+          ["people", HERE, "People"],
+          [
+            "leads",
+            LEADS,
+            `Who leads what${problems ? ` (${problems} to look at)` : ""}`,
+          ],
+        ] as const
+      ).map(([key, href, label]) => (
+        <Link
+          key={key}
+          href={href}
+          aria-current={key === now ? "page" : undefined}
+          className={`focus-visible:ring-ring/50 rounded-full border px-3 py-1.5 text-sm outline-none focus-visible:ring-3 ${
+            key === now
+              ? "bg-selected text-link border-transparent font-medium"
+              : "hover:bg-muted"
+          }`}
+        >
+          {label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+const toLookAt = (posts: { problem: string | null }[] | null) =>
+  posts?.filter((p) => p.problem).length ?? 0;
+
+async function Leads({
+  me,
+  department,
+  unit,
+}: {
+  me: Me;
+  department?: string;
+  unit?: string;
+}) {
+  const posts = await loadLeadPosts();
+  if (posts === null)
+    return (
+      <ErrorState description="Who leads what could not be loaded. Try again in a moment." />
+    );
+  const [scope, id] = department
+    ? (["department", department] as const)
+    : (["unit", unit] as const);
+  if (id)
+    return (
+      <OnePost
+        role={me.role}
+        post={posts.find((p) => p.scope === scope && p.id === id.toLowerCase())}
+      />
+    );
+  return (
+    <>
+      <Views now="leads" problems={toLookAt(posts)} />
+      <LeadsList posts={posts} role={me.role} />
+    </>
+  );
+}
+
 async function List({
   me,
   asked,
@@ -117,7 +198,10 @@ async function List({
   me: Me;
   asked: Record<keyof DirectoryFilters, string>;
 }) {
-  const directory = await loadDirectory();
+  const [directory, posts] = await Promise.all([
+    loadDirectory(),
+    loadLeadPosts(),
+  ]);
   if (directory === null)
     return (
       <ErrorState description="The people could not be loaded. Try again in a moment." />
@@ -137,6 +221,7 @@ async function List({
   const rows = filterDirectory(directory.rows, filters);
   return (
     <>
+      <Views now="people" problems={toLookAt(posts)} />
       <DirectoryFilterForm
         page={HERE}
         filters={filters}

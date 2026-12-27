@@ -18,13 +18,11 @@ export const metadata: Metadata = { title: "Imports · Kiganto OS" };
  * - Roles outside docs/04 §3's imports row get the no-access panel. That is
  *   a convenience: RLS decides every read and write (G-04).
  * - The sheets offered are the ones GET /import/templates marks may_upload
- *   for this person (Portal Admin every sheet; Finance invoices,
- *   payments and people_costs; HR people, people_private, people_costs
- *   and holidays; P5: the Business Head and the Head of Sales contracts and
- *   contract_services; P1-T24: the Founder, the Business Head, the Digital Marketing Head, the
- *   Operations Head, the Head of Sales, the Account Manager and the Team
- *   Lead brands and brand_members). Every row is written as the person, so
- *   each loads only the rows it may already write.
+ *   for this person: those whose rows it may write (docs/04 §3 notes ² and
+ *   ³), so the Portal Admin gets the basic lists and no business sheet, and
+ *   the Account Manager and the leads get brand_members and not brands. Who
+ *   loads what is in templates/import/README.md, "Loaded by". Every row is
+ *   written as the person.
  * - The history is read as the person (RLS): their own imports, and every
  *   import for the Founder, the Business Head and the Portal Admin.
  */
@@ -45,8 +43,9 @@ export default async function ImportsPage() {
         >
           Imports are for HR (people and staff costs), Finance (invoices,
           payments and staff costs), the Founder, the Business Head and the
-          leads and heads (brands and brand members), and the Portal Admin. Ask
-          the Portal Admin if you need records loaded.
+          leads and heads (brands and brand members), and the Portal Admin
+          (units, departments, sectors, services and sign-in domains). Ask them
+          if you need records loaded.
         </NoAccess>
       </div>
     );

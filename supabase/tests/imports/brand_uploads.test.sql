@@ -144,8 +144,8 @@ select is(
             $q$ select to_jsonb(array(select s from unnest(public.import_sheets()) s where private.import_may_load(s))) $q$))::text,
           ' | ' order by u.n)
    from users u where u.who in ('founder', 'bh', 'dmh', 'oh', 'hos', 'am', 'tl')),
-  'founder ["brands", "brand_members"] | bh ["brands", "brand_members", "contracts", "contract_services"] | dmh ["brands", "brand_members"] | oh ["brands", "brand_members"] | hos ["brands", "brand_members", "contracts", "contract_services"] | am ["brands", "brand_members"] | tl ["brands", "brand_members"]',
-  'A3: the seven listed roles may load these two sheets, the Business Head and the Head of Sales also contracts and their services (P5), and no other of the 41');
+  'founder ["brands", "brand_members"] | bh ["brands", "brand_members", "contracts", "contract_services", "sows", "sow_items"] | dmh ["brands", "brand_members"] | oh ["brands", "brand_members"] | hos ["brands", "brand_members", "contracts", "contract_services", "sows", "sow_items"] | am ["brands", "brand_members"] | tl ["brands", "brand_members"]',
+  'A3: the seven listed roles may load these two sheets, the Business Head and the Head of Sales also contracts, their services and what was signed (P5), and no other of the 41');
 select is(
   (select p.prolang = (select oid from pg_language where lanname = 'sql') and not p.prosecdef and p.provolatile = 's'
           and p.proconfig = array['search_path=public, pg_temp']

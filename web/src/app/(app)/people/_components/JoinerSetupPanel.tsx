@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { writesDailyUpdates } from "@/app/(app)/updates/_lib/access";
 import { Button } from "@/components/ui/button";
 import { APP_ROLES, type AppRole, roleLabel } from "@/lib/enums";
 import { formatDate, formatDateTime, formatTime } from "@/lib/format";
@@ -1422,17 +1423,26 @@ function WorkStep({
   );
 }
 
+const writes = (form: JoinerForm) =>
+  form.role === "" || writesDailyUpdates(form.role);
+
 function DailyStep({ form, update }: { form: JoinerForm; update: Update }) {
   return (
     <>
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={form.daily_update_required}
-          onChange={(e) => update({ daily_update_required: e.target.checked })}
-        />
-        Daily update on
-      </label>
+      {writes(form) ? (
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={form.daily_update_required}
+            onChange={(e) =>
+              update({ daily_update_required: e.target.checked })
+            }
+          />
+          Daily update on
+        </label>
+      ) : (
+        <p className="text-sm">This role writes no daily updates.</p>
+      )}
       <Field
         label="Capacity points per week"
         hint="From the role profile; change it if this person carries less or more."
@@ -1619,7 +1629,7 @@ function ReviewStep({
     ],
     [
       "Daily update",
-      form.daily_update_required
+      form.daily_update_required && writes(form)
         ? `On, ${form.capacity_points_per_week} capacity points a week`
         : "Off",
     ],

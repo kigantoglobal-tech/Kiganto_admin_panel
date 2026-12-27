@@ -334,15 +334,15 @@ select is(array(select u.who || ' ' || pg_temp.uploads(u.id) from pg_temp.users 
                                    || '} refused=0 other=0'
                  -- P1-T24 (user decision 2026-12-24): brand uploads at go-live
                  when 'founder' then 'ok={brand_members,brands} refused=39 other=0'
-                 when 'bh' then 'ok={brand_members,brands,contract_services,contracts} refused=37 other=0'
+                 when 'bh' then 'ok={brand_members,brands,contract_services,contracts,sow_items,sows} refused=35 other=0'
                  when 'dmh' then 'ok={brand_members,brands} refused=39 other=0'
                  when 'oh' then 'ok={brand_members,brands} refused=39 other=0'
-                 when 'hos' then 'ok={brand_members,brands,contract_services,contracts} refused=37 other=0'
+                 when 'hos' then 'ok={brand_members,brands,contract_services,contracts,sow_items,sows} refused=35 other=0'
                  when 'am' then 'ok={brand_members,brands} refused=39 other=0'
                  when 'tl' then 'ok={brand_members,brands} refused=39 other=0'
                  else 'ok={} refused=41 other=0' end
         from pg_temp.users u order by u.n),
-  'D-2: every template as each user: the Portal Admin all, Finance billing, HR people sheets, the Founder, the Business Head and the leads and heads the two brand sheets (P1-T24), P5: HR holidays, the Business Head and the Head of Sales contracts and their services, nobody else');
+  'D-2: every template as each user: the Portal Admin all, Finance billing, HR people sheets, the Founder, the Business Head and the leads and heads the two brand sheets (P1-T24), P5: HR holidays, the Business Head and the Head of Sales contracts, their services and what was signed, nobody else');
 
 select * from finish();
 rollback;

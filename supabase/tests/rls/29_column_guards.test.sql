@@ -144,8 +144,8 @@ select is(
      from public.departments d where d.code = 'social_media' $q$),
   '42501 42501', 'O-1: source and source_ref are the system''s on insert');
 select is(pg_temp.matrix($q$ update public.tasks set submitted_at = '2020-01-01' where id = '29e10000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 42501 42501 0 0 0 0 0 42501 42501 0 0 0 0'),
-  'D-2: nobody types submitted_at (K1''s writers: BH, DMH, TL, the assignee)');
+  pg_temp.want('42501 42501 42501 0 0 0 0 0 42501 42501 0 0 0 0'),
+  'D-2: nobody types submitted_at (K1''s writers: BH, DMH, TL, the assignee) (P2-T11: the Founder reaches the row now, and the guard refuses)');
 select is(
   pg_temp.run_as('a0000000-0000-4000-8000-000000000010', $q$ update public.tasks set status = 'acknowledged', acknowledged_at = '2020-01-01' where id = '29e10000-0000-4000-8000-000000000001' $q$)
   || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000010', $q$ update public.tasks set started_at = now() where id = '29e10000-0000-4000-8000-000000000001' $q$)
@@ -161,11 +161,11 @@ select is((select string_agg(v, ' ' order by k) from kept where k like 'MV_') ||
           (select concat_ws(' ', (acknowledged_at = now())::text, (started_at = now())::text, (submitted_at = now())::text) from public.tasks where id = '29e10000-0000-4000-8000-000000000001'),
   '1 1 1 true true true', 'D-2 control: the assignee''s moves write acknowledged_at, started_at and submitted_at (the database''s time)');
 select is(pg_temp.matrix($q$ update public.tasks set key = 'W29-K1X' where id = '29e10000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 42501 42501 0 0 0 0 0 42501 42501 0 0 0 0'),
-  'P1-T14 M-3: nobody re-keys a task (links, alerts and threads open it by key)');
+  pg_temp.want('42501 42501 42501 0 0 0 0 0 42501 42501 0 0 0 0'),
+  'P1-T14 M-3: nobody re-keys a task (links, alerts and threads open it by key) (P2-T11: the Founder reaches the row now, and the guard refuses)');
 select is(pg_temp.matrix($q$ update public.tasks set source = 'alert' where id = '29e10000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 42501 42501 0 0 0 0 0 42501 42501 0 0 0 0'),
-  'O-1: nor changes where it came from');
+  pg_temp.want('42501 42501 42501 0 0 0 0 0 42501 42501 0 0 0 0'),
+  'O-1: nor changes where it came from (P2-T11: the Founder reaches the row now, and the guard refuses)');
 
 -- =====================================================================================================
 -- 2. Proposals
@@ -175,11 +175,11 @@ insert into public.proposals (id, opportunity_id, version, status, prepared_by, 
   ('29e20000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000006', 1, 'in_review',
    'a0000000-0000-4000-8000-000000000009', 18000000, 1500000, 12);
 select is(pg_temp.matrix($q$ update public.proposals set status = 'approved' where id = '29e20000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 P0001 0 0 P0001 P0001 P0001 P0001 0 0 0 0 0 0'),
-  'D-1 (P2-T02, Q-15): a proposal is not approved, by anyone');
+  pg_temp.want('P0001 P0001 0 0 P0001 P0001 P0001 P0001 0 0 0 0 0 0'),
+  'D-1 (P2-T02, Q-15): a proposal is not approved, by anyone (P2-T11: the Founder reaches the row now, and the guard refuses)');
 select is(pg_temp.matrix($q$ update public.proposals set status = 'sent', sent_at = now() where id = '29e20000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 1 0 0 1 1 1 1 0 0 0 0 0 0'),
-  'its writers send it without one');
+  pg_temp.want('1 1 0 0 1 1 1 1 0 0 0 0 0 0'),
+  'its writers send it without one (P2-T11: the Founder too)');
 select is((select string_agg(s || '=' || pg_temp.run_as('a0000000-0000-4000-8000-000000000008',
              format($q$ insert into public.proposals (opportunity_id, version, status) values ('c0000000-0000-4000-8000-000000000006', 7, %L) $q$, s)), ' ' order by o)
            from unnest(enum_range(null::public.proposal_status)::text[]) with ordinality x(s, o)),
@@ -209,9 +209,9 @@ select is(
   || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000005', $q$ insert into public.contracts (brand_id, pricing_model, start_on) values ('b0000000-0000-4000-8000-000000000001', 'retainer', current_date) $q$),
   '42501 42501 42501 1', 'L-1, O-3: the Head of Sales files a draft at the default GST rate and terms; never active, never other terms');
 select is(pg_temp.matrix($q$ update public.contracts set payment_terms_days = 30 where id = '29e30000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 42501 0 0 42501 0 0 0 0 0 0 0 1 0'), 'O-3: payment terms are Finance''s (spec @finance)');
+  pg_temp.want('1 1 0 0 42501 0 0 0 0 0 0 0 1 0'), 'O-3: payment terms are Finance''s (spec @finance) (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.contracts set status = 'active' where id = '29e30000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 1 0 0 1 0 0 0 0 0 0 0 42501 0'), 'P2-T02 (Q-15): a contract goes active with no approval (the status is not Finance''s)');
+  pg_temp.want('1 1 0 0 1 0 0 0 0 0 0 0 42501 0'), 'P2-T02 (Q-15): a contract goes active with no approval (the status is not Finance''s) (P2-T11: the Founder too)');
 
 -- =====================================================================================================
 -- 4. Decisions
@@ -275,7 +275,7 @@ select is((select v from kept where k = 'RC') || ' ' || (select (role_changed_at
   '1 true', 'L-5: HR''s role change is stamped in role_changed_at');
 update public.people set role = 'employee' where id = 'a0000000-0000-4000-8000-000000000010';
 select is(pg_temp.matrix($q$ update public.people set role_changed_at = '2020-01-01' where id = 'a0000000-0000-4000-8000-000000000010' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 42501 42501 42501 0 0 0'), 'L-5: nobody types role_changed_at (HR, the TL, the person)');
+  pg_temp.want('42501 42501 0 0 0 0 0 0 42501 42501 42501 0 0 0'), 'L-5: nobody types role_changed_at (HR, the TL, the person) (P2-T11: the Founder and the Business Head reach the row now, and the guard refuses them)');
 select is(
   pg_temp.run_as('a0000000-0000-4000-8000-000000000011', $q$ update public.people set first_sign_in_at = now() where id = 'a0000000-0000-4000-8000-000000000010' $q$)
   || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000011', $q$ update public.people set welcome_sent_at = now() where id = 'a0000000-0000-4000-8000-000000000010' $q$)
@@ -324,7 +324,7 @@ insert into public.requisitions (id, department_id, role_title, requested_by) va
 insert into public.candidates (id, requisition_id, name, email) values
   ('29e70000-0000-4000-8000-000000000002', '29e70000-0000-4000-8000-000000000001', 'Candidate R3', 'cand.r3@kigantoglobal.test');
 select is(pg_temp.matrix($q$ update public.candidates set stage_at = '2020-01-01' where id = '29e70000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 42501 0 0 0 0 0 0 42501 0 42501 42501 0 0'), 'O-1: nobody types candidates.stage_at');
+  pg_temp.want('42501 42501 0 0 0 0 0 0 42501 0 42501 42501 0 0'), 'O-1: nobody types candidates.stage_at (P2-T11: the Founder reaches the row now, and the guard refuses)');
 update public.requisitions set status = 'open' where id = '29e70000-0000-4000-8000-000000000001';
 insert into kept select 'ST', pg_temp.keep_as('a0000000-0000-4000-8000-000000000012',
   $q$ select public.move_candidate('29e70000-0000-4000-8000-000000000002', 'sourced', 'screened') $q$);
@@ -336,7 +336,7 @@ insert into public.content_items (id, brand_id, social_account_id, format, title
   ('29e70000-0000-4000-8000-000000000004', 'b0000000-0000-4000-8000-000000000001', '29e70000-0000-4000-8000-000000000003',
    'reel', 'Soup of the week', now() + interval '2 days', 'a0000000-0000-4000-8000-000000000010');
 select is(pg_temp.matrix($q$ update public.content_items set qc_passed_at = now() where id = '29e70000-0000-4000-8000-000000000004' $q$),
-  pg_temp.want('0 0 42501 0 0 0 0 42501 42501 42501 0 0 0 0'), 'O-1: nobody types qc_passed_at (the TL included)');
+  pg_temp.want('42501 42501 42501 0 0 0 0 42501 42501 42501 0 0 0 0'), 'O-1: nobody types qc_passed_at (the TL included) (P2-T11: the Founder and the Business Head reach the row now, and the guard refuses them)');
 -- P3-T05: at internal review, with every point of the checklist in use answered.
 update public.content_items set status = 'internal_review', caption = 'Soup' where id = '29e70000-0000-4000-8000-000000000004';
 insert into kept select 'QC', pg_temp.keep_as('a0000000-0000-4000-8000-000000000009',
@@ -393,12 +393,12 @@ from public.services s where s.code = 'social_media';
 insert into public.monthly_deliverables (id, brand_id, sow_item_id, month, planned_qty) values
   ('29e80000-0000-4000-8000-000000000005', 'b0000000-0000-4000-8000-000000000001', '29e80000-0000-4000-8000-000000000004', date_trunc('month', now())::date, 12);
 select is(pg_temp.matrix($q$ update public.monthly_deliverables set correction_qty = 11, correction_note = 'One post moved (fictional)', note = 'Late (fictional)' where id = '29e80000-0000-4000-8000-000000000005' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 1 0 0 0 0 0'), 'D-4: the line''s TL corrects the count beside it (P2-T04) and fills the note; the SOW''s AM does not (spec @tl)');
+  pg_temp.want('1 1 0 0 0 0 0 0 1 0 0 0 0 0'), 'D-4: the line''s TL corrects the count beside it (P2-T04) and fills the note; the SOW''s AM does not (spec @tl) (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.monthly_deliverables set planned_qty = 6 where id = '29e80000-0000-4000-8000-000000000005' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 42501 0 0 0 0 0'), 'D-4: nobody types the planned quantity (the monthly job''s, from the SOW line)');
+  pg_temp.want('42501 42501 0 0 0 0 0 0 42501 0 0 0 0 0'), 'D-4: nobody types the planned quantity (the monthly job''s, from the SOW line) (P2-T11: the Founder and the Business Head reach the row now, and the guard refuses them)');
 -- role_profiles.home_page (spec @admin). A value of the P1-T19 home_page check (home/<layout>).
 select is(pg_temp.matrix($q$ update public.role_profiles set home_page = 'home/employee_alt' where role = 'employee' $q$),
-  pg_temp.want('42501 42501 0 0 0 0 0 0 0 0 42501 0 0 1'), 'D-4: the Portal Admin writes home_page (spec @admin, policy aligned); the other writers do not');
+  pg_temp.want('1 1 0 0 0 0 0 0 0 0 42501 0 0 1'), 'D-4: the Portal Admin writes home_page (spec @admin, policy aligned); the other writers do not (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.role_profiles set capacity_points_per_week = capacity_points_per_week + 1 where role = 'employee' $q$),
   pg_temp.want('1 1 0 0 0 0 0 0 0 0 1 0 0 42501'), 'D-4: and nothing else of role_profiles (Founder, BH and HR keep their columns)');
 -- Synced rows: one ad account, campaign and creative on b1; a keyword (written as postgres).
@@ -420,7 +420,7 @@ select is(
   '1 campaign planned_launch_on=1 2 campaign name=42501 3 creative name=42501 4 account last_synced_at=42501 5 account connection_status=42501 6 account daily_cap=1',
   'D-4: on synced rows the TL changes only the local fields (planned launch, the cap), never the synced ones');
 select is(pg_temp.matrix($q$ update public.ad_campaigns set status = 'paused' where id = '29e90000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 0 42501 0 0 0 0 0 42501 42501 0 0 0 0'), 'D-4: no writer of the campaign (DMH, TL, Employee) types its synced status');
+  pg_temp.want('42501 42501 42501 0 0 0 0 0 42501 42501 0 0 0 0'), 'D-4: no writer of the campaign (DMH, TL, Employee) types its synced status (P2-T11: the Founder and the Business Head reach the row now, and the guard refuses them)');
 
 -- =====================================================================================================
 -- 9. 05d: security I-1 and I-2
@@ -442,7 +442,7 @@ select is(
   || ' ' || pg_temp.val_as('a0000000-0000-4000-8000-000000000001', $q$ select count(*)::text from public.threads where id = '29ea0000-0000-4000-8000-000000000001' $q$),
   'false 1 0', 'I-1: an attachment row with a hidden remark in one image and a readable brand in the other is not readable (HR reads the remark; the Founder does not)');
 select ok(
-  (select p.prosrc ~ '(?s)my not in \(''founder'', ''portal_admin''\).*from public\.audit_log' from pg_proc p where p.oid = 'public.can_read_audit_content(bigint)'::regprocedure),
+  (select p.prosrc ~ '(?s)my not in \(''founder'', ''business_head'', ''portal_admin''\).*from public\.audit_log' from pg_proc p where p.oid = 'public.can_read_audit_content(bigint)'::regprocedure),
   'I-2: can_read_audit_content checks the role before it reads the audit row');
 
 select * from finish();

@@ -39,6 +39,7 @@ describe("access (docs/04 §3 and §6)", () => {
       [
         "account_manager",
         "business_head",
+        "founder",
         "sales_exec",
         "sales_head",
         "sales_ops",
@@ -59,7 +60,21 @@ describe("access (docs/04 §3 and §6)", () => {
   });
   it("lets only the Business Head and the Founder approve a SOW (Q-15)", () => {
     expect(rolesWith("approvesSow")).toEqual(["business_head", "founder"]);
-    expect(rolesWith("editsSow")).toEqual(["account_manager"]);
+    expect(rolesWith("editsSow")).toEqual([
+      "account_manager",
+      "business_head",
+      "founder",
+    ]);
+    for (const right of [
+      "edit",
+      "assignOwner",
+      "assignManager",
+      "writesPrices",
+      "editsContracts",
+    ] as const)
+      expect(rolesWith(right)).toEqual(
+        expect.arrayContaining(["business_head", "founder"]),
+      );
   });
   it("has no approval step for a proposal", () => {
     expect(PROPOSAL_MOVES).toEqual(["sent", "accepted", "rejected"]);

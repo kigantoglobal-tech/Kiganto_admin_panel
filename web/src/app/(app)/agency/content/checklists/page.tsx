@@ -8,20 +8,20 @@ import {
 } from "../_components/forms";
 import { ContentNav, ContentNoAccess } from "../_components/parts";
 import { loadTemplates } from "../_lib/data";
-import { checkPoints, contentAccess } from "../_lib/model";
+import { checkPoints, contentAccess, isTeamLead } from "../_lib/model";
 import { templateStart } from "../_lib/start";
 
 export const metadata: Metadata = { title: "QC checklists · Kiganto OS" };
 
 /**
- * The QC checklists for posts (docs/02 F11). One is in use; everyone reads it, Team Leads write it (docs/04, spec).
+ * The QC checklists for posts (docs/02 F11). One is in use; everyone reads it, Team Leads, the Business Head and the Founder write it (docs/04).
  * TODO(Q-21): the first one is a general list, until Kiganto's own checklist and editing SOP are shared.
  */
 export default async function ChecklistsPage() {
   const me = await requireMe();
   if (!contentAccess(me.role)) return <ContentNoAccess />;
   const templates = await loadTemplates();
-  const edits = me.role === "team_lead";
+  const edits = isTeamLead(me.role);
   return (
     <div className="flex flex-col gap-5">
       <h1 className="text-2xl font-semibold">QC checklists</h1>

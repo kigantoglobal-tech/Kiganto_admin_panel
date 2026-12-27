@@ -59,8 +59,8 @@ describe("who edits what (role_profiles policy and guard_columns)", () => {
       home_page: "home/personal",
     });
     const setup = updateFor("setup", edit({ home_page: "home/admin" }));
-    expect(setup).not.toHaveProperty("home_page");
     expect(setup).toMatchObject({
+      home_page: "home/admin",
       capacity_points_per_week: 20,
       default_kpi_codes: ["EMP-01"],
     });

@@ -54,8 +54,8 @@ begin
   end;
   return r;
 end $$;
-select is(array[pg_temp.may('holidays'), pg_temp.may('contracts'), pg_temp.may('contract_services')], '{11 14,02 05 14,02 05 14}'::text[],
-  'who may load them: HR; the Business Head and the Head of Sales (the Portal Admin may send any file, and its rows are refused)');
+select is(array[pg_temp.may('holidays'), pg_temp.may('contracts'), pg_temp.may('contract_services')], '{01 02 11 14,01 02 05 14,01 02 05 14}'::text[],
+  'who may load them: HR; the Head of Sales; the Business Head and the Founder all of them (P2-T11; the Portal Admin may send any file, and its rows are refused)');
 
 -- =====================================================================================================
 -- Holidays
@@ -224,9 +224,10 @@ select is(array[pg_temp.due((select this from months), (select this from months)
 create function pg_temp.fix(n int, p_set text, p_table text default 'contracts', p_where text default 'number = ''P5-20''') returns text language sql as $$
   select coalesce(r ->> 'message', r #>> '{}') from pg_temp.call_as(n, format('with x as (update public.%I set %s where %s returning id) select to_jsonb(count(*)) from x', p_table, p_set, p_where)) r $$;
 select is((select string_agg(n || ' ' || left(pg_temp.fix(n, format('monthly_fee = %s, end_on = ''2031-03-31'', term_months = null', 4600000 + n)), 5), ', ' order by n) from generate_series(1, 14) n),
-  '1 0, 2 1, 3 0, 4 0, 5 1, 6 0, 7 0, 8 0, 9 0, 10 0, 11 0, 12 0, 13 42501, 14 0', 'fees and dates: the Business Head and the Head of Sales, as before');
-select is((select string_agg(n || ' ' || left(pg_temp.fix(n, 'gst_rate = 12, payment_terms_days = 45'), 5), ', ' order by n) from generate_series(1, 14) n),
-  '1 0, 2 42501, 3 0, 4 0, 5 42501, 6 0, 7 0, 8 0, 9 0, 10 0, 11 0, 12 0, 13 1, 14 0', 'the GST rate and the payment terms: Finance, as before');
+  '1 1, 2 1, 3 0, 4 0, 5 1, 6 0, 7 0, 8 0, 9 0, 10 0, 11 0, 12 0, 13 42501, 14 0', 'fees and dates: the Head of Sales, the Business Head and the Founder (P2-T11)');
+-- Another rate for each, because what one saved stays: the same one again changes nothing and is refused to nobody.
+select is((select string_agg(n || ' ' || left(pg_temp.fix(n, format('gst_rate = %s, payment_terms_days = 45', 10 + n)), 5), ', ' order by n) from generate_series(1, 14) n),
+  '1 1, 2 1, 3 0, 4 0, 5 42501, 6 0, 7 0, 8 0, 9 0, 10 0, 11 0, 12 0, 13 1, 14 0', 'the GST rate and the payment terms: Finance, the Business Head and the Founder (P2-T11)');
 select is(array[pg_temp.fix(5, 'end_on = ''2020-01-01'''), pg_temp.fix(5, 'start_on = ''1999-01-01'''), pg_temp.fix(5, 'number = ''p5 - 22'''), pg_temp.fix(5, 'number = null'),
                 pg_temp.fix(13, 'gst_rate = 99'), pg_temp.fix(5, 'end_on = ''2020-01-01''', 'contract_services', 'contract_id = (select id from public.contracts where number = ''P5-1'')')],
   array['P0001: The end date is before the start date.', 'P0001: The start date must lie between 1 January 2010 and one year from today. Check the year.',

@@ -6,17 +6,25 @@ import { loadPerson } from "@/app/(app)/people/_lib/data";
 import { weekdaysText } from "@/app/(app)/people/_lib/model";
 import { ErrorState } from "@/components/data/ErrorState";
 import { requireMe } from "@/lib/auth/require-me";
-import { roleLabel } from "@/lib/enums";
+import { type AppRole, roleLabel } from "@/lib/enums";
 import { formatDate } from "@/lib/format";
 
 export const metadata: Metadata = { title: "My profile · Kiganto OS" };
 
 const LINK = "text-link underline underline-offset-4";
 
+/** Those whom a request to HR does not help (docs/04 §7: nobody changes their own record). */
+const WHO_CHANGES: Partial<Record<AppRole, string>> = {
+  hr: "Another HR person, the Business Head or the Founder changes your record.",
+  business_head: "The Founder changes your record.",
+  founder: "Another Founder changes your record; nobody changes their own.",
+};
+
 /**
  * My profile (Get started "Check your profile, working days and manager"):
  * what the panel has about me, to check. A person changes nothing of it here
- * (docs/04 §7: HR and the Business Head do; the picture comes from Google),
+ * (docs/04 §7: HR, the Business Head and the Founder do; the picture comes
+ * from Google),
  * so the page says who to ask, and leads to what is mine to set.
  * TODO(user question, 2026-12-26): may people change their own work phone,
  * location or shown name? Today the database lets them change none of it.
@@ -69,10 +77,9 @@ export default async function MyProfilePage() {
       </Card>
       <Card id="my-changes" title="If something is wrong">
         <p className="max-w-prose text-sm">
-          {me.role === "hr"
-            ? "Another HR person or the Business Head changes your record."
-            : "HR changes these details; the Business Head changes a role. "}
-          {me.role === "hr" ? null : (
+          {WHO_CHANGES[me.role] ??
+            "HR, the Business Head or the Founder changes these details; HR changes only some roles. "}
+          {WHO_CHANGES[me.role] ? null : (
             <>
               Send HR a request on{" "}
               <Link href="/people?tab=hr-requests" className={LINK}>

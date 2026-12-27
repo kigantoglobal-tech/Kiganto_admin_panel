@@ -93,16 +93,17 @@ describe("the page", () => {
 
   it.each(APP_ROLES.map((r) => [r]))("%s: who reads, who writes", async (r) => {
     requireMe.mockResolvedValue(meFor(r));
+    const keeps = ["hr", "business_head", "founder"].includes(r);
     await open();
     expect(days()).toEqual(["2027-01-26", "2027-03-22", "2027-12-25"]);
     expect(screen.queryAllByText("Change or remove")).toHaveLength(
-      r === "hr" ? 2 : 0,
+      keeps ? 2 : 0,
     );
     expect(screen.queryByRole("form", { name: "Add a holiday" }) !== null).toBe(
-      r === "hr",
+      keeps,
     );
     expect(screen.queryByRole("link", { name: "Imports" }) !== null).toBe(
-      r === "hr",
+      keeps,
     );
     const tabs = within(
       screen.getByRole("navigation", { name: "People tabs" }),

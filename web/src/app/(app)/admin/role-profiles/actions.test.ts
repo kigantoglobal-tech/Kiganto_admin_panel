@@ -96,12 +96,12 @@ describe("saveRoleProfile", () => {
     expect(revalidatePath).toHaveBeenCalledWith("/admin/role-profiles");
   });
 
-  it("the Business Head: the KPIs too", async () => {
+  it("the Business Head: the KPIs and the home page too (P2-T11)", async () => {
     requireMe.mockResolvedValue(meFor("business_head"));
     await saveRoleProfile(EDIT);
     const update = calls[1][1] as Record<string, unknown>;
     expect(update).toHaveProperty("default_kpi_codes");
-    expect(update).not.toHaveProperty("home_page");
+    expect(update).toHaveProperty("home_page");
   });
 
   it("the Portal Admin: the home page only", async () => {

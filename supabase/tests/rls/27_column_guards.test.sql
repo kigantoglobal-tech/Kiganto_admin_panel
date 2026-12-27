@@ -220,29 +220,29 @@ select is(
   array(select g.table_name || ' ' || g.kind || ' ' || coalesce(g.role, '-') || ' ' || array_to_string(g.columns, ',')
         from private.column_guard_rules() g order by 1),
   array['ad_accounts frozen - name,currency,connection_status',
-        'ad_accounts roles team_lead,digital_marketing_head objective,daily_cap,monthly_budget,roas_floor,cpl_target,cpa_target,owner_id',
+        'ad_accounts roles team_lead,digital_marketing_head,founder,business_head objective,daily_cap,monthly_budget,roas_floor,cpl_target,cpa_target,owner_id',
         'ad_accounts system - last_synced_at,last_error,history_read_at',
-        'ad_accounts unset team_lead,digital_marketing_head objective,daily_cap,monthly_budget,roas_floor,cpl_target,cpa_target,owner_id',
+        'ad_accounts unset team_lead,digital_marketing_head,founder,business_head objective,daily_cap,monthly_budget,roas_floor,cpl_target,cpa_target,owner_id',
         'ad_campaigns only * planned_launch_on,priority',
-        'ad_campaigns roles team_lead priority',
+        'ad_campaigns roles team_lead,founder,business_head priority',
         'ad_creatives only * studio_item_id',
         'brands only account_manager slug,name,legal_name,status,health,health_reason,sector_id,industry,city,website,gstin,client_since,drive_folder_url,review_cadence_months,notes',
         'brands only finance legal_name,gstin',
         'brands system - health_updated_at,next_review_on',
-        'budget_plans roles digital_marketing_head,account_manager approved_by',
-        'budget_plans unset digital_marketing_head,account_manager approved_by',
-        'campaign_creators roles team_lead fee,disclosure_ok,approved',
-        'campaign_creators unset team_lead fee,disclosure_ok,approved',
+        'budget_plans roles digital_marketing_head,account_manager,founder,business_head approved_by',
+        'budget_plans unset digital_marketing_head,account_manager,founder,business_head approved_by',
+        'campaign_creators roles team_lead,founder,business_head fee,disclosure_ok,approved',
+        'campaign_creators unset team_lead,founder,business_head fee,disclosure_ok,approved',
         'candidates only team_lead stage',
         'candidates system - stage_at',
         'competitor_snapshots frozen - captured_on,active_ads_meta,active_ads_google',
-        'content_items roles account_manager client_approved_at',
-        'content_items roles team_lead owner_id,designer_id,qc_passed_by,publish_correct',
+        'content_items roles account_manager,founder,business_head client_approved_at',
+        'content_items roles team_lead,founder,business_head owner_id,designer_id,qc_passed_by,publish_correct',
         'content_items system - reach,engagements,qc_passed_at',
-        'content_items unset account_manager client_approved_at',
-        'content_items unset team_lead designer_id,qc_passed_by',
+        'content_items unset account_manager,founder,business_head client_approved_at',
+        'content_items unset team_lead,founder,business_head designer_id,qc_passed_by',
         'contracts only finance number,gst_rate,payment_terms_days',
-        'contracts roles finance gst_rate,payment_terms_days',
+        'contracts roles finance,founder,business_head gst_rate,payment_terms_days',
         'contracts system - approved_by',
         'decisions frozen - owner_id',
         'decisions roles founder,business_head status,decision',
@@ -256,23 +256,23 @@ select is(
         'meeting_participants frozen - response',
         'meetings frozen - organizer_id',
         'meetings system - gcal_event_id,meet_url',
-        'monthly_deliverables roles team_lead correction_qty,correction_note,note',
+        'monthly_deliverables roles team_lead,founder,business_head correction_qty,correction_note,note',
         'monthly_deliverables system - brand_id,sow_item_id,month,planned_qty,delivered_qty,corrected_by,corrected_at',
-        'payments writers finance *',
+        'payments writers finance,founder,business_head *',
         'proposals frozen - prepared_by',
         'proposals system - approved_at,approver_id',
         'role_profiles frozen - role',
         'role_profiles only portal_admin home_page',
         'role_profiles roles founder,business_head default_kpi_codes',
-        'role_profiles roles portal_admin home_page',
-        'saved_views roles team_lead shared',
-        'saved_views unset team_lead shared',
+        'role_profiles roles portal_admin,founder,business_head home_page',
+        'saved_views roles team_lead,founder,business_head shared',
+        'saved_views unset team_lead,founder,business_head shared',
         'seo_keywords system - last_checked_on',
         'setup_requests frozen - person_id,kind,scope_id,approver_id',
         'setup_requests system - joiner_setup_id',
         'social_accounts frozen - external_id,connection_status',
         'social_accounts system - last_synced_at'],
-  'private.column_guard_rules(): the column table, pinned (P1-T07: ad_campaigns.priority the Team Lead''s; seo_keywords.current_position typed by hand too, spec @integ.gsc/emp; P1-T20: role_profiles.default_kpi_codes the Founder''s and the Business Head''s, spec @founder/bh; P2-T04: the count of monthly_deliverables the system''s, its correction the Team Lead''s; P3-T04: the limits, objective and owner of an ad account the Team Lead''s and the Digital Marketing Head''s)');
+  'private.column_guard_rules(): the column table, pinned (P2-T11: the Founder and the Business Head beside every owner; P1-T07: ad_campaigns.priority the Team Lead''s; seo_keywords.current_position typed by hand too, spec @integ.gsc/emp; P1-T20: role_profiles.default_kpi_codes the Founder''s and the Business Head''s, spec @founder/bh; P2-T04: the count of monthly_deliverables the system''s, its correction the Team Lead''s; P3-T04: the limits, objective and owner of an ad account the Team Lead''s and the Digital Marketing Head''s)');
 select is_empty(
   $$ select c.table_name || '.' || col from private.column_guard_rules() c, unnest(c.columns) col
      where col <> '*'
@@ -365,20 +365,20 @@ from (values
 -- =====================================================================================================
 -- K1's writers: the BH, the DMH (social media), the TL (lead, assigner, reviewer) and the assignee.
 select is(pg_temp.matrix($q$ update public.tasks set title = title || ' (edited)' where id = '27e10000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 1 1 0 0 0 0 0 1 1 0 0 0 0'),
-  'control: K1''s writers (BH, DMH, TL, the assignee) change the title');
+  pg_temp.want('1 1 1 0 0 0 0 0 1 1 0 0 0 0'),
+  'control: K1''s writers (BH, DMH, TL, the assignee) change the title (P2-T11: the Founder too)');
 -- L-6: assigned_by is fixed at insert, for every writer.
 select is(pg_temp.matrix($q$ update public.tasks set assigned_by = 'a0000000-0000-4000-8000-000000000002' where id = '27e10000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 42501 42501 0 0 0 0 0 42501 42501 0 0 0 0'),
-  'L-6: nobody re-points assigned_by (X-6-01, X-6-03)');
+  pg_temp.want('42501 42501 42501 0 0 0 0 0 42501 42501 0 0 0 0'),
+  'L-6: nobody re-points assigned_by (X-6-01, X-6-03) (P2-T11: the Founder reaches the row now, and the guard refuses)');
 select is(pg_temp.msg_as('a0000000-0000-4000-8000-000000000010',
     $q$ update public.tasks set assigned_by = public.current_person_id() where id = '27e10000-0000-4000-8000-000000000001' $q$),
   'tasks: assigned_by is set when the task is filed and never changes',
   'L-6: the assignee naming itself assigner (the two-write release of rule 4) is refused by the guard');
 -- The assignee's column list (status and progress fields only).
 select is(pg_temp.matrix($q$ update public.tasks set effort = 'xl' where id = '27e10000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 1 1 0 0 0 0 0 1 42501 0 0 0 0'),
-  'assignee column list: effort is the approvers'', never the assignee''s (EMP-01 input)');
+  pg_temp.want('1 1 1 0 0 0 0 0 1 42501 0 0 0 0'),
+  'assignee column list: effort is the approvers'', never the assignee''s (EMP-01 input) (P2-T11: the Founder too)');
 select is(
   pg_temp.run_as('a0000000-0000-4000-8000-000000000010', $q$ update public.tasks set priority = 'urgent' where id = '27e10000-0000-4000-8000-000000000001' $q$)
   || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000010', $q$ update public.tasks set description = 'x' where id = '27e10000-0000-4000-8000-000000000001' $q$)
@@ -393,11 +393,11 @@ select is(
   '1 1 1', 'assignee column list, control: the deliverable, blocking, submitting and the Meet link pass (submitted_at is the database''s, round 3)');
 -- N-3: the assignee side never reassigns (E16, and the delegate variant).
 select is(pg_temp.matrix($q$ update public.tasks set assignee_id = 'a0000000-0000-4000-8000-000000000017' where id = '27e10000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 1 1 0 0 0 0 0 1 42501 0 0 0 0'),
-  'N-3: K1 is handed to emp2 by its approvers, never by its assignee');
+  pg_temp.want('1 1 1 0 0 0 0 0 1 42501 0 0 0 0'),
+  'N-3: K1 is handed to emp2 by its approvers, never by its assignee (P2-T11: the Founder too)');
 select is(pg_temp.matrix($q$ update public.tasks set assignee_id = 'a0000000-0000-4000-8000-000000000010' where id = '27e10000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 1 1 0 0 0 0 0 42501 0 0 0 0 0'),
-  'N-3 (E16): the TL cannot hand its own task K2 to the Employee (to cancel or approve it, then take it back); its approvers can');
+  pg_temp.want('1 1 1 0 0 0 0 0 42501 0 0 0 0 0'),
+  'N-3 (E16): the TL cannot hand its own task K2 to the Employee (to cancel or approve it, then take it back); its approvers can (P2-T11: the Founder too)');
 select is(pg_temp.msg_as('a0000000-0000-4000-8000-000000000003',
     $q$ update public.tasks set assignee_id = public.current_person_id() where id = '27e10000-0000-4000-8000-000000000001' $q$),
   'tasks: the assignee, or whoever holds their approvals delegation, does not reassign the task; its approvers do (docs/02 F8)',
@@ -438,20 +438,20 @@ update public.delegations set starts_on = current_date - 9, ends_on = current_da
 where id = '27e40000-0000-4000-8000-000000000001';
 -- N-2: approved and closed tasks keep their due date, first_pass and approved_at.
 select is(pg_temp.matrix($q$ update public.tasks set due_at = due_at + interval '30 days' where id = '27e10000-0000-4000-8000-000000000003' $q$),
-  pg_temp.want('0 42501 42501 0 0 0 0 0 42501 42501 0 0 0 0'),
-  'N-2 (X-3-01): nobody moves the due date of the approved K3 (TL-02 measures the TL)');
+  pg_temp.want('42501 42501 42501 0 0 0 0 0 42501 42501 0 0 0 0'),
+  'N-2 (X-3-01): nobody moves the due date of the approved K3 (TL-02 measures the TL) (P2-T11: the Founder reaches the row now, and the guard refuses)');
 select is(pg_temp.matrix($q$ update public.tasks set due_at = due_at - interval '30 days' where id = '27e10000-0000-4000-8000-000000000004' $q$),
-  pg_temp.want('0 42501 42501 0 0 0 0 0 42501 42501 0 0 0 0'),
-  'N-2 (X-3-03): nor of the closed K4');
+  pg_temp.want('42501 42501 42501 0 0 0 0 0 42501 42501 0 0 0 0'),
+  'N-2 (X-3-03): nor of the closed K4 (P2-T11: the Founder reaches the row now, and the guard refuses)');
 select is(pg_temp.matrix($q$ update public.tasks set first_pass = false where id = '27e10000-0000-4000-8000-000000000003' $q$),
-  pg_temp.want('0 42501 42501 0 0 0 0 0 42501 42501 0 0 0 0'),
-  'N-2 (X-3-04): nobody flips first_pass after the approval');
+  pg_temp.want('42501 42501 42501 0 0 0 0 0 42501 42501 0 0 0 0'),
+  'N-2 (X-3-04): nobody flips first_pass after the approval (P2-T11: the Founder reaches the row now, and the guard refuses)');
 select is(pg_temp.matrix($q$ update public.tasks set approved_at = approved_at - interval '60 days' where id = '27e10000-0000-4000-8000-000000000004' $q$),
-  pg_temp.want('0 42501 42501 0 0 0 0 0 42501 42501 0 0 0 0'),
-  'N-2 (REST 36): nobody backdates approved_at');
+  pg_temp.want('42501 42501 42501 0 0 0 0 0 42501 42501 0 0 0 0'),
+  'N-2 (REST 36): nobody backdates approved_at (P2-T11: the Founder reaches the row now, and the guard refuses)');
 select is(pg_temp.matrix($q$ update public.tasks set title = title || ' (edited)' where id = '27e10000-0000-4000-8000-000000000003' $q$),
-  pg_temp.want('0 1 1 0 0 0 0 0 1 1 0 0 0 0'),
-  'N-2 control: other fields of the approved K3 still change');
+  pg_temp.want('1 1 1 0 0 0 0 0 1 1 0 0 0 0'),
+  'N-2 control: other fields of the approved K3 still change (P2-T11: the Founder too)');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000010',
     $q$ update public.tasks set status = 'closed' where id = '27e10000-0000-4000-8000-000000000003' $q$),
   '1', 'N-2 control: the assignee closes the approved K3');
@@ -516,12 +516,12 @@ join public.departments f on f.code = 'social_media';
 select is(
   pg_temp.matrix($q$ update public.handoffs set due_on = due_on + 2 where id = '27e20000-0000-4000-8000-000000000001' $q$)
   || ' | tl2 ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000015', $q$ update public.handoffs set due_on = due_on + 2 where id = '27e20000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 1 1 42501 0 0 0 0 1 0 0 0 0 0') || ' | tl2 42501',
-  'L-4 (X-2-01): while HA is requested, the requesting side (the TL, the DMH, the BH) moves the agreed date; neither the receiving tl2 nor the OH (a handoff writer on neither side)');
+  pg_temp.want('1 1 1 42501 0 0 0 0 1 0 0 0 0 0') || ' | tl2 42501',
+  'L-4 (X-2-01): while HA is requested, the requesting side (the TL, the DMH, the BH and, since P2-T11, the Founder) moves the agreed date; neither the receiving tl2 nor the OH (a handoff writer on neither side)');
 select is(
   pg_temp.matrix($q$ update public.handoffs set due_on = due_on - 10 where id = '27e20000-0000-4000-8000-000000000002' $q$)
   || ' | tl2 ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000015', $q$ update public.handoffs set due_on = current_date where id = '27e20000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 42501 42501 42501 0 0 0 0 42501 0 0 0 0 0') || ' | tl2 42501',
+  pg_temp.want('42501 42501 42501 42501 0 0 0 0 42501 0 0 0 0 0') || ' | tl2 42501',
   'L-4 (E-11, E-27, REST 43): once HB is accepted nobody moves the agreed date');
 select is(pg_temp.keep_as('a0000000-0000-4000-8000-000000000015',
     $q$ update public.handoffs set status = 'accepted' where id = '27e20000-0000-4000-8000-000000000001' $q$)
@@ -530,8 +530,8 @@ select is(pg_temp.keep_as('a0000000-0000-4000-8000-000000000015',
 select is(
   pg_temp.matrix($q$ update public.handoffs set notes_complete = true where id = '27e20000-0000-4000-8000-000000000002' $q$)
   || ' | tl2 ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000015', $q$ update public.handoffs set notes_complete = true where id = '27e20000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 1 1 42501 0 0 0 0 42501 0 0 0 0 0') || ' | tl2 1',
-  'notes_complete (Q-14j, REST 130): confirmed by the receiving side (tl2; the DMH and BH write both sides), never by the requesting TL or the OH');
+  pg_temp.want('1 1 1 42501 0 0 0 0 42501 0 0 0 0 0') || ' | tl2 1',
+  'notes_complete (Q-14j, REST 130): confirmed by the receiving side (tl2; the DMH, the BH and, since P2-T11, the Founder write both sides), never by the requesting TL or the OH');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
     $q$ insert into public.handoffs (from_department_id, to_department_id, requested_by, due_on, notes_complete)
         select f.id, t.id, public.current_person_id(), current_date + 5, true
@@ -613,51 +613,51 @@ select is(
   0, 'seed: every brand''s account_manager_id names an Account Manager (demo-internal-lab and placeholder-fitness reassigned)');
 -- opportunities: OPP-0006 (AM: the AM; owner: the Sales executive).
 select is(pg_temp.matrix($q$ update public.opportunities set account_manager_id = 'a0000000-0000-4000-8000-000000000016' where code = 'OPP-0006' $q$),
-  pg_temp.want('0 1 0 0 1 42501 42501 42501 0 0 0 0 0 0'),
-  'H1 (H1a, B7): Sales Ops, the owner and the AM never set the opportunity''s AM; the BH and the Head of Sales do');
+  pg_temp.want('1 1 0 0 1 42501 42501 42501 0 0 0 0 0 0'),
+  'H1 (H1a, B7): Sales Ops, the owner and the AM never set the opportunity''s AM; the BH and the Head of Sales do (P2-T11: the Founder too)');
 select is(pg_temp.matrix($q$ update public.opportunities set account_manager_id = public.current_person_id() where code = 'OPP-0006' $q$),
-  pg_temp.want('0 42501 0 0 42501 42501 42501 1 0 0 0 0 0 0'),
-  'H1: nobody names themselves AM unless they are the AM already (the AM''s no-op passes)');
+  pg_temp.want('42501 42501 0 0 42501 42501 42501 1 0 0 0 0 0 0'),
+  'H1: nobody names themselves AM unless they are the AM already (the AM''s no-op passes) (P2-T11: the Founder reaches the row now, and the guard refuses)');
 select is(pg_temp.matrix($q$ update public.opportunities set next_action = 'Call back (fictional)' where code = 'OPP-0006' $q$),
-  pg_temp.want('0 1 0 0 1 1 1 1 0 0 0 0 0 0'),
-  'H1 control: the opportunity''s writers change its other fields');
+  pg_temp.want('1 1 0 0 1 1 1 1 0 0 0 0 0 0'),
+  'H1 control: the opportunity''s writers change its other fields (P2-T11: the Founder too)');
 select is(pg_temp.matrix($q$ insert into public.opportunities (code, company_name, source, account_manager_id)
                              values ('W27-OPP', 'Fixture Co (fictional)', 'website', 'a0000000-0000-4000-8000-000000000008') $q$),
-  pg_temp.want('42501 1 42501 42501 1 42501 42501 1 42501 42501 42501 42501 42501 42501'),
-  'H1: a new opportunity names an AM only when filed by the BH or the Head of Sales (Sales Ops, an opportunity filer, refused), or by that AM in its own name');
+  pg_temp.want('1 1 42501 42501 1 42501 42501 1 42501 42501 42501 42501 42501 42501'),
+  'H1: a new opportunity names an AM only when filed by the BH or the Head of Sales (Sales Ops, an opportunity filer, refused), or by that AM in its own name (P2-T11: the Founder too)');
 -- proposals: P1 on OPP-0006, prepared by the TL; filed as postgres.
 insert into public.proposals (id, opportunity_id, version, status, prepared_by, value, monthly_value, term_months) values
   ('27e50000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000006', 1, 'in_review',
    'a0000000-0000-4000-8000-000000000009', 18000000, 1500000, 12);
 select is(pg_temp.matrix($q$ update public.proposals set prepared_by = 'a0000000-0000-4000-8000-000000000015' where id = '27e50000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 42501 0 0 42501 42501 42501 42501 0 0 0 0 0 0'),
-  'H1: prepared_by is frozen after insert, for every writer of the proposal');
+  pg_temp.want('42501 42501 0 0 42501 42501 42501 42501 0 0 0 0 0 0'),
+  'H1: prepared_by is frozen after insert, for every writer of the proposal (P2-T11: the Founder reaches the row now, and the guard refuses)');
 select is(pg_temp.matrix($q$ update public.proposals set file_url = 'https://example.test/p1' where id = '27e50000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 1 0 0 1 1 1 1 0 0 0 0 0 0'),
-  'H1 control: the proposal''s other fields change');
+  pg_temp.want('1 1 0 0 1 1 1 1 0 0 0 0 0 0'),
+  'H1 control: the proposal''s other fields change (P2-T11: the Founder too)');
 select is(
   pg_temp.run_as('a0000000-0000-4000-8000-000000000005', $q$ insert into public.proposals (opportunity_id, version, prepared_by) values ('c0000000-0000-4000-8000-000000000006', 2, 'a0000000-0000-4000-8000-000000000006') $q$)
   || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000005', $q$ insert into public.proposals (opportunity_id, version, prepared_by) values ('c0000000-0000-4000-8000-000000000006', 2, 'a0000000-0000-4000-8000-000000000009') $q$)
   || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000005', $q$ insert into public.proposals (opportunity_id, version) values ('c0000000-0000-4000-8000-000000000006', 2) $q$),
   '42501 1 1', 'H1: a new proposal names only a Team Lead as preparer (or none)');
 select is(pg_temp.matrix($q$ update public.proposals set status = 'approved', approved_at = now() where id = '27e50000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 42501 0 0 42501 42501 42501 42501 0 0 0 0 0 0'),
-  'approvals: nobody writes approved_at by hand');
+  pg_temp.want('42501 42501 0 0 42501 42501 42501 42501 0 0 0 0 0 0'),
+  'approvals: nobody writes approved_at by hand (P2-T11: the Founder reaches the row now, and the guard refuses)');
 -- contracts: C1 on b1, written as postgres.
 insert into public.contracts (id, brand_id, pricing_model, status, start_on, monthly_fee) values
   ('27e60000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', 'retainer', 'draft', current_date, 5000000);
 select is(pg_temp.matrix($q$ update public.contracts set gst_rate = 12 where id = '27e60000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 42501 0 0 42501 0 0 0 0 0 0 0 1 0'),
-  'contracts: the GST rate is Finance''s only (spec @finance; round 3, QA O-3: pin changed, the BH and the Head of Sales are refused)');
+  pg_temp.want('1 1 0 0 42501 0 0 0 0 0 0 0 1 0'),
+  'contracts: the GST rate is Finance''s only (spec @finance; round 3, QA O-3: pin changed, the BH and the Head of Sales are refused) (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.contracts set monthly_fee = 6000000 where id = '27e60000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 1 0 0 1 0 0 0 0 0 0 0 42501 0'),
-  'contracts: the fee is the Head of Sales''s and the BH''s, never Finance''s (spec sales_head)');
+  pg_temp.want('1 1 0 0 1 0 0 0 0 0 0 0 42501 0'),
+  'contracts: the fee is the Head of Sales''s and the BH''s, never Finance''s (spec sales_head) (P2-T11: the Founder too)');
 select is(pg_temp.matrix($q$ update public.contracts set brand_id = 'b0000000-0000-4000-8000-000000000002' where id = '27e60000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 1 0 0 1 0 0 0 0 0 0 0 42501 0'),
-  'contracts: nor the brand (the AM has no contract write at all, docs/04 §3 S)');
+  pg_temp.want('1 1 0 0 1 0 0 0 0 0 0 0 42501 0'),
+  'contracts: nor the brand (the AM has no contract write at all, docs/04 §3 S) (P2-T11: the Founder too)');
 select is(pg_temp.matrix($q$ update public.contracts set approved_by = public.current_person_id() where id = '27e60000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 42501 0 0 42501 0 0 0 0 0 0 0 42501 0'),
-  'approvals: nobody writes contracts.approved_by by hand');
+  pg_temp.want('42501 42501 0 0 42501 0 0 0 0 0 0 0 42501 0'),
+  'approvals: nobody writes contracts.approved_by by hand (P2-T11: the Founder reaches the row now, and the guard refuses)');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000005',
     $q$ insert into public.contracts (brand_id, pricing_model, start_on, approved_by) values ('b0000000-0000-4000-8000-000000000001', 'retainer', current_date, 'a0000000-0000-4000-8000-000000000001') $q$)
   || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000005',
@@ -685,11 +685,11 @@ select is(pg_temp.matrix($q$ update public.people set display_name = display_nam
   pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501'),
   'people: and nothing else of their own row (HR included: never its own row)');
 select is(pg_temp.matrix($q$ update public.people set capacity_points_per_week = 30 where id = 'a0000000-0000-4000-8000-000000000010' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 1 42501 1 0 0 0'),
-  'people: the Employee''s capacity is set by its Team Lead and by HR, not by the Employee');
+  pg_temp.want('1 1 0 0 0 0 0 0 1 42501 1 0 0 0'),
+  'people: the Employee''s capacity is set by its Team Lead and by HR, not by the Employee (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.people set designation = 'Senior Executive' where id = 'a0000000-0000-4000-8000-000000000010' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 42501 42501 1 0 0 0'),
-  'people: the Team Lead (and the Employee itself) change nothing else of the Employee (HR does)');
+  pg_temp.want('1 1 0 0 0 0 0 0 42501 42501 1 0 0 0'),
+  'people: the Team Lead (and the Employee itself) change nothing else of the Employee (HR does) (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000011',
     $q$ update public.people set manager_id = null where id = 'a0000000-0000-4000-8000-000000000010' $q$)
   || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000011',
@@ -848,7 +848,7 @@ insert into public.attachments (id, record_type, record_id, storage_path, name) 
 select is(
   pg_temp.val_as('a0000000-0000-4000-8000-000000000001', $q$ select count(*)::text from public.reviews where id = '27ea0000-0000-4000-8000-000000000001' $q$)
   || ' ' || pg_temp.val_as('a0000000-0000-4000-8000-000000000001', $q$ select count(*)::text from public.attachments where id = '27ea0000-0000-4000-8000-000000000003' $q$),
-  '0 0', 'I-2 premise: the Founder reads neither the HR request''s review nor the person''s file on their tables');
+  '1 0', 'I-2 premise: the Founder reads the HR request''s review (P2-T11: he answers HR requests) but not the person''s file on their tables');
 select is(
   pg_temp.val_as('a0000000-0000-4000-8000-000000000001',
     $q$ select string_agg(table_name || ':' || count, ',' order by table_name) from (
@@ -856,12 +856,12 @@ select is(
           where record_id in ('27ea0000-0000-4000-8000-000000000001', '27ea0000-0000-4000-8000-000000000002',
                               '27ea0000-0000-4000-8000-000000000003', '27ea0000-0000-4000-8000-000000000004')
           group by table_name) x $q$),
-  'attachments:1,reviews:1',
-  'I-2: through audit_log the Founder reads the task''s review and file only, not the HR request''s note or the person''s file');
+  'attachments:1,reviews:2',
+  'I-2: through audit_log the Founder reads the two reviews and the task''s file, not the person''s file (P2-T11: the HR request''s review too)');
 select is(
   pg_temp.val_as('a0000000-0000-4000-8000-000000000001',
-    $q$ select count(*)::text from public.audit_log where (after::text || coalesce(before::text, '')) ~ 'SECRET-' $q$),
-  '0', 'I-2: no audit row the Founder reads holds the hidden note or file name');
+    $q$ select count(*)::text from public.audit_log where (after::text || coalesce(before::text, '')) ~ 'SECRET-offer' $q$),
+  '0', 'I-2: no audit row the Founder reads holds the hidden file name');
 -- R2-L1 (P1-T09 security round 2): neither check takes caller-chosen images. can_read_audit_content takes
 -- the audit row id only and answers what a select on audit_log would show the caller; the remark check with
 -- images (can_see_thread_audit_row) is not executable by signed-in users.
@@ -890,8 +890,8 @@ select is(
       public.can_read_audit_content(%s), public.can_read_audit_content(%s), public.can_read_audit_content(-1)]::text[], ' ') $q$,
     (select max(id) from public.audit_log where table_name = 'reviews' and record_id = '27ea0000-0000-4000-8000-000000000001'),
     (select max(id) from public.audit_log where table_name = 'reviews' and record_id = '27ea0000-0000-4000-8000-000000000002'))),
-  'false true false',
-  'can_read_audit_content as the Founder: the HR request''s review no, the task''s review yes, no audit row no');
+  'true true false',
+  'can_read_audit_content as the Founder: the HR request''s review (P2-T11) and the task''s review yes, no audit row no');
 -- P1-T05b security L2: service_role inserts only who, what and where.
 select is(
   array(select column_name::text from information_schema.column_privileges

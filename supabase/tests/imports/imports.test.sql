@@ -250,8 +250,8 @@ select is((select status::text || ' ' || created_by::text || ' ' || coalesce(row
 select is(
   (select string_agg(u.who || ' ' || coalesce(pg_temp.call_as(u.id, $q$ select public.import_start('people', 'people.csv') $q$) ->> 'reason', 'ok'), ' | ' order by u.n)
    from users u),
-  'founder sheet_not_allowed | bh sheet_not_allowed | dmh sheet_not_allowed | oh sheet_not_allowed | hos sheet_not_allowed | exec sheet_not_allowed | ops sheet_not_allowed | am sheet_not_allowed | tl sheet_not_allowed | emp sheet_not_allowed | hr ok | talent sheet_not_allowed | fin sheet_not_allowed | admin ok',
-  'C3: people.csv: HR and the Portal Admin only (docs/04 §3)');
+  'founder ok | bh ok | dmh sheet_not_allowed | oh sheet_not_allowed | hos sheet_not_allowed | exec sheet_not_allowed | ops sheet_not_allowed | am sheet_not_allowed | tl sheet_not_allowed | emp sheet_not_allowed | hr ok | talent sheet_not_allowed | fin sheet_not_allowed | admin ok',
+  'C3: people.csv: HR and the Portal Admin only (docs/04 §3) (P2-T11: the Founder and the Business Head reach the row now, and the guard refuses them)');
 select is(
   array[pg_temp.start('a0000000-0000-4000-8000-000000000013', 'invoices') ->> 'ok',
         pg_temp.start('a0000000-0000-4000-8000-000000000013', 'payments') ->> 'ok',

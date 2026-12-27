@@ -195,8 +195,8 @@ select is((select count(*)::int from public.onboarding_items where opportunity_i
 
 select pg_temp.deal(22, 'Demo Foods', '{social_media}');
 select is(pg_temp.matrix(format('select public.link_deal_brand(%L, ''b0000000-0000-4000-8000-000000000001'', null)', pg_temp.did(22))),
-  '42501 1 42501 42501 1 42501 42501 1 42501 42501 42501 42501 42501 42501 42501',
-  'the Business Head, the Head of Sales and the Account Manager of both link a deal to a brand (docs/04: those who write both)');
+  '1 1 42501 42501 1 42501 42501 1 42501 42501 42501 42501 42501 42501 42501',
+  'the Business Head, the Head of Sales and the Account Manager of both link a deal to a brand (docs/04: those who write both) (P2-T11)');
 select is(pg_temp.act('am2', format('select public.link_deal_brand(%L, ''b0000000-0000-4000-8000-000000000001'', null)', pg_temp.did(21))), '42501 brand_link', 'not to a brand they do not write');
 select is(pg_temp.act('hos', format('select public.link_deal_brand(%L, ''b0000000-0000-4000-8000-000000000006'', null)', pg_temp.did(22))), 'P0001 brand_link', 'nor to one of our own brands');
 select is(pg_temp.act('am', format('select public.link_deal_brand(%L, ''b0000000-0000-4000-8000-000000000001'', ''b0000000-0000-4000-8000-000000000006'')', pg_temp.did(22))), 'P0001 stale_brand', 'nor over a brand someone else linked meanwhile');
@@ -466,7 +466,7 @@ create function pg_temp.name(n int, p_name text, w text, p_msg boolean default f
 $$;
 select is(pg_temp.name(54, 'Demo Foods', 'exec') || ', ' || pg_temp.name(54, 'Demo Foods', 'am') || ', ' || pg_temp.name(54, 'Demo Foods', 'ops'), '42501 company_name, 42501 company_name, 42501 company_name',
   'L-1: with a signed SOW a Sales executive, the Account Manager and Sales Ops no longer change the company name');
-select is(pg_temp.name(54, 'Demo Foods', 'exec', true), 'The SOW is signed, so only the Business Head or the Head of Sales changes the company name.', 'it says who does');
+select is(pg_temp.name(54, 'Demo Foods', 'exec', true), 'The SOW is signed, so only the Founder, the Business Head or the Head of Sales changes the company name.', 'it says who does (P2-T11)');
 select is(pg_temp.name(54, 'Named Twice', 'bh') || ', ' || pg_temp.name(54, 'Named Once', 'hos') || ', ' || pg_temp.name(54, 'Named Once', 'exec'), 'ok 1, ok 1, ok 1',
   'the Business Head and the Head of Sales do, and saving the same name is no change');
 update public.sows set status = 'draft', approved_at = null, approved_by = null, signed_on = null where id = pg_temp.sid(54);

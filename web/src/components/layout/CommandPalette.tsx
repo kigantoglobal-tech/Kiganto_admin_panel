@@ -23,6 +23,7 @@ import {
 import { StatusChip } from "@/components/data/StatusChip";
 import { type AppRole, isEnumValue, roleLabel } from "@/lib/enums";
 import type { NavLink } from "@/lib/nav";
+import { isTop } from "@/lib/top";
 import { cn } from "@/lib/utils";
 import { NAV_ICONS } from "./nav-icons";
 import { searchRecords } from "./search-action";
@@ -116,7 +117,7 @@ function pageOptions(pages: readonly NavLink[], needle: string): Option[] {
     }));
 }
 
-/** Things to do from the palette, by role (P1-T21 QA L-4: HR starts a new joiner). */
+/** Things to do from the palette, by role (P1-T21 QA L-4: HR, the Business Head and the Founder start a new joiner). */
 export interface PaletteAction {
   id: string;
   label: string;
@@ -125,7 +126,7 @@ export interface PaletteAction {
 export function paletteActions(
   role: AppRole | null | undefined,
 ): PaletteAction[] {
-  return role === "hr"
+  return role && (role === "hr" || isTop(role))
     ? [{ id: "new_joiner", label: "New joiner", href: "/people?joiner=new" }]
     : [];
 }

@@ -128,8 +128,8 @@ select is(pg_temp.matrix($q$ select 1 from public.access_requests_overview() whe
   'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 1 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
   'routed_to_me: only the Team Lead');
 select is(pg_temp.matrix($q$ select 1 from public.access_requests_overview() where id = (select id from req where k = 'skin') and can_decide $q$),
-  'founder 0 | bh 1 | dmh 1 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 1 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
-  'can_decide: the Team Lead, her manager and the Business Head; never Jai, the Portal Admin or the Founder (D-4)');
+  'founder 1 | bh 1 | dmh 1 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 1 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
+  'can_decide: the Team Lead, her manager and the Business Head; never Jai, the Portal Admin or the Founder (D-4) (P2-T11: the Founder too)');
 select is(pg_temp.val(pg_temp.p(9), $q$ select concat_ws(' | ', person_name, scope_label, scope_path, shown_status, mine)
                                          from public.access_requests_overview() where id = (select id from req where k = 'skin') $q$),
   'Jai T. | a brand | pending | f',

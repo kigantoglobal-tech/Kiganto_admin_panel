@@ -153,8 +153,8 @@ select is(array(select public.meta_leads_to_fetch()), array['702'], 'Meta: after
 select is(pg_temp.val('ops', pg_temp.meta()), '1 1', 'Meta: and Sales Ops sees one that waits and one that is lost (L-5)');
 update private.lead_deliveries set received_at = now() - interval '91 days' where delivery_id = '702';
 select is(pg_temp.val('ops', pg_temp.meta()), '0 2', 'Meta: after 90 days Meta has deleted the lead, so it is lost too (L-5)');
-select is(pg_temp.who_acts($q$ select public.close_meta_leads(2, now()) $q$, array['42501']), 'bh ok 1 | hos ok 1 | ops ok 1',
-  'Meta: Sales Ops, the Head of Sales and the Business Head close leads they added by hand');
+select is(pg_temp.who_acts($q$ select public.close_meta_leads(2, now()) $q$, array['42501']), 'founder ok 1 | bh ok 1 | hos ok 1 | ops ok 1',
+  'Meta: Sales Ops, the Head of Sales and the Business Head close leads they added by hand (P2-T11)');
 select is(pg_temp.act('ops', $q$ select public.close_meta_leads(1, now()) $q$), 'P0001 meta_leads_changed', 'Meta: only the number they were shown is closed');
 select is(pg_temp.act('ops', $q$ select public.close_meta_leads(2, now()) $q$) || ' ' || pg_temp.val('ops', pg_temp.meta()), 'ok 1 0 0', 'Meta: closed, and no longer listed');
 set local role service_role;
@@ -207,7 +207,7 @@ create function pg_temp.set_sql(p_id text, p_set text) returns text language sql
   select format('update public.opportunities set %s where id = %L', p_set, p_id) $$;
 create function pg_temp.of(p_code text) returns text language sql stable as $$ select id::text from public.opportunities where code = p_code $$;
 select is(pg_temp.who_acts(pg_temp.set_sql('c2090000-0000-4000-8000-000000000001', 'duplicate_of = ' || quote_literal(pg_temp.of('OPP-0002'))), array['ok 0']),
-  'bh ok 1 | hos ok 1 | exec 42501 | ops ok 1', 'mark a duplicate: Sales Ops, the Head of Sales, the Business Head; the owner may not');
+  'founder ok 1 | bh ok 1 | hos ok 1 | exec 42501 | ops ok 1', 'mark a duplicate: Sales Ops, the Head of Sales, the Business Head; the owner may not (P2-T11)');
 select is(pg_temp.act('am', pg_temp.set_sql(pg_temp.of('OPP-0006'), 'duplicate_of = ' || quote_literal(pg_temp.of('OPP-0002')))), '42501',
   'mark a duplicate: the Account Manager of the deal may not');
 select is(pg_temp.act('exec', format('insert into public.opportunities (company_name, source, owner_id, duplicate_of) values (''T209 New'', ''other'', %L, %L)',
@@ -232,7 +232,7 @@ select is(pg_temp.val('ops', pg_temp.dups_of('c2090000-0000-4000-8000-0000000000
 select is(pg_temp.act('ops', pg_temp.set_sql('c2090000-0000-4000-8000-000000000001', 'duplicate_of = null')), 'ok 1', 'the mark can be taken off');
 
 select is(pg_temp.who_acts(pg_temp.set_sql('c2090000-0000-4000-8000-000000000002', 'owner_id = ' || quote_literal(pg_temp.id('exec'))), array['ok 0']),
-  'bh ok 1 | hos ok 1 | ops ok 1', 'assign: Sales Ops, the Head of Sales, the Business Head');
+  'founder ok 1 | bh ok 1 | hos ok 1 | ops ok 1', 'assign: Sales Ops, the Head of Sales, the Business Head (P2-T11)');
 select is(pg_temp.act('am', pg_temp.set_sql(pg_temp.of('OPP-0006'), 'owner_id = ' || quote_literal(pg_temp.id('hos')))), '42501', 'assign: the Account Manager does not change the lead owner');
 select is((select string_agg(who, ',' order by n) from pg_temp.users u
            where pg_temp.act('ops', pg_temp.set_sql('c2090000-0000-4000-8000-000000000002', 'owner_id = ' || quote_literal(u.id)), true) = 'ok 1'),
@@ -250,7 +250,7 @@ select is(pg_temp.act('ops', pg_temp.set_sql('c2090000-0000-4000-8000-0000000000
 select is(pg_temp.act('ops', 'insert into public.opportunities (company_name, source, qualification) values (''T209 New'', ''other'', ''disqualified'')'),
   'P0001 disqualify_reason', 'disqualify: nor can a new lead be added that way (L-3)');
 select is(pg_temp.who_acts(pg_temp.set_sql('c2090000-0000-4000-8000-000000000002', 'qualification = ''disqualified'', stage = ''lost'', lost_reason = ''Not a business'''), array['ok 0']),
-  'bh ok 1 | hos ok 1 | exec ok 1 | ops ok 1', 'disqualify: those who write the lead, its owner included (docs/02 F2 step 4)');
+  'founder ok 1 | bh ok 1 | hos ok 1 | exec ok 1 | ops ok 1', 'disqualify: those who write the lead, its owner included (docs/02 F2 step 4) (P2-T11)');
 select is(pg_temp.act('exec', pg_temp.set_sql('c2090000-0000-4000-8000-000000000002', 'qualification = ''disqualified'', stage = ''lost'', lost_reason = ''Not a business''')), 'ok 1', 'disqualify: with a reason');
 select is((select row(lost_at_stage, lost_reason)::text from public.opportunities where id = 'c2090000-0000-4000-8000-000000000002'), '(lead,"Not a business")', 'disqualify: the reason and the stage stay');
 select is(pg_temp.act('ops', pg_temp.set_sql('c2090000-0000-4000-8000-000000000002', 'stage = ''lead''')), 'ok 1', 'a disqualified lead can be opened again');

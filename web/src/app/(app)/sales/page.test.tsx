@@ -336,8 +336,7 @@ describe("/sales", () => {
     expect(loadPipeline).toHaveBeenCalledWith("lost", false);
     expect(screen.getByText("Chose a rival")).toBeInTheDocument();
     expect(screen.getByText("Proposal")).toBeInTheDocument();
-    // The Founder reads the pipeline and adds no leads.
-    expect(screen.queryByRole("link", { name: "New lead" })).toBeNull();
+    expect(screen.getByRole("link", { name: "New lead" })).toBeInTheDocument();
   });
   it("offers an unclaimed call only to those who take calls", async () => {
     loadPlannedCalls.mockResolvedValue({
@@ -390,7 +389,7 @@ describe("/sales/[code]", () => {
       expect(screen.queryByRole("button", { name: "Approve SOW" })).toBeNull();
     },
   );
-  it("asks the Account Manager, and only them, when the brief was sent", async () => {
+  it("asks the Account Manager, the Business Head and the Founder when the brief was sent, nobody else", async () => {
     await showDeal("account_manager");
     const proposals = screen.getByRole("region", { name: "Proposals" });
     expect(proposals).toHaveTextContent("Brief sent (IST)Not recorded yet");
@@ -400,6 +399,16 @@ describe("/sales/[code]", () => {
     expect(
       within(proposals).getByLabelText("Brief sent to the Team Leads (IST)"),
     ).toHaveAttribute("type", "datetime-local");
+    for (const role of ["business_head", "founder"] as const) {
+      cleanup();
+      await showDeal(role);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Edit this version" }),
+      );
+      expect(
+        screen.getByLabelText("Brief sent to the Team Leads (IST)"),
+      ).toBeInTheDocument();
+    }
     cleanup();
     await showDeal("sales_head");
     fireEvent.click(screen.getByRole("button", { name: "Edit this version" }));
@@ -482,8 +491,13 @@ describe("/sales/[code]", () => {
       expect(screen.getByText(/: Reels$/)).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /^Take off/ })).toBeNull();
       cleanup();
-      await showDeal("business_head", sowAt("draft"));
+      await showDeal("sales_head", sowAt("draft"));
       expect(screen.queryByRole("button", { name: /^Take off/ })).toBeNull();
+      cleanup();
+      await showDeal("business_head", sowAt("draft"));
+      expect(
+        screen.getByRole("button", { name: /^Take off/ }),
+      ).toBeInTheDocument();
     });
   });
   describe("SOW versions", () => {
@@ -505,7 +519,7 @@ describe("/sales/[code]", () => {
         screen.queryByRole("button", { name: "Withdraw this version" }),
       ).toBeNull();
     });
-    it("offers to withdraw a version that is not signed, to its writer only", async () => {
+    it("offers to withdraw a version that is not signed, to its writers only", async () => {
       await showDeal("account_manager", { sows: [at(2, "draft"), signed] });
       fireEvent.click(
         screen.getByRole("button", { name: "Withdraw this version" }),
@@ -514,10 +528,15 @@ describe("/sales/[code]", () => {
         screen.getByText(/The signed version counts again\./),
       ).toBeInTheDocument();
       cleanup();
-      await showDeal("business_head", { sows: [at(2, "draft"), signed] });
+      await showDeal("sales_head", { sows: [at(2, "draft"), signed] });
       expect(
         screen.queryByRole("button", { name: "Withdraw this version" }),
       ).toBeNull();
+      cleanup();
+      await showDeal("founder", { sows: [at(2, "draft"), signed] });
+      expect(
+        screen.getByRole("button", { name: "Withdraw this version" }),
+      ).toBeInTheDocument();
     });
     it("goes back to the signed version after that, and names the withdrawn one", async () => {
       await showDeal("account_manager", {

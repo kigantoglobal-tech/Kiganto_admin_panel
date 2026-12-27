@@ -6,6 +6,7 @@ import {
 import { StatusChip } from "@/components/data/StatusChip";
 import { formatDate, formatRupees } from "@/lib/format";
 import { correctContract, correctContractService } from "../contract-actions";
+import type { ContractWriter } from "../_lib/access";
 import { endHint } from "../_lib/life";
 import {
   feesApart,
@@ -35,8 +36,7 @@ const salesFields = (row: LooseContract): FieldSpec[] => [
   { name: "term_months", label: "Committed months", type: "number" },
   ...FEES,
 ];
-const FINANCE: FieldSpec[] = [
-  NUMBER,
+const TERMS: FieldSpec[] = [
   {
     name: "gst_rate",
     label: "GST (percent)",
@@ -52,6 +52,10 @@ const FINANCE: FieldSpec[] = [
     hint: "From 0 to 180.",
   },
 ];
+const fieldsOf = (writer: ContractWriter, row: LooseContract): FieldSpec[] =>
+  writer === "finance"
+    ? [NUMBER, ...TERMS]
+    : [...salesFields(row), ...(writer === "all" ? TERMS : [])];
 const LINE: FieldSpec[] = [
   ...FEES,
   { name: "start_on", label: "Start date", type: "date" },
@@ -73,7 +77,7 @@ export function LooseContracts({
 }: {
   slug: string;
   rows: LooseContract[];
-  writer: "sales" | "finance";
+  writer: ContractWriter;
   /** Today in India, YYYY-MM-DD. */
   today: string;
 }) {
@@ -92,7 +96,9 @@ export function LooseContracts({
         log keeps what it was.{" "}
         {writer === "finance"
           ? "The Business Head and the Head of Sales change dates and fees."
-          : "Finance changes the GST rate and the payment terms."}
+          : writer === "sales"
+            ? "Finance changes the GST rate and the payment terms."
+            : null}
       </p>
       {rows.map((row) => {
         const name = row.number ?? "without a number";
@@ -128,7 +134,7 @@ export function LooseContracts({
             <RecordForm
               title={`Correct contract ${name}`}
               openLabel={`Correct contract ${name}`}
-              fields={writer === "finance" ? FINANCE : salesFields(row)}
+              fields={fieldsOf(writer, row)}
               initial={{
                 number: words(row.number),
                 start_on: row.start_on,
@@ -163,7 +169,7 @@ export function LooseContracts({
                           ? ` · ${day(line.start_on, "start of the contract")} to ${day(line.end_on, "no end date")}`
                           : ""}
                       </span>
-                      {writer === "sales" ? (
+                      {writer !== "finance" ? (
                         <RecordForm
                           title={`Correct ${service} in contract ${name}`}
                           openLabel={`Correct ${service} in contract ${name}`}

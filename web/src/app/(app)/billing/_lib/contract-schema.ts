@@ -47,6 +47,9 @@ export const contractTermsSchema = z.object({
     .transform(Number),
 });
 
+/** Both parts, for the Business Head and the Founder. */
+export const contractRowSchema = contractFieldsSchema.and(contractTermsSchema);
+
 export const contractServiceSchema = z
   .object({
     monthly_fee: optionalMoney,

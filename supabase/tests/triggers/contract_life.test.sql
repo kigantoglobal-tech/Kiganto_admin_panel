@@ -69,8 +69,8 @@ create temp table sow as select to_jsonb(s) as j from public.sows s where s.id =
 create temp table told as select count(*) as n from public.notifications;
 
 -- ---- who
-select is(pg_temp.all14(1, 'end', pg_temp.d()), '42501 ok 42501 42501 ok 42501 42501 42501 42501 42501 42501 42501 42501 42501', 'the Business Head and the Head of Sales end a contract, as they changed its status before');
-select is(pg_temp.all14(1, 'pause', pg_temp.d()), '42501 ok 42501 42501 ok 42501 42501 42501 42501 42501 42501 42501 42501 42501', 'and pause it');
+select is(pg_temp.all14(1, 'end', pg_temp.d()), 'ok ok 42501 42501 ok 42501 42501 42501 42501 42501 42501 42501 42501 42501', 'the Business Head and the Head of Sales end a contract, as they changed its status before (P2-T11: the Founder and the Business Head too)');
+select is(pg_temp.all14(1, 'pause', pg_temp.d()), 'ok ok 42501 42501 ok 42501 42501 42501 42501 42501 42501 42501 42501 42501', 'and pause it (P2-T11: the Founder and the Business Head too)');
 select is(array[has_function_privilege('anon', 'public.move_contract(uuid, text, date, text, timestamptz)', 'execute'), has_function_privilege('anon', 'public.contract_history(uuid)', 'execute'),
                 has_function_privilege('authenticated', 'private.end_due_contracts(timestamptz)', 'execute'), has_function_privilege('service_role', 'private.end_due_contracts(timestamptz)', 'execute')],
   '{f,f,f,f}', 'nobody without a session does, and the night job is the owner''s');
@@ -113,7 +113,7 @@ select is(pg_temp.act(5, format('select public.move_contract(%L, ''end'', %L, ''
 -- ---- reopening
 select is(pg_temp.move(5, 4, 'reopen', pg_temp.d(-1), 'By mistake'), 'P0001: The end date has passed already. Choose a later one, or leave it empty.', 'reopened with an end that has passed: refused');
 update public.contracts set ended_at = now() - interval '7 days' where id = pg_temp.c(4);
-select is(pg_temp.all14(4, 'reopen', null), '42501 ok 42501 42501 ok 42501 42501 42501 42501 42501 42501 42501 42501 42501', 'within 7 days the same two reopen it');
+select is(pg_temp.all14(4, 'reopen', null), 'ok ok 42501 42501 ok 42501 42501 42501 42501 42501 42501 42501 42501 42501', 'within 7 days the same two reopen it (P2-T11: the Founder and the Business Head too)');
 update public.contracts set ended_at = now() - interval '7 days 1 minute' where id = pg_temp.c(4);
 select is(pg_temp.move(5, 4, 'reopen', null, 'By mistake'), 'P0001: This contract ended more than 7 days ago, or before the panel. Make a new contract.', 'later a new contract is needed');
 select is(pg_temp.move(5, 2, 'reopen', pg_temp.d(90), 'By mistake'), 'ok', 'reopened with an end of its own');

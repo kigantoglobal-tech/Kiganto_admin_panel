@@ -307,7 +307,7 @@ export function LeaveList({
 }: {
   rows: LeaveRow[];
   own: boolean;
-  /** The viewer is HR: they cancel other people's leave, also once it has started. */
+  /** The viewer keeps the records (HR, the Business Head, the Founder): they cancel other people's leave, also once it has started. */
   hr: boolean;
   /** Today in India, YYYY-MM-DD. */
   today: string;
@@ -391,13 +391,16 @@ export function HrRequestList({
   rows,
   own,
   canAnswer,
+  badges = false,
   now,
   empty,
 }: {
   rows: HrRequestRow[];
   own: boolean;
-  /** HR, on other people's requests. The Founder and the Business Head read the status only. */
+  /** HR, the Business Head and the Founder, on other people's requests. */
   canAnswer: boolean;
+  /** Remarks and alerts on a person are HR's. */
+  badges?: boolean;
   now: Date;
   empty: string;
 }) {
@@ -425,12 +428,13 @@ export function HrRequestList({
                 </Link>
               )}
               <StatusChip enumName="request_status" value={row.status} />
-              <PersonBadges person={row.person} show={canAnswer} />
+              <PersonBadges person={row.person} show={badges} />
             </div>
             <p className="break-words whitespace-pre-line">
               {row.summary ?? (
                 <span className="text-muted-foreground">
-                  Only the person and HR read the text.
+                  Only the person, HR, the Business Head and the Founder read
+                  the text.
                 </span>
               )}
             </p>

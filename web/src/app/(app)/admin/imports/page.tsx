@@ -20,11 +20,12 @@ export const metadata: Metadata = { title: "Imports · Kiganto OS" };
  * - The sheets offered are the ones GET /import/templates marks may_upload
  *   for this person (Portal Admin every sheet; Finance invoices,
  *   payments and people_costs; HR people, people_private, people_costs
- *   and holidays; P5: the Business Head and the Head of Sales contracts and
- *   contract_services; P1-T24: the Founder, the Business Head, the Digital Marketing Head, the
- *   Operations Head, the Head of Sales, the Account Manager and the Team
- *   Lead brands and brand_members). Every row is written as the person, so
- *   each loads only the rows it may already write.
+ *   and holidays; P1-T24: the Digital Marketing Head, the Operations Head,
+ *   the Head of Sales, the Account Manager and the Team Lead brands and
+ *   brand_members; P5: the Head of Sales contracts and contract_services;
+ *   P2-T11: the Founder and the Business Head every sheet but
+ *   people_private). Every row is written as the person, so each loads only
+ *   the rows it may already write.
  * - The history is read as the person (RLS): their own imports, and every
  *   import for the Founder, the Business Head and the Portal Admin.
  */
@@ -44,9 +45,9 @@ export default async function ImportsPage() {
           }
         >
           Imports are for HR (people and staff costs), Finance (invoices,
-          payments and staff costs), the Founder, the Business Head and the
-          leads and heads (brands and brand members), and the Portal Admin. Ask
-          the Portal Admin if you need records loaded.
+          payments and staff costs), the leads and heads (brands and brand
+          members), the Founder, the Business Head and the Portal Admin. Ask the
+          Portal Admin if you need records loaded.
         </NoAccess>
       </div>
     );

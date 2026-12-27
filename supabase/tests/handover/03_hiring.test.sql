@@ -75,8 +75,8 @@ select is((select status::text from public.meetings where id = pg_temp.h(420)) |
   'cancelled 1', 'call off: it waits to be booked again for the same day');
 select is((select string_agg(kind || ' ' || coalesce(to_person_id::text, '-'), ',') from public.handovers where person_id = pg_temp.h(1)), 'interview -', 'record: called off, taken over by nobody');
 select is(private.handover_text(pg_temp.h(1)), '', 'text: nothing of it asks for a new owner');
-select is((select string_agg(p.role::text, ',' order by p.role) from public.people p where p.id in (pg_temp.p(2), pg_temp.p(11), pg_temp.p(12)) and private.runs_hiring(p.role)
-             and p.role = any (select unnest(k.roles) from private.handover_kinds() k where k.kind = 'candidate')), 'business_head,talent', 'candidate: offered to exactly who may be the recruiter');
+select is((select string_agg(p.role::text, ',' order by p.role) from public.people p where p.id in (pg_temp.p(1), pg_temp.p(2), pg_temp.p(11), pg_temp.p(12)) and private.runs_hiring(p.role)
+             and p.role = any (select unnest(k.roles) from private.handover_kinds() k where k.kind = 'candidate')), 'founder,business_head,talent', 'candidate: offered to exactly who may be the recruiter');
 \endif
 select * from finish();
 rollback;

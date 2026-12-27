@@ -181,11 +181,13 @@ describe("/admin/settings", () => {
     ).toBeInTheDocument();
   });
 
-  it("the Business Head is not shown the log, only the last change", async () => {
+  it("the Business Head reads the log too, so the earlier changes are asked for (note 15)", async () => {
     await renderAs("business_head");
-    expect(rpc.mock.calls.map(([name]) => name)).toEqual(["settings_overview"]);
+    expect(rpc.mock.calls.map(([name]) => name)).toEqual([
+      "settings_overview",
+      "config_changes",
+    ]);
     expect(card("digest_time").getByText(/, by Asha T\./)).toBeInTheDocument();
-    expect(screen.queryByText("Earlier changes")).toBeNull();
   });
 
   it("a key someone may not change has its value and no field", async () => {

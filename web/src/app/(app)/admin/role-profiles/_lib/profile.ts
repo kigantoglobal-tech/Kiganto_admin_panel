@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { homeLayoutFor } from "@/components/home/model";
 import { APP_ROLES, type AppRole } from "@/lib/enums";
+import { isTop } from "@/lib/top";
 
 /**
  * Admin, Role profiles (P1-T20, docs/02 F27 "Editing what happens"): what a
@@ -9,7 +10,7 @@ import { APP_ROLES, type AppRole } from "@/lib/enums";
  * role_profiles_30_check_values); this file only mirrors those rules so the
  * form can say what is wrong before saving.
  *
- *   home_page                       the Portal Admin only
+ *   home_page                       the Portal Admin, the Founder, the Business Head
  *   everything else                 the Founder, the Business Head and HR
  */
 
@@ -18,7 +19,7 @@ export const ROLE_PROFILE_COLUMNS =
 
 /**
  * What a person may change on this page: "setup" (Founder, Business Head)
- * the defaults, KPIs, steps and checklist; "steps" (HR) the same but the KPIs
+ * everything; "steps" (HR) the defaults, steps and checklist
  * (spec default_kpi_codes @founder/bh, guard_columns); "home_page" (Portal
  * Admin) the home layout only.
  */
@@ -26,7 +27,7 @@ export type ProfileAccess = "none" | "home_page" | "steps" | "setup";
 
 export function roleProfilesAccess(role: AppRole): ProfileAccess {
   if (role === "portal_admin") return "home_page";
-  if (role === "founder" || role === "business_head") return "setup";
+  if (isTop(role)) return "setup";
   if (role === "hr") return "steps";
   return "none";
 }
@@ -39,6 +40,11 @@ export function editsSetup(access: ProfileAccess): boolean {
 /** The KPIs on a role's scorecard: the Founder and the Business Head only. */
 export function editsKpis(access: ProfileAccess): boolean {
   return access === "setup";
+}
+
+/** The home layout: the Portal Admin, the Founder and the Business Head. */
+export function editsHome(access: ProfileAccess): boolean {
+  return access === "home_page" || access === "setup";
 }
 
 /** The home layouts a role can point at (components/home/model.ts LAYOUT_OF). */
@@ -216,6 +222,7 @@ export function updateFor(access: ProfileAccess, edit: ProfileEdit) {
   if (access === "home_page") return { home_page: edit.home_page };
   if (editsSetup(access))
     return {
+      ...(editsHome(access) ? { home_page: edit.home_page } : {}),
       daily_update_required: edit.daily_update_required,
       capacity_points_per_week: edit.capacity_points_per_week,
       ...(editsKpis(access)

@@ -9,9 +9,9 @@
 // (deps marked "as the caller"), so RLS and the P1-T03/P1-T04 guards judge every row:
 //   * public.import_start records the upload (the only way to create one): the sheet rule (Portal
 //     Admin any, Finance invoices, payments and people_costs, HR people, people_private,
-//     people_costs and holidays; P1-T24: the Founder, Business Head, Digital Marketing Head, Operations Head, Head
-//     of Sales, Account Manager and Team Lead brands and brand_members; P5: the Business Head and the Head
-//     of Sales contracts and contract_services) and the per-person rate limit
+//     people_costs and holidays; P1-T24: the Digital Marketing Head, Operations Head, Head of Sales, Account
+//     Manager and Team Lead brands and brand_members; P5: the Head of Sales contracts and contract_services;
+//     P2-T11: the Founder and the Business Head any but people_private) and the per-person rate limit
 //     (12 uploads per 10 minutes, docs/07 §7);
 //   * public.import_rows converts each row (references among the rows the caller can see, rupees to
 //     paise exactly) and inserts it as the caller, each row in a savepoint; unless this is an apply and
@@ -56,13 +56,16 @@ const BRAND_SHEETS = ["brands", "brand_members"] as const;
 /** P5: the contracts of clients from before the panel, for the two roles that write contracts there. */
 const CONTRACT_SHEETS = ["contracts", "contract_services"] as const;
 
+/** P2-T11 (user decision 2026-12-25): the Founder and the Business Head; the private record stays with HR. */
+const ALL_BUT_PRIVATE = Object.keys(TEMPLATES).filter((sheet) => sheet !== "people_private");
+
 /** Who may load which sheet: the same rule as private.import_may_load (docs/04 §3). Shown, not enforced here. */
 export const SHEETS_BY_ROLE: Readonly<Record<string, readonly string[] | "all">> = {
   portal_admin: "all",
   finance: ["invoices", "payments", "people_costs"],
   hr: ["people", "people_private", "people_costs", "holidays"],
-  founder: BRAND_SHEETS,
-  business_head: [...BRAND_SHEETS, ...CONTRACT_SHEETS],
+  founder: ALL_BUT_PRIVATE,
+  business_head: ALL_BUT_PRIVATE,
   digital_marketing_head: BRAND_SHEETS,
   operations_head: BRAND_SHEETS,
   sales_head: [...BRAND_SHEETS, ...CONTRACT_SHEETS],

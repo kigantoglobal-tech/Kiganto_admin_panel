@@ -74,7 +74,25 @@ describe("availableMoves (docs/02 F8)", () => {
 
   it("offers nothing to a reader who neither works on nor approves the task", () => {
     expect(targets({ role: "employee", status: "submitted" })).toEqual([]);
-    expect(targets({ role: "founder", status: "submitted" })).toEqual([]);
+    expect(targets({ role: "hr", status: "submitted" })).toEqual([]);
+  });
+
+  it("lets the Business Head and the Founder decide on a task of their own, nobody else (P2-T11)", () => {
+    for (const role of ["business_head", "founder"] as const) {
+      expect(targets({ role, isAssignee: true, status: "submitted" })).toEqual(
+        targets({ role, status: "submitted" }),
+      );
+      // Each step is offered once.
+      const own = targets({ role, isAssignee: true, status: "approved" });
+      expect(new Set(own).size).toBe(own.length);
+    }
+    expect(
+      targets({
+        role: "digital_marketing_head",
+        isAssignee: true,
+        status: "submitted",
+      }),
+    ).toEqual([]);
   });
 
   it("lets the person who filed a draft for themselves start it", () => {
@@ -207,7 +225,7 @@ describe("round 2 (P1-T14): access, brand, evidence link, reasons, N", () => {
     key: "KG-1001",
   };
 
-  it("lets the docs/04 §3 writers file tasks, everyone else work on their own, the Founder read (D9 (a))", () => {
+  it("lets the docs/04 §3 writers file tasks, everyone else work on their own (D9 (a))", () => {
     const own = [
       "sales_head",
       "sales_exec",
@@ -219,6 +237,7 @@ describe("round 2 (P1-T14): access, brand, evidence link, reasons, N", () => {
     ] as const;
     expect(own.map((r) => tasksAccess(r))).toEqual(own.map(() => "own"));
     const work = [
+      "founder",
       "business_head",
       "digital_marketing_head",
       "operations_head",
@@ -227,7 +246,6 @@ describe("round 2 (P1-T14): access, brand, evidence link, reasons, N", () => {
       "employee",
     ] as const;
     expect(work.map((r) => tasksAccess(r))).toEqual(work.map(() => "work"));
-    expect(tasksAccess("founder")).toBe("read");
   });
 
   it("shows projects.value to the Founder, BH, Finance, Head of Sales, and the AM on its brands (docs/04 §6)", () => {
@@ -276,33 +294,6 @@ describe("round 2 (P1-T14): access, brand, evidence link, reasons, N", () => {
     expect(
       moveSchema.parse({ ...id, to: "cancelled", note: "\t Paused \n" }).note,
     ).toBe("Paused");
-  });
-
-  it("words the round 2c Founder refusals plainly (D13)", () => {
-    expect(
-      taskErrorMessage({
-        code: "22023",
-        message:
-          "tasks: the Founder reads tasks only, so no task is assigned to the Founder (docs/04 §3)",
-      }),
-    ).toBe(
-      "The Founder reads tasks only, so a task cannot be assigned to the Founder.",
-    );
-    expect(
-      taskErrorMessage({
-        code: "22023",
-        message:
-          "tasks: the Founder reads tasks only, so no task is reviewed by the Founder (docs/04 §3)",
-      }),
-    ).toBe(
-      "The Founder reads tasks only, so the Founder cannot be a task's reviewer.",
-    );
-    expect(
-      taskErrorMessage({
-        code: "42501",
-        message: "tasks: the Founder reads tasks only (docs/04 §3)",
-      }),
-    ).toBe("The Founder reads tasks only.");
   });
 
   it("words the round 2 refusals plainly", () => {

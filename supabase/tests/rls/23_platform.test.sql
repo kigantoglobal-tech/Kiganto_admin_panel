@@ -219,9 +219,9 @@ select is(pg_temp.matrix('update public.attachments set name = name'), pg_temp.e
 select is(pg_temp.matrix('select 1 from public.integration_connections'),
   pg_temp.want('1 1 0 0 0 0 0 0 0 0 0 0 0 1'), 'integration_connections: the Founder, the Business Head (user decision 2026-12-25) and the Portal Admin');
 select is(pg_temp.matrix($q$ insert into public.integration_connections (provider, account_ref) values ('meta', '1234567') returning id $q$),
-  pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1'), 'integration_connections insert: the Portal Admin');
+  pg_temp.want('1 1 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1'), 'integration_connections insert: the Portal Admin (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.integration_connections set account_ref = 't04@kigantoglobal.test' where id = '23000000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 0 0 0 0 0 1'), 'integration_connections update: the Portal Admin (last_error is the system''s since P3-T01)');
+  pg_temp.want('1 1 0 0 0 0 0 0 0 0 0 0 0 1'), 'integration_connections update: the Portal Admin (last_error is the system''s since P3-T01) (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix('select 1 from public.sync_runs'),
   pg_temp.want('1 1 0 0 0 0 0 0 0 0 0 0 0 1'), 'sync_runs: Founder, BH, the Portal Admin');
 select is(pg_temp.matrix($q$ insert into public.sync_runs (provider, job) values ('meta', 'x') $q$),
@@ -236,8 +236,8 @@ select is(pg_temp.matrix('select 1 from public.imports'),
 -- Since P1-T18 round 2 (security L-1) an upload is made only through public.import_start (the sheet rule
 -- and the rate limit); nobody inserts into imports directly.
 select is(pg_temp.matrix($q$ select 1 from (select public.import_start('tasks', 'tasks.csv') r) x where r ->> 'ok' = 'true' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 0 0 0 0 0 1'),
-  'imports upload (import_start) of tasks.csv: the Portal Admin only (docs/04 §3; no longer HR, AM, TL, Sales Ops)');
+  pg_temp.want('1 1 0 0 0 0 0 0 0 0 0 0 0 1'),
+  'imports upload (import_start) of tasks.csv: the Portal Admin only (docs/04 §3; no longer HR, AM, TL, Sales Ops) (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ insert into public.imports (sheet, file_name, created_by) values ('tasks', 'tasks.csv', public.current_person_id()) returning id $q$),
   pg_temp.everyone('42501'), 'imports insert (own name): nobody inserts directly (P1-T18 round 2, import_start only)');
 -- No import in someone else's name: a direct insert naming HR is refused to everyone (P1-T18 round 2),
@@ -275,29 +275,29 @@ select is(pg_temp.matrix($q$ update public.saved_views set person_id = 'a0000000
 -- an attachment whose record content the Founder does not read on its own table (AT2 on a person: HR's;
 -- AT3 of an unknown record type: nobody's) are not readable in the trail either.
 select is(pg_temp.matrix('select 1 from public.audit_log'),
-  pg_temp.want(format('%s 0 0 0 0 0 0 0 0 0 0 0 0 %s',
+  pg_temp.want(format('%1$s %1$s 0 0 0 0 0 0 0 0 0 0 0 %2$s',
     (select count(*) from public.audit_log)
       - (select count(*) from public.audit_log where table_name = 'attachments'
          and record_id in ('23300000-0000-4000-8000-000000000002', '23300000-0000-4000-8000-000000000003')),
     (select count(*) from public.audit_log
      where table_name in ('alert_rules', 'allowed_email_domains', 'business_units', 'departments', 'imports',
                           'integration_connections', 'role_profiles', 'sectors', 'services', 'settings')))),
-  'audit_log: the Founder reads every row; the Portal Admin only its configuration tables; nobody else');
+  'audit_log: the Founder reads every row; the Portal Admin only its configuration tables; nobody else (P2-T11: the Business Head reads as the Founder)');
 -- This test's rows, counted from the fixtures above (at = now()):
 --   settings 2, integration_connections 1, imports 2 (Portal Admin tables: 5);
 --   attachments 3, saved_views 3, people_private 2 (not the Portal Admin's). The Founder reads 11: not
 --   the rows of AT2 and AT3 (P1-T04b, see above).
 select is(pg_temp.matrix($q$ select 1 from public.audit_log where at = now()
                              and table_name in ('settings', 'integration_connections', 'imports', 'attachments', 'saved_views', 'people_private') $q$),
-  pg_temp.want('11 0 0 0 0 0 0 0 0 0 0 0 0 5'), 'audit_log: this test''s fixture rows (13), of which the Founder reads 11 and the Portal Admin 5');
+  pg_temp.want('11 11 0 0 0 0 0 0 0 0 0 0 0 5'), 'audit_log: this test''s fixture rows (13), of which the Founder reads 11 and the Portal Admin 5 (P2-T11: the Business Head too)');
 select is(pg_temp.matrix($q$ select 1 from public.audit_log where table_name in ('attachments', 'saved_views') $q$),
-  pg_temp.want(format('%s 0 0 0 0 0 0 0 0 0 0 0 0 0',
+  pg_temp.want(format('%1$s %1$s 0 0 0 0 0 0 0 0 0 0 0 0',
     (select count(*) from public.audit_log where table_name in ('attachments', 'saved_views'))
       - (select count(*) from public.audit_log where table_name = 'attachments'
          and record_id in ('23300000-0000-4000-8000-000000000002', '23300000-0000-4000-8000-000000000003')))),
-  'audit_log: the Portal Admin never reads attachments or saved_views rows (the Founder: all but AT2''s and AT3''s)');
+  'audit_log: the Portal Admin never reads attachments or saved_views rows (the Founder: all but AT2''s and AT3''s; P2-T11: the Business Head as the Founder)');
 select is(pg_temp.matrix($q$ select 1 from public.audit_log where action = 'sign_in' and at = now() $q$),
-  pg_temp.want('1 0 0 0 0 0 0 0 0 0 0 0 0 0'), 'audit_log: events without a table go to the Founder only (not even the person who signed in)');
+  pg_temp.want('1 1 0 0 0 0 0 0 0 0 0 0 0 0'), 'audit_log: events without a table go to the Founder only (not even the person who signed in) (P2-T11: the Business Head too)');
 select is(pg_temp.matrix($q$ insert into public.audit_log (action) values ('sign_in') $q$),
   pg_temp.everyone('42501'), 'audit_log insert: refused to everyone');
 select is(pg_temp.matrix($q$ update public.audit_log set action = action $q$),

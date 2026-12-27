@@ -15,6 +15,7 @@ import { createClient } from "@/lib/supabase/server";
 import { contractWriter } from "./_lib/access";
 import {
   contractFieldsSchema,
+  contractRowSchema,
   contractServiceSchema,
   contractTermsSchema,
 } from "./_lib/contract-schema";
@@ -52,6 +53,12 @@ function refresh(slug: string) {
   revalidatePath("/billing");
 }
 
+const SCHEMA = {
+  finance: contractTermsSchema,
+  sales: contractFieldsSchema,
+  all: contractRowSchema,
+} as const;
+
 type Row = { updated_at: string };
 type Read = { data: Row | null };
 
@@ -76,9 +83,7 @@ export async function correctContract(
   const me = await requireMe();
   const writer = contractWriter(me.role);
   if (writer === null) return { ok: false, error: NOT_YOURS };
-  const parsed = (
-    writer === "finance" ? contractTermsSchema : contractFieldsSchema
-  ).safeParse(values);
+  const parsed = SCHEMA[writer].safeParse(values);
   if (!parsed.success) return invalid(parsed.error);
   // A contract that ended here has no end date in its form: it is left alone, not emptied.
   const change: Partial<Record<string, unknown>> = { ...parsed.data };
@@ -115,7 +120,8 @@ export async function correctContractService(
   base: string | null,
 ): Promise<Saved> {
   const me = await requireMe();
-  if (contractWriter(me.role) !== "sales")
+  const writer = contractWriter(me.role);
+  if (writer === null || writer === "finance")
     return { ok: false, error: NOT_YOURS };
   const parsed = contractServiceSchema.safeParse(values);
   if (!parsed.success) return invalid(parsed.error);

@@ -1,5 +1,6 @@
 import type { Option } from "@/app/(app)/tasks/_components/BlockerForms";
 import type { AppRole, EnumValue } from "@/lib/enums";
+import { isTop } from "@/lib/top";
 
 /**
  * The influencer rules as the pages show them (docs/02 F13). The database
@@ -348,6 +349,7 @@ export function influencerAccess(role: AppRole): boolean {
 }
 export function filesCampaigns(role: AppRole): boolean {
   return (
+    isTop(role) ||
     role === "digital_marketing_head" ||
     role === "team_lead" ||
     role === "employee"

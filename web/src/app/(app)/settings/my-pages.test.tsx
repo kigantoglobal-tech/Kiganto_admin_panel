@@ -89,7 +89,17 @@ describe("my profile", () => {
   it("HR is not sent to itself, and a failed read is said", async () => {
     as("hr");
     render(await MyProfilePage());
-    screen.getByText(/^Another HR person or the Business Head/);
+    screen.getByText(/^Another HR person, the Business Head or the Founder/);
+    for (const [role, words] of [
+      ["business_head", /^The Founder changes your record/],
+      ["founder", /^Another Founder changes your record/],
+    ] as const) {
+      cleanup();
+      as(role);
+      render(await MyProfilePage());
+      screen.getByText(words);
+      expect(screen.queryByRole("link", { name: "HR requests" })).toBeNull();
+    }
     cleanup();
     loadPerson.mockResolvedValue("error");
     render(await MyProfilePage());

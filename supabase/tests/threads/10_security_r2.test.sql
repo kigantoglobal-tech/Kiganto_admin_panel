@@ -154,8 +154,9 @@ select is(pg_temp.matrix($q$ select 1 from public.threads t join public.thread_m
                              where t.id = (select v from ids where k = 'person') $q$),
   pg_temp.want('0 0 0 0 0 0 0 0 0 0 1 0 0 0'), 'control: HR still reads the person remark (HR only, as the content check says)');
 select is(pg_temp.matrix(pg_temp.audit_of('task')),
-  pg_temp.want(pg_temp.got('select count(*)::text from (' || pg_temp.audit_of('task') || ') x') || ' 0 0 0 0 0 0 0 0 0 0 0 0 0'),
-  'control: the Founder still reads every audit row of the task remark (the Founder reads the task); nobody else does');
+  pg_temp.want(g || ' ' || g || ' 0 0 0 0 0 0 0 0 0 0 0 0'),
+  'control: the Founder still reads every audit row of the task remark (the Founder reads the task), and the Business Head (P2-T11); nobody else does')
+from pg_temp.got('select count(*)::text from (' || pg_temp.audit_of('task') || ') x') g;
 select ok(pg_temp.got('select count(*)::text from (' || pg_temp.audit_of('task') || ') x')::int >= 8
           and pg_temp.val('a0000000-0000-4000-8000-000000000001', $q$
                 select count(*)::text from public.audit_log a where a.after::text ~ 'R2-TASK-(TEXT|FILE)' $q$)::int >= 3,
@@ -195,8 +196,8 @@ select is(pg_temp.val_owner('a0000000-0000-4000-8000-000000000001', format($q$ s
   'H-1: can_see_thread_audit_row maps each table to its remark (live row, else the images) and fails closed when none is found');
 select is((select p.qual collate "default" from pg_policies p
            where p.schemaname = 'public' and p.tablename = 'audit_log' and p.policyname = 'audit_log_select'),
-  '(((( SELECT my_role() AS my_role) = ''founder''::app_role) OR (table_name IN ( SELECT private.reach_audit_tables() AS reach_audit_tables))) AND ((COALESCE(table_name, ''''::text) <> ALL (ARRAY[''threads''::text, ''thread_messages''::text, ''thread_participants''::text, ''message_reactions''::text, ''attachments''::text, ''reviews''::text])) OR ( SELECT can_read_audit_content(audit_log.id) AS can_read_audit_content)))',
-  'H-1: audit_log_select is P1-T04p''s predicate (02c, the Portal Admin''s tables as one set since P1-T04q 02d) AND, for the five remark tables and reviews, can_read_audit_content(id), which holds 07c''s remark check (P1-T04b 05d; restated by P1-T04q 02d, the final form)');
+  '((( SELECT is_top() AS is_top) OR (table_name IN ( SELECT private.reach_audit_tables() AS reach_audit_tables))) AND ((COALESCE(table_name, ''''::text) <> ALL (ARRAY[''threads''::text, ''thread_messages''::text, ''thread_participants''::text, ''message_reactions''::text, ''attachments''::text, ''reviews''::text, ''performance_reviews''::text])) OR ( SELECT can_read_audit_content(audit_log.id) AS can_read_audit_content)))',
+  'H-1: audit_log_select is P1-T04p''s predicate (02c, the Portal Admin''s tables as one set since P1-T04q 02d) AND, for the five remark tables, reviews and performance_reviews, can_read_audit_content(id), which holds 07c''s remark check (P1-T04b 05d; restated by P1-T04q 02d; the Business Head beside the Founder since P2-T11)');
 select is(
   (select array[p.prosecdef::text, p.provolatile::text, array_to_string(p.proconfig, ','),
                 has_function_privilege('anon', p.oid, 'EXECUTE')::text, has_function_privilege('public', p.oid, 'EXECUTE')::text,

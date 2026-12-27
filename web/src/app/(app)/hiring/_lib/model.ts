@@ -1,6 +1,7 @@
 import { daysBetween } from "@/app/(app)/decisions/_lib/days";
 import type { AppRole, EnumValue } from "@/lib/enums";
 import { istDateKey } from "@/lib/format";
+import { isTop } from "@/lib/top";
 
 /**
  * Hiring (docs/02 F21, docs/04 §3): the shapes the pages share. Nothing here
@@ -24,12 +25,10 @@ export const HIRING_ROLES: readonly AppRole[] = [
   "talent",
 ];
 export const raisesRequisitions = (role: AppRole) =>
-  ["business_head", "talent", "team_lead"].includes(role);
-export const approvesRequisitions = (role: AppRole) =>
-  ["founder", "business_head"].includes(role);
-/** Talent and the Business Head move an approved requisition and edit a candidate's details. */
-export const runsHiring = (role: AppRole) =>
-  ["business_head", "talent"].includes(role);
+  isTop(role) || role === "talent" || role === "team_lead";
+export const approvesRequisitions = (role: AppRole) => isTop(role);
+/** Talent, the Business Head and the Founder move an approved requisition and edit a candidate's details. */
+export const runsHiring = (role: AppRole) => isTop(role) || role === "talent";
 /** docs/04 §6: the hiring Team Lead does not read a candidate's email. */
 export const readsEmails = (role: AppRole) => role !== "team_lead";
 

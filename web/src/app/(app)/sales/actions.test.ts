@@ -222,7 +222,7 @@ describe("proposal prices", () => {
 
 describe("the brief to the Team Leads", () => {
   const values = { brief_sent_at: "2026-01-05T15:30" };
-  it("is recorded by the Account Manager, in UTC, and by nobody else", async () => {
+  it("is recorded by the Account Manager, the Business Head and the Founder, in UTC, and by nobody else", async () => {
     answers = [SAVED, SAVED];
     expect(await saveProposal(REF, "p1", values, "u1")).toMatchObject({
       ok: true,
@@ -233,6 +233,10 @@ describe("the brief to the Team Leads", () => {
     as("sales_head");
     await saveProposal(REF, "p1", values, "u1");
     expect(step(1, "update")?.[0]).not.toHaveProperty("brief_sent_at");
+    answers = [SAVED];
+    as("founder");
+    await saveProposal(REF, "p1", values, "u1");
+    expect(step(2, "update")?.[0]).toHaveProperty("brief_sent_at");
   });
   it("is not in the future", async () => {
     expect(

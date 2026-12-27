@@ -1,16 +1,15 @@
 import { z } from "zod";
 import { type AppRole, enumLabel, type EnumValue } from "@/lib/enums";
+import { isTop } from "@/lib/top";
 
 /**
- * /admin/integrations (P3-T01, docs/04 §3, docs/08). The Portal Admin sets
- * connections up; the Founder and the Business Head read them (user decision
- * 2026-12-25). UI only: RLS and the guard on the table decide (G-04).
+ * /admin/integrations (P3-T01, docs/04 §3, docs/08). The Portal Admin,
+ * the Founder and the Business Head set connections up. UI only: RLS and the guard on the table decide (G-04).
  */
-export type IntegrationsAccess = "write" | "read" | "none";
+export type IntegrationsAccess = "write" | "none";
 
 export function integrationsAccess(role: AppRole): IntegrationsAccess {
-  if (role === "portal_admin") return "write";
-  if (role === "founder" || role === "business_head") return "read";
+  if (role === "portal_admin" || isTop(role)) return "write";
   return "none";
 }
 
@@ -183,7 +182,7 @@ export function connectionState(
   return { label: "Connected", tone: "ok" };
 }
 
-/** What the Portal Admin does next about a card's state; null when nothing is needed here. */
+/** What to do next about a card's state; null when nothing is needed here. */
 export function nextStep(
   source: Source,
   connection: Connection | null,

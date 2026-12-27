@@ -157,7 +157,7 @@ export async function BrandBilling({
           brandStatus={brand.status}
           contracts={life.contracts}
           events={life.events}
-          canMove={writer === "sales"}
+          canMove={writer === "sales" || writer === "all"}
           today={today}
           now={new Date()}
         />

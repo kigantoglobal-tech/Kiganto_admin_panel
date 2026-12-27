@@ -25,8 +25,8 @@ export default async function NewStudioItemPage() {
       </div>
       {options === undefined ? (
         <NoAccess>
-          Team Leads, the Digital Marketing Head and the delivery teams add
-          studio items. Ask the Studio Team Lead to add it.
+          Team Leads, the heads and the delivery teams add studio items. Ask the
+          Studio Team Lead to add it.
         </NoAccess>
       ) : options === null ? (
         <ErrorState description="The form could not be loaded. Try again in a moment." />

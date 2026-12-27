@@ -1,22 +1,22 @@
 import type { AppRole } from "@/lib/enums";
+import { isTop } from "@/lib/top";
 import type { InvoiceRow } from "./model";
 
 /**
- * What a role does on /billing (docs/04 §3 "Invoices and payments": Founder,
- * Business Head and Head of Sales read; the Account Manager reads their own
- * brands and marks invoices sent; Finance writes). It only decides what is
+ * What a role does on /billing (docs/04 §3 "Invoices and payments": Finance,
+ * the Business Head and the Founder write; the Head of Sales reads; the Account
+ * Manager reads their own brands and marks invoices sent). It only decides what is
  * shown: RLS and the column guards decide every read and write (G-04).
  */
 export type BillingAccess = "write" | "send" | "read" | "none";
 
 export function billingAccess(role: AppRole): BillingAccess {
+  if (isTop(role)) return "write";
   switch (role) {
     case "finance":
       return "write";
     case "account_manager":
       return "send";
-    case "founder":
-    case "business_head":
     case "sales_head":
       return "read";
     default:
@@ -26,23 +26,25 @@ export function billingAccess(role: AppRole): BillingAccess {
 
 /**
  * What a role corrects on a contract without a deal (docs/04 §3 "Contracts and
- * fees"; the column guard of contracts): the Business Head and the Head of
- * Sales its number, dates, fees and services, Finance its number, GST and
- * payment terms.
+ * fees"; the column guard of contracts): the Head of Sales its number, dates,
+ * fees and services, Finance its number, GST and payment terms, the Business
+ * Head and the Founder all of it (note 15).
  */
-export function contractWriter(role: AppRole): "sales" | "finance" | null {
+export type ContractWriter = "sales" | "finance" | "all";
+export function contractWriter(role: AppRole): ContractWriter | null {
+  if (isTop(role)) return "all";
   if (role === "finance") return "finance";
-  return role === "business_head" || role === "sales_head" ? "sales" : null;
+  return role === "sales_head" ? "sales" : null;
 }
 
-/** Finance and the brand's Account Manager mark an invoice sent. */
+/** Who writes billing and the brand's Account Manager mark an invoice sent. */
 export function canMarkSent(access: BillingAccess): boolean {
   return access === "write" || access === "send";
 }
 
 /**
  * Taking "sent" back restarts the unpaid alert, so once the due date has
- * passed (India time) only Finance does it. The database decides.
+ * passed (India time) only those who write billing do it. The database decides.
  */
 export function canUndoSent(
   access: BillingAccess,

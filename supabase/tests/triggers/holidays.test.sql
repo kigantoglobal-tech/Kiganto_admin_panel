@@ -52,13 +52,13 @@ delete from public.holidays where day between pg_temp.d(0) and pg_temp.d(6) or d
 
 -- ---- who
 select is(pg_temp.all14(format('insert into public.holidays (day, name) values (%L, ''A'')', pg_temp.d(1))),
-  '42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501', 'HR adds a holiday, nobody else');
+  '1 1 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501', 'HR adds a holiday, nobody else (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.act(11, format('insert into public.holidays (day, name) values (%L, ''  Test day  ''), (%L, ''Other day'')', pg_temp.d(1), pg_temp.d(2))), 'ok', 'HR adds two');
 select is((select name from public.holidays where day = pg_temp.d(1)), 'Test day', 'the name without spaces around it');
 select is(pg_temp.all14(format('select 1 from public.holidays where day = %L', pg_temp.d(1))), '1 1 1 1 1 1 1 1 1 1 1 1 1 1', 'everyone reads it');
-select is(pg_temp.all14(format('update public.holidays set name = ''B'' where day = %L', pg_temp.d(1))), '0 0 0 0 0 0 0 0 0 0 1 0 0 0', 'HR changes it');
+select is(pg_temp.all14(format('update public.holidays set name = ''B'' where day = %L', pg_temp.d(1))), '1 1 0 0 0 0 0 0 0 0 1 0 0 0', 'HR changes it (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.all14(pg_temp.remove(pg_temp.d(1))),
-  '42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501', 'HR takes it off the list');
+  '1 1 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501', 'HR takes it off the list (P2-T11: the Founder and the Business Head too)');
 select is(has_function_privilege('anon', 'public.remove_holiday(uuid, timestamptz)', 'execute'), false, 'nobody without a session does');
 
 -- ---- what it changes: working time counted from now on
@@ -82,7 +82,7 @@ select is(pg_temp.act(11, format('update public.holidays set day = %L where day 
 
 -- ---- adding the day again
 select is(pg_temp.all14(format('insert into public.holidays (day, name) values (%L, ''Back'')', pg_temp.d(1))),
-  '42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 0 42501 42501 42501', 'nobody but HR brings it back');
+  '0 0 42501 42501 42501 42501 42501 42501 42501 42501 0 42501 42501 42501', 'nobody but HR brings it back (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.act(11, format('insert into public.holidays (day, name) values (%L, ''Back'')', pg_temp.d(1))), 'ok', 'HR adds the day again');
 select is(pg_temp.got(format('select string_agg((id = %L)::text || '' '' || name || '' '' || (removed_at is null), '','') from public.holidays where day = %L', (select id from was), pg_temp.d(1))),
   'true Back true', 'the same row, with the new name');
@@ -96,7 +96,7 @@ select is(array[pg_temp.act(11, format('update public.holidays set name = ''X'' 
   'one that has passed is neither changed nor removed');
 -- L-3: a past day that was added by mistake.
 update public.holidays set added_at = now() - interval '7 days' where day = work.local_date(now()) - 1;
-select is(pg_temp.all14(pg_temp.remove(work.local_date(now()) - 1)), '42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501', 'within 7 days of adding it HR removes one that has passed, nobody else');
+select is(pg_temp.all14(pg_temp.remove(work.local_date(now()) - 1)), '1 1 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501', 'within 7 days of adding it HR removes one that has passed, nobody else (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.act(11, pg_temp.remove(work.local_date(now()) - 1)), '', 'it is off the list');
 select is(work.is_working_day(work.local_date(now()) - 1) = (extract(isodow from work.local_date(now()) - 1) <> 7), true, 'and the day counts as a working day again, unless it is a Sunday');
 update public.holidays set created_at = now() - interval '60 days' where day = work.local_date(now()) - 1;

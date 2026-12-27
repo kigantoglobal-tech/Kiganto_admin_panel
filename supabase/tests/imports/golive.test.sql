@@ -2,7 +2,7 @@
 -- a company was loaded (20261227031000). The whole chain, from the files to the alerts of the first month, is
 -- supabase/tests/imports/golive/rehearsal.mjs. Fictional rows in a rolled-back transaction.
 begin;
-select plan(42);
+select plan(74);
 update public.people set auth_user_id = id where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create function pg_temp.p(n int) returns uuid language sql immutable as $$ select ('a0000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
 create function pg_temp.g(n int) returns uuid language sql immutable as $$ select ('c5300000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
@@ -102,7 +102,6 @@ select is(array(select private.import_say(m) from unnest(array['people.role team
     'invoices.source, sent_by: set by the system (spec @sys)', 'payments.received_on: the date is not in the future', 'The end date is before the start date.']) m),
   array['needs the Founder or the Business Head', 'names only an Account Manager', 'set by the system', 'the date must not be in the future', 'The end date is before the start date.'], 'a guard speaks without its column and its reference');
 select is(pg_temp.golive_act(11, 'select private.sign_in_address_problem(''a@kigantoglobal.test'')'), null, 'HR may ask whether an address can sign in');
-select is(array(select pg_temp.golive_act(n, 'select private.import_row_there(''brand_contacts'', ''{"name": "Mohan"}'')') from unnest('{1,2,8,13,14}'::int[]) n), '{true,true,false,false,false}', 'whether such a contact is there is answered to the Founder and the Business Head, not to an Account Manager, Finance or the Portal Admin');
 
 -- =====================================================================================================
 -- 3. Invoices from before the panel
@@ -166,5 +165,127 @@ select is(pg_temp.reports('2026-03-02 06:11+05:30'), 'gl-anvi 2026-02', 'for the
 select is(pg_temp.reports('2026-04-02 06:11+05:30'), 'gl-anvi 2026-02, gl-anvi 2026-03, gl-anvi-2 2026-03', 'and from the next month in any case');
 insert into public.contracts (brand_id, number, pricing_model, status, start_on, imported_on) select b.id, 'GL-LATER', 'retainer', 'active', '2026-04-01', '2026-04-28' from public.brands b where b.slug = 'gl-anvi';
 select is(pg_temp.reports('2026-05-02 06:11+05:30') ~ 'gl-anvi 2026-04', true, 'a second contract that is loaded later takes no report away');
+-- =====================================================================================================
+-- 6. Round 2 of the review
+-- =====================================================================================================
+-- G-1: a contract typed in the panel says that the client was here, whatever is loaded later.
+insert into public.brands (slug, name, account_manager_id, status, client_since) values ('gl-typed', 'Typed', pg_temp.p(8), 'active', '2024-04-01'), ('gl-typed-2', 'Typed Two', pg_temp.p(8), 'active', '2024-04-01');
+insert into public.contracts (brand_id, number, pricing_model, status, start_on, imported_on)
+select b.id, v.number, 'retainer', 'active', '2025-01-01', v.loaded from (values ('gl-typed', 'GL-T1', null::date), ('gl-typed', 'GL-T2', '2026-04-20'), ('gl-typed-2', 'GL-T3', '2026-02-20'), ('gl-typed-2', 'GL-T4', null)) v(slug, number, loaded)
+  join public.brands b on b.slug = v.slug;
+create function pg_temp.months(p_slug text) returns text language plpgsql as $$
+begin
+  perform private.monthly_reports_tick(d::timestamptz) from unnest('{2026-03-02 06:11+05:30,2026-04-02 06:11+05:30,2026-05-02 06:11+05:30,2026-06-02 06:11+05:30}'::text[]) d;
+  return (select string_agg(to_char(r.period_start, 'YYYY-MM'), ' ' order by r.period_start) from public.client_reports r join public.brands b on b.id = r.brand_id where b.slug = p_slug);
+end $$;
+select is(pg_temp.months('gl-typed'), '2026-02 2026-03 2026-04 2026-05', 'G-1: a contract loaded on 20 April takes no report from a client with a typed one');
+select is(pg_temp.months('gl-typed-2'), '2026-02 2026-03 2026-04 2026-05', 'G-1: nor in the go-live month, when one was typed and one loaded on the 20th');
+
+-- G-2: what is compared is what was stored. Each file is checked, loaded and sent again.
+create function pg_temp.twice(n int, sheet text, headers text[], rows text[], again text[] default null) returns text language sql as $$
+  select split_part(pg_temp.golive_load(n, sheet, headers, rows), ':', 1) || ', then ' || regexp_replace(pg_temp.golive_load(n, sheet, headers, coalesce(again, rows)), '- - This same file was loaded on [-0-9]+ already\. \| ', '') $$;
+select is(pg_temp.twice(2, 'brand_members', '{brand_slug,person_work_email,role_on_brand,department_code,from_date,to_date}',
+    array['gl-anvi|gauri.test@kigantoglobal.test|observer||2025-01-01|2025-06-30', 'gl-anvi|gauri.test@kigantoglobal.test|executor|social_media|2025-01-01|2025-06-30']),
+  'applied 2, then failed 0: 2 - is there already, in the panel or twice in this file: another row has the same in every filled cell | 3 - is there already, in the panel or twice in this file: another row has the same in every filled cell',
+  'G-2: a past member, with and without a department');
+select is(pg_temp.twice(2, 'delegations', '{from_person_work_email,to_person_work_email,starts_on,ends_on,covers}',
+    array[format('harish.test@kigantoglobal.test|esha.test@kigantoglobal.test|%s|%s|remarks;approvals', pg_temp.today() + 1, pg_temp.today() + 5)],
+    array[format('harish.test@kigantoglobal.test|esha.test@kigantoglobal.test|%s|%s|approvals;remarks', pg_temp.today() + 1, pg_temp.today() + 5)]) ~ '^applied 1, then failed 0: 2 - is there already', true, 'G-2: a cover, in whichever order its parts stand');
+select is(pg_temp.twice(13, 'invoices', '{brand_slug,contract_number,kind,period_month,amount_inr}', array['gl-anvi|GL-1|pro_forma|2025-03-17|500'], array['gl-anvi|GL-1|pro_forma|2025-03-01|500']) ~ '^applied 1, then failed 0: 2 - is there already', true,
+  'G-2: an invoice without a number, whichever day of its month the file has');
+create temp table twice_all (o int, sheet text, headers text, line text, first text, again text) on commit drop;
+insert into twice_all (o, sheet, headers, line) values
+  (1, 'business_units', 'code,name', 'gl_unit|Unit'), (2, 'departments', 'unit_code,code,name', 'gl_unit|gl_dept|Dept'), (3, 'allowed_email_domains', 'domain', 'gl.kigantoglobal.test'),
+  (4, 'holidays', 'day,name', '{later}|Day off'), (5, 'sectors', 'code,name', 'gl_sector|Sector'), (6, 'studio_categories', 'code,name', 'gl_cat|Cat'),
+  (7, 'people', 'work_email,full_name,role,unit_code,manager_work_email,employment_status', 'gl.twice@kigantoglobal.test|Twice|employee|agency|bharat.test@kigantoglobal.test|active'),
+  (8, 'people_private', 'person_work_email,personal_phone', 'gl.twice@kigantoglobal.test|+91 90000 00009'), (9, 'people_costs', 'person_work_email,monthly_cost_inr,effective_from', 'gl.twice@kigantoglobal.test|1000|2026-04-01'),
+  (10, 'delegations', 'from_person_work_email,to_person_work_email,starts_on,ends_on,covers', 'esha.test@kigantoglobal.test|harish.test@kigantoglobal.test|{later}|{later}|'),
+  (11, 'services', 'unit_code,department_code,code,name', 'agency|seo|gl_service|Service'), (12, 'brands', 'slug,name,account_manager_work_email', 'gl-twice|Twice|harish.test@kigantoglobal.test'),
+  (13, 'brand_contacts', 'brand_slug,name,email', 'gl-twice|Anu|Anu@Twice.example'), (14, 'brand_members', 'brand_slug,person_work_email,role_on_brand,department_code', 'gl-twice|gauri.test@kigantoglobal.test|observer|seo'),
+  (15, 'brand_links', 'brand_slug,kind,label,url', 'gl-twice|website||https://twice.example'), (16, 'contracts', 'brand_slug,number,pricing_model,status,start_on', 'gl-twice|GL-TW|retainer|active|2024-04-01'),
+  (17, 'contract_services', 'contract_number,service_code,monthly_fee_inr', 'GL-TW|seo_ai_search|1000'), (18, 'sows', 'contract_number,start_on,signed_on', 'GL-TW|2024-04-01|2024-03-01'),
+  (19, 'sow_items', 'sow_contract_number,service_code,deliverable,quantity_per_month', 'GL-TW|seo_ai_search|Blog posts|4'),
+  (20, 'opportunities', 'company_name,contact_name,contact_phone,source,services_interested', 'Twice Deal|Anu|+91 90000 00008|Referral|seo_ai_search;social_media'),
+  (21, 'calls', 'opportunity_code,kind,scheduled_at', '{deal}|sales_call|{later} 11:00'), (22, 'growth_plans', 'opportunity_code,presented_on,summary', '{deal}||Plan'),
+  (23, 'proposals', 'opportunity_code,value_inr,term_months', '{deal}|1000|3'), (24, 'invoices', 'brand_slug,contract_number,kind,period_month,amount_inr', 'gl-twice|GL-TW|tax_invoice|2025-03-17|500'),
+  (26, 'projects', 'brand_slug,unit_code,department_code,name,kind,owner_work_email', 'gl-twice|agency|seo|Twice|seo|bharat.test@kigantoglobal.test'), (27, 'milestones', 'project_code,name,due_on', '{project}|First|{later}'),
+  (28, 'tasks', 'title,description,department_code,assignee_work_email,priority,due_at', 'Twice||social_media|gauri.test@kigantoglobal.test|High|{later} 18:00'),
+  (29, 'task_templates', 'name,department_code,items', 'Twice|seo|[{"title": "One"}]'), (30, 'ad_accounts', 'brand_slug,platform,external_id', 'gl-twice|Meta|5300000001'),
+  (31, 'social_accounts', 'brand_slug,platform,handle', 'gl-twice|instagram|@Twice.Example'), (32, 'seo_sites', 'brand_slug,domain', 'gl-twice|twice.example'), (33, 'seo_keywords', 'site_id,keyword', '{site}|best twice'),
+  (34, 'creators', 'name,handle,platform,sector_code', 'Twice|@Twice.Creator|instagram|food'), (35, 'studio_items', 'brand_slug,category_code,type,title,owner_work_email,due_on', 'gl-twice|gl_cat|shoot|Twice|jai.test@kigantoglobal.test|{later}'),
+  (36, 'competitors', 'brand_slug,name', 'gl-twice|Rival'), (37, 'kpi_targets', 'kpi_code,scope_type,period_type,target_value,effective_from', 'FND-07|company|week|90|{first}'),
+  (38, 'requisitions', 'department_code,role_title,skills,urgency,reason', 'seo|Analyst|sql;seo|High|Growth'), (39, 'qc_templates', 'name,applies_to,items', '{qc}'),
+  (40, 'client_issues', 'brand_slug,raised_on,channel,summary,severity,owner_work_email', 'gl-twice|{today} 09:00|Email|Late|High|harish.test@kigantoglobal.test'),
+  (41, 'content_items', 'brand_slug,format,title,planned_publish_at,owner_work_email', 'gl-twice|post|Twice|{later} 10:00|jai.test@kigantoglobal.test');
+do $$
+declare
+  r record;
+  v text;
+  n int;
+begin
+  for r in select * from pg_temp.twice_all order by o loop
+    n := case when r.sheet = 'people_private' then 11 else 1 end;
+    v := replace(replace(replace(replace(r.line, '{later}', (pg_temp.today() + 20)::text), '{today}', pg_temp.today()::text), '{first}', date_trunc('week', pg_temp.today() + 7)::date::text), '{qc}', 'Twice|ad_creative|[{"code": "one", "question": "Is it right?", "required": true}]');
+    v := replace(v, '{deal}', coalesce((select o.code from public.opportunities o where o.company_name = 'Twice Deal' limit 1), 'none'));
+    v := replace(v, '{project}', coalesce((select p.code from public.projects p where p.name = 'Twice' limit 1), 'none'));
+    v := replace(v, '{site}', coalesce((select s.id::text from public.seo_sites s where s.domain = 'twice.example' limit 1), 'none'));
+    update pg_temp.twice_all set first = pg_temp.golive_load(n, r.sheet, string_to_array(r.headers, ','), array[v]) where o = r.o;
+    update pg_temp.twice_all set again = pg_temp.golive_load(n, r.sheet, string_to_array(r.headers, ','), array[v]) where o = r.o;
+  end loop;
+end $$;
+select is(array(select t.sheet || ': ' || t.first || ' / ' || t.again from twice_all t where t.first !~ '^applied 1($|:)' or t.again !~ '^failed 0' order by t.o), '{}', 'G-2: every sheet, loaded and sent again: no row of it comes in twice');
+select is(array(select s from unnest(public.import_sheets()) s where s not in (select t.sheet from twice_all t) order by 1), '{payments}', 'and none is left out but payments, which ask instead of refusing');
+select is(array(select t.sheet from twice_all t where t.again !~ 'already' order by 1), '{}', 'each says that it was loaded before');
+
+-- G-3: only the errors there are.
+select is(array(select pg_temp.cell('number', 'text', v) from unnest('{#1042,#A12/25,#998877,#DIWALI,#OOTD,#SALE!}'::text[]) v), '{#1042,#A12/25,#998877,#DIWALI,#OOTD,#SALE!}', 'G-3: a number or a hashtag that begins with # is taken');
+select is(array(select distinct pg_temp.cell('number', 'text', v) from unnest('{#N/A,#REF!,#NAME?,#VALUE!,#DIV/0!,#NUM!,#NULL!,#SPILL!,#CALC!,#ERROR!,#ref!}'::text[]) v), array['leave the cell empty when there is nothing to fill in'], 'and each error of a spreadsheet is refused');
+
+-- G-4: rows that only look alike.
+select is(pg_temp.golive_load(2, 'brand_contacts', '{brand_slug,name,phone}', array['gl-anvi-2|Ravi|+91 90000 00003']) || ' then ' || pg_temp.golive_load(2, 'brand_contacts', '{brand_slug,name}', array['gl-anvi-2|Ravi']),
+  'applied 1 then applied 1: - - gl-anvi-2: a contact has the same name as another one of this client. If it is one person, correct the one that is there and take the row out of the file.',
+  'G-4: a contact with only a name, when another one of that name has a number: taken, and said');
+update public.brand_contacts set archived_at = now() where name = 'Ravi' and phone is not null;
+select is(pg_temp.golive_load(2, 'brand_contacts', '{brand_slug,name,phone}', array['gl-anvi-2|Ravi|+91 90000 00003 ']), 'applied 1: - - gl-anvi-2: a contact has the same name as another one of this client. If it is one person, correct the one that is there and take the row out of the file.', 'an archived contact is not there');
+select is(pg_temp.golive_load(2, 'opportunities', '{company_name,source}', array['Lost One|website']), 'applied 1', 'a deal');
+alter table public.opportunities disable trigger user;
+update public.opportunities set stage = 'lost' where company_name = 'Lost One';
+alter table public.opportunities enable trigger user;
+select is(pg_temp.golive_load(2, 'opportunities', '{company_name,source,city}', array['Lost One|website|']), 'applied 1', 'that was lost is not there either');
+select is(pg_temp.golive_load(2, 'brand_members', '{brand_slug,person_work_email,role_on_brand,from_date,to_date}', array['gl-anvi-2|chitra.test@kigantoglobal.test|observer|2026-01-01|', 'gl-anvi-2|chitra.test@kigantoglobal.test|observer|2025-01-01|2025-03-31']),
+  'applied 2', 'nor is the earlier time of somebody who is on the brand now');
+
+-- G-5: two sheets that nobody could load.
+select is((select string_agg(right(t.assigned_by::text, 2) || ' ' || t.status, ',') from public.tasks t where t.title = 'Twice') || '; ' || (select string_agg(right(q.requested_by::text, 2) || ' ' || q.status, ',') from public.requisitions q where q.role_title = 'Analyst'),
+  '01 assigned; 01 draft', 'G-5: the uploader is who gives the task and who asks for the hire');
+select is(pg_temp.golive_act(n, format('select public.import_start(%L, ''x.csv'') ->> ''reason''', s)), 'sheet_not_allowed', 'and nobody else may send ' || s || ': ' || n) from unnest('{4,8,9,10}'::int[]) n, unnest('{tasks,requisitions}'::text[]) s;
+select is(array[pg_temp.golive_load(14, 'tasks', '{title,department_code,assignee_work_email,due_at}', array['Not mine|social_media|gauri.test@kigantoglobal.test|' || pg_temp.today() + 9 || ' 18:00']),
+                pg_temp.golive_load(14, 'requisitions', '{department_code,role_title}', array['seo|Not mine'])],
+  array['failed 0: 2 - this role does not file tasks; the Founder, Business Head, DMH, Operations Head, Account Managers, Team Leads and employees do', 'failed 0: 2 - you may not add this row: it is outside what your role may write'], 'the Portal Admin, who may send every sheet, still adds neither');
+
+-- G-6: the hash of a file is read by nobody who is signed in.
+select is(array(select distinct pg_temp.golive_act(n, 'select count(file_sha256) from public.imports') from unnest('{1,2,11,14}'::int[]) n), array['42501: permission denied for table imports'], 'G-6: not in the imports');
+select is((select count(*) from public.audit_log a where a.table_name = 'imports' and coalesce(a.after ->> 'file_sha256', '[masked]') !~ '^\[masked'), 0::bigint, 'nor in the audit log');
+select is(array(select a.attname::text from pg_attribute a where a.attrelid = 'public.imports'::regclass and a.attnum > 0 and not a.attisdropped and not has_column_privilege('authenticated', a.attrelid, a.attnum, 'SELECT')), '{file_sha256}', 'every other column is read as before');
+select is(pg_temp.golive_act(14, format('select private.import_seen_before(null, ''people_private'', %L)::text', (select i.file_sha256 from public.imports i where i.sheet = 'people_private' and i.status = 'applied' limit 1)))
+  || pg_temp.golive_act(1, format('select private.import_seen_before(null, ''people_private'', %L)::text', (select i.file_sha256 from public.imports i where i.sheet = 'people_private' and i.status = 'applied' limit 1))), '[][]', 'whoever guesses a file of private details is told nothing');
+
+-- G-7: a Team Lead who is replaced. The former one missed the weeks, and the audit log knows who led then.
+update public.people set first_sign_in_at = '2020-01-01' where id = pg_temp.g(11);
+insert into public.people (id, work_email, full_name, role, unit_id, department_id, manager_id, employment_status, joined_on, created_at, first_sign_in_at)
+select pg_temp.g(14), 'gl.newlead@kigantoglobal.test', 'New Lead', 'team_lead', d.unit_id, d.id, pg_temp.p(2), 'active', '2020-01-01', '2026-01-01', now() - interval '1 day' from public.departments d where d.code = 'studio';
+create function pg_temp.kpi_studio() returns text language sql as $$
+  select string_agg(right(x.t[2], 2) || '/' || x.t[3], ' ') from (select string_to_array(btrim(s::text, '()'), ',') as t from public.departments d, kpi.summaries_due(pg_temp.today() - 40, pg_temp.today() - 8) s where d.code = 'studio') x where x.t[1] = (select id::text from public.departments where code = 'studio') $$;
+create function pg_temp.board() returns text language sql as $$
+  select pg_temp.golive_act(1, 'select string_agg(w.status, '' '' order by w.week_start) from public.weekly_summary_board(6) w where w.department_name = ''Studio'' and w.due_at < now() - interval ''7 days''') $$;
+set local session_replication_role = replica;
+update public.audit_log set at = '2026-01-01' where table_name = 'departments';  -- the former one led since then
+set local session_replication_role = origin;
+create temp table lead_before on commit drop as select pg_temp.board() as board, pg_temp.kpi_studio() as kpi;
+select is((select board ~ '^missing( missing)+$' from lead_before), true, 'G-7: the weeks a Team Lead missed');
+update public.departments set lead_person_id = pg_temp.g(14) where code = 'studio';
+select is(pg_temp.board(), (select board from lead_before), 'stay missing when somebody else leads who has just come');
+select is(pg_temp.kpi_studio(), (select kpi from lead_before), 'and the KPI counts them for the former one, as before');
+select is(work.lead_on((select id from public.departments where code = 'studio'), now() - interval '7 days'), pg_temp.g(11), 'who led then');
 select * from finish();
 rollback;

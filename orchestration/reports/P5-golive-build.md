@@ -89,3 +89,33 @@ docs/02 (F10, F15, F25) has the changed rules; I changed that one myself.
 **Changed tests of others:** messages in the four import files and one of access/04; five KPI files say that their people had signed in long ago, because nothing is owed before that.
 
 **One slip:** I rebuilt the private database once with 2.2 GB free, under the limit of 2.5; since then a script measures first and waits.
+
+# Round 2: the points of the review
+
+On 98e0f399. Both migrations changed where they stand, no new one. **Types: no change** (`database.ts` still lists `file_sha256`; only the right to read it is gone). This part replaces what is said above about `private.import_row_there`: it no longer exists.
+
+| # | Done |
+|---|---|
+| G-1 | As the reviewer tried it. Tested with a contract typed and one loaded on the 20th, in the go-live month and in a later one |
+| G-2 | The question is asked after the row was written, by a trigger (`private.import_twice`) on the 19 tables without a key, inside that row's savepoint. It compares what is stored, so a guard that sorts, trims or cuts cannot reopen it. A test loads **40 of the 41 sheets twice**, QC lists, KPI targets, creators and SEO sheets among them: no row comes in twice. The 41st is payments, which ask. README through `spec/spec.py` |
+| G-3 | The ten error values by name. `#1042`, `#DIWALI` and `#SALE!` are taken |
+| G-4 | Archived, lost, cancelled and void records do not count. An empty cell must be empty there too, so a contact with only a name is taken, and the check says that there is another one of that name. The member question is only for rows without `to_date` |
+| G-5 | `tasks.csv` and `requisitions.csv` load for the Founder and the Business Head, with the uploader as `assigned_by` or `requested_by`. The policies decide as before: the Portal Admin, who may send every sheet, is still refused. Loading tasks sends no message |
+| G-6 | Nobody signed in reads `imports.file_sha256`. It was also in the **audit log**, which the review did not name; it is masked there now. Two definer functions compare it. For `people_private` only the uploader hears "loaded already". Rows of the audit log from before keep the hash: staging only, production has none |
+| G-7 | The day is recorded (audit log), so a week is judged by who led when it was due (`work.lead_on`). Weeks without any lead say "Not due", as at go-live. The KPI was run with a replaced lead: it counts the same misses for the former one, before and after |
+
+**Found on the way**
+- The new note about two contacts with one name, and the one about two brands from round 1, compared every pair: 1,000 contacts of one client took 28 s, and 2,000 brought the test database down. Each name is now worked out once: 3.7 s and 8.3 s, on a PC that was busy.
+- "qc_templates: a checklist is for ..." and other messages that begin with the name of the table lose it.
+
+**Pins of others that changed, each on purpose:** the hidden columns (46), the masked columns and the column matrix of `imports`, the list of record tables that hide a column, the Portal Admin's audit tables, the definer list of the import and the triggers of `brand_members`. `work_updates` now says that its Team Lead had led for years, because the seed names the lead only at the moment it runs. For the same reason weeks from before the seed say "Not due" on a seeded database.
+
+| Check | Result |
+|---|---|
+| `imports/golive.test.sql` | 74 of 74 (32 new) |
+| Rehearsal | 46 of 46 |
+| pgTAP: imports, kpis, alerts, calendar, rls, triggers, access, schema, notifications | 140 files, 16,384 tests. Four files failed on the pins above and pass since |
+| pgTAP: auth, delivery, handover, helpers, integrations, search, seed, threads (and two again) | 48 files, 2,041 tests; only `auth/session_check` 10, the known gap |
+| Mutants: G-1, G-2 | both caught |
+| Import function under Node, `scripts/`, spec | 45, 102, regenerated |
+| Web | no change; the tests of imports and updates, 221 |

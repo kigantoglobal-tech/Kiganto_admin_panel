@@ -159,8 +159,8 @@ select is(
   array(select p.oid::regprocedure::text from pg_proc p
         where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)
           and (p.proname like 'import\_%' or p.proname = 'imports_bookkeeping') and p.prosecdef order by 1),
-  array['import_start(text,text)', 'private.import_record(uuid,import_status,import_status,integer,integer,integer,jsonb,text)', 'private.import_row_there(text,jsonb)'],
-  'A1b: only import_start (creates imports), import_record (bookkeeping) and import_row_there (yes or no, to whoever reads the whole sheet: golive.test.sql) are definer; import_rows, which writes target rows, is invoker');
+  array['import_start(text,text)', 'private.import_is_file(uuid,text)', 'private.import_record(uuid,import_status,import_status,integer,integer,integer,jsonb,text)', 'private.import_seen_before(uuid,text,text)', 'private.import_twice()'],
+  'A1b: only import_start (creates imports), import_record (bookkeeping), the two that compare the hash nobody reads and the trigger import_twice are definer; import_rows, which writes target rows, is invoker');
 select is((select array_to_string(proconfig, ' | ') from pg_proc where oid = 'public.import_rows(uuid,text[],jsonb,boolean)'::regprocedure),
   'search_path=public, pg_temp',
   'A2 (P1-T07, security I-6): import_rows sets only its search_path; no statement_timeout of its own (the caller''s 8 s applies, since the timer starts with the statement)');
@@ -169,8 +169,8 @@ select is_empty(
      where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)
        and (p.proname like 'import\_%' or p.proname = 'imports_bookkeeping')
        and (has_function_privilege('anon', p.oid, 'EXECUTE')
-            or (p.proname <> 'imports_bookkeeping') <> has_function_privilege('authenticated', p.oid, 'EXECUTE')) $$,
-  'A3: anon executes none; authenticated executes the import functions (invoker) but not the trigger function');
+            or (p.proname not in ('imports_bookkeeping', 'import_twice')) <> has_function_privilege('authenticated', p.oid, 'EXECUTE')) $$,
+  'A3: anon executes none; authenticated executes the import functions (invoker) but not the two trigger functions');
 select is(
   array(select tg.tgname::text || ' ' || tg.tgtype || ' ' || pr.oid::regprocedure::text
         from pg_trigger tg join pg_proc pr on pr.oid = tg.tgfoid

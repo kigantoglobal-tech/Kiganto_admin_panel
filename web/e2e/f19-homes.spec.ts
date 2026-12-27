@@ -173,15 +173,33 @@ function unlink(who: Person) {
 }
 
 /**
- * The seeded people have used the panel for two weeks, or have never signed in:
- * nobody owes an update from before the first sign-in (work.in_panel_on).
+ * Somebody who has used the panel for two weeks and wrote no update. Everybody
+ * else here is as old as the test run, and on a Sunday nobody owes one today:
+ * without this person HR's board would have nothing to count.
  */
-function seededInPanel(since: "two weeks" | "never") {
+const LONG_HERE: Person = {
+  person: "e2e19000-0000-4000-8000-000000000009",
+  email: "e2e19.long-here@kigantoglobal.test",
+  role: "employee",
+  layout: "personal",
+  department: "social_media",
+  fixture: true,
+};
+
+function addLongHere() {
+  addFixture(LONG_HERE);
   localSql(
-    `update public.people
-     set first_sign_in_at = case when :'since' = 'two weeks' then now() - interval '14 days' end
-     where id::text like 'a0000000-%' and auth_user_id is null;`,
-    { since },
+    `update public.people set created_at = now() - interval '20 days', first_sign_in_at = now() - interval '14 days'
+     where id = :'person';`,
+    { person: LONG_HERE.person },
+  );
+}
+
+/** Records of people stay (G-02): afterwards this one has left. */
+function removeLongHere() {
+  localSql(
+    `update public.people set employment_status = 'exited' where id = :'person';`,
+    { person: LONG_HERE.person },
   );
 }
 
@@ -363,7 +381,7 @@ test.describe("P1-T19 role homes", () => {
     request,
   }) => {
     const hr = byRole("hr");
-    seededInPanel("two weeks");
+    addLongHere();
     const page = await openHome(browser, request, hr);
     try {
       expect(await shown(page, "my-overdue")).toBe(
@@ -391,11 +409,13 @@ test.describe("P1-T19 role homes", () => {
            where person_id <> '${hr.person}' and status = 'missing';`,
         ),
       );
+      // Two weeks here and no update: whatever day of the week it is, some are missing.
+      expect(Number(await shown(page, "board-missing-7d"))).toBeGreaterThan(0);
       await expectNoAxeViolations(page, "/ HR home");
     } finally {
       await page.context().close();
       unlink(hr);
-      seededInPanel("never");
+      removeLongHere();
     }
   });
 });

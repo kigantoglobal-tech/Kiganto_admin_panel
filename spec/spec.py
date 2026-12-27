@@ -772,6 +772,7 @@ daily_update_id: uuid req fk:daily_updates @emp -- Update
 task_id: uuid fk:tasks @emp -- Task
 brand_id: uuid fk:brands @emp -- Brand
 hours: numeric(4,2) @emp -- Hours on it (optional)
+removed_at: timestamptz @sys -- When the author took the line off (kept, never deleted); it counts nowhere and no page shows it
 """, when="Daily", rls="Same as the daily update. The brand's Account Manager, the Founder and the Business Head read the lines of a brand (task, hours, never the update's text) through public.brand_work_lines (P1-T26).")
 
 T("department_summaries", "Work", "Team Lead's weekly summary (blueprint 5.5, 12).", """
@@ -1833,6 +1834,8 @@ UNIQUES = {
     "social_metrics_daily": [("pk", "social_account_id date")],
     "seo_metrics_daily": [("pk", "site_id date")],
     "daily_updates": [("unique", "person_id work_date")],
+    "daily_update_items": [("where removed_at is null", "daily_update_id task_id"),
+                           ("where removed_at is null and task_id is null", "daily_update_id brand_id")],
     "department_summaries": [("unique", "department_id week_start")],
     "monthly_deliverables": [("unique", "sow_item_id month")],
     "kpi_measurements": [("unique", "kpi_code subject_type subject_id period_start period_end")],

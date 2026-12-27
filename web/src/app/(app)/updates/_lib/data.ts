@@ -1,6 +1,7 @@
 import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
 import type { BoardRow } from "./board";
+import type { TimeChoices, TimeLine } from "./lines";
 import { type DeptField, parseDeptFields } from "./schema";
 
 /**
@@ -53,26 +54,50 @@ function asContent(row: Record<string, unknown>): UpdateContent {
 
 export type Loaded<T> = { ok: true; value: T } | { ok: false };
 
-/** My update for a day (content), or null when there is none yet. */
-export async function loadMyUpdate(
-  personId: string,
-  day: string,
-): Promise<Loaded<UpdateContent | null>> {
+export interface MyUpdate {
+  /** null: there is none for that day yet. */
+  update: UpdateContent | null;
+  /** The version of the update and its lines, for the save. */
+  version: string | null;
+  lines: TimeLine[];
+  choices: TimeChoices;
+}
+
+/** My update for a day with its time lines, and what I may log time to: one read, so they belong together. */
+export async function loadMyUpdate(day: string): Promise<Loaded<MyUpdate>> {
   await requireMe();
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("daily_updates_public")
-    .select(CONTENT)
-    .eq("person_id", personId)
-    .eq("work_date", day)
-    .maybeSingle();
-  if (error) return { ok: false };
-  return { ok: true, value: data ? asContent(data) : null };
+  const { data, error } = await supabase.rpc("my_daily_update", {
+    p_day: day,
+  });
+  if (error || !data) return { ok: false };
+  const { update, version, lines, tasks, brands } = data as unknown as {
+    update: Record<string, unknown> | null;
+    version: string | null;
+    lines: TimeLine[];
+  } & TimeChoices;
+  return {
+    ok: true,
+    value: {
+      update: update ? asContent(update) : null,
+      version,
+      lines,
+      choices: { tasks, brands },
+    },
+  };
 }
 
 export interface UpdateDetail extends UpdateContent {
   person_name: string;
+  /** null: they could not be loaded. */
+  lines: TimeLine[] | null;
 }
+
+/** A line as the table gives it; a task or a client the reader may not open is null. */
+type LineRow = Pick<TimeLine, "id" | "task_id" | "brand_id" | "hours"> & {
+  task: { key: string; title: string } | null;
+  brand: { name: string } | null;
+};
 
 /**
  * One update with its author's name, if the person may read its content.
@@ -100,15 +125,36 @@ export async function loadUpdate(
   if (checkError) return { ok: false };
   if (readable !== true) return { ok: true, value: null };
   const content = asContent(data);
-  const { data: person } = await supabase
-    .from("people")
-    .select("display_name, full_name")
-    .eq("id", content.person_id)
-    .maybeSingle();
+  const [{ data: person }, items] = await Promise.all([
+    supabase
+      .from("people")
+      .select("display_name, full_name")
+      .eq("id", content.person_id)
+      .maybeSingle(),
+    supabase
+      .from("daily_update_items")
+      .select(
+        "id, task_id, brand_id, hours, task:tasks(key, title), brand:brands(name)",
+      )
+      .eq("daily_update_id", id)
+      .is("removed_at", null)
+      .order("created_at")
+      .order("id"),
+  ]);
   return {
     ok: true,
     value: {
       ...content,
+      lines: items.data
+        ? (items.data as unknown as LineRow[]).map(
+            ({ task, brand, ...line }) => ({
+              ...line,
+              task_key: task?.key ?? null,
+              task_title: task?.title ?? null,
+              brand_name: brand?.name ?? null,
+            }),
+          )
+        : null,
       person_name: person
         ? person.display_name || person.full_name
         : "Someone in your team",
@@ -232,10 +278,11 @@ export interface Summary {
   decisions_needed: string | null;
   submitted_at: string | null;
   is_late: boolean | null;
+  updated_at: string;
 }
 
 const SUMMARY =
-  "id, department_id, week_start, submitted_by, milestones, deliverables, client_issues, blockers, next_priorities, decisions_needed, submitted_at, is_late";
+  "id, department_id, week_start, submitted_by, milestones, deliverables, client_issues, blockers, next_priorities, decisions_needed, submitted_at, is_late, updated_at";
 
 async function withSubmitter(
   row: Omit<Summary, "submitter"> | null,

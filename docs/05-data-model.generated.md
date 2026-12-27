@@ -1068,6 +1068,8 @@ Optional links from a daily update to tasks and brands, with hours (feeds brand 
 
 - **Updated:** Daily
 - **Who can see it (RLS):** Same as the daily update. The brand's Account Manager, the Founder and the Business Head read the lines of a brand (task, hours, never the update's text) through public.brand_work_lines (P1-T26).
+- **Unique where removed_at is null:** (daily_update_id, task_id)
+- **Unique where removed_at is null and task_id is null:** (daily_update_id, brand_id)
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
@@ -1075,6 +1077,7 @@ Optional links from a daily update to tasks and brands, with hours (feeds brand 
 | `task_id` | uuid | → `tasks` | Employee | Task |
 | `brand_id` | uuid | → `brands` | Employee | Brand |
 | `hours` | numeric(4,2) |  | Employee | Hours on it (optional) |
+| `removed_at` | timestamptz |  | System (computed or set automatically) | When the author took the line off (kept, never deleted); it counts nowhere and no page shows it |
 
 ### department_summaries
 

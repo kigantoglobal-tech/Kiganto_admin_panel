@@ -47,7 +47,7 @@ An alert means: something is late or wrong, and you can fix it. It opens in a wi
 
 Everyone but the Founder, the Business Head and the Portal Admin, on each working day, before **7:00 pm** (reminder at 6:00 pm). It begins on the day you first sign in; nothing is missing from before.
 
-**Updates**, or **Write today's update** on Home. Fill **Completed**, **In progress**, **Pending** and **Tomorrow**; tick **No blocker** or say what blocks you. **Submit update**. **Keep as draft** does not count as submitted. Your managers read it; HR sees only whether it came. On leave and on holidays nothing is due.
+**Updates**, or **Write today's update** on Home. Fill **Completed**, **In progress**, **Pending** and **Tomorrow**; tick **No blocker** or say what blocks you. **Submit update**. **Keep as draft** does not count as submitted. **Time per task or client** is optional: tap a task you worked on, or **Add a line**, and give the hours, for example 1.5. Your managers read the update; HR sees only whether it came; a client's Account Manager sees only the lines of that client. On leave and on holidays nothing is due.
 
 ## Phone notifications
 

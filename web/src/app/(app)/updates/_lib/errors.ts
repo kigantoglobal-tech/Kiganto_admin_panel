@@ -1,3 +1,5 @@
+import { REPEAT } from "@/lib/once";
+
 /**
  * Plain words for a refused update or summary (docs/09 §6). Only the
  * database's own fixed messages (05c guard_daily_updates, 07_updates, RLS)
@@ -29,7 +31,30 @@ const KNOWN: readonly [RegExp, string][] = [
     "This summary is submitted, so its week stays the same.",
   ],
   [/stays with its department/, "A summary stays with its department."],
+  [
+    /more than 0 and at most 24 hours in one line/,
+    "Hours are above 0 and up to 24 in one line. Nothing was saved.",
+  ],
+  [
+    /the lines of one day add up to/,
+    "The lines add up to more than 24 hours. Nothing was saved.",
+  ],
+  [
+    /a line names a task or a client/,
+    "Each time line needs a task or a client, and each of them once. Nothing was saved.",
+  ],
 ];
+
+/** It changed after the form was filled: nothing is overwritten. */
+export function staleMessage(
+  what: "update" | "summary",
+  values: Readonly<Record<string, string>>,
+): string {
+  // The press before this one got no answer: it may be what changed it.
+  if (values[REPEAT])
+    return `What you sent before did arrive, or this ${what} was changed elsewhere. This press saved nothing. Load the new values to see what is stored.`;
+  return `This ${what} was changed after you opened it here${what === "update" ? ", for example in another tab" : ""}. Nothing was saved.`;
+}
 
 export function updateErrorMessage(
   error: DbError,

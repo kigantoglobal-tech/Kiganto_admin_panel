@@ -9,7 +9,7 @@
 --
 -- Shared functions are changed where they stand; a line that is not found stops the migration.
 
-create function pg_temp.patch(p_fn regprocedure, variadic p_lines text[]) returns void
+create function pg_temp.patch_p5t01(p_fn regprocedure, variadic p_lines text[]) returns void
   language plpgsql as $fn$
 declare
   v text := replace(pg_get_functiondef(p_fn), chr(13), '');
@@ -39,16 +39,16 @@ comment on function private.today() is
   'The day that access is counted in (exits, covers, places in a team): India''s, whatever settings.timezone says, so nobody moves it (P5-T01, M-1). Due times and reports use work.local_date.';
 grant execute on function private.today() to authenticated;
 
-select pg_temp.patch('auth_hooks.person_has_access(uuid)', 'work.local_date(pg_catalog.now())', 'private.today()');
+select pg_temp.patch_p5t01('auth_hooks.person_has_access(uuid)', 'work.local_date(pg_catalog.now())', 'private.today()');
 -- Who covers, who comes back, when a place ends: written with the day they are read with.
-select pg_temp.patch(f.fn::regprocedure, 'work.local_date(now())', 'private.today()')
+select pg_temp.patch_p5t01(f.fn::regprocedure, 'work.local_date(now())', 'private.today()')
 from unnest(array[
   'access.delegates_of(uuid,text)', 'access.end_grants_of_portal_admin()', 'access.end_remit_with_role()',
   'public.end_delegation(uuid)', 'private.guard_delegation_write()', 'private.ask_for_leave_decision(uuid)',
   'private.guard_return()', 'private.tell_the_other_one()', 'public.set_person_exit(uuid,date,boolean,boolean,jsonb)',
   'public.assign_policy(text,uuid,uuid)', 'private.hand_over_membership(uuid,uuid,uuid)', 'private.last_day_stays_past()',
   'private.handover_kinds()', 'setup.apply_request(uuid)']) f(fn);
-select pg_temp.patch('private.onboarding_team(uuid,uuid)', 'private.sales_today()', 'private.today()');
+select pg_temp.patch_p5t01('private.onboarding_team(uuid,uuid)', 'private.sales_today()', 'private.today()');
 
 -- =====================================================================================================
 -- B. Push and email
@@ -91,7 +91,7 @@ comment on function delivery.escalation_told(public.notifications, text, timesta
 revoke all on function delivery.system_sent_to(text, uuid, uuid, timestamptz, boolean),
   delivery.escalation_told(public.notifications, text, timestamptz) from public, anon, authenticated, service_role;
 
-select pg_temp.patch('delivery.plan(public.notifications,text,timestamptz)',
+select pg_temp.patch_p5t01('delivery.plan(public.notifications,text,timestamptz)',
 '  o_action := ''skip'';
   if p_n.group_key is not null
      and delivery.recent_to(', '  o_action := ''skip'';
@@ -156,7 +156,7 @@ grant execute on function public.audit_config_entries(text, text) to authenticat
 -- =====================================================================================================
 -- D. people_private: documents_complete is masked like the rest
 -- =====================================================================================================
-select pg_temp.patch('audit.secret_columns()', '(''people_private'', ''documents_due_on'')',
+select pg_temp.patch_p5t01('audit.secret_columns()', '(''people_private'', ''documents_due_on'')',
   '(''people_private'', ''documents_complete''),
          (''people_private'', ''documents_due_on'')');
 select audit.attach('public.people_private'::regclass);
@@ -192,14 +192,14 @@ end $$;
 revoke all on function private.limit_hr_requests(uuid, uuid), private.limit_meeting(uuid, boolean, uuid) from public, anon, service_role;
 grant execute on function private.limit_hr_requests(uuid, uuid), private.limit_meeting(uuid, boolean, uuid) to authenticated;
 
-select pg_temp.patch('private.guard_hr_requests()', '  if tg_op = ''INSERT'' then
+select pg_temp.patch_p5t01('private.guard_hr_requests()', '  if tg_op = ''INSERT'' then
     if not private.in_panel', '  if new.person_id = public.current_person_id() and new.status in (''open'', ''in_progress'')
      and (tg_op = ''INSERT'' or old.status not in (''open'', ''in_progress'')) then
     perform private.limit_hr_requests(new.person_id, new.id);
   end if;
   if tg_op = ''INSERT'' then
     if not private.in_panel');
-select pg_temp.patch('private.meeting_participants_rules()', '  if new.removed_at is not null and (tg_op',
+select pg_temp.patch_p5t01('private.meeting_participants_rules()', '  if new.removed_at is not null and (tg_op',
 '  if new.removed_at is null
      and (tg_op = ''INSERT'' or old.removed_at is not null or new.meeting_id is distinct from old.meeting_id
           or (new.external_email is null) <> (old.external_email is null)) then
@@ -208,8 +208,8 @@ select pg_temp.patch('private.meeting_participants_rules()', '  if new.removed_a
   if new.removed_at is not null and (tg_op');
 
 -- L-7: without an approver the check was null, not a refusal.
-select pg_temp.patch('public.decide_joiner_setup(uuid,boolean,text)',
+select pg_temp.patch_p5t01('public.decide_joiner_setup(uuid,boolean,text)',
   'or me = js.approver_id or public.delegated_to_me(js.approver_id, ''approvals'')',
   'or coalesce(me = js.approver_id, false) or public.delegated_to_me(js.approver_id, ''approvals'')');
 
-drop function pg_temp.patch(regprocedure, text[]);
+drop function pg_temp.patch_p5t01(regprocedure, text[]);

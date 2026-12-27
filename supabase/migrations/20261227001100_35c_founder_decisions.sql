@@ -13,7 +13,7 @@
 --
 -- Shared functions are changed where they stand; a line that is not found stops the migration.
 
-create function pg_temp.patch(p_fn regprocedure, variadic p_lines text[]) returns void
+create function pg_temp.patch_q44(p_fn regprocedure, variadic p_lines text[]) returns void
   language plpgsql as $fn$
 declare
   v text := replace(pg_get_functiondef(p_fn), chr(13), '');
@@ -155,13 +155,13 @@ create trigger setup_requests_10_hr_role before insert or update on public.setup
 revoke all on function private.hr_waits_for_the_founder(), private.ask_for_hr_role(), private.guard_hr_role_request()
   from public, anon, authenticated;
 
-select pg_temp.patch('setup.request_label(public.setup_request_kind, uuid, public.member_role)',
+select pg_temp.patch_q44('setup.request_label(public.setup_request_kind, uuid, public.member_role)',
   'when ''project_member'' then ''Join ''', 'when ''hr_role'' then ''HR role''
     when ''project_member'' then ''Join ''');
 -- It is told above, to the Founder and nobody who covers.
-select pg_temp.patch('setup.after_setup_request_insert()', 'if new.status = ''pending'' then', 'if new.status = ''pending'' and new.kind <> ''hr_role'' then');
-select pg_temp.patch('setup.withdraw_unfit_requests(uuid)', 'and r.status = ''pending''', 'and r.status = ''pending'' and r.kind <> ''hr_role''');
-select pg_temp.patch('setup.apply_request(uuid)',
+select pg_temp.patch_q44('setup.after_setup_request_insert()', 'if new.status = ''pending'' then', 'if new.status = ''pending'' and new.kind <> ''hr_role'' then');
+select pg_temp.patch_q44('setup.withdraw_unfit_requests(uuid)', 'and r.status = ''pending''', 'and r.status = ''pending'' and r.kind <> ''hr_role''');
+select pg_temp.patch_q44('setup.apply_request(uuid)',
   'if not (r.kind = any (setup.request_kinds_for(p.role))) then', 'if r.kind <> ''hr_role'' and not (r.kind = any (setup.request_kinds_for(p.role))) then',
   'case r.kind
     when ''department_lead'' then', 'case r.kind
@@ -174,7 +174,7 @@ select pg_temp.patch('setup.apply_request(uuid)',
       update public.people set role = ''hr'', role_changed_at = now() where id = p.id and role <> ''hr'';
       perform pg_catalog.set_config(''kiganto.hr_approved'', '''', true);
     when ''department_lead'' then');
-select pg_temp.patch('private.tell_the_other_one()', 'if me is null then', 'if me is null or pg_catalog.current_setting(''kiganto.hr_approved'', true) = new.id::text then');
+select pg_temp.patch_q44('private.tell_the_other_one()', 'if me is null then', 'if me is null or pg_catalog.current_setting(''kiganto.hr_approved'', true) = new.id::text then');
 
 create function private.tell_hr_answer(p_request uuid) returns void
   language plpgsql volatile security definer set search_path = public, pg_temp as $$
@@ -190,7 +190,7 @@ begin
   from public.people p where p.role = 'business_head' or p.id = r.created_by;
 end $$;
 revoke all on function private.tell_hr_answer(uuid) from public, anon, authenticated;
-select pg_temp.patch('public.decide_setup_request(uuid, boolean, text)',
+select pg_temp.patch_q44('public.decide_setup_request(uuid, boolean, text)',
   '  if me is null or not v_found or', '  -- The Founder in person (user decision, 2026-12-27): not the Business Head, and nobody who covers for either.
   if v_found and r.kind = ''hr_role'' and public.my_role() is distinct from ''founder'' then
     raise exception using errcode = ''42501'', message = ''You cannot decide this request'';
@@ -221,7 +221,7 @@ comment on function public.withdraw_hr_request(uuid) is
   'P2-T11: the Business Head takes back that somebody should become HR, while the Founder has not decided. The person keeps the role they have.';
 
 -- The card and the window (/people?setup_request=) say what they are meanwhile. Who covers for the Founder is not shown it.
-select pg_temp.patch('public.setup_request_card(uuid)',
+select pg_temp.patch_q44('public.setup_request_card(uuid)',
   'v_delegate := r.approver_id <> me and', 'v_delegate := r.kind <> ''hr_role'' and r.approver_id <> me and',
   'when r.kind in (''brand_account_manager'', ''brand_member'') then ''a brand you cannot open''',
   'when r.kind = ''hr_role'' then ''HR''
@@ -249,17 +249,17 @@ comment on function public.hr_role_request(uuid) is
   'P2-T11: whether this person waits for the Founder to become HR, or how the Founder last answered. For the Founder, the Business Head and HR.';
 
 -- The page says what was saved: the role they have, and that HR waits.
-select pg_temp.patch('public.change_person_place(uuid, public.app_role, uuid, uuid, uuid, jsonb)',
+select pg_temp.patch_q44('public.change_person_place(uuid, public.app_role, uuid, uuid, uuid, jsonb)',
   'return v_to || ''{"changed": true}'';',
   'return (select jsonb_build_object(''role'', x.role, ''unit_id'', x.unit_id, ''department_id'', x.department_id, ''manager_id'', x.manager_id,
                                     ''changed'', true, ''hr_waits'', v_to ->> ''role'' = ''hr'' and x.role <> ''hr'')
           from public.people x where x.id = p.id);');
 -- The New joiner panel, before Create.
-select pg_temp.patch('setup.joiner_checks(public.joiner_setups)',
+select pg_temp.patch_q44('setup.joiner_checks(public.joiner_setups)',
   'else ''Role set'' end', 'when js.role = ''hr'' and public.my_role() is distinct from ''founder''
              then ''Role set. HR starts when the Founder approves; until then their role is Employee''
            else ''Role set'' end');
-select pg_temp.patch('private.home_card(text, uuid, text)',
+select pg_temp.patch_q44('private.home_card(text, uuid, text)',
   'from public.setup_requests s left join public.people p on p.id = s.person_id where s.id = p_id;',
   'from public.setup_requests s left join public.people p on p.id = s.person_id where s.id = p_id;
       label := regexp_replace(label, ''^Hr role'', ''HR role'');');
@@ -285,7 +285,7 @@ alter policy hr_requests_update on public.hr_requests
     or (person_id <> (select public.current_person_id()) and (select public.can_decide_request_of(person_id))
         and case when founder_only then (select public.my_role()) = 'founder' else (select private.holds('hr')) end));
 
-select pg_temp.patch('private.guard_hr_requests()',
+select pg_temp.patch_q44('private.guard_hr_requests()',
   '    new.due_at := private.hr_request_due_at(now());', '    if new.founder_only and public.is_top() then
       raise exception using errcode = ''42501'', message = ''hr_requests: the Founder and the Business Head ask HR'';
     elsif new.founder_only and not public.founder_can_answer() then
@@ -338,7 +338,7 @@ grant execute on function public.withdraw_hr_request(uuid), public.hr_role_reque
   public.give_request_to_hr(uuid, timestamptz) to authenticated;
 
 -- Who is told: the Founder only, and nobody who covers.
-select pg_temp.patch('private.after_people_request()',
+select pg_temp.patch_q44('private.after_people_request()',
   '  elsif tg_op = ''INSERT'' then', '  elsif tg_op = ''INSERT'' and new.founder_only then
     perform private.tell_people_request(array(select private.founders()), ''decision_needed'',
       ''A request only you can read'', ''Open it to see who wrote it. Answer by '' || alerts.at_text(new.due_at) || ''.'',
@@ -354,7 +354,7 @@ alter policy audit_log_select on public.audit_log using (
   and (coalesce(table_name, '') not in ('threads', 'thread_messages', 'thread_participants', 'message_reactions', 'attachments', 'reviews',
                                         'performance_reviews', 'hr_requests')
        or (select public.can_read_audit_content(id))));
-select pg_temp.patch('public.can_read_audit_content(bigint)',
+select pg_temp.patch_q44('public.can_read_audit_content(bigint)',
   '  if a.table_name in (''reviews'', ''attachments'') then', '  if a.table_name = ''hr_requests'' and my <> ''founder''
      and ''true'' in (coalesce(a.before ->> ''founder_only'', ''''), coalesce(a.after ->> ''founder_only'', '''')) then
     return false;
@@ -362,17 +362,17 @@ select pg_temp.patch('public.can_read_audit_content(bigint)',
   if a.table_name in (''reviews'', ''attachments'') then');
 
 -- KPI HR-05 is how fast HR answers. What HR never had, or got late, is not in it, nor in how many records it counts.
-select pg_temp.patch('kpi.hr_05(date, date)',
+select pg_temp.patch_q44('kpi.hr_05(date, date)',
   'where q.was ->> ''status'' <> ''cancelled''', 'where q.was ->> ''status'' <> ''cancelled''
        and not exists (select 1 from public.hr_requests x where x.id = q.id and (x.founder_only or x.given_to_hr_at is not null))',
   'exists (select 1 from public.hr_requests x where x.created_at < (select kpi.day_end(p_to)))',
   'exists (select 1 from public.hr_requests x where x.created_at < (select kpi.day_end(p_to)) and not x.founder_only)');
 
 -- HR's number: an HR person who wrote one themselves does not find it among the requests HR answers.
-select pg_temp.patch('private.home_facts(text)',
+select pg_temp.patch_q44('private.home_facts(text)',
   'from public.hr_requests q where q.status in (''open'', ''in_progress'');', 'from public.hr_requests q where q.status in (''open'', ''in_progress'') and not q.founder_only;');
 -- "Waiting for my decision" on the Founder's home; not for who covers.
-select pg_temp.patch('private.home_waiting()',
+select pg_temp.patch_q44('private.home_waiting()',
   '  union all
   select ''budget_plan'', ''budget_plan'',', '  union all
   select ''hr_request'', ''hr_request'', q.id, q.created_at, null, false, q.person_id
@@ -381,4 +381,4 @@ select pg_temp.patch('private.home_waiting()',
   union all
   select ''budget_plan'', ''budget_plan'',');
 
-drop function pg_temp.patch(regprocedure, text[]);
+drop function pg_temp.patch_q44(regprocedure, text[]);

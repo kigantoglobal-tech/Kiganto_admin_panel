@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readAll } from "@/lib/supabase/read-all";
 import { fakeRest, type Row } from "@/lib/supabase/testing";
 import {
+  closedRecord,
   LIST_LIMIT,
   loadConversation,
   loadOlder,
@@ -525,5 +526,38 @@ describe("what the address of a record needs (audit S-7)", () => {
     expect(await ref("project", "none")).toEqual({ code: null });
     expect(await ref("meeting", "m1")).toEqual({});
     expect(await ref("page", null)).toEqual({});
+  });
+});
+
+describe("the closed record that an address names (S-12)", () => {
+  const answer = (row: object | null) =>
+    rpc.mockResolvedValue({ data: row && [row], error: null } as never);
+  const nothing = () => answer(null);
+
+  it("is a brand or a project the person cannot open", async () => {
+    answer({ has_access: false });
+    expect(await closedRecord("/brands/demo-foods")).toEqual({
+      scopeType: "brand",
+      reference: "demo-foods",
+    });
+    expect(await closedRecord("/tech/projects/PRJ-0001")).toEqual({
+      scopeType: "project",
+      reference: "PRJ-0001",
+    });
+    expect(rpc).toHaveBeenLastCalledWith("access_target", {
+      p_scope_type: "project",
+      p_ref: "PRJ-0001",
+    });
+    nothing();
+  });
+
+  it("is none when they can open it, and on every other page", async () => {
+    answer({ has_access: true });
+    expect(await closedRecord("/brands/demo-foods")).toBeNull();
+    rpc.mockClear();
+    for (const path of ["/", "/brands", "/projects/new", "/tasks/KG-1"])
+      expect(await closedRecord(path)).toBeNull();
+    expect(rpc).not.toHaveBeenCalled();
+    nothing();
   });
 });

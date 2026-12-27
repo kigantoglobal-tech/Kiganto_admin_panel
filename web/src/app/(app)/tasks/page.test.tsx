@@ -16,6 +16,9 @@ const loadProjects = vi.fn();
 vi.mock("../projects/_lib/data", () => ({
   loadProjects: () => loadProjects(),
 }));
+vi.mock("../tech/_lib/data", () => ({
+  loadNewProjectDepartments: async () => [],
+}));
 vi.mock("./_shared/alert-badges", () => ({
   loadAlertBadges: async () => new Map(),
 }));

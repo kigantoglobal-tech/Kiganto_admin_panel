@@ -10,8 +10,14 @@ const mocks = vi.hoisted(() => ({
   loadBrand: vi.fn(),
   loadBrandHeader: vi.fn(),
   mayEditBrand: vi.fn(),
+  loadCampaigns: vi.fn(),
+  loadBoard: vi.fn(),
 }));
 vi.mock("@/lib/auth/require-me", () => ({ requireMe: mocks.requireMe }));
+vi.mock("next/navigation", () => ({
+  redirect: vi.fn(),
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
 vi.mock("../_lib/brand-data", () => ({
   loadBrand: mocks.loadBrand,
   loadBrandHeader: mocks.loadBrandHeader,
@@ -27,6 +33,18 @@ vi.mock("@/app/(app)/billing/_components/BrandBilling", async () => ({
 }));
 vi.mock("@/app/(app)/agency/seo/_components/BrandSeo", () => ({
   BrandSeo: () => <p>SEO panel</p>,
+}));
+vi.mock("@/app/(app)/agency/influencers/_lib/data", () => ({
+  LIST_LIMIT: 300,
+  loadCampaigns: mocks.loadCampaigns,
+}));
+vi.mock("@/app/(app)/studio/_lib/data", () => ({
+  BOARD_LIMIT: 300,
+  DELIVERED_DAYS: 30,
+  loadBoard: mocks.loadBoard,
+}));
+vi.mock("@/app/(app)/tasks/_shared/alert-badges", () => ({
+  loadAlertBadges: async () => new Map(),
 }));
 vi.mock("../_components/BrandOverview", () => ({
   BrandOverview: () => <p>Overview panel</p>,
@@ -123,5 +141,67 @@ describe("the SEO tab", () => {
       expect(screen.queryByRole("link", { name: "SEO" })).toBeNull();
       expect(screen.getByText("Overview panel")).toBeVisible();
     }
+  });
+});
+
+describe("the Influencers and Studio tabs (S-13)", () => {
+  const open = async (role: AppRole, tab: string) => {
+    mocks.loadBrandHeader.mockResolvedValue({
+      services: [],
+      contracts: "hidden",
+      alerts: [],
+    });
+    mocks.requireMe.mockResolvedValue(meFor(role));
+    render(
+      await BrandPage({
+        params: Promise.resolve({ slug: "demo-foods" }),
+        searchParams: Promise.resolve({ tab }),
+      }),
+    );
+  };
+
+  it("are there for who reads these records, and left out for the others", async () => {
+    for (const role of ["account_manager", "team_lead", "founder"] as const) {
+      await open(role, "overview");
+      expect(screen.getByRole("link", { name: "Influencers" })).toBeTruthy();
+      expect(screen.getByRole("link", { name: "Studio" })).toBeTruthy();
+      cleanup();
+    }
+    for (const role of ["finance", "sales_ops"] as const) {
+      await open(role, "studio");
+      expect(screen.queryByRole("link", { name: "Influencers" })).toBeNull();
+      expect(screen.queryByRole("link", { name: "Studio" })).toBeNull();
+      expect(screen.getByText("Overview panel")).toBeTruthy();
+      cleanup();
+    }
+    expect(mocks.loadBoard).not.toHaveBeenCalled();
+  });
+
+  it("show this brand's rows only, with a link to the list and nothing to change", async () => {
+    const { BrandInfluencers } =
+      await import("../_components/BrandInfluencers");
+    const { BrandStudio } = await import("../_components/BrandStudio");
+    const brand = { id: "b1", name: "Demo Foods" };
+    mocks.requireMe.mockResolvedValue(meFor("account_manager"));
+    mocks.loadCampaigns.mockResolvedValue([]);
+    mocks.loadBoard.mockResolvedValue([]);
+    render(await BrandInfluencers({ brand }));
+    render(await BrandStudio({ brand }));
+    expect(mocks.loadCampaigns).toHaveBeenCalledWith(null, "b1");
+    expect(mocks.loadBoard.mock.calls[0][0]).toMatchObject({ brand: "b1" });
+    expect(
+      screen.getAllByRole("link").map((link) => link.getAttribute("href")),
+    ).toEqual([
+      "/agency/influencers?tab=campaigns&brand=b1",
+      "/studio?brand=b1",
+    ]);
+    expect(screen.getByText("No influencer campaigns yet")).toBeTruthy();
+    expect(screen.getByText("No studio work now")).toBeTruthy();
+    cleanup();
+    mocks.loadCampaigns.mockResolvedValue(null);
+    mocks.loadBoard.mockResolvedValue(null);
+    render(await BrandInfluencers({ brand }));
+    render(await BrandStudio({ brand }));
+    expect(screen.getAllByText(/could not be loaded/)).toHaveLength(2);
   });
 });

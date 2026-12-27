@@ -2567,6 +2567,7 @@ SETTINGS = {  # key: (value, description). Values marked Q-xx are placeholders u
     "billing_rules": ({"min_monthly_per_category_paise": 3500000, "min_per_deed_paise": 10000000}, "Billing minimums (Q-15)"),
     "client_issue_sla_hours": ({"critical": 2, "high": 4, "medium": 9, "low": 18}, "Client issue response SLA in working hours (Q-13)"),
     "defect_sla_hours": ({"critical": 9, "high": 18, "medium": 45, "low": 90}, "Time to fix a defect in working hours, by severity; a day is 9 (P4-T08 default, not confirmed)"),
+    "project_steps": (["Research", "Strategy", "Planning", "Execution", "Reporting"], "The steps a new project can start with, in order (Q-33)"),
     "review_sla_working_days": (1, "Review turnaround SLA"),
     "lead_routing_sla_working_hours": (2, "Lead assignment SLA"),
     "lead_first_response_sla_working_hours": (4, "First response SLA"),

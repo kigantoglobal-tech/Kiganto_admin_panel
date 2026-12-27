@@ -1,4 +1,4 @@
-import { FolderKanban } from "lucide-react";
+import { FolderKanban, Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { EmptyState } from "@/components/data/EmptyState";
@@ -18,6 +18,7 @@ import {
 } from "../tasks/_lib/access";
 import { AlertBadge } from "../tasks/_shared/AlertBadge";
 import { loadAlertBadges } from "../tasks/_shared/alert-badges";
+import { loadNewProjectDepartments } from "../tech/_lib/data";
 import { loadProjects } from "./_lib/data";
 
 export const metadata: Metadata = { title: "Projects · Kiganto OS" };
@@ -51,7 +52,10 @@ export default async function ProjectsPage() {
     );
   }
   const showValue = projectValueColumn(me.role);
-  const rows = await loadProjects();
+  const [rows, departments] = await Promise.all([
+    loadProjects(),
+    loadNewProjectDepartments(),
+  ]);
   const alerts = rows
     ? await loadAlertBadges(
         "project",
@@ -62,7 +66,15 @@ export default async function ProjectsPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="text-2xl font-semibold">Projects</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold">Projects</h1>
+        {departments?.length ? (
+          <Link href="/projects/new" className={buttonVariants()}>
+            <Plus aria-hidden="true" />
+            New project
+          </Link>
+        ) : null}
+      </div>
       {rows === null ? (
         <ErrorState description="The projects could not be loaded. Try again in a moment." />
       ) : rows.length === 0 ? (

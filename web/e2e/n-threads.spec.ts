@@ -629,7 +629,7 @@ test.describe("remarks (P1-T10)", () => {
     ).toBeVisible();
     await expect(
       panel.getByRole("link", { name: "Request access" }),
-    ).toBeVisible();
+    ).toHaveAttribute("href", `/no-access?brand=${BRAND.demoFoods.slug}`);
     // The page behind is outside the open window (hidden from assistive tech while it is open).
     await page.keyboard.press("Escape");
     await expect(panel).toBeHidden();

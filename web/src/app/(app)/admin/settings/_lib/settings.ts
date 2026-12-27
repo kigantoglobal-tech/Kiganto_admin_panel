@@ -251,6 +251,13 @@ export const KEYS: Readonly<Record<string, KeyWords>> = {
       "How long AI and Tech have to fix a defect, by how serious it is. A working day is 9 hours.",
     affects: "The due time of new defects.",
   },
+  project_steps: {
+    subject: "Clients and delivery",
+    label: "Steps of a new project",
+    meaning:
+      "The steps a new project can start with, in this order. They become its first milestones.",
+    affects: "The New project form. Projects that exist keep their milestones.",
+  },
   review_sla_working_days: {
     subject: "Clients and delivery",
     label: "Time to review submitted work",

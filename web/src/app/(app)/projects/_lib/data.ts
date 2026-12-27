@@ -40,6 +40,7 @@ export interface ProjectRow {
   brand_id: string | null;
   brand: string | null;
   owner: string | null;
+  owner_id: string | null;
   unit: string | null;
   /** AI Studio and Tech projects also have a page under /tech (P4-T08). */
   tech: boolean;
@@ -47,6 +48,7 @@ export interface ProjectRow {
 }
 
 export interface ProjectDetail extends ProjectRow {
+  owner_id: string;
   description: string | null;
   docs_complete: boolean | null;
   waiting_since: string | null;
@@ -88,7 +90,7 @@ const nameOf = (value: Named | null | undefined) =>
   value ? value.display_name || value.full_name : null;
 
 const COLUMNS =
-  "id, code, name, kind, status, health, health_reason, start_on, target_end_on, brand_id, " +
+  "id, code, name, kind, status, health, health_reason, start_on, target_end_on, brand_id, owner_id, " +
   "brand:brands(name), owner:people!projects_owner_id_fkey(full_name, display_name), " +
   "unit:business_units(code, name), department:departments(name)";
 
@@ -104,6 +106,7 @@ interface RowRaw {
   target_end_on: string | null;
   brand_id: string | null;
   brand: { name: string } | null;
+  owner_id: string | null;
   owner: Named | null;
   unit: { code: string; name: string } | null;
   department: { name: string } | null;
@@ -125,6 +128,7 @@ function toRow(raw: RowRaw, values: ValueMap): ProjectRow {
     brand_id: raw.brand_id ?? null,
     brand: raw.brand?.name ?? null,
     owner: nameOf(raw.owner),
+    owner_id: raw.owner_id ?? null,
     unit: raw.unit?.name ?? null,
     tech: raw.unit?.code === "ai_studio" || raw.unit?.code === "tech",
     department: raw.department?.name ?? null,
@@ -228,6 +232,7 @@ export async function loadProject(code: string): Promise<ProjectLoad> {
   if (error) return { state: "error" };
   if (!data) return { state: "missing" };
   const raw = data as unknown as RowRaw & {
+    owner_id: string;
     description: string | null;
     docs_complete: boolean | null;
     waiting_since: string | null;
@@ -241,7 +246,8 @@ export async function loadProject(code: string): Promise<ProjectLoad> {
         "id, name, due_on, status, acceptance_criteria, accepted_at, accept_barred_ids",
       )
       .eq("project_id", raw.id)
-      .order("due_on", { ascending: true }),
+      .order("due_on", { ascending: true })
+      .order("created_at", { ascending: true }),
     supabase
       .from("project_members")
       .select(
@@ -268,6 +274,7 @@ export async function loadProject(code: string): Promise<ProjectLoad> {
     rights,
     project: {
       ...toRow(raw, values),
+      owner_id: raw.owner_id,
       description: raw.description,
       docs_complete: raw.docs_complete,
       waiting_since: raw.waiting_since,

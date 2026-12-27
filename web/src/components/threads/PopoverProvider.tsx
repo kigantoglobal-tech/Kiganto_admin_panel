@@ -12,10 +12,11 @@ import {
   useRef,
   useState,
 } from "react";
+import { noAccessHref } from "@/components/access/scope";
 import { parseDeepLink } from "@/lib/deeplink";
 import { SIGNOUT_PATH } from "@/lib/supabase/routes";
 import { BadgeProvider, useBadges } from "./BadgeProvider";
-import { loadThread, recordRef } from "./data";
+import { closedRecord, loadThread, recordRef } from "./data";
 import { DeepLinkOpener } from "./DeepLinkOpener";
 import { clearAllDrafts, keepOnlyDraftsOf } from "./drafts";
 import { MiniWindowDock } from "./MiniWindowDock";
@@ -75,6 +76,8 @@ interface ActiveWindow {
   fromList: boolean;
   /** Opened from a ?thread= link: closing removes it from the URL. */
   fromLink: boolean;
+  /** No access: where to ask for the record, if the page behind names it. */
+  requestHref?: string | null;
 }
 
 export interface DockItem extends ChatTarget {
@@ -394,7 +397,14 @@ function ThreadsLayer({
       const thread = await loadThread(threadId);
       if (!thread) {
         // Missing and not readable look the same: no text was sent (N3).
+        // The Portal Admin asks for no brand or project (docs/04 §1).
+        const closed =
+          options.fromLink && viewer.role !== "portal_admin"
+            ? await closedRecord(window.location.pathname)
+            : null;
         setActive({
+          requestHref:
+            closed && noAccessHref(closed.scopeType, closed.reference),
           view: "no-access",
           chat: null,
           threadId,
@@ -415,7 +425,7 @@ function ThreadsLayer({
         fromLink: !!options.fromLink,
       });
     },
-    [],
+    [viewer.role],
   );
 
   const close = useCallback(() => {

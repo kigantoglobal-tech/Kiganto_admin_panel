@@ -44,7 +44,7 @@ Answer under **Answer:** for each question. A short line is enough. Where a ques
 | Q-30 | Data retention and privacy contact | 🟠 P5 | P5-T01 |
 | Q-31 | Running-cost budget | 🟠 by week 4 (first paid item: production, P5-T06) | P1-T23, P5-T06 |
 | Q-32 | Retire the earlier Laravel plan? | ✅ answered 22 Dec 2026 | — |
-| Q-33 | Names of the five process steps | 🟠 P1 | P1-T14 templates |
+| Q-33 | Names of the five process steps | ✅ answered 27 Dec 2026 | — |
 | Q-34 | SOW owner and deadline | 🟠 P2 | P2-T02 |
 | Q-35 | Operations Head's units and departments | ✅ answered 27 Dec 2026 | — |
 | Q-36 | Departments for growth and retention and for strategy and analytics | 🟠 P1 | seed |
@@ -394,7 +394,7 @@ Name one person and a backup.
 
 **Default:** Research → Strategy → Planning → Execution → Reporting.
 
-**Answer:**
+**Answer:** As in the default (user, 27 Dec 2026, through the coordinator). A new project of any department can start with these five as its milestones (`settings.project_steps`, docs/02 F8).
 
 ### Q-34 SOW owner and deadline
 

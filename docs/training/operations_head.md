@@ -22,7 +22,7 @@ Read [For everyone](everyone.md) first. You make sure that work flows between de
 
 ## Now and then
 
-- **New project** in **AI and Tech**.
+- **Projects**, **New project**: for every department that works for clients. For an AI or Tech project with a proposal: **AI and Tech**, **New project**.
 - **KPIs**: your scorecard and those of your departments: handoffs, age of blockers, overdue work, updates.
 - **Handover** when somebody leaves; **Add a person** to a brand, for people of a unit you are the head of.
 

@@ -13,6 +13,7 @@ interface WindowState {
   threadId: string | null;
   messageId: string | null;
   fromList: boolean;
+  requestHref?: string | null;
 }
 
 /**
@@ -124,12 +125,14 @@ export function RemarkWindow({
                   exists. Ask your team lead for access to the record if you
                   need it.
                 </p>
-                <a
-                  href="/no-access"
-                  className="text-link text-sm font-medium underline underline-offset-4"
-                >
-                  Request access
-                </a>
+                {state.requestHref ? (
+                  <a
+                    href={state.requestHref}
+                    className="text-link text-sm font-medium underline underline-offset-4"
+                  >
+                    Request access
+                  </a>
+                ) : null}
               </div>
             </div>
           ) : null}

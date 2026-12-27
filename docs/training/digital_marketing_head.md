@@ -27,6 +27,7 @@ Read [For everyone](everyone.md) first. You run the Agency unit: Performance ads
 ## Now and then
 
 - **KPIs**: your scorecard, the unit's and each department's.
+- **Projects**, **New project**: a campaign or a larger piece of work of an Agency department.
 - **People**, **Reviews**, **Reviews to write** for whoever reports to you.
 - **Add a person** to a brand, from your unit, when the brand has a contract with a service of it.
 - **Handover** when somebody leaves; **Raise decision** for what is above you.

@@ -582,6 +582,30 @@ export async function loadRights(
   return out;
 }
 
+/**
+ * The brand or project that the page behind names in its address, when this
+ * person cannot open it: the address is what they have already, so it tells
+ * them nothing new. Null on any other page, and when they can open it: then it
+ * is the remark that is closed, and there is nothing to ask for.
+ */
+export async function closedRecord(
+  path: string,
+): Promise<{ scopeType: "brand" | "project"; reference: string } | null> {
+  const found = /^\/(?:(brands)|(?:tech\/)?projects)\/(?!new$)([\w-]+)$/.exec(
+    path,
+  );
+  if (!found) return null;
+  const scopeType = found[1] ? "brand" : "project";
+  const { data } = await db().rpc("access_target", {
+    p_scope_type: scopeType,
+    p_ref: found[2],
+  });
+  const target = Array.isArray(data) ? data[0] : null;
+  return target?.has_access === false
+    ? { scopeType, reference: found[2] }
+    : null;
+}
+
 /** What the address of a remark's record needs besides its id, for goToHref. Empty when it cannot be read. */
 export async function recordRef(
   thread: Pick<ThreadRow, "record_type" | "record_id" | "anchor">,

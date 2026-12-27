@@ -39,6 +39,15 @@ const KNOWN: readonly [RegExp, string][] = [
     /its approver or the Business Head decides/,
     "The approver or the Business Head decides. Not someone who has owned the project since the approval was asked for, asked for it, or changed the owner or approver.",
   ],
+  [
+    /only AI and Tech projects have the proposal steps/,
+    "Only AI and Tech projects start with a proposal. Choose another start.",
+  ],
+  [
+    /a project starts at proposal drafting or at planning/,
+    "An AI or Tech project starts at proposal drafting or at planning.",
+  ],
+  [/projects\.department_id: choose/, "Choose a department."],
   [/proposal\.note: write/, "Say what to change."],
   [/health_reason: write/, "Say why the project is amber or red."],
   [

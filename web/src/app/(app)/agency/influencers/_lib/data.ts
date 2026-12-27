@@ -305,6 +305,7 @@ type Raw<T> = Omit<T, "owner"> & { owner: PersonEmbed | null };
 
 export async function loadCampaigns(
   status: CampaignStatus | null,
+  brand: string | null = null,
 ): Promise<CampaignRow[] | null> {
   await requireMe();
   const supabase = await createClient();
@@ -312,6 +313,7 @@ export async function loadCampaigns(
     .from("influencer_campaigns")
     .select(`${CAMPAIGN}, creators:campaign_creators(status)`);
   if (status) query = query.eq("status", status);
+  if (brand) query = query.eq("brand_id", brand);
   const { data, error } = await query
     .order("created_at", { ascending: false })
     .limit(LIST_LIMIT);

@@ -21,6 +21,7 @@ import RecordPage from "./[kind]/[id]/page";
 import TechPage from "./page";
 import ProjectPage from "./projects/[code]/page";
 import NewProjectPage from "./projects/new/page";
+import NewAnyProjectPage from "../projects/new/page";
 
 const requireMe = vi.fn();
 vi.mock("@/lib/auth/require-me", () => ({ requireMe: () => requireMe() }));
@@ -39,7 +40,8 @@ const data = vi.hoisted(() => ({
   loadMilestones: vi.fn(),
   loadMembers: vi.fn(),
   loadFixHours: vi.fn(),
-  loadNewProjectOptions: vi.fn(),
+  loadNewProjectChoices: vi.fn(),
+  loadNewProjectDepartments: vi.fn(),
 }));
 vi.mock("./_lib/data", () => ({
   ...data,
@@ -721,18 +723,150 @@ describe("what the project page says it leaves out (review Q-6)", () => {
   });
 });
 
+const AI = { code: "ai", name: "AI Studio", tech: true, needsBrand: false };
+const TECH = { code: "tech", name: "Tech", tech: true, needsBrand: false };
+const AGENCY = { code: "seo", name: "SEO", tech: false, needsBrand: false };
+const CHOICES = {
+  departments: [AGENCY],
+  brands: [{ id: ID, label: "Demo Foods" }],
+  owners: [{ id: PERSON, label: "Priya F." }],
+  steps: ["Research", "Strategy", "Planning", "Execution", "Reporting"],
+};
+const options = (label: string) =>
+  within(screen.getByLabelText(label))
+    .getAllByRole("option")
+    .map((option) => option.textContent);
+
 describe("/tech/projects/new", () => {
   it("is for the people who add projects", async () => {
     requireMe.mockResolvedValue(meFor("employee", "tech"));
     render(await NewProjectPage());
     expect(denied()).toBeInTheDocument();
-    expect(data.loadNewProjectOptions).not.toHaveBeenCalled();
+    expect(data.loadNewProjectChoices).not.toHaveBeenCalled();
   });
 
   it("starts a Tech lead on their own team, at proposal drafting", async () => {
-    data.loadNewProjectOptions.mockResolvedValue({ brands: [], owners: [] });
+    data.loadNewProjectChoices.mockResolvedValue({
+      ...CHOICES,
+      departments: [AGENCY, AI, TECH],
+    });
     render(await NewProjectPage());
+    expect(options("Team")).toEqual(["Choose a team", "AI Studio", "Tech"]);
     expect(screen.getByLabelText("Team")).toHaveValue("tech");
     expect(screen.getByLabelText("Starts at")).toHaveValue("proposal_drafting");
+    // A proposal has no days yet: the steps are offered, not ticked.
+    expect(
+      screen.getByRole("checkbox", { name: "Start with the five steps" }),
+    ).not.toBeChecked();
+    expect(document.querySelector('input[name="steps"]')).toHaveValue("[]");
+  });
+});
+
+describe("/projects/new, for every department (S-6, Q-33)", () => {
+  const open = async (choices: object | null) => {
+    data.loadNewProjectChoices.mockResolvedValue(choices);
+    render(await NewAnyProjectPage());
+  };
+  const day = (step: string) =>
+    screen.getByLabelText(new RegExp(`${step}, due$`));
+  const sentSteps = () =>
+    JSON.parse(
+      document.querySelector<HTMLInputElement>('input[name="steps"]')!.value,
+    ) as { name: string; due_on: string }[];
+
+  it("offers a Team Lead their department, at planning, with no word of a proposal", async () => {
+    requireMe.mockResolvedValue(meFor("team_lead", "seo"));
+    await open(CHOICES);
+    expect(screen.getByLabelText("Department")).toHaveValue("seo");
+    expect(options("Starts at")).toEqual([
+      "Planning",
+      "Active: the work has begun",
+    ]);
+    expect(options("Brand")[0]).toBe("Internal, no brand");
+    expect(screen.getByLabelText("Brand")).not.toBeRequired();
+  });
+
+  it("asks an Account Manager for the brand (S-18)", async () => {
+    requireMe.mockResolvedValue(meFor("account_manager"));
+    await open({
+      ...CHOICES,
+      departments: [AGENCY, TECH].map((d) => ({ ...d, needsBrand: true })),
+    });
+    expect(screen.getByLabelText("Brand")).toBeRequired();
+    expect(screen.getByLabelText("Department")).toHaveValue("");
+    expect(screen.getByLabelText("Starts at")).toHaveValue("planning");
+  });
+
+  it("has the steps ticked, asks for each day, and fills them once start and end are known", async () => {
+    await open(CHOICES);
+    expect(
+      screen.getByRole("checkbox", { name: "Start with the five steps" }),
+    ).toBeChecked();
+    expect(day("Research")).toHaveValue("");
+    expect(day("Research")).toBeRequired();
+    fireEvent.change(screen.getByLabelText("Start (optional)"), {
+      target: { value: "2027-02-01" },
+    });
+    expect(day("Reporting")).toHaveValue("");
+    fireEvent.change(screen.getByLabelText("Target end (optional)"), {
+      target: { value: "2027-02-10" },
+    });
+    expect(day("Research")).toHaveValue("2027-02-02");
+    expect(day("Reporting")).toHaveValue("2027-02-10");
+    // A day the person typed stays when the end moves.
+    fireEvent.change(day("Strategy"), { target: { value: "2027-02-03" } });
+    fireEvent.change(screen.getByLabelText("Target end (optional)"), {
+      target: { value: "2027-02-20" },
+    });
+    expect(day("Strategy")).toHaveValue("2027-02-03");
+    expect(day("Reporting")).toHaveValue("2027-02-20");
+    expect(sentSteps()).toEqual([
+      { name: "Research", due_on: "2027-02-04" },
+      { name: "Strategy", due_on: "2027-02-03" },
+      { name: "Planning", due_on: "2027-02-12" },
+      { name: "Execution", due_on: "2027-02-16" },
+      { name: "Reporting", due_on: "2027-02-20" },
+    ]);
+  });
+
+  it("sends none when the tick is out, and keeps tick and days after a refused save", async () => {
+    server.answer = (values) => ({ values, error: "Refused" });
+    await open(CHOICES);
+    fireEvent.change(day("Planning"), { target: { value: "2027-02-05" } });
+    const form = screen.getByRole("form", { name: "New project" });
+    fireEvent.submit(form);
+    expect(await screen.findByText("Refused")).toBeInTheDocument();
+    expect(server.sent[0]).toMatchObject({ page: "projects", team: "seo" });
+    expect(day("Planning")).toHaveValue("2027-02-05");
+    const tick = screen.getByRole("checkbox", {
+      name: "Start with the five steps",
+    });
+    expect(tick).toBeChecked();
+    fireEvent.click(tick);
+    expect(screen.queryByLabelText(/Planning, due/)).toBeNull();
+    fireEvent.submit(form);
+    await waitFor(() => expect(server.sent).toHaveLength(2));
+    expect(server.sent[1].steps).toBe("[]");
+    await waitFor(() => expect(tick).not.toBeChecked());
+  });
+
+  it("follows the setting: other names, another number, or none", async () => {
+    await open({ ...CHOICES, steps: ["Brief", "Shoot"] });
+    expect(
+      screen.getByRole("checkbox", { name: "Start with the two steps" }),
+    ).toBeChecked();
+    expect(day("Shoot")).toBeInTheDocument();
+    cleanup();
+    await open({ ...CHOICES, steps: [] });
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("is closed to whoever may add none, and says when it could not be loaded", async () => {
+    await open({ ...CHOICES, departments: [] });
+    expect(denied()).toBeInTheDocument();
+    cleanup();
+    await open(null);
+    expect(screen.getByText(/could not be loaded/)).toBeInTheDocument();
+    expect(screen.queryByRole("form")).toBeNull();
   });
 });

@@ -360,7 +360,10 @@ test.describe("QA P1-T14 pages", () => {
     await shot(page, "lead-project-detail");
     await page.goto("/projects/QAP14-404");
     await expect(
-      page.getByRole("heading", { level: 2, name: "Project not found" }),
+      page.getByRole("heading", {
+        level: 2,
+        name: "You do not have access to this project",
+      }),
     ).toBeVisible();
     await page.context().close();
   });

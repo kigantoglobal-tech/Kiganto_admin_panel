@@ -205,6 +205,13 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - **Who can assign:**
   - Team Leads, the AM on their brands, the Founder, Business Head and Operations Head;
   - employees can only create tasks for themselves or a handoff (F9).
+- **Projects** of every department that delivers work are added and changed in the panel (`/projects`, New project).
+  - **Who:** whoever may write the project (04 §3): the Founder, the Business Head, the Operations Head, the Digital Marketing Head and the Team Lead for their departments, the Account Manager for a brand of theirs. The form offers only those departments and brands (`new_project_departments`, `new_project_brands`).
+  - **The five steps** (Q-33): Research, Strategy, Planning, Execution, Reporting. A new project starts with them as its first milestones, unless the tick is taken out. Under **AI and Tech** the tick is out at first: a proposal has no days yet. The names are the setting `project_steps`.
+  - **Their due days:** every milestone needs one. With a start and a target end the form spreads the days evenly between them, for the person to check; without these it asks for each day.
+  - The project and its steps are saved together or not at all (`create_project`).
+  - **Changing it:** name, owner, dates, health, scope, members and the step on the project's page. AI and Tech projects have F26's steps and their page under `/tech`; the others go from planning to active to done, with a hold or a cancellation on the way.
+  - For every project the database refuses amber or red without a reason, an end before the start, a password in the text, and an owner who does not deliver projects.
 - **Milestones** of every project follow the same steps (the ones of F26): planned, in progress, handed in, then accepted or sent back. A planned one is not accepted at once. The Team Lead side or the brand's Account Manager accepts it, never whoever handed it in or has owned the project since then (the Business Head and the Founder excepted). The database writes when and by whom; the due day of an accepted milestone does not change.
 - **Recurring work:** `task_templates` with an RRULE. A job at 00:15 creates the next tasks 7 days ahead, for example the monthly SEO report on the 25th or the weekly tracking check on Monday.
   - **Setting it up** (`/tasks?tab=templates`): every working day, every week on chosen days, or every month on one day or the last one. The form never shows an RRULE, and keeps one it cannot show.
@@ -361,7 +368,7 @@ As built (P3-T09):
 
 ### F17. Access requests and delegation
 
-- **No access?** A page or record a person cannot see shows "You don't have access to Urban Threads · Request access". It never shows a blank page or a 404 that leaks nothing useful.
+- **No access?** A page or record a person cannot see shows "You don't have access to Urban Threads · Request access". It never shows a blank page or a 404 that leaks nothing useful. Brand pages and project pages have it. The name is not shown: the panel says "this brand" or "this project".
 - **The request** goes to the department Team Lead (or their delegate), who approves with an optional expiry. That writes `access_grants`.
 - **The Operations Head** oversees all four units by role, without a grant (user decision, 27 Dec 2026, Q-35). The Founder or the Business Head can open Management, Shared functions or one of their departments on top.
 - **Delegation:** before leave, a person or HR sets `delegations`. Approvals, remark assignments and alert ownership route to the delegate for the dates covered. The delegate sees "On behalf of Ravi" chips.

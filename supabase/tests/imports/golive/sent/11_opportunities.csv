@@ -1,0 +1,3 @@
+company_name,contact_name,contact_email,contact_phone,source,source_detail,sector_code,city,services_interested,owner_work_email,account_manager_work_email,qualification,expected_monthly_value_inr,expected_term_months
+Nova Skincare,Ila Bhat,ila@novaskincare.example,,referral,,beauty,Pune,"social media, ads",nikhil.joshi@kigantoglobal.test,,qualified,80000,12
+Metro Dental,Dr Rao,,+91 94444 00002,Google,,health,Delhi,seo_ai_search,tara.menon@kigantoglobal.test,,,45k,

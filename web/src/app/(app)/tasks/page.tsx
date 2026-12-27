@@ -11,7 +11,7 @@ import { NewTaskShortcut } from "./_components/NewTaskShortcut";
 import { RecurringWork } from "./_components/RecurringWork";
 import { TaskBoard, TaskTable } from "./_components/TaskList";
 import { tasksAccess } from "./_lib/access";
-import { loadTaskList, type TaskView } from "./_lib/data";
+import { LIST_LIMIT, loadTaskList, type TaskView } from "./_lib/data";
 import { loadAlertBadges } from "./_shared/alert-badges";
 
 export const metadata: Metadata = { title: "Tasks · Kiganto OS" };
@@ -198,6 +198,13 @@ export default async function TasksPage({
           caption={current.label}
         />
       )}
+      {rows && rows.length >= LIST_LIMIT ? (
+        <p className="text-muted-foreground text-xs">
+          {finished
+            ? `Only the ${LIST_LIMIT} tasks due last are shown.`
+            : `Only the ${LIST_LIMIT} tasks due first are shown.`}
+        </p>
+      ) : null}
     </div>
   );
 }

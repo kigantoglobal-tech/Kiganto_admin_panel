@@ -125,6 +125,10 @@ export function securityHeaders(options: Options): Header[] {
     { key: "X-Content-Type-Options", value: "nosniff" },
     { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
     { key: "Permissions-Policy", value: PERMISSIONS_POLICY },
+    // No page of another site keeps a hold on this window, or this one on
+    // theirs. Google sign-in goes there and back in the same window, and a push
+    // message opens the panel by its own address, so nothing needs that hold.
+    { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
     // Ignored by browsers on plain http (local), so it only ever applies to
     // https. Two years, and every address below this one.
     {

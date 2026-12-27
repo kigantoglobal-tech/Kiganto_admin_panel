@@ -5657,6 +5657,9 @@ isOneToOne: false
 "assign_policy":
 { Args: { "p_department_id"?: string,"p_person_id"?: string,"p_policy": string }; Returns: Json
                            },
+"audit_config_entries":
+{ Args: { "p_key": string,"p_table": string }; Returns: number[]
+                           },
 "audit_coverage":
 { Args: Record<PropertyKey, never>; Returns: {
               "column_name": string,"kind": string,"table_name": string

@@ -1,0 +1,2 @@
+# Kept byte for byte: line ends, byte-order marks and spaces are what is tested.
+*.csv -text -whitespace

@@ -139,10 +139,12 @@ export interface MessageRow {
   attachments: unknown;
   created_at: string;
   removed_at: string | null;
+  /** Tells which of the messages on the screen were edited or removed since. */
+  updated_at?: string;
 }
 
 export const MESSAGE_COLUMNS =
-  "id, thread_id, author_id, body, kind, mentions, attachments, created_at, removed_at";
+  "id, thread_id, author_id, body, kind, mentions, attachments, created_at, removed_at, updated_at";
 
 /**
  * Participants as the chat needs them: who and in what role. Read receipts
@@ -471,6 +473,12 @@ export function buildTimeline(
   now: Date = new Date(),
   /** thread id -> raiser: the opening message is the raiser's (P1-T09 round 2). */
   raiserOf?: ReadonlyMap<string, string>,
+  /**
+   * The time of the first message that was loaded, when there are older ones:
+   * the opening message of a remark from before it is not here, so none of its
+   * later messages may pass for it.
+   */
+  loadedFrom: string | null = null,
 ): TimelineItem[] {
   const byId = new Map(threads.map((t) => [t.id, t]));
   const sorted = [...messages]
@@ -481,6 +489,7 @@ export function buildTimeline(
     );
   const firstOf = new Map<string, MessageRow>();
   for (const m of sorted) {
+    if (loadedFrom && byId.get(m.thread_id)!.created_at < loadedFrom) continue;
     const raiser = raiserOf?.get(m.thread_id);
     if (
       m.kind === "message" &&
@@ -521,8 +530,12 @@ export function buildTimeline(
     const opening = firstOf.get(m.thread_id)?.id === m.id;
     const first = firstOf.get(m.thread_id);
     const quote =
-      !opening && lastThread !== null && lastThread !== m.thread_id && first
-        ? clip(first.removed_at ? "Message removed" : first.body)
+      !opening && lastThread !== null && lastThread !== m.thread_id
+        ? first
+          ? clip(first.removed_at ? "Message removed" : first.body)
+          : loadedFrom
+            ? `A remark from ${dayLabel(thread.created_at, now)}`
+            : null
         : null;
     items.push({
       kind: "message",

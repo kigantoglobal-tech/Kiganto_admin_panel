@@ -1,0 +1,6 @@
+person_work_email,personal_email,personal_phone,date_of_birth,emergency_contact,documents_complete
+rohan.mehra@kigantoglobal.test,rohan.m@example.com,919111100001,1988-02-14,"Anita Mehra, +91 92222 00001",true
+kavita.iyer@kigantoglobal.test,kavita.i@example.com,+91 91111 00002,30-09-1985,"Suresh Iyer, +91 92222 00002",true
+asha.rawat@kigantoglobal.test,asha.r@example.com,+91 91111 00003,1992-07-21,"मीरा रावत, +91 92222 00003",Yes
+jose.fernandes@kigantoglobal.test,jose.f@example.com,9.19111E+11,1994-12-03,"Maria Fernandes, +91 92222 00004",false
+priya.saxena,priya.s@example.com,+91 91111 00005,2003-05-17,"Ravi Saxena, +91 92222 00005",false

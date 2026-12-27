@@ -42,7 +42,7 @@ type Raw = { status: number; body: unknown };
 /** POST with a timeout, reading the JSON body (needed for the token and Gmail's error reason). */
 async function request(fetchFn: FetchLike, url: string, init: RequestInit): Promise<Raw | SendResult> {
   try {
-    const res = await fetchFn(url, { ...init, method: "POST", signal: AbortSignal.timeout(SEND_TIMEOUT_MS) });
+    const res = await fetchFn(url, { ...init, method: "POST", redirect: "error", signal: AbortSignal.timeout(SEND_TIMEOUT_MS) });
     let body: unknown = null;
     try {
       body = await res.json();

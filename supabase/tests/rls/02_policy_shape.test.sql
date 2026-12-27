@@ -52,8 +52,8 @@ select is_empty(
      where p.pronamespace = 'private'::regnamespace and p.proname in ('today', 'me', 'department_ids', 'unit_ids')
        and (not p.prosecdef or p.provolatile <> 's' or p.proconfig is distinct from array['search_path=public, pg_temp']
             or has_function_privilege('anon', p.oid, 'EXECUTE')
-            or has_function_privilege('authenticated', p.oid, 'EXECUTE')) $$,
-  'private building blocks: definer, stable, search_path = public, pg_temp, run only inside the public helpers');
+            or has_function_privilege('authenticated', p.oid, 'EXECUTE') <> (p.proname = 'today')) $$,
+  'private building blocks: definer, stable, search_path = public, pg_temp, run only inside the public helpers (but today, a date, for the invoker functions that end an access: P5-T01)');
 select is(
   (select count(*)::int from pg_proc p
    where p.pronamespace = 'private'::regnamespace and p.proname in ('today', 'me', 'department_ids', 'unit_ids')),

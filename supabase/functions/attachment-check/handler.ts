@@ -18,10 +18,14 @@
 // verify_jwt stays on (config.jsonc): the gateway checks the JWT, and step 1 checks it again through RLS.
 
 import { json } from "../_shared/auth.ts";
+import { readBody } from "../_shared/http.ts";
 import { sniffMime } from "../_shared/sniff.ts";
 
 /** Bytes read from the start of the file: what mime.ts reads in the browser. */
 export const HEAD_BYTES = 1024;
+
+/** Bytes of a request that are read at most: it holds one path. */
+export const MAX_BODY = 4096;
 
 /** thread/<remark uuid>/<file uuid>/<file name>: the only shape the bucket insert policy accepts. */
 const PATH_RE =
@@ -73,7 +77,9 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
 
   let path: unknown;
   try {
-    path = ((await req.json()) as { path?: unknown })?.path;
+    const body = await readBody(req, MAX_BODY);
+    if (!body) return json(413, { error: "too_large", message: "Send only the path of the uploaded file." }, headers);
+    path = (JSON.parse(new TextDecoder().decode(body)) as { path?: unknown } | null)?.path;
   } catch {
     path = undefined;
   }

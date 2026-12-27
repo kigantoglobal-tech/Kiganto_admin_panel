@@ -55,12 +55,12 @@ select is(pg_temp.pay(array['lc-one,LC/INV/1,5000,2026-01-10,upi,LC-UTR-1,100'])
 select is((select invoice_id::text || ' ' || amount || ' ' || tds from public.payments where reference = 'LC-UTR-1'), pg_temp.h(11) || ' 500000 10000', 'on the right invoice, in paise, with its TDS');
 select is((select status::text from public.invoices where id = pg_temp.h(11)), 'partially_paid', 'and the invoice follows, as with a payment by hand');
 select is(pg_temp.pay(array['lc-one,LC/INV/2,5000,2026-01-10,upi,LC-UTR-2,']), 'failed 0: 2 invoice_number this invoice belongs to another client; check the number and the client', 'a number of another client books nothing');
-select is(pg_temp.pay(array['lc-one,LC/INV/9,5000,2026-01-10,upi,LC-UTR-2,']) ~ '2 invoice_number no invoices row with this number', true, 'an unknown number is named');
+select is(pg_temp.pay(array['lc-one,LC/INV/9,5000,2026-01-10,upi,LC-UTR-2,']) ~ '2 invoice_number no invoice has this number', true, 'an unknown number is named');
 select is(pg_temp.pay(array[',LC/INV/1,5000,2026-01-10,upi,LC-UTR-2,']), 'failed 0: 2 brand_slug is required: the client the invoice belongs to', 'the client is required');
 select is(pg_temp.pay(array['lc-one,,5000,2026-01-10,upi,LC-UTR-2,']), 'failed 0: 2 invoice_number is required: the number of the invoice that was paid', 'and the number');
 select is(pg_temp.load(13, 'payments', '{invoice_number,amount_inr,received_on}', array['LC/INV/1,1,2026-01-10']),
   'failed 0: 1 invoice_number needs the column brand_slug beside it: the client the invoice belongs to', 'a file without the client column says so');
-select is(pg_temp.pay(array['lc-one,LC/INV/1,5000,2026-01-10,upi,LC-UTR-1,100']) ~ '^failed 0: 2 - this payment is recorded already', true, 'the same file again loads nothing');
+select is(pg_temp.pay(array['lc-one,LC/INV/1,5000,2026-01-10,upi,LC-UTR-1,100']) ~ '^failed 0: - - This same file was loaded on [-0-9]+ already\. \| 2 - this payment is recorded already', true, 'the same file again loads nothing');
 select is(pg_temp.pay(array['lc-one,LC/INV/1,5000,2026-01-10,upi,lc utr–1,100']) ~ '^failed 0: 2 - this payment is recorded already', true, 'nor with the reference written another way');
 select is(pg_temp.load(13, 'payments', '{brand_slug,invoice_number,amount_inr,received_on,reference}', array['lc-one,LC/INV/1,5000,2026-01-10,'], false),
   'ready 1: - - Invoice LC/INV/1: a payment of the same amount on 2026-01-10 is there twice, and one of them has no reference. If it is the same payment, leave it out of the file.', 'without a reference nobody can tell, so the check asks');
@@ -73,9 +73,9 @@ update public.payments set cancel_reason = 'LC typed twice', cancelled_at = now(
 select is(pg_temp.pay(array['lc-one,LC/INV/1,700,2026-01-11,upi,LC-A,']), 'applied 1', 'a cancelled one can be loaded again');
 select is(pg_temp.pay(array['lc-one,LC/INV/1,0,2026-01-10,upi,LC-C,', 'lc-one,LC/INV/1,-5,2026-01-10,upi,LC-D,', 'lc-one,LC/INV/1,5,2099-01-10,upi,LC-E,', 'lc-one,LC/INV/3,5,2026-02-10,upi,LC-F,',
     'lc-one,LC/INV/1,5,2026-01-10,upi,4111 1111 1111 1111,', 'lc-one,LC/INV/1,5,2026-01-10,upi,LC-G,-1', 'lc-one,LC/INV/1,5,2026-01-10,cheese,LC-H,', 'lc-one,LC/INV/1,5,2026-01-10,upi,' || repeat('x', 61) || ','])
-  ~ '^failed 0: 2 amount_inr .*more than zero \| 3 amount_inr must be rupees.* \| 4 received_on .*not in the future \| 5 invoice_number .*void invoice.* \| 6 reference .*card, account or PAN.* \| 7 tds_inr must be rupees.* \| 8 method must be one of.* \| 9 reference at most 60', true,
+  ~ '^failed 0: 2 amount_inr .*more than zero \| 3 amount_inr must be rupees.* \| 4 received_on .*must not be in the future \| 5 invoice_number .*void invoice.* \| 6 reference .*card, account or PAN.* \| 7 tds_inr must be rupees.* \| 8 method must be one of.* \| 9 reference at most 60', true,
   'amounts, TDS, dates, references and void invoices are checked as the form checks them, each named by its row');
-select is(pg_temp.load(14, 'payments', '{brand_slug,invoice_number,amount_inr,received_on}', array['lc-one,LC/INV/1,1,2026-01-10']) ~ 'no brands row with this slug that you can see', true, 'the Portal Admin learns nothing about clients or invoices');
+select is(pg_temp.load(14, 'payments', '{brand_slug,invoice_number,amount_inr,received_on}', array['lc-one,LC/INV/1,1,2026-01-10']) ~ 'no brand has this slug, or you may not see it', true, 'the Portal Admin learns nothing about clients or invoices');
 
 -- =====================================================================================================
 -- What a client has signed
@@ -96,7 +96,7 @@ create temp table before_load as select (select count(*) from public.notificatio
 select is(pg_temp.line(2, array['LC-C1,performance_marketing,Campaigns,4,campaigns']) ~ '2 sow_contract_number no scope was loaded for a contract with this number; load sows.csv first', true, 'lines come after the scope');
 select is(pg_temp.scope(2, array['LC-NONE,2024-04-01,,2024-03-20,X', 'LC-DEAL,2024-04-01,,2024-03-20,X', 'LC-C3,2024-04-01,,2024-03-20,X', 'LC-C1,,,2024-03-20,X', 'LC-C1,2024-04-01,,,X', 'LC-C1,2024-04-01,2024-09-30,2024-03-20,X', 'LC-C1,1999-04-01,,2024-03-20,X',
     'LC-C1,2024-04-01,,' || (pg_temp.today() + 1) || ',X', ',2024-04-01,,2024-03-20,X'])
-  ~ '^failed 0: 2 contract_number no contracts row.* \| 3 contract_number this contract was not loaded from a file.* \| 4 contract_number this contract is not running any more.* \| 5 start_on is required.* \| 6 signed_on is required.* \| 7 end_on this scope was over on 2024-09-30.* \| 8 start_on must lie between.* \| 9 signed_on was signed after the contract was loaded.*goes through a deal, where it is approved \| 10 contract_number is required',
+  ~ '^failed 0: 2 contract_number no contract has this number.* \| 3 contract_number this contract was not loaded from a file.* \| 4 contract_number this contract is not running any more.* \| 5 start_on is required.* \| 6 signed_on is required.* \| 7 end_on this scope was over on 2024-09-30.* \| 8 start_on must lie between.* \| 9 signed_on was signed after the contract was loaded.*goes through a deal, where it is approved \| 10 contract_number is required',
   true, 'refused, each by its row: no such contract, one of a deal, one that is over, days that are missing or cannot be, and a scope signed after the load');
 select is(pg_temp.scope(8, array['LC-C1,2024-04-01,,2024-03-20,X']), 'sheet_not_allowed', 'the Account Manager loads none, as no contracts');
 select is(pg_temp.scope(5, array['LC-C1,2024-04-01,,2024-03-20,X']) || ' ' || pg_temp.line(5, array['LC-C1,performance_marketing,Campaigns,4,']), 'sheet_not_allowed sheet_not_allowed', 'nor does the Head of Sales');

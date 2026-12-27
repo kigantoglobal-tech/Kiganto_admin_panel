@@ -8,7 +8,10 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   BAN_PROBE,
+  DB_QUERY,
+  MAX_ROWS,
   PREFLIGHT_QUERY,
+  VAULT_QUERY,
   authPatch,
   checkAuth,
   checkDatabase,
@@ -20,6 +23,7 @@ import {
   parseOrigin,
   pinnedAuth,
   readBanProbe,
+  readDatabase,
   runApply,
   runCheck,
   runBanProbe,
@@ -161,9 +165,21 @@ test("realtime and API checks", () => {
   assert.equal(checkRealtime({ private_only: true }).ok, true);
   assert.equal(checkRealtime({ private_only: false }).ok, false);
   assert.equal(checkRealtime({}).ok, false);
-  assert.equal(checkPostgrest({ db_schema: "public,graphql_public" }).ok, true);
-  assert.equal(checkPostgrest({ db_schema: "public, graphql_public, private" }).ok, false);
-  assert.equal(checkPostgrest({ db_schema: "public" }).ok, false);
+  const at = (db_schema) => checkPostgrest({ db_schema, max_rows: 1000 });
+  assert.equal(at("public,graphql_public").ok, true);
+  assert.equal(at("public, graphql_public, private").ok, false);
+  assert.equal(at("public").ok, false);
+});
+
+test("the API gives 1,000 rows an answer, as the local stack and the app expect (P5-T01 L-3)", () => {
+  for (const max_rows of [500, 100000, "1000", null, undefined]) {
+    const got = checkPostgrest({ db_schema: "public,graphql_public", max_rows });
+    assert.equal(got.ok, false, String(max_rows));
+    assert.deepEqual(failures(got), [`FAIL api max_rows is ${JSON.stringify(max_rows)}, want 1000 (Data API settings, Max rows)`]);
+  }
+  const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+  assert.match(read("../supabase/config.jsonc"), new RegExp(`"max_rows": ${MAX_ROWS},`));
+  assert.match(read("../web/src/lib/supabase/read-all.ts"), new RegExp(`API_ROWS = ${MAX_ROWS};`));
 });
 
 test("function secrets: names, APP_URL and the CRON_SECRET / Vault match", () => {
@@ -181,7 +197,7 @@ test("function secrets: names, APP_URL and the CRON_SECRET / Vault match", () =>
   assert.equal(opaque.lines.filter((l) => l.startsWith("WARN")).length, 2, "unknown digest format: WARN, never a guess");
 });
 
-test("database: app.environment must be staging and jwt_secret unset; later human steps are WARN", () => {
+test("database: the environment mark must be staging and jwt_secret unset; later human steps are WARN", () => {
   const good = fixture("db")[0].r;
   assert.equal(checkDatabase(good).ok, true);
   for (const [k, v] of [["app_environment", ""], ["app_environment", "production"], ["jwt_secret_set", true], ["owner_reads_auth", false], ["hooks_callable", false], ["reference_loaded", false]]) {
@@ -192,12 +208,43 @@ test("database: app.environment must be staging and jwt_secret unset; later huma
   assert.equal(early.lines.filter((l) => l.startsWith("WARN")).length, 4);
 });
 
-test("preflight refuses anything but app.environment = staging", async () => {
+test("preflight refuses anything but the mark staging", async () => {
   for (const [env, ok] of [["staging", true], ["", false], ["production", false], ["local", false], ["Staging", false]]) {
     const fetchImpl = async () => new Response(JSON.stringify([{ app_environment: env }]), { status: 200 });
     const r = await runPreflight(managementApi({ token: TOKEN, ref: REF, fetchImpl }));
     assert.equal(r.ok, ok, env);
   }
+});
+
+test("the old database setting counts nowhere: the mark is asked, and the preflight can answer without the table", () => {
+  const text = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+  for (const file of ["staging-settings.mjs", "prod-settings.mjs", "prod/reference-before.sql", "../.github/workflows/backup.yml", "../.github/workflows/deploy-staging.yml", "../.github/workflows/deploy-prod.yml"]) {
+    assert.doesNotMatch(text(file), /current_setting\(\s*'app\.environment'|set app\.environment|private\.environment\(\)/, file);
+  }
+  for (const guide of ["11-staging-setup.md", "12-production-setup.md", "runbook.md"]) {
+    assert.doesNotMatch(text(`../docs/${guide}`), /alter database|current_setting\('app\.environment'/, guide);
+  }
+  assert.match(DB_QUERY, /select m\.name from kiganto_environment\.mark m/);
+  // Outside a text literal the table would be looked up before the case is decided, and an empty database has none.
+  assert.match(PREFLIGHT_QUERY, /to_regclass\('kiganto_environment\.mark'\) is not null/);
+  assert.doesNotMatch(PREFLIGHT_QUERY.replace(/'[^']*'/g, "''"), /kiganto_environment/);
+});
+
+test("Vault is read in a query of its own, because the read-only role may not decrypt", async () => {
+  assert.doesNotMatch(DB_QUERY, /vault\./);
+  const sent = [];
+  const fetchImpl = async (url, init) => {
+    sent.push(JSON.parse(init.body));
+    return new Response(JSON.stringify([{ r: sent.length === 1 ? { cron_jobs: 3 } : { vault_functions_url_ok: true } }]), { status: 200 });
+  };
+  const r = await readDatabase(managementApi({ token: TOKEN, ref: REF, fetchImpl }), REF);
+  assert.deepEqual(r, { ok: true, db: { cron_jobs: 3, vault_functions_url_ok: true } });
+  assert.deepEqual(sent, [
+    { query: DB_QUERY, read_only: true },
+    { query: VAULT_QUERY, read_only: false, parameters: [REF] },
+  ]);
+  assert.match(VAULT_QUERY, /^select /);
+  assert.doesNotMatch(VAULT_QUERY, /;|\b(insert|update|delete|alter|create|drop)\b/i);
 });
 
 /** Records every request a fixture-backed client makes: [{method, path, query}]. */
@@ -217,7 +264,7 @@ test("apply checks its own target first and changes nothing unless it says stagi
   const prod = recording({ preflight: "preflight-production" });
   const r = await runApply(prod.api, ORIGIN);
   assert.equal(r.ok, false);
-  assert.ok(r.lines.some((l) => l.includes('app.environment = "production"')), r.lines.join("\n"));
+  assert.ok(r.lines.some((l) => l.includes('is marked "production"')), r.lines.join("\n"));
   assert.ok(r.lines.some((l) => l.startsWith("FAIL apply refused")));
   assert.deepEqual(prod.sent, [], "nothing was PATCHed");
   assert.deepEqual(prod.requests.map((q) => q.query), [PREFLIGHT_QUERY], "only the preflight query ran");

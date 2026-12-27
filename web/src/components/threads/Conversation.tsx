@@ -1,7 +1,9 @@
 "use client";
 
 import {
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
   Briefcase,
   ChartColumn,
   Download,
@@ -33,11 +35,13 @@ import { type StatusAction, Composer } from "./Composer";
 import {
   type ConversationData,
   loadConversation,
+  loadOlder,
   loadRights,
   markRead,
   moveThread,
   sendReply,
   ThreadsError,
+  type UnreadAbove,
   watchThread,
 } from "./data";
 import {
@@ -50,6 +54,7 @@ import {
   type DbRights,
   defaultReplyTarget,
   initials,
+  keyId,
   type MessageRow,
   remarkHeadline,
   type ThreadRow,
@@ -96,6 +101,20 @@ interface Pending {
 }
 
 const MAX_LIVE_THREADS = 10;
+/** This many pixels from the end still counts as reading the newest message. */
+const NEAR_END = 80;
+
+/** The remarks with the newest activity: live, and ready to be answered at once. */
+const newestThreads = (threads: readonly ThreadRow[]): string[] =>
+  threads
+    .slice()
+    .sort((a, b) =>
+      (b.last_message_at ?? b.created_at).localeCompare(
+        a.last_message_at ?? a.created_at,
+      ),
+    )
+    .slice(0, MAX_LIVE_THREADS)
+    .map((t) => t.id);
 
 /**
  * One conversation (docs/03 §2, docs/09 §1 Chat): every message on the record
@@ -146,6 +165,8 @@ export function Conversation({
     onGoTo?.();
   };
   const { refresh: refreshBadges } = useBadges();
+  /** The reader was at the end when the chat was last drawn or scrolled. */
+  const atEnd = useRef(true);
   const onNew = useRef(onNewMessage);
   const reloadRef = useRef<(() => Promise<void>) | null>(null);
   const passiveRef = useRef(passive);
@@ -153,7 +174,11 @@ export function Conversation({
     const wasPassive = passiveRef.current;
     passiveRef.current = passive;
     // Opening a folded dock chat reads it again, which marks it read.
-    if (wasPassive && !passive) void reloadRef.current?.();
+    if (wasPassive && !passive) {
+      void reloadRef.current?.();
+      // Folded it has no height, so it could not follow what came in.
+      if (atEnd.current) setJump({ id: null });
+    }
   }, [passive]);
   useEffect(() => {
     onNew.current = onNewMessage;
@@ -177,13 +202,71 @@ export function Conversation({
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { key } = chat;
 
+  // What is on the screen, for reading it again and for "Show older messages".
+  const shown = useRef<ConversationData | null>(null);
+  const link = useRef({ threadId: focusThreadId, messageId });
+  /**
+   * A move that was asked for: to a message, or (null) to the end. Each is a
+   * new object and is followed once. Nothing else moves the reader, but for
+   * who reads at the end: they stay at the end.
+   */
+  const [jump, setJump] = useState<{ id: string | null } | null>(null);
+  const jumped = useRef(jump);
+  /** Something came in below, out of sight. */
+  const [below, setBelow] = useState(false);
+  const lastMessage = useRef<string | null>(null);
+  /** Read at opening, before the chat is marked read (docs/03 §2 Unread). */
+  const [unread, setUnread] = useState<UnreadAbove | null>(null);
+  /** A message that lies too far back: the link's, or the first unread one. */
+  const [tooFar, setTooFar] = useState<"link" | "unread" | null>(null);
+  const [older, setOlder] = useState<"idle" | "loading" | "shown" | "failed">(
+    "idle",
+  );
+  /** One read at a time: an answer that was asked for earlier never replaces a later one. */
+  const reads = useRef<Promise<unknown>>(Promise.resolve());
+  const inTurn = useCallback(<T,>(read: () => Promise<T>): Promise<T> => {
+    const next = reads.current.then(read, read);
+    reads.current = next.catch(() => undefined);
+    return next;
+  }, []);
+  /** Kept while older messages come in above: how far the reader is from the end. */
+  const keepPlace = useRef<number | null>(null);
+  const answering = useRef<string | null>(null);
+  const chatId = keyId(key);
+  const shownChat = useRef(chatId);
+
   const reload = useCallback(async () => {
     try {
-      const next = await loadConversation(key);
-      setData(next);
+      const next = await inTurn(async () => {
+        // Another record in the same window starts from its own end.
+        if (shownChat.current !== chatId) {
+          shown.current = null;
+          seen.current = null;
+        }
+        shownChat.current = chatId;
+        const before = shown.current;
+        const read = await loadConversation(
+          key,
+          before
+            ? { shown: before }
+            : { link: link.current, unreadFor: viewer.personId },
+        );
+        shown.current = read;
+        if (!before) {
+          setJump({ id: read.linked });
+          setUnread(read.unread ?? null);
+          setTooFar(read.tooFar ? "link" : null);
+        }
+        setData(read);
+        return read;
+      });
       setFailed(false);
       const ids = next.threads.map((t) => t.id);
-      setRights(await loadRights(ids));
+      // Asked one by one, so only for the remarks that are likely answered;
+      // the one that is chosen is asked for when it is chosen (below).
+      const ready = new Set(newestThreads(next.threads));
+      if (answering.current) ready.add(answering.current);
+      setRights(await loadRights([...ready]));
       // Opening (or reading new messages in) the chat marks it read.
       if (ids.length > 0 && !passiveRef.current) {
         await markRead(ids);
@@ -194,11 +277,106 @@ export function Conversation({
           m.author_id !== viewer.personId && !(seen.current?.has(m.id) ?? true),
       ).length;
       if (seen.current && fresh > 0) onNew.current?.(fresh);
-      seen.current = new Set(next.messages.map((m) => m.id));
+      // Added, not replaced: older ones may have come in while this was read.
+      seen.current ??= new Set();
+      for (const m of next.messages) seen.current.add(m.id);
     } catch {
       setFailed(true);
     }
-  }, [key, viewer.personId, refreshBadges]);
+  }, [key, chatId, viewer.personId, refreshBadges, inTurn]);
+
+  const showOlder = async () => {
+    if (older === "loading") return;
+    setOlder("loading");
+    try {
+      await inTurn(async () => {
+        const now = shown.current;
+        if (!now?.messages[0] || !now.older) return;
+        const more = await loadOlder(
+          now.threads.map((t) => t.id),
+          now.messages[0],
+        );
+        // Not new: the dock counts only what arrives.
+        for (const m of more.messages) seen.current?.add(m.id);
+        const el = scroller.current;
+        if (el && more.messages.length > 0)
+          keepPlace.current = el.scrollHeight - el.scrollTop;
+        shown.current = {
+          ...now,
+          messages: [...more.messages, ...now.messages],
+          people: new Map([...more.people, ...now.people]),
+          older: more.older,
+        };
+        setData(shown.current);
+        setUnread((u) =>
+          more.messages.some((m) => m.id === u?.first.messageId) ? null : u,
+        );
+        // The button is gone with the last page: the keyboard stays in the chat.
+        if (!more.older) el?.focus({ preventScroll: true });
+      });
+      setOlder("shown");
+    } catch {
+      setOlder("failed");
+    }
+  };
+
+  /** Reads back to a message and shows it: a second link, or the first unread one. */
+  const goToMessage = useCallback(
+    async (
+      to: { threadId: string | null; messageId: string | null },
+      why: "link" | "unread",
+    ) => {
+      setNotice(null);
+      setTooFar(null);
+      setOlder("loading");
+      try {
+        await inTurn(async () => {
+          const now = shown.current;
+          if (!now) return;
+          if (now.messages.some((m) => m.id === to.messageId)) {
+            setJump({ id: to.messageId });
+          } else {
+            const read = await loadConversation(key, { shown: now, link: to });
+            // Not new: the dock counts only what arrives.
+            const first = now.messages[0]?.created_at ?? "";
+            for (const m of read.messages)
+              if (m.created_at < first) seen.current?.add(m.id);
+            shown.current = read;
+            setData(read);
+            if (read.tooFar) setTooFar(why);
+            // The first unread one out of reach: the reader stays where they are.
+            if (why === "link" || !read.tooFar) setJump({ id: read.linked });
+            if (why === "unread" && read.tooFar) return;
+          }
+          if (why === "unread") {
+            setUnread(null);
+            // The button is gone: the keyboard stays in the chat.
+            scroller.current?.focus({ preventScroll: true });
+          }
+        });
+        setOlder("shown");
+      } catch {
+        setOlder("idle");
+        setNotice("The message could not be loaded. Try again.");
+      }
+    },
+    [key, inTurn],
+  );
+  // Another link to this remark while its chat is open moves the chat there.
+  const followed = useRef(messageId);
+  useEffect(() => {
+    if (followed.current === messageId) return;
+    followed.current = messageId;
+    if (!messageId) return;
+    link.current = { threadId: focusThreadId, messageId };
+    void goToMessage(link.current, "link");
+  }, [messageId, focusThreadId, goToMessage]);
+
+  // Only once the older messages stand there is the chat read out again.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (older === "shown") setOlder("idle");
+  }, [older]);
 
   useEffect(() => {
     reloadRef.current = reload;
@@ -214,17 +392,7 @@ export function Conversation({
 
   // Live: each remark's private channel (newest first, up to 10).
   const liveIds = useMemo(
-    () =>
-      (data?.threads ?? [])
-        .slice()
-        .sort((a, b) =>
-          (b.last_message_at ?? b.created_at).localeCompare(
-            a.last_message_at ?? a.created_at,
-          ),
-        )
-        .slice(0, MAX_LIVE_THREADS)
-        .map((t) => t.id)
-        .join(","),
+    () => newestThreads(data?.threads ?? []).join(","),
     [data],
   );
   useEffect(() => {
@@ -255,6 +423,25 @@ export function Conversation({
     return chosen ?? defaultReplyTarget(threads, participants, viewer.personId);
   }, [replyTo, threads, participants, viewer.personId]);
 
+  // An older remark that is picked to be answered: what may be done with it.
+  const targetId = target?.id ?? null;
+  const asked =
+    targetId === null ||
+    rights.has(targetId) ||
+    newestThreads(threads).includes(targetId);
+  useEffect(() => {
+    answering.current = targetId;
+    if (targetId === null || asked) return;
+    let live = true;
+    void loadRights([targetId]).then((found) => {
+      const row = found.get(targetId);
+      if (live && row) setRights((all) => new Map([...all, [targetId, row]]));
+    });
+    return () => {
+      live = false;
+    };
+  }, [targetId, asked]);
+
   const effectiveMode = data && threads.length === 0 ? "new" : mode;
   const actions: Actions | null = target
     ? actionsFor(target, rights.get(target.id) ?? null)
@@ -272,27 +459,53 @@ export function Conversation({
             .filter((p) => p.role === "raiser")
             .map((p) => [p.thread_id, p.person_id]),
         ),
+        data?.older ? (messages[0]?.created_at ?? null) : null,
       ),
-    [threads, messages, participants, viewer.personId],
+    [threads, messages, participants, viewer.personId, data?.older],
   );
 
-  // Keep the chat scrolled to the newest message, or to the linked one. Only
-  // the chat's own scroller moves; the page behind never does (N1).
+  // Where the chat stands after each change. Only the chat's own scroller
+  // moves; the page behind never does (N1).
   const itemCount = timeline.length + pending.length;
+  const newest = messages.at(-1)?.id ?? null;
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el) return;
-    if (messageId) {
-      const msg = el.querySelector<HTMLElement>(
-        `[data-message-id="${CSS.escape(messageId)}"]`,
-      );
-      if (msg) {
-        el.scrollTop = msg.offsetTop - el.clientHeight / 3;
-        return;
-      }
+    const came = lastMessage.current !== newest;
+    lastMessage.current = newest;
+    if (jumped.current !== jump) {
+      // The chat opens, a link leads somewhere, or the end was asked for.
+      jumped.current = jump;
+      keepPlace.current = null;
+      const msg = jump?.id
+        ? el.querySelector<HTMLElement>(
+            `[data-message-id="${CSS.escape(jump.id)}"]`,
+          )
+        : null;
+      el.scrollTop = msg
+        ? msg.offsetTop - el.clientHeight / 3
+        : el.scrollHeight;
+    } else if (keepPlace.current !== null) {
+      // Older messages came in above: the reader stays on the same line.
+      el.scrollTop = el.scrollHeight - keepPlace.current;
+      keepPlace.current = null;
+    } else if (atEnd.current) {
+      el.scrollTop = el.scrollHeight;
+    } else if (came) {
+      // Never pulled away from what they read: a button brings them down.
+      setBelow(true);
     }
-    el.scrollTop = el.scrollHeight;
-  }, [itemCount, messageId]);
+    noteEnd(el);
+  }, [itemCount, newest, jump]);
+
+  /** Is the reader at the end? Then nothing new is out of sight. */
+  function noteEnd(el: HTMLElement) {
+    // Folded in the dock: no height, and no place either.
+    if (el.clientHeight === 0) return;
+    atEnd.current =
+      el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR_END;
+    if (atEnd.current) setBelow(false);
+  }
 
   const send = useCallback(
     async (
@@ -311,6 +524,9 @@ export function Conversation({
         createdAt: new Date().toISOString(),
         failed: false,
       };
+      // From wherever they were reading, the chat goes on at its end.
+      setJump({ id: null });
+      setTooFar(null);
       setPending((list) =>
         retryId
           ? list.map((p) => (p.tempId === retryId ? item : p))
@@ -442,156 +658,238 @@ export function Conversation({
         </header>
       ) : null}
 
-      <div
-        ref={scroller}
-        className="bg-surface-2 relative min-h-0 flex-1 overflow-y-auto px-3 py-3"
-        role="log"
-        aria-label={`Messages on ${chat.meta.label}`}
-        aria-live="polite"
-        aria-busy={data === null && !failed}
-      >
-        {failed ? (
-          <ErrorState
-            title="The conversation could not be loaded"
-            description="Nothing was changed. Try again in a moment."
-          />
-        ) : data === null ? (
-          <div className="space-y-3" aria-hidden="true">
-            {[0, 1, 2].map((i) => (
-              <div
-                key={i}
-                className={cn(
-                  "h-12 animate-pulse rounded-2xl bg-[var(--s3)]",
-                  i === 1 ? "ml-auto w-2/3" : "w-3/4",
-                )}
-              />
-            ))}
-          </div>
-        ) : threads.length === 0 ? (
-          <div className="text-muted-foreground flex h-full flex-col items-center justify-center gap-2 text-center text-sm">
-            <MessageSquare aria-hidden="true" className="size-6" />
-            <p className="text-foreground font-medium">No remarks here yet</p>
-            <p>
-              Start one below. Everyone who can open {chat.meta.label} can read
-              and reply.
-            </p>
-          </div>
-        ) : (
-          <ol className="flex flex-col gap-1.5">
-            {timeline.map((item) => {
-              if (item.kind === "day") {
-                return (
-                  <li key={item.id} className="my-2 flex justify-center">
-                    <span className="bg-card text-muted-foreground rounded-full border px-2.5 py-0.5 text-[11.5px]">
-                      {item.label}
-                    </span>
-                  </li>
-                );
-              }
-              if (item.kind === "system") {
-                return (
-                  <li
-                    key={item.id}
-                    className="text-muted-foreground my-1 text-center text-xs"
-                  >
-                    {item.text}{" "}
-                    <span className="text-tertiary">{item.time}</span>
-                    {item.link ? (
-                      <>
-                        {" "}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            goTo({
-                              ...chat,
-                              meta: { ...chat.meta, goToHref: item.link!.url },
-                            })
-                          }
-                          className="text-link font-medium underline-offset-4 hover:underline"
-                        >
-                          Open {item.link.name}
-                        </button>
-                      </>
-                    ) : null}
-                  </li>
-                );
-              }
-              const author = people.get(item.message.author_id);
-              return (
-                <Bubble
-                  key={item.id}
-                  item={item}
-                  authorName={author?.name ?? "Someone"}
-                  authorRole={author?.roleLabel ?? ""}
-                  ownerName={nameOf(item.thread.assignee_id)}
-                  targeted={target?.id === item.thread.id && threads.length > 1}
-                  onReply={() => {
-                    setReplyTo(item.thread.id);
-                    setMode("reply");
-                  }}
-                  promoteKinds={
-                    item.message.removed_at
-                      ? []
-                      : promoteKinds(viewer.role, item.thread.type)
-                  }
-                  promoting={
-                    promoting?.messageId === item.message.id
-                      ? promoting.kind
-                      : null
-                  }
-                  onPromote={(kind) =>
-                    setPromoting(
-                      kind ? { messageId: item.message.id, kind } : null,
-                    )
-                  }
-                  onPromoted={() => void reload()}
-                  onOpenRecord={(href) => {
-                    setPromoting(null);
-                    goTo({ ...chat, meta: { ...chat.meta, goToHref: href } });
-                  }}
-                />
-              );
-            })}
-            {pending.map((p) => (
-              <li
-                key={p.tempId}
-                className="flex justify-end"
-                data-pending={p.failed ? "failed" : "sending"}
-              >
-                <div className="max-w-[80%] text-right">
-                  <div className="bg-primary text-primary-foreground rounded-[14px] rounded-tr-[4px] px-[11px] py-[7px] text-left text-sm leading-[1.45] whitespace-pre-wrap opacity-60">
-                    {p.body}
-                  </div>
-                  {p.failed ? (
-                    <p className="text-status-critical mt-0.5 flex items-center justify-end gap-2 text-[11px]">
-                      Not sent.
-                      <button
-                        type="button"
-                        className="inline-flex items-center gap-1 font-medium underline underline-offset-2"
-                        onClick={() =>
-                          void send(
-                            {
-                              threadId: p.threadId,
-                              body: p.body,
-                              mentions: p.mentions,
-                              attachments: p.attachments,
-                            },
-                            p.tempId,
-                          )
-                        }
-                      >
-                        <RotateCw aria-hidden="true" className="size-3" />
-                        Retry
-                      </button>
-                    </p>
-                  ) : (
-                    <p className="text-tertiary mt-0.5 text-[11px]">Sending…</p>
+      {unread ? (
+        <div role="status" className="bg-card border-b px-3 py-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              if (older !== "loading") void goToMessage(unread.first, "unread");
+            }}
+            aria-disabled={older === "loading"}
+            className="bg-selected text-link flex min-h-8 w-full items-center justify-center gap-1.5 rounded-lg px-3 py-1 text-xs font-medium"
+          >
+            <ArrowUp aria-hidden="true" className="size-3.5 shrink-0" />
+            {unread.more
+              ? `Over ${(Math.floor(unread.count / 100) * 100).toLocaleString("en-IN")}`
+              : unread.count.toLocaleString("en-IN")}{" "}
+            unread {unread.count === 1 ? "message" : "messages"} further up
+          </button>
+        </div>
+      ) : null}
+      {tooFar ? (
+        <p
+          role="status"
+          className="text-muted-foreground bg-card border-b px-4 py-1.5 text-xs"
+        >
+          {tooFar === "link"
+            ? "This message is too far back to open here. The chat is at its newest messages."
+            : "The first unread message is too far back to open here. Show older messages at the top of the chat reads back step by step."}
+        </p>
+      ) : null}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div
+          ref={scroller}
+          onScroll={(e) => noteEnd(e.currentTarget)}
+          className="bg-surface-2 relative min-h-0 flex-1 overflow-y-auto px-3 py-3"
+          role="log"
+          aria-label={`Messages on ${chat.meta.label}`}
+          // Takes the focus when "Show older messages" goes away.
+          tabIndex={-1}
+          // Older messages are asked for, not news: they are not read out.
+          aria-live={
+            older === "loading" || older === "shown" ? "off" : "polite"
+          }
+          aria-busy={data === null && !failed}
+        >
+          {failed ? (
+            <ErrorState
+              title="The conversation could not be loaded"
+              description="Nothing was changed. Try again in a moment."
+            />
+          ) : data === null ? (
+            <div className="space-y-3" aria-hidden="true">
+              {[0, 1, 2].map((i) => (
+                <div
+                  key={i}
+                  className={cn(
+                    "h-12 animate-pulse rounded-2xl bg-[var(--s3)]",
+                    i === 1 ? "ml-auto w-2/3" : "w-3/4",
                   )}
+                />
+              ))}
+            </div>
+          ) : threads.length === 0 ? (
+            <div className="text-muted-foreground flex h-full flex-col items-center justify-center gap-2 text-center text-sm">
+              <MessageSquare aria-hidden="true" className="size-6" />
+              <p className="text-foreground font-medium">No remarks here yet</p>
+              <p>
+                Start one below. Everyone who can open {chat.meta.label} can
+                read and reply.
+              </p>
+            </div>
+          ) : (
+            <>
+              {data.older ? (
+                <div className="mb-2 flex flex-col items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => void showOlder()}
+                    // Not disabled: a button that goes off loses the focus.
+                    aria-disabled={older === "loading"}
+                    className="bg-card h-8 rounded-full border px-3 text-xs font-medium hover:bg-[var(--s3)]"
+                  >
+                    {older === "loading"
+                      ? "Loading older messages"
+                      : "Show older messages"}
+                  </button>
+                  {older === "failed" ? (
+                    <p role="alert" className="text-status-critical text-xs">
+                      The older messages could not be loaded. Try again.
+                    </p>
+                  ) : null}
                 </div>
-              </li>
-            ))}
-          </ol>
-        )}
+              ) : null}
+              <ol className="flex flex-col gap-1.5">
+                {timeline.map((item) => {
+                  if (item.kind === "day") {
+                    return (
+                      <li key={item.id} className="my-2 flex justify-center">
+                        <span className="bg-card text-muted-foreground rounded-full border px-2.5 py-0.5 text-[11.5px]">
+                          {item.label}
+                        </span>
+                      </li>
+                    );
+                  }
+                  if (item.kind === "system") {
+                    return (
+                      <li
+                        key={item.id}
+                        className="text-muted-foreground my-1 text-center text-xs"
+                      >
+                        {item.text}{" "}
+                        <span className="text-tertiary">{item.time}</span>
+                        {item.link ? (
+                          <>
+                            {" "}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                goTo({
+                                  ...chat,
+                                  meta: {
+                                    ...chat.meta,
+                                    goToHref: item.link!.url,
+                                  },
+                                })
+                              }
+                              className="text-link font-medium underline-offset-4 hover:underline"
+                            >
+                              Open {item.link.name}
+                            </button>
+                          </>
+                        ) : null}
+                      </li>
+                    );
+                  }
+                  const author = people.get(item.message.author_id);
+                  return (
+                    <Bubble
+                      key={item.id}
+                      item={item}
+                      authorName={author?.name ?? "Someone"}
+                      authorRole={author?.roleLabel ?? ""}
+                      ownerName={nameOf(item.thread.assignee_id)}
+                      targeted={
+                        target?.id === item.thread.id && threads.length > 1
+                      }
+                      onReply={() => {
+                        setReplyTo(item.thread.id);
+                        setMode("reply");
+                      }}
+                      promoteKinds={
+                        item.message.removed_at
+                          ? []
+                          : promoteKinds(viewer.role, item.thread.type)
+                      }
+                      promoting={
+                        promoting?.messageId === item.message.id
+                          ? promoting.kind
+                          : null
+                      }
+                      onPromote={(kind) =>
+                        setPromoting(
+                          kind ? { messageId: item.message.id, kind } : null,
+                        )
+                      }
+                      onPromoted={() => void reload()}
+                      onOpenRecord={(href) => {
+                        setPromoting(null);
+                        goTo({
+                          ...chat,
+                          meta: { ...chat.meta, goToHref: href },
+                        });
+                      }}
+                    />
+                  );
+                })}
+                {pending.map((p) => (
+                  <li
+                    key={p.tempId}
+                    className="flex justify-end"
+                    data-pending={p.failed ? "failed" : "sending"}
+                  >
+                    <div className="max-w-[80%] text-right">
+                      <div className="bg-primary text-primary-foreground rounded-[14px] rounded-tr-[4px] px-[11px] py-[7px] text-left text-sm leading-[1.45] whitespace-pre-wrap opacity-60">
+                        {p.body}
+                      </div>
+                      {p.failed ? (
+                        <p className="text-status-critical mt-0.5 flex items-center justify-end gap-2 text-[11px]">
+                          Not sent.
+                          <button
+                            type="button"
+                            className="inline-flex items-center gap-1 font-medium underline underline-offset-2"
+                            onClick={() =>
+                              void send(
+                                {
+                                  threadId: p.threadId,
+                                  body: p.body,
+                                  mentions: p.mentions,
+                                  attachments: p.attachments,
+                                },
+                                p.tempId,
+                              )
+                            }
+                          >
+                            <RotateCw aria-hidden="true" className="size-3" />
+                            Retry
+                          </button>
+                        </p>
+                      ) : (
+                        <p className="text-tertiary mt-0.5 text-[11px]">
+                          Sending…
+                        </p>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </>
+          )}
+        </div>
+        {below ? (
+          <button
+            type="button"
+            onClick={() => {
+              setJump({ id: null });
+              // The button goes away: the keyboard stays in the chat.
+              scroller.current?.focus({ preventScroll: true });
+            }}
+            className="bg-card text-link absolute bottom-2 left-1/2 inline-flex h-8 -translate-x-1/2 items-center gap-1.5 rounded-full border px-3 text-xs font-medium shadow-md hover:bg-[var(--s3)]"
+          >
+            <ArrowDown aria-hidden="true" className="size-3.5" />
+            New messages
+          </button>
+        ) : null}
       </div>
 
       {typingNames.length > 0 ? (

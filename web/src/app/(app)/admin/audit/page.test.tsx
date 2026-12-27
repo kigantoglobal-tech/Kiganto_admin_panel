@@ -276,13 +276,25 @@ describe("/admin/audit", () => {
 
   it("a setting is found by its key", async () => {
     answers.settings = { data: [{ key: "digest_time" }], error: null };
+    answers.audit_config_entries = { data: [5, 9], error: null };
     await renderAs("founder", { record: "digest_time" });
+    expect(rpc).toHaveBeenCalledWith("audit_config_entries", {
+      p_table: "settings",
+      p_key: "digest_time",
+    });
     expect(log()).toEqual(
       expect.arrayContaining([
         ["eq", "table_name", "settings"],
-        ["or", "after->>key.eq.digest_time,before->>key.eq.digest_time"],
+        ["in", "id", [5, 9]],
       ]),
     );
+    // What the entries held is not asked of the table, in a filter either.
+    expect(JSON.stringify(log())).not.toMatch(/before->|after->/);
+    cleanup();
+    reads = [];
+    answers.audit_config_entries = { data: null, error: { code: "57014" } };
+    await renderAs("founder", { record: "digest_time" });
+    expect(screen.getByRole("alert")).toHaveTextContent("could not be read");
   });
 
   it("a name with several records asks which one; one with none says so", async () => {

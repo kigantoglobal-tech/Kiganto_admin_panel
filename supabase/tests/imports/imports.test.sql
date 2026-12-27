@@ -159,8 +159,8 @@ select is(
   array(select p.oid::regprocedure::text from pg_proc p
         where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)
           and (p.proname like 'import\_%' or p.proname = 'imports_bookkeeping') and p.prosecdef order by 1),
-  array['import_start(text,text)', 'private.import_record(uuid,import_status,import_status,integer,integer,integer,jsonb,text)'],
-  'A1b: only import_start (creates imports) and import_record (bookkeeping) are definer; import_rows, which writes target rows, is invoker');
+  array['import_start(text,text)', 'private.import_record(uuid,import_status,import_status,integer,integer,integer,jsonb,text)', 'private.import_row_there(text,jsonb)'],
+  'A1b: only import_start (creates imports), import_record (bookkeeping) and import_row_there (yes or no, to whoever reads the whole sheet: golive.test.sql) are definer; import_rows, which writes target rows, is invoker');
 select is((select array_to_string(proconfig, ' | ') from pg_proc where oid = 'public.import_rows(uuid,text[],jsonb,boolean)'::regprocedure),
   'search_path=public, pg_temp',
   'A2 (P1-T07, security I-6): import_rows sets only its search_path; no statement_timeout of its own (the caller''s 8 s applies, since the timer starts with the statement)');
@@ -317,7 +317,7 @@ insert into answers select 'bad', pg_temp.hr_rows(jsonb_build_array(pg_temp.pers
                                                                    pg_temp.person(3, 'p1t18.two@kigantoglobal.test', joined => '01/12/2026')), false);
 select is((select v from answers where k = 'bad'),
   '{"ok": false, "applied": false, "status": "failed", "rows_total": 2, "rows_ok": 1, "rows_error": 1,
-    "errors": [{"row": 3, "column": "joined_on", "message": "must be a date as YYYY-MM-DD"}]}'::jsonb,
+    "errors": [{"row": 3, "column": "joined_on", "message": "must be a date as YYYY-MM-DD, the year first, e.g. 2026-12-31"}]}'::jsonb,
   'D3: one bad row: its row and column, the good row counted');
 insert into answers select 'bad_apply', pg_temp.hr_rows(jsonb_build_array(pg_temp.person(2, 'p1t18.one@kigantoglobal.test'),
                                                                          pg_temp.person(3, 'p1t18.two@kigantoglobal.test', joined => '01/12/2026')), true);
@@ -330,7 +330,7 @@ insert into answers select 'role', pg_temp.hr_rows(jsonb_build_array(pg_temp.per
                                                                     pg_temp.person(3, 'p1t18.four@kigantoglobal.test')), true);
 select is((select jsonb_build_object('applied', v -> 'applied', 'row', v #> '{errors,0,row}', 'column', v #> '{errors,0,column}') from answers where k = 'role'),
   '{"applied": false, "row": 2, "column": "role"}'::jsonb, 'D6: HR cannot import a Team Lead: refused for that row, on role');
-select matches((select v #>> '{errors,0,message}' from answers where k = 'role'), '^people\.role team_lead: needs the Founder or the Business Head',
+select matches((select v #>> '{errors,0,message}' from answers where k = 'role'), '^needs the Founder or the Business Head$',
   'D7: with guard_people''s own reason');
 select is(
   array(select coalesce(pg_temp.hr_rows(jsonb_build_array(pg_temp.person(2, 'p1t18.five@kigantoglobal.test', r)), false) #>> '{errors,0,column}', 'ok')
@@ -341,7 +341,7 @@ insert into answers select 'mgr', pg_temp.hr_rows(jsonb_build_array(pg_temp.pers
 select is((select jsonb_build_object('applied', v -> 'applied', 'row', v #> '{errors,0,row}', 'column', v #> '{errors,0,column}') from answers where k = 'mgr'),
   '{"applied": false, "row": 2, "column": "manager_work_email"}'::jsonb,
   'D9: a manager below HR (Talent reports to HR) is refused for that row, on manager_work_email');
-select matches((select v #>> '{errors,0,message}' from answers where k = 'mgr'), '^people\.manager_id: ', 'D10: with guard_people''s H-1 reason');
+select matches((select v #>> '{errors,0,message}' from answers where k = 'mgr'), '^the manager must work here and be the Founder', 'D10: with guard_people''s H-1 reason, in words');
 select is(
   array(select coalesce(pg_temp.hr_rows(jsonb_build_array(pg_temp.person(2, 'p1t18.seven@kigantoglobal.test', manager => m)), false) #>> '{errors,0,column}', 'ok')
         from unnest(array['isha.test@kigantoglobal.test', 'chitra.test@kigantoglobal.test', 'kavya.test@kigantoglobal.test',
@@ -396,12 +396,12 @@ select is(pg_temp.hr_rows(jsonb_build_array(
     pg_temp.r(3, '{p1t18.ten@kigantoglobal.test,Ten,employee,agency,social_media,isha.test@kigantoglobal.test,2026-12-01,1,true,20,extra}'),
     pg_temp.r(4, '{p1t18.eleven@kigantoglobal.test,"",employee,agency}')), false) -> 'errors',
   '[{"row": 2, "column": "role", "message": "must be one of: founder, business_head, digital_marketing_head, operations_head, sales_head, sales_exec, sales_ops, account_manager, team_lead, employee, hr, talent, finance, portal_admin"},
-    {"row": 2, "column": "unit_code", "message": "no business_units row with this code that you can see"},
-    {"row": 2, "column": "manager_work_email", "message": "no people row with this work_email that you can see"},
-    {"row": 2, "column": "joined_on", "message": "is not a real date (YYYY-MM-DD)"},
-    {"row": 2, "column": "working_days", "message": "list item \"x\" must be a whole number"},
+    {"row": 2, "column": "unit_code", "message": "is not one of the codes there are: agency, ai_studio, management, shared, studio, tech"},
+    {"row": 2, "column": "manager_work_email", "message": "no person has this work email, or you may not see them; check the spelling"},
+    {"row": 2, "column": "joined_on", "message": "is not a real date: that month has no such day (YYYY-MM-DD)"},
+    {"row": 2, "column": "working_days", "message": "list item \"x\" must be a whole number, e.g. 15 (digits only)"},
     {"row": 2, "column": "daily_update_required", "message": "must be true or false"},
-    {"row": 2, "column": "capacity_points_per_week", "message": "must be a whole number"},
+    {"row": 2, "column": "capacity_points_per_week", "message": "must be a whole number, e.g. 15 (digits only)"},
     {"row": 3, "column": null, "message": "the row has 11 values; the header has 10 columns"},
     {"row": 4, "column": "full_name", "message": "is required"}]'::jsonb,
   'D19: every problem of every row, each with its row and column');
@@ -488,7 +488,7 @@ insert into answers select 'fin_future_apply', pg_temp.rows('a0000000-0000-4000-
                        '{invoice_id,amount_inr,received_on,method,reference}',
                        jsonb_build_array(pg_temp.r(2, '{18100000-0000-4000-8000-000000000001,100,2099-01-01,upi,P1T18-PAY-4}')), true);
 select is((select (v ->> 'status') || ' ' || (v #>> '{errors,0,message}') from answers where k = 'fin_future_check') || ' ' || (select count(*) from public.payments where reference = 'P1T18-PAY-4'),
-  'failed payments.received_on: the date is not in the future 0', 'E9: a payment dated in the future is refused by its row, and not loaded');
+  'failed the date must not be in the future 0', 'E9: a payment dated in the future is refused by its row, and not loaded');
 
 -- =====================================================================================================
 -- F. references: visible rows only, no oracle
@@ -501,7 +501,7 @@ insert into answers select 'links', pg_temp.rows('a0000000-0000-4000-8000-000000
   '{brand_slug,kind,label,url}',
   jsonb_build_array(pg_temp.r(2, '{demo-foods,website,Site,https://demo.kigantoglobal.test}'),
                     pg_temp.r(3, '{no-such-brand,website,Site,https://demo.kigantoglobal.test}')), false);
-select is((select v #>> '{errors,0,message}' from answers where k = 'links'), 'no brands row with this slug that you can see',
+select is((select v #>> '{errors,0,message}' from answers where k = 'links'), 'no brand has this slug, or you may not see it; check it against the sheet of brands',
   'F1: a brand the Portal Admin cannot see is not found');
 select is((select v #>> '{errors,0,message}' from answers where k = 'links'), (select v #>> '{errors,1,message}' from answers where k = 'links'),
   'F2: with the same message as a brand that does not exist (no oracle)');
@@ -514,7 +514,7 @@ select is(
           $q$ select private.import_ref('public.people_private', 'person_id', 'person_id', false, 'a0000000-0000-4000-8000-000000000001') $q$) ->> 'message',
         pg_temp.call_as('a0000000-0000-4000-8000-000000000013',
           $q$ select private.import_ref('public.people_private', 'personal_email', 'person_id', false, 'x@kigantoglobal.test') $q$) ->> 'message'],
-  array['no people_private row with this person_id that you can see', 'no people_private row with this personal_email that you can see'],
+  array['nothing has this value, or you may not see it', 'nothing has this value, or you may not see it'],
   'F5: rows hidden by RLS and columns Finance may not read answer the same not-found');
 
 -- =====================================================================================================
@@ -672,7 +672,7 @@ select is(pg_temp.hr_rows(jsonb_build_array(
   'ready', 'L2: 100 items (blanks between semicolons not counted) still convert');
 select is(pg_temp.call_as('a0000000-0000-4000-8000-000000000011',
     $q$ select private.import_cell('1;2;x;4', 'smallint[]'::regtype, -1, false) $q$) ->> 'message',
-  'list item "x" must be a whole number', 'L3: one exception block per cell still names the item that failed');
+  'list item "x" must be a whole number, e.g. 15 (digits only)', 'L3: one exception block per cell still names the item that failed');
 insert into answers select 'big_id', to_jsonb(pg_temp.fresh('a0000000-0000-4000-8000-000000000011', 'people'));
 insert into answers select 'big', pg_temp.rows('a0000000-0000-4000-8000-000000000011', (select (v #>> '{}')::uuid from answers where k = 'big_id'),
   (select v from h where k = 'people'), jsonb_build_array(pg_temp.r(2, array[repeat('x', 4 * 1024 * 1024)])), false);

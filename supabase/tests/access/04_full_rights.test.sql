@@ -170,7 +170,7 @@ select matches(pg_temp.act(n, format('insert into public.performance_reviews (pe
 insert into public.performance_reviews (id, person_id, cycle, reviewer_id, due_on, score, strengths)
 select pg_temp.f(180 + n), pg_temp.p(n), '2025-Q2', pg_temp.p(3 - n), pg_temp.today() + 9, 2.5, 'T211-DRAFT-TEXT' from generate_series(1, 2) n;
 create function pg_temp.log_of(p int, n int) returns text language sql as $$
-  select pg_temp.val(p, format('select count(*) || '' '' || count(*) filter (where concat_ws('' '', before::text, after::text) ~ ''T211-DRAFT-TEXT'') from public.audit_log where record_id = %L', pg_temp.f(n)));
+  select pg_temp.val(p, format('select count(*) || '' '' || count(*) filter (where concat_ws('' '', before::text, after::text) ~ ''T211-DRAFT-TEXT'') from (select l.id, l.table_name, l.record_id, l.at, i.before, i.after from public.audit_log l cross join lateral public.audit_images(array[l.id]) i) a where record_id = %L', pg_temp.f(n)));
 $$;
 select is(pg_temp.log_of(n, 180 + n) || ' / ' || pg_temp.log_of(3 - n, 180 + n), '0 0 / 1 0', 'an unfinished review about them is not in the log of ' || pg_temp.who(n) || '; the other one reads that there is one') from generate_series(1, 2) n;
 select is(pg_temp.val(n, format('select public.can_read_audit_content(%s)', (select max(id) from public.audit_log where record_id = pg_temp.f(180 + n)))), 'false', 'nor by its number to ' || pg_temp.who(n)) from generate_series(1, 2) n;
@@ -431,7 +431,7 @@ select is(pg_temp.load(n, 'contracts', '{brand_slug,number,pricing_model,status,
           || ' ' || pg_temp.load(n, 'sow_items', '{sow_contract_number,service_code,deliverable,quantity_per_month}', array['T211-B' || n, 'social_media', 'Posts', '12']),
   'applied applied applied applied', 'loads a contract, its services, what was signed and its lines: ' || pg_temp.who(n)) from generate_series(1, 2) n;
 select is((select string_agg(right(s.created_by::text, 2) || ' ' || s.status || ' ' || (s.approved_by is null), ', ' order by s.brand_id) from public.sows s where s.brand_id in (pg_temp.f(301), pg_temp.f(302))), '01 signed true, 02 signed true', 'signed, and with no approval that nobody gave');
-select matches(pg_temp.load(n, 'sows', '{contract_number,start_on,signed_on}', array['T211-B' || n, '2024-04-01', '2024-03-20']), '^failed: this contract has a scope that is not over', 'a second one is refused to them too: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+select matches(pg_temp.load(n, 'sows', '{contract_number,start_on,signed_on}', array['T211-B' || n, '2024-04-01', '2024-03-20']), '^failed: This same file was loaded on [-0-9]+ already\.$', 'a second one is refused to them too: ' || pg_temp.who(n)) from generate_series(1, 2) n;
 select matches(pg_temp.act(n, format('update public.sows set end_on = ''2031-01-01'' where brand_id = %L', pg_temp.f(300 + n))), '^P0001: This SOW is signed', 'and a signed one is not changed by hand: ' || pg_temp.who(n)) from generate_series(1, 2) n;
 select matches(pg_temp.act(n, format('insert into public.sow_items (sow_id, service_id, deliverable) select s.id, i.service_id, ''X'' from public.sows s join public.sow_items i on i.sow_id = s.id where s.brand_id = %L', pg_temp.f(300 + n))), '^P0001: This SOW is signed', 'nor its lines: ' || pg_temp.who(n)) from generate_series(1, 2) n;
 create function pg_temp.scope(p int, n int, move text, day date) returns text language sql volatile as $$

@@ -1,5 +1,6 @@
 import { requireMe } from "@/lib/auth/require-me";
 import type { EnumValue } from "@/lib/enums";
+import { inParts, readAll } from "@/lib/supabase/read-all";
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/database";
 import { isWorkDayStatus, type WorkLineRow } from "./work";
@@ -209,20 +210,25 @@ export async function loadBrandTasks(
   }[];
   const shown = taskRaw.slice(0, TASK_LIMIT);
   const ids = shown.map((t) => t.id);
-  const events = ids.length
-    ? await supabase
-        .from("task_events")
-        .select(
-          "id, task_id, kind, from_value, to_value, at, note, " +
-            "actor:people!task_events_actor_id_fkey(full_name, display_name)",
-        )
-        .in("task_id", ids)
-        .order("at", { ascending: true })
-        .limit(2000)
-    : { data: [], error: null };
-  if (events.error) return null;
+  const events = await Promise.all(
+    inParts(ids).map((part) =>
+      readAll((from, to) =>
+        supabase
+          .from("task_events")
+          .select(
+            "id, task_id, kind, from_value, to_value, at, note, " +
+              "actor:people!task_events_actor_id_fkey(full_name, display_name)",
+          )
+          .in("task_id", part)
+          .order("at", { ascending: true })
+          .order("id")
+          .range(from, to),
+      ),
+    ),
+  );
+  if (events.some((found) => !found)) return null;
 
-  const eventRaw = (events.data ?? []) as unknown as {
+  const eventRaw = events.flatMap((found) => found?.rows ?? []) as unknown as {
     id: string;
     task_id: string;
     kind: string;

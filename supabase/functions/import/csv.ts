@@ -1,6 +1,7 @@
 // CSV reader for the import function (RFC 4180, as spreadsheet apps write it).
 //
-//   * comma separated; a value may be quoted with "..." and then hold commas, line breaks and "" for a
+//   * comma separated, or by the semicolon or tab a European or a "Text" export of Excel writes (the caller says
+//     which: separatorOf); a value may be quoted with "..." and then hold commas, line breaks and "" for a
 //     quote; a byte order mark at the start is ignored; lines end in CRLF, LF or CR;
 //   * `row` is the spreadsheet row number: the header is row 1, and a value with a line break inside
 //     quotes does not start a new row;
@@ -16,7 +17,21 @@ export type CsvResult =
   | { ok: true; records: CsvRecord[] }
   | { ok: false; row: number; message: string };
 
-export function parseCsv(input: string): CsvResult {
+export type Separator = "," | ";" | "\t";
+
+/** What separates the columns: whatever cuts the first line into the most column names that `known` accepts. */
+export function separatorOf(input: string, known: (name: string) => boolean): Separator {
+  const line = /^[\r\n]*([^\r\n]*)/.exec(input.replace(/^\uFEFF/, ""))![1];
+  let best: Separator = ",";
+  let most = 0;
+  for (const by of [",", ";", "\t"] as const) {
+    const n = line.split(by).filter((name) => known(name.replace(/^\s*"|"\s*$/g, ""))).length;
+    if (n > most) [best, most] = [by, n];
+  }
+  return best;
+}
+
+export function parseCsv(input: string, separator: Separator = ","): CsvResult {
   const s = input.startsWith("﻿") ? input.slice(1) : input;
   const records: CsvRecord[] = [];
   let fields: string[] = [];
@@ -48,11 +63,11 @@ export function parseCsv(input: string): CsvResult {
         inQuotes = false;
         i += 1;
         const next = s[i];
-        if (i < n && next !== "," && next !== "\n" && next !== "\r") {
+        if (i < n && next !== separator && next !== "\n" && next !== "\r") {
           return {
             ok: false,
             row,
-            message: "a quoted value must be followed by a comma or the end of the row",
+            message: "a quoted value must be followed by the next column or the end of the row",
           };
         }
         continue;
@@ -74,7 +89,7 @@ export function parseCsv(input: string): CsvResult {
       i += 1;
       continue;
     }
-    if (ch === ",") {
+    if (ch === separator) {
       fields.push(field);
       field = "";
       quoted = false;

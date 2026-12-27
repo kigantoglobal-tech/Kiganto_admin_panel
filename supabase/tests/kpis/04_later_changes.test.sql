@@ -48,6 +48,8 @@ select pg_temp.i(c), 'p4t01l.' || c || '@kigantoglobal.test', 'Kpi ' || c, r::pu
 from (values ('lsocial', 'team_lead', 'agency', 'social_media', '{1,2,3,4,5,6}'), ('lads', 'team_lead', 'agency', 'performance_ads', '{1,2,3,4,5,6}'),
              ('lstudio', 'team_lead', 'studio', 'studio', '{1,2,3,4,5,6}'), ('new', 'team_lead', 'agency', 'seo', '{1,2,3,4,5,6}'),
              ('editor', 'employee', 'agency', 'social_media', '{1,2,3,4,5}')) v(c, r, u, d, w);
+-- Everybody here has used the panel from the start: nothing is owed before a person first signed in (43_first_days).
+update public.people set first_sign_in_at = created_at where first_sign_in_at is null;
 -- Social, Ads and Studio have a lead; SEO has none.
 update public.departments set lead_person_id = pg_temp.i('lsocial') where code = 'social_media';
 update public.departments set lead_person_id = pg_temp.i('lads') where code = 'performance_ads';

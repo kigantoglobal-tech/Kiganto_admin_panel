@@ -303,15 +303,16 @@ select is(pg_temp.matrix($q$ insert into public.audit_log (action) values ('sign
 select is(pg_temp.matrix($q$ update public.audit_log set action = action $q$),
   pg_temp.everyone('42501'), 'audit_log update: refused to everyone (no privilege; the policy is false as well)');
 
+-- What an entry held is read through audit_images (P5-T01, L-1).
 -- Hidden column values in the trail (masking). The Founder reads every audit row, so a hidden column the
 -- Founder may not read must be masked in the images.
 --   people.auth_user_id (nobody reads it): the 14 rows of the harness's people link all say
 --   "[masked, changed]".
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000001',
-    $q$ select 1 from public.audit_log where table_name = 'people' and at = now() and after ->> 'auth_user_id' = '[masked, changed]' $q$),
+    $q$ select 1 from (select l.id, l.table_name, l.record_id, l.at, i.before, i.after from public.audit_log l cross join lateral public.audit_images(array[l.id]) i) a where table_name = 'people' and at = now() and after ->> 'auth_user_id' = '[masked, changed]' $q$),
   '14', 'audit: people.auth_user_id is masked in all 14 link rows the Founder reads');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000001',
-    $q$ select 1 from public.audit_log where table_name = 'people'
+    $q$ select 1 from (select l.id, l.table_name, l.record_id, l.at, i.before, i.after from public.audit_log l cross join lateral public.audit_images(array[l.id]) i) a where table_name = 'people'
         and (coalesce(after ->> 'auth_user_id', '[masked]') not like '[masked%' or coalesce(before ->> 'auth_user_id', '[masked]') not like '[masked%') $q$),
   '0', 'audit: no people row shows an auth_user_id value');
 --   people_private.documents_due_on (HR only): insert "[masked]", update "[masked, changed]".
@@ -319,7 +320,7 @@ select is(array(select coalesce(before ->> 'documents_due_on', 'null') || ' -> '
                 from public.audit_log where table_name = 'people_private' and at = now() order by id),
   array['null -> [masked]', '[masked] -> [masked, changed]'], 'audit: people_private.documents_due_on is masked');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000001',
-    $q$ select 1 from public.audit_log where table_name = 'people_private' and at = now() and after::text like '%2027-01-0%' $q$),
+    $q$ select 1 from (select l.id, l.table_name, l.record_id, l.at, i.before, i.after from public.audit_log l cross join lateral public.audit_images(array[l.id]) i) a where table_name = 'people_private' and at = now() and after::text like '%2027-01-0%' $q$),
   '0', 'audit: the Founder never sees the documents_due_on date in the trail');
 --   The trigger on these two tables carries the new arguments (audit.attach_all ran again).
 select ok((select pg_get_triggerdef(t.oid) like '%auth_user_id%' from pg_trigger t

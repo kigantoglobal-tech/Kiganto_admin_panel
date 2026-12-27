@@ -1,0 +1,45 @@
+# Digital Marketing Head
+
+Read [For everyone](everyone.md) first. You run the Agency unit: Performance ads, Social media, SEO, Influencer and PR.
+
+**Your Home:** **Agency departments** side by side, **Waiting for my decision**, **Client brands by health**, **Ad spend today against the cap**, **Client reports due**, **Client issues**, **Blockers by age**, **This month's deliverables**, **Weekly summaries**, **Team work**, updates, then your own tasks, alerts and KPIs.
+
+## Every day
+
+**1. Money first.** **Ads**, **With an open alert**. The panel never stops a campaign: **Open in Ads Manager**, act there, then **Record a change**.
+
+**2. Decide what waits.** The box **Waiting for my decision**: budget plans, access, work to review.
+
+**3. Red and late.** Brands that are red, issues past their time, blockers older than a week. Click the number, write a remark.
+
+## Every week
+
+**4. Weekly summaries** of your Team Leads, due Monday 11:00.
+
+**5. Budget plans.** On a brand, **Budget plan**: read the shares and the reasons, **Approve the plan**. A later change needs a new approval.
+
+## Every month
+
+**6. Client reports.** They leave by the 5th. The Account Managers write them; you may write, approve and send as well.
+
+**7. Limits.** On an ad account, **Change the cap, budget and targets**. A higher cap also ends its alert, so write why in the change log.
+
+## Now and then
+
+- **KPIs**: your scorecard, the unit's and each department's.
+- **People**, **Reviews**, **Reviews to write** for whoever reports to you.
+- **Add a person** to a brand, from your unit, when the brand has a contract with a service of it.
+- **Handover** when somebody leaves; **Raise decision** for what is above you.
+
+## What you cannot do, and who can
+
+|                                         | Ask                                  |
+| --------------------------------------- | ------------------------------------ |
+| See deals, contracts, invoices          | the Account Manager                  |
+| Add a brand, change its Account Manager | Head of Sales or the Business Head   |
+| Pass QC on posts                        | a Team Lead who did not work on them |
+| Connect Meta or Google                  | the Portal Admin                     |
+
+## Alerts you may get
+
+**Ad spend near or over cap** (at 100%): check now, budget too high or cap too low? **ROAS below floor** (sales for each rupee spent), second morning: pause or change. **Budget pacing off**: correct the daily budgets. **Ad account disconnected**: the Account Manager asks the client. **Data out of date**: decide nothing on old numbers. **Published without QC**, **Posts behind plan**: the Social Team Lead. **Client report not sent**: the Account Manager.

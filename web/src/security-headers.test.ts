@@ -71,6 +71,24 @@ describe("the headers beside the policy", () => {
     expect(hsts).toContain("includeSubDomains");
   });
 
+  it("shares its window with no other site, and nothing needs it to (P5-T01)", () => {
+    expect(byName.get("cross-origin-opener-policy")).toBe("same-origin");
+    // same-origin breaks a sign-in in a second window and anything that talks
+    // to the window it opened. Neither is used: sign-in is a redirect.
+    const files = import.meta.glob(["./**/*.{ts,tsx}", "!./**/*.test.*"], {
+      query: "?raw",
+      import: "default",
+      eager: true,
+    }) as Record<string, string>;
+    expect(Object.keys(files).length).toBeGreaterThan(200);
+    const users = Object.entries(files)
+      .filter(([, text]) =>
+        /window\.(open|opener)\b|skipBrowserRedirect/.test(text),
+      )
+      .map(([name]) => name);
+    expect(users).toEqual([]);
+  });
+
   it("switches off what the panel never uses", () => {
     const value = byName.get("permissions-policy") ?? "";
     for (const feature of ["camera", "microphone", "geolocation", "payment"])

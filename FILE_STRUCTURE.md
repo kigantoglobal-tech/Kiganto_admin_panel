@@ -22,7 +22,7 @@ admin_panel/                          ← repository root (git init in P0-T02)
 │   ├── ci.yml                        lint, typecheck, unit, spec check, supabase test db, e2e
 │   ├── deploy-staging.yml            on push to staging: db push + Netlify deploy
 │   ├── deploy-prod.yml               on push to main, with a manual approval environment
-│   └── backup.yml                    weekly pg_dump to a private bucket
+│   └── backup.yml                    every night: encrypted copy of the production database to a private bucket
 ├── docs/                             design (read-only for builders; architect edits)
 │   ├── 00-company-profile.md
 │   ├── 01-review-and-benchmark.md
@@ -36,7 +36,9 @@ admin_panel/                          ← repository root (git init in P0-T02)
 │   ├── 08-integrations.md
 │   ├── 09-ui-ux-spec.md
 │   ├── 10-phase-0-setup.md           what to install and create before P0, step by step
-│   ├── runbook.md                    (P5) incidents, restores, rotating keys
+│   ├── 12-production-setup.md        production: accounts, keys, first deploy, data, go-live checklist
+│   ├── runbook.md                    incidents, restores, data requests, replacing keys
+│   ├── training/                     one short page per role, and one for everyone (P5-T04)
 │   └── sources/                      blueprint, master script extracts (read-only)
 ├── spec/                             THE source of truth for data, KPIs, alerts
 │   ├── spec.py                       edit here; run `python spec/spec.py`
@@ -155,7 +157,7 @@ admin_panel/                          ← repository root (git init in P0-T02)
 | `docs/` (hand-written) | Builders read, never write. Only the architect agent edits them, and only when a task says so or an answer in QUESTIONS.md changes the design. Each such change gets a LOG.md entry. |
 | `supabase/migrations/` | Append-only. Never edit or delete a migration that has been merged. File names come from `supabase migration new <name>`. Each file is one concern, re-runnable on a fresh database (`supabase db reset`). There is **no `drop table`, `truncate` or `delete from`** on business tables. Destructive changes need an architect decision recorded in LOG.md. |
 | `supabase/migrations/*_rls_*` | Every new table gets `enable row level security` and explicit select, insert and update policies in the same task. There are no delete policies. Policies call the `can_see_*` helpers and never use `auth.jwt() -> 'user_metadata'`. |
-| `supabase/seed.sql` | Fictional data only: names like "Asha Test" and brands like "Demo Foods". Never real client names, numbers, emails or phone numbers. Never loaded in production: production loads only `supabase/seed/reference.sql` with `psql -f`, never `db push --include-seed` or `db reset`, and `seed.sql` refuses to run where `app.environment` is `production` (P1-T23, P5-T06). |
+| `supabase/seed.sql` | Fictional data only: names like "Asha Test" and brands like "Demo Foods". Never real client names, numbers, emails or phone numbers. Never loaded in production: production loads only `supabase/seed/reference.sql` with `psql -f`, never `db push --include-seed` or `db reset`, and `seed.sql` refuses to run on a database marked `production` (`kiganto_environment.mark`) (P1-T23, P5-T06). |
 | `supabase/functions/` | Secrets come from `Deno.env` or Vault and are never hard-coded. Every function checks the shared secret header or the user JWT first. Every external call has a timeout (15 s), retry with backoff and a `sync_runs` record. Tests use fixtures; `LIVE_CALLS=1` is only set in staging and production. |
 | `supabase/functions/_shared/fixtures/` | Recorded responses with ids, names and money values replaced by fakes. Reviewed by the security-reviewer before merge. |
 | `supabase/tests/` | Written by the qa-tester. A builder may add tests but never weaken or delete one. A failing test is fixed in the code, not in the test, unless the architect records that the test was wrong. |

@@ -78,3 +78,56 @@ access/03, 06, 07; rls/01, 02, 03, 15, 33, 37, 38, 40, 44, 90, 91, 92; delivery/
 `supabase/perf/93_volume.sql` and `94_page_statements.sql`, all 14 roles: no statement over 1 second. Slowest: approvals tile 595 ms (Team Lead), my alerts 573 and department alerts 446 (Operations Head), inbox search 338, ad accounts 325. P5-speed-review had 216 and 247 ms for the first two on its run; the Operations Head builder measured 489 and 622 without the new units, so I read the difference as the load of this PC, not proven. On the same volume: `my_daily_update` 36 to 42 ms, board of 31 days 40 ms, due-soon job 73 ms.
 
 FAIL
+
+---
+
+# Second look (28 December 2026)
+
+Head `25f51a49`, worktree `wt/p5-look-a`, a new `kdb-rva` with 176 migrations. Same method as above; no code changed. Added people: 15 a second HR person, 16 the Team Lead of SEO. "Long ago" means that I set `private.place_acts.at` back 200 days; nothing reads that column.
+
+## The first findings
+
+| | Now |
+|---|---|
+| M-1 | **Fixed.** Sales Executive to Employee before go-live: still closed, 0 missing, 0 alerts. An Employee signs in: that day is stored. That Employee promoted, another person made Employee: the day stays. Only 01 and 02 can change the setting (tried as 16 people). A wrong date, a number, the year 9999, a renamed key and a delete are refused. HR and the person cannot write a first sign-in |
+| M-2 | **The cases I reported are refused**, and the Business Head is told. Not closed: N-1 |
+| L-1 | Stays, by decision |
+| L-2 | **Fixed** (test access/08) |
+| L-3 | **Fixed.** 1,976 requests, 660 of them waiting: the table 2 to 14 ms, the page 16 to 651 ms (before: 9 s). The new sets give the same rows as the function per row for all 16 people, with everybody here, with two leads away, and without a Business Head |
+| L-4 | **Fixed** for tasks: listed while it can be opened, gone after it was taken back. A side effect: N-2 |
+
+## New findings
+
+### N-1 (Medium): `private.place_acts` keeps the wrong "before", so HR is held back for ever by routine work, and can still get round it
+
+A row holds one value: what the field was before that person's **first** change in a row. It never ends, and the check asks "would somebody be there if the act had not happened", not "did the act empty the place".
+
+**a. Held back for ever, without having caused anything.** Long ago HR 11 moved Employee 10 from SEO (lead 16, still here) to Social media (lead 9). Today 9 is on leave that 9 asked for and the Business Head approved. 11 is refused: "You made the change that leaves Jai T. without a Team Lead today". That is not true. The same after only a change of manager from 16 to 9. It lasts until somebody else sets the same field. With one HR person, HR can then never stand in for anybody they once moved between two teams, although the user's answer is "the Business Head or HR". The request still reaches the Business Head.
+
+**b. The way round.** The first value stays when the same person changes the field again, however much later:
+
+| Before | What 11 does while Team Lead 9 is at work | Result |
+|---|---|---|
+| 15 had set 9 on leave; 11 set 9 back to active when they returned | sets 9 on leave again | 11 **approves** |
+| 10 was without a department; 11 put 10 into 9's team | takes the department off again and names a head | 11 **approves** |
+
+Both are ordinary histories: HR ends a leave status, HR places a new person. In the second case the Business Head is told, but 9 is not: 10 is no longer in 9's team, so 9 can no longer read the request and `threads.notify` leaves them out. 9 keeps "Jai T. asked for access to a brand" open, about a request they cannot open.
+
+Should: only an act that emptied the place counts, and it always counts.
+
+Smallest fix: decide it when the act happens. After a change by somebody in HR, compare `access.places` for the people concerned with the value just before this change and with the new one. Where it went from "somebody" to "empty", keep (person, HR person); drop the row when the place is filled again. Two steps then count without keeping a first value, and an old move counts for nothing. Add the four histories above as tests. For the message: tell the lead as in `private.send_update_reminders`, without asking whether they can still read the record, and close what they were asked if they cannot.
+
+### N-2 (Low): "Approve a new joiner" is no longer in the digest of the Business Head and the Founder
+
+`delivery.open_records` asks `public.can_see_record`, which answers "HR only" for `joiner_setup`. The Business Head and the Founder do read the sheet (`joiner_setups`: 1 row each) and are the ones who approve it. A "setup_request" message to 02 that failed on every channel: not listed. Before 20261227166000 there was no such check. For the same reason the alert `joiner_setup_stale` would stand there with its rule name only (read, not run). The bell and Home still have it. Fix: in `open_records`, ask `public.can_see_joiner_setup_row` for this type. I compared the other record types of alerts by name: all are known to `can_see_record`.
+
+## Tried, and held
+
+- HR ends a cover, changes what it covers, files a cover for the Team Lead, writes a cover from the Employee to the stand-in, makes a new department and moves the Employee there: refused.
+- Leave the Team Lead asked for and HR approved: HR decides, and 9 and 02 are told once each.
+- Another HR person decides after the first one's act. That is as designed; the Business Head is told.
+- `place_acts`: nobody signed in reads it. A system change writes it without a person and holds nobody back. A hand-over by HR writes one row per moved person: harmless while the old lead has left, but N-1 a applies if the old lead stays. The import function only updates its own bookkeeping (read, not run).
+- `access.ask_waiting()`: nobody asked twice (1,664, then 0). It took 12 s for 660 waiting requests and 4 s when there was nothing to do; the job runs hourly, so this is fine.
+- Joining, tests: 24 files, 4,407 tests, 0 failed (access/01, 02, 06, 07, 08; helpers/03; delivery/03, 08_digest_failed, 09; rls/01, 02, 03, 27, 40, 90, 91; triggers/people, person_setup, daily_update_roles; alerts/04; kpis/06; handover/01; imports/golive; schema/00). The full suite and `perf/93`, `94` were not run again.
+
+FAIL

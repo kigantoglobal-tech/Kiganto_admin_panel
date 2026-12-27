@@ -197,6 +197,7 @@ select is(
         'seo_keywords.guard_seo_position -> guard_seo_position',
         'seo_sites.guard_seo_sites -> guard_seo_sites',
         'services.guard_service_reach -> guard_top_only_columns',
+        'settings.guard_panel_opened_on -> guard_panel_opened_on',
         'settings.guard_settings -> guard_settings',
         'setup_requests.guard_columns -> guard_columns',
         'setup_requests.guard_request_decisions -> guard_request_decisions',

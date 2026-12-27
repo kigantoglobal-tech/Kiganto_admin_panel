@@ -256,8 +256,8 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - The Portal Admin delivers no work and writes none (04 §3): the role never owes one, is not reminded and raises no alert (`private.writes_daily_updates`).
   - Holidays and the person's non-working days are skipped.
   - **From when:** from the first working day after HR added the person, not before their joining date, also when they have never signed in (user decision, 2026-12-27; `work.in_panel_on`). The alert, the boards, the home page, the lines of a brand and the KPIs ask the same function. A Team Lead's weekly summary is owed from the first full week. A week is judged by who led the department when it was due (audit log), so a new Team Lead does not turn the missed weeks of the former one into "Not due".
-  - **Not before the panel was opened** (`work.panel_opened_on`): the day on which the first Employee signed in. People who only load data before go-live have other roles, so nobody has a missing update for the days between the load of the company and the opening. From the opening day on, whoever has not signed in counts as missing.
-  - **The reminder** goes to everybody who owes an update. Who never signed in has no bell yet and gets it by email. `joiner_not_signed_in` tells HR about new joiners as before.
+  - **Not before the panel was opened** (`settings.panel_opened_on`): a day that is written down once, when somebody who is an Employee at that moment signs in for the first time. No later change of a role and no later sign-in moves it. The Founder and the Business Head can correct it, or enter go-live day beforehand, under Admin, Settings; each change is in the audit log. Empty means not open yet: nobody owes anything. So nobody has a missing update for the days between the load of the company and the opening. From the opening day on, whoever has not signed in counts as missing.
+  - **The reminder** goes to everybody who owes an update. Who never signed in has no bell yet and gets it by email, on the first five working days on which they owe an update; after that only the alerts speak. `joiner_not_signed_in` tells HR about new joiners as before.
 - **Weekly summary:** each Team Lead submits one by Monday 11:00, covering milestones, deliverables, client issues, blockers, next priorities and decisions needed.
 - **Visibility:**
   - the author, their Team Lead and managers up the line, the Founder and the Business Head;
@@ -607,7 +607,7 @@ All times IST. The jobs run as pg_cron in Postgres, on staging and production on
 | Job | When | What |
 |---|---|---|
 | `alerts.run('15m')` | every 15 min | Work, remarks, client issues, staleness rules |
-| `private.send_update_reminders()` | every 15 min, all day | The daily update reminder: from `settings.daily_update_reminder` until the cut-off (12:30 to 18:30), once a day for each person; by email to whoever never signed in (P4-T11; before, only from 15:30 to 19:15) |
+| `private.send_update_reminders()` | every 15 min, all day | The daily update reminder: from `settings.daily_update_reminder` until the cut-off (12:30 to 18:30), once a day for each person; by email to whoever never signed in, on their first five working days (P4-T11; before, only from 15:30 to 19:15) |
 | `alerts.run('hourly')` | hourly :05 | Ads, access, blockers, handoffs |
 | `alerts.run('daily')` | 08:00, 09:00, 10:00 | Sales, billing, studio, deliverables, decisions |
 | `dispatch` (edge) | every minute | Push, email and WhatsApp sends |

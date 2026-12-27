@@ -453,8 +453,8 @@ The table is generated in [`03a-alert-rules.generated.md`](03a-alert-rules.gener
 | critical | yes | yes, ignores quiet hours | at once | yes, if the person opted in |
 
 - **Quiet hours** default to 21:00-08:00 IST, set per person. Push and email are held until the end of quiet hours, except critical items.
-- **Digest at 09:00.** One email listing open assigned remarks, overdue items, alerts I own, reviews waiting, and replies I have not read (one line for each remark; each reply is listed in one digest only). It is skipped when there is nothing.
-- **Before the first sign-in** there is no bell and no push. The reminder of the daily update, which has no email otherwise, then goes by email at once (`delivery.plan`; user decision, 2026-12-27).
+- **Digest at 09:00.** One email listing open assigned remarks, overdue items, alerts I own, reviews waiting, and replies I have not read (one line for each remark; each reply is listed in one digest only). It is skipped when there is nothing. It names only what its reader can open when it is made: a message about a record they lost is left out, and an alert about one is named by its rule only.
+- **Before the first sign-in** there is no bell and no push. The reminder of the daily update, which has no email otherwise, then goes by email at once, on the first five working days only: the Google account may not exist, and then each one bounces (`delivery.plan`, `private.send_update_reminders`; user decision, 2026-12-27).
 - **Muting:** a person can mute replies on a thread, or a notification kind. Kinds marked "cannot mute" (assigned, mention, escalation, overdue, decision needed, meeting conflict) can only move between channels; in-app stays on.
 - **Email** is sent from the address chosen in Q-03, with a one-click link to the deep link. Replying by email is not supported in phase 1 (the email says so).
 - **WhatsApp** uses the WhatsApp Cloud API with approved utility templates, only for critical items and only for people who opted in with their work phone. The client daily report also goes over WhatsApp to client contacts with `whatsapp_opt_in = true` (F15).

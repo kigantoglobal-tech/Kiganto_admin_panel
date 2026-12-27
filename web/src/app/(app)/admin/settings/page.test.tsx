@@ -373,6 +373,44 @@ describe("/admin/settings", () => {
     );
   });
 
+  it("the opening day is a day, asked about once more, and may be empty", async () => {
+    const DAY = {
+      type: "date",
+      earliest: "2020-01-01",
+      days_ahead: 366,
+      empty: true,
+    };
+    answers.settings_overview.data = [row("panel_opened_on", "", DAY)];
+    saveSetting
+      .mockResolvedValueOnce({ confirm: true })
+      .mockResolvedValueOnce({ saved: true });
+    await renderAs("business_head");
+    const opened = card("panel_opened_on");
+    const field = opened.getByLabelText("Day the panel was opened");
+    expect(field).toHaveAttribute("type", "date");
+    expect(field).toHaveValue("");
+    fireEvent.change(field, { target: { value: "2027-01-04" } });
+    fireEvent.click(
+      opened.getByRole("button", { name: "Save Day the panel was opened" }),
+    );
+    expect(
+      await opened.findByRole("group", {
+        name: "Change Day the panel was opened?",
+      }),
+    ).toHaveTextContent("everybody owes a daily update");
+    fireEvent.click(opened.getByRole("button", { name: "Change it" }));
+    await waitFor(() =>
+      expect(saveSetting).toHaveBeenLastCalledWith(
+        expect.objectContaining({ value: "2027-01-04", confirmed: true }),
+      ),
+    );
+    // Who only reads it: the day in words, or that there is none.
+    expect(valueText({ type: "date" }, "2027-01-04")).toMatch(/4 Jan/);
+    expect(valueText({ type: "date" }, "")).toBe("Not set");
+    // Taken out again: an empty text, not a missing value.
+    expect(fromDraft({ type: "date" }, "")).toEqual({ value: "" });
+  });
+
   it("the way to all changes stays when no earlier change is at hand", async () => {
     answers.config_changes.data = [];
     await renderAs("founder");
@@ -424,7 +462,7 @@ describe("the words and the values", () => {
   it("reads the seed, and has words for the keys of today", () => {
     // Not every key: one that a later task adds shows by its description.
     expect(seeded.length).toBeGreaterThanOrEqual(25);
-    expect(seeded.filter(({ key }) => key in KEYS)).toHaveLength(27);
+    expect(seeded.filter(({ key }) => key in KEYS)).toHaveLength(28);
   });
 
   it.each(seeded)("$key: the fields give back the stored value", (item) => {

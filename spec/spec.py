@@ -2567,6 +2567,7 @@ SETTINGS = {  # key: (value, description). Values marked Q-xx are placeholders u
     "daily_update_cutoff": ("18:30", "Latest time for the daily update (Q-11)"),
     "daily_update_reminder": ("12:30", "Reminder of the daily update (Q-11)"),
     "weekly_summary_due": ({"weekday": 1, "time": "11:00"}, "Weekly summary due (Monday 11:00)"),
+    "panel_opened_on": ("", "The day the panel was opened to people; empty while it is not. No daily update or weekly summary is owed for an earlier day"),
     "client_daily_report_time": ("10:30", "Client daily report time, in the morning, about the day before (Q-10)"),
     "billing_rules": ({"min_monthly_per_category_paise": 3500000, "min_per_deed_paise": 10000000}, "Billing minimums (Q-15)"),
     "client_issue_sla_hours": ({"critical": 2, "high": 4, "medium": 10, "low": 20}, "Client issue response SLA in working hours (Q-13)"),

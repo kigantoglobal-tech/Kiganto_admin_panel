@@ -150,3 +150,65 @@ Web: typecheck, lint and format check exit 0. `pnpm test`: 3641 of 3643 passed; 
 ?? supabase/migrations/20261227070000_44_user_answers.sql
 ?? supabase/tests/helpers/03_user_answers.test.sql
 ```
+
+## Fix round (28 December 2026, after P5-round2-access-review.md)
+
+On p5-round2 9030101e, ten joined parts. Two migrations: `20261227165000_46_opening_day.sql`, `20261227166000_14m_digest_open_records.sql`. Nothing committed. This section replaces "The mark of the opening" above.
+
+### M-1: the opening day is written down once
+
+- **Where:** the setting `panel_opened_on`, a day or empty (not open yet). A setting, because it then has everything it needs: the page, the rule who may change it, the audit log and the list of earlier values.
+- **Written** by a trigger on `people.first_sign_in_at`, when the person is an Employee at that moment and the setting is empty. No later role, sign-in or exit touches it. A fault in it never keeps anybody from signing in.
+- **Corrected** by the Founder or the Business Head: Admin, Settings, **Day the panel was opened**. It asks once more before it saves. The other twelve roles cannot, HR and the Portal Admin included; each change is in the audit log with name, old and new day. Allowed: a day from 2020 to a year ahead, or empty, for every caller.
+- **It can be entered beforehand.** Then it does not matter who signs in during the load. docs/12 part 10 (step 1) recommends it; part 12 says how to check and correct it on go-live day.
+- **A database in use** gets the first sign-in in the audit log by somebody who was an Employee then (the log keeps the role of that moment), or the first sign-ins with the role of that time. Neither: empty.
+- The fallback "an account without a first sign-in counts from the start" is gone; it made the day `-infinity`. The seed's fictional company opened on 1 January 2020, so tests and staging behave as before.
+
+### L-4: the digest names only what its reader can open
+
+| Section | Now |
+|---|---|
+| Remarks waiting, to check, new replies | Asked before already |
+| Overdue tasks, reviews waiting | Nothing to ask: whoever has the task or reviews it always reads it (a test holds that) |
+| Alerts | When the record cannot be opened any more, the line is the name of the rule and opens the alert |
+| Held back | A message about such a record is left out and not marked as listed; one about an alert stands as above |
+
+A line about a person or a department stays, because everybody may read who works here. Speed, one digest with 2,000 held-back messages and 300 alerts: 31 to 53 ms before, 103 to 120 ms now; with about 400 different records 208 ms. At most 200 records are asked about in one digest; a message about an older one waits.
+
+Left: "You have access to X until ..." names X also after the access has ended. The person asked for X by name and sees it on their own request.
+
+### The reminder by email
+
+To whoever never signed in only on their first 5 working days, counted from the first day they owe an update. After that `joiner_not_signed_in` speaks for new joiners. **It does not cover people who worked here before the panel;** for them "Daily update missing" goes to their manager, as before.
+
+### Tests
+
+`imports/golive.test.sql` (91 to 108) repeats the review's M-1 cases in both directions, with HR changing the role. New `delivery/09_digest_open_records.test.sql` (17) repeats L-4. The rehearsal has an Employee who signs in on the day of the load and the Founder who corrects it (52 checks). The settings page has a test for the new field.
+
+Without the fixes they fail: old `panel_opened_on` 10 of 108, old `held_back` 7 of 17, no limit on the reminder 1.
+
+Also corrected: `golive.test.sql` logged a client issue at 09:00 today, which failed whenever it ran before 9 in the morning in India. It is yesterday now.
+
+### Real output
+
+Every database test file, on a fresh private database, in two parts at the same time:
+
+```
+kdb summary: files=99 tests=11026 failed_files=2
+kdb summary: files=98 tests=7695 failed_files=3
+```
+
+One of the five is the known gap (auth/session_check #10). The other four were tests that had to follow, and pass since:
+
+```
+ok rls/02_policy_shape.test.sql plan=16 ok=16        (list of guard triggers)
+ok rls/23_platform.test.sql plan=50 ok=50            (27 settings, was 26)
+ok rls/27_column_guards.test.sql plan=99 ok=99       (list of guard triggers)
+ok triggers/person_setup.test.sql plan=139 ok=139    (its person was added 20 days ago: past the five days of email)
+```
+
+Only these four test files changed after the full run; no migration did. Rehearsal on the same database: 52 of 52.
+
+An existing database (probe, rolled back): nobody signed in, empty; a Sales Executive signed in 40 days ago and is an Employee now, still empty; an Employee signed in 5 days ago and is a Team Lead now, the day 5 days ago.
+
+Web: typecheck, lint and format check exit 0. `pnpm test`: 3726 of 3728; `client-server` and `client-values` ran into the 5-second limit under load and pass alone (4 of 4). **Not run:** browser tests, the web build, the real Supabase stack.

@@ -173,10 +173,10 @@ function unlink(who: Person) {
 }
 
 /**
- * An Employee who has used the panel for two weeks and wrote no update: from
- * their first sign-in on, the panel counts as opened (work.panel_opened_on).
+ * An Employee who has used the panel for two weeks and wrote no update.
  * Everybody else here is as old as the test run and owes nothing before
- * tomorrow: without this person HR's board would have nothing to count.
+ * tomorrow: without this person HR's board would have nothing to count. The
+ * seed's company opened the panel long ago (settings.panel_opened_on).
  */
 const LONG_HERE: Person = {
   person: "e2e19000-0000-4000-8000-000000000009",
@@ -187,7 +187,7 @@ const LONG_HERE: Person = {
   fixture: true,
 };
 
-/** Added by HR before the panel was opened, and never signed in: missing all the same. */
+/** Added by HR and never signed in: missing all the same. */
 const NEVER_HERE: Person = {
   ...LONG_HERE,
   person: "e2e19000-0000-4000-8000-000000000010",
@@ -206,7 +206,7 @@ function addLongHere() {
   );
 }
 
-/** Records of people stay (G-02): afterwards these two have left, and the panel was not opened by them. */
+/** Records of people stay (G-02): afterwards these two have left. */
 function removeLongHere() {
   localSql(
     `update public.people set employment_status = 'exited', first_sign_in_at = null

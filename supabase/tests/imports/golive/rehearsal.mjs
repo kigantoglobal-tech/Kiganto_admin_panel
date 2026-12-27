@@ -72,6 +72,7 @@ async function empty() {
         execute format('update %s set %2$I = null where %2$I is not null', r.t, r.attname);
       end loop;
     end $$`);
+  await db.sql(`update public.settings set value = '""' where key = 'panel_opened_on'`);  // as reference.sql leaves it
   await db.sql(`insert into kiganto_environment.mark (name) values ('production') on conflict (only_one) do update set name = excluded.name;
     insert into public.allowed_email_domains (domain) values ('kigantoglobal.test') on conflict (domain) do nothing`);
 }
@@ -149,10 +150,20 @@ try {
   // ---- 4. The jobs, switched on a week later ----------------------------------------------------------------------------------
   const day = (n, from = p.today) => new Date(Date.parse(`${from}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
   const go = day(8);
-  // Whoever loads data signed in on the day of the load, the Employees on go-live day: that is when the panel counts as
-  // opened (work.panel_opened_on). Two of them never sign in.
+  // Everybody but two signed in on the day of the load, Employees too: the first of them wrote that day down as the opening.
+  // That was too early, so the Founder enters go-live day, as docs/12 says.
+  is(await db.sql("select work.panel_opened_on()"), p.today, "the first sign-in of an Employee wrote down that the panel is open");
+  await db.sql(`create function pg_temp.correct() returns jsonb language plpgsql as $$
+    declare v jsonb;
+    begin
+      update public.settings set value = '"${go}"' where key = 'panel_opened_on' returning value into v;
+      return v;
+    end $$; grant execute on function pg_temp.correct() to authenticated`);
+  const correct = "select pg_temp.correct()";
+  is(await p.value(HR, correct), null, "HR cannot correct it");
+  is(await p.value(FOUNDER, correct), go, "the Founder can, in the settings");
   await db.admin(`update public.people set first_sign_in_at = case when role = 'employee' then timestamptz '${go} 09:30+05:30' else timestamptz '${p.today} 09:30+05:30' end where auth_user_id is not null`);
-  is(await db.sql("select work.panel_opened_on()"), go, "the panel was opened on go-live day, not on the day of the load");
+  is(await db.sql("select work.panel_opened_on()"), go, "and the first sign-ins that are recorded later leave it");
   const monthOf = (d, n) => new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1 + n, 1)).toISOString().slice(0, 10);
   const loaded = monthOf(p.today, 0);
   const next = monthOf(loaded, 1);

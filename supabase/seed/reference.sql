@@ -113,6 +113,7 @@ insert into public.settings (key, value, description) values ('timezone', '"Asia
 insert into public.settings (key, value, description) values ('daily_update_cutoff', '"18:30"'::jsonb, 'Latest time for the daily update (Q-11)') on conflict (key) do nothing;
 insert into public.settings (key, value, description) values ('daily_update_reminder', '"12:30"'::jsonb, 'Reminder of the daily update (Q-11)') on conflict (key) do nothing;
 insert into public.settings (key, value, description) values ('weekly_summary_due', '{"weekday": 1, "time": "11:00"}'::jsonb, 'Weekly summary due (Monday 11:00)') on conflict (key) do nothing;
+insert into public.settings (key, value, description) values ('panel_opened_on', '""'::jsonb, 'The day the panel was opened to people; empty while it is not. No daily update or weekly summary is owed for an earlier day') on conflict (key) do nothing;
 insert into public.settings (key, value, description) values ('client_daily_report_time', '"10:30"'::jsonb, 'Client daily report time, in the morning, about the day before (Q-10)') on conflict (key) do nothing;
 insert into public.settings (key, value, description) values ('billing_rules', '{"min_monthly_per_category_paise": 3500000, "min_per_deed_paise": 10000000}'::jsonb, 'Billing minimums (Q-15)') on conflict (key) do nothing;
 insert into public.settings (key, value, description) values ('client_issue_sla_hours', '{"critical": 2, "high": 4, "medium": 10, "low": 20}'::jsonb, 'Client issue response SLA in working hours (Q-13)') on conflict (key) do nothing;

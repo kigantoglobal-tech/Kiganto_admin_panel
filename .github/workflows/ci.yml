@@ -170,7 +170,7 @@ jobs:
   local:
     name: Database tests and e2e against local Supabase
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
         with:

@@ -1,4 +1,5 @@
 import { Download } from "lucide-react";
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { Problem } from "../_lib/contract";
@@ -48,7 +49,10 @@ export function ProblemsTable({
         </a>
       </div>
 
-      <div className="hidden overflow-x-auto rounded-lg border md:block">
+      <ScrollRegion
+        label={`Problems in ${fileName}`}
+        className="hidden rounded-lg border md:block"
+      >
         <table className="w-full text-[13px]">
           <caption className="sr-only">Problems in {fileName}</caption>
           <thead className="bg-surface-2 text-muted-foreground text-left">
@@ -76,7 +80,7 @@ export function ProblemsTable({
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollRegion>
 
       <ul
         className="flex flex-col gap-2 md:hidden"

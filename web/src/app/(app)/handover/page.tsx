@@ -8,6 +8,7 @@ import {
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { requireMe } from "@/lib/auth/require-me";
 import { roleLabel } from "@/lib/enums";
 import { formatDate, formatDateTime } from "@/lib/format";
@@ -123,7 +124,7 @@ function PeopleTable({
       <h2 id={id} className="text-base font-semibold">
         {title}
       </h2>
-      <div className="relative overflow-x-auto rounded-xl border">
+      <ScrollRegion label={`${title}, table`} className="rounded-xl border">
         <table className="w-full text-[13px]" aria-labelledby={id}>
           <thead className="bg-muted/40 text-muted-foreground text-left">
             <tr>
@@ -170,7 +171,7 @@ function PeopleTable({
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollRegion>
     </section>
   );
 }

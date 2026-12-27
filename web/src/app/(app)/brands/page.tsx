@@ -1,6 +1,7 @@
 import { ErrorState } from "@/components/data/ErrorState";
 import { PageRemarksBar } from "@/components/threads/PageRemarksBar";
 import { requireMe } from "@/lib/auth/require-me";
+import { FilterLink } from "../tasks/_components/BlockerHandoffNav";
 import { loadAlertBadges } from "../tasks/_shared/alert-badges";
 import { NewBrandForm } from "./_components/BrandEditForms";
 import { Disclosure } from "./_components/BrandForms";
@@ -12,12 +13,22 @@ import {
   loadBrands,
 } from "./_lib/brand-data";
 
-/** Brands (docs/09 §3): every brand the person can read, as RLS returns them. */
-export default async function BrandsPage() {
+/**
+ * Brands (docs/09 §3): every brand the person can read, as RLS returns them.
+ * ?view=mine (the Account Manager's Get started step) shows the ones handed
+ * to them.
+ */
+export default async function BrandsPage({
+  searchParams,
+}: {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const me = await requireMe();
   const mayAdd = setsAccountManager(me.role);
+  const manages = me.role === "account_manager";
+  const mine = manages && (await searchParams)?.view === "mine";
   const [load, managers] = await Promise.all([
-    loadBrands(me),
+    loadBrands(me, mine),
     mayAdd ? loadAccountManagers(me) : null,
   ]);
   if (!load) return <ErrorState title="Brands could not be loaded" />;
@@ -30,6 +41,16 @@ export default async function BrandsPage() {
       <div className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold">Brands</h1>
         <PageRemarksBar pageKey="brands" />
+        {manages ? (
+          <nav aria-label="Which brands" className="flex flex-wrap gap-2">
+            <FilterLink href="/brands" active={!mine}>
+              All I can see
+            </FilterLink>
+            <FilterLink href="/brands?view=mine" active={mine}>
+              Brands I manage
+            </FilterLink>
+          </nav>
+        ) : null}
       </div>
       {!mayAdd ? null : managers === null ? (
         <p role="alert" className="text-status-critical text-sm">

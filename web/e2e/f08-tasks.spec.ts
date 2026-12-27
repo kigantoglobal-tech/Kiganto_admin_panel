@@ -75,6 +75,8 @@ const WORKER: Person = {
 };
 
 const TITLE = "E2E14 write the March caption set";
+/** Recurring work of this file; every name starts so. */
+const RECURRING = "E2E14 weekly tracking check";
 
 async function ensureTestAccount(request: APIRequestContext, email: string) {
   const response = await request.post(`${SUPABASE_URL}/auth/v1/signup`, {
@@ -155,7 +157,12 @@ function removeTaskData() {
        where assigned_by in (:'lead', :'worker') or assignee_id in (:'lead', :'worker');
      delete from public.reviews where record_type = 'task' and record_id in (select id from e2e14_tasks);
      delete from public.task_events where task_id in (select id from e2e14_tasks);
-     delete from public.tasks where id in (select id from e2e14_tasks);`,
+     delete from public.tasks where id in (select id from e2e14_tasks);
+     create temp table e2e14_templates as select id from public.task_templates where name like 'E2E14%';
+     delete from public.task_events where task_id in (
+       select id from public.tasks where template_id in (select id from e2e14_templates));
+     delete from public.tasks where template_id in (select id from e2e14_templates);
+     delete from public.task_templates where id in (select id from e2e14_templates);`,
     { lead: LEAD.person, worker: WORKER.person },
   );
 }
@@ -435,6 +442,121 @@ test.describe("F8 tasks", () => {
         id: second,
       }),
     ).toBe("t");
+
+    await lead.context().close();
+    await worker.context().close();
+  });
+
+  // Recurring work (docs/02 F8, /tasks?tab=templates). The dates on the page
+  // are the web's own; the last part compares them with the job itself.
+  test("a Team Lead sets up recurring work; the job makes the dates the page showed; an employee only reads", async ({
+    browser,
+    request,
+  }) => {
+    test.setTimeout(180_000);
+    const HERE = "/tasks?tab=templates";
+    for (const who of [LEAD, WORKER]) unlink(who);
+    addFixture(LEAD);
+    addFixture(WORKER);
+    const lead = await newPage(browser);
+    await signInAndLink(lead, request, LEAD);
+
+    // 1. Added in plain words. Nothing is sent while a day is missing.
+    await lead.goto(`${HERE}&open=new`);
+    const form = lead.getByRole("form", { name: "Add recurring work" });
+    await form.getByLabel("Name (required)").fill(RECURRING);
+    await form
+      .getByLabel("Department (required)")
+      .selectOption({ label: "Social media" });
+    await form.getByLabel("How often (required)").selectOption("week");
+    await form.getByLabel("Task 1 (required)").fill("E2E14 check the tracking");
+    await form.getByRole("button", { name: "Add recurring work" }).click();
+    await expect(form.getByText("Choose at least one day.")).toBeVisible();
+    await expect(form.getByLabel("Name (required)")).toHaveValue(RECURRING);
+    await form.getByRole("checkbox", { name: "Tuesday" }).check();
+    await form.getByRole("button", { name: "Add recurring work" }).click();
+    await expect(lead.getByText(/^Added[.]/)).toBeVisible();
+    const id = localSql(
+      `select id from public.task_templates where name = :'name';`,
+      { name: RECURRING },
+    );
+    expect(id).toMatch(UUID);
+    expect(
+      localSql(
+        `select recurrence || ' ' || active || ' ' || (created_by = :'lead') from public.task_templates where id = :'id';`,
+        { id, lead: LEAD.person },
+      ),
+    ).toBe("FREQ=WEEKLY;BYDAY=TU true true");
+
+    // 2. Changed over a newer row: refused, and what was typed stays.
+    await lead.getByRole("link", { name: `Change ${RECURRING}` }).click();
+    const change = lead.getByRole("form", { name: "Change recurring work" });
+    await change.getByLabel("How often (required)").selectOption("day");
+    localSql(
+      `update public.task_templates set items = items || '[{"title": "E2E14 second"}]' where id = :'id';`,
+      { id },
+    );
+    await change.getByRole("button", { name: "Save changes" }).click();
+    await expect(change.getByText(/^Nothing was changed[.]/)).toBeVisible();
+    await expect(change.getByLabel("How often (required)")).toHaveValue("day");
+    await change.getByRole("button", { name: "Load the new values" }).click();
+    await expect(change.getByLabel("Task 2 (required)")).toHaveValue(
+      "E2E14 second",
+    );
+    await change.getByLabel("How often (required)").selectOption("day");
+    await change.getByRole("button", { name: "Save changes" }).click();
+    await expect(change.getByText("Saved.")).toBeVisible();
+
+    // 3. The job makes tasks on exactly the dates the page shows. It is held to
+    //    this template, for a lead that is the one of the department, and undone.
+    await lead.goto(HERE);
+    const card = lead.locator(`[data-template="${id}"]`);
+    const shown = await card
+      .locator("[data-next-dates]")
+      .getAttribute("data-next-dates");
+    const made = localSql(
+      `begin;
+       update public.task_templates set active = false where id <> :'id';
+       select tasks.create_recurring((now() at time zone 'Asia/Kolkata')::date + 1) > 0;
+       select string_agg(day, ' ' order by day) from (
+         select distinct to_char(t.due_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD') as day
+         from public.tasks t where t.template_id = :'id' order by 1 limit 3) d;
+       rollback;`,
+      { id },
+    );
+    // Every working day, due the same day: the due days are the dates.
+    expect(made).toBe(`t\n${shown}`);
+    expect(shown?.split(" ")).toHaveLength(3);
+
+    // 4. Off and on again.
+    const active = () =>
+      localSql(`select active from public.task_templates where id = :'id';`, {
+        id,
+      });
+    await card.getByRole("button", { name: `Switch off ${RECURRING}` }).click();
+    await expect(card.getByText(/^Switched off/)).toBeVisible();
+    expect(active()).toBe("f");
+    await card.getByRole("button", { name: `Switch on ${RECURRING}` }).click();
+    await expect(card.getByText(/next dates/)).toBeVisible();
+    expect(active()).toBe("t");
+
+    // 5. An employee of the department reads it, and the database refuses a change.
+    const worker = await newPage(browser);
+    await signInAndLink(worker, request, WORKER);
+    await worker.goto(`${HERE}&open=${id}`);
+    await expect(
+      worker.locator(`[data-template="${id}"]`).getByText("E2E14 second"),
+    ).toBeVisible();
+    await expect(worker.getByRole("main").getByRole("form")).toHaveCount(0);
+    await expect(
+      worker.getByRole("link", { name: "Add recurring work" }),
+    ).toHaveCount(0);
+    asPerson(
+      WORKER,
+      `update public.task_templates set active = false where id = :'id'`,
+      { id },
+    );
+    expect(active()).toBe("t");
 
     await lead.context().close();
     await worker.context().close();

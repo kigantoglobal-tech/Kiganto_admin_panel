@@ -2,6 +2,7 @@ import { ExternalLink, Swords } from "lucide-react";
 import type { ReactNode } from "react";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { keyId } from "@/components/threads/model";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { formatDate, formatDateTime } from "@/lib/format";
@@ -256,12 +257,7 @@ function EarlierWeeks({
   return (
     <>
       {/* relative: hidden text inside would otherwise widen the page at 375 px. */}
-      <div
-        role="region"
-        aria-label={label}
-        tabIndex={0}
-        className="focus-visible:ring-ring/50 relative overflow-x-auto rounded-lg border outline-none focus-visible:ring-3"
-      >
+      <ScrollRegion label={label} className="rounded-lg border">
         <table className="w-full text-sm">
           <caption className="sr-only">{label}</caption>
           <thead className="text-muted-foreground text-xs">
@@ -325,7 +321,7 @@ function EarlierWeeks({
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollRegion>
       <p className="text-muted-foreground mt-2">
         {earlier.length >= WEEKS - 1
           ? `Only the newest ${WEEKS - 1} lines are shown. `

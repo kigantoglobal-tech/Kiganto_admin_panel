@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { enumLabel } from "@/lib/enums";
 import { formatDate, formatRupees } from "@/lib/format";
 import type { ReceivedPayment } from "../_lib/data";
@@ -15,7 +16,7 @@ export function PaymentTable({
 }) {
   const across = rows.some((row) => row.invoice);
   return (
-    <div className="overflow-x-auto rounded-xl border">
+    <ScrollRegion label={caption} className="rounded-xl border">
       <table className="w-full text-[13px]" aria-label={caption}>
         <thead className="bg-muted/40 text-muted-foreground text-left">
           <tr>
@@ -98,6 +99,6 @@ export function PaymentTable({
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollRegion>
   );
 }

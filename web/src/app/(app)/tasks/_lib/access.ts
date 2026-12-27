@@ -33,6 +33,15 @@ export function tasksAccess(role: AppRole): TasksAccess {
   return FILERS.includes(role) ? "work" : "own";
 }
 
+/**
+ * Who sets up the recurring work of every department (the task_templates
+ * policies): the Business Head; a Team Lead does it for the departments they
+ * lead. P2-T11 adds the Founder in the policies: this then asks isTop.
+ */
+export function writesEveryTemplate(role: AppRole): boolean {
+  return role === "business_head";
+}
+
 const PROJECT_ROLES: readonly AppRole[] = [
   "founder",
   "business_head",

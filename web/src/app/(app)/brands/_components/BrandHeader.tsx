@@ -135,7 +135,7 @@ export function BrandAlerts({
               <AlertLink
                 alertId={alert.id}
                 href={href}
-                className="min-w-0 flex-1 underline-offset-4 hover:underline"
+                className="min-w-0 flex-1 basis-56 underline-offset-4 hover:underline"
               >
                 <span className="font-medium">{alert.title}</span>
                 <span className="text-muted-foreground block text-xs">

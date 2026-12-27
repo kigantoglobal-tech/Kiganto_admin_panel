@@ -278,7 +278,10 @@ test.describe("P4-T09 handover, and people and roles (F24)", () => {
     const work = hr.getByRole("region", { name: "Still with them" });
     await expect(work).toContainText("1 department to lead");
     await expect(work).toContainText("2 tasks");
-    const leaving = hr.getByRole("region", { name: "Leaving" });
+    const leaving = hr.getByRole("region", {
+      name: "Leaving",
+      exact: true,
+    });
     await leaving
       .getByLabel("Last working day", { exact: true })
       .fill(dayFromNow(14));
@@ -386,7 +389,10 @@ test.describe("P4-T09 handover, and people and roles (F24)", () => {
     await leaver.goto("/tasks");
     await expect(leaver.getByRole("heading", { level: 1 })).toBeVisible();
     await hr.goto(`/admin/people-roles?person=${LEAVER.id}`);
-    const out = hr.getByRole("region", { name: "Leaving" });
+    const out = hr.getByRole("region", {
+      name: "Leaving",
+      exact: true,
+    });
     await out.getByLabel("Last working day", { exact: true }).fill("");
     await out.getByRole("checkbox", { name: /already left/ }).check();
     await out.getByRole("checkbox", { name: /still with/ }).check();

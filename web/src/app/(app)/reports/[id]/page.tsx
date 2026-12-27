@@ -96,7 +96,7 @@ export default async function ReportPage({
           anchor: null,
         })}
       >
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1">
           <Link
             href={list.href}
             className="text-link w-fit max-w-full text-sm break-words underline-offset-4 hover:underline"

@@ -5,10 +5,13 @@ import {
   loadAlertBadges,
 } from "../../../tasks/_shared/alert-badges";
 import { istToday } from "../../../updates/_lib/dates";
-import type {
-  DeliverableRow,
-  LoadedScope,
-  SowPeriod,
+import {
+  type DeliverableRow,
+  type LoadedScope,
+  loadedScopes,
+  SCOPE_COLUMNS,
+  type ScopeRow,
+  type SowPeriod,
 } from "./DeliverablesModel";
 
 /**
@@ -47,9 +50,7 @@ export async function loadDeliverables(
     }),
     supabase
       .from("sows")
-      .select(
-        "id, status, start_on, end_on, signed_on, imported_on, updated_at, contract:contracts(number)",
-      )
+      .select(`${SCOPE_COLUMNS}, opportunity_id`)
       .eq("brand_id", brandId)
       .order("version", { ascending: false })
       .limit(50),
@@ -74,27 +75,7 @@ export async function loadDeliverables(
       .reverse()
       .map((m) => ({ month: m, rows: rows.filter((r) => r.month === m) })),
     sows: (sows.data ?? []) as SowPeriod[],
-    loaded: (
-      (sows.data ?? []) as unknown as (Omit<
-        LoadedScope,
-        "version" | "contract" | "imported_on"
-      > & {
-        imported_on: string | null;
-        updated_at: string;
-        contract: { number: string | null } | null;
-      })[]
-    ).flatMap(({ updated_at, contract, imported_on, ...s }) =>
-      imported_on && s.status === "signed" && (!s.end_on || s.end_on >= today)
-        ? [
-            {
-              ...s,
-              imported_on,
-              version: updated_at,
-              contract: contract?.number ?? null,
-            },
-          ]
-        : [],
-    ),
+    loaded: loadedScopes((sows.data ?? []) as unknown as ScopeRow[], today),
     alerts: await loadAlertBadges(
       "monthly_deliverable",
       current.map((row) => row.id),

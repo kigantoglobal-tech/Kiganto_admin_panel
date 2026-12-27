@@ -458,16 +458,18 @@ export function ImportsWorkspace({
                     thing you deliver and how many a month. Only for contracts
                     that were loaded from a file, and only what was signed
                     before that day. It counts from the day you load it: earlier
-                    months are not opened. A mistake can be taken back for 30
-                    days, on the brand&apos;s page under This month.
+                    months are not opened. Until something is delivered on it, a
+                    mistake can be taken back for 30 days, on the brand&apos;s
+                    page under This month.
                   </li>
                 ) : null}
                 {offered("payments") ? (
                   <li>
                     Payments: name the invoice by its number, with the client
                     beside it. A payment with the same invoice, amount, date and
-                    reference as one that is there is refused; a second one
-                    needs its own reference.
+                    reference as one that is there is refused. Read what the
+                    check asks before you apply: it cannot tell two payments
+                    apart when one has no reference.
                   </li>
                 ) : null}
                 {offered("holidays") ? (

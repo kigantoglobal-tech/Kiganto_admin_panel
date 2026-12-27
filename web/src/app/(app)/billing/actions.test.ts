@@ -293,7 +293,9 @@ describe("recordPayment", () => {
   });
 
   it("warns about the same payment, and records it once confirmed (M-3)", async () => {
-    queue.payments = [{ data: [{ id: "p" }], error: null }];
+    queue.payments = [
+      { data: [{ id: "p", reference: "utr–123 45" }], error: null },
+    ];
     const state = await recordPayment({}, form(payment));
     expect(state.fields?.confirm_duplicate).toMatch(/already on this invoice/);
     expect(state.values?.amount).toBe("500");
@@ -306,6 +308,26 @@ describe("recordPayment", () => {
     ).resolves.toEqual({ saved: true });
     expect(sent("insert")).toHaveLength(1);
     expect(sent("insert")[0][1]).not.toHaveProperty("confirm_duplicate");
+  });
+
+  it("a payment without a reference is asked about, one with another reference is not", async () => {
+    queue.payments = [{ data: [{ id: "p", reference: null }], error: null }];
+    expect(
+      (await recordPayment({}, form(payment))).fields?.confirm_duplicate,
+    ).toMatch(/already on this invoice/);
+    queue.payments = [{ data: [{ id: "p", reference: "UTR 9" }], error: null }];
+    expect(await recordPayment({}, form(payment))).toEqual({ saved: true });
+  });
+
+  it("asks about a high TDS and a year before 2010, and names both", async () => {
+    const state = await recordPayment(
+      {},
+      form({ ...payment, tds: "200", received_on: "0202-12-02" }),
+    );
+    expect(state.fields?.confirm_duplicate).toBe(
+      "The TDS is more than 20 percent of this payment. The date is before 2010. Tick the box if this is right.",
+    );
+    expect(sent("insert")).toEqual([]);
   });
 
   it("does not save when the repeat check failed", async () => {

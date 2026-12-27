@@ -1,7 +1,7 @@
 -- P5 loose ends C: who leads a department and heads a unit (20261226241000_32b_leads), by direct access as each of the 14
 -- seeded users. Fictional rows in a rolled-back transaction.
 begin;
-select plan(38);
+select plan(40);
 update public.people set auth_user_id = id where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create function pg_temp.p(n int) returns uuid language sql immutable as $$ select ('a0000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
 create function pg_temp.h(n int) returns uuid language sql immutable as $$ select ('c5100000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
@@ -113,6 +113,12 @@ select is(pg_temp.act(pg_temp.p(11), format('select (leaves_on is not null)::tex
 update public.people set exit_on = work.local_date(now()) - 1 where id = pg_temp.h(2);
 select is(pg_temp.act(pg_temp.p(2), format('select problem from public.lead_posts() where id = %L', pg_temp.d('tech'))), 'LC Second no longer works here', 'a lead who has left is a problem');
 select is(pg_temp.lead(pg_temp.p(2), 'department', pg_temp.d('tech'), null), 'true', 'nobody can lead it, until somebody does');
+
+update public.people set auth_user_id = null, joined_on = work.local_date(now()) + 40 where id = pg_temp.h(2);
+update public.people set exit_on = null where id = pg_temp.h(2);
+select is(pg_temp.act(pg_temp.p(2), format('select string_agg(name || coalesce('' '' || hint, ''''), '','' order by name) from public.lead_choices(''department'', %L)', pg_temp.d('tech'))),
+  'LC First,LC Second starts on ' || to_char(work.local_date(now()) + 40, 'FMDD Mon YYYY'), 'who starts later can be chosen, and it says so');
+select is(pg_temp.lead(pg_temp.p(2), 'department', pg_temp.d('tech'), pg_temp.h(2)) || pg_temp.act(pg_temp.p(11), format('select hint ~ ''^starts on'' and problem is null from public.lead_posts() where id = %L', pg_temp.d('tech'))), 'truetrue', 'and so does the list');
 
 -- ---- Handover asks the same question
 update public.departments set lead_person_id = pg_temp.h(1) where code = 'tech';

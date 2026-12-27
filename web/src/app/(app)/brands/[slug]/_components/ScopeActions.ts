@@ -8,8 +8,8 @@ import { createClient } from "@/lib/supabase/server";
 import type { BrandFormState } from "../../actions";
 
 /**
- * Ends what a client from before the panel has signed, or takes it back when
- * it was loaded wrongly (P5 loose ends C, docs/02 F6). public.end_loaded_sow
+ * Ends what a client from before the panel has signed, takes that last day off
+ * again, or takes the whole back when it was loaded wrongly (P5 loose ends C, docs/02 F6). public.end_loaded_sow
  * decides who may, and for how long (G-04).
  */
 const schema = z
@@ -21,11 +21,13 @@ const schema = z
       .regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a day.")
       .or(z.literal(""))
       .default(""),
+    /** There is a last day now, so an empty field takes it off. */
+    has_end: z.literal("yes").optional(),
     back: z.literal("on").optional(),
   })
-  .refine((v) => v.back === "on" || v.end_on !== "", {
+  .refine((v) => v.back === "on" || v.end_on !== "" || v.has_end, {
     path: ["end_on"],
-    message: "Choose the last day, or tick the box to take it back.",
+    message: "Choose the last day.",
   })
   .refine((v) => v.back !== "on" || v.end_on === "", {
     path: ["end_on"],
@@ -48,10 +50,11 @@ export async function endLoadedScope(
       fields[String(issue.path[0] ?? "form")] ??= issue.message;
     return { fields, values, error: "Check the marked fields." };
   }
-  const { id, seen, end_on } = parsed.data;
+  const { id, seen, end_on, back } = parsed.data;
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("end_loaded_sow", {
     p_id: id,
+    p_move: back ? "back" : end_on ? "end" : "keep",
     p_last_day: end_on || null,
     p_seen: seen,
   });

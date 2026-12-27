@@ -66,10 +66,11 @@ function ScopeFields({
     >
       <input type="hidden" name="id" value={row.id} />
       <input type="hidden" name="seen" value={row.version} />
+      {row.end_on ? <input type="hidden" name="has_end" value="yes" /> : null}
       <Field
         id={`${id}-end`}
         label="Last day"
-        hint="Nothing is planned after it. A new scope is written on a deal."
+        hint={`Nothing is planned after it. ${row.end_on ? "Empty takes the last day off again. " : ""}A new scope is written on a deal.`}
         error={state.fields?.end_on}
       >
         <input
@@ -91,8 +92,10 @@ function ScopeFields({
           <span>
             It was loaded wrongly: take it back
             <span className="text-muted-foreground block text-xs">
-              Its plan for this month goes, and the right one can be loaded
-              under Imports. Leave the last day empty.
+              Only while nothing was delivered on it. Its lines and their plan
+              for this month go, and work that names one of them has to name a
+              line of the new scope afterwards. Load the right one under
+              Imports. Leave the last day empty.
             </span>
           </span>
         </label>

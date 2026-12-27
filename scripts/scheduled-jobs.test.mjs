@@ -22,29 +22,43 @@ const code = (sql) => sql.replace(/^\s*--.*$/gm, "").replace(/\s--\s.*$/gm, "");
 /**
  * [{ name, cron, command }] of what the migrations schedule at the end. A function is what its last definition says, and
  * it counts only when a migration also calls it; edits of a function where it stands (a do block) are not followed.
+ * A job scheduled outside any function counts too, and cron.unschedule('name') takes away what stood before it.
  */
 export function scheduled(files) {
+  const FN = /create (?:or replace )?function private\.(schedule_\w+|sync_registry_\w+)\s*\([\s\S]*?\bas \$\$([\s\S]*?)\$\$;/g;
   const last = new Map();
-  let all = "";
-  for (const file of files.map(code)) {
-    all += file;
-    for (const m of file.matchAll(/create (?:or replace )?function private\.(schedule_\w+|sync_registry_\w+)\s*\([\s\S]*?\bas \$\$([\s\S]*?)\$\$;/g))
-      last.set(m[1], m[2]);
-  }
-  const jobs = [];
-  for (const [name, body] of last) {
-    if (name.startsWith("sync_registry_")) {
-      if (!last.has("schedule_sync_jobs")) continue;
+  const jobs = new Map();
+  // The jobs of one body, in the order of the text.
+  const run = (body) => {
+    for (const m of body.matchAll(/cron\.(?:schedule\('([^']+)',\s*'([^']+)',\s*(?:\$j\$([\s\S]*?)\$j\$|\$\$([\s\S]*?)\$\$|'((?:[^']|'')*)')|unschedule\('([^']+)')/g))
+      if (m[6]) jobs.delete(m[6]);
+      else jobs.set(m[1], { name: m[1], cron: m[2], command: m[3] ?? m[4] ?? m[5].replaceAll("''", "'") });
+  };
+  const registries = () => {
+    for (const [name, body] of last)
       // (job, edge function, provider, cadence, cron or null, token)
-      for (const m of body.matchAll(/\('([^']+)',\s*'([^']+)',\s*'[^']+',\s*'[^']+',\s*'([^']+)',\s*'[^']+'\)/g))
-        jobs.push({ name: `kiganto-${m[1].replaceAll(".", "-")}`, cron: m[3], command: m[2] });
-      continue;
+      if (name.startsWith("sync_registry_"))
+        for (const m of body.matchAll(/\('([^']+)',\s*'([^']+)',\s*'[^']+',\s*'[^']+',\s*'([^']+)',\s*'[^']+'\)/g))
+          jobs.set(`kiganto-${m[1].replaceAll(".", "-")}`, { name: `kiganto-${m[1].replaceAll(".", "-")}`, cron: m[3], command: m[2] });
+  };
+  // Which function gave which job: a later version of it without the job takes the job away.
+  const gave = new Map();
+  for (const file of files.map(code)) {
+    for (const m of file.matchAll(FN)) last.set(m[1], m[2]);
+    const rest = file.replace(FN, (all, name) => `\n--defined ${name}\n`);
+    for (const line of rest.matchAll(/--defined (\w+)|(?:select|perform) private\.(schedule_\w+)\(|cron\.(?:un)?schedule\([\s\S]*?\)\s*;/g)) {
+      if (line[1] || line[2]) {
+        const name = line[1] ?? line[2];
+        if (line[1] && !gave.has(name)) continue;
+        for (const job of gave.get(name) ?? []) jobs.delete(job);
+        const before = new Set(jobs.keys());
+        if (name === "schedule_sync_jobs") registries();
+        else run(last.get(name) ?? "");
+        gave.set(name, [...jobs.keys()].filter((job) => !before.has(job)));
+      } else run(line[0]);
     }
-    if (!new RegExp(`(select|perform) private\\.${name}\\(`).test(all)) continue;
-    for (const m of body.matchAll(/cron\.schedule\('([^']+)',\s*'([^']+)',\s*\$j\$([\s\S]*?)\$j\$\)/g))
-      jobs.push({ name: m[1], cron: m[2], command: m[3] });
   }
-  return jobs;
+  return [...jobs.values()];
 }
 
 /** [{ jobs: ["alerts.run('15m')"], when, built }] of the table in docs/02. */
@@ -124,4 +138,15 @@ test("a schedule in a comment, in a replaced function or in one that nobody call
   assert.equal(scheduled([fn("schedule_a", one)]).length, 0);
   assert.equal(scheduled([fn("schedule_a", one), "select private.schedule_a();"]).length, 1);
   assert.equal(scheduled([fn("schedule_a", one), "select private.schedule_a();", fn("schedule_a", "null;")]).length, 0);
+});
+
+test("a job scheduled outside a function counts, and one that is unscheduled later does not", () => {
+  const direct = "select cron.schedule('kiganto-b', '5 1 * * *', 'select b(''x'')');";
+  assert.deepEqual(scheduled([direct]), [{ name: "kiganto-b", cron: "5 1 * * *", command: "select b('x')" }]);
+  assert.equal(scheduled([direct, "select cron.unschedule('kiganto-b');"]).length, 0);
+  assert.equal(scheduled(["select cron.unschedule('kiganto-b');", direct]).length, 1);
+  const fn = `create function private.schedule_a() returns void language plpgsql as $$\nperform cron.schedule('kiganto-a', '0 1 * * *', $j$select a()$j$);\n$$;\nselect private.schedule_a();`;
+  assert.equal(scheduled([fn, "do $do$ begin perform cron.unschedule('kiganto-a'); end $do$;"]).length, 0);
+  // The one of 14_cron, which clears a database that is not staging or production, names no job.
+  assert.equal(scheduled([fn, "do $do$ begin perform cron.unschedule(j.jobid) from cron.job j where j.jobname like 'kiganto-%'; end $do$;"]).length, 1);
 });

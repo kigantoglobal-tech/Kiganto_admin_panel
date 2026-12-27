@@ -38,6 +38,7 @@ const post = (over: Partial<LeadPost> = {}): LeadPost => ({
   person_name: "Isha T.",
   person_role: "team_lead",
   leaves_on: null,
+  hint: null,
   problem: null,
   changed_at: "2026-12-01T06:00:00Z",
   changed_by: "Bharat T.",
@@ -60,12 +61,19 @@ const unit = post({
   person_role: null,
 });
 const choices = [
-  { person_id: ISHA, name: "Isha T.", role: "team_lead", leaves_on: null },
+  {
+    person_id: ISHA,
+    name: "Isha T.",
+    role: "team_lead",
+    leaves_on: null,
+    hint: null,
+  },
   {
     person_id: RAVI,
     name: "Ravi T.",
     role: "team_lead",
     leaves_on: "2027-01-05",
+    hint: "has not signed in yet",
   },
 ];
 const show = async (p: LeadPost | undefined, role: AppRole) =>
@@ -79,6 +87,17 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("the list", () => {
+  it("a lead who has not started yet is no problem, and it says so", () => {
+    render(
+      <LeadsList
+        posts={[post({ hint: "starts on 5 Feb 2027" })]}
+        role="founder"
+      />,
+    );
+    expect(screen.getByText(/, starts on 5 Feb 2027$/)).toBeVisible();
+    expect(screen.getByText(/Every department has a lead/)).toBeVisible();
+  });
+
   it("says in words that nobody leads a department, and what that means; a unit without a head is no problem", () => {
     render(<LeadsList posts={[unit, nobody]} role="business_head" />);
     expect(screen.getByRole("status")).toHaveTextContent("1 needs a look");
@@ -127,7 +146,7 @@ describe("one department", () => {
     ).toEqual([
       "Nobody",
       "Isha T., Team Lead",
-      `Ravi T., Team Lead, last day ${formatDate("2027-01-05")}`,
+      `Ravi T., Team Lead, last day ${formatDate("2027-01-05")}, has not signed in yet`,
     ]);
     expect(screen.getByText(/^Recurring work:/)).toBeVisible();
     expect(screen.getByText(/^These stay with Isha T\.: tasks/)).toBeVisible();

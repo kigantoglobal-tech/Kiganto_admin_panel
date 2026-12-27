@@ -55,7 +55,13 @@ const SALES = person(2, "sales_head", "sales", "E2E88 Sales head");
 const FINANCE = person(3, "finance", "finance", "E2E88 Finance");
 const ADMIN = person(4, "portal_admin", "management", "E2E88 Admin");
 const LEAD = person(5, "team_lead", "e2e88_desk", "E2E88 Lead");
-const PEOPLE = [HEAD, SALES, FINANCE, ADMIN, LEAD];
+const MANAGER = person(
+  6,
+  "account_manager",
+  "account_management",
+  "E2E88 Manager",
+);
+const PEOPLE = [HEAD, SALES, FINANCE, ADMIN, LEAD, MANAGER];
 const BRAND = "e2e88000-0000-4000-8000-000000000011";
 const CONTRACT = "e2e88000-0000-4000-8000-000000000012";
 const INVOICE = "e2e88000-0000-4000-8000-000000000013";
@@ -107,13 +113,18 @@ function addData() {
     );
   // The client, its contract as a file left it, and an invoice that is open.
   localSql(
-    `insert into public.brands (id, slug, name, kind, status) values (:'brand', 'e2e88-client', 'E2E88 Client', 'client', 'active');
+    `insert into public.brands (id, slug, name, kind, status, account_manager_id) values (:'brand', 'e2e88-client', 'E2E88 Client', 'client', 'active', :'manager');
      insert into public.contracts (id, brand_id, number, pricing_model, status, start_on, imported_on)
      values (:'contract', :'brand', 'E2E88-C1', 'retainer', 'active', '2024-04-01', current_date);
      insert into public.contract_services (contract_id, service_id) select :'contract', id from public.services where code = 'performance_marketing';
      insert into public.invoices (id, brand_id, contract_id, kind, number, period_month, issued_on, due_on, amount, gst, total, status, sent_on)
      values (:'invoice', :'brand', :'contract', 'tax_invoice', 'E2E88-INV-1', '2026-01-01', '2026-01-02', '2026-01-09', 1000000, 180000, 1180000, 'sent', '2026-01-02');`,
-    { brand: BRAND, contract: CONTRACT, invoice: INVOICE },
+    {
+      brand: BRAND,
+      contract: CONTRACT,
+      invoice: INVOICE,
+      manager: MANAGER.person,
+    },
   );
 }
 
@@ -207,18 +218,27 @@ test.describe("the first week with real people", () => {
     !ready,
     "needs Supabase, KIGANTO_TEST_SIGN_IN=on, E2E_TEST_PASSWORD and the local E2E_DATABASE_URL",
   );
-  test.describe.configure({ mode: "serial" });
+  // One after another, and each on its own: after a failure the next one starts
+  // with fresh data, and a person signs in when a test first needs them.
+  test.describe.configure({ mode: "default" });
 
   const sessions = new Map<string, Awaited<ReturnType<typeof signIn>>>();
-  const as = (who: (typeof PEOPLE)[number]) => sessions.get(who.person)!.page;
+  interface From {
+    browser: Browser;
+    request: APIRequestContext;
+  }
+  async function as(who: (typeof PEOPLE)[number], from: From) {
+    const open =
+      sessions.get(who.person) ??
+      (await signIn(from.browser, from.request, who));
+    sessions.set(who.person, open);
+    return open.page;
+  }
 
-  test.beforeAll(async ({ browser, request }) => {
-    test.setTimeout(180_000);
+  test.beforeAll(() => {
     removeData();
     PEOPLE.forEach(unlink);
     addData();
-    for (const who of [HEAD, SALES, FINANCE, ADMIN])
-      sessions.set(who.person, await signIn(browser, request, who));
   });
 
   test.afterAll(async () => {
@@ -227,8 +247,12 @@ test.describe("the first week with real people", () => {
     PEOPLE.forEach(unlink);
   });
 
-  test("a department without a lead is a problem in words; the Business Head sets one", async () => {
-    const page = as(HEAD);
+  test("a department without a lead is a problem in words; the Business Head sets one", async ({
+    browser,
+    request,
+  }) => {
+    test.setTimeout(120_000);
+    const page = await as(HEAD, { browser, request });
     await page.goto("/admin/people-roles");
     await page.getByRole("link", { name: /^Who leads what/ }).click();
     const row = page.locator(`[data-post="${DESK}"]`);
@@ -242,24 +266,27 @@ test.describe("the first week with real people", () => {
       page.getByRole("heading", { level: 2, name: "E2E88 desk" }),
     ).toBeVisible();
     const form = page.getByRole("form", { name: "Who leads E2E88 desk" });
-    await form
-      .getByLabel("Lead", { exact: true })
-      .selectOption({ label: "E2E88 Lead, Team Lead" });
+    await form.getByLabel("Lead", { exact: true }).selectOption(LEAD.person);
     await form.getByRole("button", { name: "Save the lead" }).click();
     await expect(form).toContainText("Saved. They are told.");
     await expectFits(page, "one department");
 
     await page.goto("/admin/people-roles?view=leads");
     await expect(row).toContainText("E2E88 Lead");
+    await expect(row).toContainText("has not signed in yet");
     await expect(row).toContainText("E2E88 Business head");
     await expect(row).not.toContainText("Nobody leads it");
   });
 
-  test("the Portal Admin reads it, and is offered the basic lists only", async () => {
-    const page = as(ADMIN);
+  test("the Portal Admin reads it, and is offered the basic lists only", async ({
+    browser,
+    request,
+  }) => {
+    test.setTimeout(120_000);
+    const page = await as(ADMIN, { browser, request });
     await page.goto("/admin/people-roles?view=leads");
     await expect(page.locator(`[data-post="${DESK}"]`)).toContainText(
-      "E2E88 Lead",
+      "E2E88 desk",
     );
     await expect(page.getByRole("link", { name: /^Change who/ })).toHaveCount(
       0,
@@ -276,9 +303,12 @@ test.describe("the first week with real people", () => {
     ]);
   });
 
-  test("what a client signed before the panel is loaded, planned this month, and taken back", async () => {
+  test("what a client signed before the panel is loaded, planned this month, and taken back", async ({
+    browser,
+    request,
+  }) => {
     test.setTimeout(180_000);
-    const page = as(SALES);
+    const page = await as(HEAD, { browser, request });
     await loadFile(
       page,
       "sows",
@@ -298,6 +328,14 @@ test.describe("the first week with real people", () => {
     await expect(month).toContainText("contract E2E88-C1 covers was signed on");
     await expectFits(page, "the client's page");
 
+    // The Head of Sales reads it and ends nothing: that takes who approves a SOW.
+    const sales = await as(SALES, { browser, request });
+    await sales.goto("/brands/e2e88-client");
+    await expect(sales.locator("#deliverables")).toContainText(
+      "contract E2E88-C1 covers was signed on",
+    );
+    await expect(sales.getByText("End it or take it back")).toHaveCount(0);
+
     await month.getByText("End it or take it back").click();
     const form = month.getByRole("form", {
       name: "End what contract E2E88-C1 covers",
@@ -307,11 +345,14 @@ test.describe("the first week with real people", () => {
     await expect(month).toContainText("No signed SOW yet");
   });
 
-  test("Finance loads a payment by the invoice number; the same file again is refused", async () => {
+  test("Finance loads a payment by the invoice number; the same file again is refused", async ({
+    browser,
+    request,
+  }) => {
     test.setTimeout(120_000);
-    const page = as(FINANCE);
+    const page = await as(FINANCE, { browser, request });
     const file =
-      "brand_slug,invoice_number,amount_inr,received_on,method,reference,tds_inr\r\ne2e88-client,E2E88-INV-1,11800,2026-01-10,neft,E2E88-UTR-1,\r\n";
+      "brand_slug,invoice_number,amount_inr,received_on,method,reference,tds_inr\r\ne2e88-client,E2E88-INV-1,11800,2026-01-10,bank_transfer,E2E88-UTR-1,\r\n";
     await loadFile(page, "payments", file, "1 row");
     await page.goto(`/billing/${INVOICE}`);
     await expect(

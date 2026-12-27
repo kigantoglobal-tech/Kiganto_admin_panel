@@ -4,7 +4,8 @@
 --   brand_slug fills no column of a payment. It is compared with the client of the invoice, so that a mistyped number
 --   that happens to be another client's books nothing. It is required beside invoice_number.
 --   The same payment (invoice, amount, date and reference, not cancelled) is refused, within a file and against what is
---   there; the form asks for a tick in that case, a file has nobody to ask. A second one needs its own reference.
+--   there, whatever the capitals, spaces and dashes of the reference; a second one has its own. When one of the two has no
+--   reference nobody can tell, so the check asks: private.payment_notes, which also names what looks wrong and may be right.
 --   Amounts above zero, no TDS below zero, no day ahead, no void invoice or credit note, no card or account number:
 --   guard_payments and the cells, as before. A reference has at most 60 characters, as in the form.
 do $$
@@ -36,7 +37,9 @@ begin
      '        if v_row_errs = ''[]'' and cardinality(v_cols) > 0 then
           v_row_errs := private.import_row_problems(v_sheet, v_rowno, a_header, v_rec);
         end if;
-        if v_row_errs = ''[]'' and cardinality(v_cols) = 0 then')
+        if v_row_errs = ''[]'' and cardinality(v_cols) = 0 then'),
+    ('public.import_rows(uuid,text[],jsonb,boolean)', 'v_errors || private.sheet_notes(v_sheet)',
+     'v_errors || private.sheet_notes(v_sheet) || private.payment_notes(v_sheet)')
   loop
     v_def := pg_get_functiondef(v_fn::regprocedure);
     if length(v_def) - length(replace(v_def, v_old, '')) <> length(v_old) then
@@ -45,6 +48,44 @@ begin
     execute replace(v_def, v_old, v_new);
   end loop;
 end $$;
+
+-- "UTR 12-34" and "utr1234": one reference. Null for none.
+create function private.payment_reference_key(p_reference text) returns text
+  language sql immutable set search_path = public, pg_temp as $$
+  select nullif(replace(private.contract_number_key(p_reference), '-', ''), '');
+$$;
+revoke all on function private.payment_reference_key(text) from public, anon;
+grant execute on function private.payment_reference_key(text) to authenticated, service_role;
+
+-- Questions about payments that passed the check, beside private.sheet_notes: nothing is refused. Read as the uploader. No
+-- amounts, because the Portal Admin reads the imports too.
+create function private.payment_notes(p_sheet text) returns jsonb
+  language sql stable security invoker set search_path = public, pg_temp as $$
+  with loaded as (
+    select p.*, i.number, coalesce(i.total, i.amount + i.gst) as due from public.payments p join public.invoices i on i.id = p.invoice_id
+    where p_sheet = 'payments' and p.created_at = now() and p.cancelled_at is null
+  ), asked as (
+    select distinct l.number, 1 as n, format('Invoice %s: a payment of the same amount on %s is there twice, and one of them has no reference. If it is the same payment, leave it out of the file.', l.number, to_char(l.received_on, 'YYYY-MM-DD')) as message
+    from loaded l join public.payments q on q.invoice_id = l.invoice_id and q.id <> l.id and q.amount = l.amount
+      and q.received_on = l.received_on and q.cancelled_at is null
+    where private.payment_reference_key(l.reference) is null or private.payment_reference_key(q.reference) is null
+    union
+    select l.number, 2, format('Invoice %s: with this file more was received than is due. Compare the amounts.', l.number)
+    from loaded l join public.payments q on q.invoice_id = l.invoice_id and q.cancelled_at is null
+    group by l.number, l.id, l.due having sum(q.amount + coalesce(q.tds, 0)) > l.due
+    union
+    select l.number, 3, format('Invoice %s: the TDS is more than 20 percent of the payment of %s. Check it.', l.number, to_char(l.received_on, 'YYYY-MM-DD'))
+    from loaded l where l.tds * 5 > l.amount + l.tds
+    union
+    select l.number, 4, format('Invoice %s: a payment is dated %s, before 2010. Check the year.', l.number, to_char(l.received_on, 'YYYY-MM-DD'))
+    from loaded l where l.received_on < '2010-01-01'
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('row', null, 'column', null, 'message', a.message) order by a.number, a.n, a.message), '[]') from asked a;
+$$;
+comment on function private.payment_notes(text) is
+  'P5 loose ends C: what public.import_rows asks about a payments sheet whose rows all passed: a payment that may be there already, more than is due, a high TDS, a year before 2010. No amounts.';
+revoke all on function private.payment_notes(text) from public, anon;
+grant execute on function private.payment_notes(text) to authenticated, service_role;
 
 -- What is wrong with a row as a whole, before it is written: read as the uploader. [] when nothing is.
 create function private.import_row_problems(p_sheet text, p_row int, p_headers text[], p_rec jsonb) returns jsonb
@@ -71,7 +112,8 @@ begin
     elsif exists (select 1 from public.payments p
                   where p.invoice_id = (p_rec ->> 'invoice_id')::uuid and p.amount = (p_rec ->> 'amount')::bigint
                     and p.received_on = (p_rec ->> 'received_on')::date
-                    and p.reference is not distinct from p_rec ->> 'reference' and p.cancelled_at is null) then
+                    and private.payment_reference_key(p.reference) = private.payment_reference_key(p_rec ->> 'reference')
+                    and p.cancelled_at is null) then
       v_message := 'this payment is recorded already: same invoice, amount, date and reference. If it is a second one, give it its own reference';
     end if;
   end if;

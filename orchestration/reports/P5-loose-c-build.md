@@ -72,19 +72,19 @@ The function offers each role the sheets whose rows it may write: the Portal Adm
 | docs/12 line 76 | Remove. Load `sows.csv`, then `sow_items.csv`; it counts from the day of the load |
 | docs/12 line 77 | Remove. `payments.csv` takes `brand_slug` and `invoice_number` |
 | docs/12 line 353 (step 5) | Business Head or Founder: **Admin**, **People and roles**, **Who leads what**. No SQL |
-| docs/12 after line 358 (step 10) | New step, Business Head or Head of Sales: `sows.csv`, `sow_items.csv` |
+| docs/12 after line 358 (step 10) | New step, Business Head only: `sows.csv`, `sow_items.csv` |
 | docs/12 line 361 (step 13) | `invoices.csv`, then `payments.csv` |
 | docs/12 lines 369 to 374 | The SQL for leads and heads is not needed |
 | runbook line 251 on (table) | Add `tasks-recurring`, 0:15, "catches up; by hand `select tasks.create_recurring();`" |
 | runbook lines 273 to 278 | Remove; the job is there. A job started by hand under that name is replaced |
-| runbook line 376 | "There is no undo button": except for `sows.csv`, taken back on the client's page for 30 days |
+| runbook line 376 | "There is no undo button": except for `sows.csv`, taken back on the client's page for 30 days, while nothing was delivered |
 | runbook line 676 | Remove the second sentence |
 | runbook line 677 | Remove |
 | runbook line 685 | Remove |
 | training/portal_admin.md line 37 | Remove "Daily update missing": it is not raised for this role |
 | training/start-here.md line 20 | "Everyone ... first daily update": not the Portal Admin |
 | training/finance.md line 25 | Payments by file work: client and invoice number. The sentence "Payments are quicker by hand, because ..." goes |
-| training/sales_head.md line 29, business_head.md line 25 | Add `sows.csv` and `sow_items.csv` |
+| training/business_head.md line 25 | Add `sows.csv` and `sow_items.csv`. The Head of Sales loads neither: sales_head.md line 29 stays |
 | training/founder.md, business_head.md | Can say where the lead of a department is set |
 
 ## For the merge
@@ -133,3 +133,56 @@ playwright --list                e2e/f29-first-week.spec.ts, 4 tests (label e2e8
 ```
 
 Not checked: nothing was looked at in a browser; the two pages at 375 px and axe are in the e2e file, which has not run yet.
+
+# Round 2 (after the review of 4e57c60d; on 35be8ac8)
+
+What this part says holds where round 1 says something else. Nothing committed. My five migrations were edited, no other.
+
+**Types must be regenerated:** `end_loaded_sow` has another signature (id, move, last day, version), `lead_posts` and `lead_choices` have one more column (`hint`). The web typechecks without it.
+
+| # | Done |
+|---|---|
+| S-1 | Only who approves a SOW loads a signed scope, adds lines, ends it or takes it back. `private.loads_sows` = `is_top()` and may send the file: the Business Head today, the Founder by himself once P2-T11 is in (tried again on top, in a transaction that was undone). Upload rule, list, README, docs/02 F6 and F25, docs/04 note ²¹ say the same. Refused while the client has a deal in `sow` or `onboarding` (also one that is not linked to the client yet, found by the company's name) or a deal's SOW in force |
+| S-2 | One scope at a time for a contract, until the first is over. The refusal names both ways out. `import_ref` refuses when it finds two |
+| Q-1 | An Account Manager, `bank_transfer`. The spec's own set-up and clean-up SQL ran twice on the private database without an error. The selectors were read against the pages: the option of the lead is now chosen by its value, because its label says more since L-6. The Business Head loads; the Head of Sales is shown to read and not to end |
+| Q-2 | Never behind in the month of the load: `deliverables.standing` (alert and page) and the home, which works it out by itself |
+| L-1 | A reference counts without capitals, spaces and dashes: the same payment is refused. When one of the two has no reference the check asks. The form does the same with its tick |
+| L-2 | The check asks about more than is due, TDS above 20 percent of the payment, a year before 2010. The form asks about TDS and year; **not** about more than is due: it would need the invoice's sum in both forms, and the amount it offers is the one that is due |
+| L-3 | Said before the tick; refused once something was delivered or corrected on it |
+| L-4 | A decided end of the contract is the last day of its loaded scope. While it is paused nothing is due, and a month that is paused as a whole is not opened. This one grew: contracts keep only the pause that runs, so the days go to a small table, as `brand_stops` has them for a brand (`deliverables.contract_stops`) |
+| L-5 | A direct `cron.schedule` and a later `cron.unschedule('name')` count; both are in the test |
+| L-6 | "starts on ..." or "has not signed in yet", in the choice and in the list |
+| L-7 | A last day still ahead is taken off by emptying the field |
+| L-8 | The client's page and the page of the client's deal say that the older scope still runs and that both are planned, with the form to end it. On the deal from the moment it has a client, because both are planned from the signature on, not only when it is active |
+
+**P2-T11 needs:** `founder` in `endsScopes` (`DeliverablesModel.ts`); in `handler.ts` keep `SCOPE_SHEETS`, `OFFERED_BY_ROLE` and `offers`.
+
+## Questions for the user (they replace those above)
+
+1. May the Head of Sales load what existing clients have signed? Until you say so, only who approves a SOW does.
+2. 30 days to take a scope back: long enough?
+3. A department can be led by somebody who is not a Team Lead, such as HR for HR: no weekly summary is asked of them. Intended?
+
+**The four tests of `f29-first-week.spec.ts` stand alone now:** after a failure the next one starts with fresh data, and a person signs in when a test first needs them.
+
+## Checks, round 2
+
+```
+kdb loosec (fresh build, 149 migrations; removed)
+  imports handover rls schema delivery alerts kpis seed, and the triggers files of deliverables, contracts,
+  billing, sales, onboarding, reports, brands, person set-up, daily updates, integrations/01
+      kdb summary: files=117 tests=12992 failed_files=3
+  The three (kpis 01, 02, 22) met people that the trial of the e2e set-up had left in the same database.
+  Those people taken out:  kdb summary: files=3 tests=229 failed_files=0
+  payments_scopes 83 (was 58), 04_leads 40 (was 38)
+mutants 4, each caught: a deal at the stage SOW; behind in the month of the load; the decided end of the
+  contract; taking back after work was delivered
+P2-T11 on top, undone: applies, and the Founder loads scopes
+spec no difference; scripts 48 of 48; import function under Node 34, 5, 4 (real deno: CI)
+typecheck, lint, prettier clean; vitest 224 files, 3550 tests; build compiled, 96 pages
+clientserver.py 0, clientconst.py 0, linkscan.py 17 as before
+```
+
+`private.payment_notes` got one condition (a cancelled payment is not asked about) after the fresh build; the same text was put into that database before the tests ran.
+
+Not checked: nothing in a browser by me; the e2e file waits for CI. The head comment of `20261226236000_38_contract_life.sql` (loose ends A) says that deliverables do not follow a contract; for a scope from a file they do now. I did not edit that file.

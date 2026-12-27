@@ -20,6 +20,8 @@ export interface LeadPost {
   person_role: AppRole | null;
   /** Null when no last day is set, or the reader may not know of it. */
   leaves_on: string | null;
+  /** They fit and cannot answer yet: "starts on 5 Feb 2027", "has not signed in yet". */
+  hint: string | null;
   /** What is wrong with who leads it, in plain words; null when nothing is. */
   problem: string | null;
   changed_at: string | null;
@@ -31,6 +33,7 @@ export interface LeadChoice {
   name: string;
   role: AppRole;
   leaves_on: string | null;
+  hint: string | null;
 }
 
 /** The Founder and the Business Head set it; HR and the Portal Admin read it. */

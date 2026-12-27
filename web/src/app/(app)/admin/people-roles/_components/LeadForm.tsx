@@ -77,7 +77,7 @@ export function LeadForm({
             ) : null}
             {choices.map((c) => (
               <option key={c.person_id} value={c.person_id}>
-                {`${c.name}, ${roleLabel(c.role)}${c.leaves_on ? `, last day ${formatDate(c.leaves_on)}` : ""}`}
+                {`${c.name}, ${roleLabel(c.role)}${c.leaves_on ? `, last day ${formatDate(c.leaves_on)}` : ""}${c.hint ? `, ${c.hint}` : ""}`}
               </option>
             ))}
           </FormSelect>

@@ -127,10 +127,19 @@ comment on function public.set_lead(text, uuid, uuid, uuid) is
 -- =====================================================================================================
 -- C. What the page reads
 -- =====================================================================================================
+-- Somebody who fits and cannot answer yet: allowed, and said.
+create function private.lead_hint(p_person uuid) returns text
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select case when p.joined_on > work.local_date(now()) then 'starts on ' || to_char(p.joined_on, 'FMDD Mon YYYY')
+              when p.auth_user_id is null then 'has not signed in yet' end
+  from public.people p where p.id = p_person;
+$$;
+revoke all on function private.lead_hint(uuid) from public, anon, authenticated;
+
 -- For whoever opens People and roles. The last working day of a lead is not for the Portal Admin (docs/04 §6).
 create function public.lead_posts()
   returns table (scope text, id uuid, name text, unit_name text, people integer, person_id uuid, person_name text,
-                 person_role public.app_role, leaves_on date, problem text, changed_at timestamptz, changed_by text)
+                 person_role public.app_role, leaves_on date, hint text, problem text, changed_at timestamptz, changed_by text)
   language plpgsql stable security definer set search_path = public, pg_temp as $$
 #variable_conflict use_column
 begin
@@ -150,6 +159,7 @@ begin
   )
   select x.scope, x.id, x.name, x.unit_name, x.people, l.id, coalesce(l.display_name, l.full_name), l.role,
          case when public.my_role() <> 'portal_admin' then l.exit_on end,
+         private.lead_hint(l.id),
          -- A unit has a head "where one exists" (spec): without one its alerts go on to the Business Head.
          case when l.id is not null then nullif(private.lead_misfit(x.scope, x.id, l.id), '')
               when x.scope = 'department' then 'Nobody leads it' end,
@@ -167,9 +177,9 @@ comment on function public.lead_posts() is
   'P5 loose ends C: every department and unit in use with who leads it, what is wrong with that in plain words, and the last change; for the Founder, the Business Head, HR and the Portal Admin.';
 
 create function public.lead_choices(p_scope text, p_id uuid)
-  returns table (person_id uuid, name text, role public.app_role, leaves_on date)
+  returns table (person_id uuid, name text, role public.app_role, leaves_on date, hint text)
   language sql stable security definer set search_path = public, pg_temp as $$
-  select p.id, coalesce(p.display_name, p.full_name), p.role, p.exit_on
+  select p.id, coalesce(p.display_name, p.full_name), p.role, p.exit_on, private.lead_hint(p.id)
   from public.people p
   where public.is_top() and private.lead_misfit(p_scope, p_id, p.id) = ''
   order by p.role <> 'team_lead', 2, 1;

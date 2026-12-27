@@ -532,7 +532,7 @@ Deno.test("SHEETS_BY_ROLE mirrors private.import_may_load: P1-T24 brand sheets f
     business_head: [...brand, "contracts", "contract_services", "sows", "sow_items"],
     digital_marketing_head: brand,
     operations_head: brand,
-    sales_head: [...brand, "contracts", "contract_services", "sows", "sow_items"],
+    sales_head: [...brand, "contracts", "contract_services"],
     account_manager: brand,
     team_lead: brand,
   });
@@ -544,7 +544,8 @@ Deno.test("offers: nobody is offered a sheet whose rows are always refused for t
   assertEquals(offered("portal_admin"), ["allowed_email_domains", "business_units", "departments", "sectors", "services"]);
   for (const role of ["account_manager", "digital_marketing_head", "operations_head", "team_lead"]) assertEquals(offered(role), ["brand_members"]);
   assertEquals(offered("founder"), ["brand_members", "brands"]);
-  assertEquals(offered("sales_head"), ["brand_members", "brands", "contract_services", "contracts", "sow_items", "sows"]);
+  assertEquals(offered("sales_head"), ["brand_members", "brands", "contract_services", "contracts"]);
+  assertEquals(offered("business_head"), ["brand_members", "brands", "contract_services", "contracts", "sow_items", "sows"]);
   assertEquals(offered("finance"), ["invoices", "payments", "people_costs"]);
   assertEquals(offered("employee"), []);
   assertEquals(offers(null, "brands"), false);

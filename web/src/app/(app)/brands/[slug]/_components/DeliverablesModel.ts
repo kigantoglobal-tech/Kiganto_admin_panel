@@ -47,6 +47,8 @@ export interface SowPeriod {
   signed_on: string | null;
   /** Loaded from a file on this day (sows.csv). */
   imported_on?: string | null;
+  /** The deal it belongs to; none for a scope from a file. */
+  opportunity_id?: string | null;
 }
 
 /** A signed scope that came from a file (sows.csv): a client from before the panel. */
@@ -58,9 +60,38 @@ export interface LoadedScope extends SowPeriod {
   contract: string | null;
 }
 
-/** Who loads such a scope also ends it (private.loads_sows). UI only: the database decides. */
+/**
+ * Who loads such a scope also ends it: who approves a SOW, the Founder once
+ * P2-T11 is in (private.loads_sows). UI only: the database decides.
+ */
 export function endsScopes(role: AppRole | undefined): boolean {
-  return role === "business_head" || role === "sales_head";
+  return role === "business_head";
+}
+
+/** The rows of `sows` that are such scopes and not over. */
+export interface ScopeRow extends SowPeriod {
+  id: string;
+  updated_at: string;
+  contract: { number: string | null } | null;
+}
+export const SCOPE_COLUMNS =
+  "id, status, start_on, end_on, signed_on, imported_on, updated_at, contract:contracts(number)";
+export function loadedScopes(
+  rows: readonly ScopeRow[],
+  today: string,
+): LoadedScope[] {
+  return rows.flatMap(({ updated_at, contract, imported_on, ...s }) =>
+    imported_on && s.status === "signed" && (!s.end_on || s.end_on >= today)
+      ? [
+          {
+            ...s,
+            imported_on,
+            version: updated_at,
+            contract: contract?.number ?? null,
+          },
+        ]
+      : [],
+  );
 }
 
 /** How long it can be taken back, as end_loaded_sow has it. TODO(user question, 2026-12-27). */
@@ -173,7 +204,7 @@ export function noPlanText(
         }
       : {
           title: "No signed SOW yet",
-          text: "What is planned and delivered each month shows here once the client has signed the SOW. For a client from before the panel, the Business Head or the Head of Sales loads what was signed, under Imports.",
+          text: "What is planned and delivered each month shows here once the client has signed the SOW. For a client from before the panel, the Business Head loads what was signed, under Imports.",
         };
   const title = "Nothing is planned this month";
   if (brand.status === "paused" || brand.status === "churned")
@@ -201,7 +232,7 @@ export function noPlanText(
   if (running.every((s) => s.imported_on))
     return {
       title: "Its lines are not loaded yet",
-      text: "What the client signed came from a file, without what is delivered each month. The Business Head or the Head of Sales loads that with sow_items.csv, under Imports.",
+      text: "What the client signed came from a file, without what is delivered each month. The Business Head loads that with sow_items.csv, under Imports.",
     };
   return {
     title: "This month is not open yet",

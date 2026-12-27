@@ -129,6 +129,7 @@ function Holder({ post }: { post: LeadPost }) {
             {post.leaves_on
               ? `, last working day ${formatDate(post.leaves_on)}`
               : ""}
+            {post.hint ? `, ${post.hint}` : ""}
           </span>
         </span>
       ) : post.scope === "unit" ? (

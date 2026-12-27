@@ -53,6 +53,7 @@ const POST = {
   person_name: null,
   person_role: null,
   leaves_on: null,
+  hint: null,
   problem: "Nobody leads it",
   changed_at: null,
   changed_by: null,

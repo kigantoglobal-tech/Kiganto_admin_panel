@@ -169,31 +169,52 @@ export async function voidInvoice(
   ]);
 }
 
-const SAME_PAYMENT =
-  "A payment with the same amount, date and reference is already on this invoice. Tick the box if this is another one.";
+/** "UTR 12-34" and "utr1234": one reference (private.payment_reference_key). */
+const referenceKey = (reference: string | null) =>
+  (reference ?? "").toLowerCase().replace(/[\s\u2010-\u2015\u2212-]+/g, "");
 
-/** Is there another payment like this on the invoice? Null when the check failed. */
-async function isRepeated(
+/**
+ * What looks wrong with a payment and may be right: one like it on the
+ * invoice, a high TDS, an old year. The check of payments.csv asks the same
+ * (private.payment_notes). Null when the payments could not be read.
+ */
+async function doubts(
   supabase: Awaited<ReturnType<typeof createClient>>,
   invoiceId: string,
-  payment: { amount: number; received_on: string; reference: string | null },
+  payment: {
+    amount: number;
+    tds: number | null;
+    received_on: string;
+    reference: string | null;
+  },
   exceptId?: string,
-): Promise<boolean | null> {
+): Promise<string[] | null> {
   let query = supabase
     .from("payments")
-    .select("id")
+    .select("id, reference")
     .eq("invoice_id", invoiceId)
     .eq("amount", payment.amount)
     .eq("received_on", payment.received_on)
     .is("cancelled_at", null);
-  query =
-    payment.reference === null
-      ? query.is("reference", null)
-      : query.eq("reference", payment.reference);
   if (exceptId) query = query.neq("id", exceptId);
-  const { data, error } = await query.limit(1);
-  return error || !data ? null : data.length > 0;
+  const { data, error } = await query.limit(50);
+  if (error || !data) return null;
+  const mine = referenceKey(payment.reference);
+  const same = data.some(({ reference }) => {
+    const other = referenceKey(reference);
+    return !mine || !other || mine === other;
+  });
+  const tds = payment.tds ?? 0;
+  return [
+    same &&
+      "A payment with the same amount and date is already on this invoice, with the same reference or with none.",
+    tds * 5 > payment.amount + tds &&
+      "The TDS is more than 20 percent of this payment.",
+    payment.received_on < "2010-01-01" && "The date is before 2010.",
+  ].filter((text) => text !== false);
 }
+const asked = (questions: readonly string[]) =>
+  `${questions.join(" ")} Tick the box if this is right.`;
 
 export async function recordPayment(
   _previous: RegisterFormState,
@@ -206,10 +227,10 @@ export async function recordPayment(
   const { values } = form;
   const supabase = await createClient();
   if (confirm_duplicate !== "yes") {
-    const repeated = await isRepeated(supabase, id, payment);
-    if (repeated === null) return { error: billingErrorMessage(null), values };
-    if (repeated)
-      return { fields: { confirm_duplicate: SAME_PAYMENT }, values };
+    const questions = await doubts(supabase, id, payment);
+    if (questions === null) return { error: billingErrorMessage(null), values };
+    if (questions.length)
+      return { fields: { confirm_duplicate: asked(questions) }, values };
   }
   const { error } = await supabase
     .from("payments")
@@ -260,13 +281,13 @@ export async function editPayment(
       .select("invoice_id")
       .eq("id", id)
       .maybeSingle();
-    const repeated =
+    const questions =
       error || !current
         ? null
-        : await isRepeated(supabase, current.invoice_id, payment, id);
-    if (repeated === null) return { error: billingErrorMessage(null), values };
-    if (repeated)
-      return { fields: { confirm_duplicate: SAME_PAYMENT }, values };
+        : await doubts(supabase, current.invoice_id, payment, id);
+    if (questions === null) return { error: billingErrorMessage(null), values };
+    if (questions.length)
+      return { fields: { confirm_duplicate: asked(questions) }, values };
   }
   return updatePayment(id, payment, values);
 }

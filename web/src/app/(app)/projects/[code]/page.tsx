@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { RequestAccessPanel } from "@/components/access/RequestAccessPanel";
+import { RecordAlerts } from "@/components/alerts/RecordAlerts";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
 import { ScrollRegion } from "@/components/data/ScrollRegion";
@@ -156,6 +157,15 @@ export default async function ProjectPage({ params }: { params: Params }) {
         </div>
       </div>
 
+      {alerts.has(project.id) ? (
+        <RecordAlerts
+          recordType="project"
+          recordId={project.id}
+          what="project"
+          path={`/projects/${encodeURIComponent(project.code)}`}
+          pageKey="projects"
+        />
+      ) : null}
       <section
         aria-labelledby="project-facts"
         className="bg-card rounded-xl border p-4"

@@ -6,6 +6,7 @@ import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
 import { buttonVariants } from "@/components/ui/button";
 import { PageRemarksBar } from "@/components/threads/PageRemarksBar";
+import { SavedViews } from "@/components/views/SavedViews";
 import { requireMe } from "@/lib/auth/require-me";
 import { cn } from "@/lib/utils";
 import { loadAlertBadges } from "../tasks/_shared/alert-badges";
@@ -99,12 +100,15 @@ export default async function SalesPage({
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Sales pipeline</h1>
-        {access.edit ? (
-          <Link href="/sales/new" className={buttonVariants()}>
-            <Plus aria-hidden="true" />
-            New lead
-          </Link>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          <SavedViews page="sales" />
+          {access.edit ? (
+            <Link href="/sales/new" className={buttonVariants()}>
+              <Plus aria-hidden="true" />
+              New lead
+            </Link>
+          ) : null}
+        </div>
       </div>
       <PageRemarksBar pageKey="sales" />
 

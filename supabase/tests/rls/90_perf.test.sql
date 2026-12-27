@@ -954,7 +954,7 @@ select is(
         'attachments',       -- the record is of any kind; read by record or by path, a few at a time
         'handovers',         -- one row for each person who leaves
         'reviews',           -- the record is of any kind; read by record
-        'saved_views'],      -- no page reads it
+        'saved_views'],      -- a few for each person; asked only for the shared ones of other people
   'read policies that start with a function per row: only the tables named here, each for its reason');
 select is(
   (select array_agg(b.t order by b.t) from by_row b where b.call_at > 0 and b.set_at > 0 and b.set_at < b.call_at),

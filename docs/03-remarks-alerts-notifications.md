@@ -168,7 +168,7 @@ A remark opens as a **chat in the middle of the screen**, over a light backdrop.
 
 - **Short messages.** Plain text, @mentions, links and up to 3 attachments (link or upload, 25 MB). No rich text. A counter appears from 500 characters, with a soft limit of 1,000.
 - **Reactions:** 👍 acknowledged, 👀 looking, ✅ done. A reaction counts as "seen" for the raiser but does **not** count as a reply for the overdue clock.
-- **Keyboard:** `C` opens a new remark on the focused row. `Esc` closes. `Enter` sends and `Shift+Enter` adds a new line. `Ctrl+Enter` sends and marks done. `P` pins.
+- **Keyboard:** `C` opens the remarks of the row in focus, or of the page. `Esc` closes. `Enter` sends and `Shift+Enter` adds a new line. `Ctrl+Enter` sends and marks done. `P` pins the chat, when nobody is typing in it. `C` and `P` can be switched off (docs/09 §3).
 - **Drafts** are kept per thread in local storage until sent.
 - **Optimistic send.** The message appears at once and greys out if it fails, with a Retry button.
 - **Live.** New messages arrive through Supabase Realtime: `postgres_changes` on `thread_messages`, filtered by the record's threads, which applies RLS. The typing indicator uses a private Broadcast channel `thread:<id>`. A docked chat shows a red count when a new message arrives.
@@ -306,9 +306,13 @@ The Inbox is a messenger, not a page of tables. Conversations are listed on the 
 
 A toast appears for `high` and `critical` notifications that arrive while the panel is open. It shows for 6 seconds with **Open** (opens the window in the middle of the screen, not a new page) and **Done**. There are no toasts in quiet hours, and none for my own actions.
 
-### Unread counts in the sidebar
+### Counts in the menu
 
-The sidebar shows an unread dot beside Inbox and a count beside each module (for example Ads 2, Sales 1). The count is the number of open threads and alerts for me whose `page_key` falls in that module.
+The sidebar, and the list of pages on a phone, show the unread count beside Inbox and, beside every other entry, how many remarks and alerts wait for me there (for example Ads 2, Sales 1):
+- remarks "Waiting for me", as in the Inbox: I have to answer, or I raised it and its owner says it is done;
+- alerts of the Alerts tab that are still open: mine, escalated to me, or of someone I cover.
+
+A remark counts where it was written (`page_key`), an alert on the page it opens. One call answers the whole menu (`public.menu_counts()`, which runs as the person, so nothing is counted that they cannot open). It is read again whenever the unread count is. Nothing waiting, or not known, shows no number, never 0.
 
 ---
 
@@ -357,7 +361,7 @@ An alert opens in the same place as a remark: a window in the middle of the scre
 
 | Place | What |
 |---|---|
-| Top of each page | Alert strip filtered to that page and the records on it (a brand page shows only that brand's alerts) |
+| Top of a record page | Alert strip with the open alerts of that record: brand, ad account, task, project, deal, Studio item, post, client report, meeting |
 | Record rows and cards | Red or amber left border plus a ⚠ badge. Click it to open the alert window in the middle of the screen |
 | Home | "Needs attention" list, mine first |
 | Inbox, Alerts tab | Everything I own or that was escalated to me, also by a rule that tells me at once (the daily cap, ROAS), and the alerts of someone I cover; highest first (`/inbox?tab=alerts`) |

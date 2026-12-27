@@ -4326,11 +4326,11 @@ create table public.saved_views (
   name text not null,
   filters jsonb not null,
   shared boolean default false,
+  removed_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
-  updated_by uuid default current_person_id(),
-  unique nulls not distinct (person_id, page_key, name)
+  updated_by uuid default current_person_id()
 );
 alter table public.saved_views enable row level security;
 comment on table public.saved_views is 'Saved filters per page (my brands, red alerts, this week''s calls).';
@@ -4340,10 +4340,12 @@ comment on column public.saved_views.page_key is 'Page [filled by: emp]';
 comment on column public.saved_views.name is 'View name [filled by: emp]';
 comment on column public.saved_views.filters is 'Filter state [filled by: emp]';
 comment on column public.saved_views.shared is 'Shared with the department [filled by: tl]';
+comment on column public.saved_views.removed_at is 'When its owner took the view away (kept, never deleted); it shows to nobody after that [filled by: emp]';
 comment on column public.saved_views.created_at is 'Created [filled by: sys]';
 comment on column public.saved_views.created_by is 'Creator [filled by: sys]';
 comment on column public.saved_views.updated_at is 'Last change [filled by: sys]';
 comment on column public.saved_views.updated_by is 'Last changed by [filled by: sys]';
+create unique index on public.saved_views (person_id, page_key, name) where removed_at is null;
 
 create table public.audit_log (
   id bigint generated always as identity primary key,

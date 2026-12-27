@@ -15,6 +15,7 @@ import {
   type NavLink,
 } from "@/lib/nav";
 import { cn } from "@/lib/utils";
+import { useMenuCounts, WaitingCount, WaitingWords } from "./MenuCounts";
 import { NAV_ICONS } from "./nav-icons";
 import { unreadText } from "./Sidebar";
 import type { ShellPerson } from "./shell-types";
@@ -58,6 +59,7 @@ export function MobileNav({
   // P1-T19 review I-6: the Inbox's unread count on the bar too (null while
   // unknown: nothing shows, never a 0, G-10).
   const unread = useUnreadCount();
+  const counts = useMenuCounts();
 
   return (
     <nav
@@ -126,7 +128,7 @@ export function MobileNav({
                     <X aria-hidden="true" className="size-4" />
                   </Dialog.Close>
                 </div>
-                <div className="flex-1 overflow-y-auto px-2 py-2">
+                <div className="relative flex-1 overflow-y-auto px-2 py-2">
                   {entries.map((entry) => {
                     const links = isNavGroup(entry) ? entry.items : [entry];
                     return (
@@ -146,11 +148,17 @@ export function MobileNav({
                         >
                           {links.map((link) => {
                             const Icon = NAV_ICONS[link.icon];
+                            const waiting = counts.get(link.href);
                             return (
                               <li key={link.id}>
                                 <Link
                                   href={link.href}
                                   onClick={() => setOpen(false)}
+                                  aria-describedby={
+                                    waiting
+                                      ? `more-waiting-${link.id}`
+                                      : undefined
+                                  }
                                   aria-current={
                                     link.href === current ? "page" : undefined
                                   }
@@ -163,7 +171,16 @@ export function MobileNav({
                                 >
                                   <Icon aria-hidden="true" className="size-4" />
                                   {link.label}
+                                  {waiting ? (
+                                    <WaitingCount count={waiting} />
+                                  ) : null}
                                 </Link>
+                                {waiting ? (
+                                  <WaitingWords
+                                    id={`more-waiting-${link.id}`}
+                                    count={waiting}
+                                  />
+                                ) : null}
                               </li>
                             );
                           })}

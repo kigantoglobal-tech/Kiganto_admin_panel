@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { RecordAlerts } from "@/components/alerts/RecordAlerts";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
 import { StatusChip } from "@/components/data/StatusChip";
@@ -197,6 +198,15 @@ export default async function TaskPage({ params }: { params: Params }) {
         </div>
       </div>
 
+      {alerts.has(task.id) ? (
+        <RecordAlerts
+          recordType="task"
+          recordId={task.id}
+          what="task"
+          path={`/tasks/${encodeURIComponent(task.key)}`}
+          pageKey="tasks"
+        />
+      ) : null}
       {task.status === "blocked" ? (
         <p
           role="status"

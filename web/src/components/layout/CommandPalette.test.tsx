@@ -156,18 +156,42 @@ describe("CommandPalette", () => {
     );
   });
 
-  it("offers HR, the Business Head and the Founder a New joiner action, and nobody else", () => {
-    expect(paletteActions("account_manager")).toEqual([]);
-    expect(paletteActions("portal_admin")).toEqual([]);
-    expect(paletteActions(null)).toEqual([]);
+  it("offers what each role can do", () => {
+    const labels = (role: Parameters<typeof paletteActions>[0]) =>
+      paletteActions(role, vi.fn()).map((action) => action.label);
+    const everyone = ["New remark on this page", "Go to inbox"];
+    expect(labels(null)).toEqual([]);
+    expect(labels("employee")).toEqual([
+      "New task",
+      "Write daily update",
+      ...everyone,
+      "Keyboard shortcuts",
+    ]);
+    // HR files no task; the Business Head and the Founder owe no update.
+    expect(labels("hr")).toEqual([
+      "Write daily update",
+      ...everyone,
+      "New joiner",
+      "Keyboard shortcuts",
+    ]);
     for (const role of ["business_head", "founder"] as const)
-      expect(paletteActions(role)).toEqual(paletteActions("hr"));
+      expect(labels(role)).toEqual([
+        "New task",
+        ...everyone,
+        "New joiner",
+        "Keyboard shortcuts",
+      ]);
+    expect(labels("portal_admin")).toEqual([...everyone, "Keyboard shortcuts"]);
+  });
+
+  it("does what an action says: opens a page, or does it here", async () => {
+    const listShortcuts = vi.fn();
     render(
       <CommandPalette
         open
         onOpenChange={vi.fn()}
         pages={flattenNav(navForRole("hr"))}
-        actions={paletteActions("hr")}
+        actions={paletteActions("hr", listShortcuts)}
       />,
     );
     const input = screen.getByRole("combobox");
@@ -175,5 +199,13 @@ describe("CommandPalette", () => {
     const option = screen.getByRole("option", { name: /New joiner/ });
     fireEvent.click(option);
     expect(push).toHaveBeenCalledWith("/people?joiner=new");
+    // This page has no remarks, so it is not offered.
+    fireEvent.change(input, { target: { value: "remark" } });
+    expect(screen.queryByRole("option", { name: /New remark/ })).toBeNull();
+    push.mockClear();
+    fireEvent.change(input, { target: { value: "shortcuts" } });
+    fireEvent.click(screen.getByRole("option", { name: /Keyboard/ }));
+    await vi.waitFor(() => expect(listShortcuts).toHaveBeenCalledOnce());
+    expect(push).not.toHaveBeenCalled();
   });
 });

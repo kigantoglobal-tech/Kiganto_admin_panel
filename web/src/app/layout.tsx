@@ -21,6 +21,8 @@ export const metadata: Metadata = {
   description: "Internal admin panel of Kiganto Global",
   robots: { index: false, follow: false },
   manifest: "/manifest.webmanifest",
+  // A plain K until the brand assets come. TODO(Q-22)
+  icons: { icon: "/favicon.ico", apple: "/icons/icon-192.png" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

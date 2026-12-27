@@ -449,7 +449,7 @@ Everything else is filled by the system or synced from Meta, Google and the othe
 | [`alerts`](05-data-model.generated.md#alerts) | Rule engine every 15 minutes; hourly for ads | **state**, ack_note, snoozed_until, resolution_note |
 | [`access_requests`](05-data-model.generated.md#access-requests) | As requested | **person_id**, **scope_type**, **scope_id**, **reason** |
 | [`attachments`](05-data-model.generated.md#attachments) | On upload | **name** |
-| [`saved_views`](05-data-model.generated.md#saved-views) | Any time | **person_id**, **page_key**, **name**, **filters** |
+| [`saved_views`](05-data-model.generated.md#saved-views) | Any time | **person_id**, **page_key**, **name**, **filters**, removed_at |
 
 ### KPIs measured for this account
 

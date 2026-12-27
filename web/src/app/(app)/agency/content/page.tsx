@@ -14,6 +14,7 @@ import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
 import { PageRemarksBar } from "@/components/threads/PageRemarksBar";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { SavedViews } from "@/components/views/SavedViews";
 import { requireMe } from "@/lib/auth/require-me";
 import { enumLabel, ENUM_VALUES, isEnumValue } from "@/lib/enums";
 import { formatDate } from "@/lib/format";
@@ -163,6 +164,7 @@ export default async function ContentPage({
         <h1 className="text-2xl font-semibold">Content calendar</h1>
         <div className="flex flex-wrap items-center gap-2">
           <PageRemarksBar pageKey="content" />
+          <SavedViews page="content" />
           {writes ? (
             <Link
               href={`${BASE}/new${filters.brand ? `?brand=${filters.brand}` : ""}`}

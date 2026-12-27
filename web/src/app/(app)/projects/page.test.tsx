@@ -23,14 +23,24 @@ it("links to New project for whoever may add one, the Account Manager too (S-18)
   loadNewProjectDepartments.mockResolvedValue([
     { code: "seo", name: "SEO", tech: false, needsBrand: true },
   ]);
-  render(await ProjectsPage());
+  render(
+    await ProjectsPage({
+      params: Promise.resolve({}),
+      searchParams: Promise.resolve({}),
+    }),
+  );
   expect(link()).toHaveAttribute("href", "/projects/new");
 });
 
 it("has no such link for the others, nor when the database could not say", async () => {
   for (const answer of [[], null]) {
     loadNewProjectDepartments.mockResolvedValue(answer);
-    render(await ProjectsPage());
+    render(
+      await ProjectsPage({
+        params: Promise.resolve({}),
+        searchParams: Promise.resolve({}),
+      }),
+    );
     expect(screen.getByRole("heading", { name: "Projects" })).toBeVisible();
     expect(link()).toBeNull();
     cleanup();

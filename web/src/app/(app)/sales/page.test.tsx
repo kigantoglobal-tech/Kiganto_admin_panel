@@ -109,6 +109,7 @@ vi.mock("@/components/threads/ThreadBadge", () => ({
 const openChat = vi.fn();
 vi.mock("@/components/threads/PopoverProvider", () => ({
   useThreads: () => ({ openChat }),
+  useThreadsOptional: () => null,
 }));
 
 const ROW = {

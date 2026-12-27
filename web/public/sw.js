@@ -44,7 +44,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(title, {
       data: { url },
-      icon: "/favicon.ico",
+      icon: "/icons/icon-192.png",
       badge: "/favicon.ico",
       tag: url,
     }),

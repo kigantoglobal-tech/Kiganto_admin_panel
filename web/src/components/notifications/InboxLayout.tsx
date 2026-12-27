@@ -19,6 +19,7 @@ import {
   useThreads,
 } from "@/components/threads/PopoverProvider";
 import { Button } from "@/components/ui/button";
+import { shortcutsOn } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 import { ConversationDetails } from "./ConversationDetails";
 import { ConversationList } from "./ConversationList";
@@ -407,6 +408,7 @@ export function InboxLayout({
       const act = s.act;
       if (!act) return;
       const key = event.key;
+      if (key.length === 1 && !shortcutsOn()) return;
       if (key === "/") {
         event.preventDefault();
         setTab("chats");

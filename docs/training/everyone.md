@@ -12,7 +12,10 @@ Kiganto OS runs in the browser, on a computer or a phone. You need nothing but y
 ## Find your way
 
 - **The menu** shows only what your role uses. On a phone: **Home**, **Inbox**, **Tasks**, **Update**, and **More** for the rest.
-- **Search:** `Ctrl` and `K`, then two letters of a brand, a task, a person or a lead.
+- **Search:** `Ctrl` and `K`, then two letters of a brand, a task, a person or a lead. It also starts things: "New task", "Write daily update".
+- **Numbers in the menu:** how many remarks and alerts wait for you on that page.
+- **Shortcuts:** press `?` to see them. You can switch them off there.
+- **Saved views:** on Tasks, Sales, Studio, Content calendar and Ads, set your filters, press **Saved views** and give them a name.
 - **A number on Home** opens the list behind it. It counts only what you may see.
 - **"You do not have access"**: say why you need it, **Request access**. The answer comes to your bell.
 

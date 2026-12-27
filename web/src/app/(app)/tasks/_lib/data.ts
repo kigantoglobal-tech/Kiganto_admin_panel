@@ -1,5 +1,6 @@
 import { requireMe } from "@/lib/auth/require-me";
 import type { EnumValue } from "@/lib/enums";
+import type { Sort } from "@/lib/sort";
 import { readAll } from "@/lib/supabase/read-all";
 import { createClient } from "@/lib/supabase/server";
 import type { TaskStatus } from "./moves";
@@ -105,6 +106,23 @@ export const LIST_LIMIT = 200;
 
 const FINISHED: readonly TaskStatus[] = ["closed", "cancelled"];
 
+/** The columns a list of tasks sorts by, and the brand and person it can be narrowed to. */
+export const TASK_SORTS = {
+  key: "key",
+  title: "title",
+  status: "status",
+  due: "due_at",
+  priority: "priority",
+} as const;
+export type TaskSort = keyof typeof TASK_SORTS;
+
+export interface TaskFilters {
+  brand: string | null;
+  person: string | null;
+  sort: Sort<TaskSort> | null;
+}
+const NO_FILTERS: TaskFilters = { brand: null, person: null, sort: null };
+
 /**
  * - mine: tasks assigned to me;
  * - team: tasks I can see that are someone else's (Team Leads and above see their scope);
@@ -114,6 +132,7 @@ const FINISHED: readonly TaskStatus[] = ["closed", "cancelled"];
 export async function loadTaskList(
   view: TaskView,
   finished: boolean,
+  { brand, person: assignee, sort }: TaskFilters = NO_FILTERS,
 ): Promise<TaskListRow[] | null> {
   const me = await requireMe();
   const supabase = await createClient();
@@ -124,6 +143,17 @@ export async function loadTaskList(
     query = query.in("status", ["submitted", "under_review"]);
   } else if (!finished) {
     query = query.not("status", "in", `(${FINISHED.join(",")})`);
+  }
+  if (brand) query = query.eq("brand_id", brand);
+  if (assignee && view !== "mine") query = query.eq("assignee_id", assignee);
+  if (sort) {
+    const { data, error } = await query
+      .order(TASK_SORTS[sort.key], { ascending: !sort.down })
+      .order("key")
+      .limit(LIST_LIMIT);
+    return error || !data
+      ? null
+      : (data as unknown as ListRowRaw[]).map(toListRow);
   }
   // Nearest due first. With the finished ones the list only grows at its end,
   // so then it is the end that is read, and turned round.
@@ -449,6 +479,33 @@ export async function loadProjectOptions(): Promise<ProjectOption[] | null> {
     label: `${row.name} (${row.code})`,
     brandId: row.brand_id,
   }));
+}
+
+/** What the filters of a list offer: the brands and, for other people's tasks, the people one can see. */
+export async function loadTaskFilterOptions(
+  view: TaskView,
+): Promise<{ brands: Option[]; people: Option[] } | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const [brands, people] = await Promise.all([
+    supabase.from("brands").select("id, name").order("name").limit(1000),
+    view === "mine"
+      ? null
+      : supabase
+          .from("people")
+          .select("id, full_name, display_name")
+          .in("employment_status", ["active", "onboarding", "notice"])
+          .order("full_name")
+          .limit(1000),
+  ]);
+  if (brands.error || people?.error) return null;
+  return {
+    brands: (brands.data ?? []).map((row) => ({ id: row.id, label: row.name })),
+    people: (people?.data ?? []).map((row) => ({
+      id: row.id,
+      label: row.display_name || row.full_name,
+    })),
+  };
 }
 
 export interface FormOptions {

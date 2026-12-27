@@ -30452,6 +30452,20 @@
      "pii": false
     },
     {
+     "name": "removed_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "emp"
+     ],
+     "desc": "When its owner took the view away (kept, never deleted); it shows to nobody after that",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "created_at",
      "type": "timestamptz",
      "sql": "timestamptz",
@@ -30514,7 +30528,7 @@
    ],
    "keys": [
     {
-     "kind": "unique",
+     "kind": "where removed_at is null",
      "columns": [
       "person_id",
       "page_key",

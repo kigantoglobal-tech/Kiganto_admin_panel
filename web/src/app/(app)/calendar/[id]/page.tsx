@@ -4,6 +4,7 @@ import { loadInterviewCandidate } from "@/app/(app)/hiring/_lib/data";
 import { loadFormOptions } from "@/app/(app)/tasks/_lib/data";
 import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
 import { loadAlertBadges } from "@/app/(app)/tasks/_shared/alert-badges";
+import { RecordAlerts } from "@/components/alerts/RecordAlerts";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
 import { StatusChip } from "@/components/data/StatusChip";
@@ -126,6 +127,15 @@ export default async function MeetingPage({
           />
         </div>
       </div>
+      {alerts.has(meeting.id) ? (
+        <RecordAlerts
+          recordType="meeting"
+          recordId={meeting.id}
+          what="meeting"
+          path={`/calendar/${meeting.id}`}
+          pageKey="calendar"
+        />
+      ) : null}
       <GoogleNotice status={status} />
       <dl className="grid max-w-2xl grid-cols-[10rem_1fr] gap-x-4 gap-y-2 text-sm">
         <dt className="text-muted-foreground">When</dt>

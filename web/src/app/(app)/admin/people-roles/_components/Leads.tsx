@@ -3,6 +3,7 @@ import { Card } from "@/app/(app)/people/_components/PeopleParts";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import type { AppRole } from "@/lib/enums";
 import { roleLabel } from "@/lib/enums";
 import { formatDate } from "@/lib/format";
@@ -50,12 +51,7 @@ export function LeadsList({
           ? "Handoffs, approvals, alerts, recurring work and KPIs follow the lead."
           : "The Founder and the Business Head set who leads."}
       </p>
-      <div
-        className="focus-visible:ring-ring/50 relative overflow-x-auto rounded-xl border outline-none focus-visible:ring-3"
-        role="region"
-        aria-label="Who leads what"
-        tabIndex={0}
-      >
+      <ScrollRegion label="Who leads what">
         <table className="w-full min-w-[36rem] text-[13px]">
           <thead className="bg-muted/40 text-muted-foreground text-left">
             <tr>
@@ -116,7 +112,7 @@ export function LeadsList({
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollRegion>
     </>
   );
 }

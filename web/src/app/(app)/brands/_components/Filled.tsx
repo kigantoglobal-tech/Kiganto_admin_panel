@@ -14,6 +14,7 @@ import {
   useTransition,
 } from "react";
 import { Button } from "@/components/ui/button";
+import { useKeptNotice } from "@/lib/kept-notice";
 import { type Again, keepTyped } from "@/lib/keep-typed";
 import type { BrandFormState } from "../actions";
 
@@ -189,13 +190,13 @@ export function AnnounceArea({
   headingId: string;
   children: ReactNode;
 }) {
-  const [message, setMessage] = useState("");
+  const [{ text: message }, keep] = useKeptNotice(headingId);
   const say = useCallback(
     (text: string) => {
-      setMessage(text);
+      keep(text);
       document.getElementById(headingId)?.focus();
     },
-    [headingId],
+    [headingId, keep],
   );
   return (
     <Announce value={say}>

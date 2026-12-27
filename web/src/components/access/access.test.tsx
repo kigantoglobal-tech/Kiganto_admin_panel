@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SaidArea } from "@/components/forms/SaidArea";
 import {
   type AccessRequestRow,
   AccessRequestList,
@@ -260,7 +261,7 @@ describe("AccessRequestList", () => {
     });
     fireEvent.submit(form);
     expect(
-      await screen.findByText("Approved. They can open it now."),
+      await screen.findByText("Approved. Uday T. can open Mock Motors now."),
     ).toBeInTheDocument();
     expect(decideRequest).toHaveBeenCalledWith({
       requestId: row({}).id,
@@ -268,6 +269,27 @@ describe("AccessRequestList", () => {
       days: 7,
       note: "Audit week",
     });
+  });
+
+  it("says it above the lists when the row goes to another one", async () => {
+    decideRequest.mockResolvedValue({ ok: true });
+    const page = (rows: AccessRequestRow[]) => (
+      <SaidArea place="access-requests">
+        <AccessRequestList rows={rows} section="decide" />
+      </SaidArea>
+    );
+    const { rerender } = render(page([row({})]));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Approve Uday T.'s request for Mock Motors",
+      }),
+    );
+    const said = await screen.findByText(
+      "Approved. Uday T. can open Mock Motors now.",
+    );
+    rerender(page([]));
+    expect(said).toBeVisible();
+    expect(said).toHaveFocus();
   });
 
   it("declines without a note", async () => {
@@ -279,7 +301,7 @@ describe("AccessRequestList", () => {
       }),
     );
     expect(
-      await screen.findByText("Declined. They have been told."),
+      await screen.findByText("Declined: Mock Motors. Uday T. has been told."),
     ).toBeInTheDocument();
     expect(decideRequest).toHaveBeenCalledWith({
       requestId: row({}).id,

@@ -83,3 +83,83 @@ Four mutants, each caught:
 ## Files
 
 106 tracked files changed (+856, -287) and 8 new ones with this report. Most are a line or two in a form. More than that, in files other builders may have open: `sales/_components/RecordForm.tsx` (new prop `adds`), `ActionButton.tsx`, `StageMover.tsx`, `SowApproval.tsx`, `sales/actions.ts`, `tasks/actions.ts` (createTask), `components/threads/data.ts` (sendReply, startRemark), `AppShell.tsx`. Docs: 09 §3 and §6, training/everyone.md.
+
+# Fix round (after P5-round2-functions-review.md, on 'p5-round2' a791db3f)
+
+No migration. Nothing committed. Parts of the text above are out of date where this section says otherwise (task, joiner draft, "already saved").
+
+## F-1 (High) A request for the Founder alone went to HR
+
+- **The form:** a hidden field sends what the form says (its state). The radios send what they show, under another name, and are made anew after each answer. A choice of the Founder also stays when no Founder can sign in any more; the server refuses it then.
+- **The server** (`askHr`) takes the request only when both are there, once each, and the same. Anything else: "Nothing was sent. Choose who reads it.", now also shown under the radios. Before, that message had no place in the form.
+- **The same class elsewhere:** every form sent through an action was gone through for radios, tick boxes, dropdowns, dates and hidden values. No second case of "says one thing, sends another" was found. Choices that were lost, but shown as lost, are F-10. No other form was found where a choice decides who may read something and an unclear answer is taken; "Give it to HR" already demands its tick.
+- **The shared test** `components/forms/kept-choices.test.tsx` renders 45 forms, chooses something else in every control, answers three times (refused, and never answered) and compares chosen, sent, shown and the words of the form. It also reads the source: a `checked` input or a plain `<select>` in a form with an action fails without a `key`.
+
+## F-2 The third press
+
+The browser now compares a press with what it sent itself, not with what the server gives back (`sentText`). Line ends, blanks at the end of a line, several values of one name, and files (name, size, date) are covered. The text of the last press stays in the browser. The sales forms use the same comparison.
+
+## F-3 New task
+
+An earlier task of the last hour is opened only when all is the same: title, text, client, department, project, SOW line, reviewer, assignee, priority, effort, due time and source. Otherwise nothing is saved, and the form says "Not saved yet. In the last hour you filed another task with this title: KG-1. Look in a new tab whether it is the task you mean here. If not, press Create task again and this one is saved too." The next press saves.
+
+## F-4, F-5, F-9, F-10
+
+- **F-4:** `OFFICE_CLOSES` (19:30) in `tasks/_lib/schema.ts`, used by New task and the task of a handoff. The e2e test expects 19:30. Remarks (Composer.tsx, a chat form) still have their own 19:30.
+- **F-5:** /reports and the brand's Reports tab say that a contact ticked less than two hours after the reports go out can get one the same day; the tab works the time out from the setting. docs/02 and the guide of the Account Manager too.
+- **F-9:** what is stored as typed counts as saved. Only what is left is written, so a SOW line somebody linked meanwhile is not taken off again.
+- **F-10:** the three ticks stay. The question on a payment stays with its tick. As before this round, a payment whose amount is changed after the tick is not asked about again.
+
+## The "harmless" labels the review could not confirm
+
+| Call | What a second press does | Label |
+|---|---|---|
+| Create a joiner | Sheet locked, must be a draft; it is "created" or "submitted" after the first | right |
+| Approve or decline a joiner | Must be "submitted" | right |
+| Cancel a joiner | The same reason again changes nothing; another one is refused | right |
+| Private details | Writes the same values over themselves | right |
+| Tick a joiner item | The first time stays | right |
+| Decide a setup request | Must be "pending" | right |
+| Save a connection | New: one per source, refused. Change: status and dates move only with another token name | right |
+| Disconnect | Already without a token | right |
+| **First save of a joiner sheet** | Refused only while the email stays the same; **with another email it made a second draft** | **was wrong, fixed** |
+
+The panel now sends the id of a new sheet, and a repeated first save goes on in that sheet. HR no longer has to reopen it from the list.
+
+## The lost "Saved as done." (f23-competitors-budget.spec.ts:279)
+
+**The cause of that one run is not proven.** The shard passed on its retry, so no report was uploaded; the log has only "element not found". From reading:
+
+- `keepTyped` and `answerOr` do not swallow it. The confirmation is said in the code after the answer, also when the form is gone, and an error would show in the form.
+- The text lived only in one region of the page. It is lost when that region is made anew: Next.js loads the whole page again after two refreshes in a row that do not fit, or after a refresh that fails; and on brand pages the region itself depended on a rights check that can fail. A person misses it in the same way.
+
+**Fixed on the page:** the text is kept for 8 seconds under the name of its place (`lib/kept-notice.ts`), and any region of that place shows it. The regions of brand pages no longer depend on the rights check. If the test fails again, the save itself was slow or refused, and the page will show which. To see it next time, CI would have to upload the report of a flaky shard too (ci.yml, not changed).
+
+**Other forms whose row leaves the list:**
+- Already said above the list, now kept as well: archive and bring back (contacts, links, competitors, ad account), approve a budget plan, client issues, leads, holidays.
+- **Said only in the row, so gone with it, now above the lists** (`SaidArea`): deciding, withdrawing and ending access; deciding or withdrawing leave; HR requests; giving a request to HR; taking back the HR role; ending an extra access.
+- Left: "Take this call", interviews dropped or called off. Their row stays and shows the new state.
+
+## Gates of the fix round
+
+```
+pnpm typecheck      exit 0
+pnpm lint           exit 0
+pnpm format:check   exit 0
+pnpm test --maxWorkers=2
+                    Test Files  1 failed | 239 passed (240)
+                    Tests  1 failed | 3851 passed (3852)
+  tasks/_lib/recurrence.test.ts > the job is still the one this was written from   timed out in 5000ms
+```
+
+That file reads the migrations, was not touched here, and passes alone. **Not run:** the build, the browser tests, any database.
+
+Four mutants, each caught: the radios of Ask HR not made anew (4 tests fail); every press after "already saved" is a new record (1); any task with the title is the same task (13); a region made anew does not show what was said (2).
+
+e2e, written and linted only: `f30-founder-only.spec.ts` presses "Send to the Founder" without a connection and then again; `f09-f22-registers.spec.ts` expects 19:30.
+
+## For the merge
+
+- Small edits in files others have open: `brands/_components/Filled.tsx` and `BrandParts.tsx`, five brand pages (`announces` without a condition), `IssuesForms.tsx`, `LeadForms.tsx` (one hook each), `RecordForm.tsx`.
+- A new plain `<select>` or `checked` input in a form with an action fails `kept-choices.test.tsx` until it has a key.
+- A test that looks for "nothing said yet" in a brand panel must clear `sessionStorage` after each test.

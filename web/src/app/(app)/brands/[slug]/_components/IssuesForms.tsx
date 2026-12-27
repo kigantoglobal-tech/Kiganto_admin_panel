@@ -15,6 +15,7 @@ import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
 import { ENUM_VALUES, enumLabel } from "@/lib/enums";
 import { keepTyped } from "@/lib/keep-typed";
+import { useKeptNotice } from "@/lib/kept-notice";
 import { cn } from "@/lib/utils";
 import { Field, INPUT } from "../../../tasks/_components/BlockerForms";
 import {
@@ -59,13 +60,13 @@ const Notify = createContext<(text: string) => void>(() => {});
  * form along, so this is said, and gets the keyboard focus, above the lists.
  */
 export function IssueNotices({ children }: { children: ReactNode }) {
-  const [notice, setNotice] = useState({ text: "" });
+  const [notice, say] = useKeptNotice("issues");
   const place = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (notice.text) place.current?.focus();
   }, [notice]);
   return (
-    <Notify value={(text) => setNotice({ text })}>
+    <Notify value={say}>
       <p
         ref={place}
         role="status"

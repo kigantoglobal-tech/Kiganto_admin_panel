@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { formatTime } from "@/lib/format";
 import { answerOr, asError } from "@/lib/keep-typed";
-import { nextOnceId, ONCE } from "@/lib/once";
+import { nextOnceId, ONCE, SENT, sentText } from "@/lib/once";
 import {
   CLASH_REASON,
   CLASH_SEEN,
@@ -263,10 +263,10 @@ export function RecordForm({
       const sent = adds
         ? {
             ...values,
-            [ONCE]: nextOnceId(last.current, values, refusal?.error),
+            [ONCE]: nextOnceId(last.current, sentText(values), refusal?.error),
           }
         : values;
-      last.current = sent;
+      last.current = { ...sent, [SENT]: sentText(values) };
       const result = await answerOr(
         action(
           clash

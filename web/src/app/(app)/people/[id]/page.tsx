@@ -13,6 +13,7 @@ import { writesDailyUpdates } from "@/app/(app)/updates/_lib/access";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
 import { StatusChip } from "@/components/data/StatusChip";
+import { SaidArea } from "@/components/forms/SaidArea";
 import type { Me } from "@/lib/auth/me";
 import { requireMe } from "@/lib/auth/require-me";
 import { enumLabel, type EnumValue, roleLabel } from "@/lib/enums";
@@ -294,7 +295,9 @@ async function AboutTab({
     canEdit && setsManager ? await loadManagers(MANAGING_ROLES) : null;
   return (
     <>
-      <HrRoleWaits person={person} />
+      <SaidArea place="hr-role">
+        <HrRoleWaits person={person} />
+      </SaidArea>
       <Card id="about-details" title="Details">
         <Facts facts={facts} />
       </Card>

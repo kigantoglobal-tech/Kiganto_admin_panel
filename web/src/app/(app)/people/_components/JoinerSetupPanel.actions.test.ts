@@ -60,6 +60,30 @@ beforeEach(() => {
 });
 
 describe("saveJoinerDraft (security M1)", () => {
+  it("goes on in the sheet of a first save whose answer was lost", async () => {
+    const saved = result;
+    result = {
+      data: null,
+      error: {
+        code: "23505",
+        message:
+          'duplicate key value violates unique constraint "joiner_setups_pkey"',
+      },
+    };
+    const save = saveJoinerDraft({ step: 1, form: FORM, new_id: ID });
+    // The insert is refused; the update after it is answered.
+    await vi.waitFor(() =>
+      expect(calls.some(([name]) => name === "select")).toBe(true),
+    );
+    result = saved;
+    await save;
+    expect(calls.find(([name]) => name === "insert")?.[1]).toMatchObject({
+      id: ID,
+    });
+    expect(calls.filter(([name]) => name === "update")).toHaveLength(1);
+    expect(calls).toContainEqual(["eq", "id", ID]);
+  });
+
   it("inserts the first save as the person, with no private key in the draft", async () => {
     await expect(saveJoinerDraft({ step: 1, form: FORM })).resolves.toEqual({
       ok: true,

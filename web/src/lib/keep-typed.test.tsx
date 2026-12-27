@@ -10,7 +10,15 @@ import {
   SIGNED_OUT,
   UPDATED,
 } from "./keep-typed";
-import { ONCE, onceId, REPEAT, SAVED_BEFORE, SAVED_BEFORE_RULE } from "./once";
+import {
+  ONCE,
+  onceId,
+  REPEAT,
+  SAVED_BEFORE,
+  SAVED_BEFORE_RULE,
+  SENT,
+  sentText,
+} from "./once";
 
 interface State {
   error?: string;
@@ -133,6 +141,62 @@ describe("keepTyped", () => {
     expect(sent[1]).toBe(sent[0]);
     expect(sent[2]).not.toBe(sent[0]);
     expect(sent[3]).not.toBe(sent[2]);
+  });
+});
+
+describe("a third press without a change (F-2)", () => {
+  it("is the same record, whatever the server made of the text", async () => {
+    const ids: string[] = [];
+    const seen: State[] = [];
+    // The database has the row; the server gives the text back in its own way.
+    const action = keepTyped<State>(async (previous, data) => {
+      seen.push(previous);
+      ids.push(String(data.get(ONCE)));
+      if (ids.length === 1) return lost();
+      return {
+        error: SAVED_BEFORE,
+        values: {
+          [ONCE]: String(data.get(ONCE)),
+          text: String(data.get("text")).replace(/\n/g, "\r\n"),
+          people: String(data.getAll("people").at(-1)),
+        },
+      };
+    }, "once");
+    const typed = (text: string) =>
+      form([
+        ["text", text],
+        ["people", "a"],
+        ["people", "b"],
+      ]);
+    let state = await action({}, typed("One\nTwo"));
+    state = await action(state, typed("One\nTwo"));
+    state = await action(state, typed("One\nTwo"));
+    state = await action(state, typed("One \r\nTwo  "));
+    expect(new Set(ids).size).toBe(1);
+    // One person fewer is a change.
+    const fewer = form([
+      ["text", "One\nTwo"],
+      ["people", "a"],
+    ]);
+    await action(state, fewer);
+    expect(new Set(ids).size).toBe(2);
+    // What was sent before stays in the browser.
+    expect(seen.some((previous) => previous.values?.[SENT])).toBe(false);
+  });
+
+  it("compares files by what they are", () => {
+    const file = (text: string, name: string) => {
+      const data = new FormData();
+      data.set("file", new File([text], name, { lastModified: 1 }));
+      return sentText(data);
+    };
+    expect(file("a", "x.pdf")).toBe(file("a", "x.pdf"));
+    expect(file("a", "x.pdf")).not.toBe(file("ab", "x.pdf"));
+    expect(file("a", "x.pdf")).not.toBe(file("a", "y.pdf"));
+  });
+
+  it("takes an empty field and a missing one for the same", () => {
+    expect(sentText({ a: "1", b: "" })).toBe(sentText({ a: "1" }));
   });
 });
 

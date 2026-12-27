@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/data/EmptyState";
 import { StatusChip } from "@/components/data/StatusChip";
 import { Button } from "@/components/ui/button";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { useSay } from "@/components/forms/SaidArea";
 import { answerOr, asMessage } from "@/lib/keep-typed";
 import { decideRequest, revokeGrant, withdrawRequest } from "./actions";
 import type { ActionResult } from "./messages";
@@ -196,6 +197,7 @@ function RequestCard({
 
 function useAction() {
   const router = useRouter();
+  const say = useSay();
   const [busy, startTransition] = useTransition();
   const [message, setMessage] = useState<{
     tone: "ok" | "error";
@@ -204,10 +206,15 @@ function useAction() {
   function run(action: () => Promise<ActionResult>, done: string) {
     startTransition(async () => {
       const result = await answerOr(action(), asMessage, "harmless");
+      // The row goes to another list, or loses its buttons.
+      const above = result.ok && say !== null;
+      if (above) say(done);
       setMessage(
-        result.ok
-          ? { tone: "ok", text: done }
-          : { tone: "error", text: result.message },
+        above
+          ? null
+          : result.ok
+            ? { tone: "ok", text: done }
+            : { tone: "error", text: result.message },
       );
       if (result.ok) router.refresh();
     });
@@ -236,7 +243,7 @@ function DecideForm({ row, label }: { row: AccessRequestRow; label: string }) {
               days,
               note: note.trim() || undefined,
             }),
-          "Approved. They can open it now.",
+          `Approved. ${row.person_name ?? "They"} can open ${label} now.`,
         );
       }}
     >
@@ -289,7 +296,7 @@ function DecideForm({ row, label }: { row: AccessRequestRow; label: string }) {
                   approve: false,
                   note: note.trim() || undefined,
                 }),
-              "Declined. They have been told.",
+              `Declined: ${label}. ${row.person_name ?? "The person"} has been told.`,
             )
           }
         >
@@ -319,7 +326,10 @@ function WithdrawButton({
           disabled={busy}
           aria-label={`Withdraw your request for ${label}`}
           onClick={() =>
-            run(() => withdrawRequest(row.id), "Request withdrawn.")
+            run(
+              () => withdrawRequest(row.id),
+              `Your request for ${label} is withdrawn.`,
+            )
           }
         >
           <Undo2 aria-hidden="true" />
@@ -353,7 +363,9 @@ function RevokeButton({
               ? `Give up your access to ${label}`
               : `Revoke access to ${label}`
           }
-          onClick={() => run(() => revokeGrant({ grantId }), "Access ended.")}
+          onClick={() =>
+            run(() => revokeGrant({ grantId }), `Access to ${label} ended.`)
+          }
         >
           <ShieldOff aria-hidden="true" />
           {mine ? "Give up access" : "Revoke access"}

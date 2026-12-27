@@ -142,11 +142,19 @@ describe("a new task after a press that got no answer (P5, S-1)", () => {
   };
   const made = {
     key: "KG-7",
+    title: "Write the post",
     description: "Nine captions",
+    department_id: T,
     assignee_id: T,
+    reviewer_id: null,
+    brand_id: null,
+    project_id: null,
+    sow_item_id: null,
     priority: "normal",
     effort: "s",
     due_at: "2027-01-04T13:00:00+00:00",
+    source: "manual",
+    source_ref: null,
   };
   const again = (change = {}) =>
     createTask({}, form({ ...values, [REPEAT]: "yes", ...change }));
@@ -162,12 +170,47 @@ describe("a new task after a press that got no answer (P5, S-1)", () => {
     await expect(again()).rejects.toThrow("redirect /tasks/KG-7");
     expect(calls).toEqual([]);
   });
-  it("says so when something was changed since, and keeps it", async () => {
-    result = { data: [made], error: null };
-    const state = await again({ description: "Ten captions" });
-    expect(state.error).toMatch(/already saved .* as KG-7, without what you/);
-    expect(state.values?.description).toBe("Ten captions");
-    expect(calls).toEqual([]);
+  it("knows its own text again, with the line ends of a browser", async () => {
+    result = { data: [{ ...made, description: "Nine\r\nten" }], error: null };
+    await expect(again({ description: "Nine\nten " })).rejects.toThrow(
+      "redirect /tasks/KG-7",
+    );
+  });
+  // F-3: client A's "Monthly report" was opened as if it were client B's.
+  it.each([
+    ["client", { brand_id: L1 }],
+    ["department", { department_id: L1 }],
+    ["project", { project_id: L1 }],
+    ["SOW line", { brand_id: L1, sow_item_id: L2 }],
+    ["reviewer", { reviewer_id: L1 }],
+    ["assignee", { assignee_id: L1 }],
+    ["decision", { decision_id: L1 }],
+    ["improvement", { improvement: "on" }],
+    ["text", { description: "Ten captions" }],
+    ["due time", { due: "2027-01-05T18:30" }],
+    ["priority", { priority: "high" }],
+    ["effort", { effort: "m" }],
+  ])(
+    "another %s: says what is there, saves nothing, and saves it on the next press",
+    async (_what, change) => {
+      result = { data: [made], error: null };
+      const state = await again(change);
+      expect(state.error).toMatch(/^Not saved yet\..*this title: KG-7\./);
+      expect(state.error).not.toMatch(/already saved/);
+      expect(state.values).toMatchObject(change);
+      expect(calls).toEqual([]);
+      await expect(createTask(state, form(state.values ?? {}))).rejects.toThrow(
+        "redirect /tasks/KG-1",
+      );
+      expect(calls.map((call) => call.op)).toEqual(["insert tasks"]);
+    },
+  );
+  it("finds the task of that press among others with the title", async () => {
+    result = {
+      data: [{ ...made, key: "KG-9", brand_id: L1 }, made],
+      error: null,
+    };
+    await expect(again()).rejects.toThrow("redirect /tasks/KG-7");
   });
   it("adds it when that press never arrived", async () => {
     result = { data: [], error: null };

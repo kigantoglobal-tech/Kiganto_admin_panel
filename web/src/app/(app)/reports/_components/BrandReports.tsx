@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
 import { requireMe } from "@/lib/auth/require-me";
 import { type DailySetup, loadDailySetup, loadReports } from "../_lib/data";
+import { firstDailyWords } from "../_lib/model";
 import { channelWords, ReportTable } from "./ReportTable";
 
 const LIMIT = 40;
@@ -72,7 +73,8 @@ function DailyLine({ setup, status }: { setup: DailySetup; status: string }) {
     return (
       <p className="max-w-2xl text-sm">
         Off. To switch it on, tick &quot;Gets the daily report&quot; on a
-        contact with an email address, on the Overview tab.
+        contact with an email address, on the Overview tab.{" "}
+        {firstDailyWords(setup.time)}
       </p>
     );
   const paused = status === "paused" || status === "churned";

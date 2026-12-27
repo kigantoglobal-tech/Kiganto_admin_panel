@@ -259,6 +259,8 @@ function JoinerForm({
     domain: null as boolean | null,
   });
   const inFlight = useRef(false);
+  /** The id of a new sheet, so a first save without an answer adds it once. */
+  const newId = useRef(crypto.randomUUID());
   const savedRevision = useRef(0);
 
   // The live email check, as HR types.
@@ -325,7 +327,9 @@ function JoinerForm({
     setSave({ kind: "saving" });
     const result = await answerOr(
       saveJoinerDraft({
-        id: latest.current.id ?? undefined,
+        ...(latest.current.id
+          ? { id: latest.current.id }
+          : { new_id: newId.current }),
         step: stepNow,
         form: value,
       }),

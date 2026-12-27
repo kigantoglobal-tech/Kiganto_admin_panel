@@ -23,6 +23,7 @@ import {
   opensReports,
   type ReportKind,
   STATE_FILTERS,
+  firstDailyWords,
 } from "./_lib/model";
 
 export const metadata: Metadata = { title: "Client reports · Kiganto OS" };
@@ -163,7 +164,7 @@ export default async function ReportsPage({
         >
           {filtered
             ? "Choose another brand, month or state."
-            : "A monthly draft opens on the 1st for every client brand. A daily report starts the morning after a contact is marked for it on the brand page."}
+            : `A monthly draft opens on the 1st for every client brand. A daily report starts once a contact is ticked for it on the brand page. ${firstDailyWords(null)}`}
         </EmptyState>
       ) : (
         <>

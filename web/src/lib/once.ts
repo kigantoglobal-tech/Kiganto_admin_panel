@@ -35,20 +35,51 @@ export const SAVED_BEFORE_RULE: [RegExp, string] = [
   SAVED_BEFORE,
 ];
 
+/** What a press sent, kept in the state of the form (keep-typed.ts); it never goes to the server. */
+export const SENT = "sent_before";
+
+/** Text as a person sees it: a browser may send line ends as CR LF, and blanks at an end do not show. */
+const plain = (value: string) =>
+  value
+    .replace(/\r\n?/g, "\n")
+    .replace(/[^\S\n]+$/gm, "")
+    .trim();
+
+/**
+ * Everything a press sends, as one text to compare with the next press: every
+ * value of a name (several boxes may share one), a file by its name, size and
+ * date. Empty and missing are the same.
+ */
+export function sentText(data: FormData | Readonly<Record<string, string>>) {
+  const entries: [string, FormDataEntryValue][] =
+    data instanceof FormData ? [...data.entries()] : Object.entries(data);
+  return JSON.stringify(
+    entries
+      .filter(
+        ([name]) => ![ONCE, REPEAT, SENT].includes(name) && name[0] !== "$",
+      )
+      .map(([name, value]) => [
+        name,
+        typeof value === "string"
+          ? plain(value)
+          : value.size > 0
+            ? `${value.name}|${value.size}|${value.lastModified}`
+            : "",
+      ])
+      .filter(([, value]) => value !== "")
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+  );
+}
+
 /** The id for this press: the one of the press before, unless that one is settled. */
 export function nextOnceId(
   before: Readonly<Record<string, string>>,
-  now: Readonly<Record<string, string>>,
+  sent: string,
   error: string | null | undefined,
 ): string {
   const kept = before[ONCE];
-  const changed = Object.keys({ ...before, ...now }).some(
-    (name) =>
-      name !== ONCE &&
-      name !== REPEAT &&
-      (before[name] ?? "") !== (now[name] ?? ""),
-  );
   // Told that the first one is saved, and changed since: this is another one.
-  if (!kept || (error === SAVED_BEFORE && changed)) return crypto.randomUUID();
+  if (!kept || (error === SAVED_BEFORE && before[SENT] !== sent))
+    return crypto.randomUUID();
   return kept;
 }

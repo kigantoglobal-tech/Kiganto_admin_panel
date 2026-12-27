@@ -41,15 +41,23 @@ export const leaveMoveSchema = z.object({
   to: z.enum(["approved", "declined", "cancelled"]),
 });
 
-export const askHrSchema = z.object({
-  summary: z
-    .string()
-    .trim()
-    .min(1, "Say what you need.")
-    .max(1000, "At most 1,000 characters."),
-  /** Who reads it; it does not change once it is sent (docs/04 §3 note 15). */
-  readers: z.enum(["hr", "founder"], "Choose who reads it."),
-});
+const WHO = "Nothing was sent. Choose who reads it.";
+export const askHrSchema = z
+  .object({
+    summary: z
+      .string()
+      .trim()
+      .min(1, "Say what you need.")
+      .max(1000, "At most 1,000 characters."),
+    /** Who reads it; it does not change once it is sent (docs/04 §3 note 15). */
+    readers: z.enum(["hr", "founder"], WHO),
+    /** The radio that is ticked on the page. It must say the same. */
+    readers_shown: z.string().optional(),
+  })
+  .refine((said) => said.readers === said.readers_shown, {
+    path: ["readers"],
+    message: WHO,
+  });
 
 export const giveToHrSchema = z.object({
   id,

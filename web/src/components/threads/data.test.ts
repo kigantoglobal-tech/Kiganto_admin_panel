@@ -80,7 +80,7 @@ function chat(count: number, replies = 0, over: Row = {}) {
   }
   return { threads, messages, participants };
 }
-function use({ threads, messages, participants }: ReturnType<typeof chat>) {
+function serve({ threads, messages, participants }: ReturnType<typeof chat>) {
   rest = fakeRest({
     threads,
     thread_messages: messages,
@@ -100,7 +100,7 @@ beforeEach(() => rpc.mockClear());
 
 describe("a long chat", () => {
   it("with 101 remarks shows the newest one", async () => {
-    use(chat(101));
+    serve(chat(101));
     const data = await loadConversation(BRAND);
     expect(data.threads).toHaveLength(101);
     expect(data.threads[0].id).toBe("t00100");
@@ -113,7 +113,7 @@ describe("a long chat", () => {
   });
 
   it("with 2,601 messages ends with the newest, in order and without a gap", async () => {
-    use(chat(1, 2599));
+    serve(chat(1, 2599));
     const { messages, older } = await loadConversation(BRAND);
     expect(messages.at(-1)?.body).toBe("0/2599");
     expect(messages).toHaveLength(MESSAGE_PAGE);
@@ -123,7 +123,7 @@ describe("a long chat", () => {
   });
 
   it("a short one is whole, and has nothing older", async () => {
-    use(chat(3, 2));
+    serve(chat(3, 2));
     const data = await loadConversation(BRAND);
     expect(data.messages).toHaveLength(12);
     expect(data.older).toBe(false);
@@ -131,7 +131,7 @@ describe("a long chat", () => {
 
   it("older messages come page by page until the first one, none missing and none twice", async () => {
     const long = chat(250, 3);
-    use(long);
+    serve(long);
     const start = await loadConversation(BRAND);
     let { messages, older } = start;
     const ids = start.threads.map((t) => t.id);
@@ -153,7 +153,7 @@ describe("a long chat", () => {
 
   it("read again it keeps everything on the screen, and has what is new", async () => {
     const long = chat(1, 3000);
-    use(long);
+    serve(long);
     const first = await loadConversation(BRAND);
     const more = await loadOlder(["t00000"], first.messages[0]);
     long.messages.push({
@@ -165,7 +165,11 @@ describe("a long chat", () => {
       created_at: at(5000),
     });
     const again = await loadConversation(BRAND, {
-      shown: { from: more.messages[0].created_at, older: more.older },
+      shown: {
+        ...first,
+        messages: [...more.messages, ...first.messages],
+        older: more.older,
+      },
     });
     expect(again.messages).toHaveLength(2 * MESSAGE_PAGE + 1);
     expect(again.messages[0].id).toBe(more.messages[0].id);
@@ -185,7 +189,7 @@ describe("a long chat", () => {
         anchor: null,
       },
     );
-    use(other);
+    serve(other);
     const of = async (key: Partial<ConversationKey>) =>
       (await loadConversation({ ...BRAND, ...key })).threads.map((t) => t.id);
     expect(await of({})).toEqual(["t00000"]);
@@ -197,12 +201,160 @@ describe("a long chat", () => {
   });
 });
 
+describe("a chat that was read far back, read again (R-3)", () => {
+  const readBack = async () => {
+    const long = chat(1, 3000);
+    for (const m of long.messages) m.updated_at = m.created_at;
+    serve(long);
+    const shown = await loadConversation(BRAND, {
+      link: { threadId: null, messageId: "m00000-00100" },
+    });
+    expect(shown.messages).toHaveLength(2901);
+    rest.asked.length = 0;
+    return { long, shown };
+  };
+  const messageRows = () =>
+    rest.asked
+      .filter((a) => a.table === "thread_messages")
+      .reduce((sum, a) => sum + a.rows, 0);
+
+  it("asks for the last page, not for everything, and keeps the rest", async () => {
+    const { long, shown } = await readBack();
+    long.messages.push({
+      ...long.messages[0],
+      id: "new",
+      created_at: at(5000),
+      updated_at: at(5000),
+    });
+    const again = await loadConversation(BRAND, { shown });
+    expect(again.messages).toHaveLength(2902);
+    expect(again.messages[0].id).toBe("m00000-00100");
+    expect(again.messages.at(-1)?.id).toBe("new");
+    expect(inOrder(again.messages)).toBe(true);
+    expect(messageRows()).toBeLessThanOrEqual(MESSAGE_PAGE + 5);
+  });
+
+  it("has what was edited or removed further up", async () => {
+    const { long, shown } = await readBack();
+    const old = long.messages.find((m) => m.id === "m00000-00500")!;
+    Object.assign(old, {
+      body: "",
+      removed_at: at(4000),
+      updated_at: at(4000),
+    });
+    const again = await loadConversation(BRAND, { shown });
+    expect(
+      again.messages.find((m) => m.id === "m00000-00500")?.removed_at,
+    ).toBe(at(4000));
+    expect(messageRows()).toBeLessThanOrEqual(MESSAGE_PAGE + 5);
+  });
+
+  it("has every message of an old remark that was not here before, and none of one that is gone", async () => {
+    const { long, shown } = await readBack();
+    long.threads.push({ ...long.threads[0], id: "added", created_at: at(700) });
+    long.messages.push({
+      ...long.messages[0],
+      id: "added-1",
+      thread_id: "added",
+      created_at: at(700),
+    });
+    const with_ = await loadConversation(BRAND, { shown });
+    expect(with_.messages).toHaveLength(2902);
+    long.threads.splice(0, 1);
+    const without = await loadConversation(BRAND, { shown: with_ });
+    expect(without.messages.map((m) => m.id)).toEqual(["added-1"]);
+  });
+
+  it("after more new messages than one read gives, has no gap", async () => {
+    const { long, shown } = await readBack();
+    for (let n = 0; n < 5600; n += 1)
+      long.messages.push({
+        ...long.messages[0],
+        id: `late-${pad(n)}`,
+        created_at: at(5000 + n),
+      });
+    const again = await loadConversation(BRAND, { shown });
+    expect(again.older).toBe(true);
+    expect(again.messages.every((m) => m.id.startsWith("late-"))).toBe(true);
+    expect(again.messages.at(-1)?.id).toBe("late-05599");
+  });
+});
+
+describe("unread messages above what is loaded (R-1)", () => {
+  /** One remark of 400 messages by somebody else, read up to its `upTo`th. */
+  const readUpTo = (upTo: number | null) => {
+    const long = chat(1, 399);
+    for (const m of long.messages) m.author_id = "p2";
+    long.participants.push(
+      {
+        thread_id: "t00000",
+        person_id: ME,
+        role: "assignee",
+        last_read_at: upTo === null ? null : at(upTo),
+      },
+      // What somebody else has read says nothing about me.
+      { thread_id: "t00000", person_id: "p3", last_read_at: at(0) },
+    );
+    long.participants.shift();
+    serve(long);
+    return long;
+  };
+  const above = async () =>
+    (await loadConversation(BRAND, { unreadFor: ME })).unread;
+
+  it("counts them, and names the oldest", async () => {
+    readUpTo(187);
+    // 200 are loaded, from message 200 on.
+    expect(await above()).toEqual({
+      count: 12,
+      more: false,
+      first: { threadId: "t00000", messageId: "m00000-00188" },
+    });
+  });
+
+  it("never opened: all of them", async () => {
+    readUpTo(null);
+    expect(await above()).toMatchObject({ count: 200 });
+  });
+
+  it("not the person's own, not removed ones, not system lines", async () => {
+    const long = readUpTo(187);
+    long.messages[190].author_id = ME;
+    long.messages[191].removed_at = at(500);
+    long.messages[192].kind = "system";
+    expect(await above()).toMatchObject({ count: 9 });
+  });
+
+  it("nothing when all of them are read or loaded, or the remark is not theirs", async () => {
+    readUpTo(200);
+    expect(await above()).toBeNull();
+    readUpTo(350);
+    expect(await above()).toBeNull();
+    const long = readUpTo(null);
+    long.participants.shift();
+    expect(await above()).toBeNull();
+  });
+
+  it("each remark by its own last reading", async () => {
+    const long = chat(3, 199);
+    for (const m of long.messages) m.author_id = "p2";
+    // The first is read to its end, the second to its middle.
+    long.participants[0].last_read_at = at(1000);
+    long.participants[1].last_read_at = at(1440 + 149);
+    serve(long);
+    const unread = await above();
+    // 200 of the third are loaded with its system line; the rest is above.
+    expect(unread?.first.messageId).toBe("m00001-00150");
+    expect(unread?.count).toBe(51);
+  });
+});
+
 describe("a link to an old message", () => {
   const open = (threadId: string | null, messageId: string | null) =>
     loadConversation(BRAND, { link: { threadId, messageId } });
 
   it("reads the chat back to it, without a gap to the end", async () => {
-    use(chat(400, 3));
+    serve(chat(400, 3));
     const { messages, linked, older } = await open("t00100", "m00100-00002");
     expect(linked).toBe("m00100-00002");
     expect(messages[0].id).toBe("m00100-00002");
@@ -214,18 +366,33 @@ describe("a link to an old message", () => {
   });
 
   it("the very first message has nothing before it", async () => {
-    use(chat(150, 1));
+    serve(chat(150, 1));
     const { messages, older } = await open("t00000", "m00000-00000");
     expect(messages).toHaveLength(450);
     expect(older).toBe(false);
   });
 
   it("of a remark only: its first message when it is not among the newest, else the end of the chat", async () => {
-    use(chat(300));
+    serve(chat(300));
     expect((await open("t00010", null)).linked).toBe("m00010-00000");
     const near = await open("t00299", null);
     expect(near.linked).toBeNull();
     expect(near.messages).toHaveLength(MESSAGE_PAGE);
+  });
+
+  it("beyond 5,000 messages says so, and does not read them (R-3)", async () => {
+    serve(chat(1, 5599));
+    const data = await open("t00000", "m00000-00040");
+    expect(data).toMatchObject({ tooFar: true, linked: null, older: true });
+    expect(data.messages).toHaveLength(MESSAGE_PAGE);
+    expect(data.messages.at(-1)?.id).toBe("m00000-05599");
+    expect(rest.asked.reduce((sum, a) => sum + a.rows, 0)).toBeLessThan(
+      MESSAGE_PAGE + 10,
+    );
+    // Just within reach.
+    const near = await open("t00000", "m00000-00600");
+    expect(near).toMatchObject({ tooFar: false, linked: "m00000-00600" });
+    expect(near.messages).toHaveLength(5000);
   });
 
   it("that is in another conversation, or gone, opens the end of the chat", async () => {
@@ -235,7 +402,7 @@ describe("a link to an old message", () => {
       thread_id: "of-another-record",
       created_at: at(1),
     });
-    use(long);
+    serve(long);
     for (const id of ["elsewhere", "no-such-message"]) {
       const data = await open(null, id);
       expect(data.linked, id).toBeNull();
@@ -257,7 +424,7 @@ describe("the Remarks list", () => {
         author_id: ME,
         created_at: at(1499 * 1440 + 1 + n),
       });
-    use(long);
+    serve(long);
     const list = await loadRemarksList(ME);
     expect(list.threads).toHaveLength(LIST_LIMIT);
     expect(list.threads[0].id).toBe("t01499");
@@ -271,7 +438,7 @@ describe("the Remarks list", () => {
   it("raised is not the same as being on it", async () => {
     const few = chat(2);
     few.participants[1].role = "watcher";
-    use(few);
+    serve(few);
     const list = await loadRemarksList(ME);
     expect([...list.raised]).toEqual(["t00000"]);
     expect(list.cut).toBe(false);

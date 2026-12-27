@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SIGNOUT_PATH } from "@/lib/supabase/routes";
 import { readDraft, writeDraft } from "./drafts";
@@ -6,6 +6,14 @@ import { PopoverProvider, useThreads } from "./PopoverProvider";
 
 const teardownRealtime = vi.fn(async () => {});
 const loadThread = vi.fn();
+type LoadOptions = { link?: { messageId: string | null } };
+const loadConversation = vi.fn(async (key: unknown, options?: LoadOptions) => ({
+  threads: [],
+  messages: [],
+  participants: [],
+  people: new Map(),
+  asked: [key, options],
+}));
 let search = new URLSearchParams();
 let path = "/brands";
 const push = vi.fn();
@@ -44,12 +52,8 @@ vi.mock("./data", () => ({
   fetchBadges: async () => new Map(),
   loadThread: (id: string) => loadThread(id),
   brandSlug: async () => "demo-foods",
-  loadConversation: async () => ({
-    threads: [],
-    messages: [],
-    participants: [],
-    people: new Map(),
-  }),
+  loadConversation: (key: unknown, options?: LoadOptions) =>
+    loadConversation(key, options),
   loadRights: async () => new Map(),
   markRead: async () => {},
   loadDefaults: async () => null,
@@ -148,6 +152,7 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/brands");
   teardownRealtime.mockClear();
   loadThread.mockReset();
+  loadConversation.mockClear();
   sessionStorage.clear();
   localStorage.clear();
 });
@@ -218,6 +223,41 @@ describe("PopoverProvider", () => {
     expect(
       screen.getByRole("link", { name: "Request access" }),
     ).toHaveAttribute("href", "/no-access");
+  });
+
+  it("a second link to another message of the same remark reaches the open window (P5-T01 R-4)", async () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    const msg = (n: number) => `2222222${n}-2222-4222-8222-222222222222`;
+    loadThread.mockResolvedValue({
+      id,
+      record_type: "brand",
+      record_id: "b4",
+      page_key: "brands",
+      anchor: null,
+      record_label: "Mock Motors",
+    });
+    const page = () => (
+      <PopoverProvider viewer={viewer}>
+        <p data-remark-anchor="brand|b4||">Page</p>
+      </PopoverProvider>
+    );
+    search = new URLSearchParams({ thread: id, msg: msg(1) });
+    const { rerender } = render(page());
+    expect(
+      await screen.findByRole("dialog", { name: "Mock Motors" }),
+    ).toBeInTheDocument();
+    const links = () =>
+      loadConversation.mock.calls.flatMap(([, options]) =>
+        options?.link ? [options.link.messageId] : [],
+      );
+    await waitFor(() => expect(links()).toEqual([msg(1)]));
+    search = new URLSearchParams({ thread: id, msg: msg(2) });
+    rerender(page());
+    await waitFor(() => expect(links()).toEqual([msg(1), msg(2)]));
+    // The same link again is not another one.
+    rerender(page());
+    await act(async () => {});
+    expect(loadThread).toHaveBeenCalledTimes(2);
   });
 
   it("never shows one person's drafts or dock to the next person on this browser (review L-1)", async () => {

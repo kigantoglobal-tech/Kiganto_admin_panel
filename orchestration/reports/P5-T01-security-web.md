@@ -136,3 +136,67 @@ First load under 2.5 s, remark window under 300 ms and delivery under 2 s need a
 - Production does not exist yet: its settings, workflow and host are P5-T06.
 
 FAIL
+
+---
+
+# Second look: the web fixes (2026-12-27)
+
+Branch `p5-webfix`, commit `f269378e`. H-1 (speed) is not part of this verdict; it stays open and is worked on elsewhere. M-2 (the public repository) also stays open, for go-live.
+
+**Result:** M-1 is fixed, and so are L-1 to L-8 and L-10. No High or Medium is left in what I checked. Four small points are new or remain (R-1 to R-4). **R-1 is one of the things this check was asked to confirm, and it does not hold.**
+
+How I checked M-1: a throwaway test with the real chat and loaders on the branch's stand-in API, removed afterwards. No real browser and no real database.
+
+## 1. The long chat
+
+| Case | What happened |
+|---|---|
+| 150 remarks, 1,300 messages | Opens at the newest message, 200 shown, with "Show older messages" |
+| Link to an old message (the 40th) | Opens on it, and everything after it is there (1,261 messages) |
+| Link to message 40 of 5,600 | Opens at the end with 5,000 messages loaded; nothing says that the message was not reached (R-3) |
+| Link to a remark one may not read | Opens the end of this chat; nothing about the other remark is shown |
+| Somebody writes after "Show older messages" was used | The reader stays where they are; counted as one new message (the branch's own test) |
+| Somebody writes while one has only scrolled up, or came by a link | The reader is moved (R-2) |
+| Dock count | Loading the chat counts nothing as new |
+| Badge | All 150 remarks are marked read, in calls of at most 200 (R-1) |
+
+### Low
+- **R-1. Read without a word.** Opening the chat marks every remark read, also when only the newest 200 of 1,300 messages were loaded. The button says that there are older messages, but not that some of them were unread. Somebody back from leave can miss a mention: the badge and the notification are gone. I rate it Low because docs/03 says that opening a chat marks it read, and nothing is lost: the messages can be read. **Fix:** before marking, compare `last_read_at` with the first loaded message and show "There are unread messages further up" beside the button.
+- **R-2. Pulled away while reading.** `Conversation.tsx`, the layout effect: the reader is kept in place only after "Show older messages" was used. Scrolled up 150 lines inside the first 200: a new message moves them to the end. Opened by a link and read on for 300 lines: a new message moves them back to the linked one. The old version did this too, but long chats make it matter more. **Fix:** keep the place whenever the reader is not near the end, except at the first drawing and after their own message.
+- **R-3. A link beyond 5,000 messages.** The chat loads and draws 5,000 messages, opens at the end and says nothing. After that every new message reads all 5,000 again, in five calls. **Fix:** when the link is not reached, keep the newest 200 and say "This message is too far back to open here".
+- **R-4. New with this change.** A second link to another message of the same remark, while its window is open, no longer moves the chat: the link is read only once, and the window's key holds the remark but not the message. **Fix:** add the message id to the key in `RemarkWindow.tsx`.
+
+## 2. Reading everything (`read-all.ts`)
+- **It ends.** Each part adds 1,000 rows or is the last one. It stops at 20,000 rows (5,000 for messages). A part that fails gives no answer instead of a short one.
+- **Rows twice or missing.** Every use has an order without ties. Messages are read newest first, so a new one can move the parts; repeated rows are taken out by id. Remarks are ordered by last activity: above 1,000 remarks on one record, one that gets a message between two parts can be missing until the next read. The other lists could only be wrong if a row is added or removed in the middle between two parts, above 1,000 rows. I accept that.
+- **Too much?** The largest realistic reads are policy acknowledgements and the deals for the calendar, one or two parts each. Apart from the joiners, the pages do not say so if 20,000 is ever reached. That is far away.
+- **It depends on `max_rows` being 1,000.** With a lower value lists would be cut silently. The staging check now fails on any other value (L-3).
+- `last message of each remark` in the Remarks list is now asked for per remark. This is right, and CI's browser tests passed with it.
+
+## 3. The Low points
+| Point | State |
+|---|---|
+| L-1 | Dependabot file and the audit step are there; the audit ran in the green CI run |
+| L-2 | All seven actions: I read the tags with `gh api`, and each commit is the named release (checkout 5.1.0, setup-node 5.0.0, setup-python 6.3.0, upload-artifact 4.6.2, setup-deno 2.0.5, pnpm 4.3.0, supabase 1.7.3). A test refuses tags. The Netlify CLI's own packages are fixed by date, not by checksum; its first real run is the next staging deploy |
+| L-3, L-4, L-5 | Right: `max_rows` is checked; the body is capped at 4 KB with a 413; redirects are refused in `http.ts`, `gmail.ts` and `gcal.ts` |
+| L-6 | Fixed, see 4 |
+| L-7 | Right: asked by role and for exactly the remarks shown |
+| L-8 | Right: a fixed text |
+| L-9 | Open for go-live, as agreed |
+| L-10 | Right: the three packages are gone from `package.json`, the lockfile and the code |
+| Cross-Origin-Opener-Policy | `same-origin`, also in the smoke check. Sign-in is a redirect in the same window, and a test refuses `window.open`. Not tried with the real Google |
+
+`deploy-prod.yml` on the docs branch still uses tags. The new test fails there until the lines in `P5-webfix-build.md` are changed.
+
+## 4. Joiners who finished leave the tab after 30 days
+I found nothing that still needs them there.
+- They leave only when they are set up, no checklist item is open, no approval waits and the first day was over 30 days ago. If an item is opened again, they come back. Without a first day they stay.
+- The tab says how many left and that they are in the Directory.
+- Links from alerts, notifications and remarks (`/people?joiner=<id>`) still open the sheet: it is read on its own, not from the list.
+- The home numbers for HR are counted in the database and do not use this list. Somebody whose status is still "onboarding" stays in "Being onboarded" on HR's home, also after leaving the tab.
+
+## Tests
+- Web: 33 files, 351 tests passed (chat, notifications, long lists, joiners, sign-in, headers, tasks page, brand loaders). `node --test scripts/`: 58 passed.
+- GitHub CI for this commit: success. I did not run the whole web suite or the edge function tests here.
+
+PASS

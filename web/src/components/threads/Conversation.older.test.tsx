@@ -70,7 +70,7 @@ const message = (thread: number, n: number, over: Row = {}): Row => ({
 });
 
 /** `count` remarks with `lines` messages each. */
-function use(count: number, lines: number) {
+function serve(count: number, lines: number) {
   const list: Row[] = [];
   messages = [];
   for (let t = 0; t < count; t += 1) {
@@ -140,6 +140,13 @@ const showOlder = async () => {
     timeout: 10_000,
   });
 };
+/** As the browser does: the place, and the event that tells of it. */
+const scrollTo = (top: number) => {
+  log().scrollTop = top;
+  fireEvent.scroll(log());
+};
+const newMessages = () =>
+  screen.queryByText("New messages", { selector: "button" });
 /** Something was said in this remark: its channel tells, and the chat reads again. */
 const hint = async (thread: string) => {
   act(() => live.get(thread)!());
@@ -170,7 +177,7 @@ afterEach(() => {
 
 describe("a chat with more messages than one read gives", () => {
   it("opens at the newest one and says that there are older ones", async () => {
-    use(1, 1450);
+    serve(1, 1450);
     render(<Conversation chat={chat} variant="window" />);
     expect(await screen.findByText("Remark 0 line 1449")).toBeInTheDocument();
     expect(log().scrollTop).toBe(log().scrollHeight);
@@ -178,14 +185,14 @@ describe("a chat with more messages than one read gives", () => {
   });
 
   it("a short one has no such button", async () => {
-    use(2, 5);
+    serve(2, 5);
     render(<Conversation chat={chat} variant="window" />);
     await screen.findByText("Remark 1 line 4");
     expect(older()).toBeNull();
   });
 
   it("older messages come in above, and the line being read stays where it is", async () => {
-    use(1, 450);
+    serve(1, 450);
     render(<Conversation chat={chat} variant="window" />);
     await screen.findByText("Remark 0 line 449");
     expect(bubbles()).toHaveLength(200);
@@ -203,11 +210,11 @@ describe("a chat with more messages than one read gives", () => {
   });
 
   it("a new message keeps the older ones, counts as one new, and does not pull the reader away", async () => {
-    use(1, 450);
+    serve(1, 450);
     const onNew = vi.fn();
     render(<Conversation chat={chat} variant="dock" onNewMessage={onNew} />);
     await screen.findByText("Remark 0 line 449");
-    log().scrollTop = 0;
+    scrollTo(0);
     await showOlder();
     const place = log().scrollTop;
     messages.push(message(0, 450));
@@ -216,15 +223,73 @@ describe("a chat with more messages than one read gives", () => {
     expect(log().scrollTop).toBe(place);
     expect(onNew.mock.calls).toEqual([[1]]);
     // Someone at the end follows it.
-    log().scrollTop = log().scrollHeight - 400;
+    scrollTo(log().scrollHeight - 400);
     messages.push(message(0, 451));
     await hint("t0");
     expect(log().scrollTop).toBe(log().scrollHeight);
     expect(onNew.mock.calls).toEqual([[1], [1]]);
   });
 
+  it("nobody who scrolled up is moved: a button says that something came (R-2)", async () => {
+    serve(1, 150);
+    render(<Conversation chat={chat} variant="window" />);
+    await screen.findByText("Remark 0 line 149");
+    scrollTo(1000);
+    messages.push(message(0, 150));
+    await hint("t0");
+    expect(log().scrollTop).toBe(1000);
+    // Not inside the messages, which are read out.
+    expect(log()).not.toContainElement(newMessages());
+    fireEvent.click(newMessages()!);
+    expect(log().scrollTop).toBe(log().scrollHeight);
+    expect(newMessages()).toBeNull();
+    expect(log()).toHaveFocus();
+    // At the end again: the next one is followed.
+    messages.push(message(0, 151));
+    await hint("t0");
+    expect(log().scrollTop).toBe(log().scrollHeight);
+    expect(newMessages()).toBeNull();
+  });
+
+  it("scrolling down to it does the same as the button (R-2)", async () => {
+    serve(1, 150);
+    render(<Conversation chat={chat} variant="window" />);
+    await screen.findByText("Remark 0 line 149");
+    scrollTo(1000);
+    messages.push(message(0, 150));
+    await hint("t0");
+    expect(newMessages()).not.toBeNull();
+    scrollTo(151 * LINE - 400);
+    expect(newMessages()).toBeNull();
+  });
+
+  it("reading again without anything new shows no button (R-2)", async () => {
+    serve(1, 150);
+    render(<Conversation chat={chat} variant="window" />);
+    await screen.findByText("Remark 0 line 149");
+    scrollTo(1000);
+    await hint("t0");
+    expect(log().scrollTop).toBe(1000);
+    expect(newMessages()).toBeNull();
+  });
+
+  it("their own message brings them to the end (R-2)", async () => {
+    serve(1, 150);
+    render(<Conversation chat={chat} variant="window" />);
+    await screen.findByText("Remark 0 line 149");
+    await waitFor(() =>
+      expect(document.querySelector("textarea")).toBeEnabled(),
+    );
+    scrollTo(1000);
+    const box = document.querySelector("textarea")!;
+    fireEvent.change(box, { target: { value: "My answer" } });
+    await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
+    expect(screen.getByText("My answer")).toBeInTheDocument();
+    expect(log().scrollTop).toBe(log().scrollHeight);
+  });
+
   it("says when the older ones cannot be read, and tries again", async () => {
-    use(1, 450);
+    serve(1, 450);
     render(<Conversation chat={chat} variant="window" />);
     await screen.findByText("Remark 0 line 449");
     const whole = rest;
@@ -245,7 +310,7 @@ describe("a chat with more messages than one read gives", () => {
 
 describe("a chat with more than 100 remarks", () => {
   it("shows the newest, is live on it, and marks every remark read", async () => {
-    use(101, 3);
+    serve(101, 3);
     render(<Conversation chat={chat} variant="window" />);
     expect(await screen.findByText("Remark 100 line 2")).toBeInTheDocument();
     await waitFor(() => expect(refresh).toHaveBeenCalled());
@@ -262,7 +327,7 @@ describe("a chat with more than 100 remarks", () => {
   });
 
   it("a link to an old message opens the chat on it, and the remark can be answered", async () => {
-    use(150, 3);
+    serve(150, 3);
     render(
       <Conversation
         chat={chat}
@@ -284,5 +349,150 @@ describe("a chat with more than 100 remarks", () => {
     await waitFor(() =>
       expect(document.querySelector("textarea")).toBeEnabled(),
     );
+  });
+});
+
+describe("unread messages further up (R-1)", () => {
+  const open = async (upTo: number) => {
+    serve(1, 450);
+    // Read up to message `upTo`; 200 are loaded, from message 250 on.
+    rest.tables.thread_participants.push({
+      thread_id: "t0",
+      person_id: ME,
+      role: "assignee",
+      last_read_at: at(upTo),
+    });
+    render(<Conversation chat={chat} variant="window" />);
+    await screen.findByText("Remark 0 line 449");
+  };
+  const further = () =>
+    screen.queryByText(/unread messages? further up$/, { selector: "button" });
+
+  it("the chat says how many, outside of what scrolls, and goes to the first", async () => {
+    await open(237);
+    expect(further()).toHaveTextContent("12 unread messages further up");
+    expect(log()).not.toContainElement(further());
+    // Marked as read all the same (docs/03 section 2).
+    await waitFor(() =>
+      expect(rpc).toHaveBeenCalledWith("mark_threads_read", {
+        p_thread_ids: ["t0"],
+      }),
+    );
+    // It stays when the chat is read again.
+    await hint("t0");
+    expect(further()).not.toBeNull();
+    fireEvent.click(further()!);
+    await screen.findByText("Remark 0 line 238");
+    expect(bubbles()[0].dataset.messageId).toBe("m0-0238");
+    expect(log().scrollTop).toBe(0 - 400 / 3);
+    expect(further()).toBeNull();
+    expect(log()).toHaveFocus();
+  });
+
+  it("one is a message, and reaching it with Show older messages is enough", async () => {
+    await open(248);
+    expect(further()).toHaveTextContent("1 unread message further up");
+    await showOlder();
+    expect(further()).toBeNull();
+  });
+
+  it("says nothing when the unread ones are on the screen", async () => {
+    await open(300);
+    expect(further()).toBeNull();
+  });
+
+  it("the dock does not count them as new", async () => {
+    serve(1, 450);
+    const onNew = vi.fn();
+    rest.tables.thread_participants.push({
+      thread_id: "t0",
+      person_id: ME,
+      role: "assignee",
+      last_read_at: at(237),
+    });
+    render(<Conversation chat={chat} variant="dock" onNewMessage={onNew} />);
+    await screen.findByText("Remark 0 line 449");
+    fireEvent.click(further()!);
+    await screen.findByText("Remark 0 line 238");
+    await hint("t0");
+    expect(onNew).not.toHaveBeenCalled();
+  });
+
+  it("the first one out of reach: says so, and the reader stays", async () => {
+    serve(1, 5400);
+    rest.tables.thread_participants.push({
+      thread_id: "t0",
+      person_id: ME,
+      role: "assignee",
+      last_read_at: at(50),
+    });
+    render(<Conversation chat={chat} variant="window" />);
+    await screen.findByText("Remark 0 line 5399");
+    expect(further()).toHaveTextContent(
+      "Over 4,900 unread messages further up",
+    );
+    const place = log().scrollTop;
+    fireEvent.click(further()!);
+    // The oldest that was counted is 5,200 from the end.
+    await screen.findByText(/^The first unread message is too far back/);
+    expect(bubbles()).toHaveLength(200);
+    expect(log().scrollTop).toBe(place);
+  });
+});
+
+describe("links", () => {
+  const at_ = (id: string) =>
+    bubbles().findIndex((b) => b.dataset.messageId === id) * LINE - 400 / 3;
+  const chatAt = (messageId: string | null) => (
+    <Conversation
+      chat={chat}
+      variant="window"
+      focusThreadId="t0"
+      messageId={messageId}
+    />
+  );
+
+  it("who came by a link and read on is not moved by a new message (R-2)", async () => {
+    serve(1, 450);
+    render(chatAt("m0-0100"));
+    await screen.findByText("Remark 0 line 100");
+    expect(log().scrollTop).toBe(at_("m0-0100"));
+    await hint("t0");
+    expect(log().scrollTop).toBe(at_("m0-0100"));
+    scrollTo(3000);
+    messages.push(message(0, 450));
+    await hint("t0");
+    expect(log().scrollTop).toBe(3000);
+    expect(newMessages()).not.toBeNull();
+  });
+
+  it("a second link to another message moves the open chat, near or far (R-4)", async () => {
+    serve(1, 450);
+    const { rerender } = render(chatAt("m0-0300"));
+    await screen.findByText("Remark 0 line 300");
+    expect(log().scrollTop).toBe(at_("m0-0300"));
+    const box = document.querySelector("textarea")!;
+    fireEvent.change(box, { target: { value: "half a reply" } });
+    rerender(chatAt("m0-0400"));
+    await waitFor(() => expect(log().scrollTop).toBe(at_("m0-0400")));
+    rerender(chatAt("m0-0020"));
+    await screen.findByText("Remark 0 line 20");
+    expect(log().scrollTop).toBe(at_("m0-0020"));
+    // The same chat, with what was being typed (G-15).
+    expect(document.querySelector("textarea")).toBe(box);
+    expect(box).toHaveValue("half a reply");
+  });
+
+  it("a message too far back: the chat says so and is at its end (R-3)", async () => {
+    serve(1, 5400);
+    render(chatAt("m0-0040"));
+    await screen.findByText("Remark 0 line 5399");
+    expect(
+      screen.getByText(
+        "This message is too far back to open here. The chat is at its newest messages.",
+      ),
+    ).toHaveAttribute("role", "status");
+    expect(bubbles()).toHaveLength(200);
+    expect(log().scrollTop).toBe(log().scrollHeight);
   });
 });

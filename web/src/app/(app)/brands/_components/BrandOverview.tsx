@@ -22,6 +22,7 @@ import {
   loadMembers,
   loadPeopleOptions,
 } from "../_lib/brand-data";
+import { AccountReviews } from "./AccountReviews";
 import { ArchiveContactForm, EditBrandForm } from "./BrandEditForms";
 import {
   ContactForm,
@@ -71,10 +72,6 @@ export async function BrandOverview({
               }),
             ],
             [
-              "Next account review",
-              formatDate(brand.next_review_on, { missing: "Not planned" }),
-            ],
-            [
               "Read first",
               <span key="notes" className="whitespace-pre-wrap">
                 {brand.notes?.trim() || "No background notes yet"}
@@ -93,7 +90,8 @@ export async function BrandOverview({
           </Disclosure>
         )}
       </Panel>
-      <Panel id="brand-contacts" title="Client contacts" announces={mayEdit}>
+      <AccountReviews brand={brand} mayEdit={mayEdit} />
+      <Panel id="brand-contacts" title="Client contacts" announces>
         {contacts === null ? (
           <ErrorState description="The client contacts could not be loaded. Try again in a moment." />
         ) : (

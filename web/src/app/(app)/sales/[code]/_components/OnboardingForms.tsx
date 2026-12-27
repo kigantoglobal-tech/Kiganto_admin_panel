@@ -15,6 +15,7 @@ import {
 } from "@/app/(app)/tasks/_components/BlockerForms";
 import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
+import { keepTyped } from "@/lib/keep-typed";
 import {
   addPlatform,
   linkDealBrand,
@@ -38,7 +39,7 @@ import {
 const FORM =
   "bg-card flex w-full max-w-xl flex-col gap-4 rounded-xl border p-4";
 
-/** A button that shows a form below it, and hides it again. */
+/** A button that shows a form below it, and hides it again. What was typed stays in the hidden form (docs/09 §6). */
 export function Reveal({
   label,
   children,
@@ -47,6 +48,7 @@ export function Reveal({
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const [opened, setOpened] = useState(false);
   const id = useId();
   return (
     <div className="flex min-w-0 flex-col items-start gap-2">
@@ -55,13 +57,16 @@ export function Reveal({
         size="sm"
         variant="outline"
         aria-expanded={open}
-        aria-controls={open ? id : undefined}
-        onClick={() => setOpen(!open)}
+        aria-controls={opened ? id : undefined}
+        onClick={() => {
+          setOpen(!open);
+          setOpened(true);
+        }}
       >
         {label}
       </Button>
-      {open ? (
-        <div id={id} className="w-full">
+      {opened ? (
+        <div id={id} hidden={!open} className="w-full">
           {children}
         </div>
       ) : null}
@@ -256,7 +261,7 @@ export function AddPlatformForm({
   platforms: Platform[];
 }) {
   const [state, action, pending] = useActionState<BrandFormState, FormData>(
-    addPlatform,
+    keepTyped(addPlatform, "harmless"),
     {},
   );
   const id = useId();

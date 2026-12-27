@@ -13,6 +13,8 @@ import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
 import { type AppRole, roleLabel } from "@/lib/enums";
 import { formatDate } from "@/lib/format";
+import { useSaidAction } from "@/app/(app)/people/_components/useSaidAction";
+import { keepTyped } from "@/lib/keep-typed";
 import { endGrant, giveRemit, saveExit, savePlace } from "../actions";
 import { placeValue, type Unit } from "../_lib/model";
 
@@ -293,7 +295,10 @@ export function ExitForm({
 }
 
 export function EndGrantButton({ id, what }: { id: string; what: string }) {
-  const [state, action, pending] = useActionState(endGrant, {});
+  const [state, action, pending] = useSaidAction(
+    endGrant,
+    () => `Access to ${what} ended.`,
+  );
   return (
     <form action={action} aria-label={`End access to ${what}`}>
       <input type="hidden" name="id" value={id} />
@@ -311,7 +316,7 @@ export function EndGrantButton({ id, what }: { id: string; what: string }) {
   );
 }
 
-/** A unit or department for an Operations Head to oversee. */
+/** What an Operations Head does not oversee by role: Management, Shared functions, or a department of theirs. */
 export function RemitForm({
   id,
   units,
@@ -319,7 +324,10 @@ export function RemitForm({
   id: string;
   units: readonly Unit[];
 }) {
-  const [state, action, pending] = useActionState(giveRemit, {});
+  const [state, action, pending] = useActionState(
+    keepTyped(giveRemit, "harmless"),
+    {},
+  );
   const v = state.values ?? {};
   const f = state.fields ?? {};
   return (

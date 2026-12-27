@@ -12,6 +12,10 @@
 -- (manager 09), 11 hr, 12 talent (manager 11, leads talent), 13 finance, 14 portal admin.
 begin;
 select plan(199);
+-- This file is about the rules, not about today's defaults: it brings its own times.
+update public.settings s set value = v.value::jsonb from (values ('working_hours', '{"start": "09:30", "end": "18:30"}'),
+  ('daily_update_cutoff', '"19:00"'),
+  ('daily_update_reminder', '"18:00"')) v(key, value) where s.key = v.key;
 
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -302,8 +306,8 @@ insert into qa_ids select 'blk', id from pg_temp.live('blocker_unowned:b9130000-
 create function pg_temp.q(f text, n text) returns text language sql stable as $$
   select format(f, (select id from qa_ids where qa_ids.n = $2));
 $$;
-select is(pg_temp.see(pg_temp.p(4), pg_temp.q('select count(*) from public.alerts where id = %L', 'blk')), '0',
-          'blocker_unowned: the Operations Head does not see it at level 0');
+select is(pg_temp.see(pg_temp.p(4), pg_temp.q('select count(*) from public.alerts where id = %L', 'blk')), '1',
+          'blocker_unowned: the Operations Head, who oversees the department (Q-35), reads it at level 0');
 -- Level 2 after 1 working day of 09 from Wed 11:30 IST: Wed 7 h, Thu 2 h = Thu 11:30 IST = 06:00 UTC.
 select pg_temp.run('blocker_unowned', '2027-03-04 05:59:59+00');
 select is(pg_temp.lvl('blocker_unowned:b9130000-0000-4000-8000-000000000001'), 0, 'blocker_unowned: level 0 one second before a working day');
@@ -583,7 +587,7 @@ select is(pg_temp.badge(10), '2 high true', 'badges: the owner sees 2, high, the
 select is(pg_temp.badge(9), '2 high true', 'badges: the manager the same');
 select is(pg_temp.badge(1), '2 high true', 'badges: the Founder the same');
 select is(pg_temp.badge(7), 'none', 'badges: someone outside the line who cannot read the task sees no badge');
-select is(pg_temp.badge(4), 'none', 'badges: the Operations Head, not reached here, sees none');
+select is(pg_temp.badge(4), '2 high true', 'badges: the Operations Head, who oversees the department (Q-35), the same');
 select is(pg_temp.see(pg_temp.p(10), 'select count(*) from public.alert_badges_for(''{"x": 1}''::jsonb)'), '0', 'badges: not a list, no rows');
 select is(pg_temp.see(pg_temp.p(10), 'select count(*) from public.alert_badges_for((select jsonb_agg(jsonb_build_object(''record_type'', ''task'', ''record_id'', gen_random_uuid())) from generate_series(1, 501)))'),
           '22023', 'badges: more than 500 keys refused');

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireMe } from "@/lib/auth/require-me";
 import { ENUM_VALUES } from "@/lib/enums";
 import { isUuid } from "@/lib/deeplink";
+import { onceId } from "@/lib/once";
 import { createClient } from "@/lib/supabase/server";
 import { brandErrorMessage, isHttpsAddress } from "./_lib/brand";
 
@@ -75,6 +76,15 @@ const brandSchema = z.object({
   seen: z.string().min(1),
   account_manager_id: id.optional(),
   status: z.enum(ENUM_VALUES.brand_status, "Choose a status.").optional(),
+  review_cadence_months: z
+    .string()
+    .trim()
+    .refine(
+      (value) => /^\d{1,2}$/.test(value) && +value >= 1 && +value <= 24,
+      "Enter whole months, from 1 to 24.",
+    )
+    .transform(Number)
+    .optional(),
 });
 
 const contactSchema = z.object({
@@ -211,7 +221,7 @@ export async function saveBrand(
       .eq("id", brandId)
       .eq("updated_at", seen)
       .select(
-        "updated_at, name, notes, client_since, account_manager_id, status",
+        "updated_at, name, notes, client_since, review_cadence_months, account_manager_id, status",
       ),
     values,
   );
@@ -338,6 +348,7 @@ export async function saveContact(
       .from("brand_contacts")
       .insert({
         ...parsed.data,
+        ...onceId(values),
         brand_id: values.brand_id,
         whatsapp_opt_in_at: parsed.data.whatsapp_opt_in
           ? new Date().toISOString()
@@ -428,7 +439,11 @@ export async function saveLink(
   return outcome(
     await supabase
       .from("brand_links")
-      .insert({ ...parsed.data, brand_id: values.brand_id })
+      .insert({
+        ...parsed.data,
+        brand_id: values.brand_id,
+        ...onceId(values),
+      })
       .select("id"),
     values,
   );

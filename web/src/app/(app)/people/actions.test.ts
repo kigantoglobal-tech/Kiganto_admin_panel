@@ -161,7 +161,7 @@ describe("HR requests and policies", () => {
   it("raises a request for the signed-in person", async () => {
     const state = await askHr(
       {},
-      form({ summary: " A letter ", readers: "hr" }),
+      form({ summary: " A letter ", readers: "hr", readers_shown: "hr" }),
     );
     expect(sent("insert")).toEqual([
       ["insert", { summary: "A letter", person_id: ME, founder_only: false }],
@@ -172,7 +172,11 @@ describe("HR requests and policies", () => {
   it("sends one about the Business Head to the Founder alone, and nothing without saying who reads it", async () => {
     const state = await askHr(
       {},
-      form({ summary: "About them", readers: "founder" }),
+      form({
+        summary: "About them",
+        readers: "founder",
+        readers_shown: "founder",
+      }),
     );
     expect(sent("insert")).toEqual([
       ["insert", { summary: "About them", person_id: ME, founder_only: true }],
@@ -181,7 +185,29 @@ describe("HR requests and policies", () => {
     calls.length = 0;
     expect(
       (await askHr({}, form({ summary: "About them" }))).fields?.readers,
-    ).toBe("Choose who reads it.");
+    ).toBe("Nothing was sent. Choose who reads it.");
+    expect(calls).toEqual([]);
+    // F-1: what the form says and what its radio shows are not the same, or
+    // there are two answers, or one is missing: nothing is guessed.
+    const unclear: Record<string, string>[] = [
+      { readers: "hr", readers_shown: "founder" },
+      { readers: "founder", readers_shown: "hr" },
+      { readers: "hr" },
+      { readers: "founder" },
+      { readers_shown: "founder" },
+    ];
+    for (const said of unclear)
+      expect(
+        (await askHr({}, form({ summary: "About them", ...said }))).fields
+          ?.readers,
+      ).toMatch(/^Nothing was sent/);
+    const twice = form({
+      summary: "About them",
+      readers: "founder",
+      readers_shown: "founder",
+    });
+    twice.append("readers", "founder");
+    expect((await askHr({}, twice)).fields?.readers).toMatch(/^Nothing/);
     expect(calls).toEqual([]);
     result = {
       data: null,
@@ -192,8 +218,16 @@ describe("HR requests and policies", () => {
       },
     };
     expect(
-      (await askHr({}, form({ summary: "About them", readers: "founder" })))
-        .error,
+      (
+        await askHr(
+          {},
+          form({
+            summary: "About them",
+            readers: "founder",
+            readers_shown: "founder",
+          }),
+        )
+      ).error,
     ).toMatch(/^It was not sent/);
   });
 
@@ -244,7 +278,7 @@ describe("HR requests and policies", () => {
     };
     const state = await askHr(
       {},
-      form({ summary: "2345 6789 0123", readers: "hr" }),
+      form({ summary: "2345 6789 0123", readers: "hr", readers_shown: "hr" }),
     );
     expect(state.error).toBe(
       "This looks like a card, account, PAN or Aadhaar number. Leave it out.",

@@ -5,6 +5,7 @@ import { brandText } from "@/app/(app)/tasks/_lib/access";
 import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
 import { loadSowLines } from "@/app/(app)/tasks/_lib/data";
 import { loadAlertBadges } from "@/app/(app)/tasks/_shared/alert-badges";
+import { RecordAlerts } from "@/components/alerts/RecordAlerts";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
 import { StatusChip } from "@/components/data/StatusChip";
@@ -287,6 +288,15 @@ export default async function PostPage({
 
   return (
     <div className="flex flex-col gap-8" data-post={post.id}>
+      {alerts.has(post.id) ? (
+        <RecordAlerts
+          recordType="content_item"
+          recordId={post.id}
+          what="post"
+          path={`${BASE}/${post.id}`}
+          pageKey="content"
+        />
+      ) : null}
       <div className="flex flex-col gap-4">
         <div>
           <BackLink href={BASE}>Back to the calendar</BackLink>

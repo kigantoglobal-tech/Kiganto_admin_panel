@@ -1,12 +1,15 @@
 "use client";
 
-import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
 import { withdrawHrRole } from "../actions";
+import { useSaidAction } from "./useSaidAction";
 
 /** The Business Head takes it back while the Founder has not decided. */
 export function WithdrawHrRole({ id }: { id: string }) {
-  const [state, action, pending] = useActionState(withdrawHrRole, {});
+  const [state, action, pending] = useSaidAction(
+    withdrawHrRole,
+    (_, answer) => answer.message ?? "Taken back.",
+  );
   return (
     <form
       action={action}

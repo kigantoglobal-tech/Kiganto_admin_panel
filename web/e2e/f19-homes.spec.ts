@@ -173,9 +173,10 @@ function unlink(who: Person) {
 }
 
 /**
- * Somebody who has used the panel for two weeks and wrote no update. Everybody
- * else here is as old as the test run, and on a Sunday nobody owes one today:
- * without this person HR's board would have nothing to count.
+ * An Employee who has used the panel for two weeks and wrote no update.
+ * Everybody else here is as old as the test run and owes nothing before
+ * tomorrow: without this person HR's board would have nothing to count. The
+ * seed's company opened the panel long ago (settings.panel_opened_on).
  */
 const LONG_HERE: Person = {
   person: "e2e19000-0000-4000-8000-000000000009",
@@ -186,20 +187,31 @@ const LONG_HERE: Person = {
   fixture: true,
 };
 
+/** Added by HR and never signed in: missing all the same. */
+const NEVER_HERE: Person = {
+  ...LONG_HERE,
+  person: "e2e19000-0000-4000-8000-000000000010",
+  email: "e2e19.never-here@kigantoglobal.test",
+};
+
 function addLongHere() {
   addFixture(LONG_HERE);
+  addFixture(NEVER_HERE);
   localSql(
     `update public.people set created_at = now() - interval '20 days', first_sign_in_at = now() - interval '14 days'
-     where id = :'person';`,
-    { person: LONG_HERE.person },
+     where id = :'person';
+     update public.people set created_at = now() - interval '20 days', first_sign_in_at = null
+     where id = :'never';`,
+    { person: LONG_HERE.person, never: NEVER_HERE.person },
   );
 }
 
-/** Records of people stay (G-02): afterwards this one has left. */
+/** Records of people stay (G-02): afterwards these two have left. */
 function removeLongHere() {
   localSql(
-    `update public.people set employment_status = 'exited' where id = :'person';`,
-    { person: LONG_HERE.person },
+    `update public.people set employment_status = 'exited', first_sign_in_at = null
+     where id in (:'person', :'never');`,
+    { person: LONG_HERE.person, never: NEVER_HERE.person },
   );
 }
 
@@ -411,6 +423,16 @@ test.describe("P1-T19 role homes", () => {
       );
       // Two weeks here and no update: whatever day of the week it is, some are missing.
       expect(Number(await shown(page, "board-missing-7d"))).toBeGreaterThan(0);
+      // Whoever was added and never signed in is among them (user decision, 2026-12-27).
+      expect(
+        Number(
+          sqlAs(
+            hr,
+            `select count(*) from public.daily_update_board(work.local_date(now()) - 6, work.local_date(now()))
+             where person_id = '${NEVER_HERE.person}' and status = 'missing';`,
+          ),
+        ),
+      ).toBeGreaterThan(0);
       await expectNoAxeViolations(page, "/ HR home");
     } finally {
       await page.context().close();

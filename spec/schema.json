@@ -2029,7 +2029,7 @@
   {
    "name": "access_grants",
    "module": "Organisation",
-   "purpose": "Extra reach beyond a role's default, e.g. the Operations Head's units or an employee added to a brand.",
+   "purpose": "Extra reach beyond a role's default, e.g. an employee added to a brand. An Operations Head needs none for the units that work for clients.",
    "nk": null,
    "when": "On an approved access request or a remit change",
    "rls": "Person reads own. Founder, Business Head, Portal Admin read all. Writes through approved access requests only.",
@@ -2934,7 +2934,7 @@
    "purpose": "Every client brand and Kiganto's own internal brands.",
    "nk": "slug",
    "when": "At win; health weekly",
-   "rls": "Founder, Business Head, Head of Sales: all. Digital Marketing Head and Operations Head: brands their units serve. Account Manager: own brands. Team Lead: brands with a service of their department. Employee: brands they are a member of.",
+   "rls": "Founder, Business Head, Head of Sales: all. Digital Marketing Head: brands their unit serves. Operations Head: brands that any unit working for clients serves. Account Manager: own brands. Team Lead: brands with a service of their department. Employee: brands they are a member of.",
    "bare": false,
    "columns": [
     {
@@ -3556,7 +3556,7 @@
      "by": [
       "am"
      ],
-     "desc": "Gets the 7:30 report",
+     "desc": "Gets the 10:30 report",
      "imp": true,
      "pii": false
     },
@@ -5678,7 +5678,7 @@
      "by": [
       "am"
      ],
-     "desc": "e.g. daily 7:30 report, monthly review",
+     "desc": "e.g. daily 10:30 report, monthly review",
      "imp": true,
      "pii": false
     },
@@ -7349,7 +7349,14 @@
      "pii": false
     }
    ],
-   "keys": []
+   "keys": [
+    {
+     "kind": "where meeting_id is not null",
+     "columns": [
+      "meeting_id"
+     ]
+    }
+   ]
   },
   {
    "name": "growth_plans",
@@ -9581,7 +9588,7 @@
      "by": [
       "sys"
      ],
-     "desc": "True from proposal drafting until its first approval, then false; empty when it never had a proposal (AI and Tech)",
+     "desc": "True while its proposal has no approval, also after an earlier one was dropped, and through a hold or a cancellation; false once approved; empty when it never had a proposal (AI and Tech)",
      "imp": false,
      "pii": false
     },
@@ -10915,6 +10922,62 @@
      "pii": false
     },
     {
+     "name": "brand_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "brands",
+     "default": null,
+     "by": [
+      "tl"
+     ],
+     "desc": "Client the tasks are for; one the writer may use",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "instructions",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "tl"
+     ],
+     "desc": "What to do; every task it makes gets a copy",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "due_time",
+     "type": "time",
+     "sql": "time",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "tl"
+     ],
+     "desc": "Time of day the tasks are due, in India; empty is the end of the working day",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "starts_on",
+     "type": "date",
+     "sql": "date",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "tl"
+     ],
+     "desc": "First day; nothing is made for a day before it",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "active",
      "type": "boolean",
      "sql": "boolean",
@@ -11986,7 +12049,7 @@
      "by": [
       "sys"
      ],
-     "desc": "After the cut-off (settings: 19:00)",
+     "desc": "After the cut-off (settings: 18:30)",
      "imp": false,
      "pii": false
     },
@@ -12145,6 +12208,20 @@
      "pii": false
     },
     {
+     "name": "removed_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When the author took the line off (kept, never deleted); it counts nowhere and no page shows it",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "created_at",
      "type": "timestamptz",
      "sql": "timestamptz",
@@ -12205,7 +12282,22 @@
      "pii": false
     }
    ],
-   "keys": []
+   "keys": [
+    {
+     "kind": "where removed_at is null",
+     "columns": [
+      "daily_update_id",
+      "task_id"
+     ]
+    },
+    {
+     "kind": "where removed_at is null and task_id is null",
+     "columns": [
+      "daily_update_id",
+      "brand_id"
+     ]
+    }
+   ]
   },
   {
    "name": "department_summaries",
@@ -20013,7 +20105,7 @@
      "by": [
       "sys"
      ],
-     "desc": "Due (daily: 07:30 IST, to confirm)",
+     "desc": "Due (daily: 10:30 IST)",
      "imp": false,
      "pii": false
     },
@@ -26919,7 +27011,7 @@
      "by": [
       "sys"
      ],
-     "desc": "Body before the first edit",
+     "desc": "Body before the first edit; everyone in the chat can look at it",
      "imp": false,
      "pii": false
     },
@@ -27099,7 +27191,7 @@
   {
    "name": "message_reactions",
    "module": "Collaboration",
-   "purpose": "Quick reactions: acknowledged, thumbs up, looking.",
+   "purpose": "Quick reactions: acknowledged, thumbs up, looking. One for each person on a message.",
    "nk": null,
    "when": "Any time",
    "rls": "Same as the thread.",
@@ -27149,7 +27241,21 @@
      "by": [
       "emp"
      ],
-     "desc": "One of: ack, thumbs_up, eyes",
+     "desc": "One of: ack, thumbs_up, eyes; none when it was taken back",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "thread_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "threads",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The remark of the message: an open chat listens by it",
      "imp": false,
      "pii": false
     }
@@ -27161,6 +27267,13 @@
       "message_id",
       "person_id",
       "emoji"
+     ]
+    },
+    {
+     "kind": "unique",
+     "columns": [
+      "message_id",
+      "person_id"
      ]
     }
    ]
@@ -29318,6 +29431,20 @@
      "pii": false
     },
     {
+     "name": "removed_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When the message that carried the file was removed: nobody opens it any more",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "created_at",
      "type": "timestamptz",
      "sql": "timestamptz",
@@ -30360,6 +30487,20 @@
      "pii": false
     },
     {
+     "name": "removed_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "emp"
+     ],
+     "desc": "When its owner took the view away (kept, never deleted); it shows to nobody after that",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "created_at",
      "type": "timestamptz",
      "sql": "timestamptz",
@@ -30422,7 +30563,7 @@
    ],
    "keys": [
     {
-     "kind": "unique",
+     "kind": "where removed_at is null",
      "columns": [
       "person_id",
       "page_key",

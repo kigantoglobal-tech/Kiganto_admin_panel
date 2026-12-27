@@ -29,6 +29,7 @@ const NOW: PlaceNow = {
 const units = [
   {
     id: U,
+    code: "agency",
     name: "Agency",
     departments: [
       { id: D, name: "SEO" },

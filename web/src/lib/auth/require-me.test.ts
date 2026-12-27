@@ -157,6 +157,8 @@ describe("pages and Server Functions under (app)", () => {
       "signing out needs no person; it refuses posts from other origins",
     "app/api/push/subscribe/route.ts":
       "P1-T11: a JSON API, not a page: it answers 401 signed_out (getMe) instead of redirecting, and RLS on push_subscriptions decides",
+    "app/api/session/route.ts":
+      "P5: an empty 204 that reads nothing; the proxy sends signed-out requests to /login before it",
   };
   const routes = source.filter(({ path }) =>
     /(^|\/)route\.[cm]?[jt]sx?$/.test(path),

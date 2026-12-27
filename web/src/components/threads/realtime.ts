@@ -9,7 +9,7 @@ import { createClient } from "@/lib/supabase/browser";
  *
  * - **Private channels only.** One channel per remark, `thread:<uuid>`, the
  *   only topic the database opens (can_use_realtime_topic): Postgres Changes
- *   for its messages and status (RLS applies to each change) and Presence for
+ *   for its messages, reactions and status (RLS applies to each change) and Presence for
  *   who is typing. No public channel is ever joined.
  * - **The token first.** `realtime.setAuth(token)` is awaited before the first
  *   subscribe, because a channel joined before it goes out with the anon key
@@ -135,6 +135,16 @@ export function listenToThread(
           schema: "public",
           table: "threads",
           filter: `id=eq.${threadId}`,
+        },
+        changed,
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "message_reactions",
+          filter: `thread_id=eq.${threadId}`,
         },
         changed,
       )

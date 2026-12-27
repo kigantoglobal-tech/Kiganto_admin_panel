@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
 import { Button } from "@/components/ui/button";
 import { formatTime } from "@/lib/format";
+import { answerOr, asMessage } from "@/lib/keep-typed";
 import {
   type Goal,
   GOAL_MAX,
@@ -225,7 +226,11 @@ export function ReviewEditor({
     if (latest.current.timer) clearTimeout(latest.current.timer);
     latest.current.timer = null;
     if (await run()) {
-      const result = await shareReview({ id, seen: latest.current.seen });
+      const result = await answerOr(
+        shareReview({ id, seen: latest.current.seen }),
+        asMessage,
+        "harmless",
+      );
       if (result.ok) latest.current.stopped = true;
       else {
         if (result.stale) {

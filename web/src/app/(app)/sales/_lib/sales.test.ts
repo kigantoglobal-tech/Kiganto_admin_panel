@@ -372,9 +372,16 @@ describe("what the approver of a SOW sees", () => {
       expect(terms).toHaveLength(2);
       expect(terms[0]).toMatch(/2027 to .*2027, 6 months$/);
       expect(terms[1]).toMatch(/2027 to no end date, months not set$/);
+      // Terms that are missing are said to be missing, before anybody approves.
+      expect(
+        lines(
+          { contract_pricing: [{ pricing_model: "hybrid" }] },
+          "contract_pricing",
+        )?.lines,
+      ).toEqual(["Hybrid, performance terms not recorded yet"]);
       expect(lines(contract, "contract_pricing")?.lines).toEqual([
         "Retainer",
-        "Performance, performance terms rate: 10, basis: ad_spend_pct",
+        "Performance, performance terms 10% of ad spend",
       ]);
       for (const key of [
         "contract_fee_differs",

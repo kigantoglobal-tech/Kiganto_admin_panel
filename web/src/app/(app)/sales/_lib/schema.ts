@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ENUM_VALUES } from "@/lib/enums";
 import { istDateKey, parseRupees } from "@/lib/format";
 import { istLocalToIso } from "../../tasks/_lib/schema";
+import { basis, checkTerms, percent } from "./performance";
 
 /**
  * The sales forms (docs/09 §6). Every form sends strings; these schemas turn
@@ -189,9 +190,16 @@ const plannedTime = optionalTime.refine(
   "Add the date and time of the call.",
 );
 
+/** How long the meeting of a planned call lasts. */
+export const CALL_MINUTES = ["30", "45", "60", "90", "120"] as const;
+
 export const newCallSchema = z.object({
   kind: z.enum(DEAL_CALL_KINDS, "Choose the type of call."),
   scheduled_at: plannedTime,
+  minutes: z
+    .enum(CALL_MINUTES, "Choose from the list.")
+    .default("60")
+    .transform(Number),
   owner_id: optionalId,
 });
 
@@ -217,6 +225,35 @@ export const callSchema = z
     if (value.status !== "completed") return;
     if (!value.held_at) add("held_at", "Add when the call was held.");
     if (!value.owner_id) add("owner_id", "Add who took the call.");
+  });
+
+/**
+ * An account review (docs/02 F7). A time still to come is a plan, not a
+ * review that was held: the database refuses the second.
+ */
+export const reviewSchema = z
+  .object({
+    at: plannedTime.transform((value) => value ?? ""),
+    summary: optionalText(4000),
+    next_action: optionalText(500),
+  })
+  .superRefine((value, ctx) => {
+    const held = Date.parse(value.at) <= Date.now();
+    if (held && !value.summary) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["summary"],
+        message: "Add what was said in the review.",
+      });
+    }
+    if (!held && value.summary) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["summary"],
+        message:
+          "This review is still to come. Add the summary once it was held.",
+      });
+    }
   });
 
 /** What the 5-second draft of a call form keeps: words only, never the outcome. */
@@ -336,6 +373,13 @@ export const sowSignedSchema = z.object({
   signed_file_url: z.string(LINK).trim().pipe(link),
 });
 
+/** The performance terms, as the contract forms ask them (withTerms makes the column). */
+export const termFields = {
+  perf_basis: basis,
+  perf_rate: percent,
+  perf_cap: optionalMoney,
+};
+
 export const contractSchema = z
   .object({
     number: optionalText(80),
@@ -347,8 +391,10 @@ export const contractSchema = z
     term_months: months,
     monthly_fee: optionalMoney,
     one_time_fee: optionalMoney,
+    ...termFields,
   })
   .superRefine((value, ctx) => {
+    checkTerms(value, ctx);
     if (value.end_on && value.end_on < value.start_on) {
       ctx.addIssue({
         code: "custom",

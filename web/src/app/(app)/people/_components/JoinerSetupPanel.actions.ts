@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { MeUnavailableError } from "@/lib/auth/me";
 import { requireMe } from "@/lib/auth/require-me";
+import { SAVED_BEFORE_RULE } from "@/lib/once";
 import { createClient } from "@/lib/supabase/server";
 import {
   type JoinerCheck,
@@ -72,6 +73,8 @@ function refresh() {
 
 const saveSchema = z.strictObject({
   id: id.optional(),
+  /** The id for a new sheet: the same until the first save was answered. */
+  new_id: id.optional(),
   // 8 is still taken from a tab opened before P1-T25 (seven steps); rowFromForm clamps it.
   step: z.number().int().min(1).max(8),
   form: joinerFormSchema,
@@ -94,17 +97,31 @@ export async function saveJoinerDraft(input: unknown): Promise<SaveResult> {
   }
   const row = rowFromForm(form, step);
   const supabase = await createClient();
-  const query = parsed.data.id
-    ? supabase
+  const { id: known, new_id } = parsed.data;
+  const update = (setup: string) =>
+    supabase
+      .from("joiner_setups")
+      .update({ ...row, draft: row.draft as never })
+      .eq("id", setup)
+      .select("id, checks, updated_at");
+  let result = known
+    ? await update(known)
+    : await supabase
         .from("joiner_setups")
-        .update({ ...row, draft: row.draft as never })
-        .eq("id", parsed.data.id)
-        .select("id, checks, updated_at")
-    : supabase
-        .from("joiner_setups")
-        .insert({ ...row, draft: row.draft as never })
+        .insert({
+          ...row,
+          draft: row.draft as never,
+          ...(new_id ? { id: new_id } : {}),
+        })
         .select("id, checks, updated_at");
-  const { data, error } = await query;
+  // The first save did arrive and only its answer was lost: go on in that sheet.
+  if (
+    !known &&
+    new_id &&
+    SAVED_BEFORE_RULE[0].test(result.error?.message ?? "")
+  )
+    result = await update(new_id);
+  const { data, error } = result;
   if (error) return { ok: false, message: joinerMessage("save", error) };
   const saved = data?.[0];
   if (!saved) {

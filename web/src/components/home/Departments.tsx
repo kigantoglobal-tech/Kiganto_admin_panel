@@ -34,8 +34,7 @@ export async function Departments({ title }: { title: string }) {
     <HomeSection id="departments" title={title}>
       {answer.departments.length === 0 ? (
         <p className="text-muted-foreground text-sm">
-          No departments are shared with you yet. The Business Head gives you
-          the units you oversee.
+          No unit you oversee has a department in use yet.
         </p>
       ) : (
         <ul

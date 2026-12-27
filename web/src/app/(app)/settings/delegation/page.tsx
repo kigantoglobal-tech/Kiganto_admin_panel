@@ -94,7 +94,9 @@ export default async function DelegationPage() {
           alerts, as you pick. Cover for approvals lets them see and decide what
           you can see in your team, for the dates you choose, so pick someone
           you trust with it. Remarks and alerts about a record they cannot open
-          reach them without its content. Access requests are on{" "}
+          reach them without its content. While a Team Lead is away, their
+          team&apos;s leave requests go to the Business Head and HR, and so do
+          its access requests if nobody covers approvals. Access requests are on{" "}
           <Link
             href="/access-requests"
             className="text-link underline underline-offset-4"

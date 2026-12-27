@@ -29,6 +29,10 @@ const input = (over: Partial<TemplateInput> = {}): TemplateInput => ({
   when: "month",
   days: [],
   date: "25",
+  brand: "",
+  instructions: "",
+  time: "",
+  start: "",
   tasks: [task()],
   ...over,
 });
@@ -42,7 +46,26 @@ describe("what the form takes", () => {
     expect(templateSchema.parse(input())).toMatchObject({
       name: "Monthly report",
       service: null,
+      brand: null,
+      instructions: null,
+      time: null,
+      start: null,
       tasks: [{ title: "Draft it", offset: 0, reviewer: null }],
+    });
+    expect(
+      templateSchema.parse(
+        input({
+          brand: DEPT,
+          instructions: " Open the sheet.\n",
+          time: "15:00",
+          start: "2027-03-01",
+        }),
+      ),
+    ).toMatchObject({
+      brand: DEPT,
+      instructions: "Open the sheet.",
+      time: "15:00",
+      start: "2027-03-01",
     });
   });
 
@@ -55,6 +78,18 @@ describe("what the form takes", () => {
     [{ date: "32" }, "date", "Choose the day of the month."],
     [{ date: "0" }, "date", "Choose the day of the month."],
     [{ when: "kept" }, "when", "Choose how often."],
+    [{ brand: "x" }, "brand", "Choose from the list."],
+    [{ time: "25:00" }, "time", "Enter a whole time, or leave it empty."],
+    [
+      { start: "2027-02-30" },
+      "start",
+      "Enter a whole date, or leave it empty.",
+    ],
+    [
+      { instructions: "x".repeat(2001) },
+      "instructions",
+      "Keep the instructions under 2000 characters.",
+    ],
     [{ tasks: [] }, "tasks", "Add at least one task."],
     [
       { tasks: Array.from({ length: 51 }, () => task()) },
@@ -81,15 +116,48 @@ describe("what the form takes", () => {
 });
 
 describe("filled from a stored row", () => {
-  const row = (recurrence: string | null, items: unknown = []) =>
+  const NONE = {
+    brand_id: null,
+    instructions: null,
+    due_time: null,
+    starts_on: null,
+  };
+  const row = (recurrence: string | null, items: unknown = [], more = {}) =>
     startOf({
+      ...NONE,
       id: "t",
       name: "Report",
       department_id: DEPT,
       service_id: null,
       recurrence,
       items,
+      ...more,
     });
+
+  it("client, instructions, time and first day come back, and each is part of the version", () => {
+    const more = {
+      brand_id: DEPT,
+      instructions: "Open the sheet.",
+      due_time: "15:00:00",
+      starts_on: "2027-03-01",
+    };
+    expect(draftOf(row(null, [], more))).toMatchObject({
+      brand: DEPT,
+      instructions: "Open the sheet.",
+      time: "15:00",
+      start: "2027-03-01",
+    });
+    expect(draftOf(row(null))).toMatchObject({
+      brand: "",
+      instructions: "",
+      time: "",
+      start: "",
+    });
+    for (const [name, value] of Object.entries(more))
+      expect(row(null, [], { [name]: value }).version, name).not.toBe(
+        row(null).version,
+      );
+  });
 
   it("a rule the form can show becomes its fields, and is written back the same", () => {
     for (const rule of [

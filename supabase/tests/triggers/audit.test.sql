@@ -170,7 +170,7 @@ select is((select count(*)::int from public.audit_log
 update public.settings set value = '{"start": "09:30", "end": "18:00"}' where key = 'working_hours';
 select is((pg_temp.last_audit()).table_name, 'settings', 'settings: audited');
 select is((pg_temp.last_audit()).record_id, null, 'settings: text key, record_id null');
-select is((pg_temp.last_audit()).before -> 'value', '{"start": "09:30", "end": "18:30"}'::jsonb, 'settings: before value');
+select is((pg_temp.last_audit()).before -> 'value', '{"start": "09:30", "end": "19:30"}'::jsonb, 'settings: before value');
 
 -- ---- truncate is logged ---------------------------------------------------------------------------------------
 select is((select count(*)::int from public.saved_views), 0, 'saved_views is empty, so the truncate below removes nothing');

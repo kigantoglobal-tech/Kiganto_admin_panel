@@ -28,6 +28,8 @@ import { StatusChip } from "@/components/data/StatusChip";
 import { ErrorState } from "@/components/data/ErrorState";
 import { enumLabel } from "@/lib/enums";
 import { formatTime } from "@/lib/format";
+import { answerOr } from "@/lib/keep-typed";
+import { isPlainKey } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 import { signAttachment } from "./attachment-action";
 import { useBadges } from "./BadgeProvider";
@@ -39,27 +41,45 @@ import {
   loadRights,
   markRead,
   moveThread,
+  muteThread,
   sendReply,
+  setReaction,
   ThreadsError,
   type UnreadAbove,
   watchThread,
 } from "./data";
+import {
+  EditForm,
+  OwnTools,
+  Reactions,
+  ReactPicker,
+  ReasonPanel,
+  RemovePanel,
+} from "./MessageTools";
 import {
   type Actions,
   actionsFor,
   type Attachment,
   attachmentsOf,
   buildTimeline,
+  canMute,
   canRaiseTyped,
   type DbRights,
   defaultReplyTarget,
+  editRule,
   initials,
   keyId,
   type MessageRow,
+  type PersonInfo,
+  type Reaction,
+  type ReactionGroup,
+  reactionsByMessage,
   remarkHeadline,
+  removeRule,
   type ThreadRow,
+  withReaction,
 } from "./model";
-import { type ChatTarget, useThreads } from "./PopoverProvider";
+import { type ChatTarget, useThreads, type Viewer } from "./PopoverProvider";
 import {
   PromoteButtons,
   type PromoteKind,
@@ -100,6 +120,13 @@ interface Pending {
   failed: boolean;
 }
 
+/** What is open under one of their own messages; `why` when it may not be changed. */
+interface Changing {
+  kind: "edit" | "remove";
+  why?: string;
+}
+
+const NO_REACTIONS: readonly ReactionGroup[] = [];
 const MAX_LIVE_THREADS = 10;
 /** This many pixels from the end still counts as reading the newest message. */
 const NEAR_END = 80;
@@ -197,6 +224,10 @@ export function Conversation({
     messageId: string;
     kind: PromoteKind;
   } | null>(null);
+  // The message of their own that is being corrected or removed (one at a time).
+  const [changing, setChanging] = useState<
+    (Changing & { messageId: string }) | null
+  >(null);
   const scroller = useRef<HTMLDivElement>(null);
   const seen = useRef<Set<string> | null>(null);
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -248,8 +279,12 @@ export function Conversation({
         const read = await loadConversation(
           key,
           before
-            ? { shown: before }
-            : { link: link.current, unreadFor: viewer.personId },
+            ? { shown: before, me: viewer.personId }
+            : {
+                link: link.current,
+                unreadFor: viewer.personId,
+                me: viewer.personId,
+              },
         );
         shown.current = read;
         if (!before) {
@@ -281,6 +316,9 @@ export function Conversation({
       seen.current ??= new Set();
       for (const m of next.messages) seen.current.add(m.id);
     } catch {
+      // What is on the screen stays, with a message that is being corrected in
+      // it; only another record's chat is not left standing here.
+      if (!shown.current) setData(null);
       setFailed(true);
     }
   }, [key, chatId, viewer.personId, refreshBadges, inTurn]);
@@ -336,7 +374,11 @@ export function Conversation({
           if (now.messages.some((m) => m.id === to.messageId)) {
             setJump({ id: to.messageId });
           } else {
-            const read = await loadConversation(key, { shown: now, link: to });
+            const read = await loadConversation(key, {
+              shown: now,
+              link: to,
+              me: viewer.personId,
+            });
             // Not new: the dock counts only what arrives.
             const first = now.messages[0]?.created_at ?? "";
             for (const m of read.messages)
@@ -360,7 +402,7 @@ export function Conversation({
         setNotice("The message could not be loaded. Try again.");
       }
     },
-    [key, inTurn],
+    [key, inTurn, viewer.personId],
   );
   // Another link to this remark while its chat is open moves the chat there.
   const followed = useRef(messageId);
@@ -384,6 +426,13 @@ export function Conversation({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void reload();
   }, [reload]);
+
+  // What came in while the connection was away is not sent again: read it.
+  useEffect(() => {
+    const back = () => void reloadRef.current?.();
+    window.addEventListener("online", back);
+    return () => window.removeEventListener("online", back);
+  }, []);
 
   const scheduleReload = useCallback(() => {
     if (reloadTimer.current) clearTimeout(reloadTimer.current);
@@ -442,6 +491,19 @@ export function Conversation({
     };
   }, [targetId, asked]);
 
+  const reactions = useMemo(
+    () => reactionsByMessage(data?.reactions ?? [], people, viewer.personId),
+    [data, people, viewer.personId],
+  );
+  /** null: there is nothing to mute here. */
+  const muted: boolean | null = !target
+    ? null
+    : data?.muted?.has(target.id)
+      ? true
+      : canMute(target, rights.get(target.id) ?? null)
+        ? false
+        : null;
+
   const effectiveMode = data && threads.length === 0 ? "new" : mode;
   const actions: Actions | null = target
     ? actionsFor(target, rights.get(target.id) ?? null)
@@ -489,14 +551,15 @@ export function Conversation({
       // Older messages came in above: the reader stays on the same line.
       el.scrollTop = el.scrollHeight - keepPlace.current;
       keepPlace.current = null;
-    } else if (atEnd.current) {
+    } else if (atEnd.current && !changing) {
+      // Somebody correcting a message is not pulled away from it either.
       el.scrollTop = el.scrollHeight;
     } else if (came) {
       // Never pulled away from what they read: a button brings them down.
       setBelow(true);
     }
     noteEnd(el);
-  }, [itemCount, newest, jump]);
+  }, [itemCount, newest, jump, changing]);
 
   /** Is the reader at the end? Then nothing new is out of sight. */
   function noteEnd(el: HTMLElement) {
@@ -533,7 +596,9 @@ export function Conversation({
           : [...list, item],
       );
       try {
-        await sendReply({ ...input, authorId: viewer.personId });
+        // The same id on Retry: the first try may have arrived.
+        const id = tempId.replace(/^pending-/, "");
+        await sendReply({ ...input, id, authorId: viewer.personId });
         await reload();
         setPending((list) => list.filter((p) => p.tempId !== tempId));
         bump();
@@ -555,6 +620,8 @@ export function Conversation({
       setNotice(null);
       try {
         if (action === "watch") await watchThread(target.id, viewer.personId);
+        else if (action === "mute" || action === "unmute")
+          await muteThread(target.id, viewer.personId, action === "mute");
         else await moveThread(target.id, action);
       } catch (e) {
         setNotice(
@@ -591,6 +658,52 @@ export function Conversation({
     [target, viewer.personId, reload, bump, send],
   );
 
+  /** A message of their own that was just corrected or removed: at once, then the chat is read again. */
+  const onChanged = (row: MessageRow) => {
+    setChanging(null);
+    const now = shown.current;
+    if (now) {
+      shown.current = {
+        ...now,
+        messages: now.messages.map((m) => (m.id === row.id ? row : m)),
+      };
+      setData(shown.current);
+    }
+    void reload();
+    bump();
+  };
+
+  /** Shown at once; in turn with the reads, so an older answer does not undo it. */
+  const react = (messageId: string, reaction: Reaction | null) => {
+    setNotice(null);
+    const show = (rows: ConversationData["reactions"]) => {
+      if (!shown.current) return;
+      shown.current = { ...shown.current, reactions: rows };
+      setData(shown.current);
+    };
+    const mine = (id: string, to: Reaction | null) =>
+      show(
+        withReaction(shown.current?.reactions ?? [], id, viewer.personId, to),
+      );
+    const before =
+      reactions.get(messageId)?.find((group) => group.mine)?.id ?? null;
+    mine(messageId, reaction);
+    void inTurn(async () => {
+      try {
+        await setReaction(messageId, viewer.personId, reaction);
+        mine(messageId, reaction);
+      } catch (e) {
+        mine(messageId, before);
+        setNotice(
+          e instanceof ThreadsError
+            ? e.message
+            : "Your reaction was not saved.",
+        );
+        void reload();
+      }
+    });
+  };
+
   const nameOf = (id: string | null) =>
     id ? (people.get(id)?.name ?? null) : null;
   // Typing is shown only for people this chat read from the database, by the name it read.
@@ -598,10 +711,25 @@ export function Conversation({
     .map((id) => people.get(id)?.name)
     .filter((n): n is string => !!n);
 
+  const pinChat = () => {
+    if (pin(chat)) onClose?.();
+  };
+
   return (
     <div
       className="flex h-full min-h-0 flex-col"
       data-conversation={chat.meta.label}
+      onKeyDown={(event) => {
+        // P pins (docs/03 §2): the one shortcut of the window itself.
+        if (
+          variant !== "window" ||
+          event.key.toLowerCase() !== "p" ||
+          !isPlainKey(event.nativeEvent)
+        )
+          return;
+        event.preventDefault();
+        pinChat();
+      }}
     >
       {variant !== "dock" ? (
         <header className="flex items-center gap-2 border-b px-3 py-2">
@@ -636,9 +764,8 @@ export function Conversation({
           {variant === "window" ? (
             <button
               type="button"
-              onClick={() => {
-                if (pin(chat)) onClose?.();
-              }}
+              onClick={pinChat}
+              aria-keyshortcuts="P"
               className="hover:bg-accent flex size-9 shrink-0 items-center justify-center rounded-lg"
             >
               <Pin aria-hidden="true" className="size-4" />
@@ -701,7 +828,7 @@ export function Conversation({
           }
           aria-busy={data === null && !failed}
         >
-          {failed ? (
+          {failed && data === null ? (
             <ErrorState
               title="The conversation could not be loaded"
               description="Nothing was changed. Try again in a moment."
@@ -829,6 +956,25 @@ export function Conversation({
                           meta: { ...chat.meta, goToHref: href },
                         });
                       }}
+                      chat={chat}
+                      viewer={viewer}
+                      people={people}
+                      edit={editRule(item, messages)}
+                      remove={removeRule(item)}
+                      changing={
+                        changing?.messageId === item.message.id
+                          ? changing
+                          : null
+                      }
+                      onChanging={(next) =>
+                        setChanging(
+                          next && { ...next, messageId: item.message.id },
+                        )
+                      }
+                      onChanged={onChanged}
+                      onStale={() => void reload()}
+                      reactions={reactions.get(item.message.id) ?? NO_REACTIONS}
+                      onReact={(reaction) => react(item.message.id, reaction)}
                     />
                   );
                 })}
@@ -901,6 +1047,21 @@ export function Conversation({
           typing…
         </p>
       ) : null}
+      {failed && data !== null ? (
+        <p
+          role="status"
+          className="bg-card flex flex-wrap items-center gap-x-2 border-t px-4 py-1.5 text-xs"
+        >
+          The newest messages could not be loaded.
+          <button
+            type="button"
+            onClick={() => void reload()}
+            className="text-link min-h-6 font-medium underline underline-offset-4"
+          >
+            Try again
+          </button>
+        </p>
+      ) : null}
       {notice ? (
         <p
           role="alert"
@@ -910,7 +1071,7 @@ export function Conversation({
         </p>
       ) : null}
 
-      {data && !failed ? (
+      {data ? (
         <Composer
           chat={chat}
           viewer={viewer}
@@ -926,6 +1087,7 @@ export function Conversation({
           participants={participants}
           people={people}
           actions={actions}
+          muted={muted}
           canStartTyped={canRaiseTyped(viewer.role)}
           onSend={(input) => void send(input)}
           onStarted={(threadId) => {
@@ -956,6 +1118,17 @@ function Bubble({
   onPromote,
   onPromoted,
   onOpenRecord,
+  chat,
+  viewer,
+  people,
+  edit,
+  remove,
+  changing,
+  onChanging,
+  onChanged,
+  onStale,
+  reactions,
+  onReact,
 }: {
   item: Extract<ReturnType<typeof buildTimeline>[number], { kind: "message" }>;
   authorName: string;
@@ -970,9 +1143,45 @@ function Bubble({
   /** After a record was made: reload, so the system line shows at once. */
   onPromoted?: () => void;
   onOpenRecord?: (href: string) => void;
+  chat: ChatTarget;
+  viewer: Viewer;
+  people: ReadonlyMap<string, PersonInfo>;
+  /** May they correct or remove it, or why not (docs/03 §1). */
+  edit: ReturnType<typeof editRule>;
+  remove: ReturnType<typeof removeRule>;
+  changing: Changing | null;
+  onChanging: (next: Changing | null) => void;
+  onChanged: (row: MessageRow) => void;
+  onStale: () => void;
+  reactions: readonly ReactionGroup[];
+  onReact: (reaction: Reaction | null) => void;
 }) {
   const { message, thread, own, startsRun, opening, quote } = item;
   const files = attachmentsOf(message.attachments);
+  const [firstWording, setFirstWording] = useState(false);
+  const replyRef = useRef<HTMLButtonElement>(null);
+  const editRef = useRef<HTMLButtonElement>(null);
+  const removeRef = useRef<HTMLButtonElement>(null);
+  /** Closes what was open under the message and puts the focus back. */
+  const closeChange = () => {
+    const from = changing?.kind === "edit" ? editRef : removeRef;
+    onChanging(null);
+    requestAnimationFrame(() =>
+      (from.current ?? replyRef.current)?.focus({ preventScroll: true }),
+    );
+  };
+  const changed = (row: MessageRow) => {
+    onChanged(row);
+    requestAnimationFrame(() =>
+      (editRef.current ?? replyRef.current)?.focus({ preventScroll: true }),
+    );
+  };
+  // Decided when it is opened: the form stays when the remark is answered or
+  // closed meanwhile. The database says so on Save, and the text is still here.
+  const editing =
+    changing?.kind === "edit" && !changing.why && !message.removed_at;
+  const why = changing?.why ?? null;
+  const edited = !message.removed_at && !!message.original_body;
   const headline = opening ? remarkHeadline(thread, ownerName) : null;
   return (
     <li
@@ -999,7 +1208,8 @@ function Bubble({
       ) : null}
       <div
         className={cn(
-          "flex max-w-[80%] min-w-0 flex-col",
+          "flex min-w-0 flex-col",
+          editing ? "w-full max-w-[92%]" : "max-w-[80%]",
           own ? "items-end" : "items-start",
         )}
       >
@@ -1063,6 +1273,18 @@ function Bubble({
           ) : (
             <p className="break-words whitespace-pre-wrap">{message.body}</p>
           )}
+          {edited && firstWording ? (
+            <p
+              className={cn(
+                "mt-1 border-l-[3px] pl-2 text-xs break-words whitespace-pre-wrap",
+                own
+                  ? "border-primary-foreground/70 text-primary-foreground"
+                  : "border-primary text-muted-foreground",
+              )}
+            >
+              It said first: {message.original_body}
+            </p>
+          ) : null}
           {files.length > 0 ? (
             <ul className="mt-1.5 flex flex-col gap-1">
               {files.map((f) => (
@@ -1079,11 +1301,31 @@ function Bubble({
             )}
           >
             {formatTime(message.created_at)}
+            {edited ? (
+              <>
+                {" · "}
+                <button
+                  type="button"
+                  aria-expanded={firstWording}
+                  onClick={() => setFirstWording((shown) => !shown)}
+                  className="min-h-6 underline underline-offset-2"
+                >
+                  Edited{" "}
+                  <span className="sr-only">
+                    ({firstWording ? "hide" : "show"} what it said first)
+                  </span>
+                </button>
+              </>
+            ) : null}
           </p>
         </div>
+        {!message.removed_at ? (
+          <Reactions groups={reactions} onReact={own ? undefined : onReact} />
+        ) : null}
         {/* One row, so each small control keeps 24 px of space around it (WCAG 2.5.8). */}
         <span className="flex flex-wrap items-center gap-x-1 gap-y-1.5">
           <button
+            ref={replyRef}
             type="button"
             onClick={onReply}
             className="text-tertiary hover:text-foreground mt-0.5 rounded px-1 text-[11px] font-medium"
@@ -1101,7 +1343,48 @@ function Bubble({
               onPick={(kind) => onPromote(kind)}
             />
           ) : null}
+          {own ? (
+            <OwnTools
+              canEdit={edit !== "no" && !editing}
+              canRemove={remove !== "no" && !editing}
+              editRef={editRef}
+              removeRef={removeRef}
+              onPick={(kind) => {
+                const rule = kind === "edit" ? edit : remove;
+                onChanging({
+                  kind,
+                  ...(typeof rule === "object" ? { why: rule.why } : {}),
+                });
+              }}
+            />
+          ) : !message.removed_at ? (
+            <ReactPicker
+              authorLabel={`${authorName}'s`}
+              mine={reactions.find((g) => g.mine)?.id ?? null}
+              onReact={onReact}
+            />
+          ) : null}
         </span>
+        {editing ? (
+          <EditForm
+            chat={chat}
+            viewer={viewer}
+            message={message}
+            people={people}
+            onSaved={changed}
+            onStale={onStale}
+            onClose={closeChange}
+          />
+        ) : why ? (
+          <ReasonPanel why={why} onClose={closeChange} />
+        ) : changing?.kind === "remove" && !message.removed_at ? (
+          <RemovePanel
+            message={message}
+            files={files.length > 0}
+            onRemoved={changed}
+            onClose={closeChange}
+          />
+        ) : null}
         {promoting && onPromote ? (
           <PromotePanel
             messageId={message.id}
@@ -1150,7 +1433,9 @@ function FileLink({ file, own }: { file: Attachment; own: boolean }) {
       disabled={state === "busy"}
       onClick={async () => {
         setState("busy");
-        const result = await signAttachment(file.path);
+        const result = await answerOr(signAttachment(file.path), () => ({
+          status: "error" as const,
+        }));
         if (result.status !== "ok") {
           setState("denied");
           return;

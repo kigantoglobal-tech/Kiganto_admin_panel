@@ -14,6 +14,8 @@ import {
 import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
 import { ENUM_VALUES, enumLabel } from "@/lib/enums";
+import { keepTyped } from "@/lib/keep-typed";
+import { useKeptNotice } from "@/lib/kept-notice";
 import { cn } from "@/lib/utils";
 import { Field, INPUT } from "../../../tasks/_components/BlockerForms";
 import {
@@ -58,13 +60,13 @@ const Notify = createContext<(text: string) => void>(() => {});
  * form along, so this is said, and gets the keyboard focus, above the lists.
  */
 export function IssueNotices({ children }: { children: ReactNode }) {
-  const [notice, setNotice] = useState({ text: "" });
+  const [notice, say] = useKeptNotice("issues");
   const place = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (notice.text) place.current?.focus();
   }, [notice]);
   return (
-    <Notify value={(text) => setNotice({ text })}>
+    <Notify value={say}>
       <p
         ref={place}
         role="status"
@@ -177,7 +179,7 @@ export function IssueLogForm({
   const [opened, setOpened] = useState(false);
   const [state, action, pending] = useActionState<IssueFormState, FormData>(
     async (previous, formData) => {
-      const next = await logIssue(previous, formData);
+      const next = await keepTyped(logIssue, "once")(previous, formData);
       if (next.saved) setOpen(false);
       return next;
     },
@@ -401,7 +403,7 @@ function MoveForm({
   const [issue] = useState(current);
   const [state, action, pending] = useActionState<IssueFormState, FormData>(
     async (previous, formData) => {
-      const next = await moveIssue(previous, formData);
+      const next = await keepTyped(moveIssue, "harmless")(previous, formData);
       if (next.saved) {
         notify(
           `Saved. “${shortSummary(issue.summary)}” ${moveDone(issue, move)}`,
@@ -475,7 +477,7 @@ function EditForm({
     FormData
   >(
     async (previous, formData) => {
-      const next = await editIssue(previous, formData);
+      const next = await keepTyped(editIssue, "harmless")(previous, formData);
       const stored = { ...previous.stored };
       if (next.saved) {
         for (const [name, value] of formData.entries()) {

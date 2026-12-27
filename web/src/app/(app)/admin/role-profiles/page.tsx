@@ -8,11 +8,7 @@ import { APP_ROLES, type AppRole, roleLabel } from "@/lib/enums";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 import { RoleProfileEditor } from "./_components/RoleProfileEditor";
-import {
-  profileFromRow,
-  ROLE_PROFILE_COLUMNS,
-  roleProfilesAccess,
-} from "./_lib/profile";
+import { ROLE_PROFILE_COLUMNS, roleProfilesAccess } from "./_lib/profile";
 
 export const metadata: Metadata = { title: "Role profiles · Kiganto OS" };
 
@@ -103,7 +99,7 @@ export default async function RoleProfilesPage({
         <RoleProfileEditor
           key={role}
           access={access}
-          profile={profileFromRow(row)}
+          row={row}
           kpis={(kpis.data ?? []).map((kpi) => ({
             code: kpi.code,
             name: kpi.name,

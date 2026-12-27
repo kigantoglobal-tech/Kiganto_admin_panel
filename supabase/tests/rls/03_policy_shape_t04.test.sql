@@ -279,7 +279,7 @@ select results_eq(
              '-'),
             ('message_reactions', 'UPDATE',
              '(person_id = ( SELECT current_person_id() AS current_person_id))',
-             '((person_id = ( SELECT current_person_id() AS current_person_id)) AND (emoji = ANY (ARRAY[''ack''::text, ''thumbs_up''::text, ''eyes''::text])) AND ( SELECT can_react_to(message_reactions.message_id) AS can_react_to))'),
+             '((person_id = ( SELECT current_person_id() AS current_person_id)) AND (emoji = ANY (ARRAY[''ack''::text, ''thumbs_up''::text, ''eyes''::text, ''none''::text])) AND ( SELECT can_react_to(message_reactions.message_id) AS can_react_to))'),
             ('thread_messages', 'INSERT',
              '-',
              '((author_id = ( SELECT current_person_id() AS current_person_id)) AND (kind = ''message''::message_kind) AND (system_event IS NULL) AND ( SELECT can_see_thread(thread_messages.thread_id) AS can_see_thread))'),

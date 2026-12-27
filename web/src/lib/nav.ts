@@ -193,6 +193,21 @@ const NAV: readonly (LinkSpec | GroupSpec)[] = [
         icon: "SquareCheckBig",
         roles: ALL,
       },
+      // tasks/_lib/access.ts handoffsAccess: the roles of docs/04 §3 "Tasks and projects".
+      {
+        id: "handoffs",
+        label: "Handoffs",
+        href: "/handoffs",
+        icon: "ArrowLeftRight",
+        roles: WORK_ROLES,
+      },
+      {
+        id: "blockers",
+        label: "Blockers",
+        href: "/blockers",
+        icon: "BellRing",
+        roles: WORK_ROLES,
+      },
       {
         id: "projects",
         label: "Projects",
@@ -533,4 +548,77 @@ export function activeHref(
     if (matches && (best === null || href.length > best.length)) best = href;
   }
   return best;
+}
+
+/** A step of the way to the page a person is on; the last one has no href. */
+export interface Crumb {
+  label: string;
+  href?: string;
+}
+
+/** Pages outside the menu (docs/09 §4), and the way to them. */
+const OUTSIDE: readonly { href: string; label: string }[] = [
+  { href: "/settings", label: "Settings" },
+  { href: "/handoffs", label: "Handoffs" },
+  { href: "/blockers", label: "Blockers" },
+];
+
+/** The last part of a path in words; a path holds no more than this about the page. */
+const PARTS: Readonly<Record<string, string>> = {
+  new: "New",
+  access: "My access",
+  accounts: "Social accounts",
+  calendar: "My calendar",
+  campaigns: "Campaign",
+  candidates: "Candidate",
+  categories: "Categories",
+  checklists: "QC checklists",
+  creators: "Creator",
+  delegation: "Delegation",
+  defects: "Defect",
+  evaluations: "Evaluation",
+  holidays: "Holidays",
+  incidents: "Incident",
+  issues: "Issue",
+  keywords: "Keyword",
+  me: "My page",
+  profile: "My profile",
+  releases: "Release",
+  sites: "Site",
+};
+
+/** A code people know (KG-1091, AM-08), which names the record better than any word. */
+const CODE = /^[A-Z][A-Z0-9_]*-[A-Z0-9-]*\d[A-Z0-9-]*$/;
+
+function partLabel(rest: readonly string[]): string {
+  const last = rest[rest.length - 1];
+  return (
+    rest.find((part) => CODE.test(part)) ??
+    PARTS[last] ??
+    PARTS[rest[rest.length - 2] ?? ""] ??
+    "Details"
+  );
+}
+
+/**
+ * The page title and breadcrumbs of the top bar (docs/09 §2), from the address
+ * and this person's menu: "Tasks", or "Tasks" (a link) and "KG-1091".
+ */
+export function breadcrumbs(
+  pathname: string,
+  entries: readonly NavEntry[],
+): Crumb[] {
+  // The list behind a number of the home (/home/[tile]).
+  if (pathname.split("/")[1] === "home")
+    return [{ label: "Home", href: "/" }, { label: "Details" }];
+  const inMenu = activeHref(pathname, entries);
+  const page = inMenu
+    ? flattenNav(entries).find((link) => link.href === inMenu)
+    : OUTSIDE.find(
+        ({ href }) => pathname === href || pathname.startsWith(`${href}/`),
+      );
+  if (!page) return [{ label: "Kiganto OS" }];
+  const rest = pathname.slice(page.href.length).split("/").filter(Boolean);
+  if (rest.length === 0) return [{ label: page.label }];
+  return [{ label: page.label, href: page.href }, { label: partLabel(rest) }];
 }

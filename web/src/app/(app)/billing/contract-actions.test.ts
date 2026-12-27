@@ -98,6 +98,37 @@ describe("correcting a contract without a deal", () => {
     expect(sent("update")[0][1]).not.toHaveProperty("end_on");
   });
 
+  it("corrects the performance terms, and keeps what the file wrote beside them", async () => {
+    results.unshift({
+      data: {
+        pricing_model: "performance",
+        performance_terms: { rate: 5, basis: "leads", floor: "x" },
+      },
+      error: null,
+    });
+    await correctContract(
+      "a",
+      ID,
+      {
+        ...FIELDS,
+        pricing_model: "performance",
+        perf_rate: "10",
+        perf_basis: "ad_spend_pct",
+        perf_cap: "1,000",
+      },
+      "v1",
+    );
+    expect(sent("update")[0][1]).toMatchObject({
+      pricing_model: "performance",
+      performance_terms: {
+        floor: "x",
+        rate: 10,
+        basis: "ad_spend_pct",
+        cap_paise: 100_000,
+      },
+    });
+  });
+
   it("Finance changes number, GST and payment terms, and no fee", async () => {
     as("finance");
     await correctContract("a", ID, FIELDS, "v1");

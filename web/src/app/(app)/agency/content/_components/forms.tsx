@@ -10,6 +10,7 @@ import {
 import { ActionForm } from "@/app/(app)/studio/_components/ActionForm";
 import { Button } from "@/components/ui/button";
 import { enumLabel, ENUM_VALUES } from "@/lib/enums";
+import { keepTyped } from "@/lib/keep-typed";
 import { type Fields, Shell, useFields } from "../../_components/saved-form";
 import type { FormState, Start } from "../../_lib/form-state";
 import {
@@ -77,10 +78,12 @@ export function NewPostForm({
   plannedAt: string;
 }) {
   // Filled with what the page was opened for: a brand, a day.
-  const form = useFields(createPost, "post", {
-    brand_id: brandId ?? "",
-    planned_publish_at: plannedAt,
-  });
+  const form = useFields(
+    createPost,
+    "post",
+    { brand_id: brandId ?? "", planned_publish_at: plannedAt },
+    "look",
+  );
   const { input, select } = form;
   return (
     <Shell label="New post" form={form} button="Add post">
@@ -224,7 +227,7 @@ export function MoveForm({
   to: ContentStatus[];
 }) {
   const [state, run, pending] = useActionState<FormState, FormData>(
-    movePost,
+    keepTyped(movePost, "harmless"),
     {},
   );
   return (
@@ -316,7 +319,10 @@ function OneButton({
   /** The form's name, when several look the same on the page. */
   form: string;
 }) {
-  const [state, run, pending] = useActionState<FormState, FormData>(action, {});
+  const [state, run, pending] = useActionState<FormState, FormData>(
+    keepTyped(action, "harmless"),
+    {},
+  );
   return (
     <ActionForm action={run} label={form} className="flex flex-col gap-2">
       <input type="hidden" name="id" value={id} />
@@ -342,7 +348,7 @@ export function TakeBackForm({ id }: { id: string }) {
 
 export function CorrectForm({ id, correct }: { id: string; correct: boolean }) {
   const [state, run, pending] = useActionState<FormState, FormData>(
-    saveCorrect,
+    keepTyped(saveCorrect, "harmless"),
     {},
   );
   return (
@@ -391,7 +397,10 @@ export function QcForm({
   /** The post is scheduled or live already. */
   late: boolean;
 }) {
-  const [state, run, pending] = useActionState<FormState, FormData>(passQc, {});
+  const [state, run, pending] = useActionState<FormState, FormData>(
+    keepTyped(passQc, "harmless"),
+    {},
+  );
   return (
     <ActionForm action={run} label="QC checklist">
       <input type="hidden" name="id" value={id} />
@@ -475,7 +484,7 @@ export function ReviewForm({
   client: boolean;
 }) {
   const [state, run, pending] = useActionState<FormState, FormData>(
-    reviewPost,
+    keepTyped(reviewPost),
     {},
   );
   return (

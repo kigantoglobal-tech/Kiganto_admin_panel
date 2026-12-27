@@ -6,6 +6,7 @@ import {
 } from "@/components/access/AccessRequestList";
 import { focusedRequest } from "@/components/access/scope";
 import { ErrorState } from "@/components/data/ErrorState";
+import { SaidArea } from "@/components/forms/SaidArea";
 import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
 
@@ -46,24 +47,32 @@ export default async function AccessRequestsPage({
           .
         </p>
       </div>
-      <section aria-labelledby="decide-heading" className="flex flex-col gap-3">
-        <h2 id="decide-heading" className="text-lg font-semibold">
-          Waiting for you
-        </h2>
-        <AccessRequestList rows={rows} section="decide" focusId={focusId} />
-      </section>
-      <section aria-labelledby="mine-heading" className="flex flex-col gap-3">
-        <h2 id="mine-heading" className="text-lg font-semibold">
-          Your requests
-        </h2>
-        <AccessRequestList rows={rows} section="mine" focusId={focusId} />
-      </section>
-      <section aria-labelledby="others-heading" className="flex flex-col gap-3">
-        <h2 id="others-heading" className="text-lg font-semibold">
-          Decided and other requests
-        </h2>
-        <AccessRequestList rows={rows} section="others" focusId={focusId} />
-      </section>
+      <SaidArea place="access-requests">
+        <section
+          aria-labelledby="decide-heading"
+          className="flex flex-col gap-3"
+        >
+          <h2 id="decide-heading" className="text-lg font-semibold">
+            Waiting for you
+          </h2>
+          <AccessRequestList rows={rows} section="decide" focusId={focusId} />
+        </section>
+        <section aria-labelledby="mine-heading" className="flex flex-col gap-3">
+          <h2 id="mine-heading" className="text-lg font-semibold">
+            Your requests
+          </h2>
+          <AccessRequestList rows={rows} section="mine" focusId={focusId} />
+        </section>
+        <section
+          aria-labelledby="others-heading"
+          className="flex flex-col gap-3"
+        >
+          <h2 id="others-heading" className="text-lg font-semibold">
+            Decided and other requests
+          </h2>
+          <AccessRequestList rows={rows} section="others" focusId={focusId} />
+        </section>
+      </SaidArea>
     </div>
   );
 }

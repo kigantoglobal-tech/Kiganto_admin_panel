@@ -42,6 +42,7 @@ vi.mock("@/components/layout/search-action", () => ({
 // own tests in components/threads. Here it only passes the shell through.
 vi.mock("@/components/threads/PopoverProvider", () => ({
   PopoverProvider: ({ children }: { children: ReactNode }) => children,
+  useThreadsOptional: () => null,
 }));
 vi.mock("@/components/threads/RemarksList", () => ({
   RemarksButton: () => null,
@@ -56,6 +57,7 @@ vi.mock("@/components/notifications/NotificationsProvider", () => ({
   NotificationsProvider: ({ children }: { children: ReactNode }) => children,
   // The sidebar's Inbox dot (P1-T19): unknown here, so no dot.
   useUnreadCount: () => null,
+  useNotificationsOptional: () => null,
 }));
 vi.mock("@/components/notifications/NotificationBell", () => ({
   NotificationBell: () => null,

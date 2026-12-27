@@ -21,6 +21,7 @@ import {
   type Severity,
   TECH_UNITS,
 } from "./model";
+import { readSteps } from "./steps";
 
 /**
  * AI and Tech reads (docs/02 F26), as the signed-in person: RLS decides every
@@ -33,8 +34,8 @@ export const LIST_LIMIT = 200;
 type Client = Awaited<ReturnType<typeof createClient>>;
 
 /**
- * The functions of 20261226080000_30_tech.sql, newer than the generated types.
- * TODO: call supabase.rpc directly once database.ts is regenerated.
+ * The functions of 20261226080000_30_tech.sql and 20261227130000_46_projects_for_all.sql,
+ * with the type of their answer.
  */
 export async function techRpc<T>(
   supabase: Client,
@@ -42,14 +43,17 @@ export async function techRpc<T>(
     | "tech_project_rights"
     | "tech_project_people"
     | "defect_fix_hours"
-    | "decide_project_proposal",
+    | "decide_project_proposal"
+    | "new_project_departments"
+    | "new_project_brands"
+    | "create_project",
   args: Record<string, unknown> = {},
 ): Promise<{
   data: T | null;
   error: { code?: string; message?: string } | null;
 }> {
   await requireMe();
-  const { data, error } = await supabase.rpc(name as never, args as never);
+  const { data, error } = await supabase.rpc(name, args);
   return { data: data as T | null, error };
 }
 
@@ -313,10 +317,7 @@ export async function loadLatestEvaluations(
   await requireMe();
   const supabase = await createClient();
   const { data, error } = await supabase
-    .rpc(
-      "tech_latest_evaluations" as never,
-      { p_project_id: projectId } as never,
-    )
+    .rpc("tech_latest_evaluations", { p_project_id: projectId })
     .select(COLUMNS.evaluations);
   return error || !data ? null : (data as unknown as Evaluation[]);
 }
@@ -419,7 +420,8 @@ export async function loadMilestones(
       `id, name, due_on, status, acceptance_criteria, accepted_at, accept_barred_ids, accepted_by:people!milestones_accepted_by_fkey(${PERSON_EMBED})`,
     )
     .eq("project_id", projectId)
-    .order("due_on", { ascending: true });
+    .order("due_on", { ascending: true })
+    .order("created_at", { ascending: true });
   if (error || !data) return null;
   return (data as unknown as WithPeople<Milestone, "accepted_by">[]).map(
     (row) => ({ ...row, accepted_by: person(row.accepted_by) }),
@@ -463,20 +465,57 @@ export async function loadFixHours(): Promise<
   return data ?? [];
 }
 
-/** Brands and owners for a new project. The database checks both again. */
-export async function loadNewProjectOptions(): Promise<{
-  brands: Option[];
-  owners: Option[];
-} | null> {
+export interface NewProjectDepartment {
+  /** departments.code */
+  code: string;
+  name: string;
+  /** AI Studio or Tech: these have a proposal and its approval. */
+  tech: boolean;
+  /** An Account Manager adds projects for a brand of theirs only. */
+  needsBrand: boolean;
+}
+
+/** The departments the person may add a project for; null when the database could not say. */
+export async function loadNewProjectDepartments(): Promise<
+  NewProjectDepartment[] | null
+> {
   await requireMe();
   const supabase = await createClient();
-  const [brands, people] = await Promise.all([
-    supabase
-      .from("brands")
-      .select("id, name")
-      .neq("status", "churned")
-      .order("name", { ascending: true })
-      .limit(500),
+  const { data, error } = await techRpc<
+    {
+      department_code: string;
+      department_name: string;
+      is_tech: boolean;
+      needs_brand: boolean;
+    }[]
+  >(supabase, "new_project_departments");
+  if (error || !data) return null;
+  return data.map((row) => ({
+    code: row.department_code,
+    name: row.department_name,
+    tech: row.is_tech,
+    needsBrand: row.needs_brand,
+  }));
+}
+
+export interface NewProjectChoices {
+  departments: NewProjectDepartment[];
+  brands: Option[];
+  owners: Option[];
+  /** The names of settings.project_steps (Q-33). */
+  steps: string[];
+}
+
+/** What the form of a new project offers. The database checks all of it again. */
+export async function loadNewProjectChoices(): Promise<NewProjectChoices | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const [departments, brands, people, steps] = await Promise.all([
+    loadNewProjectDepartments(),
+    techRpc<{ brand_id: string; brand_name: string }[]>(
+      supabase,
+      "new_project_brands",
+    ),
     supabase
       .from("people")
       .select(PERSON_EMBED)
@@ -492,13 +531,23 @@ export async function loadNewProjectOptions(): Promise<{
       .neq("employment_status", "exited")
       .order("full_name", { ascending: true })
       .limit(500),
+    supabase
+      .from("settings")
+      .select("value")
+      .eq("key", "project_steps")
+      .maybeSingle(),
   ]);
-  if (brands.error || people.error) return null;
+  if (!departments || brands.error || people.error || steps.error) return null;
   return {
-    brands: (brands.data ?? []).map((b) => ({ id: b.id, label: b.name })),
+    departments,
+    brands: (brands.data ?? []).map((b) => ({
+      id: b.brand_id,
+      label: b.brand_name,
+    })),
     owners: ((people.data ?? []) as PersonEmbed[]).map((p) => ({
       id: p.id,
       label: p.display_name || p.full_name,
     })),
+    steps: readSteps(steps.data?.value),
   };
 }

@@ -59,14 +59,14 @@ select is_empty($$
 
 -- founder bh dmh oh hos exec ops am tl emp hr talent fin admin. The Operations Head has Studio and Tech; the Team Lead Social media.
 select is(pg_temp.matrix($$select m.id, m.numerator, m.breakdown from public.kpi_measurements m where m.kpi_code in ('ADS-02', 'ADS-03', 'ADS-04', 'ADS-05') and m.subject_type = 'department'$$),
-  '4 4 4 0 0 0 0 0 0 0 0 0 0 0', 'the four made of money: the Founder, the Business Head and the head of the Agency; not HR');
+  '4 4 4 4 0 0 0 0 0 0 0 0 0 0', 'the four made of money: the Founder, the Business Head and the head of the Agency; not HR');
 select is(pg_temp.matrix($$select m.id from public.kpi_measurements m where m.kpi_code in ('ADS-01', 'ADS-06', 'ADS-07') and m.subject_type = 'department'$$),
-  '3 3 3 0 0 0 0 0 0 0 3 0 0 0', 'rates and counts of the same department: HR too');
+  '3 3 3 3 0 0 0 0 0 0 3 0 0 0', 'rates and counts of the same department: HR too');
 select is_empty($$ select r.code from kpi.registry_delivery() r join public.kpi_measurements m on m.kpi_code = r.code
                    where (m.breakdown @> '[{"unit": "inr"}]' or r.measures ~ 'paise') and r.code not in ('ADS-02', 'ADS-03', 'ADS-04', 'ADS-05') $$,
   'no other of the 56 holds money, in its number or its breakdown');
 select is(pg_temp.matrix($$select m.id from public.kpi_measurements m where m.kpi_code = 'SOC-01' and m.subject_type = 'department'$$),
-  '1 1 1 0 0 0 0 0 1 0 1 0 0 0', 'the Social media scorecard: its Team Lead and those above, and HR');
+  '1 1 1 1 0 0 0 0 1 0 1 0 0 0', 'the Social media scorecard: its Team Lead and those above, and HR');
 select is(pg_temp.matrix($$select m.id from public.kpi_measurements m where m.kpi_code = 'STU-01' and m.subject_type = 'department'$$),
   '1 1 0 1 0 0 0 0 0 0 1 0 0 0', 'the Studio scorecard: the Operations Head who has Studio, not the head of the Agency');
 select is(pg_temp.matrix($$select m.id from public.kpi_measurements m where m.kpi_code = 'EMP-01' and m.subject_id = 'a0000000-0000-4000-8000-000000000010'$$),

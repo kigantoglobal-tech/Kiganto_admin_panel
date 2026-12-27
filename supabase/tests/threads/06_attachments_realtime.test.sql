@@ -84,7 +84,7 @@ select is(pg_temp.matrix($q$ select 1 from storage.objects where bucket_id = 'at
   pg_temp.want('0 0 0 0 0 0 0 0 1 1 0 0 0 0'), 'storage: before attaching, each uploader reads only their own file');
 select is(pg_temp.matrix($q$ insert into storage.objects (bucket_id, name, owner_id)
     values ('attachments', 'thread/09000000-0000-4000-8000-000000000001/0b000000-0000-4000-8000-000000000001/x.pdf', (select auth.uid())::text) $q$),
-  pg_temp.want('1 1 1 42501 42501 42501 42501 1 1 1 42501 42501 42501 42501'), 'storage upload: readers of the remark, into its folder');
+  pg_temp.want('1 1 1 1 42501 42501 42501 1 1 1 42501 42501 42501 42501'), 'storage upload: readers of the remark, into its folder (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ insert into storage.objects (bucket_id, name, owner_id)
     values ('attachments', 'brand/b0000000-0000-4000-8000-000000000001/x.pdf', (select auth.uid())::text) $q$),
   pg_temp.everyone('42501'), 'storage upload: nowhere but thread/<remark>/<uuid>/<file>');
@@ -120,9 +120,9 @@ select is(pg_temp.say('a0000000-0000-4000-8000-000000000009',
 -- The attachment-check function found the bytes to be a PDF, as declared (service role write).
 update public.attachments set checked_mime = mime where name = 'brief.pdf';
 select is(pg_temp.matrix($q$ select 1 from public.attachments where record_type = 'thread' $q$),
-  pg_temp.want('1 1 1 0 0 0 0 1 1 1 0 0 0 0'), 'attachments of a remark: its readers (can_see_record(''thread''))');
+  pg_temp.want('1 1 1 1 0 0 0 1 1 1 0 0 0 0'), 'attachments of a remark: its readers (can_see_record(''thread'')) (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ select 1 from storage.objects where name like '%/brief.pdf' $q$),
-  pg_temp.want('1 1 1 0 0 0 0 1 1 1 0 0 0 0'), 'storage: an attached file is read by the remark''s readers');
+  pg_temp.want('1 1 1 1 0 0 0 1 1 1 0 0 0 0'), 'storage: an attached file is read by the remark''s readers (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ insert into public.attachments (record_type, record_id, storage_path, name)
     values ('thread', '09000000-0000-4000-8000-000000000001',
             'thread/09000000-0000-4000-8000-000000000001/0a000000-0000-4000-8000-000000000002/notes.pdf', 'notes.pdf') $q$),
@@ -165,7 +165,7 @@ select is(array[
 
 -- ---- realtime topics --------------------------------------------------------------------------------
 select is(pg_temp.matrix($q$ select 1 where public.can_use_realtime_topic('thread:09000000-0000-4000-8000-000000000001') $q$),
-  pg_temp.want('1 1 1 0 0 0 0 1 1 1 0 0 0 0'), 'realtime: thread:<remark> is open to the remark''s readers');
+  pg_temp.want('1 1 1 1 0 0 0 1 1 1 0 0 0 0'), 'realtime: thread:<remark> is open to the remark''s readers (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ select 1 where public.can_use_realtime_topic('thread:09000000-0000-4000-8000-000000000001:x')
     or public.can_use_realtime_topic('THREAD:09000000-0000-4000-8000-000000000001')
     or public.can_use_realtime_topic('brand:b0000000-0000-4000-8000-000000000001')
@@ -179,8 +179,8 @@ select is(
      and coalesce(p.qual, p.with_check) ~ 'broadcast' and coalesce(p.qual, p.with_check) ~ 'presence'),
   2, 'realtime.messages: both policies (receive, send) check the topic with can_use_realtime_topic, broadcast and presence only');
 select is(pg_temp.matrix($q$ select 1 from public.thread_messages $q$),
-  pg_temp.want('2 2 2 0 0 0 0 2 2 2 0 0 0 0'),
-  'postgres changes on thread_messages (the first message and the one with attachments) reach only the readers (RLS on the table)');
+  pg_temp.want('2 2 2 2 0 0 0 2 2 2 0 0 0 0'),
+  'postgres changes on thread_messages (the first message and the one with attachments) reach only the readers (RLS on the table) (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ select 1 from public.notifications $q$),
   pg_temp.want('0 0 0 0 0 0 0 0 0 2 0 0 0 0'),
   'postgres changes on notifications (assigned, then the reply) reach only the recipient (the owner)');

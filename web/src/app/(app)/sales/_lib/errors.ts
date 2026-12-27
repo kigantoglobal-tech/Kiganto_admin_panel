@@ -1,3 +1,4 @@
+import { SAVED_BEFORE_RULE } from "@/lib/once";
 import type { NextStep } from "./stages";
 
 /** What a sales action answers. A refusal never carries a database detail (G-06). */
@@ -10,7 +11,13 @@ export type Saved =
       code?: string;
       fields?: Record<string, string>;
       next?: NextStep;
+      /** Who is busy then (docs/02 F16). Nothing was saved; the form asks for a reason. */
+      clashes?: { lines: string[]; seen: string };
     };
+
+/** The form fields that answer shown clashes: why it is booked anyway, and which ones were shown. */
+export const CLASH_REASON = "clash_reason";
+export const CLASH_SEEN = "clash_seen";
 
 export type Values = Record<string, string>;
 
@@ -32,6 +39,7 @@ const TECHNICAL =
  */
 export function salesErrorMessage(error: DbError): string {
   const text = (error.message ?? "").trim();
+  if (SAVED_BEFORE_RULE[0].test(text)) return SAVED_BEFORE_RULE[1];
   if (OWN_CODES.includes(error.code ?? "") && text && !TECHNICAL.test(text)) {
     return text;
   }

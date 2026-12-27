@@ -32,7 +32,7 @@ export async function BudgetTab({ brand }: { brand: Brand }) {
   const { plans, thisMonth, mayEdit } = load;
   const planned = plans.some((p) => p.month === thisMonth);
   return (
-    <Panel id="brand-budget" title="Budget plan" announces={load.mayApprove}>
+    <Panel id="brand-budget" title="Budget plan" announces>
       <p className="text-muted-foreground max-w-2xl text-sm">
         How the advertising budget of {brand.name} is split across channels each
         month, with the reason for each share. The Account Manager or the

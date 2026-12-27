@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { RecordAlerts } from "@/components/alerts/RecordAlerts";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
 import { StatusChip } from "@/components/data/StatusChip";
@@ -11,18 +12,23 @@ import { isTop } from "@/lib/top";
 import { enumLabel, isEnumValue } from "@/lib/enums";
 import { formatDateTime, MISSING, MISSING_LABEL } from "@/lib/format";
 import { TaskActions } from "../_components/TaskActions";
+import { TaskEditForm } from "../_components/TaskEditForm";
 import { TaskSowLine } from "../_components/TaskSowLine";
 import { EFFORT_LABEL, taskLabel } from "../_components/TaskList";
 import { brandText, tasksAccess } from "../_lib/access";
 import {
   loadFormOptions,
   loadPeopleNames,
+  loadProjectOptions,
   loadSowLines,
   loadTask,
+  loadTaskEdit,
+  loadTaskOrigin,
   mayEditTask,
   type TaskEventRow,
 } from "../_lib/data";
 import { availableMoves, isOpenStatus } from "../_lib/moves";
+import { editFieldsOf } from "../_lib/schema";
 import { AlertBadge } from "../_shared/AlertBadge";
 import { loadAlertBadges } from "../_shared/alert-badges";
 
@@ -107,7 +113,7 @@ export default async function TaskPage({ params }: { params: Params }) {
     return (
       <div className="flex flex-col gap-6">
         <h1 className="text-2xl font-semibold">Task {key}</h1>
-        <ErrorState description="This task could not be loaded. Your work is safe. Try again in a moment." />
+        <ErrorState description="This task could not be loaded. Nothing that was saved is lost. Try again in a moment." />
       </div>
     );
   }
@@ -126,7 +132,7 @@ export default async function TaskPage({ params }: { params: Params }) {
 
   const { task, events, reviews } = load;
   const now = new Date();
-  const [options, names, alerts] = await Promise.all([
+  const [options, names, alerts, edit, origin] = await Promise.all([
     loadFormOptions(),
     loadPeopleNames(
       events
@@ -136,7 +142,10 @@ export default async function TaskPage({ params }: { params: Params }) {
         .flatMap((event) => [event.from_value ?? "", event.to_value ?? ""]),
     ),
     loadAlertBadges("task", [task.id]),
+    loadTaskEdit(task),
+    loadTaskOrigin(task),
   ]);
+  const projects = edit.rights === "all" ? await loadProjectOptions() : [];
   // The roles that file no task make only the assignee's moves on their own
   // (D9 (a)).
   const isAssignee = task.assignee_id === me.person.id;
@@ -189,6 +198,15 @@ export default async function TaskPage({ params }: { params: Params }) {
         </div>
       </div>
 
+      {alerts.has(task.id) ? (
+        <RecordAlerts
+          recordType="task"
+          recordId={task.id}
+          what="task"
+          path={`/tasks/${encodeURIComponent(task.key)}`}
+          pageKey="tasks"
+        />
+      ) : null}
       {task.status === "blocked" ? (
         <p
           role="status"
@@ -255,6 +273,8 @@ export default async function TaskPage({ params }: { params: Params }) {
               >
                 {task.project.code} {task.project.name}
               </Link>
+            ) : task.project_id ? (
+              "Hidden from you"
             ) : (
               "No project"
             )}
@@ -272,6 +292,20 @@ export default async function TaskPage({ params }: { params: Params }) {
               >
                 {enumLabel("task_source", task.source)}
               </AlertLink>
+            ) : origin.decision ? (
+              <Link
+                href={`/decisions/${origin.decision.id}`}
+                className="text-link underline-offset-4 hover:underline"
+              >
+                Decision: {origin.decision.title}
+              </Link>
+            ) : origin.handoff ? (
+              <Link
+                href={`/handoffs/${origin.handoff.id}`}
+                className="text-link underline-offset-4 hover:underline"
+              >
+                Handoff: {origin.handoff.label}
+              </Link>
             ) : task.source ? (
               enumLabel("task_source", task.source)
             ) : (
@@ -333,6 +367,53 @@ export default async function TaskPage({ params }: { params: Params }) {
           </div>
         ) : null}
       </section>
+
+      {edit.assignee ? (
+        <p role="status" className="rounded-lg border px-3 py-2 text-sm">
+          {edit.assignee === "left"
+            ? `${task.assignee?.name ?? "The assignee"} has left. Give the task to somebody else.`
+            : `${task.assignee?.name ?? "The assignee"} cannot open the client of this task. They see the task, not the client's page. Add them to the client's team, or give the task to somebody who is on it.`}
+        </p>
+      ) : null}
+      {edit.rights !== "none" && options !== null ? (
+        <details className="bg-card rounded-xl border p-4">
+          <summary className="cursor-pointer text-base font-semibold">
+            {edit.rights === "hand_on"
+              ? "Hand the task to somebody else"
+              : "Edit the task"}
+          </summary>
+          <div className="mt-4 flex flex-col gap-4">
+            {edit.rights === "hand_on" ? (
+              <p className="text-muted-foreground text-sm">
+                Recurring work comes to you as the lead of the department. You
+                can give it to somebody until the work starts.
+                {task.status === "acknowledged"
+                  ? " You accepted this one already, so somebody else approves it later."
+                  : ""}
+              </p>
+            ) : null}
+            <TaskEditForm
+              taskId={task.id}
+              rights={edit.rights}
+              inReview={
+                task.status === "submitted" || task.status === "under_review"
+              }
+              task={editFieldsOf(task)}
+              people={options.people}
+              brands={options.brands}
+              projects={projects}
+              names={{
+                assignee: task.assignee?.name ?? "The assignee",
+                reviewer: task.reviewer?.name ?? "The reviewer",
+                brand: brandText(task.brand_id, task.brand),
+                project: task.project
+                  ? `${task.project.name} (${task.project.code})`
+                  : "A project you cannot open",
+              }}
+            />
+          </div>
+        </details>
+      ) : null}
 
       <section
         aria-labelledby="task-steps"

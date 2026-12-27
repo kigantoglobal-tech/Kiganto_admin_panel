@@ -1,3 +1,8 @@
+import {
+  type CalendarStatus,
+  loadCalendarStatus,
+  type MeetingRow,
+} from "@/app/(app)/calendar/_lib/data";
 import { requireMe } from "@/lib/auth/require-me";
 import type { AppRole, EnumValue } from "@/lib/enums";
 import { istDateKey } from "@/lib/format";
@@ -180,7 +185,15 @@ export interface Call {
   next_action: string | null;
   next_follow_up_at: string | null;
   updated_at: string;
+  /** Its meeting in the calendar (docs/02 F16); `meeting` is null to someone who may not see it. */
+  meeting_id?: string | null;
+  meeting?: CallMeeting | null;
 }
+
+export type CallMeeting = Pick<
+  MeetingRow,
+  "id" | "title" | "status" | "meet_url" | "gcal_synced_at" | "gcal_error"
+>;
 
 export interface CallField {
   key: string;
@@ -325,6 +338,8 @@ export interface DealPage {
   moves: StageMove[];
   calls: Call[];
   callFields: Partial<Record<EnumValue<"call_kind">, CallField[]>>;
+  /** Asked only when a call has a meeting. */
+  calendar?: CalendarStatus | null;
   plans: GrowthPlan[];
   proposals: Proposal[];
   followUps: FollowUp[];
@@ -387,7 +402,8 @@ export async function loadDeal(code: string): Promise<DealLoad> {
     db
       .from("calls")
       .select(
-        "id, kind, status, scheduled_at, held_at, owner_id, notes, notes_complete, decisions, next_action, next_follow_up_at, updated_at",
+        "id, kind, status, scheduled_at, held_at, owner_id, notes, notes_complete, decisions, next_action, next_follow_up_at, updated_at, " +
+          "meeting_id, meeting:meetings!calls_meeting_id_fkey(id, title, status, meet_url, gcal_synced_at, gcal_error)",
       )
       .eq("opportunity_id", deal.id)
       .order("scheduled_at", { ascending: true }),
@@ -470,7 +486,7 @@ export async function loadDeal(code: string): Promise<DealLoad> {
   const contractRows = list<Contract>(contracts);
   const kinds = [...new Set(callRows.map((call) => call.kind))];
   const latestSow = currentSow(sowRows);
-  const [followUps, sowLines, contractLines, fields, sowSeen] =
+  const [followUps, sowLines, contractLines, fields, sowSeen, calendar] =
     await Promise.all([
       proposalRows.length > 0
         ? db
@@ -516,6 +532,7 @@ export async function loadDeal(code: string): Promise<DealLoad> {
       access.approvesSow && latestSow?.status === SOW_WAITING
         ? loadSowSeen(db, latestSow.id)
         : null,
+      callRows.some((call) => call.meeting) ? loadCalendarStatus() : null,
     ]);
   if (
     followUps?.error ||
@@ -556,6 +573,7 @@ export async function loadDeal(code: string): Promise<DealLoad> {
     moves: moveRows,
     calls: callRows,
     callFields,
+    calendar,
     plans: planRows,
     proposals: proposalRows,
     followUps: followRows,

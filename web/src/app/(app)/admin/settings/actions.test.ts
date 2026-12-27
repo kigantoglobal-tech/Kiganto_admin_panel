@@ -67,6 +67,14 @@ describe("saveSetting", () => {
     expect(revalidatePath).toHaveBeenCalledWith("/admin/settings");
   });
 
+  it("does not write what nothing reads (audit A-10)", async () => {
+    for (const key of ["meta_attribution", "internal_brands_in_revenue"])
+      await expect(saveSetting({ ...INPUT, key })).resolves.toEqual({
+        error: expect.stringMatching(/cannot be changed on this page/),
+      });
+    expect(calls).toEqual([]);
+  });
+
   it("asks before it saves a time zone", async () => {
     const zone = {
       key: "timezone",

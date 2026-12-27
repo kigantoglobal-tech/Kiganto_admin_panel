@@ -8,10 +8,15 @@ import {
   dayText,
   remarkKey,
 } from "@/app/(app)/decisions/_lib/registers";
+import { brandText } from "../_lib/access";
 import { AlertBadge } from "../_shared/AlertBadge";
 import { handoffLabel, type HandoffRow, handoffState } from "./HandoffData";
 
-/** The remark badge of a handoff: on its task, else its brand, else the Tasks page; anchored to the handoff. */
+/**
+ * The remark badge of a handoff: on its brand, else the Tasks page; anchored to
+ * the handoff. Not on its task: the brief is written before there is one, and
+ * would be lost from here when the task is made.
+ */
 export function HandoffBadges({
   row,
   alerts,
@@ -22,7 +27,6 @@ export function HandoffBadges({
   const key = remarkKey({
     anchorKind: "handoff",
     id: row.id,
-    taskId: row.task?.id,
     brand: row.brand,
     page: "tasks",
   });
@@ -118,7 +122,9 @@ export function HandoffTable({
                     Asked by {row.requested_by?.name ?? "someone"}
                   </span>
                 </td>
-                <td className="px-3 py-1.5">{row.brand?.name ?? "Internal"}</td>
+                <td className="px-3 py-1.5">
+                  {brandText(row.brand_id, row.brand?.name ?? null)}
+                </td>
                 <td className="px-3 py-1.5">
                   <StatusChip enumName="handoff_status" value={row.status} />
                 </td>
@@ -138,7 +144,9 @@ export function HandoffTable({
                       {row.task.key}
                     </Link>
                   ) : (
-                    <span className="text-muted-foreground">No task yet</span>
+                    <span className="text-muted-foreground">
+                      {row.task_id ? "Hidden from you" : "No task yet"}
+                    </span>
                   )}
                 </td>
                 <td className="px-3 py-1.5">

@@ -13,6 +13,8 @@
 -- Fixtures are fictional, rolled back.
 begin;
 select plan(77);
+-- This file is about the rules, not about today's defaults: it brings its own times.
+update public.settings s set value = v.value::jsonb from (values ('working_hours', '{"start": "09:30", "end": "18:30"}')) v(key, value) where s.key = v.key;
 
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -68,20 +70,20 @@ select r, pg_temp.as_(r, pg_temp.mv(100 + r, 'acknowledged')),
        pg_temp.as_(r, format('select 1 from public.tasks where id = %L', pg_temp.t(100 + r)))
 from generate_series(1, 14) r;
 select is((select string_agg(r || ':' || ack, ' ' order by r) from rm),
-  '1:1 2:1 3:1 4:42501 5:42501 6:42501 7:42501 8:1 9:1 10:1 11:42501 12:42501 13:42501 14:42501',
-  'roles: acknowledge: BH, DMH, the brand''s AM, the TL, the assignee and the Founder (P2-T11); OH and Sales (out of scope), HR, Talent, Finance, Portal Admin refused');
+  '1:1 2:1 3:1 4:1 5:42501 6:42501 7:42501 8:1 9:1 10:1 11:42501 12:42501 13:42501 14:42501',
+  'roles: acknowledge: BH, DMH, the brand''s AM, the TL, the assignee and the Founder (P2-T11) and the OH (Q-35); Sales (out of scope), HR, Talent, Finance, Portal Admin refused');
 select is((select string_agg(r || ':' || appr, ' ' order by r) from rm),
-  '1:1 2:1 3:1 4:42501 5:42501 6:42501 7:42501 8:1 9:1 10:42501 11:42501 12:42501 13:42501 14:42501',
-  'roles: approve: BH, DMH, AM, TL; never the assignee; nobody without write access (P2-T11)');
+  '1:1 2:1 3:1 4:1 5:42501 6:42501 7:42501 8:1 9:1 10:42501 11:42501 12:42501 13:42501 14:42501',
+  'roles: approve: BH, DMH, AM, TL; never the assignee; nobody without write access (P2-T11) (Q-35: the Operations Head too)');
 select is((select string_agg(r || ':' || canc, ' ' order by r) from rm),
-  '1:1 2:1 3:1 4:42501 5:42501 6:42501 7:42501 8:1 9:1 10:42501 11:42501 12:42501 13:42501 14:42501',
-  'roles: cancel: the approvers only (P2-T11)');
+  '1:1 2:1 3:1 4:1 5:42501 6:42501 7:42501 8:1 9:1 10:42501 11:42501 12:42501 13:42501 14:42501',
+  'roles: cancel: the approvers only (P2-T11) (Q-35: the Operations Head too)');
 select is((select string_agg(r || ':' || chreq, ' ' order by r) from rm),
-  '1:1 2:1 3:1 4:42501 5:42501 6:42501 7:42501 8:1 9:1 10:42501 11:42501 12:42501 13:42501 14:42501',
-  'roles: request changes: the approvers only (P2-T11)');
+  '1:1 2:1 3:1 4:1 5:42501 6:42501 7:42501 8:1 9:1 10:42501 11:42501 12:42501 13:42501 14:42501',
+  'roles: request changes: the approvers only (P2-T11) (Q-35: the Operations Head too)');
 select is((select string_agg(r || ':' || see, ' ' order by r) from rm),
-  '1:1 2:1 3:1 4:0 5:0 6:0 7:0 8:1 9:1 10:1 11:0 12:0 13:0 14:0',
-  'roles: who sees the task at all (Founder reads, Portal Admin and HR/Talent/Finance see nothing)');
+  '1:1 2:1 3:1 4:1 5:0 6:0 7:0 8:1 9:1 10:1 11:0 12:0 13:0 14:0',
+  'roles: who sees the task at all (Founder reads, Portal Admin and HR/Talent/Finance see nothing) (Q-35: the Operations Head too)');
 
 -- ---- reasons -----------------------------------------------------------------------------------------
 select pg_temp.mk(1, 'in_progress');

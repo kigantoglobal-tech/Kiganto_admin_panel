@@ -338,7 +338,7 @@
    ]
   },
   "client_reports.due_at": {
-   "meaning": "Due (daily: 07:30 IST, to confirm)",
+   "meaning": "Due (daily: 10:30 IST)",
    "filled_by": [
     "System (computed or set automatically)"
    ]
@@ -428,7 +428,7 @@
    ]
   },
   "daily_updates.is_late": {
-   "meaning": "After the cut-off (settings: 19:00)",
+   "meaning": "After the cut-off (settings: 18:30)",
    "filled_by": [
     "System (computed or set automatically)"
    ]

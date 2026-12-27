@@ -21,7 +21,7 @@ const KNOWN: readonly [RegExp, string][] = [
   ],
   [
     /was never approved, so it goes back/,
-    "This proposal was never approved, so the project goes back to proposal drafting first.",
+    "This proposal has no approval, so the project goes back to proposal drafting first.",
   ],
   [
     /it changed after this page was opened/,
@@ -39,6 +39,15 @@ const KNOWN: readonly [RegExp, string][] = [
     /its approver or the Business Head decides/,
     "The approver or the Business Head decides. Not someone who has owned the project since the approval was asked for, asked for it, or changed the owner or approver.",
   ],
+  [
+    /only AI and Tech projects have the proposal steps/,
+    "Only AI and Tech projects start with a proposal. Choose another start.",
+  ],
+  [
+    /a project starts at proposal drafting or at planning/,
+    "An AI or Tech project starts at proposal drafting or at planning.",
+  ],
+  [/projects\.department_id: choose/, "Choose a department."],
   [/proposal\.note: write/, "Say what to change."],
   [/health_reason: write/, "Say why the project is amber or red."],
   [
@@ -53,6 +62,10 @@ const KNOWN: readonly [RegExp, string][] = [
   [
     /accepts it or asks for changes/,
     "The Team Lead or the Account Manager accepts a milestone. Not someone who handed it in or has owned the project since.",
+  ],
+  [
+    /due day of an accepted milestone/,
+    "This milestone was accepted meanwhile, so its due day does not change any more.",
   ],
   [
     /only the Team Lead cancels a milestone/,

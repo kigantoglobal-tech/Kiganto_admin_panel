@@ -9,6 +9,7 @@ import {
 } from "@/app/(app)/tasks/_components/BlockerForms";
 import { Button } from "@/components/ui/button";
 import { formatRupees, parseRupees, toRupeesString } from "@/lib/format";
+import { keepTyped } from "@/lib/keep-typed";
 import type { BrandFormState } from "../../actions";
 import {
   type Filled,
@@ -91,7 +92,7 @@ function PlanFields({
   const made = useRef(0);
   const addButton = useRef<HTMLButtonElement>(null);
   const save = async (previous: BrandFormState, data: FormData) => {
-    const next = await saveBudgetPlan(previous, data);
+    const next = await keepTyped(saveBudgetPlan, "harmless")(previous, data);
     if (next.saved && !plan.id)
       startTransition(() => {
         // Ready for the next month.

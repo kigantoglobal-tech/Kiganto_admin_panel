@@ -10,7 +10,7 @@ import {
   recordPayment,
   voidInvoice,
 } from "./actions";
-import { hasAccountNumber } from "./_lib/schema";
+import { billingErrorMessage, hasAccountNumber } from "./_lib/schema";
 
 const requireMe = vi.fn();
 vi.mock("@/lib/auth/require-me", () => ({ requireMe: () => requireMe() }));
@@ -287,6 +287,19 @@ describe("recordPayment", () => {
     expect(calls).toEqual([]);
   });
 
+  it("sends the id the form made, and knows the same press again (P5, S-1)", async () => {
+    const id = "0b9f2a34-5f0e-4a51-9a7c-0d6f1f2b3c4d";
+    await recordPayment({}, form({ ...payment, once_id: id }));
+    expect(sent("insert")[0][1]).toMatchObject({ id, invoice_id: ID });
+    expect(
+      billingErrorMessage({
+        code: "23505",
+        message:
+          'duplicate key value violates unique constraint "payments_pkey"',
+      }),
+    ).toMatch(/^This was already saved the first time you pressed/);
+  });
+
   it("keeps TDS apart from the amount received", async () => {
     await recordPayment({}, form({ ...payment, tds: "50.50" }));
     expect(sent("insert")[0][1]).toMatchObject({ amount: 50000, tds: 5050 });
@@ -302,10 +315,20 @@ describe("recordPayment", () => {
     expect(sent("insert")).toEqual([]);
     expect(sent("is")).toEqual([["is", "cancelled_at", null]]);
 
+    // The tick speaks for the figures it was asked about: another amount is asked about again.
+    const ticked = { ...state.values, confirm_duplicate: "yes" };
+    queue.payments = [
+      { data: [{ id: "p", reference: "utr–123 45" }], error: null },
+    ];
+    const other = await recordPayment({}, form({ ...ticked, amount: "501" }));
+    expect(other.fields?.confirm_duplicate).toMatch(/already on this invoice/);
+    expect(other.values?.confirm_duplicate).toBe("");
+    expect(sent("insert")).toEqual([]);
+
     queue.payments = [];
-    await expect(
-      recordPayment({}, form({ ...payment, confirm_duplicate: "yes" })),
-    ).resolves.toEqual({ saved: true });
+    await expect(recordPayment({}, form(ticked))).resolves.toEqual({
+      saved: true,
+    });
     expect(sent("insert")).toHaveLength(1);
     expect(sent("insert")[0][1]).not.toHaveProperty("confirm_duplicate");
   });

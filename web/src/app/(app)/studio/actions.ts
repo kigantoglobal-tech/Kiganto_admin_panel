@@ -173,7 +173,6 @@ export async function saveChecks(
     },
     seen,
   );
-  // handover_files_url is newer than the generated types (20261225180000).
   const files = patch.handover_ok
     ? { handover_files_url: seen.asset_url ?? null }
     : {};
@@ -203,7 +202,6 @@ export async function recordReview(
     record_type: "studio_item",
     record_id: id,
     reviewer_id: me.person.id,
-    // files_url is newer than the generated types (20261225180000).
     files_url: review.decision === "approved" ? (seen.asset_url ?? null) : null,
   } as TablesInsert<"reviews">);
   if (error)
@@ -241,7 +239,6 @@ export async function handOver(
       fields: { to_department_id: "A handoff goes to another department." },
       values: form.values,
     };
-  // studio_item_id is newer than the generated types (20261225180000).
   const row = {
     from_department_id: studio.data.id,
     to_department_id,
@@ -297,7 +294,6 @@ export async function saveCategory(
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("studio_categories")
-    // active is newer than the generated types (20261225180000).
     .update({ name, active } as TablesUpdate<"studio_categories">)
     .eq("id", id)
     .select("id");

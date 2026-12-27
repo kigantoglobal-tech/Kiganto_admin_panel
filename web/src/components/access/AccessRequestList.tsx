@@ -8,6 +8,8 @@ import { EmptyState } from "@/components/data/EmptyState";
 import { StatusChip } from "@/components/data/StatusChip";
 import { Button } from "@/components/ui/button";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { useSay } from "@/components/forms/SaidArea";
+import { answerOr, asMessage } from "@/lib/keep-typed";
 import { decideRequest, revokeGrant, withdrawRequest } from "./actions";
 import type { ActionResult } from "./messages";
 
@@ -34,6 +36,8 @@ export interface AccessRequestRow {
   on_behalf_of_name: string | null;
   can_decide: boolean;
   can_revoke: boolean;
+  /** Why an HR person does not decide it: their own change left the person without a Team Lead (Q-19). */
+  why_not?: string | null;
 }
 
 /** Lengths of access the approver can pick (the database allows 1 hour to 90 days). */
@@ -51,7 +55,7 @@ const SECTION_EMPTY: Readonly<
 > = {
   decide: {
     title: "Nothing waiting for you",
-    text: "When someone in your team asks for access to a brand or project, the request shows here.",
+    text: "When someone whose requests you decide asks for access to a brand or project, the request shows here.",
   },
   mine: {
     title: "You have not asked for access",
@@ -152,10 +156,14 @@ function RequestCard({
           </span>
         ) : null}
       </div>
-      <p className="whitespace-pre-wrap">{row.reason}</p>
+      {row.why_not ? (
+        <p>{row.why_not}</p>
+      ) : (
+        <p className="whitespace-pre-wrap">{row.reason}</p>
+      )}
       <p className="text-muted-foreground text-xs">
         Asked {formatDateTime(row.created_at)}
-        {row.status === "pending" && row.approver_name
+        {row.status === "pending" && row.approver_name && !row.why_not
           ? ` · ${row.approver_name} decides`
           : ""}
         {row.decider_name &&
@@ -195,6 +203,7 @@ function RequestCard({
 
 function useAction() {
   const router = useRouter();
+  const say = useSay();
   const [busy, startTransition] = useTransition();
   const [message, setMessage] = useState<{
     tone: "ok" | "error";
@@ -202,11 +211,16 @@ function useAction() {
   } | null>(null);
   function run(action: () => Promise<ActionResult>, done: string) {
     startTransition(async () => {
-      const result = await action();
+      const result = await answerOr(action(), asMessage, "harmless");
+      // The row goes to another list, or loses its buttons.
+      const above = result.ok && say !== null;
+      if (above) say(done);
       setMessage(
-        result.ok
-          ? { tone: "ok", text: done }
-          : { tone: "error", text: result.message },
+        above
+          ? null
+          : result.ok
+            ? { tone: "ok", text: done }
+            : { tone: "error", text: result.message },
       );
       if (result.ok) router.refresh();
     });
@@ -235,7 +249,7 @@ function DecideForm({ row, label }: { row: AccessRequestRow; label: string }) {
               days,
               note: note.trim() || undefined,
             }),
-          "Approved. They can open it now.",
+          `Approved. ${row.person_name ?? "They"} can open ${label} now.`,
         );
       }}
     >
@@ -288,7 +302,7 @@ function DecideForm({ row, label }: { row: AccessRequestRow; label: string }) {
                   approve: false,
                   note: note.trim() || undefined,
                 }),
-              "Declined. They have been told.",
+              `Declined: ${label}. ${row.person_name ?? "The person"} has been told.`,
             )
           }
         >
@@ -318,7 +332,10 @@ function WithdrawButton({
           disabled={busy}
           aria-label={`Withdraw your request for ${label}`}
           onClick={() =>
-            run(() => withdrawRequest(row.id), "Request withdrawn.")
+            run(
+              () => withdrawRequest(row.id),
+              `Your request for ${label} is withdrawn.`,
+            )
           }
         >
           <Undo2 aria-hidden="true" />
@@ -352,7 +369,9 @@ function RevokeButton({
               ? `Give up your access to ${label}`
               : `Revoke access to ${label}`
           }
-          onClick={() => run(() => revokeGrant({ grantId }), "Access ended.")}
+          onClick={() =>
+            run(() => revokeGrant({ grantId }), `Access to ${label} ended.`)
+          }
         >
           <ShieldOff aria-hidden="true" />
           {mine ? "Give up access" : "Revoke access"}

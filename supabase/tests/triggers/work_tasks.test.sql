@@ -514,13 +514,13 @@ insert into public.project_members (project_id, person_id) values
   ('14160000-0000-4000-8000-000000000001', pg_temp.pid(8)),
   ('14160000-0000-4000-8000-000000000001', pg_temp.pid(13));
 select is(pg_temp.each($q$ select 1 from public.projects where code = 'W14-PRJ' $q$),
-  '1 1 1 0 0 0 0 1 1 1 0 0 0 0', 'projects: who reads the probe project (internal, social media; the Employee, the AM and Finance are members; Finance has no project rows, docs/04 §3)');
+  '1 1 1 1 0 0 0 1 1 1 0 0 0 0', 'projects: who reads the probe project (internal, social media; the Employee, the AM and Finance are members; Finance has no project rows, docs/04 §3) (Q-35: the Operations Head too)');
 select is(pg_temp.each($q$ select 1 from public.projects_public where code = 'W14-PRJ' and value = 12500000 $q$),
   '1 1 0 0 0 0 0 0 0 0 0 0 0 0', 'projects.value: of the readers of an internal project, the Founder and the BH read the value (projects_public); the DMH, the TL, the AM and the Employee do not (round 2b)');
 select is(pg_temp.each($q$ select value from public.projects where code = 'W14-PRJ' $q$),
   '42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501', 'projects.value: nobody reads it from the table itself');
 select is(pg_temp.each($q$ select 1 from public.projects_public where code = 'W14-PRJ' and value is null $q$),
-  '0 0 1 0 0 0 0 1 1 1 0 0 0 0', 'projects.value: the other readers get the row with value empty');
+  '0 0 1 1 0 0 0 1 1 1 0 0 0 0', 'projects.value: the other readers get the row with value empty (Q-35: the Operations Head too)');
 
 -- ---- D5, L-1: the recurring job ------------------------------------------------------------------------
 update public.tasks set title = title || ' (renamed)', due_at = due_at + interval '1 day'
@@ -558,7 +558,7 @@ select is(pg_temp.keep_as(pg_temp.pid(11), pg_temp.mv(30, 'acknowledged')) || ' 
           || ' ' || pg_temp.keep_as(pg_temp.pid(6), pg_temp.mv(31, 'acknowledged')),
   '1 1 1', 'D9: HR and the Sales exec make the assignee''s moves on the tasks assigned to them');
 select is(pg_temp.each(format($q$ select 1 from public.tasks where id = %L $q$, pg_temp.t(30))),
-  '1 1 1 0 0 0 0 0 1 0 1 0 0 0', 'D9: HR reads the task assigned to it (with the Founder, the BH, the DMH and the social media TL, who read the department''s tasks)');
+  '1 1 1 1 0 0 0 0 1 0 1 0 0 0', 'D9: HR reads the task assigned to it (with the Founder, the BH, the DMH and the social media TL, who read the department''s tasks) (Q-35: the Operations Head too)');
 -- Filed earlier (trusted code) by HR for Talent, with HR as reviewer, as the seed's KG-1033: can_edit_task
 -- lets HR change it, and F8 refuses.
 insert into public.tasks (id, key, title, department_id, unit_id, assigned_by, assignee_id, reviewer_id, due_at)
@@ -611,7 +611,7 @@ insert into public.project_members (project_id, person_id) values
 select is(pg_temp.each($q$ select 1 from public.projects_public where code = 'W14-PRJ2' and value = 9900000 $q$),
   '1 1 0 0 0 0 0 1 0 0 0 0 0 0', 'docs/04 §6: on a brand project, the Founder, the BH and the brand''s AM read the value');
 select is(pg_temp.each($q$ select 1 from public.projects_public where code = 'W14-PRJ3' and value is null $q$),
-  '0 0 1 0 0 0 0 1 1 0 0 0 0 0', 'docs/04 §6: an AM who is not the brand''s AM reads the project without its value');
+  '0 0 1 1 0 0 0 1 1 0 0 0 0 0', 'docs/04 §6: an AM who is not the brand''s AM reads the project without its value (Q-35: the Operations Head too)');
 select is(pg_temp.run_as(pg_temp.p('tl'), $q$ update public.projects set value = 1 where code = 'W14-PRJ' $q$)
           || ' ' || pg_temp.run_as(pg_temp.p('bh'), $q$ update public.projects set value = 1 where code = 'W14-PRJ' $q$)
           || ' ' || pg_temp.run_as(pg_temp.pid(8), $q$ update public.projects set value = 1 where code = 'W14-PRJ2' $q$)

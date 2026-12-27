@@ -6,7 +6,7 @@ Read [For everyone](everyone.md) first; you owe no daily update. You see and may
 
 ## Every day
 
-**1. Decide what waits.** SOWs, decisions, budget plans, hiring, joiner sheets, leave, access. You may also decide what was asked of somebody else, and what you made yourself; the panel records who did.
+**1. Decide what waits.** SOWs, decisions, budget plans, hiring, joiner sheets, leave, access. A Team Lead is away: their team's leave and access requests come to you and to HR; the first decision counts. You may also decide what was asked of somebody else, and what you made yourself; the panel records who did.
 
 **2. Approve SOWs** (what we promise a client, before they sign). Open the deal, read price, fee, services and dates, **Approve SOW**. If one changes later, you are asked again. Amounts of deals are never approved; you are told.
 

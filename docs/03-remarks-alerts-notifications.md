@@ -76,8 +76,27 @@ Rules:
 - **Overdue** is computed: `due_at < now()` and status is `open` or `reopened`. Replying moves it to `answered`, which stops the overdue clock. It is not resolved.
 - **Who can resolve:** the raiser, or the record's owner's manager. ClickUp only lets the commenter or assignee resolve, and users report getting stuck with nobody able to close. We add the manager.
 - **Auto-resolve:** `done_check` with no response from the raiser for `settings.remark_auto_resolve_working_days` (1 to 30, default 3) resolves, with a system message saying so and after how long.
-- **Nothing is deleted.** An edit keeps `original_body`. Removing a message leaves "message removed" and the audit log keeps the text.
+- **Nothing is deleted.** An edit keeps `original_body`. Removing a message leaves "message removed" and the audit log keeps the text. What that means for the rest is under "Correcting and removing a message" below.
 - **Note threads** never go overdue and never notify except on @mention.
+
+### Correcting and removing a message
+
+Under each of the person's own messages are **Edit** and **Remove**. Nobody changes somebody else's message, not even the Founder, and nobody changes a system line. There is no time limit, because a correction is never hidden.
+
+| | Edit | Remove |
+|---|---|---|
+| What the others see | The new wording and **Edited**, live; a click on it shows what the message said first. The versions in between are in the audit log | "Message removed", live. Text, first wording and files are gone from the chat |
+| Until when | While the remark is open. Once it is resolved or cancelled its messages stand as they were | At any time |
+| The first message of a remark with an owner (what was asked) | Until somebody else has answered, or it was marked done. After that its wording stays: write a new message. If the owner had read it, a line in the chat says that the wording changed, and the remark is unread for them again | Only when the remark is cancelled or resolved, so nobody has a reply-by for nothing |
+| A message a task or a decision was made from | Its wording stays: the task or decision carries it | Possible. The task or decision stays as it is |
+| An answer | The remark stays answered | An answer that was taken back is no answer: the remark is open again, with its reply-by, unless the owner wrote another one. KPI EMP-06 does not count it either if it was gone before the reply-by. Closing by itself goes on when the raiser takes their objection back |
+| Mentions | Somebody newly named is told, once, if they were not told of this message already, and only if they can see the record. Who is taken out keeps the notice they have | – |
+| Files | Stay | Nobody else can open them any more, nor read their names, unless another message carries the same file |
+| Notices, push and email | Notices in the inbox say the new wording, but only for who still reads the record: whoever lost it since keeps the words they were sent. Nobody is told that a message was edited | Notices in the inbox are over for everybody (no preview, not unread), also for who lost the record. What was not sent yet is not sent, and it is not in the digest. What went out before cannot be called back. Emails and pushes never hold the message, only who wrote on which record, and the link |
+| Reactions | Those on a remark's first message are taken off: they were for the other wording | Not shown |
+| Unread counts and search | A correction is no new message. Search finds the new wording only | Not counted, not found |
+
+What is typed in an open edit stays when new messages come in, the connection is lost, the save fails or the chat is closed (a draft, as in §2). An edit that was opened before another correction of the same message does not write over it: the form shows both.
 
 ### Who is in a thread (participants)
 
@@ -167,8 +186,8 @@ A remark opens as a **chat in the middle of the screen**, over a light backdrop.
 | Accessibility | A `dialog` with the record's name as its label. Focus starts in the composer, and every bubble's Reply is a button. Contrast meets AA in day and night themes |
 
 - **Short messages.** Plain text, @mentions, links and up to 3 attachments (link or upload, 25 MB). No rich text. A counter appears from 500 characters, with a soft limit of 1,000.
-- **Reactions:** 👍 acknowledged, 👀 looking, ✅ done. A reaction counts as "seen" for the raiser but does **not** count as a reply for the overdue clock.
-- **Keyboard:** `C` opens a new remark on the focused row. `Esc` closes. `Enter` sends and `Shift+Enter` adds a new line. `Ctrl+Enter` sends and marks done. `P` pins.
+- **Reactions:** acknowledged, thumbs up, looking, on somebody else's message. One for each person: another choice replaces it, a second click takes it back. The names of who reacted stand under the message. A reaction counts as "seen" for the raiser but does **not** count as a reply for the overdue clock, and tells nobody. "Done" is no reaction: **Mark done** says it, and the raiser is asked to check.
+- **Keyboard:** `C` opens the remarks of the row in focus, or of the page. `Esc` closes. `Enter` sends and `Shift+Enter` adds a new line. `Ctrl+Enter` sends and marks done. `P` pins the chat, when nobody is typing in it. `C` and `P` can be switched off (docs/09 §3).
 - **Drafts** are kept per thread in local storage until sent.
 - **Optimistic send.** The message appears at once and greys out if it fails, with a Retry button.
 - **Live.** New messages arrive through Supabase Realtime: `postgres_changes` on `thread_messages`, filtered by the record's threads, which applies RLS. The typing indicator uses a private Broadcast channel `thread:<id>`. A docked chat shows a red count when a new message arrives.
@@ -236,7 +255,7 @@ How it works:
 2. It fetches the thread's `anchor`, scrolls that element into view and outlines it for 2 seconds.
 3. It opens the chat.
 
-If the reader cannot see the record, they get the standard "No access: request it" panel (F17), never a blank page.
+If the reader cannot see the record, they get the standard "No access: request it" panel (F17), never a blank page. The window itself offers **Request access** only when the address of the page names a brand or project that is closed to the reader. On any other page it does not say which record the remark is on, so it has no link.
 
 ---
 
@@ -298,7 +317,7 @@ The Inbox is a messenger, not a page of tables. Conversations are listed on the 
 - `J`/`K` move between conversations, and `Enter` opens one.
 - `/` goes to search; `Esc` goes back to the list on a phone.
 - `U` marks a conversation unread.
-- In Updates: `E` marks an update done, and `H` snoozes it (1 hour, tomorrow 9:00, next Monday, custom).
+- In Updates: `E` marks an update done, and `H` snoozes it (1 hour, tomorrow 9:00, next Monday, custom). `G` then `H` goes home from here too: a key that follows `G` is not the Inbox's.
 
 **Grouping:** repeated updates are grouped by `group_key`, so "Ravi and 2 others replied on Urban Threads · ROAS (5)" is one line.
 
@@ -306,9 +325,13 @@ The Inbox is a messenger, not a page of tables. Conversations are listed on the 
 
 A toast appears for `high` and `critical` notifications that arrive while the panel is open. It shows for 6 seconds with **Open** (opens the window in the middle of the screen, not a new page) and **Done**. There are no toasts in quiet hours, and none for my own actions.
 
-### Unread counts in the sidebar
+### Counts in the menu
 
-The sidebar shows an unread dot beside Inbox and a count beside each module (for example Ads 2, Sales 1). The count is the number of open threads and alerts for me whose `page_key` falls in that module.
+The sidebar, and the list of pages on a phone, show the unread count beside Inbox and, beside every other entry, how many remarks and alerts wait for me there (for example Ads 2, Sales 1):
+- remarks "Waiting for me", as in the Inbox: I have to answer, or I raised it and its owner says it is done;
+- alerts of the Alerts tab that are still open: mine, escalated to me, or of someone I cover.
+
+A remark counts where it was written (`page_key`), an alert on the page it opens. One call answers the whole menu (`public.menu_counts()`, which runs as the person, so nothing is counted that they cannot open). It is read again at once when the unread count changes, on news of a remark or an alert, when the tab comes back and after the person's own action; else every 5 minutes. Nothing waiting, or not known, shows no number, never 0.
 
 ---
 
@@ -357,7 +380,7 @@ An alert opens in the same place as a remark: a window in the middle of the scre
 
 | Place | What |
 |---|---|
-| Top of each page | Alert strip filtered to that page and the records on it (a brand page shows only that brand's alerts) |
+| Top of a record page | Alert strip with the open alerts of that record: brand, ad account, task, project, deal, Studio item, post, client report, meeting |
 | Record rows and cards | Red or amber left border plus a ⚠ badge. Click it to open the alert window in the middle of the screen |
 | Home | "Needs attention" list, mine first |
 | Inbox, Alerts tab | Everything I own or that was escalated to me, also by a rule that tells me at once (the daily cap, ROAS), and the alerts of someone I cover; highest first (`/inbox?tab=alerts`) |
@@ -377,7 +400,7 @@ The full rule list (46 rules) with owner, escalation, schedule and auto-clear co
   2. touches the ones still present;
   3. auto-resolves the ones gone;
   4. applies escalation;
-  5. calls `notify()` for each new or escalated alert.
+  5. calls `notify()` for each new or escalated alert. The first message has the kind `alert_raised`, but for three rules that have one of their own: `remark_overdue`, `meeting_conflict` and `call_unclaimed` (`call_claim_needed`). These are emailed at once. If such an alert is critical it is `alert_raised`, which goes by WhatsApp too.
 - **Each rule runs by itself.** One that fails changes nothing, its alerts stay as they are, and the other rules go on. An alert a rule returns without a record, severity, title or detail is left out. Both are written to the database log as a warning that names the rule and the error code, and returned under `failed`.
 - **Rules that depend on synced data** (ads, social, SEO) run after the sync job that feeds them, so an alert is never raised on stale data. If the job a rule reads from is stale, the rule is skipped and `integration_stale` fires instead. Skipped means that nothing new is raised; an alert that is open already stays while the last figures that were read still say so, because "not read" is not "back to normal".
 - **The ads rules** (P3-T04) look at accounts that were read at least once, are not archived, and whose brand has not left; the rules about money only at accounts in rupees.
@@ -396,18 +419,42 @@ The full rule list (46 rules) with owner, escalation, schedule and auto-clear co
 `notify(kind, record, actor, recipients[], reason)` is one Postgres function. It is called by triggers (assignment, message insert, review decision, access request) and by the alert engine. It:
 
 1. drops the actor (you are never notified about your own action);
-2. drops recipients who cannot see the record (for an alert notification: who cannot see the alert itself, so the people an escalation reached are told even when its record is restricted; they get the alert's own generic text and a link that opens the alert, `/inbox?alert=<id>`, never the record);
+2. drops recipients who cannot see the record (one who loses it while an email or push about a remark still waits does not get that either) (for an alert notification: who cannot see the alert itself, so the people an escalation reached are told even when its record is restricted; they get the alert's own generic text and a link that opens the alert, `/inbox?alert=<id>`, never the record);
 3. applies `group_key` so repeats collapse (same thread, within 10 minutes);
 4. inserts one `notifications` row per recipient, with `link_path`, `link_query` and the reason;
 5. sends the change through Realtime, which updates the bell, toasts and badges. Nothing else is needed for in-app delivery.
 
 The **dispatch** edge function runs every minute (pg_cron calling `pg_net`). It picks up notifications that need push, email or WhatsApp, applies preferences, quiet hours and delays, sends them, and stamps `push_sent_at`, `email_sent_at` or `whatsapp_sent_at`. It is idempotent: a stamped row is never sent twice.
 
+### Tasks and decisions
+
+| Kind | Who is told | When |
+|---|---|---|
+| `task_assigned` | the new assignee | a task is filed for them, handed to them, or leaves draft |
+| `task_submitted` | the reviewer, else the department's lead, else whoever gave the task, else upwards as `task_review_waiting` goes, then the head of the unit and the Business Head. Only somebody with a login; from whoever gave the task on, only somebody who can approve it; never the person who handed it in | work is handed in; or somebody else has to review it while it waits (another reviewer, none any more, another department) |
+| `task_returned` | the assignee, with the note | changes are asked for |
+| `task_approved` | the assignee | the work is approved |
+| `task_due_soon` | the assignee | 24 hours before the due time, once; again when the due time moves or the task changes hands. Not when the task was given, or left draft, less than 24 hours before: that message named the due time |
+| `decision_needed` | the decider | a decision is raised for them, handed to them (also a deferred one), or opened again |
+
+- **One message for many.** What one step does to several tasks is one message per person and kind ("gave you 12 tasks"), which names none of them and opens the list.
+- **No message** for new recurring tasks (they are filed a week ahead; `task_due_soon` tells the day before), for an import, for whatever a job does, and for a hand-over, which sends one message of its own (F24).
+- **Days and times** are written as on the pages: "Fri 5 Mar, 6:30 pm", with the year when it is another one.
+- A message that cannot be written never stops the task or the decision. It is a warning in the database log.
+
 ### Deal amounts and SOWs
 
 - `deal_amount` goes to the Business Head and the Founder only, when a deal first has an amount, when the amount changes or is taken out, when a change of services puts it below the minimum, and when the contract's fee or pricing, or until the deal is active its term, is not the approved one ([02 F4](02-system-design-flows.md)). It is a notification, never an alert or a remark, because those are read by everyone who can open the deal. Whoever made the change is not told about it. A remark that quotes the amount is read by everyone who can open the deal.
 - `decision_needed` goes to the Business Head and the Founder at once when a SOW is sent for approval, but not to the one who sent it. Its text holds no amount.
 - `sow_approval_waiting` (an alert, 3 days after the SOW was sent for approval) goes to the Business Head, then the Founder. Its text holds no amount.
+
+### Leave and access requests
+
+- `access_requested` and `decision_needed` go to whoever decides ([02 F17](02-system-design-flows.md)): the Team Lead (for leave the manager); while a Team Lead is away and nobody stands in, the Business Head and everybody in HR (user decision, 2026-12-27, Q-19). The first decision marks the message of the others done.
+- When HR decided an access request in a Team Lead's place, `access_decided` also goes to the Team Lead and every Business Head, with who decided and until when, and the Team Lead's own message stays open. If the person is not in their team any more, they read only that HR decided a request they were asked about, and their message is closed.
+- Nobody without a login is told anything. Whoever decides is asked in the hour after they first sign in, if the request still waits; if nobody in HR and no Business Head has a login, the Founder is asked too.
+- `access_request_pending` has one owner, the Business Head in that time, and HR hears of it with them.
+- No message names the client or project, or the kind of leave and its reason.
 
 ### What waits for the Founder alone
 
@@ -431,8 +478,9 @@ The table is generated in [`03a-alert-rules.generated.md`](03a-alert-rules.gener
 | critical | yes | yes, ignores quiet hours | at once | yes, if the person opted in |
 
 - **Quiet hours** default to 21:00-08:00 IST, set per person. Push and email are held until the end of quiet hours, except critical items.
-- **Digest at 09:00.** One email listing open assigned remarks, overdue items, alerts I own, and reviews waiting. It is skipped when there is nothing.
-- **Muting:** a person can mute replies on a thread, or a notification kind. Kinds marked "cannot mute" (assigned, mention, escalation, overdue, decision needed, meeting conflict) can only move between channels; in-app stays on.
+- **Digest at 09:00.** One email listing open assigned remarks, overdue items, alerts I own, reviews waiting, and replies I have not read (one line for each remark; each reply is listed in one digest only). It is skipped when there is nothing. It names only what its reader can open when it is made: a message about a record they lost is left out, and an alert about one is named by its rule only.
+- **Before the first sign-in** there is no bell and no push. The reminder of the daily update, which has no email otherwise, then goes by email at once, on the first five working days only: the Google account may not exist, and then each one bounces (`delivery.plan`, `private.send_update_reminders`; user decision, 2026-12-27).
+- **Muting:** a person can mute replies on a thread (**Mute** under the composer, for whoever is in a remark with an owner; an email that still waits is not sent then), or a notification kind. Kinds marked "cannot mute" (assigned, mention, escalation, overdue, decision needed, meeting conflict) can only move between channels; in-app stays on.
 - **Email** is sent from the address chosen in Q-03, with a one-click link to the deep link. Replying by email is not supported in phase 1 (the email says so).
 - **WhatsApp** uses the WhatsApp Cloud API with approved utility templates, only for critical items and only for people who opted in with their work phone. The client daily report also goes over WhatsApp to client contacts with `whatsapp_opt_in = true` (F15).
 
@@ -451,6 +499,7 @@ The table is generated in [`03a-alert-rules.generated.md`](03a-alert-rules.gener
   - Escalations that still wait at the digest, or were only counted, are in the digest under "held back".
   - Repeats in one group (one escalation thread, a run of replies) send once per channel per hour.
 - **Held back in the digest.** A held-back item stays in the digest until a sent digest has listed it or the person reads it, however old it is. A Friday burst therefore reaches Monday's digest, or the first digest after a holiday or leave.
+- **Failed for good, in the digest.** A message that failed on push, email or WhatsApp and went out on none of them is in the person's next digest too, under "held back", once, by the same rules (10 a digest, the newest first; a digest that failed lists them again); after an outage at most 50 are counted at a time and the rest follow. Not listed: one that a channel can still send, one that was read or done or is still snoozed, one the person has muted, an escalation whose alert is over, and anything older than 31 days, which stays in the inbox only.
 - **Provider off.** A send that falls due while its channel has no live provider is recorded as `provider_off` and never sent later. A critical item first waits 30 minutes for the provider. Each run that meets this writes a failed `sync_runs` row (one per channel per hour) and logs a warning.
 
 ---

@@ -215,7 +215,7 @@ Monthly cost per person for brand profitability. Optional; Phase 4.
 
 ### access_grants
 
-Extra reach beyond a role's default, e.g. the Operations Head's units or an employee added to a brand.
+Extra reach beyond a role's default, e.g. an employee added to a brand. An Operations Head needs none for the units that work for clients.
 
 - **Updated:** On an approved access request or a remit change
 - **Who can see it (RLS):** Person reads own. Founder, Business Head, Portal Admin read all. Writes through approved access requests only.
@@ -307,7 +307,7 @@ The 28 Studio production categories (list to be confirmed).
 Every client brand and Kiganto's own internal brands.
 
 - **Updated:** At win; health weekly
-- **Who can see it (RLS):** Founder, Business Head, Head of Sales: all. Digital Marketing Head and Operations Head: brands their units serve. Account Manager: own brands. Team Lead: brands with a service of their department. Employee: brands they are a member of.
+- **Who can see it (RLS):** Founder, Business Head, Head of Sales: all. Digital Marketing Head: brands their unit serves. Operations Head: brands that any unit working for clients serves. Account Manager: own brands. Team Lead: brands with a service of their department. Employee: brands they are a member of.
 - **Import template:** `templates/import/brands.csv`
 
 | Column | Type | Rules | Who fills it | Meaning |
@@ -354,7 +354,7 @@ People at the client.
 | `is_decision_maker` | boolean | imp, default `false` | Account Manager | Signs off scope and spend |
 | `is_billing` | boolean | imp, default `false` | Account Manager | Receives invoices |
 | `is_approver` | boolean | imp, default `false` | Account Manager | Approves creatives |
-| `receives_daily_report` | boolean | imp, default `false` | Account Manager | Gets the 7:30 report |
+| `receives_daily_report` | boolean | imp, default `false` | Account Manager | Gets the 10:30 report |
 | `whatsapp_opt_in` | boolean | imp, default `false` | Account Manager | Agreed to WhatsApp messages (record when) |
 | `whatsapp_opt_in_at` | timestamptz |  | Account Manager | When consent was given |
 | `archived_at` | timestamptz |  | System (computed or set automatically) | When the contact was archived (kept, never deleted). Archived contacts receive nothing: every reader leaves them out |
@@ -535,7 +535,7 @@ Scope of work. Written after the final invoice is paid; the Business Head or Fou
 | `signed_on` | date | imp | Account Manager | Client signed |
 | `signed_file_url` | text | imp | Account Manager | Signed SOW file |
 | `client_signatory` | text | imp | Account Manager | Who signed at the client |
-| `reporting_cadence` | text | imp | Account Manager | e.g. daily 7:30 report, monthly review |
+| `reporting_cadence` | text | imp | Account Manager | e.g. daily 10:30 report, monthly review |
 | `imported_on` | date |  | System (computed or set automatically) | Loaded from a file on this day: the signed scope of a client from before the panel; its deliverables count from then |
 
 ### sow_items
@@ -647,6 +647,7 @@ Sales call, C1, C2, growth-plan presentation and account reviews.
 
 - **Updated:** Before and after every call
 - **Who can see it (RLS):** Same as the opportunity or brand.
+- **Unique where meeting_id is not null:** (meeting_id)
 - **Import template:** `templates/import/calls.csv`
 
 | Column | Type | Rules | Who fills it | Meaning |
@@ -856,7 +857,7 @@ Any piece of delivery larger than a task: a retainer, campaign, website, AI agen
 | `approved_by` | uuid | → `people` | System (computed or set automatically) | Who approved the proposal (AI and Tech) |
 | `approved_at` | timestamptz |  | System (computed or set automatically) | Approved; empties when the proposal changes or goes back to drafting (AI and Tech) |
 | `proposal_version` | int | required, default `1` | System (computed or set automatically) | Goes up when the name, kind, brand, value or scope changes: an approval is for the version the approver saw |
-| `needs_approval` | boolean |  | System (computed or set automatically) | True from proposal drafting until its first approval, then false; empty when it never had a proposal (AI and Tech) |
+| `needs_approval` | boolean |  | System (computed or set automatically) | True while its proposal has no approval, also after an earlier one was dropped, and through a hold or a cancellation; false once approved; empty when it never had a proposal (AI and Tech) |
 | `docs_complete` | boolean | default `false` | Team Lead (department head) | Architecture, runbook, configuration, handover notes done (AI and Tech) |
 | `description` | text | imp | Team Lead (department head) | Scope summary |
 
@@ -967,6 +968,10 @@ Reusable checklists and recurring work (monthly SEO report, onboarding, campaign
 | `service_id` | uuid | imp, → `services` | Team Lead (department head) | Service |
 | `items` | jsonb | required, imp | Team Lead (department head) | [{title, effort, offset_days, reviewer_role}] |
 | `recurrence` | text | imp | Team Lead (department head) | RRULE, e.g. FREQ=MONTHLY;BYMONTHDAY=25 |
+| `brand_id` | uuid | → `brands` | Team Lead (department head) | Client the tasks are for; one the writer may use |
+| `instructions` | text |  | Team Lead (department head) | What to do; every task it makes gets a copy |
+| `due_time` | time |  | Team Lead (department head) | Time of day the tasks are due, in India; empty is the end of the working day |
+| `starts_on` | date |  | Team Lead (department head) | First day; nothing is made for a day before it |
 | `active` | boolean | default `true` | Team Lead (department head) | On or off |
 
 ### blockers
@@ -1056,7 +1061,7 @@ Five-field end-of-day update (blueprint 5.4). Missing shows as missing, never as
 | `next_step` | text |  | Employee | Tomorrow |
 | `dept_fields` | jsonb |  | Employee | Department fields (blueprint section 7) |
 | `submitted_at` | timestamptz |  | System (computed or set automatically) | When submitted |
-| `is_late` | boolean | computed | System (computed or set automatically) | After the cut-off (settings: 19:00) |
+| `is_late` | boolean | computed | System (computed or set automatically) | After the cut-off (settings: 18:30) |
 
 ### daily_update_items
 
@@ -1064,6 +1069,8 @@ Optional links from a daily update to tasks and brands, with hours (feeds brand 
 
 - **Updated:** Daily
 - **Who can see it (RLS):** Same as the daily update. The brand's Account Manager, the Founder and the Business Head read the lines of a brand (task, hours, never the update's text) through public.brand_work_lines (P1-T26).
+- **Unique where removed_at is null:** (daily_update_id, task_id)
+- **Unique where removed_at is null and task_id is null:** (daily_update_id, brand_id)
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
@@ -1071,6 +1078,7 @@ Optional links from a daily update to tasks and brands, with hours (feeds brand 
 | `task_id` | uuid | → `tasks` | Employee | Task |
 | `brand_id` | uuid | → `brands` | Employee | Brand |
 | `hours` | numeric(4,2) |  | Employee | Hours on it (optional) |
+| `removed_at` | timestamptz |  | System (computed or set automatically) | When the author took the line off (kept, never deleted); it counts nowhere and no page shows it |
 
 ### department_summaries
 
@@ -1774,7 +1782,7 @@ Every report due to a client and when it was sent.
 | `service_code` | text |  | System (computed or set automatically) | ads, social, seo or all |
 | `period_start` | date | required | System (computed or set automatically) | From |
 | `period_end` | date | required | System (computed or set automatically) | To |
-| `due_at` | timestamptz | required | System (computed or set automatically) | Due (daily: 07:30 IST, to confirm) |
+| `due_at` | timestamptz | required | System (computed or set automatically) | Due (daily: 10:30 IST) |
 | `sent_at` | timestamptz |  | System (computed or set automatically), Account Manager | Sent |
 | `channel` | text |  | System (computed or set automatically) | email, whatsapp: how it reached the client |
 | `file_url` | text |  | System (computed or set automatically) | Report file. Not used: the whole report is in the email |
@@ -2367,7 +2375,7 @@ Messages in a thread. Edits keep the original; removal leaves a marker.
 | `kind` | enum message_kind | default `'message'` | System (computed or set automatically) | message or system (status changes) |
 | `system_event` | text |  | System (computed or set automatically) | assigned, done_check, resolved, reopened, escalated |
 | `edited_at` | timestamptz |  | System (computed or set automatically) | Last edit |
-| `original_body` | text |  | System (computed or set automatically) | Body before the first edit |
+| `original_body` | text |  | System (computed or set automatically) | Body before the first edit; everyone in the chat can look at it |
 | `removed_at` | timestamptz |  | System (computed or set automatically) | Soft removal |
 
 ### thread_participants
@@ -2388,17 +2396,19 @@ Who is in a thread and what they have read.
 
 ### message_reactions
 
-Quick reactions: acknowledged, thumbs up, looking.
+Quick reactions: acknowledged, thumbs up, looking. One for each person on a message.
 
 - **Updated:** Any time
 - **Who can see it (RLS):** Same as the thread.
 - **Primary key:** (message_id, person_id, emoji)
+- **Unique:** (message_id, person_id)
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
 | `message_id` | uuid | required, → `thread_messages` | Employee | Message |
 | `person_id` | uuid | required, → `people` | System (computed or set automatically) | Who |
-| `emoji` | text | required | Employee | One of: ack, thumbs_up, eyes |
+| `emoji` | text | required | Employee | One of: ack, thumbs_up, eyes; none when it was taken back |
+| `thread_id` | uuid | → `threads` | System (computed or set automatically) | The remark of the message: an open chat listens by it |
 
 ### notifications
 
@@ -2604,6 +2614,7 @@ Files uploaded to Supabase Storage (growth plans, SOWs, proposals). Drive links 
 | `mime` | text |  | System (computed or set automatically) | Type |
 | `size_bytes` | bigint |  | System (computed or set automatically) | Size (max 25 MB) |
 | `checked_mime` | text |  | System (computed or set automatically) | Type read from the file's first bytes by the attachment-check function (P1-T07); null until checked |
+| `removed_at` | timestamptz |  | System (computed or set automatically) | When the message that carried the file was removed: nobody opens it any more |
 
 ### integration_connections
 
@@ -2692,7 +2703,7 @@ Saved filters per page (my brands, red alerts, this week's calls).
 
 - **Updated:** Any time
 - **Who can see it (RLS):** Owner; department when shared.
-- **Unique:** (person_id, page_key, name)
+- **Unique where removed_at is null:** (person_id, page_key, name)
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
@@ -2701,6 +2712,7 @@ Saved filters per page (my brands, red alerts, this week's calls).
 | `name` | text | required | Employee | View name |
 | `filters` | jsonb | required | Employee | Filter state |
 | `shared` | boolean | default `false` | Team Lead (department head) | Shared with the department |
+| `removed_at` | timestamptz |  | Employee | When its owner took the view away (kept, never deleted); it shows to nobody after that |
 
 ### audit_log
 

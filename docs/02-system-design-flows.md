@@ -56,7 +56,7 @@ Each flow below lists: the trigger, the steps, the records written, the alerts, 
   5. When HR sets someone to `exited`, `current_person_id()` returns null at once, so every RLS policy denies them. Their sessions are revoked by an edge function.
 - **Records:** `people.auth_user_id`, `audit_log (sign_in)`.
 - **Alerts:** none.
-- **Correction vs v1:** removed "switch user". Portal Admin gets read-only, audited "view as" in staging only.
+- **Correction vs v1:** removed "switch user". "View as" for the Portal Admin is not built; to see what a role sees, give a test account that role on staging.
 
 ### F2. Lead intake and routing
 
@@ -112,6 +112,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - project (`one_time_fee`, with milestones);
   - performance (`performance_terms`, e.g. a percentage of ad spend with a cap);
   - hybrid.
+- **Performance terms** are entered on the contract form of a deal, and on the brand's Billing tab for a contract without a deal, once the model is performance or hybrid: the percentage (above 0, up to 100, two decimals), what it is a percentage of (ad spend or revenue) and the cap in rupees, stored in whole paise. They may be left empty; the contract and the SOW approval then say "not recorded yet". A retainer or a project has none. The database checks the form and the import alike (`private.performance_terms_problem`). Terms a file wrote in other words are kept and shown as they are.
 - Internal brands (`kind = internal`) have no contract.
 
 ### F5. Client onboarding
@@ -185,7 +186,8 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - `brand_health_red` alerts the Business Head and Founder;
   - a stale health call (over 8 days) shows a grey "not reviewed" tag.
 - **Account reviews:**
-  - one every `review_cadence_months` (default 3), held as a call with `kind = account_review`;
+  - one every `review_cadence_months` (default 3; 1 to 24, set under Edit the brand), held as a call with `kind = account_review`;
+  - recorded on the brand's Overview by whoever may edit the brand: when it was held, the summary, the next step. It needs no deal, so it works for clients from before the panel. A time still to come is a planned review with a meeting (F16), never a held one; the database refuses that. One recorded by mistake is taken back (`cancelled`);
   - the next one is due (`brands.next_review_on`, set by the system) that many months after the last one held; before the first, after "client since";
   - `renewal_due` fires 30 days before renewal if no review was held in the last 60 days.
 - **Creating and editing** (P2-T10):
@@ -205,11 +207,31 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - **Who can assign:**
   - Team Leads, the AM on their brands, the Founder, Business Head and Operations Head;
   - employees can only create tasks for themselves or a handoff (F9).
-- **Milestones** of every project follow the same steps (the ones of F26): planned, in progress, handed in, then accepted or sent back. A planned one is not accepted at once. The Team Lead side or the brand's Account Manager accepts it, never whoever handed it in or has owned the project since then (the Business Head and the Founder excepted). The database writes when and by whom; the due day of an accepted milestone does not change.
+- **Changing a task** ("Edit the task" on its page): title, outcome, client, project, assignee, reviewer, due time, priority and effort, for the people who may assign it, until it is approved. The history shows the old and the new assignee, reviewer, due time and priority.
+  - The assignee changes none of this, unless they are the Business Head or the Founder. A reviewer from outside the department changes only the words, the due time, the priority and the effort.
+  - Once the work is handed in, the person and the due time stay until the review is decided.
+  - Another client takes the task off its SOW line, another project off its milestone.
+  - Nobody gives a task to somebody who left. If the assignee has left or cannot open the client, the page says so to whoever can change it.
+  - Two people who change different things both succeed; nobody saves over a newer value.
+- **Where a task came from** is the system's, but for two things a person says when they file it: it follows from a decision that was made (F22), or it is a **process improvement** (KPI OPS-06).
+- **Projects** of every department that delivers work are added and changed in the panel (`/projects`, New project).
+  - **Who:** whoever may write the project (04 §3): the Founder, the Business Head, the Operations Head, the Digital Marketing Head and the Team Lead for their departments, the Account Manager for a brand of theirs. The form offers only those departments and brands (`new_project_departments`, `new_project_brands`).
+  - **The five steps** (Q-33): Research, Strategy, Planning, Execution, Reporting. A new project starts with them as its first milestones, unless the tick is taken out. Under **AI and Tech** the tick is out at first: a proposal has no days yet. The names are the setting `project_steps`.
+  - **Their due days:** every milestone needs one. With a start and a target end the form spreads the days evenly between them, for the person to check; without these it asks for each day.
+  - The project and its steps are saved together or not at all (`create_project`).
+  - **Changing it:** name, owner, dates, health, scope, members and the step on the project's page. AI and Tech projects have F26's steps and their page under `/tech`; the others go from planning to active to done, with a hold or a cancellation on the way.
+  - For every project the database refuses amber or red without a reason, an end before the start, a password in the text, and an owner who does not deliver projects.
+- **Milestones** of every project follow the same steps (the ones of F26): planned, in progress, handed in, then accepted or sent back. A planned one is not accepted at once. The Team Lead side or the brand's Account Manager accepts it, never whoever handed it in or has owned the project since then (the Business Head and the Founder excepted). The database writes when and by whom; the due day of an accepted milestone does not change. Until then whoever may change the project changes the name and the due day on its page; the audit log keeps the day before. For the KPIs a day that has passed still counts, so moving it makes no late milestone punctual.
 - **Recurring work:** `task_templates` with an RRULE. A job at 00:15 creates the next tasks 7 days ahead, for example the monthly SEO report on the 25th or the weekly tracking check on Monday.
   - **Setting it up** (`/tasks?tab=templates`): every working day, every week on chosen days, or every month on one day or the last one. The form never shows an RRULE, and keeps one it cannot show.
   - **Days off:** a daily task is made only on the lead's working days. A weekly or monthly one is always made, and is due on the next working day. A month without the day (31) is left out.
+  - **What every task gets** (all optional): the client, the instructions (the task's description) and a due time in India. Without a time a task is due at the end of the working day. The time must be within the office hours when it is saved; if these change later, a time outside them moves to their start or end.
+  - **First day:** no task is made for a day before it. Days that are over are never made up for, so a first day in the past changes nothing.
+  - **The client:** whoever saves it names a client they may file tasks for and who has not left (`guard_task_templates`). Every night `private.recurring_client` asks again, now for the lead, who gets the tasks: the work goes on when its writer leaves.
+  - **When the client cannot be used** (left, paused, no contract any more, or the lead does not have this client), and for days after the client's known last day, no task is made. The page says why. The lead gets one notification per stop, and so does the Business Head or the Founder if they wrote it. A client who goes on and stops again is a new stop. It goes on by itself when the client does.
+  - **Handing it on:** the lead gets the tasks and gives one to somebody else ("Hand the task to somebody else"), with a reviewer, until the work starts. The due time stays. If they accepted it themselves first, somebody else approves it.
   - **A change** holds from the next night. Tasks already made, up to 7 days ahead, stay.
+- **Messages** ([03 §6](03-remarks-alerts-notifications.md)): the new assignee when a task is given to them; the reviewer (else the department's lead, else whoever gave the task or the next one up who can approve it) when work is handed in; the assignee when changes are asked for, when it is approved, and 24 hours before it is due. New recurring tasks and imported ones come without a message.
 - **Alerts:** `task_overdue`, `task_blocked`, `task_review_waiting`, `capacity_overload`.
 - **KPIs:** TL-01 to TL-06, EMP-01 to EMP-05, and the department scorecards.
 
@@ -218,19 +240,24 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - **Trigger:** one department needs another (Ads needs creatives from Studio; Social needs a landing page from Tech).
 - **Steps:**
   1. Request with brand, due date and brief.
-  2. The receiving Team Lead accepts (a task is created for their person) or declines with a reason.
+  2. The receiving Team Lead accepts (a task is created for their person) or declines with a reason. Accepting asks for the person and the due time; the task gets the client, the receiving department and the words of the first remark, in the same step (`accept_handoff`). Without a person it is only accepted, and **Make the task** does the rest later. A handoff has one task, never two.
   3. Done is recorded with notes, links and the next action.
-- **Alerts:** `handoff_not_accepted`.
+- **Alerts:** `handoff_not_accepted`. A department without a lead (or whose lead has left): the head of its unit gets it, else the Operations Head, else the Business Head.
 - **KPIs:** BH-03, DMH-03, OPS-02, EMP-05.
 
 ### F10. Daily updates and weekly summaries
 
 - **Daily update:** five fields (completed, in progress, pending, blocker or "no blocker", tomorrow), plus department fields (blueprint section 7), plus optional task, brand and hours lines.
-  - The cut-off is 19:00 IST (Q-11) with a reminder at 18:00. Both are settings; the reminder is at least 15 minutes before the cut-off (P4-T11).
-  - People with `daily_update_required = false` (Founder and others decided in Q-12) are exempt.
+  - A line is a task or a client, and the hours. Nobody has to add one; hours that are not given stay "not given". The form offers the tasks the person moved that day (one tap), their open tasks and the clients they work on. A line on a task counts for the client of the task. More than 0 and at most 24 hours in a line, at most 24 in a day, each task or client once.
+  - The text and the lines are saved in one step (`public.save_daily_update`): both, or nothing. A form that was open while the update changed elsewhere is refused. The lines can be corrected as long as the update can, also after the person has left the client; a line that is taken off is kept in the database and counts nowhere.
+  - Who reads the update reads its lines. The client's Account Manager reads only the lines of that client, on the brand's Work tab (04 §3, note 5). No KPI and no alert uses the hours.
+  - One update a day: a reminder at 12:30, and the cut-off is 18:30 IST (Q-11). Both are settings; the reminder is at least 15 minutes before the cut-off (P4-T11).
+  - People with `daily_update_required = false` (the Founder and the Business Head, Q-12) are exempt.
   - The Portal Admin delivers no work and writes none (04 §3): the role never owes one, is not reminded and raises no alert (`private.writes_daily_updates`).
   - Holidays and the person's non-working days are skipped.
-  - Nothing is owed before the day a person first signed in (`work.in_panel_on`): not by the alert, the board, the home page or a KPI. The same holds for a Team Lead's weekly summary, from the first whole week. A week is judged by who led the department when it was due (audit log), so a new Team Lead does not turn the missed weeks of the former one into "Not due". TODO(user question, 2026-12-27): so somebody who works here and never signs in has no missing update; IT sees them on Home under "Not signed in".
+  - **From when:** from the first working day after HR added the person, not before their joining date, also when they have never signed in (user decision, 2026-12-27; `work.in_panel_on`). The alert, the boards, the home page, the lines of a brand and the KPIs ask the same function. A Team Lead's weekly summary is owed from the first full week. A week is judged by who led the department when it was due (audit log), so a new Team Lead does not turn the missed weeks of the former one into "Not due".
+  - **Not before the panel was opened** (`settings.panel_opened_on`): a day that is written down once, when somebody who is an Employee at that moment signs in for the first time. No later change of a role and no later sign-in moves it. The Founder and the Business Head can correct it, or enter go-live day beforehand, under Admin, Settings; each change is in the audit log. Empty means not open yet: nobody owes anything. So nobody has a missing update for the days between the load of the company and the opening. From the opening day on, whoever has not signed in counts as missing.
+  - **The reminder** goes to everybody who owes an update. Who never signed in has no bell yet and gets it by email, on the first five working days on which they owe an update; after that only the alerts speak. `joiner_not_signed_in` tells HR about new joiners as before.
 - **Weekly summary:** each Team Lead submits one by Monday 11:00, covering milestones, deliverables, client issues, blockers, next priorities and decisions needed.
 - **Visibility:**
   - the author, their Team Lead and managers up the line, the Founder and the Business Head;
@@ -313,7 +340,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 ### F14. Client issues
 
 - **Trigger:** a client raises a query or complaint (call, email, WhatsApp, meeting).
-- The AM logs it with a severity. `due_at` comes from the SLA for that severity (`settings.client_issue_sla`, default critical 2 h, high 4 h, medium 1 working day, low 2 working days; Q-13).
+- The AM logs it with a severity. `due_at` comes from the SLA for that severity (`settings.client_issue_sla`, default critical 2 h, high 4 h, medium 1 working day (10 hours), low 2 working days (20 hours); Q-13, confirmed).
 - It is responded to, then resolved. The person it is assigned to is told.
 - Reopening an answered issue starts a new response time from that moment; the times of the round before stay in its history.
 - Reopening a cancelled issue that was never answered undoes the cancelling: it keeps its due time, and its alert goes on where it was.
@@ -323,7 +350,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 
 ### F15. Client reporting
 
-- **Daily report at 7:30** (AM or PM, Q-10), for brands whose contacts have `receives_daily_report`:
+- **Daily report at 10:30 in the morning** (Q-10), for brands whose contacts have `receives_daily_report`:
   - yesterday's spend, results, CPL or ROAS by platform, and top creatives;
   - sent by email, and by WhatsApp template to opted-in contacts.
   - A missing send after 15 minutes raises `client_report_not_sent`.
@@ -336,14 +363,14 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 
 As built (P3-T09):
 
-- **The daily report is on** for a client brand (onboarding, active or notice; never internal, paused or left) when at least one contact is marked "Gets the daily report" and an ad account of the brand was read before. The time is `settings.client_daily_report_time`, India time. It always holds the day before (TODO(Q-10)).
+- **The daily report is on** for a client brand (onboarding, active or notice; never internal, paused or left) when at least one contact is marked "Gets the daily report" and an ad account of the brand was read before. The time is `settings.client_daily_report_time`, India time. It always holds the day before. The day's reports are opened for two hours after that time: a contact ticked before 12:30 can still get one the same day, a later one gets the first the next day.
 - **Late or missing numbers.** The main source is the platform with the most spend in the last 28 days. While it was not read to the end of the day, in the ad account's own time zone, the report waits and the Account Manager gets the alert, which says what it waits for. Another platform that is late is in the report as "Not available yet". A missing number is never 0. An ad account that is not in rupees has counts but no amounts. A report that still waits at 21:00 (the start of the quiet hours) is not sent any more.
 - **An ad account in the west** is over later: a day in Los Angeles ends at 13:30 in India (12:30 in summer), so its report goes out after that, every day. While the time zone of an account is not known, a day counts as over 24 hours after it was over in India. An account we lost holds the report up until the access is back or the account is archived (P3-T04); an archived one counts nowhere.
 - **What the client reads** is written once, by the database, into `client_reports.data`. The email, the WhatsApp message and the page in the panel show exactly that. No link into the panel, no file: the email holds the whole report. The only employee named is the Account Manager.
 - **Once only:** one report per brand and day, one message per address. When it is not known whether a message went out (no answer from the service, or a gateway's 502 or 504), it is not repeated by itself; the page says so and a person decides.
 - **Sending switched off** (`LIVE_CALLS` not set): nothing leaves. The report is "Not sent: sending is switched off", and its page shows what would have been sent and to whom.
 - **Monthly:** a draft per client brand opens on the 1st to the 5th at 06:11, due on the 5th at the end of the working day. The numbers are read again every morning until the 10th. The Account Manager, a Team Lead of the brand, the Digital Marketing Head, the Business Head and the Founder write the summary. It saves by itself within 5 seconds; an old page never writes over newer text. All of these except the Team Lead **approve** (numbers and text are fixed then), **send** and **correct**. A corrected report goes out marked as corrected; the first time it was sent stays, for the KPIs.
-  - A client from before the panel gets its first draft for the month in which its first loaded contract was there by the 15th; with a contract typed in the panel it was here already (TODO(user question, 2026-12-27): the builder's default). The panel knows nothing about the months before.
+  - A client from before the panel gets its first draft for the month in which its first loaded contract was there by the 15th; with a contract typed in the panel it was here already (confirmed by the user, 2026-12-27). The panel knows nothing about the months before.
 - **Who gets the monthly report** (TODO(user question, 2026-12-26)): by email, the day-to-day contact, whoever signs off scope and spend, and the contacts of the daily report.
 - **WhatsApp** only to a contact whose agreement is recorded with its date. A STOP belongs to the number: it switches WhatsApp off on every brand, also for a contact with that number that is typed in later, and each of them shows "Said STOP on WhatsApp on ...". It holds until the same person writes START, or a new agreement dated after it is recorded on a contact (then for that contact). Any short reply that begins with "stop" counts. When a contact's number changes, the agreement has to be given again.
 
@@ -351,14 +378,22 @@ As built (P3-T09):
 
 - Every meeting has a time, participants and a **Google Meet link**, created through the Calendar API on the organiser's calendar.
 - Client calls link to the opportunity or brand.
+- **A planned call is in the calendar.** Planning a call on a deal, or an account review on a brand, books its meeting in the same step (`public.save_call`, `calls.meeting_id`): a client call with whoever plans it as organiser and whoever takes it as a required participant. The client is not invited. Without Google Calendar the meeting is there without a Meet link. A call whose time is over gets none.
+  - One call has one meeting. Moving, cancelling or handing over the call does the same to the meeting, and moving or cancelling the meeting, here or in Google Calendar, does the same to the call. A held call closes its meeting; held before its time, it frees that time. A cancelled meeting is final, so a call planned anew gets a new one.
+  - **Somebody who may no longer change the call** (they planned it and lost the deal) can still cancel their meeting, or move it in Google Calendar. The call then stays planned as it was and is no longer tied to that meeting. Whoever has the call, else the deal's owner, and the Account Manager are told that it needs a new meeting; the Head of Sales when none of them can change it, or the Business Head when the Head of Sales has no login. Saving the call books one. For a change made in Google Calendar the organiser decides.
+  - **A no-show call** keeps its meeting where it was. Handing it over changes the people on the meeting. When the meeting is moved to a time still to come, the call is planned again.
+  - **The organiser has left:** moving the call or giving it to somebody else on its form books a new meeting with the same people, and whoever saves it is the organiser. Nobody can change the event of somebody who left in Google Calendar, so the page says that the old one is still there (`meetings.gcal_error = organiser_left`). Guests are added again by hand.
+  - Its meeting stays a client call on the same deal or brand, and while it has one the call keeps its deal, brand and type.
 - **Conflicts:** when a required participant has two overlapping meetings (including from Google Calendar sync), `meeting_conflict` alerts the person and both organisers before the meeting is saved. It can be saved anyway with a reason.
 - **The Calendar page shows:** my meetings, my team's meetings (Team Leads), client calls this week (Head of Sales), shoots (Studio), and interviews (Talent).
 
 ### F17. Access requests and delegation
 
-- **No access?** A page or record a person cannot see shows "You don't have access to Urban Threads · Request access". It never shows a blank page or a 404 that leaks nothing useful.
-- **The request** goes to the department Team Lead (or their delegate), who approves with an optional expiry. That writes `access_grants`.
-- **The Operations Head** gets unit or department grants from the Founder or Business Head (the Script's "department-wise access").
+- **No access?** A page or record a person cannot see shows "You don't have access to Urban Threads · Request access". It never shows a blank page or a 404 that leaks nothing useful. Brand pages and project pages have it. The name is not shown: the panel says "this brand" or "this project".
+- **The Operations Head** oversees all four units by role, without a grant (user decision, 27 Dec 2026, Q-35). The Founder or the Business Head can open Management, Shared functions or one of their departments on top.
+- **The request** goes to the department Team Lead (or their delegate), who approves with an end date (30 days unless another is chosen, at most 90). That writes `access_grants`.
+- **The Team Lead is away and nobody stands in** (Q-19, user decision, 2026-12-27): the Business Head or HR decides. Both are asked, the first decision counts, and what the others were asked is then done. When it was HR, the Team Lead and every Business Head read who decided what, and the Team Lead's own message stays open. An HR person whose own change made the place empty does not decide (docs/04 §7). "Away" is approved leave that covers today, "on leave" on the person's record, or no access any more; an Employee whose department has nobody who leads it is in the same place. Whoever is above the Team Lead does not decide in that time; the person's own direct manager still does. The person who asked reads "The Business Head or HR decides". Once a Team Lead or a stand-in is there, HR no longer sees what waits.
+- **A request that waits while this changes** (a leave begins, somebody comes back or leaves) is put to whoever decides now: `access.ask_waiting()`, every hour.
 - **Delegation:** before leave, a person or HR sets `delegations`. Approvals, remark assignments and alert ownership route to the delegate for the dates covered. The delegate sees "On behalf of Ravi" chips.
 - **Alerts:** `access_request_pending`.
 
@@ -419,9 +454,9 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
   1. HR adds `people` and `people_private`; everything else is set up automatically (F27);
   2. the `employee_onboarding_items` checklist is created from the role profile: Google account, laptop, documents, intro, first tasks, role items;
   3. documents are due within 48 hours (`joining_documents_due`).
-- **Leave:** request, then the manager decides (or HR, the Business Head or the Founder); nobody decides their own. Approved leave shows as "Away" on the team calendar, without the kind or the reason, to the person's team (`team_away`). The panel stores no balances: those stay in HRMS (Q-09). `settings.people_requests_in_panel` turns leave or HR requests off here when HRMS takes them over.
-- **HR requests** are queries with an SLA: `settings.hr_request_sla_working_hours`, 18 working hours until it is decided (Q-09). The form asks first who reads it: HR, with the Business Head and the Founder, or, when it is about the Business Head, the Founder alone (Q-45; docs/04 §3 note 15). Only the Founder can give such a request to HR later. At most 20 requests of one person wait at a time. It is not in KPI HR-05.
-- **A leave request** should be decided within `settings.leave_request_sla_working_hours`, 18 working hours until it is decided (Q-09); KPI HR-03 measures it.
+- **HR requests** are queries with an SLA: `settings.hr_request_sla_working_hours`, 20 working hours (two days) until it is decided (Q-09). The form asks first who reads it: HR, with the Business Head and the Founder, or, when it is about the Business Head, the Founder alone (Q-45; docs/04 §3 note 15). Only the Founder can give such a request to HR later. At most 20 requests of one person wait at a time. It is not in KPI HR-05.
+- **A leave request** should be decided within `settings.leave_request_sla_working_hours`, 20 working hours (two days) until it is decided (Q-09); KPI HR-03 measures it.
+- **Leave:** request, then the manager decides (or HR, the Business Head or the Founder); nobody decides their own, and nobody in HR that of somebody in HR. While the manager is a Team Lead who is away, the Business Head and HR are asked, and nobody above the Team Lead decides (Q-19, F17); this is so with a stand-in too, because a cover never opens anybody's leave. Approved leave shows as "Away" on the team calendar, without the kind or the reason, to the person's team (`team_away`). The panel stores no balances: those stay in HRMS (Q-09). `settings.people_requests_in_panel` turns leave or HR requests off here when HRMS takes them over.
 - **Policies** are assigned by HR, the Business Head or the Founder and acknowledged by the person only.
 - **Holidays** (`/people/holidays`): everyone reads the list by year. HR, the Business Head or the Founder adds, changes and removes days, or loads `holidays.csv` for a whole year. A holiday is no working day for anyone: no daily update is asked for, and due times, SLAs, alert steps and KPIs that count working time skip it. Due times that are already set do not move. A holiday that has passed stays as it is; one that was added by mistake can be taken off for 7 days after adding it (`holidays.added_at`), and the day then counts as a working day again. A removed one is marked, never deleted; nobody reads it and nothing counts it.
 - **Hiring** (`/hiring`, for Talent, HR, the department's Team Lead, the Founder and the Business Head):
@@ -436,7 +471,10 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 
 - Anyone with a Team Lead role or above can raise a decision for the Founder or Business Head. It holds context, options, a recommendation, a required-by date, and the impact if delayed.
 - A **Decision** thread can be promoted to a decision.
-- Decided items can create follow-up tasks (`source = decision`).
+- Decided items can create follow-up tasks (`source = decision`): **Create follow-up task** on the decision, for whoever reads it and files tasks. The task names the decision and the decision lists its tasks.
+- **Deferring** asks for the new day. When it is over, `decision_overdue` speaks again.
+- Two people who have the same decision open do not overwrite each other: the second one is told that it changed.
+- **Messages:** the decider is told at once when a decision is raised for them, handed to them (also a deferred one) or opened again (`decision_needed`).
 - **Alerts:** `decision_overdue`.
 - **KPIs:** FND-06, BH-06.
 
@@ -502,11 +540,12 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
   - The approver is the Business Head or the Founder, or a head or Team Lead who can open the project. Whoever covers the approver's approvals (F17) may decide.
   - These never approve it, in any number of saves: whoever has owned the project since the approval was first asked for, whoever asked, and whoever changed its owner or approver while it waits. The Business Head and the Founder are excepted (user decision). A change of owner or approver starts the wait again.
   - The approval is for what the approver's page showed. If the name, kind, brand, value or scope changed meanwhile it is refused, and says only that the proposal changed, because not every approver may read the value (04 §6). The approver is told of a change while it waits.
-  - Approving is recorded with who and when; the proposal is then marked sent as a separate step. Returning it needs what to change, which becomes a remark to the owner. A change after the approval asks for it again.
-  - A project whose proposal was never approved comes back from a hold or a cancellation only to proposal drafting.
+  - Approving is recorded with who and when; the proposal is then marked sent as a separate step. Returning it needs what to change, which becomes a remark to the owner. A change before it is sent, a return to drafting or a cancellation before it is sent ends the approval, and it is asked for again.
+  - A project whose proposal has no approval, never given or ended since, comes back from a hold or a cancellation only to proposal drafting. One that was approved and sent is not asked twice.
+  - Another department is no way round this. A project leaves AI and Tech with the step it has or a next one, and never from a proposal step. One that comes in from another department starts as a new one, at proposal drafting or at planning (or stays on hold or cancelled), and its documentation is confirmed again. A proposal without an approval then goes to drafting.
 - **Milestones** follow the steps in F8.
 - **Tracking:**
-  - defects by severity with an SLA: `due_on` is `reported_on` plus the severity's working hours (`settings.defect_sla_hours`: critical 9, high 18, medium 45, low 90, a default to confirm); open, fixed, then closed by the Team Lead;
+  - defects by severity with an SLA: `due_on` is `reported_on` plus the severity's working hours (`settings.defect_sla_hours`: critical 10, high 20, medium 50, low 100, which is 1, 2, 5 and 10 days, a default to confirm); open, fixed, then closed by the Team Lead;
   - releases (rolled back, or caused an incident);
   - incidents with time to restore;
   - AI evaluations against targets;
@@ -518,7 +557,7 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 ### F27. Adding a person: everything is set up from the email and role
 
 - **Trigger:** HR opens **People, + New joiner**. A side panel opens with the **joiner sheet** (docs/09 §8): person, private details, job and role, work setup, daily work and KPIs, first week, then review. It saves as a draft, and **Create** starts everything below. Existing staff can be loaded in bulk with `people.csv`, which runs the same setup. The person's Google Workspace account must exist (Q-41).
-- **Reach beyond the role** that HR asks for (department lead, brands to take over, units to oversee, brands to join) becomes `setup_requests`. Each goes to the person allowed to approve it, and approval applies it at once.
+- **Reach beyond the role** that HR asks for (department lead, brands to take over, brands to join) becomes `setup_requests`. Each goes to the person allowed to approve it, and approval applies it at once.
 - **Somebody who is to become HR** is an Employee, or keeps the role they had, until the Founder approves it in person: also a `setup_requests` row, kind `hr_role` (Q-44). The person's page and People and roles say so. Their setup for HR runs when it is approved.
 - **What the system does by itself** (a trigger on `people` runs `setup.apply_role(person)`):
 
@@ -533,12 +572,12 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 | 7 | Joiner checklist | Created for HR, IT and the manager from `role_profiles.joiner_items`, each with an owner and a due date (Google account, laptop, documents, intro meeting, first tasks, plus role items such as "Set as department lead" for a Team Lead) |
 | 8 | Get-started steps | Created for the person from `role_profiles.get_started_steps` and shown as a checklist on first sign-in. Each step links to the exact page. Some tick themselves: the first daily update, push turned on, policies acknowledged |
 | 9 | Messages | A welcome email with the sign-in link; the manager gets "X joins on <date>, set their first tasks"; HR sees the checklist |
-| 10 | Reminders and alerts | Daily update reminders start on the joining date, on their working days only. `joiner_not_signed_in` fires if they have not signed in 2 working days after joining. `setup_incomplete` fires if required steps are still open after 3 working days |
+| 10 | Reminders and alerts | Daily updates are owed, and reminded of, from the first working day after the person was added, not before the joining date, on their working days only, signed in or not (F10). `joiner_not_signed_in` fires if they have not signed in 2 working days after joining. `setup_incomplete` fires if required steps are still open after 3 working days |
 
 - **Role or department change:** the same function runs again.
   - Access moves at once.
   - The old role's open work (tasks, remarks they own, alerts, brands) is listed on the Handover page (F24) for the manager; when the manager changes too, the one before is asked as well.
-  - Who leads a department or a unit hands that over first. What an Operations Head oversees (`access_grants` for units and departments) ends with the role, and with an exit.
+  - Who leads a department or a unit hands that over first. What an Operations Head oversees, by role or by a grant, ends with the role, and with an exit.
   - The new role's steps are added, and the person gets `role_changed`.
   - KPI history stays with the old role up to the change date.
 - **Leaving:** F24 and F1. Status `exited` ends access that day.
@@ -572,7 +611,7 @@ All times IST. The jobs run as pg_cron in Postgres, on staging and production on
 | Job | When | What |
 |---|---|---|
 | `alerts.run('15m')` | every 15 min | Work, remarks, client issues, staleness rules |
-| `private.send_update_reminders()` | every 15 min, all day | The daily update reminder: from `settings.daily_update_reminder` until the cut-off, once a day for each person (P4-T11; before, only from 15:30 to 19:15) |
+| `private.send_update_reminders()` | every 15 min, all day | The daily update reminder: from `settings.daily_update_reminder` until the cut-off (12:30 to 18:30), once a day for each person; by email to whoever never signed in, on their first five working days (P4-T11; before, only from 15:30 to 19:15) |
 | `alerts.run('hourly')` | hourly :05 | Ads, access, blockers, handoffs |
 | `alerts.run('daily')` | 08:00, 09:00, 10:00 | Sales, billing, studio, deliverables, decisions |
 | `dispatch` (edge) | every minute | Push, email and WhatsApp sends |
@@ -583,17 +622,19 @@ All times IST. The jobs run as pg_cron in Postgres, on staging and production on
 | `sync-calendar` (edge) | every 15 min, plus push notifications | Meetings and conflicts |
 | `sync-sheets` (edge) | — (parked, F28) | Each person's Google Sheet into `work_sheet_rows` and daily updates (F28; not built: panel only) |
 | `sync-finance` (edge) | — (waits for Q-08) | Invoices and payments from Finance Invoice. Until then they are entered or loaded in the panel (F20) |
-| `private.run_client_reports()` and `daily-client-report` (edge) | every 5 min; daily reports from 07:30 (`settings.client_daily_report_time`) | Opens and fixes the daily reports; the edge function is called only when a message waits |
+| `private.run_client_reports()` and `daily-client-report` (edge) | every 5 min; daily reports from 10:30 (`settings.client_daily_report_time`) | Opens and fixes the daily reports; the edge function is called only when a message waits |
 | `private.monthly_reports_tick()` | 06:11 | Monthly drafts, 1st to 5th; their numbers until the 10th |
 | `kpi.compute_all()` | 01:00 | KPI measurements |
 | `kpi.delivery_late_ads()` | 01:15 | Ads KPIs of an earlier period, while late sales can still change them |
 | `private.end_due_contracts()` | 00:05 every night | Contracts whose decided last day is over become `ended` |
 | `deliverables.open_month()` | 00:30 every night | Opens the month's deliverables on the 1st; the other nights it adds what was missed and recounts |
 | `tasks.create_recurring()` | 00:15 every night | Recurring tasks 7 days ahead; a missed night is made good by the next, and nothing is made twice |
+| `private.tell_tasks_due_soon()` | every 15 min | Tells each assignee once what is due in the next 24 hours (`task_due_soon`) |
 | `alerts.run('daily')` people rules | 10:00 | `joiner_not_signed_in`, `setup_incomplete`, `joining_documents_due` |
 | `private.open_competitor_snapshots()` | Monday 06:00 | An empty snapshot per competitor, for the team to count (F23) |
 | `setup.send_due_welcomes()` | 09:00 | The welcome of joiners whose first day is at most 1 working day away (F27) |
 | `public.revoke_exited_sessions()` | hourly | Ends what is left of the sessions of people whose access has ended (F1) |
+| `access.ask_waiting()` | hourly :12 | Asks whoever decides a waiting leave or access request now and was not asked yet (F17) |
 | `threads.auto_resolve()` | hourly | Done-check older than `settings.remark_auto_resolve_working_days` (3) |
 | `private.clear_old_candidates()` | 02:45 | Retention: clears candidates who were not hired, 12 months after closing |
 | `private.remove_old_notifications()` | 04:00 | Retention (Q-30): notifications older than 12 months, read or not, in batches |

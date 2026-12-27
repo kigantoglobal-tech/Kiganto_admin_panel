@@ -81,10 +81,10 @@ select is(
      and not has_function_privilege('public', p.oid, 'EXECUTE') and not has_function_privilege('anon', p.oid, 'EXECUTE')
      and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
      and not has_function_privilege('service_role', p.oid, 'EXECUTE')),
-  24, 'schema threads: 24 functions, search_path set, executable only by the owner (notify, auto_resolve, workers; the draft''s content seam is gone)');
+  25, 'schema threads: 25 functions, search_path set, executable only by the owner (notify, auto_resolve, workers; the draft''s content seam is gone)');
 select is(
   (select count(*)::int from pg_proc p where p.pronamespace = 'threads'::regnamespace),
-  24, 'schema threads: no other function (threads.spot is P4-T04''s, auto_resolve_days P5''s)');
+  25, 'schema threads: no other function (threads.spot is P4-T04''s, auto_resolve_days and fill_reaction P5''s)');
 select is(
   (select count(*)::int from pg_proc p
    where p.pronamespace = 'private'::regnamespace
@@ -111,6 +111,7 @@ select results_eq(
   $$ values ('attachments.attachments_20_guard -> private.guard_attachment_insert'),
             ('thread_messages.thread_messages_20_guard -> private.guard_message_write'),
             ('thread_messages.thread_messages_21_attachment -> private.guard_message_attachments_checked'),
+            ('thread_messages.thread_messages_22_edit -> private.guard_message_edit'),
             ('thread_messages.thread_messages_30_after_insert -> threads.after_message_insert'),
             ('thread_messages.thread_messages_31_after_update -> threads.after_message_update'),
             ('threads.threads_10_fill_insert -> threads.fill_thread_insert'),
@@ -118,7 +119,7 @@ select results_eq(
             ('threads.threads_20_guard -> private.guard_thread_write'),
             ('threads.threads_30_after_insert -> threads.after_thread_insert'),
             ('threads.threads_31_after_update -> threads.after_thread_update') $$,
-  'triggers: workers fill (10, 11) before the guard checks (20) and the attachment check (21, P1-T07); after-triggers (30, 31) add participants and notify');
+  'triggers: workers fill (10, 11) before the guard checks (20) and the attachment check (21, P1-T07), and the rules for a correction (22, P5); after-triggers (30, 31) add participants and notify');
 
 -- ---- column grants ----------------------------------------------------------------------------------
 select results_eq(
@@ -126,7 +127,7 @@ select results_eq(
      where grantee = 'authenticated' and privilege_type = 'UPDATE' and table_schema = 'public'
        and table_name in ('threads', 'thread_messages', 'thread_participants', 'message_reactions')
      order by 1 $$,
-  $$ values ('message_reactions.emoji'), ('thread_messages.body'), ('thread_messages.removed_at'),
+  $$ values ('message_reactions.emoji'), ('thread_messages.body'), ('thread_messages.mentions'), ('thread_messages.removed_at'),
             ('thread_participants.last_read_at'), ('thread_participants.muted'), ('threads.assignee_id'),
             ('threads.due_at'), ('threads.priority'), ('threads.status') $$,
   'authenticated updates only these columns of the thread tables');
@@ -187,14 +188,19 @@ select results_eq(
 -- Claim switching (coordinator rule): threads.person_sees puts someone else's claims on only for people
 -- this migration computed. These are its only call sites, and the two N13 checks reach it only through
 -- threads.record_readers (everyone with access), never with the people they were asked about.
+-- P5 notify fixes: private.could_approve_task asks it about people the task trigger worked out (private.review_goes_to:
+-- lead, giver, managers); nobody signed in may call either. P5 sales fixes: private.could_change_call, about the organiser of
+-- a call's meeting and the people who have the call or its deal; the same.
+-- P5 threads fixes (F-1): threads.after_message_update asks it about the recipients of the notices of a corrected message
+-- (computed once by notify), so new words do not follow who lost the record; only where private.readers_of has no answer.
 select results_eq(
   $$ select n.nspname::text collate "default" || '.' || p.proname::text collate "default"
      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname in ('public', 'private', 'threads', 'auth_hooks', 'work') and p.prokind = 'f'
        and p.prosrc ~ 'person_sees\(' and p.proname <> 'person_sees'
      order by 1 $$,
-  $$ values ('threads.after_thread_insert'), ('threads.default_owner'), ('threads.notify'), ('threads.record_readers') $$,
-  'threads.person_sees is called only by notify (computed recipients), default_owner, the escalation manager and record_readers');
+  $$ values ('private.could_approve_task'), ('private.could_change_call'), ('threads.after_message_update'), ('threads.after_thread_insert'), ('threads.default_owner'), ('threads.notify'), ('threads.record_readers') $$,
+  'threads.person_sees is called only by notify (computed recipients), default_owner, the escalation manager, record_readers, who may approve a task, who may change a call and who still reads a corrected message');
 select is(
   (select count(*)::int from pg_proc p
    where p.oid in ('public.thread_mention_check(text, uuid, text, uuid[])'::regprocedure,

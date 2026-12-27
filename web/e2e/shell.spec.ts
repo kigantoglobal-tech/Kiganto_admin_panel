@@ -357,7 +357,12 @@ test.describe("the app shell", () => {
         const pages = flattenNav(navForRole(who.role)).map(
           (link) => link.label,
         );
-        await expect(palette.getByRole("option")).toHaveText(pages);
+        // What everyone can do, then the pages of this role (docs/09 §3).
+        await expect(
+          palette
+            .getByRole("option")
+            .filter({ hasNotText: "New remark on this page" }),
+        ).toHaveText(["Go to inbox", "Keyboard shortcuts", ...pages]);
         await palette.getByRole("combobox").fill("audit");
         await expect(palette.getByRole("option")).toHaveText(["Audit log"]);
         await page.keyboard.press("Enter");
@@ -442,5 +447,113 @@ test.describe("the app shell", () => {
         unlink(who);
       }
     });
+  });
+
+  test("shortcuts open pages, list themselves and can be switched off", async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(90_000);
+    const who = PEOPLE.teamLead;
+    try {
+      await openShellAs(page, request, who);
+      const list = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+      // Again if nothing opened: the first press can land before hydration.
+      await expect(async () => {
+        if (!(await list.isVisible())) await page.keyboard.press("?");
+        await expect(list).toBeVisible({ timeout: 1_000 });
+      }).toPass({ timeout: 15_000 });
+      await expect(list).toContainText("New task");
+      await page.keyboard.press("Escape");
+      await expect(list).toBeHidden();
+
+      await page.keyboard.press("g");
+      await page.keyboard.press("b");
+      await expect(page).toHaveURL((url) => url.pathname === "/brands");
+      await page.keyboard.press("n");
+      await expect(page).toHaveURL((url) => url.pathname === "/tasks/new");
+      const way = page.getByRole("navigation", { name: "Breadcrumb" });
+      await expect(way).toContainText("New");
+      // A letter typed in a field stays a letter.
+      const title = page.getByLabel("Title (required)");
+      await title.fill("");
+      await title.press("g");
+      await title.press("h");
+      await expect(title).toHaveValue("gh");
+      await expect(page).toHaveURL((url) => url.pathname === "/tasks/new");
+
+      await page.goto("/settings");
+      await page
+        .getByRole("checkbox", { name: /one-letter shortcuts/ })
+        .click();
+      await page.getByRole("heading", { level: 1 }).click();
+      await page.keyboard.press("n");
+      await expect(list).toBeHidden();
+      await expect(page).toHaveURL((url) => url.pathname === "/settings");
+    } finally {
+      unlink(who);
+    }
+  });
+
+  test("a saved view keeps the filters of a page, and can be taken away", async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(90_000);
+    const who = PEOPLE.teamLead;
+    const forget = () =>
+      localSql(
+        `delete from public.saved_views where person_id = :'person' and name like 'E2E08 %';`,
+        { person: who.person },
+      );
+    try {
+      forget();
+      await openShellAs(page, request, who);
+      await page.goto("/tasks?view=team&sort=-due");
+      const views = page.getByRole("dialog", { name: "Saved views" });
+      const button = page.getByRole("button", { name: "Saved views" });
+      await expect(async () => {
+        if (!(await views.isVisible())) await button.click();
+        await expect(views).toBeVisible({ timeout: 1_000 });
+      }).toPass({ timeout: 15_000 });
+      await views.getByLabel("Save this view as").fill("E2E08 team");
+      await views
+        .getByRole("checkbox", { name: "Share with my department" })
+        .check();
+      await views.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(views.getByRole("status")).toHaveText(
+        "Saved as E2E08 team.",
+      );
+      expect(
+        localSql(
+          `select filters ->> 'sort' || ' ' || shared from public.saved_views where person_id = :'person' and name = 'E2E08 team';`,
+          { person: who.person },
+        ),
+      ).toBe("-due true");
+
+      await page.goto("/tasks");
+      await button.click();
+      await views.getByRole("link", { name: /^E2E08 team/ }).click();
+      await expect(page).toHaveURL(
+        (url) =>
+          url.searchParams.get("view") === "team" &&
+          url.searchParams.get("sort") === "-due",
+      );
+      await expect(
+        page
+          .getByRole("columnheader", { name: "Due (IST)" })
+          .filter({ visible: true }),
+      ).toHaveAttribute("aria-sort", "descending");
+
+      await button.click();
+      await views.getByRole("button", { name: "Take away E2E08 team" }).click();
+      await views.getByRole("button", { name: "Yes, take away" }).click();
+      await expect(
+        views.getByRole("link", { name: /^E2E08 team/ }),
+      ).toHaveCount(0);
+    } finally {
+      forget();
+      unlink(who);
+    }
   });
 });

@@ -40,13 +40,18 @@ vi.mock("@/app/(app)/blockers/actions", () => ({
 vi.mock("@/app/(app)/handoffs/actions", () => ({
   requestHandoff: action,
   moveHandoff: action,
+  makeHandoffTask: action,
 }));
 vi.mock("@/app/(app)/decisions/actions", () => ({
   raiseDecision: action,
   decideDecision: action,
 }));
 vi.mock("@/app/(app)/tasks/actions", () => ({ createTask: action }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
 vi.mock("@/app/(app)/updates/actions", () => ({ saveDailyUpdate: action }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 const refuse = (values: Values) => ({ error: "Refused", values });
 const LIST = [
@@ -111,6 +116,7 @@ const current = {
   review_on: null,
   severity: "medium",
   status: "open",
+  updated_at: "v1",
 };
 const FORMS: [string, number, string, ReactElement][] = [
   [
@@ -202,9 +208,12 @@ describe("after a refused save", () => {
             no_blocker: start,
             next_step: "",
             dept: {},
+            version: null,
+            lines: [],
           }}
           submitted={false}
           deptFields={[]}
+          choices={{ tasks: [], brands: [] }}
         />,
       );
       const box = () => screen.getByRole("checkbox", { name: "No blocker" });
@@ -228,7 +237,10 @@ describe("after a refused save", () => {
 
 describe("after a successful save", () => {
   it("the blocker form shows, and sends again, what was saved", async () => {
-    server.answer = (values) => ({ saved: true, values });
+    server.answer = ({ owner_id, severity, status }) => ({
+      saved: true,
+      stored: { owner_id, severity, status, updated_at: "v2" },
+    });
     render(<BlockerEditForm id="b1" people={LIST} current={current} />);
     const chosen = chooseOthers("last");
     expect(await submit("Save blocker")).toMatchObject(chosen);
@@ -248,9 +260,12 @@ describe("after a successful save", () => {
           no_blocker,
           next_step: "",
           dept: {},
+          version: null,
+          lines: [],
         }}
         submitted={false}
         deptFields={[]}
+        choices={{ tasks: [], brands: [] }}
       />
     );
     server.answer = () => ({ done: "draft" });

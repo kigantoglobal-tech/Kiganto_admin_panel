@@ -19,6 +19,7 @@ import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
 import { enumLabel, ENUM_VALUES } from "@/lib/enums";
 import { toRupeesString } from "@/lib/format";
+import { keepTyped } from "@/lib/keep-typed";
 import type { Campaign, Change } from "../_lib/data";
 import { type Account, PLATFORM, TIME_ZONES } from "../_lib/model";
 import {
@@ -286,7 +287,10 @@ export function NewAccountForm({
   /** May set caps, budget and targets. */
   limits: boolean;
 }) {
-  const [state, action, pending] = useActionState(addAccount, {});
+  const [state, action, pending] = useActionState(
+    keepTyped(addAccount, "harmless"),
+    {},
+  );
   const start = state.values ?? { brand_id: brandId };
   const errors = state.fields ?? {};
   return (
@@ -748,7 +752,7 @@ export function NewChangeForm({
   accountId: string;
   campaigns: readonly Option[];
 }) {
-  const [state, action, pending] = useActionState(addChange, {});
+  const [state, action, pending] = useActionState(keepTyped(addChange), {});
   return (
     <form action={action} aria-label="Record a change" className={FORM}>
       <input type="hidden" name="ad_account_id" value={accountId} />
@@ -852,7 +856,7 @@ export function NewCheckForm({
   accountId: string;
   today: string;
 }) {
-  const [state, action, pending] = useActionState(addCheck, {});
+  const [state, action, pending] = useActionState(keepTyped(addCheck), {});
   const v = state.values ?? {};
   const f = state.fields ?? {};
   const part = (name: string, label: string, hint: string): ReactNode => (

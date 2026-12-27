@@ -4,6 +4,7 @@ import { loadInterviewCandidate } from "@/app/(app)/hiring/_lib/data";
 import { loadFormOptions } from "@/app/(app)/tasks/_lib/data";
 import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
 import { loadAlertBadges } from "@/app/(app)/tasks/_shared/alert-badges";
+import { RecordAlerts } from "@/components/alerts/RecordAlerts";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
 import { StatusChip } from "@/components/data/StatusChip";
@@ -126,6 +127,15 @@ export default async function MeetingPage({
           />
         </div>
       </div>
+      {alerts.has(meeting.id) ? (
+        <RecordAlerts
+          recordType="meeting"
+          recordId={meeting.id}
+          what="meeting"
+          path={`/calendar/${meeting.id}`}
+          pageKey="calendar"
+        />
+      ) : null}
       <GoogleNotice status={status} />
       <dl className="grid max-w-2xl grid-cols-[10rem_1fr] gap-x-4 gap-y-2 text-sm">
         <dt className="text-muted-foreground">When</dt>
@@ -252,6 +262,13 @@ export default async function MeetingPage({
               This is an interview. The managers of everyone on it read the
               place: do not name the candidate there. The title, agenda and
               guests stay as they are.
+            </p>
+          ) : null}
+          {meeting.calls?.length ? (
+            <p className="max-w-2xl text-sm">
+              This is the meeting of a planned call. If you move or cancel it,
+              the call moves or is cancelled too. If you may not change the call
+              any more, it stays planned and whoever has it is told.
             </p>
           ) : null}
           {options ? (

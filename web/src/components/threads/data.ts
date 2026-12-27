@@ -1,6 +1,7 @@
 "use client";
 
 import { roleLabel } from "@/lib/enums";
+import { SAVED_BEFORE_RULE } from "@/lib/once";
 import { createClient } from "@/lib/supabase/browser";
 import { API_ROWS, inParts, readAll } from "@/lib/supabase/read-all";
 import type { Json } from "@/types/database";
@@ -19,6 +20,9 @@ import {
   PARTICIPANT_COLUMNS,
   type ParticipantRow,
   type PersonInfo,
+  type Reaction,
+  type ReactionRow,
+  type RecordRef,
   THREAD_COLUMNS,
   type ThreadRow,
   type ThreadType,
@@ -59,7 +63,23 @@ function fail(
   error: { code?: string; message?: string } | null,
   fallback: string,
 ): never {
+  if (unanswered(error))
+    throw new ThreadsError(
+      "The server did not answer, so this may or may not have been saved. Try again when the connection is back.",
+    );
   throw new ThreadsError(reasonOf(error) ?? fallback, error?.code ?? null);
+}
+
+/** The call broke on its way: these are the words of the browsers for it. */
+function unanswered(
+  error: { code?: string; message?: string } | null,
+): boolean {
+  return (
+    !error?.code &&
+    /failed to fetch|networkerror|load failed|fetch failed/i.test(
+      error?.message ?? "",
+    )
+  );
 }
 
 const FALLBACK = "That did not work. Nothing was changed. Try again.";
@@ -71,6 +91,10 @@ export interface ConversationData {
   messages: MessageRow[];
   participants: ParticipantRow[];
   people: Map<string, PersonInfo>;
+  /** Reactions on any message of the conversation, but those taken back. */
+  reactions?: ReactionRow[];
+  /** The remarks the person themselves muted. Of others it is never asked. */
+  muted?: ReadonlySet<string>;
   /** There are messages before the first one here. */
   older: boolean;
   /**
@@ -395,6 +419,8 @@ export async function loadConversation(
     shown?: Pick<ConversationData, "threads" | "messages" | "older"> | null;
     link?: { threadId: string | null; messageId: string | null };
     unreadFor?: string;
+    /** The person, for which remarks they muted. */
+    me?: string;
   } = {},
 ): Promise<ConversationData> {
   const threads = await threadsOf(key);
@@ -450,17 +476,24 @@ export async function loadConversation(
       ? await unreadBefore(ids, messages, options.unreadFor)
       : null;
 
-  const participants = await participantsOf(ids);
+  const [participants, reactions, muted] = await Promise.all([
+    participantsOf(ids),
+    reactionsOf(ids),
+    options.me ? mutedBy(options.me, ids) : new Set<string>(),
+  ]);
   const people = await peopleById([
     ...messages.map((m) => m.author_id),
     ...participants.map((p) => p.person_id),
     ...threads.flatMap((t) => (t.assignee_id ? [t.assignee_id] : [])),
+    ...reactions.map((r) => r.person_id),
   ]);
   return {
     threads,
     messages,
     participants,
     people,
+    reactions,
+    muted,
     older,
     linked,
     tooFar,
@@ -525,6 +558,49 @@ async function participantsOf(
   });
 }
 
+async function reactionsOf(
+  threadIds: readonly string[],
+): Promise<ReactionRow[]> {
+  const answers = await Promise.all(
+    inParts(threadIds).map((ids) =>
+      readAll<ReactionRow>((from, to) =>
+        db()
+          .from("message_reactions")
+          .select("message_id, person_id, emoji")
+          .filter("thread_id", "in", `(${ids.join(",")})`)
+          .neq("emoji", "none")
+          .order("message_id")
+          .order("person_id")
+          .range(from, to),
+      ),
+    ),
+  );
+  return answers.flatMap((answer) => {
+    if (!answer) fail(null, NOT_LOADED);
+    return answer.rows;
+  });
+}
+
+async function mutedBy(
+  meId: string,
+  threadIds: readonly string[],
+): Promise<Set<string>> {
+  const answers = await Promise.all(
+    inParts(threadIds).map((ids) =>
+      db()
+        .from("thread_participants")
+        .select("thread_id")
+        .eq("person_id", meId)
+        .eq("muted", true)
+        .in("thread_id", ids),
+    ),
+  );
+  if (answers.some((answer) => answer.error)) fail(null, NOT_LOADED);
+  return new Set(
+    answers.flatMap((answer) => (answer.data ?? []).map((p) => p.thread_id)),
+  );
+}
+
 /** The messages before the first one on the screen, oldest first, and the names of who wrote them. */
 export async function loadOlder(
   threadIds: readonly string[],
@@ -564,17 +640,68 @@ export async function loadRights(
   return out;
 }
 
-export async function brandSlug(brandId: string): Promise<string | null> {
-  const { data } = await db()
-    .from("brands")
-    .select("slug")
-    .eq("id", brandId)
-    .maybeSingle();
-  return data?.slug ?? null;
+/**
+ * The brand or project that the page behind names in its address, when this
+ * person cannot open it: the address is what they have already, so it tells
+ * them nothing new. Null on any other page, and when they can open it: then it
+ * is the remark that is closed, and there is nothing to ask for.
+ */
+export async function closedRecord(
+  path: string,
+): Promise<{ scopeType: "brand" | "project"; reference: string } | null> {
+  const found = /^\/(?:(brands)|(?:tech\/)?projects)\/(?!new$)([\w-]+)$/.exec(
+    path,
+  );
+  if (!found) return null;
+  const scopeType = found[1] ? "brand" : "project";
+  const { data } = await db().rpc("access_target", {
+    p_scope_type: scopeType,
+    p_ref: found[2],
+  });
+  const target = Array.isArray(data) ? data[0] : null;
+  return target?.has_access === false
+    ? { scopeType, reference: found[2] }
+    : null;
 }
 
-/** A reply in the person's own name. The database adds them as a watcher (N22). */
+/** What the address of a remark's record needs besides its id, for goToHref. Empty when it cannot be read. */
+export async function recordRef(
+  thread: Pick<ThreadRow, "record_type" | "record_id" | "anchor">,
+): Promise<RecordRef> {
+  const { record_type: type, record_id: id, anchor } = thread;
+  if (!id) return {};
+  if (type === "opportunity" || type === "project") {
+    const { data } = await db()
+      .from(type === "project" ? "projects" : "opportunities_public")
+      .select("code")
+      .eq("id", id)
+      .maybeSingle();
+    return { code: data?.code ?? null };
+  }
+  if (type !== "brand") return {};
+  const entry = /^campaign_creator:([0-9a-f-]{36})$/i.exec(anchor ?? "");
+  const [brand, creator] = await Promise.all([
+    db().from("brands").select("slug").eq("id", id).maybeSingle(),
+    entry
+      ? db()
+          .from("campaign_creators")
+          .select("campaign_id")
+          .eq("id", entry[1])
+          .maybeSingle()
+      : null,
+  ]);
+  return {
+    slug: brand.data?.slug ?? null,
+    campaign: creator?.data?.campaign_id ?? null,
+  };
+}
+
+/**
+ * A reply in the person's own name. The database adds them as a watcher (N22).
+ * With an id, sending it again after a lost answer does not post it twice.
+ */
 export async function sendReply(input: {
+  id?: string;
   threadId: string;
   authorId: string;
   body: string;
@@ -584,6 +711,7 @@ export async function sendReply(input: {
   const { data, error } = await db()
     .from("thread_messages")
     .insert({
+      ...(input.id ? { id: input.id } : {}),
       thread_id: input.threadId,
       author_id: input.authorId,
       body: input.body,
@@ -595,8 +723,129 @@ export async function sendReply(input: {
     })
     .select(MESSAGE_COLUMNS)
     .single();
+  if (input.id && SAVED_BEFORE_RULE[0].test(error?.message ?? "")) {
+    const { data: sent } = await db()
+      .from("thread_messages")
+      .select(MESSAGE_COLUMNS)
+      .eq("id", input.id)
+      .maybeSingle();
+    if (sent) return sent as MessageRow;
+  }
   if (error || !data) fail(error, "Your message was not sent.");
   return data as MessageRow;
+}
+
+/** Somebody (the person, in another window) changed the message since it was opened to be corrected. */
+export const CHANGED = "changed";
+
+/**
+ * Corrects one's own message (docs/03 §1). `seen` is its edited_at when the
+ * form was opened: a form that was open longer than another correction does
+ * not write over it. The database keeps the first wording, refuses what may
+ * not be changed, and tells the people who are newly mentioned.
+ */
+export async function editMessage(input: {
+  id: string;
+  body: string;
+  mentions: string[];
+  seen: string | null;
+}): Promise<MessageRow> {
+  const change = db()
+    .from("thread_messages")
+    .update({
+      body: input.body,
+      mentions: input.mentions.length > 0 ? input.mentions : null,
+    })
+    .eq("id", input.id);
+  const { data, error } = await (
+    input.seen
+      ? change.eq("edited_at", input.seen)
+      : change.is("edited_at", null)
+  )
+    .select(MESSAGE_COLUMNS)
+    .maybeSingle();
+  if (error) fail(error, "Your message was not changed.");
+  if (data) return data as MessageRow;
+  const now = await messageById(input.id);
+  // A save whose answer was lost, pressed again.
+  if (now && !now.removed_at && now.body === input.body) return now;
+  throw new ThreadsError(
+    now?.removed_at
+      ? "This message was removed meanwhile, so it was not changed."
+      : now
+        ? "This message was changed in another window since you opened it, so yours was not saved."
+        : "Your message was not changed.",
+    CHANGED,
+  );
+}
+
+/** Takes one's own message back: "Message removed" stays, the audit log keeps the text (docs/03 §1). */
+export async function removeMessage(id: string): Promise<MessageRow> {
+  const { data, error } = await db()
+    .from("thread_messages")
+    .update({ removed_at: new Date().toISOString() })
+    .eq("id", id)
+    .is("removed_at", null)
+    .select(MESSAGE_COLUMNS)
+    .maybeSingle();
+  if (error) fail(error, "Your message was not removed.");
+  if (data) return data as MessageRow;
+  const now = await messageById(id);
+  if (!now?.removed_at)
+    throw new ThreadsError("Your message was not removed. Try again.");
+  return now;
+}
+
+async function messageById(id: string): Promise<MessageRow | null> {
+  const { data, error } = await db()
+    .from("thread_messages")
+    .select(MESSAGE_COLUMNS)
+    .eq("id", id)
+    .maybeSingle();
+  if (error) fail(error, FALLBACK);
+  return (data as MessageRow | null) ?? null;
+}
+
+/** The person's one reaction on a message; null takes it back. It tells nobody (docs/03 §2). */
+export async function setReaction(
+  messageId: string,
+  personId: string,
+  reaction: Reaction | null,
+): Promise<void> {
+  const change = () =>
+    db()
+      .from("message_reactions")
+      .update({ emoji: reaction ?? "none" })
+      .eq("message_id", messageId)
+      .eq("person_id", personId)
+      .select("message_id");
+  const { data, error } = await change();
+  if (error) fail(error, "Your reaction was not saved.");
+  if (data.length > 0 || !reaction) return;
+  const { error: added } = await db().from("message_reactions").insert({
+    message_id: messageId,
+    person_id: personId,
+    emoji: reaction,
+  });
+  if (!added) return;
+  // Another window of the person was first.
+  const again = added.code === "23505" ? await change() : { error: added };
+  if (again.error) fail(again.error, "Your reaction was not saved.");
+}
+
+/** Mutes replies on a remark for the person alone (docs/03 §6 Muting). */
+export async function muteThread(
+  threadId: string,
+  personId: string,
+  muted: boolean,
+): Promise<void> {
+  const { data, error } = await db()
+    .from("thread_participants")
+    .update({ muted })
+    .eq("thread_id", threadId)
+    .eq("person_id", personId)
+    .select("thread_id");
+  if (error || !data || data.length === 0) fail(error, FALLBACK);
 }
 
 /** A new remark and its first message in one transaction (public.start_thread, as the person). */
@@ -627,6 +876,10 @@ export async function startRemark(input: {
     p_mentions: input.mentions.length > 0 ? input.mentions : undefined,
     p_priority: input.high ? "high" : undefined,
   });
+  if (unanswered(error))
+    throw new ThreadsError(
+      "The server did not answer, so your remark may or may not have been started. Your text is still here. Before you send it again, close this window, open it again and look: sending it again could start a second one.",
+    );
   if (error || typeof data !== "string")
     fail(error, "Your remark was not started.");
   return data;

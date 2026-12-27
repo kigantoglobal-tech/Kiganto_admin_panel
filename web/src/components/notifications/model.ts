@@ -51,10 +51,16 @@ export type ReadStatePatch = Partial<
 // Reason chips (docs/03 §4 Bell: Assigned · Mentioned · Reply · Alert · Escalated · Review · Access)
 // ---------------------------------------------------------------------------
 
+const ALERT_KINDS: ReadonlySet<string> = new Set([
+  "remark_overdue",
+  "meeting_conflict",
+  "call_claim_needed",
+]);
+
 export function reasonChip(
   row: Pick<NotificationRow, "kind" | "reason">,
 ): string {
-  if (row.kind.startsWith("alert_")) {
+  if (row.kind.startsWith("alert_") || ALERT_KINDS.has(row.kind)) {
     return row.reason === "escalated" ? "Escalated" : "Alert";
   }
   switch (row.reason) {

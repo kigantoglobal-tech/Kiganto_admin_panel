@@ -1,5 +1,6 @@
 import { humanizeEnumValue } from "@/lib/enums";
 import { formatDate, formatRupees, MISSING } from "@/lib/format";
+import { earns, performanceText } from "./performance";
 
 /**
  * What an approver approves, as the database hands it out and gets it back
@@ -75,22 +76,17 @@ function labelOf(key: string): string {
   return LABELS[key] ?? humanizeEnumValue(key.replace(/_(id|url)$/, ""));
 }
 
-/** Performance terms as words, such as "rate: 10, basis: ad_spend_pct". Null when there are none. */
-export function performanceText(terms: unknown): string | null {
-  if (terms === null || terms === undefined || terms === "") return null;
-  if (typeof terms !== "object") return String(terms);
-  const parts = Object.entries(terms as Seen).map(
-    ([key, value]) =>
-      `${key.replace(/_/g, " ")}: ${typeof value === "object" ? JSON.stringify(value) : String(value)}`,
-  );
-  return parts.length > 0 ? parts.join(", ") : null;
-}
-
 function pricingText(pricing: Seen): string {
   const terms = performanceText(pricing.performance_terms);
+  const model = String(pricing.pricing_model);
+  // The approver is told that they are missing, not left to notice it (G-10).
   return (
-    humanizeEnumValue(String(pricing.pricing_model)) +
-    (terms ? `, performance terms ${terms}` : "")
+    humanizeEnumValue(model) +
+    (terms
+      ? `, performance terms ${terms}`
+      : earns(model)
+        ? ", performance terms not recorded yet"
+        : "")
   );
 }
 

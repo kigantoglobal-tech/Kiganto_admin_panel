@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { isNewTaskShortcut } from "../_components/NewTaskShortcut";
 import {
   brandText,
   projectValueAccess,
@@ -334,25 +333,5 @@ describe("round 2 (P1-T14): access, brand, evidence link, reasons, N", () => {
           'new row for relation "tasks" violates check constraint "tasks_deliverable_url_http"',
       }),
     ).toBe("Add a full link, starting with https://");
-  });
-
-  it("opens a new task on a plain N, never while typing (QA D7)", () => {
-    const key = (init: KeyboardEventInit, target?: Element) => {
-      const event = new KeyboardEvent("keydown", init);
-      if (target) Object.defineProperty(event, "target", { value: target });
-      return isNewTaskShortcut(event);
-    };
-    expect(key({ key: "n" })).toBe(true);
-    expect(key({ key: "N", shiftKey: true })).toBe(true);
-    expect(key({ key: "n", ctrlKey: true })).toBe(false);
-    expect(key({ key: "n", metaKey: true })).toBe(false);
-    expect(key({ key: "m" })).toBe(false);
-    expect(key({ key: "n" }, document.createElement("input"))).toBe(false);
-    expect(key({ key: "n" }, document.createElement("textarea"))).toBe(false);
-    const dialog = document.createElement("div");
-    dialog.setAttribute("role", "dialog");
-    const inside = document.createElement("button");
-    dialog.append(inside);
-    expect(key({ key: "n" }, inside)).toBe(false);
   });
 });

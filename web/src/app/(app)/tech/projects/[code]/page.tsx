@@ -14,7 +14,7 @@ import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
 import { isTop } from "@/lib/top";
-import { enumLabel, ENUM_VALUES } from "@/lib/enums";
+import { enumLabel } from "@/lib/enums";
 import { formatDateTime } from "@/lib/format";
 import {
   Fact,
@@ -31,6 +31,11 @@ import {
   ReleaseTable,
 } from "../../_components/tables";
 import { AddMilestone } from "../../_components/AddMilestone";
+import {
+  AddMember,
+  EditMilestone,
+  ProjectDetailsForm,
+} from "../../_components/ProjectForms";
 import { StepButtons, TechForm } from "../../_components/TechForm";
 import {
   loadDefects,
@@ -50,20 +55,17 @@ import {
   MILESTONE_STEP_LABEL,
   milestoneSteps,
   NO_RIGHTS,
-  type ProjectStatus,
+  projectStepLabel,
   projectSteps,
-  rowVersion,
   type RecordKind,
   TAB_LABEL,
 } from "../../_lib/model";
 import {
-  addMember,
   askApproval,
   confirmDocs,
   decideProposal,
   moveMilestone,
   moveProject,
-  saveProject,
 } from "../../actions";
 
 type Params = Promise<{ code: string }>;
@@ -82,14 +84,6 @@ export async function generateMetadata({
 
 /** How many rows of each record the project page shows; it says so when there are more. */
 const SHOWN = 10;
-
-function stepLabel(from: ProjectStatus, to: ProjectStatus): string {
-  if (to === "proposal_sent") return "Mark the proposal sent";
-  if (to === "proposal_drafting" && from === "awaiting_approval")
-    return "Take back to drafting";
-  if (to === "cancelled") return "Cancel the project";
-  return `Move to ${enumLabel("project_status", to).toLowerCase()}`;
-}
 
 /**
  * What this page shows of the proposal, which an approval is for. The database
@@ -138,8 +132,14 @@ export default async function TechProjectPage({ params }: { params: Params }) {
   if (project === "missing")
     return (
       <TechNoAccess title={`Project ${code}`} heading="Project not found">
-        There is no AI and Tech project {code} that you can see. Ask its owner
-        or your Team Lead.
+        There is no AI and Tech project {code} that you can see.{" "}
+        <Link
+          href={`/projects/${encodeURIComponent(code)}`}
+          className="text-link underline underline-offset-4"
+        >
+          Look for it under Projects
+        </Link>
+        : there you can ask for access.
       </TechNoAccess>
     );
 
@@ -314,7 +314,7 @@ export default async function TechProjectPage({ params }: { params: Params }) {
             id={project.id}
             steps={steps.map((to) => ({
               to,
-              label: stepLabel(project.status, to),
+              label: projectStepLabel(project.status, to),
             }))}
           />
         ) : null}
@@ -466,6 +466,7 @@ export default async function TechProjectPage({ params }: { params: Params }) {
                       }))}
                     />
                   ) : null}
+                  {rights.can_edit ? <EditMilestone milestone={m} /> : null}
                 </li>
               );
             })}
@@ -540,106 +541,13 @@ export default async function TechProjectPage({ params }: { params: Params }) {
           </ul>
         )}
         {rights.can_edit ? (
-          <details>
-            <summary className="text-link cursor-pointer text-sm">
-              Add a member
-            </summary>
-            <div className="mt-3">
-              <TechForm
-                action={addMember}
-                label="Add a member"
-                hidden={{ project_id: project.id }}
-                submit="Add member"
-                fields={[
-                  {
-                    name: "person_id",
-                    label: "Person",
-                    type: "select",
-                    empty: "Choose a person",
-                    options: people.map((p) => ({ id: p.id, label: p.name })),
-                    hint: "A member opens the project and works on its records. A member cannot be removed in the panel yet.",
-                    required: true,
-                  },
-                  { name: "role", label: "What they do (optional)" },
-                ]}
-              />
-            </div>
-          </details>
+          <AddMember projectId={project.id} people={people} />
         ) : null}
       </Section>
 
       {rights.can_edit ? (
         <Section id="edit" title="Change the details">
-          <TechForm
-            action={saveProject}
-            label="Change the details"
-            hidden={{ id: project.id }}
-            version={rowVersion("projects", project)}
-            submit="Save changes"
-            fields={[
-              {
-                name: "name",
-                label: "Project name",
-                value: project.name,
-                required: true,
-              },
-              {
-                name: "owner_id",
-                label: "Project owner",
-                type: "select",
-                value: project.owner_id,
-                options: [
-                  ...(people.some((p) => p.id === project.owner_id)
-                    ? []
-                    : [
-                        {
-                          id: project.owner_id,
-                          label: project.owner?.name ?? "The current owner",
-                        },
-                      ]),
-                  ...people.map((p) => ({ id: p.id, label: p.name })),
-                ],
-                required: true,
-              },
-              {
-                name: "start_on",
-                label: "Start (optional)",
-                type: "date",
-                value: project.start_on ?? "",
-              },
-              {
-                name: "target_end_on",
-                label: "Target end (optional)",
-                type: "date",
-                value: project.target_end_on ?? "",
-              },
-              {
-                name: "health",
-                label: "Health",
-                type: "select",
-                value: project.health ?? "",
-                empty: project.health ? undefined : "Not reviewed",
-                options: ENUM_VALUES.health.map((h) => ({
-                  id: h,
-                  label: enumLabel("health", h),
-                })),
-                required: true,
-              },
-              {
-                name: "health_reason",
-                label: "Why it is amber or red",
-                type: "textarea",
-                value: project.health_reason ?? "",
-              },
-              {
-                name: "description",
-                label: "Scope (optional)",
-                type: "textarea",
-                value: project.description ?? "",
-                hint: "No passwords, keys or client logins.",
-              },
-            ]}
-          />
+          <ProjectDetailsForm project={project} people={people} />
         </Section>
       ) : null}
     </div>

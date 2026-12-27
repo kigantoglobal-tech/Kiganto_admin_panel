@@ -26,6 +26,8 @@ export interface BlockerRow {
   next_action: string | null;
   resolved_at: string | null;
   created_at: string;
+  /** The version: a save over a newer one is refused. */
+  updated_at: string;
   task: {
     id: string;
     key: string;
@@ -40,7 +42,7 @@ export interface BlockerRow {
 }
 
 const COLUMNS =
-  "id, impact, status, severity, required_by, review_on, next_action, resolved_at, created_at, " +
+  "id, impact, status, severity, required_by, review_on, next_action, resolved_at, created_at, updated_at, " +
   "task:tasks(id, key, title, department_id), project:projects(id, code, name), brand:brands(id, slug, name), " +
   `raised_by:people!blockers_raised_by_fkey(${PERSON_EMBED}), owner:people!blockers_owner_id_fkey(${PERSON_EMBED}), ` +
   `needed_from:people!blockers_needed_from_id_fkey(${PERSON_EMBED})`;

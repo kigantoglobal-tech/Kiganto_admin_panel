@@ -81,7 +81,10 @@ $$;
 -- ---------------------------------------------------------------- Q-13's hours
 -- Office hours 09:30 to 18:30, Monday to Saturday. 1 January 2027 is a Friday.
 select is((select string_agg(s::text || ' ' || private.client_issue_sla_hours(s), ', ' order by s) from unnest(enum_range(null::public.severity)) s),
-          'critical 2, high 4, medium 9, low 18', 'Q-13 default: 2 and 4 working hours, 1 and 2 working days');
+          'critical 2, high 4, medium 10, low 20', 'Q-13: 2 and 4 working hours, 1 and 2 working days of 10 hours (Q-12)');
+-- This file is about the rules, not about today's defaults: it brings its own times.
+update public.settings s set value = v.value::jsonb from (values ('working_hours', '{"start": "09:30", "end": "18:30"}'),
+  ('client_issue_sla_hours', '{"critical": 2, "high": 4, "medium": 9, "low": 18}')) v(key, value) where s.key = v.key;
 select is(pg_temp.due('2027-01-01 10:00', 'critical'), 'Fri 01 12:00', 'critical: 2 working hours the same day');
 select is(pg_temp.due('2027-01-01 20:00', 'high'), 'Sat 02 13:30', 'raised in the evening: counts from the next opening');
 select is(pg_temp.due('2027-01-02 17:30', 'critical'), 'Mon 04 10:30', 'over the weekend: 1 hour on Saturday, 1 on Monday');
@@ -93,7 +96,7 @@ select is(pg_temp.due('2027-01-02 17:30', 'critical'), 'Tue 05 10:30', 'a holida
 select is(pg_temp.due('2027-01-04 11:00', 'high'), 'Tue 05 13:30', 'raised on a holiday: counts from the next working day');
 update public.settings set value = '{"critical": 1, "high": "four"}' where key = 'client_issue_sla_hours';
 select is((select string_agg(private.client_issue_sla_hours(s)::text, ',' order by s) from unnest(enum_range(null::public.severity)) s),
-          '1,4,9,18', 'the setting decides; a missing or malformed value falls back to the Q-13 default');
+          '1,4,10,20', 'the setting decides; a missing or malformed value falls back to the Q-13 default');
 update public.settings set value = '{"critical": 2, "high": 4, "medium": 9, "low": 18}' where key = 'client_issue_sla_hours';
 
 -- ---------------------------------------------------------------- roles

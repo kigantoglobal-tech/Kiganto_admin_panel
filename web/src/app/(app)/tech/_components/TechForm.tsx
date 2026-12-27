@@ -16,6 +16,8 @@ import {
 } from "@/app/(app)/tasks/_components/BlockerForms";
 import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
+import { keepTyped } from "@/lib/keep-typed";
+import { StepDates } from "./StepDates";
 
 /** What a save answers: the row's new version, or that the row was changed meanwhile. */
 export interface TechFormState extends RegisterFormState {
@@ -38,7 +40,9 @@ export interface FieldSpec {
     | "datetime-local"
     | "number"
     | "select"
-    | "checkbox";
+    | "checkbox"
+    /** The first milestones of a new project; "on" offers them ticked. */
+    | "steps";
   /** The stored value; "on" for a ticked box. */
   value?: string;
   options?: readonly Option[];
@@ -89,7 +93,10 @@ export function TechForm({
   const [aside, setAside] = useState<TechFormState | null>(null);
   const [answer, send, pending] = useActionState<TechFormState, FormData>(
     async (previous, data) => {
-      const next = await action(previous, data);
+      const next = await keepTyped(action, version ? "harmless" : "look")(
+        previous,
+        data,
+      );
       if (next.version !== undefined) {
         const saved = Object.fromEntries(
           Object.keys(current).map((name) => [
@@ -133,6 +140,17 @@ export function TechForm({
             required: field.required,
             className: INPUT,
           };
+          if (field.type === "steps")
+            return (
+              <StepDates
+                key={field.name}
+                id={id}
+                name={field.name}
+                steps={field.options?.map((step) => step.label) ?? []}
+                on={field.value === "on"}
+                error={error}
+              />
+            );
           if (field.type === "checkbox")
             return (
               <div key={field.name} className="flex flex-col gap-1">
@@ -225,22 +243,31 @@ export function TechForm({
   );
 }
 
-/** One button per next step; the refusal of any of them shows under the row. */
+/**
+ * One button per next step; the refusal of any of them shows under the row.
+ * With `from`, a step is taken only while the record still stands there.
+ */
 export function StepButtons({
   action,
   label,
   id,
+  from,
   steps,
 }: {
   action: FormAction;
   label: string;
   id: string;
+  from?: string;
   steps: readonly { to: string; label: string }[];
 }) {
-  const [state, send, pending] = useActionState(action, {});
+  const [state, send, pending] = useActionState(
+    keepTyped(action, "harmless"),
+    {},
+  );
   return (
     <form action={send} aria-label={label} className="flex flex-col gap-2">
       <input type="hidden" name="id" value={id} />
+      {from ? <input type="hidden" name="from" value={from} /> : null}
       <div className="flex flex-wrap gap-2">
         {steps.map((step) => (
           <Button

@@ -151,6 +151,7 @@ export default async function BlockerPage({
               review_on: row.review_on,
               severity: row.severity,
               status: row.status,
+              updated_at: row.updated_at,
             }}
           />
         )}

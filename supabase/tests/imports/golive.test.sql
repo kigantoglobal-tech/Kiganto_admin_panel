@@ -2,7 +2,7 @@
 -- a company was loaded (20261227031000). The whole chain, from the files to the alerts of the first month, is
 -- supabase/tests/imports/golive/rehearsal.mjs. Fictional rows in a rolled-back transaction.
 begin;
-select plan(75);
+select plan(108);
 update public.people set auth_user_id = id where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create function pg_temp.p(n int) returns uuid language sql immutable as $$ select ('a0000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
 create function pg_temp.g(n int) returns uuid language sql immutable as $$ select ('c5300000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
@@ -123,32 +123,114 @@ insert into public.invoices (brand_id, contract_id, kind, number, issued_on, amo
 select is((select status::text from public.invoices where number = 'GL/9'), 'not_sent', 'outside a file nothing is sent by itself');
 
 -- =====================================================================================================
--- 4. The first days: nothing is owed before a person opened the panel
+-- 4. The first days: owed from the day the panel was opened to people, and from the day after HR added somebody
 -- =====================================================================================================
--- Asha to Naveen of the seed have an account; the lead of a department opened it on Wednesday 6 January, an employee never.
+-- The company was loaded on Thursday 1 January 2026; whoever loads data signed in before the opening, the first Employee
+-- on Wednesday 7 January. 11 leads Studio and loaded data on the 2nd; 12 never signs in; 13 is the first Employee; 16 was
+-- added by HR on Friday the 9th; 17 was loaded with the others and joins on Monday the 12th. Monday to Saturday.
+update public.settings s set value = v.value::jsonb from (values ('daily_update_cutoff', '"18:30"'), ('daily_update_reminder', '"12:30"')) v(key, value) where s.key = v.key;
 insert into public.people (id, work_email, full_name, role, unit_id, department_id, manager_id, employment_status, joined_on, created_at, first_sign_in_at, auth_user_id)
-select pg_temp.g(v.n), v.mail, v.mail, v.role::public.app_role, d.unit_id, d.id, pg_temp.p(2), 'active', '2020-01-01', '2026-01-01', v.signed, v.account
-from (values (11, 'gl.studio@kigantoglobal.test', 'team_lead', timestamptz '2026-01-07 09:30+05:30', pg_temp.g(11)), (12, 'gl.never@kigantoglobal.test', 'employee', null, null),
-             (13, 'gl.old@kigantoglobal.test', 'employee', null, pg_temp.g(13))) v(n, mail, role, signed, account) join public.departments d on d.code = 'studio';
+select pg_temp.g(v.n), v.mail, v.mail, v.role::public.app_role, d.unit_id, d.id, pg_temp.p(2), 'active', v.joined::date, v.added::timestamptz, v.signed, v.account
+from (values (11, 'gl.studio@kigantoglobal.test', 'team_lead', '2020-01-01', '2026-01-01', timestamptz '2026-01-02 09:30+05:30', pg_temp.g(11)), (12, 'gl.never@kigantoglobal.test', 'employee', '2020-01-01', '2026-01-01', null, null),
+             (13, 'gl.old@kigantoglobal.test', 'employee', '2020-01-01', '2026-01-01', null, null), (16, 'gl.added@kigantoglobal.test', 'employee', '2020-01-01', '2026-01-09 15:00+05:30', null, null),
+             (17, 'gl.later@kigantoglobal.test', 'employee', '2026-01-12', '2026-01-01', null, null)) v(n, mail, role, joined, added, signed, account) join public.departments d on d.code = 'studio';
 update public.departments set lead_person_id = pg_temp.g(11), created_at = '2026-01-01' where code = 'studio';
-select is(array(select work.in_panel_on(p, d::date) from unnest(array[pg_temp.g(11), pg_temp.g(12), pg_temp.g(13), pg_temp.g(99)]) with ordinality u(p, o), unnest('{2026-01-06,2026-01-07}'::text[]) d order by o, d),
-  '{f,t,f,f,t,t,f,f}', 'from the day of the first sign-in; never without an account; an account from before that was kept counts');
+update public.people set auth_user_id = null, first_sign_in_at = null where role = 'employee';
+update public.settings set value = '""' where key = 'panel_opened_on';  -- the seed's company opened long ago
+update public.people set first_sign_in_at = null where id = pg_temp.g(11);
+update public.people set first_sign_in_at = '2026-01-02 09:30+05:30' where id = pg_temp.g(11);
+create function pg_temp.missing_now() returns text language sql stable as $$ select count(*)::text from alerts.rule_daily_update_missing(now()) $$;
+select is(work.panel_opened_on(), null, 'no Employee signed in, only a Team Lead who loads data: the panel is not open yet');
+select is((select count(*) from public.people p where work.in_panel_on(p.id, '2026-01-06')), 0::bigint, 'and nobody owes anything, whoever loads data included');
+update public.people set first_sign_in_at = '2026-01-07 09:30+05:30' where id = pg_temp.g(13);
+update public.people set auth_user_id = id where id = pg_temp.g(13);
+select is(work.panel_opened_on(), '2026-01-07'::date, 'the day the first Employee signed in, not the day a Team Lead did to load data');
+select is((select l.after ->> 'value' || ' ' || coalesce(l.actor_id::text, 'by itself') from public.audit_log l where l.table_name = 'settings' and l.after ->> 'key' = 'panel_opened_on' order by l.id desc limit 1), '2026-01-07 by itself', 'written down once, and to the audit log');
+-- M-1 of the review of round 2: no role that changes later moves it, in either direction, nor does a later sign-in.
+create function pg_temp.owes() returns text language sql stable as $$
+  select work.panel_opened_on() || ' ' || (select count(*) from public.people p, generate_series(timestamp '2025-10-01', '2026-01-31', '1 day') d where p.id in (pg_temp.g(11), pg_temp.g(12), pg_temp.g(13), pg_temp.g(17)) and work.in_panel_on(p.id, d::date)) $$;
+create temp table owed_before on commit drop as select pg_temp.owes() as v;
+update public.people set first_sign_in_at = '2025-11-17 09:30+05:30' where id = pg_temp.p(6);
+select is(pg_temp.golive_act(11, format('update public.people set role = ''employee'' where id = %L returning role', pg_temp.p(6))), 'employee', 'HR makes an Employee of the Sales Executive who signed in weeks before to load data');
+select is(pg_temp.owes(), (select v from owed_before), 'M-1: the opening stays, and nobody owes a day more');
+update public.people set role = 'team_lead' where id = pg_temp.g(13);
+select is(pg_temp.owes(), (select v from owed_before), 'M-1: it stays when the only Employee who signed in is promoted, and everybody still owes');
+update public.people set role = 'employee' where id = pg_temp.g(13);
+update public.people set role = 'sales_exec' where id = pg_temp.p(6);
+update public.people set first_sign_in_at = '2026-01-05 09:30+05:30' where id = pg_temp.p(10);
+select is(pg_temp.owes(), (select v from owed_before), 'M-1: it stays when another Employee signs in');
+-- An Employee who looked in too early: the Founder or the Business Head corrects it, nobody else.
+create function pg_temp.open_as(n int, v text) returns text language sql as $$
+  select coalesce(pg_temp.golive_act(n, format('update public.settings set value = %L where key = ''panel_opened_on'' returning value #>> ''{}''', to_jsonb(v))), 'nothing changed') $$;
+select is(array(select pg_temp.open_as(n, '2026-01-01') from unnest('{3,4,5,6,7,8,9,10,11,12,13,14}'::int[]) n), array_fill('nothing changed'::text, array[12]), 'the other twelve roles cannot move it, HR and the Portal Admin included');
+select is(pg_temp.open_as(2, '2026-01-12'), '2026-01-12', 'the Business Head can');
+select is(work.panel_opened_on(), '2026-01-12'::date, 'and it counts at once');
+select is(pg_temp.open_as(1, '2026-01-07'), '2026-01-07', 'so can the Founder');
+select is((select string_agg(right(l.actor_id::text, 2) || ' ' || (l.before ->> 'value') || ' to ' || (l.after ->> 'value'), ', ' order by l.id) from public.audit_log l where l.table_name = 'settings' and l.after ->> 'key' = 'panel_opened_on' and l.actor_id is not null),
+  '02 2026-01-07 to 2026-01-12, 01 2026-01-12 to 2026-01-07', 'and the audit log says who did, from what to what');
+select is(array(select pg_temp.open_as(1, v) from unnest('{4 January,2026-02-30,2019-12-31}'::text[]) v) || (pg_temp.open_as(1, (pg_temp.today() + 367)::text) like '22023: The value must be a day from 1 Jan 2020 to %')::text,
+  array['22023: The value must be a day, such as 2027-01-04.', '22023: The value must be a day, such as 2027-01-04.', '22023: The value must be a day from 1 Jan 2020 to ' || to_char(pg_temp.today() + 366, 'FMDD Mon YYYY') || '.', 'true'], 'only a day, and none of another age');
+select is(pg_temp.open_as(1, (pg_temp.today() + 7)::text), (pg_temp.today() + 7)::text, 'go-live day can be entered beforehand');
+select is(pg_temp.missing_now(), '0', 'until then nobody owes anything');
+update public.people set first_sign_in_at = null where id = pg_temp.p(10);
+update public.people set first_sign_in_at = now() where id = pg_temp.p(10);
+select is(work.panel_opened_on(), pg_temp.today() + 7, 'and an Employee who signs in before does not move it');
+select is(pg_temp.open_as(1, ''), '', 'it can be emptied');
+select is(work.panel_opened_on(), null, 'then it is not open, until the next first sign-in of an Employee');
+update public.settings set value = '"2026-01-07"' where key = 'panel_opened_on';
+select is((select string_agg(right(q.id::text, 2) || ' ' || coalesce((select min(d)::date::text from generate_series(timestamp '2025-12-20', '2026-01-31', '1 day') d where work.in_panel_on(q.id, d::date)), 'never'), ', ' order by q.id)
+           from (select pg_temp.g(n) as id from unnest('{11,12,13,16,17,99}'::int[]) n) q),
+  '11 2026-01-07, 12 2026-01-07, 13 2026-01-07, 16 2026-01-10, 17 2026-01-12, 99 never', 'from the opening; after it from the day after HR added somebody; not before the joining date; signed in or not');
 create function pg_temp.missing(p_now timestamptz) returns text language sql as $$
-  select string_agg(right(x.record_id::text, 2) || ' ' || split_part(x.dedupe_key, ':', 3), ', ' order by x.dedupe_key) from alerts.rule_daily_update_missing(p_now) x where x.record_id in (pg_temp.g(11), pg_temp.g(12)) $$;
-select is(pg_temp.missing('2026-01-06 19:15+05:30'), null, 'no daily update is asked for before that');
-select is(pg_temp.missing('2026-01-08 19:15+05:30'), '11 2026-01-07, 11 2026-01-08', 'from that day on it is, and never for whoever did not sign in');
+  select string_agg(right(x.record_id::text, 2) || ' ' || split_part(x.dedupe_key, ':', 3), ', ' order by x.dedupe_key) from alerts.rule_daily_update_missing(p_now) x where x.record_id in (pg_temp.g(11), pg_temp.g(12), pg_temp.g(16), pg_temp.g(17)) $$;
+select is(pg_temp.missing('2026-01-06 18:45+05:30'), null, 'no daily update is asked for before the opening');
+select is(pg_temp.missing('2026-01-07 18:29+05:30'), null, 'on the opening day nor before 18:30');
+select is(pg_temp.missing('2026-01-07 18:31+05:30'), '11 2026-01-07, 12 2026-01-07', 'then it is, also from whoever never signed in, and only for that day');
 insert into public.alerts (rule_code, dedupe_key, record_type, record_id, owner_id, severity, title, detail, link_path) values
   ('daily_update_missing', 'daily_update_missing:' || pg_temp.g(12) || ':2026-01-05', 'person', pg_temp.g(12), pg_temp.g(12), 'low', 'x', 'x', '/updates');
-select is(pg_temp.missing('2026-01-08 19:15+05:30'), '11 2026-01-07, 11 2026-01-08', 'an alert of before this rule closes itself');
-select is((select count(*) from alerts.rule_weekly_summary_missing('2026-01-12 11:15+05:30') x where x.department_id = (select id from public.departments where code = 'studio')), 0::bigint, 'no summary for the week in which the Team Lead came');
-select is((select x.dedupe_key ~ '2026-01-19$' from alerts.rule_weekly_summary_missing('2026-01-19 11:15+05:30') x where x.department_id = (select id from public.departments where code = 'studio')), true, 'the next week has one');
-select is((select count(*) from kpi.summaries_due('2026-01-12', '2026-01-12') x where x is not null and exists (select 1 from public.departments d where d.code = 'studio' and x::text ~ d.id::text)), 0::bigint, 'nor does the KPI count it');
+select is(pg_temp.missing('2026-01-08 18:45+05:30'), '11 2026-01-07, 11 2026-01-08, 12 2026-01-07, 12 2026-01-08', 'an alert for a day before the opening closes itself');
+select is(pg_temp.missing('2026-01-12 18:45+05:30'), (select string_agg(n || ' 2026-01-' || d, ', ' order by n, d) from (values (11, '{07,08,09,10,12}'::text[]), (12, '{07,08,09,10,12}'), (16, '{10,12}'), (17, '{12}')) v(n, days), unnest(days) d),
+  'who was added on Friday owes from Saturday, who joins on Monday from Monday, nobody on Sunday');
+-- The reminder: in the bell for who has an account, by email to who never signed in. Not on the day somebody was added.
+select is(private.send_update_reminders('2026-01-06 12:30+05:30'), 0, 'no reminder before the opening');
+select is(private.send_update_reminders('2026-01-09 12:29+05:30'), 0, 'none before 12:30');
+select is(private.send_update_reminders('2026-01-09 12:30+05:30'), 3, 'at 12:30 to the three who owe one, not to who is added that day or joins later');
+update public.notifications set created_at = '2026-01-09 12:30+05:30' where kind = 'daily_update_reminder' and link_query = 'view=mine&date=2026-01-09';
+select is((select string_agg(concat_ws(' ', right(n.recipient_id::text, 2), x.o_action, x.o_detail), ', ' order by n.recipient_id) from public.notifications n, delivery.plan(n, 'email', '2026-01-09 12:31+05:30') x
+           where n.kind = 'daily_update_reminder' and n.link_query = 'view=mine&date=2026-01-09'), '11 skip off, 12 send, 13 skip off', 'by email only to who never signed in');
+insert into public.notifications (recipient_id, kind, reason, title, link_path, priority, created_at) values (pg_temp.g(12), 'task_due_soon', 'owner', 'x', '/tasks', 'low', '2026-01-09 12:30+05:30');
+select is((select concat_ws(' ', x.o_action, x.o_detail) from public.notifications n, delivery.plan(n, 'email', '2026-01-09 12:31+05:30') x where n.recipient_id = pg_temp.g(12) and n.kind = 'task_due_soon'), 'skip off', 'and nothing else that has no email');
+do $$ begin perform private.send_update_reminders((d::date + time '12:30') at time zone 'Asia/Kolkata') from generate_series(timestamp '2026-01-01', '2026-01-24', '1 day') d; end $$;
+select is((select string_agg(x.who || ' ' || x.days, ', ' order by x.who) from (
+             select right(n.recipient_id::text, 2) as who, case when right(n.recipient_id::text, 2) = '13' then count(*)::text else string_agg(right(n.link_query, 2), ' ' order by n.link_query) end as days
+             from public.notifications n where n.kind = 'daily_update_reminder' and n.recipient_id in (pg_temp.g(12), pg_temp.g(13), pg_temp.g(16), pg_temp.g(17)) group by 1, n.recipient_id) x),
+  '12 07 08 09 10 12, 13 16, 16 10 12 13 14 15, 17 12 13 14 15 16', 'who never signed in is reminded on the first five working days from when they owe one, who has an account every day');
+select is(array(select distinct right(x.record_id::text, 2) from alerts.rule_daily_update_missing('2026-01-24 18:45+05:30') x where x.record_id in (pg_temp.g(12), pg_temp.g(16)) and x.dedupe_key like '%2026-01-24' order by 1), '{12,16}', 'their update still counts as missing after that');
+-- A Team Lead's weekly summary.
+create function pg_temp.studio_due(p_now timestamptz) returns text language sql as $$
+  select string_agg(split_part(x.dedupe_key, ':', 3), ', ') from alerts.rule_weekly_summary_missing(p_now) x where x.department_id = (select id from public.departments where code = 'studio') $$;
+select is(pg_temp.studio_due('2026-01-12 11:15+05:30'), null, 'no summary for the week in which the panel was opened');
+select is(pg_temp.studio_due('2026-01-19 11:15+05:30'), '2026-01-19', 'the first full week has one');
+update public.people set first_sign_in_at = null, auth_user_id = null where id = pg_temp.g(11);
+select is(pg_temp.studio_due('2026-01-19 11:15+05:30'), '2026-01-19', 'also when the Team Lead never signed in');
+update public.people set created_at = '2026-01-13 10:00+05:30' where id = pg_temp.g(11);
+select is(pg_temp.studio_due('2026-01-19 11:15+05:30'), null, 'a Team Lead added on Tuesday the 13th owes none for that week');
+select is(pg_temp.studio_due('2026-01-26 11:15+05:30'), '2026-01-26', 'and one for the week after');
+update public.people set created_at = '2026-01-01', first_sign_in_at = '2026-01-02 09:30+05:30', auth_user_id = id where id = pg_temp.g(11);
+select is((select count(*) from kpi.summaries_due('2026-01-12', '2026-01-12') x where x is not null and exists (select 1 from public.departments d where d.code = 'studio' and x::text ~ d.id::text)), 0::bigint, 'nor does the KPI count the week of the opening');
 insert into public.daily_updates (id, person_id, work_date, is_late, submitted_at, created_at) values (pg_temp.g(15), pg_temp.g(11), '2026-01-08', false, '2026-01-08 18:00+05:30', '2026-01-08 18:00+05:30');
-select is((select string_agg((f).num || '/' || (f).den, ' ' order by (f).num) from (select unnest(kpi.delivery_update_facts('2026-01-05', '2026-01-08')) as f) x where (f)::text ~ 'c5300000-0000-4000-8000-00000000001[125]'), '0/1 1/1', 'the KPI counts two days of the lead, not the four of the week, and nobody who has no account');
-update public.people set first_sign_in_at = now() - interval '1 day' where id = pg_temp.g(11);
-select is(pg_temp.golive_act(1, format('select string_agg(distinct b.status, '' '') from public.daily_update_board(%L, %L) b where b.person_id = %L', pg_temp.today() - 9, pg_temp.today() - 2, pg_temp.g(11))), 'not_due', 'the board says not due for the days before');
+select is((select string_agg((f).num || '/' || (f).den, ' ' order by (f).num) from (select unnest(kpi.delivery_update_facts('2026-01-05', '2026-01-08')) as f) x where (f)::text ~ 'c5300000-0000-4000-8000-00000000001[125]'), '0/1 0/1 0/1 1/1',
+  'the KPI counts the two days from the opening, for the lead and for who never signed in, not the four of the week');
+-- The pages, on the day after an opening.
+update public.settings set value = to_jsonb((pg_temp.today() - 1)::text) where key = 'panel_opened_on';
+select is(pg_temp.golive_act(1, format('select string_agg(distinct b.status, '' '') from public.daily_update_board(%L, %L) b where b.person_id in (%L, %L)', pg_temp.today() - 9, pg_temp.today() - 2, pg_temp.g(11), pg_temp.g(12))), 'not_due', 'the board says not due for the days before');
+insert into public.brand_members (brand_id, person_id, role_on_brand, from_date) select b.id, pg_temp.g(12), 'executor', pg_temp.today() - 9 from public.brands b where b.slug = 'gl-anvi';
+select is(pg_temp.golive_act(1, format('select string_agg(distinct w.status, '' '') from public.brand_work_lines((select id from public.brands where slug = ''gl-anvi''), %L, %L) w where w.person_id = %L', pg_temp.today() - 9, pg_temp.today() - 2, pg_temp.g(12))), 'not_due', 'so does the work on a brand');
 select is(pg_temp.golive_act(1, 'select string_agg(distinct w.status, '' '') from public.weekly_summary_board(6) w where w.department_name = ''Studio'''), 'not_due', 'and for the weeks before');
 select is(pg_temp.golive_act(1, 'select public.home_section(''{weekly-summaries}'') -> ''tiles'' -> ''weekly-summaries'' -> ''keys''') ~ 'missing.*due.*missing', false, 'the home page asks for none of them');
+update public.settings set value = to_jsonb((pg_temp.today() - 9)::text) where key = 'panel_opened_on';
+select is(pg_temp.golive_act(1, format('select string_agg(distinct b.status, '' '') from public.daily_update_board(%L, %L) b where b.person_id = %L and b.status not in (''off'', ''leave'')', pg_temp.today() - 9, pg_temp.today() - 2, pg_temp.g(12))), 'missing', 'and missing from the opening on for who never signed in');
+update public.people set auth_user_id = id where id = pg_temp.p(10);
 
 -- =====================================================================================================
 -- 5. Monthly reports of clients from before the panel
@@ -215,7 +297,7 @@ insert into twice_all (o, sheet, headers, line) values
   (34, 'creators', 'name,handle,platform,sector_code', 'Twice|@Twice.Creator|instagram|food'), (35, 'studio_items', 'brand_slug,category_code,type,title,owner_work_email,due_on', 'gl-twice|gl_cat|shoot|Twice|jai.test@kigantoglobal.test|{later}'),
   (36, 'competitors', 'brand_slug,name', 'gl-twice|Rival'), (37, 'kpi_targets', 'kpi_code,scope_type,period_type,target_value,effective_from', 'FND-07|company|week|90|{first}'),
   (38, 'requisitions', 'department_code,role_title,skills,urgency,reason', 'seo|Analyst|sql;seo|High|Growth'), (39, 'qc_templates', 'name,applies_to,items', '{qc}'),
-  (40, 'client_issues', 'brand_slug,raised_on,channel,summary,severity,owner_work_email', 'gl-twice|{today} 09:00|Email|Late|High|harish.test@kigantoglobal.test'),
+  (40, 'client_issues', 'brand_slug,raised_on,channel,summary,severity,owner_work_email', 'gl-twice|{yesterday} 09:00|Email|Late|High|harish.test@kigantoglobal.test'),
   (41, 'content_items', 'brand_slug,format,title,planned_publish_at,owner_work_email', 'gl-twice|post|Twice|{later} 10:00|jai.test@kigantoglobal.test');
 do $$
 declare
@@ -225,7 +307,7 @@ declare
 begin
   for r in select * from pg_temp.twice_all order by o loop
     n := case when r.sheet = 'people_private' then 11 else 1 end;
-    v := replace(replace(replace(replace(r.line, '{later}', (pg_temp.today() + 20)::text), '{today}', pg_temp.today()::text), '{first}', date_trunc('week', pg_temp.today() + 7)::date::text), '{qc}', 'Twice|ad_creative|[{"code": "one", "question": "Is it right?", "required": true}]');
+    v := replace(replace(replace(replace(r.line, '{later}', (pg_temp.today() + 20)::text), '{yesterday}', (pg_temp.today() - 1)::text), '{first}', date_trunc('week', pg_temp.today() + 7)::date::text), '{qc}', 'Twice|ad_creative|[{"code": "one", "question": "Is it right?", "required": true}]');
     v := replace(v, '{deal}', coalesce((select o.code from public.opportunities o where o.company_name = 'Twice Deal' limit 1), 'none'));
     v := replace(v, '{project}', coalesce((select p.code from public.projects p where p.name = 'Twice' limit 1), 'none'));
     v := replace(v, '{site}', coalesce((select s.id::text from public.seo_sites s where s.domain = 'twice.example' limit 1), 'none'));
@@ -271,9 +353,9 @@ select is(pg_temp.golive_act(14, format('select private.import_seen_before(null,
   || pg_temp.golive_act(1, format('select private.import_seen_before(null, ''people_private'', %L)::text', (select i.file_sha256 from public.imports i where i.sheet = 'people_private' and i.status = 'applied' limit 1))), '[][]', 'whoever guesses a file of private details is told nothing');
 
 -- G-7: a Team Lead who is replaced. The former one missed the weeks, and the audit log knows who led then.
-update public.people set first_sign_in_at = '2020-01-01' where id = pg_temp.g(11);
+update public.settings set value = '"2020-01-01"' where key = 'panel_opened_on';  -- the panel is open since then
 insert into public.people (id, work_email, full_name, role, unit_id, department_id, manager_id, employment_status, joined_on, created_at, first_sign_in_at)
-select pg_temp.g(14), 'gl.newlead@kigantoglobal.test', 'New Lead', 'team_lead', d.unit_id, d.id, pg_temp.p(2), 'active', '2020-01-01', '2026-01-01', now() - interval '1 day' from public.departments d where d.code = 'studio';
+select pg_temp.g(14), 'gl.newlead@kigantoglobal.test', 'New Lead', 'team_lead', d.unit_id, d.id, pg_temp.p(2), 'active', '2020-01-01', now() - interval '1 day', now() - interval '1 day' from public.departments d where d.code = 'studio';
 create function pg_temp.kpi_studio() returns text language sql as $$
   select string_agg(right(x.t[2], 2) || '/' || x.t[3], ' ') from (select string_to_array(btrim(s::text, '()'), ',') as t from public.departments d, kpi.summaries_due(pg_temp.today() - 40, pg_temp.today() - 8) s where d.code = 'studio') x where x.t[1] = (select id::text from public.departments where code = 'studio') $$;
 create function pg_temp.board() returns text language sql as $$

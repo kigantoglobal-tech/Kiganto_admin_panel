@@ -4,6 +4,7 @@ import { Check, Circle, SkipForward } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
+import { answerOr, asMessage } from "@/lib/keep-typed";
 import { setStepDone, skipStep } from "./get-started-actions";
 
 /**
@@ -35,15 +36,11 @@ export function GetStartedStepControls({
   function run(action: () => Promise<{ ok: boolean; message?: string }>) {
     setError(null);
     startTransition(async () => {
-      try {
-        const result = await action();
-        if (result.ok) {
-          setSkipping(false);
-          router.refresh();
-        } else setError(result.message ?? "The step could not be saved.");
-      } catch {
-        setError("The step could not be saved. Try again in a moment.");
-      }
+      const result = await answerOr(action(), asMessage, "harmless");
+      if (result.ok) {
+        setSkipping(false);
+        router.refresh();
+      } else setError(result.message ?? "The step could not be saved.");
     });
   }
 

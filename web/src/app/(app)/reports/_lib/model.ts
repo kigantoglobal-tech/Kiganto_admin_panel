@@ -150,6 +150,21 @@ export function detailWords(detail: string | null): string | null {
   return DETAILS[detail] ?? "The service did not take it";
 }
 
+/**
+ * When a contact that is ticked now gets the first daily report. The job opens
+ * the day's reports for two hours after their time (private.client_reports_tick).
+ */
+export function firstDailyWords(time: string | null): string {
+  const [hour, minute] = (time ?? "").split(":").map(Number);
+  // Past midnight no report is opened any more.
+  const until = !time
+    ? "less than two hours after the daily reports go out"
+    : hour < 22
+      ? `before ${String(hour + 2).padStart(2, "0")}:${String(minute).padStart(2, "0")} India time`
+      : "before midnight";
+  return `A contact ticked ${until} can get a report the same day. Ticked later, the first one goes out the next day.`;
+}
+
 /** A daily report goes out on the day it is due only (India time); the database decides to the minute. */
 export function sendsToday(
   report: Pick<ReportRef, "kind" | "due_at">,

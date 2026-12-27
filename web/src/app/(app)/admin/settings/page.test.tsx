@@ -115,6 +115,18 @@ const ROWS = [
       },
     },
   ),
+  row(
+    "meta_attribution",
+    { click_days: 28, view_days: 0 },
+    { type: "group", fields: [] },
+    { in_use: false },
+  ),
+  row(
+    "internal_brands_in_revenue",
+    true,
+    { type: "yes_no" },
+    { in_use: false },
+  ),
   row("a_later_key", { at: "10:00", on: true, times: 3 }, null),
 ];
 
@@ -179,6 +191,23 @@ describe("/admin/settings", () => {
     expect(
       card("holidays").getByText(/No holiday from today on is recorded/),
     ).toBeInTheDocument();
+  });
+
+  it("what nothing reads is said to be fixed, and has no field (audit A-10)", async () => {
+    await renderAs("founder");
+    for (const [key, text] of [
+      ["meta_attribution", /7 days after a click and 1 day after a view/],
+      ["internal_brands_in_revenue", /They never count in revenue/],
+    ] as const) {
+      const own = card(key);
+      expect(own.getByText(text)).toBeInTheDocument();
+      expect(own.queryByRole("button")).toBeNull();
+      expect(own.queryByRole("textbox")).toBeNull();
+      expect(own.queryByText("Affects:")).toBeNull();
+      expect(own.queryByText("Not used yet:")).toBeNull();
+      // Not the stored value, which is not what holds.
+      expect(own.queryByText("Now:")).toBeNull();
+    }
   });
 
   it("the Business Head reads the log too, so the earlier changes are asked for (note 15)", async () => {
@@ -344,6 +373,44 @@ describe("/admin/settings", () => {
     );
   });
 
+  it("the opening day is a day, asked about once more, and may be empty", async () => {
+    const DAY = {
+      type: "date",
+      earliest: "2020-01-01",
+      days_ahead: 366,
+      empty: true,
+    };
+    answers.settings_overview.data = [row("panel_opened_on", "", DAY)];
+    saveSetting
+      .mockResolvedValueOnce({ confirm: true })
+      .mockResolvedValueOnce({ saved: true });
+    await renderAs("business_head");
+    const opened = card("panel_opened_on");
+    const field = opened.getByLabelText("Day the panel was opened");
+    expect(field).toHaveAttribute("type", "date");
+    expect(field).toHaveValue("");
+    fireEvent.change(field, { target: { value: "2027-01-04" } });
+    fireEvent.click(
+      opened.getByRole("button", { name: "Save Day the panel was opened" }),
+    );
+    expect(
+      await opened.findByRole("group", {
+        name: "Change Day the panel was opened?",
+      }),
+    ).toHaveTextContent("everybody owes a daily update");
+    fireEvent.click(opened.getByRole("button", { name: "Change it" }));
+    await waitFor(() =>
+      expect(saveSetting).toHaveBeenLastCalledWith(
+        expect.objectContaining({ value: "2027-01-04", confirmed: true }),
+      ),
+    );
+    // Who only reads it: the day in words, or that there is none.
+    expect(valueText({ type: "date" }, "2027-01-04")).toMatch(/4 Jan/);
+    expect(valueText({ type: "date" }, "")).toBe("Not set");
+    // Taken out again: an empty text, not a missing value.
+    expect(fromDraft({ type: "date" }, "")).toEqual({ value: "" });
+  });
+
   it("the way to all changes stays when no earlier change is at hand", async () => {
     answers.config_changes.data = [];
     await renderAs("founder");
@@ -395,7 +462,7 @@ describe("the words and the values", () => {
   it("reads the seed, and has words for the keys of today", () => {
     // Not every key: one that a later task adds shows by its description.
     expect(seeded.length).toBeGreaterThanOrEqual(25);
-    expect(seeded.filter(({ key }) => key in KEYS)).toHaveLength(26);
+    expect(seeded.filter(({ key }) => key in KEYS)).toHaveLength(28);
   });
 
   it.each(seeded)("$key: the fields give back the stored value", (item) => {

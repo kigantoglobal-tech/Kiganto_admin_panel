@@ -5,6 +5,8 @@
 -- Fictional fixtures, fixed times, one transaction rolled back; nothing reaches pg_net.
 begin;
 select plan(71);
+-- This file is about the rules, not about today's defaults: it brings its own times.
+update public.settings s set value = v.value::jsonb from (values ('working_hours', '{"start": "09:30", "end": "18:30"}')) v(key, value) where s.key = v.key;
 
 create function pg_temp.ist(t text) returns timestamptz language sql immutable as $$
   select (t::timestamp at time zone 'Asia/Kolkata') $$;

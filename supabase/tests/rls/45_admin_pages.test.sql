@@ -3,6 +3,9 @@
 -- 01 Founder, 02 Business Head, 09 Team Lead, 14 Portal Admin (seed). Everything is rolled back.
 begin;
 select plan(92);
+-- This file is about the rules, not about today's defaults: it brings its own times.
+update public.settings s set value = v.value::jsonb from (values ('daily_update_cutoff', '"19:00"'),
+  ('daily_update_reminder', '"18:00"')) v(key, value) where s.key = v.key;
 
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';

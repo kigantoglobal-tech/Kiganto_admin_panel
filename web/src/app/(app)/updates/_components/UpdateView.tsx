@@ -2,6 +2,7 @@ import { keyId } from "@/components/threads/model";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { formatDate, formatDateTime, MISSING_LABEL } from "@/lib/format";
 import type { UpdateDetail } from "../_lib/data";
+import { lineHours, lineName } from "../_lib/lines";
 import type { DeptField } from "../_lib/schema";
 import { updateLabel } from "./TeamBoard";
 
@@ -80,6 +81,16 @@ export function UpdateView({
             value={value === null || value === undefined ? null : String(value)}
           />
         ))}
+        <Row
+          label="Time per task or client"
+          value={
+            update.lines === null
+              ? "Could not be loaded. Reload the page."
+              : update.lines
+                  .map((line) => `${lineName(line)}: ${lineHours(line)}`)
+                  .join("\n") || null
+          }
+        />
       </dl>
       <p className="text-muted-foreground text-xs">
         To talk about this update, use its remark button. Only{" "}

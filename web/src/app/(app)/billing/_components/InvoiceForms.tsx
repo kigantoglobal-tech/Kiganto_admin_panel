@@ -1,6 +1,6 @@
 "use client";
 
-import { type ComponentProps, useActionState } from "react";
+import { type ComponentProps, useActionState, useState } from "react";
 import type { RegisterFormState } from "@/app/(app)/blockers/actions";
 import {
   Field,
@@ -10,6 +10,7 @@ import {
 } from "@/app/(app)/tasks/_components/BlockerForms";
 import { Button } from "@/components/ui/button";
 import { ENUM_VALUES, enumLabel } from "@/lib/enums";
+import { type Again, keepTyped } from "@/lib/keep-typed";
 import {
   cancelPayment,
   createInvoice,
@@ -53,9 +54,10 @@ function useBillingForm(
     state: RegisterFormState,
     formData: FormData,
   ) => Promise<RegisterFormState>,
+  again: Again = "harmless",
 ) {
   const [state, submit, pending] = useActionState<RegisterFormState, FormData>(
-    action,
+    keepTyped(action, again),
     {},
   );
   return {
@@ -132,7 +134,10 @@ export function CreateInvoiceForm({
   billTo: string;
   start: InvoiceValues;
 }) {
-  const { state, submit, pending, v, f } = useBillingForm(createInvoice);
+  const { state, submit, pending, v, f } = useBillingForm(
+    createInvoice,
+    "once",
+  );
   return (
     <form action={submit} className={FORM} aria-label="Add an invoice">
       <Field id="invoice-bill_to" label="Bill to" error={f.bill_to}>
@@ -269,6 +274,12 @@ function PaymentFields({
   v: Record<string, string>;
   f: Record<string, string>;
 }) {
+  // The question a tick answered stays with the tick when no answer came.
+  const [last, setLast] = useState(f.confirm_duplicate);
+  if (f.confirm_duplicate && f.confirm_duplicate !== last)
+    setLast(f.confirm_duplicate);
+  const question =
+    f.confirm_duplicate ?? (v.confirm_duplicate === "yes" ? last : undefined);
   return (
     <>
       <Field
@@ -345,20 +356,26 @@ function PaymentFields({
           className={INPUT}
         />
       </Field>
-      {f.confirm_duplicate ? (
+      {question ? (
         <div className="flex flex-col gap-1">
           <p
             id={`${prefix}-duplicate`}
             role="alert"
             className="text-status-critical text-sm"
           >
-            {f.confirm_duplicate}
+            {question}
           </p>
+          <input
+            type="hidden"
+            name="confirmed_figures"
+            value={v.confirmed_figures ?? ""}
+          />
           <label className="flex items-start gap-2 text-sm">
             <input
               type="checkbox"
               name="confirm_duplicate"
               value="yes"
+              defaultChecked={v.confirm_duplicate === "yes"}
               className="mt-0.5"
               aria-describedby={`${prefix}-duplicate`}
             />
@@ -381,7 +398,10 @@ export function PaymentForm({
   /** The balance in rupees, offered as the amount; empty when it is not known. */
   left: string;
 }) {
-  const { state, submit, pending, v, f } = useBillingForm(recordPayment);
+  const { state, submit, pending, v, f } = useBillingForm(
+    recordPayment,
+    "once",
+  );
   return (
     <form action={submit} className={FORM} aria-label="Record a payment">
       <input type="hidden" name="id" value={id} />
@@ -470,7 +490,7 @@ export function CancelPaymentForm({ id }: { id: string }) {
 }
 
 export function VoidInvoiceForm({ id }: { id: string }) {
-  const { state, submit, pending, f } = useBillingForm(voidInvoice);
+  const { state, submit, pending, v, f } = useBillingForm(voidInvoice);
   return (
     <form action={submit} className={FORM} aria-label="Void the invoice">
       <input type="hidden" name="id" value={id} />
@@ -480,6 +500,7 @@ export function VoidInvoiceForm({ id }: { id: string }) {
             type="checkbox"
             name="confirm"
             value="yes"
+            defaultChecked={v.confirm === "yes"}
             className="mt-0.5"
             aria-describedby={f.confirm ? "void-error" : undefined}
             aria-invalid={f.confirm ? true : undefined}

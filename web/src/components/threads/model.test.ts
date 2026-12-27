@@ -6,10 +6,12 @@ import {
   badgeName,
   badgeTone,
   buildTimeline,
+  canMute,
   canRaiseTyped,
   conversationOf,
   type DbRights,
   defaultReplyTarget,
+  editRule,
   goToHref,
   groupConversations,
   initials,
@@ -23,9 +25,13 @@ import {
   outlineTargets,
   type ParticipantRow,
   passesFilter,
+  reactionsByMessage,
+  type RecordRef,
+  removeRule,
   replyRecipients,
   type ThreadRow,
   toldLine,
+  withReaction,
 } from "./model";
 
 const ME = "a0000000-0000-4000-8000-000000000002";
@@ -117,6 +123,69 @@ describe("conversation keys", () => {
     expect(goToHref({ ...project, anchor: "blocker:x" }, "Store")).toBe(
       "/projects",
     );
+  });
+
+  it("leads Go to to the exact record, not to its list (audit S-7)", () => {
+    const at = (
+      recordType: string,
+      anchor: string | null,
+      ref: RecordRef = {},
+    ) =>
+      goToHref(
+        { recordType, recordId: BRAND, pageKey: null, anchor },
+        "X",
+        ref,
+      );
+    const brand = { slug: "demo-foods" };
+    for (const [got, href] of [
+      [at("opportunity", null, { code: "OPP-1" }), "/sales/OPP-1"],
+      [
+        at("opportunity", `sow_item:${ME}`, { code: "OPP-1" }),
+        "/sales/OPP-1#sow",
+      ],
+      [
+        at("opportunity", `onboarding_item:${ME}`, { code: "OPP-1" }),
+        "/sales/OPP-1#onboarding",
+      ],
+      // A deal whose code cannot be read: the list, as before.
+      [at("opportunity", null), "/sales"],
+      [at("project", null, { code: "PRJ-1" }), "/projects/PRJ-1"],
+      [at("project", `milestone:${ME}`, { code: "PRJ-1" }), "/projects/PRJ-1"],
+      [at("meeting", null), `/calendar/${BRAND}`],
+      [at("brand", `sow_item:${ME}`, brand), `/brands/demo-foods?line=${ME}`],
+      [
+        at("brand", `client_issue:${ME}`, brand),
+        `/brands/demo-foods?issue=${ME}`,
+      ],
+      [at("brand", `seo_site:${ME}`, brand), `/agency/seo/sites/${ME}`],
+      [at("brand", `seo_issue:${ME}`, brand), `/agency/seo/issues/${ME}`],
+      [at("brand", `seo_keyword:${ME}`, brand), `/agency/seo/keywords/${ME}`],
+      [
+        at("brand", `influencer_campaign:${ME}`, brand),
+        `/agency/influencers/campaigns/${ME}`,
+      ],
+      [
+        at("brand", `campaign_creator:${ME}`, { ...brand, campaign: OTHER }),
+        `/agency/influencers/campaigns/${OTHER}/creators/${ME}`,
+      ],
+      [at("brand", `campaign_creator:${ME}`, brand), "/brands/demo-foods"],
+      [at("task", `handoff:${ME}`), `/handoffs/${ME}`],
+      [at("task", `blocker:${ME}`), `/blockers/${ME}`],
+      [at("brand", `decision:${ME}`, brand), `/decisions/${ME}`],
+      [
+        goToHref(
+          {
+            recordType: "page",
+            recordId: null,
+            pageKey: "creators",
+            anchor: `creator:${ME}`,
+          },
+          "Creators",
+        ),
+        `/agency/influencers/creators/${ME}`,
+      ],
+    ])
+      expect(got).toBe(href);
   });
 
   it("leads Go to to the record's page", () => {
@@ -470,5 +539,89 @@ describe("attachments as stored", () => {
   it("makes initials", () => {
     expect(initials("Bharat T.")).toBe("BT");
     expect(initials("")).toBe("?");
+  });
+});
+
+describe("correcting, removing, reacting (docs/03 §1, §2)", () => {
+  const own = (
+    over: Partial<MessageRow> = {},
+    on: Partial<ThreadRow> = {},
+  ) => ({
+    message: message(over),
+    thread: thread(on),
+    own: true,
+    opening: true,
+  });
+  const reply = message({ id: "m2", author_id: OTHER });
+
+  it("a correction: one's own, while the remark is open", () => {
+    expect(editRule(own(), [message()])).toBe("yes");
+    expect(editRule({ ...own(), own: false }, [])).toBe("no");
+    expect(editRule(own({ removed_at: "2026-12-22T05:00:00Z" }), [])).toBe(
+      "no",
+    );
+    expect(editRule(own({}, { status: "resolved" }), [])).toBe("no");
+    expect(editRule(own({}, { status: "cancelled" }), [])).toBe("no");
+  });
+
+  it("what was asked keeps its wording once somebody answered or it was marked done; a note and a reply do not", () => {
+    expect(editRule(own(), [message(), reply])).toMatchObject({
+      why: expect.stringContaining("already answered"),
+    });
+    expect(editRule(own({}, { status: "done_check" }), [])).toHaveProperty(
+      "why",
+    );
+    const takenBack = { ...reply, removed_at: "2026-12-22T05:00:00Z" };
+    expect(editRule(own(), [message(), takenBack])).toBe("yes");
+    expect(editRule(own({}, { type: "note" }), [reply])).toBe("yes");
+    expect(editRule({ ...own(), opening: false }, [reply])).toBe("yes");
+  });
+
+  it("a message a task was made from keeps its wording", () => {
+    const line = message({
+      id: "m9",
+      kind: "system",
+      attachments: [{ name: "KG-1", url: "/tasks/KG-1", message_id: "m1" }],
+    });
+    expect(editRule(own({}, { type: "note" }), [line])).toMatchObject({
+      why: expect.stringContaining("task or decision"),
+    });
+    expect(editRule(own({ id: "m5" }, { type: "note" }), [line])).toBe("yes");
+  });
+
+  it("a removal: not of what an open remark asks for", () => {
+    expect(removeRule(own())).toHaveProperty("why");
+    expect(removeRule(own({}, { status: "resolved" }))).toBe("yes");
+    expect(removeRule({ ...own(), opening: false })).toBe("yes");
+    expect(removeRule({ ...own(), opening: false, own: false })).toBe("no");
+  });
+
+  it("reactions: one for each person, with names, without those taken back", () => {
+    const people = new Map([
+      [OTHER, { id: OTHER, name: "Arun", roleLabel: "" }],
+    ]);
+    const rows = withReaction(
+      [
+        { message_id: "m1", person_id: OTHER, emoji: "eyes" },
+        { message_id: "m1", person_id: ME, emoji: "ack" },
+        { message_id: "m1", person_id: THIRD, emoji: "none" },
+      ],
+      "m1",
+      ME,
+      "eyes",
+    );
+    expect(reactionsByMessage(rows, people, ME).get("m1")).toEqual([
+      { id: "eyes", label: "Looking", mine: true, names: ["You", "Arun"] },
+    ]);
+    expect(withReaction(rows, "m1", ME, null)).toHaveLength(2);
+  });
+
+  it("mute: who is in an open remark that is no note", () => {
+    const rights = { is_participant: true } as DbRights;
+    expect(canMute(thread(), rights)).toBe(true);
+    expect(canMute(thread(), { ...rights, is_participant: false })).toBe(false);
+    expect(canMute(thread({ type: "note" }), rights)).toBe(false);
+    expect(canMute(thread({ status: "resolved" }), rights)).toBe(false);
+    expect(canMute(thread(), null)).toBe(false);
   });
 });

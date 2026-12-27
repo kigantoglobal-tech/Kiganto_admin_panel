@@ -10,8 +10,11 @@ import {
 } from "@/components/threads/PopoverProvider";
 import { flattenNav, type NavEntry } from "@/lib/nav";
 import { CommandPalette, paletteActions } from "./CommandPalette";
+import { ConnectionBanner } from "./ConnectionBanner";
 import { MobileNav } from "./MobileNav";
+import { MenuCountsProvider } from "./MenuCounts";
 import type { ShellPerson } from "./shell-types";
+import { Shortcuts } from "./Shortcuts";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 
@@ -27,7 +30,7 @@ export function isPaletteShortcut(event: KeyboardEvent): boolean {
 
 /**
  * The signed-in frame (docs/09 §2): sidebar, top bar, page, the bottom bar on
- * phones and the ⌘K palette. Built by app/(app)/layout.tsx from the person's
+ * phones, the ⌘K palette and the keyboard shortcuts. Built by app/(app)/layout.tsx from the person's
  * role; it receives only the nav for that role and a few display fields.
  */
 export function AppShell({
@@ -52,6 +55,7 @@ export function AppShell({
     setSearching(open);
     if (!open && showPages) router.replace("/", { scroll: false });
   };
+  const [listingKeys, setListingKeys] = useState(false);
   // The Inbox is a messenger over the whole content area (docs/03 §4): no page padding.
   const fullBleed = usePathname() === "/inbox";
 
@@ -75,12 +79,15 @@ export function AppShell({
       </a>
       <Sidebar entries={entries} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar
-          entries={entries}
-          person={person}
-          onOpenSearch={() => setPaletteOpen(true)}
-          remarks={viewer !== undefined}
-        />
+        <div className="sticky top-0 z-30">
+          <TopBar
+            entries={entries}
+            person={person}
+            onOpenSearch={() => setPaletteOpen(true)}
+            remarks={viewer !== undefined}
+          />
+          <ConnectionBanner />
+        </div>
         <main
           id="main"
           tabIndex={-1}
@@ -98,7 +105,13 @@ export function AppShell({
         open={paletteOpen}
         onOpenChange={setPaletteOpen}
         pages={flattenNav(entries)}
-        actions={paletteActions(viewer?.role)}
+        actions={paletteActions(viewer?.role, () => setListingKeys(true))}
+      />
+      <Shortcuts
+        entries={entries}
+        role={viewer?.role}
+        open={listingKeys}
+        onOpenChange={setListingKeys}
       />
     </div>
   );
@@ -106,7 +119,7 @@ export function AppShell({
     <PopoverProvider viewer={viewer}>
       <AlertsProvider>
         <NotificationsProvider>
-          {frame}
+          <MenuCountsProvider entries={entries}>{frame}</MenuCountsProvider>
           <AlertPopover />
         </NotificationsProvider>
       </AlertsProvider>

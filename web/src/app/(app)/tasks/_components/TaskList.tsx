@@ -1,13 +1,15 @@
 import Link from "next/link";
 import { ScrollRegion } from "@/components/data/ScrollRegion";
+import { SortHead } from "@/components/data/SortHead";
 import { StatusChip } from "@/components/data/StatusChip";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import type { EnumValue } from "@/lib/enums";
 import { formatDateTime, MISSING } from "@/lib/format";
+import type { Sort } from "@/lib/sort";
 import { AlertBadge } from "../_shared/AlertBadge";
 import type { AlertBadgeCount } from "../_shared/alert-badges";
 import { brandText } from "../_lib/access";
-import type { TaskListRow } from "../_lib/data";
+import type { TaskListRow, TaskSort } from "../_lib/data";
 import { isOpenStatus, type TaskStatus } from "../_lib/moves";
 
 /** Effort as docs and the spec name it, with its KPI weight (spec enum effort: 1, 2, 3, 5, 8). */
@@ -63,30 +65,33 @@ export interface TaskListProps {
 }
 
 /** The task table (docs/09 §5 DataTable layout: 36 px rows, a badge column). */
-export function TaskTable({ rows, alerts, now, caption }: TaskListProps) {
+export function TaskTable({
+  rows,
+  alerts,
+  now,
+  caption,
+  sort,
+  sortHref,
+}: TaskListProps & {
+  sort: Sort<TaskSort> | null;
+  sortHref: (sort: string) => string;
+}) {
+  const head = (label: string, column: TaskSort) => (
+    <SortHead label={label} column={column} sort={sort} href={sortHref} />
+  );
   return (
     <ScrollRegion label={caption} className="rounded-xl border">
       <table className="w-full text-[13px]" aria-label={caption}>
         <thead className="bg-muted/40 text-muted-foreground text-left">
           <tr>
-            <th scope="col" className="px-3 py-2 font-medium">
-              Key
-            </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              Task
-            </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              Status
-            </th>
+            {head("Key", "key")}
+            {head("Task", "title")}
+            {head("Status", "status")}
             <th scope="col" className="px-3 py-2 font-medium">
               Assignee
             </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              Due (IST)
-            </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              Priority
-            </th>
+            {head("Due (IST)", "due")}
+            {head("Priority", "priority")}
             <th scope="col" className="px-3 py-2 font-medium">
               Brand
             </th>

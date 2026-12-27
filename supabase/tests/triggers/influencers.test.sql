@@ -86,11 +86,11 @@ insert into public.creator_outreach (id, creator_id, by_id, at) values (pg_temp.
 -- 2. Contact details (docs/04 §6: the Influencer department and the DMH; the Founder and the BH, §1)
 -- =====================================================================================================
 select is(pg_temp.matrix($q$ select 1 from public.creators_public where contact_email is not null or contact_phone is not null $q$),
-  pg_temp.want('1 1 1 0 0 0 0 0 0 0 0 0 0 0 1 1'), 'contact details: Founder, BH, DMH and the Influencer department; nobody else, though Head of Sales, AM, TL and Employee read the creator');
+  pg_temp.want('1 1 1 1 0 0 0 0 0 0 0 0 0 0 1 1'), 'contact details: Founder, BH, DMH and the Influencer department; nobody else, though Head of Sales, AM, TL and Employee read the creator (Q-35: the Operations Head too)');
 select is(pg_temp.matrix('select contact_email, contact_phone from public.creators'), pg_temp.everyone('42501'),
   'contact details are not on the table for anyone');
 select is(pg_temp.matrix('select 1 from public.creators_public where name = ''Creator One'''),
-  pg_temp.want('1 1 1 0 1 0 0 1 1 1 0 0 0 0 1 1'), 'control: who reads that creator at all');
+  pg_temp.want('1 1 1 1 1 0 0 1 1 1 0 0 0 0 1 1'), 'control: who reads that creator at all (Q-35: the Operations Head too)');
 
 -- =====================================================================================================
 -- 3. Creators: who writes what
@@ -151,7 +151,7 @@ from (values ($$profile_url = 'http://insta.example/a'$$, '23514 creators_profil
 -- =====================================================================================================
 -- 4. Outreach and follow-ups
 -- =====================================================================================================
-select is(pg_temp.matrix('select 1 from public.creator_outreach'), pg_temp.want('1 1 1 0 1 0 0 0 0 0 0 0 0 0 1 1'), 'the outreach log: the creator database''s readers');
+select is(pg_temp.matrix('select 1 from public.creator_outreach'), pg_temp.want('1 1 1 1 1 0 0 0 0 0 0 0 0 0 1 1'), 'the outreach log: the creator database''s readers (Q-35: the Operations Head too)');
 select is(pg_temp.matrix(format('insert into public.creator_outreach (creator_id, by_id, channel, follow_up_on) values (%L, public.current_person_id(), ''email'', current_date + 3)', pg_temp.id(1, 1))),
   pg_temp.want('1 1 1 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 1'), 'outreach insert, with a follow-up day: the DMH and the Influencer department (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix(format('update public.creator_outreach set follow_up_on = current_date + 5 where id = %L', pg_temp.id(4, 1))),

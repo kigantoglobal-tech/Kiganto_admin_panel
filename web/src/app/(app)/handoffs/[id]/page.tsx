@@ -16,12 +16,17 @@ import {
   handoffLabel,
   handoffState,
   loadHandoff,
+  loadHandoffTaskStart,
 } from "@/app/(app)/tasks/_components/HandoffData";
-import { HandoffMoveForm } from "@/app/(app)/tasks/_components/HandoffForms";
+import {
+  HandoffMoveForm,
+  HandoffTaskForm,
+} from "@/app/(app)/tasks/_components/HandoffForms";
 import {
   HandoffBadges,
   HandoffDue,
 } from "@/app/(app)/tasks/_components/HandoffList";
+import { brandText } from "@/app/(app)/tasks/_lib/access";
 
 export const metadata: Metadata = { title: "Handoff · Kiganto OS" };
 
@@ -65,14 +70,18 @@ export default async function HandoffPage({
   if (!row) return <NotFound />;
   const today = istToday();
   const state = handoffState(row, today);
-  const alerts = await loadRecordAlerts("handoff", [row.id]);
+  const open = row.status === "requested" || row.status === "accepted";
+  const [alerts, start] = await Promise.all([
+    loadRecordAlerts("handoff", [row.id]),
+    open ? loadHandoffTaskStart(row) : null,
+  ]);
   const facts: [string, React.ReactNode][] = [
     ["Asked by", row.requested_by?.name ?? "Someone"],
     [
       "Asked",
       `${formatDateTime(row.created_at)} (${ageText(row.created_at)} ago)`,
     ],
-    ["Brand", row.brand?.name ?? "Internal work"],
+    ["Brand", brandText(row.brand_id, row.brand?.name ?? null)],
     ["Agreed date", <HandoffDue key="due" row={row} today={today} />],
     ["Next to act", state.nextOwner],
     [
@@ -98,6 +107,8 @@ export default async function HandoffPage({
         >
           {row.task.key} · {row.task.title}
         </Link>
+      ) : row.task_id ? (
+        "Made, but not shared with you"
       ) : (
         "No task yet"
       ),
@@ -154,17 +165,13 @@ export default async function HandoffPage({
         <h2 id="handoff-move" className="text-lg font-semibold">
           Next step
         </h2>
-        <HandoffMoveForm id={row.id} status={row.status} />
-        {row.status === "accepted" && !row.task ? (
-          <Link
-            href="/tasks/new"
-            className={buttonVariants({
-              variant: "outline",
-              className: "w-fit",
-            })}
-          >
-            Make the task for this handoff
-          </Link>
+        <HandoffMoveForm id={row.id} status={row.status} start={start} />
+        {row.status === "accepted" && start ? (
+          <HandoffTaskForm
+            id={row.id}
+            start={start}
+            made={row.task_id !== null}
+          />
         ) : null}
       </section>
     </div>

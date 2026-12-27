@@ -7,7 +7,7 @@
 --     people_private.documents_due_on added to audit.secret_columns), and row filtering for the Portal
 --     Admin, whose tables have no hidden column (pinned in 03_policy_shape_t04).
 --   * settings.working_hours and settings.timezone: only the Founder and the Business Head.
--- settings is seeded (26 keys); every other row is a fictional fixture in a rolled-back transaction.
+-- settings is seeded (28 keys); every other row is a fictional fixture in a rolled-back transaction.
 -- Expected counts are worked out in the comments.
 -- Every module test ends with the access rule of P1-T06 round 2: a person whose exit_on (last working day)
 -- has passed in IST gets nothing, whatever their status; exit_on today changes nothing; then an exited
@@ -129,7 +129,7 @@ select is(
 --   home department: founder, bh, oh management; hos, exec sales; ops sales_ops; am account_management;
 --     tl, emp social_media; hr hr; talent talent; fin finance; dmh and admin none.
 --   work departments: dmh {social_media, performance_ads, seo, influencer} (home unit agency, which they
---     head); oh {studio, tech} (unit grants f..01, f..02); tl {social_media} (home, and they lead it);
+--     head); oh {agency, studio, ai_studio, tech} (by role, Q-35); tl {social_media} (home, and they lead it);
 --     everyone else none. Led departments count for Team Leads only (round 2), so the Founder,
 --     Head of Sales, HR, Talent and Finance, who are named as leads in the seed, get nothing from it.
 --   brands (can_see_brand): founder, bh, hos, ops, fin all six; am b1-b6 (its AM; b5 and b6 since
@@ -142,8 +142,8 @@ select is(
 -- =====================================================================================================
 -- Seeded rows
 -- =====================================================================================================
-select is((select count(*)::int from public.settings), 26, 'seed: 26 settings keys (seed/reference.sql)');
-select is(pg_temp.matrix('select 1 from public.settings'), pg_temp.everyone('26'), 'settings: everyone signed in reads all 26');
+select is((select count(*)::int from public.settings), 28, 'seed: 28 settings keys (seed/reference.sql)');
+select is(pg_temp.matrix('select 1 from public.settings'), pg_temp.everyone('28'), 'settings: everyone signed in reads all 28');
 
 -- =====================================================================================================
 -- settings writes (BUILD_PLAN P1-T04: only the Founder and the Business Head change working_hours and
@@ -163,7 +163,7 @@ select is(pg_temp.matrix($q$ update public.settings set value = value
                              where key in ('joiner_tools', 'notification_email_delay_min', 'people_sheets_folder', 'sheet_sync_minutes') $q$),
   pg_temp.want('4 4 0 0 0 0 0 0 0 0 0 0 0 4'), 'settings: the Portal Admin changes its 4 platform keys');
 select is(pg_temp.matrix('update public.settings set value = value'),
-  pg_temp.want('26 26 0 0 0 0 0 0 0 0 0 0 0 4'), 'settings: Founder and BH change all 26 keys; the Portal Admin 4; nobody else any');
+  pg_temp.want('28 28 0 0 0 0 0 0 0 0 0 0 0 4'), 'settings: Founder and BH change all 28 keys; the Portal Admin 4; nobody else any');
 select is(pg_temp.matrix($q$ update public.settings set key = 't04_renamed' where key = 'sheet_sync_minutes' $q$),
   pg_temp.want('42501 42501 0 0 0 0 0 0 0 0 0 0 0 42501'), 'nobody renames a key (R2: the Portal Admin; P4-T11: the Founder and the Business Head)');
 select is(pg_temp.matrix($q$ insert into public.settings (key, value) values ('t04_new', '1') $q$),
@@ -207,7 +207,7 @@ insert into public.audit_log (actor_id, action) values ('a0000000-0000-4000-8000
 -- H-2; it was can_see_person: founder bh hr hos).
 -- AT3: an unknown record type is refused.
 select is(pg_temp.matrix('select 1 from public.attachments'),
-  pg_temp.want('1 1 1 0 0 0 0 1 1 1 1 0 0 0'), 'attachments: the record''s content readers (a person: HR); unknown record types to nobody');
+  pg_temp.want('1 1 1 1 0 0 0 1 1 1 1 0 0 0'), 'attachments: the record''s content readers (a person: HR); unknown record types to nobody (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ insert into public.attachments (record_type, record_id, storage_path, name)
     values ('task', 'd0000000-0000-4000-8000-000000000001', 't04/x.pdf', 'x.pdf') $q$),
   pg_temp.everyone('42501'), 'attachments insert: nobody until the storage work (P1-T09)');

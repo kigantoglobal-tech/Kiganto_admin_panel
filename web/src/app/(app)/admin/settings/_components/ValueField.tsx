@@ -176,6 +176,8 @@ export function ValueField({
     );
   } else if (rule.type === "time") {
     control = <input type="time" {...text} />;
+  } else if (rule.type === "date") {
+    control = <input type="date" {...text} />;
   } else if (rule.type === "json") {
     control = (
       <textarea

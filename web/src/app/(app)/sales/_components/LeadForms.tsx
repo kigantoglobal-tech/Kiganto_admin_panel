@@ -7,8 +7,9 @@ import {
   useContext,
   useEffect,
   useRef,
-  useState,
 } from "react";
+import { answerOr, asError } from "@/lib/keep-typed";
+import { useKeptNotice } from "@/lib/kept-notice";
 import { FilledNotice, useFilled } from "../../brands/_components/Filled";
 import type { Option } from "../_lib/data";
 import type { Saved, Values } from "../_lib/errors";
@@ -29,13 +30,13 @@ const Notice = createContext<((text: string) => void) | null>(null);
  * its forms along, so this is said, and gets the keyboard focus, above the list.
  */
 export function LeadNotices({ children }: { children: ReactNode }) {
-  const [notice, setNotice] = useState({ text: "" });
+  const [notice, say] = useKeptNotice("leads");
   const place = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (notice.text) place.current?.focus();
   }, [notice]);
   return (
-    <Notice value={(text) => setNotice({ text })}>
+    <Notice value={say}>
       <p
         ref={place}
         role="status"
@@ -64,7 +65,11 @@ export function MetaAdded({
       label="They are all added"
       name="They are all added: stop listing these leads from Meta"
       action={async () => {
-        const result = await closeMetaLeads(count, newest);
+        const result = await answerOr(
+          closeMetaLeads(count, newest),
+          asError,
+          "harmless",
+        );
         // The button goes with the line above it.
         if (result.ok && result.message) say?.(result.message);
         return result;
@@ -105,7 +110,11 @@ export function LeadForms({
   const bind =
     (action: LeadAction) =>
     async (values: Values): Promise<Saved> => {
-      const result = await action(dealRef, values, filled.start.version);
+      const result = await answerOr(
+        action(dealRef, values, filled.start.version),
+        asError,
+        "harmless",
+      );
       if (result.ok) {
         const { base, message } = result;
         if (base) startTransition(() => filled.stored({ version: base }));

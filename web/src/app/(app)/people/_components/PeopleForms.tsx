@@ -4,9 +4,12 @@ import { useRouter } from "next/navigation";
 import { useActionState, useState } from "react";
 import { Field } from "@/app/(app)/tasks/_components/BlockerForms";
 import { FormSelect } from "@/components/forms/FormSelect";
+import { useSaidAction } from "./useSaidAction";
+import { useAnswerRound } from "@/components/forms/useAnswerRound";
 import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
 import { Button } from "@/components/ui/button";
 import { ENUM_VALUES, enumLabel } from "@/lib/enums";
+import { answerOr, asMessage, keepTyped } from "@/lib/keep-typed";
 import {
   acknowledgePolicy,
   askHr,
@@ -47,7 +50,10 @@ function Message({ state }: { state: PeopleFormState }) {
 // -------------------------------------------------------------------- leave
 
 export function AskLeaveForm() {
-  const [state, action, pending] = useActionState(askLeave, {});
+  const [state, action, pending] = useActionState(
+    keepTyped(askLeave, "once"),
+    {},
+  );
   const v = state.values ?? {};
   const f = state.fields ?? {};
   return (
@@ -116,6 +122,14 @@ export function AskLeaveForm() {
 }
 
 /** Buttons that move a request on, each one naming whose it is. */
+const MOVED: Readonly<Record<string, string>> = {
+  approved: "Approved",
+  declined: "Declined",
+  cancelled: "Withdrawn",
+  in_progress: "Started",
+  resolved: "Marked answered",
+};
+
 function MoveButtons({
   action: move,
   id,
@@ -129,7 +143,11 @@ function MoveButtons({
   moves: readonly { to: string; label: string; primary?: boolean }[];
   about: string;
 }) {
-  const [state, action, pending] = useActionState(move, {});
+  const [state, action, pending] = useSaidAction(
+    move,
+    (data) =>
+      `${MOVED[String(data.get("to"))] ?? "Saved"}: ${about.replace(/^request of /, "the request of ")}.`,
+  );
   return (
     <form
       action={action}
@@ -198,22 +216,28 @@ export function LeaveButtons({
  * "nobody": no Founder can sign in, or it could not be asked.
  */
 export function AskHrForm({ founder }: { founder: "yes" | "no" | "nobody" }) {
-  const [state, action, pending] = useActionState(askHr, {});
+  const [state, action, pending] = useActionState(keepTyped(askHr, "once"), {});
   const [readers, setReaders] = useState<"hr" | "founder">(
     state.values?.readers === "founder" ? "founder" : "hr",
   );
-  const alone = founder === "yes" && readers === "founder";
+  // Chosen once, it stays chosen: without a Founder the server refuses it.
+  const alone = founder !== "no" && readers === "founder";
+  const round = useAnswerRound(state);
   return (
     <form action={action} className={FORM} aria-label="Ask HR">
+      {/* What the form says. The radio sends what it shows; the server takes
+          the request only when the two are the same. */}
+      <input type="hidden" name="readers" value={alone ? "founder" : "hr"} />
       {founder === "no" ? (
-        <input type="hidden" name="readers" value="hr" />
+        <input type="hidden" name="readers_shown" value="hr" />
       ) : (
         <fieldset className="flex flex-col gap-2 text-sm">
           <legend className="mb-2 font-medium">Who reads it?</legend>
           <label className="flex items-start gap-2">
             <input
+              key={round}
               type="radio"
-              name="readers"
+              name="readers_shown"
               value="hr"
               checked={!alone}
               onChange={() => setReaders("hr")}
@@ -223,8 +247,9 @@ export function AskHrForm({ founder }: { founder: "yes" | "no" | "nobody" }) {
           </label>
           <label className="flex items-start gap-2">
             <input
+              key={round}
               type="radio"
-              name="readers"
+              name="readers_shown"
               value="founder"
               checked={alone}
               disabled={founder === "nobody"}
@@ -240,6 +265,11 @@ export function AskHrForm({ founder }: { founder: "yes" | "no" | "nobody" }) {
               ? "It cannot go to the Founder alone now: no Founder can sign in. It would be read by nobody."
               : "This cannot be changed after you send it. The Founder may give it to HR later, and you are told if that happens."}
           </p>
+          {state.fields?.readers ? (
+            <p role="alert" className="text-status-critical">
+              {state.fields.readers}
+            </p>
+          ) : null}
         </fieldset>
       )}
       <Field
@@ -278,7 +308,10 @@ export function GiveToHrForm({
   seen: string;
   about: string;
 }) {
-  const [state, action, pending] = useActionState(giveRequestToHr, {});
+  const [state, action, pending] = useSaidAction(
+    giveRequestToHr,
+    () => `HR has it now: ${about.replace(/^request of /, "the request of ")}.`,
+  );
   return (
     <details>
       <summary
@@ -303,6 +336,7 @@ export function GiveToHrForm({
             type="checkbox"
             name="sure"
             value="yes"
+            defaultChecked={state.values?.sure === "yes"}
             required
             className="mt-1"
           />
@@ -358,7 +392,10 @@ export function AcknowledgeButton({
   id: string;
   policy: string;
 }) {
-  const [state, action, pending] = useActionState(acknowledgePolicy, {});
+  const [state, action, pending] = useActionState(
+    keepTyped(acknowledgePolicy, "harmless"),
+    {},
+  );
   return (
     <form
       action={action}
@@ -388,7 +425,10 @@ export function AssignPolicyForm({
   departments: Place[];
   people: Place[];
 }) {
-  const [state, action, pending] = useActionState(assignPolicy, {});
+  const [state, action, pending] = useActionState(
+    keepTyped(assignPolicy, "harmless"),
+    {},
+  );
   const v = state.values ?? {};
   const f = state.fields ?? {};
   return (
@@ -770,7 +810,11 @@ export function TickItem({
         onChange={async (e) => {
           setBusy(true);
           setError(null);
-          const result = await tickJoinerItem({ id, done: e.target.checked });
+          const result = await answerOr(
+            tickJoinerItem({ id, done: e.target.checked }),
+            asMessage,
+            "harmless",
+          );
           setBusy(false);
           if (result.ok) router.refresh();
           else setError(result.message);

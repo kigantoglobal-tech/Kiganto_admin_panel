@@ -136,7 +136,7 @@ select is(
 --   home department: founder, bh, oh management; hos, exec sales; ops sales_ops; am account_management;
 --     tl, emp social_media; hr hr; talent talent; fin finance; dmh and admin none.
 --   work departments: dmh {social_media, performance_ads, seo, influencer} (home unit agency, which they
---     head); oh {studio, tech} (unit grants f..01, f..02); tl {social_media} (home, and they lead it);
+--     head); oh {agency, studio, ai_studio, tech} (by role, Q-35); tl {social_media} (home, and they lead it);
 --     everyone else none. Led departments count for Team Leads only (round 2), so the Founder,
 --     Head of Sales, HR, Talent and Finance, who are named as leads in the seed, get nothing from it.
 --   brands (can_see_brand): founder, bh, hos, ops, fin all six; am b1-b6 (its AM; b5 and b6 since
@@ -465,7 +465,7 @@ select is(pg_temp.matrix($q$ select 1 from public.attachments where id = '247000
 select is(pg_temp.matrix($q$ select 1 from public.attachments where id = '24700000-0000-4000-8000-000000000004' $q$),
   pg_temp.want('1 1 1 0 0 0 0 0 1 1 1 0 0 0'), 'H-2: the work-sheet export for the sheet link''s readers; not the Portal Admin');
 select is(pg_temp.matrix($q$ select 1 from public.attachments where id = '24700000-0000-4000-8000-000000000005' $q$),
-  pg_temp.want('1 1 1 0 0 0 0 1 1 1 0 0 0 0'), 'H-2 control: an attachment on task 1 for task 1''s readers (nothing hidden on tasks)');
+  pg_temp.want('1 1 1 1 0 0 0 1 1 1 0 0 0 0'), 'H-2 control: an attachment on task 1 for task 1''s readers (nothing hidden on tasks) (Q-35: the Operations Head too)');
 -- Alerts and their history: AL1 (owner the TL) through the owner's line, and through the record only for
 -- its content readers.
 select is(pg_temp.matrix($q$ select 1 from public.alerts where id = '24800000-0000-4000-8000-000000000001' $q$),
@@ -545,7 +545,7 @@ select is(pg_temp.content_matrix('candidate', '24610000-0000-4000-8000-000000000
 select is(pg_temp.content_matrix('leave_request', '24a00000-0000-4000-8000-000000000010'),
   pg_temp.want('1 1 1 0 0 0 0 0 1 1 1 0 0 0'), 'can_read_record_content(leave_request): as its row (the person, their line, HR, top)');
 select is(pg_temp.content_matrix('task', 'd0000000-0000-4000-8000-000000000001'),
-  pg_temp.want('1 1 1 0 0 0 0 1 1 1 0 0 0 0'), 'can_read_record_content(task): task 1''s readers (nothing hidden)');
+  pg_temp.want('1 1 1 1 0 0 0 1 1 1 0 0 0 0'), 'can_read_record_content(task): task 1''s readers (nothing hidden) (Q-35: the Operations Head too)');
 select is(pg_temp.content_matrix('performance_review', '24f00000-0000-4000-8000-000000000001'),
   pg_temp.want('1 1 1 0 0 0 0 0 1 0 1 0 0 0'), 'can_read_record_content(performance_review) PE1 draft: not yet the Employee');
 select is(pg_temp.content_matrix('performance_review', '24f00000-0000-4000-8000-000000000003'),
@@ -691,7 +691,7 @@ select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
 update public.tasks set status = 'submitted', deliverable_url = 'https://drive.example.test/r2-brief'
 where id = 'd0000000-0000-4000-8000-000000000001';
 select is(pg_temp.matrix($q$ update public.tasks set status = 'approved' where id = 'd0000000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('1 1 1 0 0 0 0 1 1 42501 0 0 0 0'), 'M-2 (REST X6): task 1 approved by its writers, never by its assignee (P2-T11: the Founder too)');
+  pg_temp.want('1 1 1 1 0 0 0 1 1 42501 0 0 0 0'), 'M-2 (REST X6): task 1 approved by its writers, never by its assignee (P2-T11: the Founder too) (Q-35: the Operations Head too)');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000010',
     $q$ update public.tasks set first_pass = true where id = 'd0000000-0000-4000-8000-000000000001' $q$),
   '42501', 'M-2: the assignee cannot set first_pass');
@@ -722,13 +722,12 @@ select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
         values ('daily_update', '24100000-0000-4000-8000-000000000010', public.current_person_id(), 'approved') $q$),
   '42501', 'M-2: nor a daily update');
 -- Handoffs: accepted (or declined) only by the receiving side, never by the requester. HO1 goes to
--- performance ads: its receiving side is tl2 (who leads it), the DMH (over the Agency unit) and the BH.
--- The OH edits handoffs everywhere (Q-35) but does not receive for performance ads. The TL is the
+-- performance ads: its receiving side is tl2 (who leads it), the DMH and the OH (over the Agency unit, Q-35) and the BH. The TL is the
 -- requester (and holds a grant on performance ads here).
 select is(pg_temp.matrix($q$ update public.handoffs set status = 'accepted', accepted_by = public.current_person_id(), accepted_at = now()
                              where id = '24d00000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('1 1 42501 42501 0 0 0 0 42501 0 0 0 0 0'),
-  'M-2 (W1): HO1 accepted by the receiving side; not the requester (TL), not the OH; not the DMH, who holds the TL''s delegation (P1-T04m R2-L2) (P2-T11: the Founder too)');
+  pg_temp.want('1 1 42501 1 0 0 0 0 42501 0 0 0 0 0'),
+  'M-2 (W1): HO1 accepted by the receiving side; not the requester (TL); not the DMH, who holds the TL''s delegation (P1-T04m R2-L2) (P2-T11: the Founder too) (Q-35: the Operations Head too)');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000015',
     $q$ update public.handoffs set status = 'accepted', accepted_by = public.current_person_id(), accepted_at = now()
         where id = '24d00000-0000-4000-8000-000000000001' $q$),

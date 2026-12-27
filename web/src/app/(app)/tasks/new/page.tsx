@@ -3,18 +3,28 @@ import Link from "next/link";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
 import { buttonVariants } from "@/components/ui/button";
+import { loadDecision } from "@/app/(app)/decisions/_lib/data";
+import {
+  one,
+  type SearchParams,
+  UUID,
+} from "@/app/(app)/decisions/_lib/registers";
 import { requireMe } from "@/lib/auth/require-me";
 import { NewTaskForm } from "../_components/NewTaskForm";
 import { tasksAccess } from "../_lib/access";
-import { loadFormOptions, loadSowLines } from "../_lib/data";
-import { isoToIstLocal } from "../_lib/schema";
+import {
+  loadFormOptions,
+  loadProjectOptions,
+  loadSowLines,
+} from "../_lib/data";
+import { isoToIstLocal, OFFICE_CLOSES } from "../_lib/schema";
 
 export const metadata: Metadata = { title: "New task · Kiganto OS" };
 
-/** The next day at 6:30 pm IST, the seed's usual due time. */
+/** The next day, when the office closes (IST). */
 function defaultDue(now: Date): string {
   const tomorrow = isoToIstLocal(new Date(now.getTime() + 24 * 60 * 60 * 1000));
-  return `${tomorrow.slice(0, 10)}T18:30`;
+  return `${tomorrow.slice(0, 10)}T${OFFICE_CLOSES}`;
 }
 
 /**
@@ -25,8 +35,13 @@ function defaultDue(now: Date): string {
  * Sales, Sales executive, Sales Ops, HR, Talent, Finance, the Portal Admin)
  * file no task and get the no-access panel; they work on the tasks assigned
  * to them from My tasks. A refused task is reported in plain words.
+ * ?decision=<id> files a follow-up task of a decision that was made (F22).
  */
-export default async function NewTaskPage() {
+export default async function NewTaskPage({
+  searchParams,
+}: {
+  searchParams?: SearchParams;
+}) {
   const me = await requireMe();
   if (tasksAccess(me.role) !== "work") {
     return (
@@ -45,10 +60,17 @@ export default async function NewTaskPage() {
       </div>
     );
   }
-  const [options, sowLines] = await Promise.all([
+  const asked = one((await searchParams)?.decision);
+  const [options, sowLines, projects, decision] = await Promise.all([
     loadFormOptions(),
     loadSowLines(),
+    loadProjectOptions(),
+    asked && UUID.test(asked) ? loadDecision(asked) : null,
   ]);
+  const decided =
+    decision && decision !== "error" && decision.status === "decided"
+      ? decision
+      : null;
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
@@ -64,12 +86,29 @@ export default async function NewTaskPage() {
           it is saved.
         </p>
       </div>
+      {asked && !decided ? (
+        <p role="status" className="rounded-lg border px-3 py-2 text-sm">
+          That decision is not made yet, or you cannot open it. What you add
+          here is a task of its own.
+        </p>
+      ) : null}
       {options === null ? (
         <ErrorState description="The form could not be loaded. Try again in a moment." />
       ) : (
         <NewTaskForm
           options={options}
           sowLines={sowLines}
+          projects={projects}
+          decision={
+            decided
+              ? {
+                  id: decided.id,
+                  title: decided.title,
+                  text: (decided.decision ?? "").slice(0, 2000),
+                  brandId: decided.brand?.id ?? null,
+                }
+              : null
+          }
           meId={me.person.id}
           defaultDue={defaultDue(new Date())}
           defaultDepartment={me.department?.id ?? null}

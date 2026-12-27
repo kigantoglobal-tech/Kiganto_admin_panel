@@ -17,6 +17,7 @@ import { ErrorState } from "@/components/data/ErrorState";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { humanizeEnumValue } from "@/lib/enums";
 import { formatDateTime, formatRupees } from "@/lib/format";
+import { answerOr } from "@/lib/keep-typed";
 import { cn } from "@/lib/utils";
 import { cancelImport } from "../actions";
 import type { ImportsAccess } from "../_lib/access";
@@ -267,7 +268,10 @@ export function ImportsWorkspace({
   async function cancel(id: string, fileName: string) {
     setBusyId(id);
     setNotice(null);
-    const result = await cancelImport(id);
+    const result = await answerOr(cancelImport(id), () => ({
+      ok: false as const,
+      reason: "error" as const,
+    }));
     setBusyId(null);
     if (result.ok) {
       kept.current.delete(id);

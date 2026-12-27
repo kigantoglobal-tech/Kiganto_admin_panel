@@ -4,6 +4,7 @@ import { Save, Unplug } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
+import { answerOr, asMessage } from "@/lib/keep-typed";
 import { disconnect, saveConnection, type SaveResult } from "../actions";
 import {
   type Connection,
@@ -68,11 +69,7 @@ export function ConnectionForm({
 
   function run(action: () => Promise<SaveResult>, done: string) {
     startTransition(async () => {
-      const result = await action().catch(() => ({
-        ok: false as const,
-        message:
-          "The server did not answer. What you typed is still here: try again in a moment.",
-      }));
+      const result = await answerOr(action(), asMessage, "harmless");
       setMessage(
         result.ok
           ? { tone: "ok", text: done }

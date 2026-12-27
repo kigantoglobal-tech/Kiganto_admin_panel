@@ -12,6 +12,7 @@ import {
 } from "@/app/(app)/updates/_lib/dates";
 import { ErrorState } from "@/components/data/ErrorState";
 import { buttonVariants } from "@/components/ui/button";
+import { PageRemarksBar } from "@/components/threads/PageRemarksBar";
 import { requireMe } from "@/lib/auth/require-me";
 import { formatDate } from "@/lib/format";
 import { GoogleNotice, WeekAgenda } from "./_components/WeekAgenda";
@@ -71,6 +72,7 @@ export default async function CalendarPage({
           New meeting
         </Link>
       </div>
+      <PageRemarksBar pageKey="calendar" />
       <GoogleNotice status={status} />
       {views.length > 1 ? (
         <nav aria-label="Which meetings" className="flex flex-wrap gap-2">

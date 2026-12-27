@@ -1,5 +1,6 @@
 import { requireMe } from "@/lib/auth/require-me";
 import { istDateKey } from "@/lib/format";
+import { SAVED_BEFORE_RULE } from "@/lib/once";
 import { createClient } from "@/lib/supabase/server";
 import { daysBetween } from "./days";
 
@@ -170,6 +171,7 @@ export function remarkKey(input: {
  * messages are matched; anything else gets a general sentence (G-06).
  */
 const KNOWN: readonly [RegExp, string][] = [
+  SAVED_BEFORE_RULE,
   [/handoffs_decline_reason_given/, "Say why you decline the handoff."],
   [
     /a reason is given only when the receiving side declines/,
@@ -199,7 +201,20 @@ const KNOWN: readonly [RegExp, string][] = [
     /only the Founder or the Business Head decides/,
     "Only the Founder or the Business Head decides.",
   ],
+  [
+    /choose somebody who works here/,
+    "This person has left. Choose somebody who works here.",
+  ],
+  [/this handoff is closed/, "This handoff is closed already."],
+  [
+    /only the receiving side accepts a handoff|no handoff you can accept/,
+    "Only the receiving side accepts a handoff and makes its task, never whoever asked.",
+  ],
 ];
+
+/** An update that names the version the form was filled with, and found no such row. */
+export const NOT_SAVED_OVER =
+  "Nothing was saved: somebody else changed this after you opened it, or you can no longer change it.";
 
 export function registerErrorMessage(
   error: { code?: string | null; message?: string | null } | null,

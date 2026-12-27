@@ -47,7 +47,7 @@ export function HistoryList({
 }) {
   const { events, failed, cut } = history;
   return (
-    <Panel id="brand-history" title="History" announces={mayEdit}>
+    <Panel id="brand-history" title="History" announces>
       <p className="text-muted-foreground text-sm">
         Remarks, decisions, stage changes, SOW versions, alerts, and changes of
         health, status, Account Manager, members, contacts and links, newest

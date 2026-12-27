@@ -1,4 +1,4 @@
-import type { AppRole, EnumValue } from "@/lib/enums";
+import { type AppRole, enumLabel, type EnumValue } from "@/lib/enums";
 import { isTop } from "@/lib/top";
 
 /**
@@ -42,15 +42,12 @@ export function isTab(value: string | undefined): value is Tab {
   return (TABS as readonly string[]).includes(value ?? "");
 }
 
-/** The two teams of docs/02 F26: a department and its unit. */
-export const TEAMS = [
-  { department: "ai", unit: "ai_studio", label: "AI Studio" },
-  { department: "tech", unit: "tech", label: "Tech" },
-] as const;
-export const TECH_UNITS: string[] = TEAMS.map((team) => team.unit);
+/** The two units of docs/02 F26. */
+export const TECH_UNITS: string[] = ["ai_studio", "tech"];
 
 /**
- * Who is offered New project (docs/04 §3 "Tasks and projects" W): the
+ * Who is offered New project under /tech; /projects asks the database, for
+ * every department (docs/04 §3 "Tasks and projects" W): the
  * Business Head, the Founder, the Operations Head, an Account Manager for their
  * brands and the Team Lead of AI or Tech. The database decides.
  */
@@ -93,8 +90,9 @@ const BEFORE_APPROVAL: readonly ProjectStatus[] = [
 
 /**
  * The steps offered now. Sending for approval has its own form (it names the
- * approver), and a proposal is sent only once it is approved. A proposal that
- * never was goes back to drafting from a hold or a cancellation.
+ * approver), and a proposal is sent only once it is approved. One without an
+ * approval (never given, or dropped by a change) goes back to drafting from a
+ * hold or a cancellation: projects.needs_approval says so.
  */
 export function projectSteps(
   status: ProjectStatus,
@@ -107,6 +105,43 @@ export function projectSteps(
       (next !== "proposal_sent" || approved) &&
       (!needsApproval || BEFORE_APPROVAL.includes(next)),
   );
+}
+
+/**
+ * The steps of a project outside AI and Tech (docs/02 F8): it is planned, under
+ * way, then done. The database has no fixed steps for these, only the proposal
+ * ones are refused. One that came in from a file at a step of AI and Tech can
+ * leave it.
+ */
+const OTHER_PROJECT_NEXT: Readonly<
+  Record<ProjectStatus, readonly ProjectStatus[]>
+> = {
+  proposal_drafting: ["planning", "on_hold", "cancelled"],
+  awaiting_approval: ["planning", "on_hold", "cancelled"],
+  proposal_sent: ["planning", "on_hold", "cancelled"],
+  planning: ["active", "on_hold", "cancelled"],
+  build: ["active", "done", "on_hold", "cancelled"],
+  uat: ["active", "done", "on_hold", "cancelled"],
+  live: ["active", "done", "on_hold", "cancelled"],
+  active: ["done", "planning", "on_hold", "cancelled"],
+  on_hold: ["planning", "active", "cancelled"],
+  done: ["active"],
+  cancelled: ["planning"],
+};
+export function otherProjectSteps(status: ProjectStatus): ProjectStatus[] {
+  return [...OTHER_PROJECT_NEXT[status]];
+}
+
+/** What the button of each step says. */
+export function projectStepLabel(
+  from: ProjectStatus,
+  to: ProjectStatus,
+): string {
+  if (to === "proposal_sent") return "Mark the proposal sent";
+  if (to === "proposal_drafting" && from === "awaiting_approval")
+    return "Take back to drafting";
+  if (to === "cancelled") return "Cancel the project";
+  return `Move to ${enumLabel("project_status", to).toLowerCase()}`;
 }
 
 /** Every project, not only AI and Tech (docs/02 F8; 20261226091000). */
@@ -255,6 +290,7 @@ const FORM_COLUMNS = {
     "health_reason",
     "description",
   ],
+  milestones: ["name", "due_on"],
   defects: ["title", "severity", "reported_on", "owner_id", "resolved_on"],
   releases: ["version", "released_at", "notes", "rolled_back"],
   incidents: ["severity", "started_at", "restored_at", "cause", "release_id"],

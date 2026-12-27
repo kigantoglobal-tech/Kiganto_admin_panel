@@ -77,6 +77,11 @@ const WORKER: Person = {
 const TITLE = "E2E14 write the March caption set";
 /** Recurring work of this file; every name starts so. */
 const RECURRING = "E2E14 weekly tracking check";
+/** Its client: the lead of the fixtures and the lead of the department have it. */
+const CLIENT = {
+  id: "e2e14000-0000-4000-8000-0000000000b1",
+  name: "E2E14 client",
+};
 
 async function ensureTestAccount(request: APIRequestContext, email: string) {
   const response = await request.post(`${SUPABASE_URL}/auth/v1/signup`, {
@@ -158,12 +163,15 @@ function removeTaskData() {
      delete from public.reviews where record_type = 'task' and record_id in (select id from e2e14_tasks);
      delete from public.task_events where task_id in (select id from e2e14_tasks);
      delete from public.tasks where id in (select id from e2e14_tasks);
+     delete from public.notifications where recipient_id in (:'lead', :'worker') or actor_id in (:'lead', :'worker');
      create temp table e2e14_templates as select id from public.task_templates where name like 'E2E14%';
      delete from public.task_events where task_id in (
        select id from public.tasks where template_id in (select id from e2e14_templates));
      delete from public.tasks where template_id in (select id from e2e14_templates);
-     delete from public.task_templates where id in (select id from e2e14_templates);`,
-    { lead: LEAD.person, worker: WORKER.person },
+     delete from public.task_templates where id in (select id from e2e14_templates);
+     delete from public.brand_members where brand_id = :'client'::uuid;
+     delete from public.brands where id = :'client'::uuid;`,
+    { lead: LEAD.person, worker: WORKER.person, client: CLIENT.id },
   );
 }
 
@@ -278,8 +286,45 @@ test.describe("F8 tasks", () => {
       .getByLabel("Assignee (required)")
       .selectOption({ label: WORKER.display });
     await lead.getByLabel("Priority (required)").selectOption("high");
-    await lead.getByRole("button", { name: "Create task" }).click();
+    // The seeded lead of the department has no login, so the reviewer is named.
+    await lead
+      .getByLabel("Reviewer", { exact: true })
+      .selectOption({ label: LEAD.display });
+    // Without a connection the form stays as it is (P5, S-1).
+    const create = lead.getByRole("button", { name: "Create task" });
+    const refusal = lead
+      .getByRole("alert")
+      .filter({ hasText: "Nothing you typed is lost." });
+    await lead.context().setOffline(true);
+    await create.click();
+    await expect(refusal).toBeVisible();
+    await expect(lead.getByLabel("Title (required)")).toHaveValue(TITLE);
+    await expect(lead.getByLabel("Priority (required)")).toHaveValue("high");
+    await lead.context().setOffline(false);
+    await expect(lead.locator("[data-connection]")).toBeEmpty();
+    // The save arrives and only its answer is lost: pressing again opens that
+    // task and makes no second one.
+    const isForm = (url: URL) => url.pathname === "/tasks/new";
+    let dropped = 0;
+    await lead.route(isForm, async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      await route.fetch({ maxRedirects: 0 });
+      dropped += 1;
+      await route.abort("connectionreset");
+    });
+    await create.click();
+    await expect.poll(() => dropped).toBe(1);
+    await expect(create).toBeEnabled();
+    await expect(refusal).toBeVisible();
+    await lead.unroute(isForm);
+    await create.click();
     await expect(lead).toHaveURL(/\/tasks\/KG-\d+$/);
+    expect(
+      localSql(
+        `select count(*) from public.tasks where title = :'title' and assigned_by = :'lead';`,
+        { title: TITLE, lead: LEAD.person },
+      ),
+    ).toBe("1");
     const key = decodeURIComponent(
       new URL(lead.url()).pathname.split("/").pop() ?? "",
     );
@@ -301,13 +346,53 @@ test.describe("F8 tasks", () => {
       ),
     ).toBe(`${LEAD.person} ${WORKER.person} assigned`);
 
-    // 2. The assignee finds it in My tasks and works it through to submitted.
+    // The Team Lead moves the due time and the priority; the history says so.
+    await lead.getByText("Edit the task", { exact: true }).click();
+    const edit = lead.getByRole("form", { name: "Edit the task" });
+    await expect(edit.getByLabel("Assignee", { exact: true })).toHaveValue(
+      WORKER.person,
+    );
+    const later = localSql(`select (current_date + 9)::text || 'T17:45';`);
+    await edit.getByLabel("Due (IST)", { exact: true }).fill(later);
+    await edit
+      .getByLabel("Priority", { exact: true })
+      .selectOption({ label: "Normal" });
+    await expectNoAxeViolations(lead, "/tasks/[key] edit");
+    await edit.getByRole("button", { name: "Save the task" }).click();
+    await expect(edit.getByRole("status")).toHaveText("Saved.");
+    expect(
+      localSql(
+        `select to_char(t.due_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD"T"HH24:MI') || ' ' || t.priority || ' '
+                || (select string_agg(kind, ',' order by kind) from public.task_events e where e.task_id = t.id)
+         from public.tasks t where t.id = :'id';`,
+        { id: taskId },
+      ),
+    ).toBe(`${later} normal due_at,priority`);
+
+    // 2. The assignee's bell says so (docs/03 §6), and they find it in My tasks and work it through to submitted.
+    await worker.goto("/tasks");
+    await expect(
+      worker.locator("[data-notification-bell][data-live]"),
+    ).toHaveCount(1, { timeout: 15_000 });
+    await worker.locator("[data-notification-bell]").click();
+    const bell = worker.locator("[data-bell-window]");
+    await bell
+      .getByRole("button", {
+        name: new RegExp(`${LEAD.display} gave you a task: ${key} · ${TITLE}`),
+      })
+      .first()
+      .click();
+    await bell.getByRole("link", { name: "Go to", exact: true }).click();
+    await expect(worker).toHaveURL(new RegExp(`/tasks/${key}$`));
     await worker.goto("/tasks");
     const row = worker.locator(`tr[data-task-key="${key}"]`);
     await expect(row).toContainText(TITLE);
     await expectNoAxeViolations(worker, "/tasks");
     await row.getByRole("link", { name: key }).click();
     await expect(worker).toHaveURL(new RegExp(`/tasks/${key}$`));
+    await expect(
+      worker.getByText("Edit the task", { exact: true }),
+    ).toHaveCount(0);
     await move(worker, "Acknowledge");
     await expectStatus(worker, "Acknowledged");
     await move(worker, "Start work");
@@ -412,6 +497,17 @@ test.describe("F8 tasks", () => {
       "acknowledged,in_progress,submitted,changes_requested,in_progress,submitted,approved",
     );
 
+    // Each step told the one who had to act next, and nobody about their own (docs/03 §6).
+    expect(
+      localSql(
+        `select string_agg(case n.recipient_id when :'lead'::uuid then 'lead' else 'worker' end || ' ' || n.kind, ', ' order by n.created_at)
+         from public.notifications n where n.record_type = 'task' and n.record_id = :'id';`,
+        { id: taskId, lead: LEAD.person },
+      ),
+    ).toBe(
+      "worker task_assigned, lead task_submitted, worker task_returned, lead task_submitted, worker task_approved",
+    );
+
     // 7. A task approved at its first review gets first_pass true (same rules, through task_move).
     const second = localSql(
       `insert into public.tasks (key, title, department_id, unit_id, assigned_by, assignee_id, priority, effort, due_at, status)
@@ -443,6 +539,31 @@ test.describe("F8 tasks", () => {
       }),
     ).toBe("t");
 
+    // 8. A recurring task that came to the lead of the department is handed on before anybody starts it.
+    const recurring = localSql(
+      `insert into public.tasks (key, title, department_id, unit_id, assigned_by, assignee_id, due_at, status, source)
+       select '', 'E2E14 recurring task', d.id, d.unit_id, :'lead', :'lead', now() + interval '2 days', 'assigned', 'recurring'
+       from public.departments d where d.code = 'social_media'
+       returning key;`,
+      { lead: LEAD.person },
+    );
+    await lead.goto(`/tasks/${recurring}`);
+    await lead
+      .getByText("Hand the task to somebody else", { exact: true })
+      .click();
+    const hand = lead.getByRole("form", { name: "Hand on the task" });
+    await hand
+      .getByLabel("Assignee", { exact: true })
+      .selectOption({ label: WORKER.display });
+    await hand.getByRole("button", { name: "Hand it on" }).click();
+    await expect
+      .poll(() =>
+        localSql(`select assignee_id from public.tasks where key = :'key';`, {
+          key: recurring,
+        }),
+      )
+      .toBe(WORKER.person);
+
     await lead.context().close();
     await worker.context().close();
   });
@@ -458,6 +579,16 @@ test.describe("F8 tasks", () => {
     for (const who of [LEAD, WORKER]) unlink(who);
     addFixture(LEAD);
     addFixture(WORKER);
+    localSql(
+      `insert into public.brands (id, slug, name, kind, status, account_manager_id)
+       select :'client', 'e2e14-client', :'name', 'client', 'active', p.id
+       from public.people p where p.role = 'account_manager' order by p.id limit 1;
+       insert into public.brand_members (brand_id, person_id, role_on_brand)
+       select :'client', x.id, 'team_lead' from (
+         select :'lead'::uuid as id
+         union select d.lead_person_id from public.departments d where d.code = 'social_media') x;`,
+      { client: CLIENT.id, name: CLIENT.name, lead: LEAD.person },
+    );
     const lead = await newPage(browser);
     await signInAndLink(lead, request, LEAD);
 
@@ -474,6 +605,22 @@ test.describe("F8 tasks", () => {
     await expect(form.getByText("Choose at least one day.")).toBeVisible();
     await expect(form.getByLabel("Name (required)")).toHaveValue(RECURRING);
     await form.getByRole("checkbox", { name: "Tuesday" }).check();
+    // With its client and instructions. The database refuses a time at night.
+    await form
+      .getByLabel("Brand (optional)")
+      .selectOption({ label: CLIENT.name });
+    await form
+      .getByLabel("Instructions (optional)")
+      .fill("E2E14 open the sheet");
+    await form.getByLabel("Due time (optional)").fill("23:00");
+    await form.getByRole("button", { name: "Add recurring work" }).click();
+    await expect(
+      form.getByText(/^Choose a time in the working day/),
+    ).toBeVisible();
+    await expect(form.getByLabel("Instructions (optional)")).toHaveValue(
+      "E2E14 open the sheet",
+    );
+    await form.getByLabel("Due time (optional)").fill("15:00");
     await form.getByRole("button", { name: "Add recurring work" }).click();
     await expect(lead.getByText(/^Added[.]/)).toBeVisible();
     const id = localSql(
@@ -487,6 +634,12 @@ test.describe("F8 tasks", () => {
         { id, lead: LEAD.person },
       ),
     ).toBe("FREQ=WEEKLY;BYDAY=TU true true");
+    expect(
+      localSql(
+        `select (brand_id = :'client') || ' ' || due_time || ' ' || instructions from public.task_templates where id = :'id';`,
+        { id, client: CLIENT.id },
+      ),
+    ).toBe("true 15:00:00 E2E14 open the sheet");
 
     // 2. Changed over a newer row: refused, and what was typed stays.
     await lead.getByRole("link", { name: `Change ${RECURRING}` }).click();
@@ -521,12 +674,30 @@ test.describe("F8 tasks", () => {
        select string_agg(day, ' ' order by day) from (
          select distinct to_char(t.due_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD') as day
          from public.tasks t where t.template_id = :'id' order by 1 limit 3) d;
+       select string_agg(distinct (t.brand_id = :'client') || ' ' || t.description || ' '
+                                  || to_char(t.due_at at time zone 'Asia/Kolkata', 'HH24:MI'), ', ')
+       from public.tasks t where t.template_id = :'id';
        rollback;`,
-      { id },
+      { id, client: CLIENT.id },
     );
-    // Every working day, due the same day: the due days are the dates.
-    expect(made).toBe(`t\n${shown}`);
+    // Every working day, due the same day: the due days are the dates. Each has the client, the instructions and the time.
+    expect(made).toBe(`t\n${shown}\ntrue E2E14 open the sheet 15:00`);
     expect(shown?.split(" ")).toHaveLength(3);
+
+    // A paused client stops it, and the page says so until the client goes on.
+    const client = (status: string) =>
+      localSql(
+        `update public.brands set status = :'status'::public.brand_status where id = :'client';`,
+        { status, client: CLIENT.id },
+      );
+    client("paused");
+    await lead.reload();
+    await expect(
+      card.getByText(/^Nothing is created: the client is paused/),
+    ).toBeVisible();
+    client("active");
+    await lead.reload();
+    await expect(card.getByText(/next dates/)).toBeVisible();
 
     // 4. Off and on again.
     const active = () =>

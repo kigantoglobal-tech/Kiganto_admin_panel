@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { UUID } from "./registers";
+import { istToday, UUID } from "./registers";
 
 /** Form schemas of the decision actions (a "use server" file exports only async functions). */
 
@@ -39,10 +39,24 @@ export const raiseDecisionSchema = z.object({
 export const decideSchema = z
   .object({
     id: z.string().regex(UUID),
+    /** updated_at of the decision the form was filled from. */
+    seen: z.string().min(1),
     status: z.enum(["decided", "deferred", "cancelled", "open"]),
     decision: text(4000),
+    /** The new day, read only when it is deferred. */
+    required_by: z.string().trim().optional(),
   })
   .refine((v) => v.status !== "decided" || v.decision !== null, {
     path: ["decision"],
     message: "Write what was decided.",
-  });
+  })
+  .refine(
+    (v) =>
+      v.status !== "deferred" ||
+      (/^\d{4}-\d{2}-\d{2}$/.test(v.required_by ?? "") &&
+        (v.required_by ?? "") > istToday()),
+    {
+      path: ["required_by"],
+      message: "Pick the new day it is needed by, after today.",
+    },
+  );

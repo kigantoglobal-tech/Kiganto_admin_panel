@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { RequestAccessPanel } from "@/components/access/RequestAccessPanel";
+import { RecordAlerts } from "@/components/alerts/RecordAlerts";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
 import { ScrollRegion } from "@/components/data/ScrollRegion";
@@ -21,11 +23,19 @@ import { loadAlertBadges } from "../../tasks/_shared/alert-badges";
 import { StepButtons } from "../../tech/_components/TechForm";
 import { AddMilestone } from "../../tech/_components/AddMilestone";
 import {
+  AddMember,
+  EditMilestone,
+  ProjectDetailsForm,
+} from "../../tech/_components/ProjectForms";
+import { loadPeople } from "../../tech/_lib/data";
+import {
   MILESTONE_STEP_LABEL,
   milestoneSteps,
   NO_RIGHTS,
+  otherProjectSteps,
+  projectStepLabel,
 } from "../../tech/_lib/model";
-import { moveMilestone } from "../../tech/actions";
+import { moveMilestone, moveProject } from "../../tech/actions";
 import { loadProject } from "../_lib/data";
 
 type Params = Promise<{ code: string }>;
@@ -59,8 +69,10 @@ function Fact({
 
 /**
  * /projects/[code] (docs/09 §4): the project, its milestones, its members
- * and its tasks (each with its thread badge). A project that does not exist
- * and one the person may not see look the same.
+ * and its tasks (each with its thread badge). Whoever may change it gets the
+ * forms of the AI and Tech pages here, for the other departments. A project
+ * that does not exist and one the person may not see look the same: the panel
+ * with "Request access" (docs/02 F17).
  */
 export default async function ProjectPage({ params }: { params: Params }) {
   const me = await requireMe();
@@ -92,10 +104,12 @@ export default async function ProjectPage({ params }: { params: Params }) {
     return (
       <div className="flex flex-col gap-6">
         <h1 className="text-2xl font-semibold">Project {code}</h1>
-        <NoAccess title="Project not found" actions={back}>
-          There is no project {code} that you can see. Ask the project owner or
-          your team lead.
-        </NoAccess>
+        <RequestAccessPanel
+          scopeType="project"
+          reference={code}
+          canRequest={me.role !== "portal_admin"}
+          actions={back}
+        />
       </div>
     );
   }
@@ -111,7 +125,12 @@ export default async function ProjectPage({ params }: { params: Params }) {
   }));
   const anySteps = milestoneRows.some((row) => row.steps.length > 0);
   const now = new Date();
-  const alerts = await loadAlertBadges("project", [project.id]);
+  // An AI or Tech project is changed on its page under /tech, where its approval is.
+  const edits = !project.tech && rights?.can_edit === true;
+  const [alerts, people] = await Promise.all([
+    loadAlertBadges("project", [project.id]),
+    edits ? loadPeople(project.id) : [],
+  ]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -138,6 +157,15 @@ export default async function ProjectPage({ params }: { params: Params }) {
         </div>
       </div>
 
+      {alerts.has(project.id) ? (
+        <RecordAlerts
+          recordType="project"
+          recordId={project.id}
+          what="project"
+          path={`/projects/${encodeURIComponent(project.code)}`}
+          pageKey="projects"
+        />
+      ) : null}
       <section
         aria-labelledby="project-facts"
         className="bg-card rounded-xl border p-4"
@@ -205,6 +233,20 @@ export default async function ProjectPage({ params }: { params: Params }) {
             {project.description}
           </p>
         ) : null}
+        {edits ? (
+          <div className="mt-4">
+            <StepButtons
+              action={moveProject}
+              label="Move the project"
+              id={project.id}
+              from={project.status}
+              steps={otherProjectSteps(project.status).map((to) => ({
+                to,
+                label: projectStepLabel(project.status, to),
+              }))}
+            />
+          </div>
+        ) : null}
       </section>
 
       <section
@@ -258,7 +300,12 @@ export default async function ProjectPage({ params }: { params: Params }) {
               <tbody>
                 {milestoneRows.map((row) => (
                   <tr key={row.id} className="h-9 border-t">
-                    <td className="px-3 py-1.5">{row.name}</td>
+                    <td className="px-3 py-1.5">
+                      {row.name}
+                      {rights?.can_edit ? (
+                        <EditMilestone milestone={row} />
+                      ) : null}
+                    </td>
                     <td className="px-3 py-1.5 whitespace-nowrap">
                       {formatDate(row.due_on, { now })}
                     </td>
@@ -370,7 +417,32 @@ export default async function ProjectPage({ params }: { params: Params }) {
             ))}
           </ul>
         )}
+        {edits && people ? (
+          <AddMember projectId={project.id} people={people} />
+        ) : null}
       </section>
+
+      {edits ? (
+        <section aria-labelledby="project-edit" className="flex flex-col gap-3">
+          <h2 id="project-edit" className="text-base font-semibold">
+            Change the details
+          </h2>
+          {people ? (
+            <ProjectDetailsForm
+              project={{
+                ...project,
+                owner: project.owner ? { name: project.owner } : null,
+              }}
+              people={people}
+            />
+          ) : (
+            <p role="alert" className="text-status-critical text-sm">
+              The people to choose from could not be loaded. Reload the page to
+              try again.
+            </p>
+          )}
+        </section>
+      ) : null}
     </div>
   );
 }

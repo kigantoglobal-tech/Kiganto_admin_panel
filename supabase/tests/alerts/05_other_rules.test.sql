@@ -111,10 +111,9 @@ select is((select count(*)::int from public.alerts where dedupe_key in ('blocker
           'blocker_unowned: not for a complete blocker or one raised an hour ago');
 select pg_temp.run('blocker_unowned', '2027-03-03 07:05+00');
 select is(pg_temp.episodes('blocker_unowned:b9000000-0000-4000-8000-000000000001'), 1, 'blocker_unowned: dedupe');
--- The Operations Head is outside the social media line: before the escalation reaches them they do not
--- see the alert.
+-- The Operations Head oversees social media (Q-35): they read the alert before the escalation tells them.
 select is(pg_temp.val(pg_temp.p(4), $q$select count(*)::text from public.alerts where dedupe_key = 'blocker_unowned:b9000000-0000-4000-8000-000000000001'$q$),
-          '0', 'blocker_unowned: the Operations Head does not see the alert before it reaches them');
+          '1', 'blocker_unowned: the Operations Head reads the alert before it reaches them');
 -- One working day: level 2, the Operations Head. The step reaches them (round 2, decision 3): they now
 -- see the alert, notify() tells them, and the event says so.
 select pg_temp.run('blocker_unowned', '2027-03-04 06:05+00');
@@ -208,7 +207,7 @@ insert into public.decisions (id, title, decider_id, required_by, status) values
 select pg_temp.run('decision_overdue', '2027-03-03 03:30+00');
 select is((select state::text || ' ' || right(owner_id::text, 2) || ' ' || severity::text || ' ' || link_path
            from pg_temp.live('decision_overdue:de900000-0000-4000-8000-000000000001')),
-          'open 02 high /decisions', 'decision_overdue: past required_by, an alert for the decider');
+          'open 02 high /decisions/de900000-0000-4000-8000-000000000001', 'decision_overdue: past required_by, an alert for the decider');
 select is((select string_agg(right(dedupe_key, 1), ',' order by dedupe_key) from public.alerts where rule_code = 'decision_overdue'),
           '1,2', 'decision_overdue: not for a decision due today');
 select pg_temp.run('decision_overdue', '2027-03-03 04:30+00');

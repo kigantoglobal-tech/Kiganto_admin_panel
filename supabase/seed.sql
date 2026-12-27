@@ -42,16 +42,18 @@ on conflict (domain) do nothing;
 --      ├─ Finance
 --      └─ Portal Admin
 -- daily_update_required and capacity_points_per_week come from role_profiles (reference.sql).
--- employee_code uses the KG-#### default.  TODO(Q-41): confirm the employee code format.
+-- employee_code: KG-#### (Q-41).
+-- created_at is the day before: a daily update is owed from the day after somebody was added (work.in_panel_on).
 -- ---------------------------------------------------------------------------------------------
 insert into public.people (
   id, work_email, full_name, display_name, role, unit_id, department_id, manager_id,
   designation, employee_code, employment_status, employment_type, joined_on, location,
-  daily_update_required, capacity_points_per_week
+  daily_update_required, capacity_points_per_week, created_at
 )
 select v.id::uuid, v.work_email, v.full_name, v.display_name, v.role::public.app_role, u.id, d.id,
        v.manager_id::uuid, v.designation, v.employee_code, 'active', 'full_time',
-       a.d0 - v.joined_days_ago, 'Head office', rp.daily_update_required, rp.capacity_points_per_week
+       a.d0 - v.joined_days_ago, 'Head office', rp.daily_update_required, rp.capacity_points_per_week,
+       now() - interval '1 day'
 from (values
   ('a0000000-0000-4000-8000-000000000001', 'asha.test@kigantoglobal.test',   'Asha Test',   'Asha T.',   'founder',                'management', 'management',         null,                                   'Founder',                      'KG-0001', 2200),
   ('a0000000-0000-4000-8000-000000000002', 'bharat.test@kigantoglobal.test', 'Bharat Test', 'Bharat T.', 'business_head',          'management', 'management',         'a0000000-0000-4000-8000-000000000001', 'Business Head',                'KG-0002', 2000),
@@ -74,6 +76,10 @@ join public.role_profiles rp on rp.role = v.role::public.app_role
 cross join (select (now() at time zone 'Asia/Kolkata')::date as d0) a
 on conflict (id) do nothing;
 
+-- This company has used the panel for long: every day since a person was added counts (work.panel_opened_on). Without it
+-- the panel counts as opened when the first Employee signs in.
+update public.settings set value = '"2020-01-01"' where key = 'panel_opened_on' and value = '""';
+
 -- Unit head and department leads (only where a seeded person holds the post).
 update public.business_units set head_person_id = 'a0000000-0000-4000-8000-000000000003'
 where code = 'agency' and head_person_id is null;
@@ -89,7 +95,7 @@ from (values
 ) as v(dept_code, person_id)
 where d.code = v.dept_code and d.lead_person_id is null;
 
--- Operations Head reach comes only from grants (docs/04 §1): Studio and Tech units.
+-- Two grants of an Operations Head from before the role gave all four units (Q-35): such rows go on working.
 insert into public.access_grants (id, person_id, scope_type, scope_id, reason, granted_by)
 select v.id::uuid, 'a0000000-0000-4000-8000-000000000004', 'unit', u.id, v.reason,
        'a0000000-0000-4000-8000-000000000002'

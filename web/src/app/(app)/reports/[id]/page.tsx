@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { UUID } from "@/app/(app)/decisions/_lib/registers";
 import { loadAlertBadges } from "@/app/(app)/tasks/_shared/alert-badges";
+import { RecordAlerts } from "@/components/alerts/RecordAlerts";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
 import { StatusChip } from "@/components/data/StatusChip";
@@ -127,6 +128,15 @@ export default async function ReportPage({
         <ReportState report={report} now={new Date()} />
         <ReportBadges report={report} alert={alerts.get(report.id)} />
       </header>
+      {alerts.has(report.id) ? (
+        <RecordAlerts
+          recordType="client_report"
+          recordId={report.id}
+          what="report"
+          path={`/reports/${report.id}`}
+          pageKey="reports"
+        />
+      ) : null}
 
       {writing ? (
         <Card title="Your summary">

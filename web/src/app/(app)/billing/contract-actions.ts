@@ -9,6 +9,7 @@ import {
   salesErrorMessage,
   type Values,
 } from "@/app/(app)/sales/_lib/errors";
+import { withTerms } from "@/app/(app)/sales/_lib/performance";
 import { fieldErrors } from "@/app/(app)/sales/_lib/schema";
 import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
@@ -86,9 +87,23 @@ export async function correctContract(
   const parsed = SCHEMA[writer].safeParse(values);
   if (!parsed.success) return invalid(parsed.error);
   // A contract that ended here has no end date in its form: it is left alone, not emptied.
-  const change: Partial<Record<string, unknown>> = { ...parsed.data };
-  if (values.end_on === undefined) delete change.end_on;
   const db = await createClient();
+  let change: Partial<Record<string, unknown>> = { ...parsed.data };
+  if ("perf_rate" in parsed.data) {
+    // Terms from a file may hold more than this form asks: that part stays.
+    const asked = parsed.data.pricing_model !== undefined;
+    const stored = asked
+      ? await db
+          .from("contracts_public")
+          .select("pricing_model, performance_terms")
+          .eq("id", contractId)
+          .maybeSingle()
+      : null;
+    if (stored?.error) return refused(stored.error);
+    change = withTerms(parsed.data, stored?.data ?? null);
+    if (!asked) delete change.pricing_model;
+  }
+  if (values.end_on === undefined) delete change.end_on;
   const { data, error } = await db
     .from("contracts")
     .update(change)

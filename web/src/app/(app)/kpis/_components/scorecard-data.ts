@@ -19,8 +19,7 @@ export type { Scorecard } from "../_lib/model";
 type Client = Awaited<ReturnType<typeof createClient>>;
 
 /**
- * The functions of 20261226040000_32_kpi_pages.sql, newer than the generated
- * types. TODO: call supabase.rpc directly once database.ts is regenerated.
+ * The functions of 20261226040000_32_kpi_pages.sql, with the type of their answer.
  */
 export async function kpiRpc<T>(
   supabase: Client,
@@ -37,7 +36,7 @@ export async function kpiRpc<T>(
   error: { code?: string; message?: string } | null;
 }> {
   await requireMe();
-  const { data, error } = await supabase.rpc(name as never, args as never);
+  const { data, error } = await supabase.rpc(name, args);
   return { data: data as T | null, error };
 }
 

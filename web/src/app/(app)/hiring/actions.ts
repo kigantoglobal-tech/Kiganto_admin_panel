@@ -10,6 +10,7 @@ import {
 } from "@/app/(app)/calendar/_lib/schema";
 import type { PeopleFormState } from "@/app/(app)/people/actions";
 import { requireMe } from "@/lib/auth/require-me";
+import { onceId } from "@/lib/once";
 import { createClient } from "@/lib/supabase/server";
 import {
   AGAIN,
@@ -110,7 +111,7 @@ export async function raiseRequisition(
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("requisitions")
-    .insert({ ...form.data, requested_by: me.person.id })
+    .insert({ ...form.data, requested_by: me.person.id, ...onceId(values) })
     .select("id")
     .single();
   if (error || !data) return refused(error, values);
@@ -219,7 +220,7 @@ export async function addCandidate(
   const supabase = await createClient();
   const { error } = await supabase
     .from("candidates")
-    .insert({ ...form.data, requisition_id: key.data.id });
+    .insert({ ...form.data, requisition_id: key.data.id, ...onceId(values) });
   if (error) return refused(error, values);
   refresh();
   return { saved: true, message: "Added." };

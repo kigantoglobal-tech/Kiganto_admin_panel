@@ -6,6 +6,10 @@ import { PopoverProvider, useThreads } from "./PopoverProvider";
 
 const teardownRealtime = vi.fn(async () => {});
 const loadThread = vi.fn();
+const recordRef = vi.fn(async (thread: unknown) => {
+  void thread;
+  return { slug: "demo-foods" };
+});
 type LoadOptions = { link?: { messageId: string | null } };
 const loadConversation = vi.fn(async (key: unknown, options?: LoadOptions) => ({
   threads: [],
@@ -48,10 +52,15 @@ vi.mock("./realtime", () => ({
   listenToThread: () => () => {},
   setTyping: vi.fn(),
 }));
+const closedRecord = vi.fn(async (path: string): Promise<object | null> => {
+  void path;
+  return null;
+});
 vi.mock("./data", () => ({
+  closedRecord: (path: string) => closedRecord(path),
   fetchBadges: async () => new Map(),
   loadThread: (id: string) => loadThread(id),
-  brandSlug: async () => "demo-foods",
+  recordRef: (thread: unknown) => recordRef(thread),
   loadConversation: (key: unknown, options?: LoadOptions) =>
     loadConversation(key, options),
   loadRights: async () => new Map(),
@@ -92,6 +101,28 @@ function GoTo() {
   return (
     <button type="button" onClick={() => goTo(MOTORS)}>
       Go to brand
+    </button>
+  );
+}
+
+const LINE = "33333333-3333-4333-8333-333333333333";
+function GoToLine() {
+  const { goTo } = useThreads();
+  return (
+    <button
+      type="button"
+      onClick={() =>
+        goTo(MOTORS, {
+          id: "t1",
+          record_type: "brand",
+          record_id: "b4",
+          page_key: "brands",
+          anchor: `sow_item:${LINE}`,
+          record_label: "Mock Motors",
+        } as Parameters<typeof goTo>[1])
+      }
+    >
+      Go to the line
     </button>
   );
 }
@@ -220,9 +251,38 @@ describe("PopoverProvider", () => {
       await screen.findByRole("dialog", { name: "No access to this remark" }),
     ).toBeInTheDocument();
     expect(loadThread).toHaveBeenCalledWith(id);
+    // Nothing says which record it is on, so there is no link that leads nowhere (S-12).
+    expect(screen.queryByRole("link", { name: "Request access" })).toBeNull();
+  });
+
+  it("offers to ask for the record that the address names, not to the Portal Admin (S-12)", async () => {
+    search = new URLSearchParams({
+      thread: "11111111-1111-4111-8111-111111111111",
+    });
+    loadThread.mockResolvedValue(null);
+    closedRecord.mockResolvedValue({
+      scopeType: "project",
+      reference: "PRJ-0001",
+    });
+    const { unmount } = render(
+      <PopoverProvider viewer={viewer}>
+        <p>Page</p>
+      </PopoverProvider>,
+    );
     expect(
-      screen.getByRole("link", { name: "Request access" }),
-    ).toHaveAttribute("href", "/no-access");
+      await screen.findByRole("link", { name: "Request access" }),
+    ).toHaveAttribute("href", "/no-access?project=PRJ-0001");
+    unmount();
+    closedRecord.mockClear();
+    render(
+      <PopoverProvider viewer={{ ...viewer, role: "portal_admin" }}>
+        <p>Page</p>
+      </PopoverProvider>,
+    );
+    await screen.findByRole("dialog", { name: "No access to this remark" });
+    expect(closedRecord).not.toHaveBeenCalled();
+    expect(screen.queryByRole("link", { name: "Request access" })).toBeNull();
+    closedRecord.mockResolvedValue(null);
   });
 
   it("a second link to another message of the same remark reaches the open window (P5-T01 R-4)", async () => {
@@ -296,6 +356,32 @@ describe("PopoverProvider", () => {
       sessionStorage.getItem(`kiganto.remarks.dock.${viewer.personId}`),
     ).toBeNull();
     expect(teardownRealtime).toHaveBeenCalled();
+  });
+
+  it("Go to from the chat of a brand leads to the SOW line a remark is on (audit S-7)", async () => {
+    const page = () => (
+      <PopoverProvider viewer={viewer}>
+        <GoToLine />
+      </PopoverProvider>
+    );
+    const { unmount } = render(page());
+    const click = () =>
+      act(async () =>
+        screen.getByRole("button", { name: "Go to the line" }).click(),
+      );
+    await click();
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith(`/brands/demo-foods?line=${LINE}`),
+    );
+    unmount();
+    push.mockClear();
+    // The address cannot be read (no connection): the record itself.
+    recordRef.mockRejectedValueOnce(new Error("offline"));
+    render(page());
+    await click();
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith("/brands/mock-motors"),
+    );
   });
 
   it("Go to outlines the record on the destination page, never the row on the page being left (review D-1)", async () => {

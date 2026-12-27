@@ -14,6 +14,8 @@ import {
   useTransition,
 } from "react";
 import { Button } from "@/components/ui/button";
+import { useKeptNotice } from "@/lib/kept-notice";
+import { type Again, keepTyped } from "@/lib/keep-typed";
 import type { BrandFormState } from "../actions";
 
 type Action = (
@@ -83,9 +85,11 @@ export function useFilled<T extends object>(
 export function useFilledAction<T extends object>(
   action: Action,
   filled: Filled<T>,
+  /** What a second press does; a form that also adds a row says "once" or "look". */
+  again: Again = "harmless",
 ) {
   return useActionState<BrandFormState, FormData>(async (previous, data) => {
-    const next = await action(previous, data);
+    const next = await keepTyped(action, again)(previous, data);
     const row = next.stored;
     if (row) startTransition(() => filled.stored(row as Partial<T>));
     return next;
@@ -186,13 +190,13 @@ export function AnnounceArea({
   headingId: string;
   children: ReactNode;
 }) {
-  const [message, setMessage] = useState("");
+  const [{ text: message }, keep] = useKeptNotice(headingId);
   const say = useCallback(
     (text: string) => {
-      setMessage(text);
+      keep(text);
       document.getElementById(headingId)?.focus();
     },
-    [headingId],
+    [headingId, keep],
   );
   return (
     <Announce value={say}>
@@ -218,7 +222,7 @@ export function useAnnounce() {
 export function useAnnouncedAction(action: Action, done: string) {
   const say = useContext(Announce);
   return useActionState<BrandFormState, FormData>(async (previous, data) => {
-    const next = await action(previous, data);
+    const next = await keepTyped(action, "harmless")(previous, data);
     if (next.saved) say(done);
     return next;
   }, {});

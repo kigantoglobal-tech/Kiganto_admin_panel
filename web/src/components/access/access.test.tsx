@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SaidArea } from "@/components/forms/SaidArea";
 import {
   type AccessRequestRow,
   AccessRequestList,
@@ -227,6 +228,44 @@ describe("AccessRequestList", () => {
     );
   });
 
+  it("while a Team Lead is away, the person who asked reads who decides (Q-19)", () => {
+    render(
+      <AccessRequestList
+        rows={[
+          row({
+            mine: true,
+            can_decide: false,
+            routed_to_me: false,
+            approver_name: "The Business Head or HR",
+          }),
+        ]}
+        section="mine"
+      />,
+    );
+    expect(
+      screen.getByText(/· The Business Head or HR decides$/),
+    ).toBeInTheDocument();
+  });
+
+  it("HR whose own change left the person without a Team Lead reads why there is no button (Q-19)", () => {
+    const held = row({
+      scope_label: "a brand",
+      reason: "",
+      routed_to_me: false,
+      can_decide: false,
+      approver_name: "The Business Head",
+      why_not:
+        "You made the change that leaves Uday T. without a Team Lead today, so you do not decide this. The Business Head does.",
+    });
+    expect(sectionOf(held)).toBe("others");
+    render(<AccessRequestList rows={[held]} section="others" />);
+    expect(
+      screen.getByText(/so you do not decide this\. The Business Head does\.$/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByText(/decides$/)).toBeNull();
+  });
+
   it("approves for the picked length with the note", async () => {
     decideRequest.mockResolvedValue({ ok: true });
     render(<AccessRequestList rows={[row({})]} section="decide" />);
@@ -241,7 +280,7 @@ describe("AccessRequestList", () => {
     });
     fireEvent.submit(form);
     expect(
-      await screen.findByText("Approved. They can open it now."),
+      await screen.findByText("Approved. Uday T. can open Mock Motors now."),
     ).toBeInTheDocument();
     expect(decideRequest).toHaveBeenCalledWith({
       requestId: row({}).id,
@@ -249,6 +288,27 @@ describe("AccessRequestList", () => {
       days: 7,
       note: "Audit week",
     });
+  });
+
+  it("says it above the lists when the row goes to another one", async () => {
+    decideRequest.mockResolvedValue({ ok: true });
+    const page = (rows: AccessRequestRow[]) => (
+      <SaidArea place="access-requests">
+        <AccessRequestList rows={rows} section="decide" />
+      </SaidArea>
+    );
+    const { rerender } = render(page([row({})]));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Approve Uday T.'s request for Mock Motors",
+      }),
+    );
+    const said = await screen.findByText(
+      "Approved. Uday T. can open Mock Motors now.",
+    );
+    rerender(page([]));
+    expect(said).toBeVisible();
+    expect(said).toHaveFocus();
   });
 
   it("declines without a note", async () => {
@@ -260,7 +320,7 @@ describe("AccessRequestList", () => {
       }),
     );
     expect(
-      await screen.findByText("Declined. They have been told."),
+      await screen.findByText("Declined: Mock Motors. Uday T. has been told."),
     ).toBeInTheDocument();
     expect(decideRequest).toHaveBeenCalledWith({
       requestId: row({}).id,

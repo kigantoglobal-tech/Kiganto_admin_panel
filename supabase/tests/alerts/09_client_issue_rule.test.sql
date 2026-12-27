@@ -3,6 +3,9 @@
 -- the two escalation targets it adds. Fictional rows only, inside a rolled-back transaction.
 begin;
 select plan(62);
+-- This file is about the rules, not about today's defaults: it brings its own times.
+update public.settings s set value = v.value::jsonb from (values ('working_hours', '{"start": "09:30", "end": "18:30"}'),
+  ('client_issue_sla_hours', '{"critical": 2, "high": 4, "medium": 9, "low": 18}')) v(key, value) where s.key = v.key;
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 -- People by role (seed): 01 founder, 02 bh, 03 dmh, 04 oh, 05 hos, 06 exec, 07 ops, 08 am, 09 tl (social
@@ -51,8 +54,8 @@ $$;
 --   2  demo-foods, low: due Wednesday 10:00
 --   3  demo-foods, critical, no owner, no department: due 12:00, the AM's
 --   4  placeholder-fitness, critical, the form's defaults (owner the AM, no department): due 12:00
--- Live contract lines (seed: the Digital Marketing Head heads the Agency unit, the Operations Head is granted
--- Studio and Tech; a head opens the brands with a line of theirs):
+-- Live contract lines (seed: the Digital Marketing Head heads the Agency unit, the Operations Head oversees
+-- all four; a head opens the brands with a line of theirs):
 --   sample-skincare (3) Studio, and an Agency line that ended; mock-motors (4) Agency and Tech;
 --   placeholder-fitness (5) Agency; demo-foods (1) and brand 2 none
 insert into public.contracts (id, brand_id, pricing_model, status, start_on)
@@ -83,19 +86,19 @@ select is((select count(*)::int from public.alerts where rule_code = 'client_iss
   'the text names neither the client, the summary nor the severity');
 
 -- ---------------------------------------------------------------- who reads it; the ladder
-select is(pg_temp.val(pg_temp.p(4), $q$ select count(*)::text from public.alerts where rule_code = 'client_issue_sla' $q$), '0', 'the Operations Head does not see them yet');
+select is(pg_temp.val(pg_temp.p(4), $q$ select count(*)::text from public.alerts where rule_code = 'client_issue_sla' $q$), '1', 'the Operations Head reads the one on a brand with a line of the Agency (Q-35), not those on a brand without a line');
 select pg_temp.run('2027-02-01 16:29') is not null;
 select is(pg_temp.told(1, 'alert_escalated'), '', 'not escalated before half a working day');
 select pg_temp.run('2027-02-01 16:30') is not null;
 select is(pg_temp.told(1, 'alert_escalated'), '08 high', 'half a working day: the brand''s Account Manager');
 select is(pg_temp.told(3, 'alert_escalated'), '', 'nobody more when the Account Manager owns it');
--- Issue 1's and 3's brand is opened to the Digital Marketing Head; issues 3 and 4 are not open to the Operations Head.
+-- Issue 1's and 3's brand is opened to the Digital Marketing Head; it has no line, so it is not open to the Operations Head.
 insert into public.brand_members (brand_id, person_id, role_on_brand, from_date) values (pg_temp.b(1), pg_temp.p(3), 'reviewer', '2026-01-01');
 select pg_temp.run('2027-02-02 12:00') is not null;
 select is(pg_temp.told(1, 'alert_escalated'), '03 high, 08 high', 'one working day, an Agency department: the Digital Marketing Head, who can open the brand');
 select is(pg_temp.told(3, 'alert_escalated'), '03 high', 'no department, no owner, no contract line: the head who can open the brand');
 select is(pg_temp.told(4, 'alert_escalated'), '03 high', 'logged with the form''s defaults on an Agency brand: the Digital Marketing Head, not the Business Head');
-select is(pg_temp.val(pg_temp.p(4), $q$ select count(*)::text from public.alerts where rule_code = 'client_issue_sla' $q$), '0',
+select is(pg_temp.val(pg_temp.p(4), $q$ select count(*)::text from public.alerts where rule_code = 'client_issue_sla' $q$), '1',
   'the Operations Head gets no alert they cannot open, before or after it escalates');
 select is((select count(*)::int from public.notifications x join public.alerts a on a.id = x.alert_id
            where a.rule_code = 'client_issue_sla' and not threads.person_sees(x.recipient_id, 'brand', a.brand_id, null)), 0,
@@ -152,7 +155,7 @@ update public.people set department_id = pg_temp.dept('tech') where id = pg_temp
 select is(pg_temp.head(10, null, 4), '04', 'the owner''s delivery department comes before the lines');
 select is(pg_temp.head(10, 'social_media', 4), '03', 'and after the issue''s own department');
 select is(pg_temp.head(3, null, 4), '04', 'the head owns the issue: the other head who can open the brand');
-select is(pg_temp.head(3, null, 5), '02', 'the head owns the issue and the other cannot open the brand: the Business Head');
+select is(pg_temp.head(3, null, 5), '04', 'the same on a brand with only an Agency line, which the Operations Head opens too (Q-35)');
 select is(alerts.targets_on_brand('{delivery_head}', pg_temp.p(9), null, null), '{}'::uuid[], 'no brand: nobody');
 insert into public.brand_members (brand_id, person_id, role_on_brand, from_date) values (pg_temp.b(1), pg_temp.p(4), 'reviewer', '2026-01-01');
 select is(alerts.targets_on_brand('{delivery_head}', pg_temp.p(9), pg_temp.dept('studio'), pg_temp.b(1)), array[pg_temp.p(4)], 'and the Operations Head when they can');

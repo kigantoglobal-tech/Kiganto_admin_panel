@@ -7,6 +7,7 @@ import { requireMe } from "@/lib/auth/require-me";
 import { roleLabel } from "@/lib/enums";
 import { formatDate } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
+import { worksForClients } from "@/lib/units";
 
 export const metadata: Metadata = { title: "My access · Kiganto OS" };
 
@@ -20,15 +21,22 @@ const TABLES = {
 } as const;
 
 /**
- * My access (Get started "Confirm the units and departments you oversee"):
- * my role, where I belong, what I head or lead, and what was granted to me on
- * top. Read as the person; nothing is changed here (docs/02 F17: an access
- * request does that).
+ * My access (Get started "See which units you oversee"): my role, where I
+ * belong, what I oversee, head or lead, and what was granted to me on top.
+ * Read as the person; nothing is changed here (docs/02 F17: an access request
+ * does that).
  */
 export default async function MyAccessPage() {
   const me = await requireMe();
   const supabase = await createClient();
-  const [units, departments, granted] = await Promise.all([
+  const [overseen, units, departments, granted] = await Promise.all([
+    me.role === "operations_head"
+      ? supabase
+          .from("business_units")
+          .select("code, name")
+          .not("active", "is", false)
+          .order("name")
+      : null,
     supabase
       .from("business_units")
       .select("id, name")
@@ -50,7 +58,7 @@ export default async function MyAccessPage() {
       }),
     ),
   ]);
-  if (units.error || departments.error)
+  if (overseen?.error || units.error || departments.error)
     return (
       <ErrorState description="Your access could not be loaded. Try again in a moment." />
     );
@@ -58,6 +66,14 @@ export default async function MyAccessPage() {
     ["Role", roleLabel(me.role)],
     ["Unit", me.unit.name],
     ["Department", me.department?.name ?? "No department"],
+    ...(overseen?.data
+      ? [
+          [
+            "Units you oversee, by role",
+            names(overseen.data.filter((unit) => worksForClients(unit.code))),
+          ] satisfies [string, ReactNode],
+        ]
+      : []),
     ["Units you head", names(units.data)],
     ["Departments you lead", names(departments.data)],
   ];

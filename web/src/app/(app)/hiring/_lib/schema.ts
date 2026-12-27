@@ -2,6 +2,7 @@ import { z } from "zod";
 import { UUID } from "@/app/(app)/decisions/_lib/registers";
 import { isIsoDay } from "@/app/(app)/updates/_lib/dates";
 import { ENUM_VALUES } from "@/lib/enums";
+import { SAVED_BEFORE_RULE } from "@/lib/once";
 import { RECOMMENDATIONS } from "./model";
 
 /** Form schemas of the hiring actions, and plain words for a refused save. Messages never repeat a value. */
@@ -145,6 +146,7 @@ export const STALE =
 
 /** Only the database's own fixed messages are turned into text (G-06). */
 const KNOWN: readonly [RegExp, string][] = [
+  SAVED_BEFORE_RULE,
   [
     /PAN or Aadhaar number/,
     "This looks like a card, account, PAN or Aadhaar number. Leave it out.",

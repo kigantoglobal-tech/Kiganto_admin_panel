@@ -151,6 +151,7 @@ function unlink(who: Person) {
      delete from auth.identities where provider_id like 'e2eq14-%'
        and user_id in (select id from auth.users where lower(email) = :'email');
      delete from auth.users where lower(email) = :'email';
+     delete from public.notifications where recipient_id = :'person' or actor_id = :'person';
      delete from public.people where id = :'person'
        and not exists (select 1 from public.audit_log where actor_id = :'person');`,
     { person: who.person, email: who.email },
@@ -359,7 +360,10 @@ test.describe("QA P1-T14 pages", () => {
     await shot(page, "lead-project-detail");
     await page.goto("/projects/QAP14-404");
     await expect(
-      page.getByRole("heading", { level: 2, name: "Project not found" }),
+      page.getByRole("heading", {
+        level: 2,
+        name: "You do not have access to this project",
+      }),
     ).toBeVisible();
     await page.context().close();
   });

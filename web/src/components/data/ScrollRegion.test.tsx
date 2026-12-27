@@ -81,7 +81,10 @@ describe("ScrollRegion", () => {
   });
 
   it.each<[string, ReactElement]>([
-    ["a table of tasks", <TaskTable key="t" {...list} />],
+    [
+      "a table of tasks",
+      <TaskTable key="t" {...list} sort={null} sortHref={() => "/tasks"} />,
+    ],
     ["the task board", <TaskBoard key="b" {...list} />],
     ["the sync runs", <RunsTable key="r" runs={[RUN]} now={NOW} />],
     [

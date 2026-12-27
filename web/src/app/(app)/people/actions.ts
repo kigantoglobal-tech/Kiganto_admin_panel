@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import type { z } from "zod";
 import { requireMe } from "@/lib/auth/require-me";
+import { onceId } from "@/lib/once";
 import { createClient } from "@/lib/supabase/server";
 import {
   askHrSchema,
@@ -81,7 +82,7 @@ export async function askLeave(
   const supabase = await createClient();
   const { error } = await supabase
     .from("leave_requests")
-    .insert({ ...form.data, person_id: me.person.id });
+    .insert({ ...form.data, person_id: me.person.id, ...onceId(values) });
   if (error) return { error: peopleErrorMessage(error), values };
   refresh();
   return { saved: true, message: "Sent for a decision." };
@@ -123,6 +124,10 @@ export async function askHr(
 ): Promise<PeopleFormState> {
   const me = await requireMe();
   const values = typed(formData);
+  // Two answers to "who reads it" are none.
+  if (formData.getAll("readers").length !== 1) delete values.readers;
+  if (formData.getAll("readers_shown").length !== 1)
+    delete values.readers_shown;
   const form = read(askHrSchema, values, values);
   if ("state" in form) return form.state;
   const supabase = await createClient();
@@ -131,6 +136,7 @@ export async function askHr(
     summary: form.data.summary,
     person_id: me.person.id,
     founder_only: founder,
+    ...onceId(values),
   });
   if (error) return { error: peopleErrorMessage(error), values };
   refresh();

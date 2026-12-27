@@ -46,7 +46,7 @@ export default async function HomePage() {
     return (
       <div className="flex flex-col gap-6">
         <h1 className="text-2xl font-semibold">Home</h1>
-        <ErrorState description="Your home page could not be loaded. Your work is safe. Try again in a moment, or use the menu to open a page." />
+        <ErrorState description="Your home page could not be loaded. Nothing that was saved is lost. Try again in a moment, or use the menu to open a page." />
       </div>
     );
   }

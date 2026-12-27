@@ -275,6 +275,7 @@ export function Proposals({
                       },
                     ]}
                     initial={{ channel: "call" }}
+                    adds
                     action={logFollowUp.bind(null, dealRef, row.id)}
                     submitLabel="Save follow-up"
                   />
@@ -295,6 +296,7 @@ export function Proposals({
                 { ...values(latest), brief_sent_at: "" }
               : { services: (deal.services_interested ?? []).join(",") }
           }
+          adds
           action={saveProposal.bind(null, dealRef, null)}
           submitLabel="Add proposal"
         />

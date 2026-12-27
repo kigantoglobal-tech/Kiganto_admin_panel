@@ -7,6 +7,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { onceId } from "@/lib/once";
 import type { Saved } from "../_lib/errors";
 import { ActionButton } from "./ActionButton";
 import { DRAFT_EVERY, RecordForm } from "./RecordForm";
@@ -14,7 +15,10 @@ import { SowApproval } from "./SowApproval";
 import { StageMover } from "./StageMover";
 
 const refresh = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ refresh }),
+}));
 
 beforeEach(() => refresh.mockReset());
 afterEach(() => {
@@ -57,10 +61,76 @@ const fill = () => {
     target: { value: "Kochi" },
   });
 };
+const chooseSource = (value: string) =>
+  fireEvent.change(screen.getByLabelText("Source"), { target: { value } });
 const save = () =>
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
 describe("RecordForm", () => {
+  it("shows who is busy, asks for a reason, and sends it with what was shown", async () => {
+    const sent: Record<string, string>[] = [];
+    const action = async (values: Record<string, string>): Promise<Saved> => {
+      sent.push(values);
+      return sent.length === 1
+        ? {
+            ok: false,
+            error: "Not saved yet",
+            clashes: { lines: ["Harish T. is busy"], seen: "[1]" },
+          }
+        : { ok: true };
+    };
+    render(
+      <RecordForm
+        title="Details"
+        fields={FIELDS}
+        base="b1"
+        action={action}
+        submitLabel="Save"
+      />,
+    );
+    save();
+    expect(await screen.findByText("Harish T. is busy")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Reason to save it anyway"), {
+      target: { value: "Only then" },
+    });
+    save();
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[0]).not.toHaveProperty("clash_seen");
+    expect(sent[1]).toMatchObject({
+      clash_reason: "Only then",
+      clash_seen: "[1]",
+    });
+    await waitFor(() =>
+      expect(screen.queryByText("Harish T. is busy")).toBeNull(),
+    );
+  });
+  it("asks a field only when another one calls for it, and sends it empty otherwise", async () => {
+    const action = vi.fn(async (): Promise<Saved> => ({ ok: true }));
+    const fields = [
+      FIELDS[0],
+      { ...FIELDS[1], when: { field: "source", in: ["event"] } },
+    ];
+    const { unmount } = render(
+      form(action, { fields, initial: { source: "website" } }),
+    );
+    expect(screen.queryByLabelText("City")).toBeNull();
+    chooseSource("event");
+    fireEvent.change(screen.getByLabelText("City"), {
+      target: { value: "Kochi" },
+    });
+    chooseSource("website");
+    save();
+    await waitFor(() =>
+      expect(action).toHaveBeenCalledWith(
+        { source: "website", city: "" },
+        "b1",
+      ),
+    );
+    unmount();
+    // A stored value is never hidden.
+    render(form(action, { fields }));
+    expect(screen.getByLabelText("City")).toHaveValue("Pune");
+  });
   it("keeps the chosen option and the text after a refused save, and says where to go", async () => {
     const action = vi.fn(async (): Promise<Saved> => ({
       ok: false,
@@ -118,9 +188,40 @@ describe("RecordForm", () => {
     fill();
     save();
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "What you typed is still here.",
+      "may or may not have been saved. Nothing you typed is lost.",
     );
     expect(screen.getByLabelText("City")).toHaveValue("Kochi");
+  });
+
+  it("a form that adds a record sends its id, the same one after a lost answer", async () => {
+    const sent: Record<string, string>[] = [];
+    const answers = [
+      () => Promise.reject(new Error("network")),
+      async () => ({ ok: true }) as const,
+      async () => ({ ok: true }) as const,
+    ];
+    const action = async (values?: Record<string, string>) => {
+      sent.push(values ?? {});
+      return answers[sent.length - 1]();
+    };
+    render(form(action as () => Promise<Saved>, { adds: true }));
+    // The button says "Saving" until the answer is there.
+    const press = async () =>
+      fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    fill();
+    await press();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "it is not saved twice",
+    );
+    await press();
+    await waitFor(() => expect(sent).toHaveLength(2));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    await press();
+    await waitFor(() => expect(sent).toHaveLength(3));
+    const ids = sent.map((values) => onceId(values).id);
+    expect(ids[0]).toBeTruthy();
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
   });
 
   describe("when someone else changes the record while the form is open", () => {

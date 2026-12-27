@@ -55,6 +55,12 @@ describe("reason chips", () => {
     expect(reasonChip(row({ reason: "mentioned" }))).toBe("Mentioned");
     expect(reasonChip(row({ reason: "watching" }))).toBe("Reply");
     expect(reasonChip(row({ reason: "escalated" }))).toBe("Escalated");
+    for (const kind of [
+      "remark_overdue",
+      "meeting_conflict",
+      "call_claim_needed",
+    ])
+      expect(reasonChip(row({ kind, reason: "owner" }))).toBe("Alert");
     expect(reasonChip(row({ kind: "alert_raised", reason: "owner" }))).toBe(
       "Alert",
     );

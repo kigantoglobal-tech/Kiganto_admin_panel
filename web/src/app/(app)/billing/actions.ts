@@ -6,6 +6,7 @@ import type { z } from "zod";
 import type { RegisterFormState } from "@/app/(app)/blockers/actions";
 import { istToday } from "@/app/(app)/decisions/_lib/registers";
 import { requireMe } from "@/lib/auth/require-me";
+import { onceId } from "@/lib/once";
 import { createClient } from "@/lib/supabase/server";
 import {
   billingErrorMessage,
@@ -104,7 +105,12 @@ export async function createInvoice(
   }
   const { data, error } = await supabase
     .from("invoices")
-    .insert({ ...invoice, brand_id: brandId, contract_id: contractId })
+    .insert({
+      ...invoice,
+      brand_id: brandId,
+      contract_id: contractId,
+      ...onceId(form.values),
+    })
     .select("id")
     .single();
   if (error || !data)
@@ -213,8 +219,27 @@ async function doubts(
     payment.received_on < "2010-01-01" && "The date is before 2010.",
   ].filter((text) => text !== false);
 }
-const asked = (questions: readonly string[]) =>
-  `${questions.join(" ")} Tick the box if this is right.`;
+/** The figures a tick speaks for. Changed after the tick, they are asked about again. */
+const figures = (values: Record<string, string>) =>
+  ["amount", "tds", "received_on", "reference"]
+    .map((name) => (values[name] ?? "").trim())
+    .join("|");
+const confirmed = (values: Record<string, string>) =>
+  values.confirm_duplicate === "yes" &&
+  values.confirmed_figures === figures(values);
+const asked = (
+  questions: readonly string[],
+  values: Record<string, string>,
+): RegisterFormState => ({
+  fields: {
+    confirm_duplicate: `${questions.join(" ")} Tick the box if this is right.`,
+  },
+  values: {
+    ...values,
+    confirm_duplicate: "",
+    confirmed_figures: figures(values),
+  },
+});
 
 export async function recordPayment(
   _previous: RegisterFormState,
@@ -223,18 +248,17 @@ export async function recordPayment(
   await requireMe();
   const form = read(paymentSchema(istToday()), formData);
   if ("state" in form) return form.state;
-  const { id, confirm_duplicate, ...payment } = form.data;
+  const { id, confirm_duplicate: _, ...payment } = form.data;
   const { values } = form;
   const supabase = await createClient();
-  if (confirm_duplicate !== "yes") {
+  if (!confirmed(values)) {
     const questions = await doubts(supabase, id, payment);
     if (questions === null) return { error: billingErrorMessage(null), values };
-    if (questions.length)
-      return { fields: { confirm_duplicate: asked(questions) }, values };
+    if (questions.length) return asked(questions, values);
   }
   const { error } = await supabase
     .from("payments")
-    .insert({ ...payment, invoice_id: id });
+    .insert({ ...payment, invoice_id: id, ...onceId(values) });
   if (error) return { error: billingErrorMessage(error), values };
   refresh(id);
   return { saved: true };
@@ -272,9 +296,9 @@ export async function editPayment(
   await requireMe();
   const form = read(paymentSchema(istToday()), formData);
   if ("state" in form) return form.state;
-  const { id, confirm_duplicate, ...payment } = form.data;
+  const { id, confirm_duplicate: _, ...payment } = form.data;
   const { values } = form;
-  if (confirm_duplicate !== "yes") {
+  if (!confirmed(values)) {
     const supabase = await createClient();
     const { data: current, error } = await supabase
       .from("payments")
@@ -286,8 +310,7 @@ export async function editPayment(
         ? null
         : await doubts(supabase, current.invoice_id, payment, id);
     if (questions === null) return { error: billingErrorMessage(null), values };
-    if (questions.length)
-      return { fields: { confirm_duplicate: asked(questions) }, values };
+    if (questions.length) return asked(questions, values);
   }
   return updatePayment(id, payment, values);
 }

@@ -2,12 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readAll } from "@/lib/supabase/read-all";
 import { fakeRest, type Row } from "@/lib/supabase/testing";
 import {
+  closedRecord,
   LIST_LIMIT,
   loadConversation,
   loadOlder,
   loadRemarksList,
   markRead,
   MESSAGE_PAGE,
+  recordRef,
   unreadRemarkCount,
 } from "./data";
 import type { ConversationKey } from "./model";
@@ -84,6 +86,7 @@ function serve({ threads, messages, participants }: ReturnType<typeof chat>) {
   rest = fakeRest({
     threads,
     thread_messages: messages,
+    message_reactions: [],
     thread_participants: participants,
     people: [{ id: ME, display_name: "Asha T.", full_name: "", role: "hr" }],
   });
@@ -494,5 +497,68 @@ describe("readAll", () => {
           : { data: null, error: { code: "57014" } };
       }),
     ).toBeNull();
+  });
+});
+
+describe("what the address of a record needs (audit S-7)", () => {
+  const ID = "a0000000-0000-4000-8000-000000000002";
+  it("reads the brand's slug, the deal's and the project's code, and the campaign of a creator in it", async () => {
+    rest = fakeRest({
+      brands: [{ id: "b1", slug: "demo-foods" }],
+      opportunities_public: [{ id: "o1", code: "OPP-1" }],
+      projects: [{ id: "p1", code: "PRJ-1" }],
+      campaign_creators: [{ id: ID, campaign_id: "c1" }],
+    });
+    const ref = (
+      record_type: string,
+      record_id: string | null,
+      anchor: string | null = null,
+    ) => recordRef({ record_type, record_id, anchor });
+    expect(await ref("brand", "b1")).toEqual({
+      slug: "demo-foods",
+      campaign: null,
+    });
+    expect(await ref("brand", "b1", `campaign_creator:${ID}`)).toEqual({
+      slug: "demo-foods",
+      campaign: "c1",
+    });
+    expect(await ref("opportunity", "o1")).toEqual({ code: "OPP-1" });
+    expect(await ref("project", "p1")).toEqual({ code: "PRJ-1" });
+    expect(await ref("project", "none")).toEqual({ code: null });
+    expect(await ref("meeting", "m1")).toEqual({});
+    expect(await ref("page", null)).toEqual({});
+  });
+});
+
+describe("the closed record that an address names (S-12)", () => {
+  const answer = (row: object | null) =>
+    rpc.mockResolvedValue({ data: row && [row], error: null } as never);
+  const nothing = () => answer(null);
+
+  it("is a brand or a project the person cannot open", async () => {
+    answer({ has_access: false });
+    expect(await closedRecord("/brands/demo-foods")).toEqual({
+      scopeType: "brand",
+      reference: "demo-foods",
+    });
+    expect(await closedRecord("/tech/projects/PRJ-0001")).toEqual({
+      scopeType: "project",
+      reference: "PRJ-0001",
+    });
+    expect(rpc).toHaveBeenLastCalledWith("access_target", {
+      p_scope_type: "project",
+      p_ref: "PRJ-0001",
+    });
+    nothing();
+  });
+
+  it("is none when they can open it, and on every other page", async () => {
+    answer({ has_access: true });
+    expect(await closedRecord("/brands/demo-foods")).toBeNull();
+    rpc.mockClear();
+    for (const path of ["/", "/brands", "/projects/new", "/tasks/KG-1"])
+      expect(await closedRecord(path)).toBeNull();
+    expect(rpc).not.toHaveBeenCalled();
+    nothing();
   });
 });

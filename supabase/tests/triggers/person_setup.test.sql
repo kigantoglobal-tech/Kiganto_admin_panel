@@ -23,6 +23,9 @@
 -- Fixtures are fictional, inserted in this rolled-back transaction.
 begin;
 select plan(139);
+-- This file is about the rules, not about today's defaults: it brings its own times.
+update public.settings s set value = v.value::jsonb from (values ('daily_update_cutoff', '"19:00"'),
+  ('daily_update_reminder', '"18:00"')) v(key, value) where s.key = v.key;
 
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -138,7 +141,7 @@ select is((select string_agg(distinct coalesce(o.full_name, 'nobody'), ', ' orde
 select is((select string_agg(j.role || ': ' || e.item || ' (' || coalesce(o.full_name, 'nobody') || ')', '; ' order by j.n)
            from public.employee_onboarding_items e join j on j.id = e.person_id
            left join public.people o on o.id = e.owner_id where e.category = 'role'),
-          'digital_marketing_head: Set as head of the Agency unit (Asha Test); operations_head: Grant the units and departments to oversee (Bharat Test); '
+          'digital_marketing_head: Set as head of the Agency unit (Asha Test); '
           'sales_exec: Add to lead routing (Gauri Test); account_manager: Assign brands with a handover note (Esha Test); '
           'team_lead: Set as department lead (Bharat Test); employee: Add to brands or projects (Bharat Test)',
           'role items: their owners (the Founder, the Business Head, Sales Ops, the Head of Sales, the manager)');
@@ -618,14 +621,15 @@ select is((select count(*)::int from public.notifications where recipient_id = '
 select is((select count(*)::int from alerts.rule_joiner_not_signed_in(now()) where record_id = 'f2000000-0000-4000-8000-000000000028'), 1,
           'L-1: and joiner_not_signed_in');
 
--- ---------------------------------------------------------------- SEC-I1: reminders only for people who signed in
-insert into public.people (id, work_email, full_name, role, unit_id, department_id, manager_id, employment_status, joined_on)
+-- ---------------------------------------------------------------- the reminder also reaches who never signed in
+-- (user decision, 27 Dec 2026; SEC-I1 left them out). They have no bell yet, so it goes by email, for five working days: imports/golive.test.sql.
+insert into public.people (id, work_email, full_name, role, unit_id, department_id, manager_id, employment_status, joined_on, created_at)
 select 'f2000000-0000-4000-8000-000000000025', 'p1t20.never@kigantoglobal.test', 'Never Signed', 'employee',
-       d.unit_id, d.id, 'a0000000-0000-4000-8000-000000000009', 'active', work.local_date(now()) - 30
+       d.unit_id, d.id, 'a0000000-0000-4000-8000-000000000009', 'active', work.local_date(now()) - 30, now() - interval '1 day'
 from public.departments d where d.code = 'social_media';
 select private.send_update_reminders((work.local_date(now()) + time '18:30') at time zone 'Asia/Kolkata');
 select is((select count(*)::int from public.notifications where recipient_id = 'f2000000-0000-4000-8000-000000000025' and kind = 'daily_update_reminder'),
-          0, 'SEC-I1: no daily update reminder for someone who has never signed in');
+          work.daily_update_owed(work.local_date(now()), 'f2000000-0000-4000-8000-000000000025')::int, 'the reminder goes to someone who has never signed in too (on a day they owe an update)');
 select ok((select count(*) from public.notifications n join public.people p on p.id = n.recipient_id
            where n.kind = 'daily_update_reminder' and p.auth_user_id is not null) > 0
           or not work.daily_update_owed(work.local_date(now()), 'a0000000-0000-4000-8000-000000000010'),

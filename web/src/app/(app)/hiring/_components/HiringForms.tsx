@@ -11,6 +11,7 @@ import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
 import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
 import { ENUM_VALUES, enumLabel } from "@/lib/enums";
+import { keepTyped } from "@/lib/keep-typed";
 import {
   addCandidate,
   askInterview,
@@ -178,7 +179,10 @@ export function RaiseRequisitionForm({
   start: RequisitionStart;
   departments: Place[];
 }) {
-  const [state, action, pending] = useActionState(raiseRequisition, {});
+  const [state, action, pending] = useActionState(
+    keepTyped(raiseRequisition, "once"),
+    {},
+  );
   return (
     <form action={action} className={FORM} aria-label="Raise a requisition">
       <RequisitionFields
@@ -313,7 +317,10 @@ export function RequisitionStatusForm({
   status: RequisitionStatus;
   about: string;
 }) {
-  const [state, action, pending] = useActionState(moveRequisition, {});
+  const [state, action, pending] = useActionState(
+    keepTyped(moveRequisition, "harmless"),
+    {},
+  );
   const moves: readonly RequisitionStatus[] =
     status === "draft" ? ["cancelled"] : REQUISITION_MOVES[status];
   if (moves.length === 0) return null;
@@ -477,7 +484,10 @@ export function AddCandidateForm({
   me: string | null;
   hidesEmail: boolean;
 }) {
-  const [state, action, pending] = useActionState(addCandidate, {});
+  const [state, action, pending] = useActionState(
+    keepTyped(addCandidate, "once"),
+    {},
+  );
   return (
     <form action={action} className={FORM} aria-label="Add a candidate">
       <input type="hidden" name="id" value={requisitionId} />
@@ -552,7 +562,10 @@ export function MoveCandidateForm({
   stage: Stage;
   moves: readonly Stage[];
 }) {
-  const [state, action, pending] = useActionState(moveCandidate, {});
+  const [state, action, pending] = useActionState(
+    keepTyped(moveCandidate, "harmless"),
+    {},
+  );
   const [to, setTo] = useState<Stage | "">("");
   const needs = to === "" ? null : moveNeeds(stage, to);
   const f = state.fields ?? {};
@@ -621,7 +634,10 @@ export function MoveCandidateForm({
 // --------------------------------------------------------------- interviews
 
 export function AskInterviewForm({ id }: { id: string }) {
-  const [state, action, pending] = useActionState(askInterview, {});
+  const [state, action, pending] = useActionState(
+    keepTyped(askInterview, "harmless"),
+    {},
+  );
   return (
     <form
       action={action}
@@ -650,7 +666,10 @@ export function AskInterviewForm({ id }: { id: string }) {
 }
 
 export function DropInterviewButton({ id }: { id: string }) {
-  const [state, action, pending] = useActionState(dropInterview, {});
+  const [state, action, pending] = useActionState(
+    keepTyped(dropInterview, "harmless"),
+    {},
+  );
   return (
     <form action={action} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="id" value={id} />
@@ -671,7 +690,10 @@ export function CancelInterviewButton({
   version: string;
   about: string;
 }) {
-  const [state, action, pending] = useActionState(cancelInterview, {});
+  const [state, action, pending] = useActionState(
+    keepTyped(cancelInterview, "harmless"),
+    {},
+  );
   return (
     <form action={action} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="id" value={id} />
@@ -691,7 +713,10 @@ export function CancelInterviewButton({
 }
 
 export function FeedbackForm({ id }: { id: string }) {
-  const [state, action, pending] = useActionState(sendFeedback, {});
+  const [state, action, pending] = useActionState(
+    keepTyped(sendFeedback, "harmless"),
+    {},
+  );
   const f = state.fields ?? {};
   const v = state.values;
   return (

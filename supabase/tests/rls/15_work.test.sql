@@ -129,7 +129,7 @@ select is(
 --   home department: founder, bh, oh management; hos, exec sales; ops sales_ops; am account_management;
 --     tl, emp social_media; hr hr; talent talent; fin finance; dmh and admin none.
 --   work departments: dmh {social_media, performance_ads, seo, influencer} (home unit agency, which they
---     head); oh {studio, tech} (unit grants f..01, f..02); tl {social_media} (home, and they lead it);
+--     head); oh {agency, studio, ai_studio, tech} (by role, Q-35); tl {social_media} (home, and they lead it);
 --     everyone else none. Led departments count for Team Leads only (round 2), so the Founder,
 --     Head of Sales, HR, Talent and Finance, who are named as leads in the seed, get nothing from it.
 --   brands (can_see_brand): founder, bh, hos, ops, fin all six; am b1-b6 (its AM; b5 and b6 since
@@ -150,7 +150,8 @@ select is((select count(*)::int from public.tasks), 40, 'seed: 40 tasks (KG-1001
 --   dmh 16: assigner of 9-13 and assignee of 26-28 (8 tasks). The line of the TL and the Employee adds
 --     1-8. Work departments (social media 1-13, performance ads 26-27, influencer 28) and b6 (7, 13) add
 --     none.
---   oh 1: assignee of 37 (studio, which is also a work department).
+--   oh 17: the departments of the four units (Q-35): social media 1-13, performance ads 26-27, influencer 28, and 37 (studio),
+--     of which they are the assignee.
 --   hos 14: assigner of 14-25 and assignee of 29-30. Their line (exec, ops, AM) adds nothing new. They have
 --     no work departments and no delivery brands (a reviewer member of b5, not its AM).
 --   exec 4: assignee of 19-22.  ops 3: assignee of 23-25.
@@ -161,8 +162,8 @@ select is((select count(*)::int from public.tasks), 40, 'seed: 40 tasks (KG-1001
 --   hr 4: assignee of 31-32, assigner and reviewer of 33-34.  talent 2: 33-34.  fin 2: 35-36.
 --   admin 1: 40.
 select is(pg_temp.matrix('select 1 from public.tasks'),
-  pg_temp.want('40 40 16 1 14 4 3 21 20 15 4 2 2 1'),
-  'tasks: reads of the 40 seeded tasks (counted in the comment above)');
+  pg_temp.want('40 40 16 17 14 4 3 21 20 15 4 2 2 1'),
+  'tasks: reads of the 40 seeded tasks (counted in the comment above) (Q-35: the Operations Head too)');
 
 -- =====================================================================================================
 -- Fixtures (fictional), inserted as postgres
@@ -233,8 +234,8 @@ insert into public.meeting_participants (id, meeting_id, person_id, external_ema
 -- P1: top; dmh (social media is a work department); am, tl, emp (b1 is a delivery brand; tl owns it).
 -- P2: top; oh (owner, and tech is a work department); emp (member). P3: top; oh (studio).
 select is(pg_temp.matrix('select 1 from public.projects'),
-  pg_temp.want('3 3 1 2 0 0 0 1 1 2 0 0 0 0'),
-  'projects: reads (the HR owner and the Portal Admin member of P3 get nothing: not project roles, R1)');
+  pg_temp.want('3 3 1 3 0 0 0 1 1 2 0 0 0 0'),
+  'projects: reads (the HR owner and the Portal Admin member of P3 get nothing: not project roles, R1) (Q-35: the Operations Head too)');
 -- A b1 project in social media: the BH; the AM (manages b1); the TL (work department and delivery brand).
 -- The DMH oversees social media, but b1 is not one of their delivery brands in the seed (no contracts),
 -- so the AND of R2 refuses them. The Founder only reads (§3 R).
@@ -246,20 +247,20 @@ select is(pg_temp.matrix(format($q$ insert into public.projects (code, brand_id,
 select is(pg_temp.matrix(format($q$ insert into public.projects (code, brand_id, unit_id, department_id, name, kind, owner_id)
     values ('T04-PY', null, %L, %L, 'Internal', 'internal', 'a0000000-0000-4000-8000-000000000003') returning id $q$,
     pg_temp.unit('agency'), pg_temp.dept('social_media'))),
-  pg_temp.want('1 1 1 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501'),
-  'projects insert (no brand, social media): Business Head, DMH, Team Lead (P2-T11: the Founder too)');
+  pg_temp.want('1 1 1 1 42501 42501 42501 42501 1 42501 42501 42501 42501 42501'),
+  'projects insert (no brand, social media): Business Head, DMH, Team Lead (P2-T11: the Founder too) (Q-35: the Operations Head too)');
 select is(pg_temp.matrix(format($q$ insert into public.projects (code, brand_id, unit_id, department_id, name, kind, owner_id)
     values ('T04-PZ', null, %L, %L, 'Mismatch', 'internal', 'a0000000-0000-4000-8000-000000000003') returning id $q$,
     pg_temp.unit('tech'), pg_temp.dept('social_media'))),
   pg_temp.everyone('42501'),
   'R2: projects insert with a department outside its unit: refused to all, the Business Head included');
 select is(pg_temp.matrix($q$ update public.projects set name = 'Renamed' where id = '15000000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('1 1 1 0 0 0 0 1 1 0 0 0 0 0'),
-  'projects update (P1): Business Head, DMH (brand unchanged), AM, TL; the Employee reads it but cannot write (P2-T11: the Founder too)');
+  pg_temp.want('1 1 1 1 0 0 0 1 1 0 0 0 0 0'),
+  'projects update (P1): Business Head, DMH (brand unchanged), AM, TL; the Employee reads it but cannot write (P2-T11: the Founder too) (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ update public.projects set brand_id = 'b0000000-0000-4000-8000-000000000005'
                              where id = '15000000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('1 1 42501 0 0 0 0 1 42501 0 0 0 0 0'),
-  'R2: moving P1 to a brand the writer does not reach (b5): only the Business Head, and the AM, who manages b5 since P1-T04b (the seed named the Head of Sales) (P2-T11: the Founder too)');
+  pg_temp.want('1 1 42501 42501 0 0 0 1 42501 0 0 0 0 0'),
+  'R2: moving P1 to a brand the writer does not reach (b5): only the Business Head, and the AM, who manages b5 since P1-T04b (the seed named the Head of Sales) (P2-T11: the Founder too) (Q-35: the Operations Head too)');
 
 -- ---- project_members (as the project) -------------------------------------------------------------
 -- PM1 (P2): top, oh, emp. PM2 (P3): top, oh.
@@ -267,8 +268,8 @@ select is(pg_temp.matrix('select 1 from public.project_members'),
   pg_temp.want('2 2 0 2 0 0 0 0 0 1 0 0 0 0'), 'project_members: reads as their project');
 select is(pg_temp.matrix($q$ insert into public.project_members (project_id, person_id)
     values ('15000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000006') returning id $q$),
-  pg_temp.want('1 1 1 42501 42501 42501 42501 1 1 42501 42501 42501 42501 42501'),
-  'project_members insert (P1): the project''s writers (P2-T11: the Founder too)');
+  pg_temp.want('1 1 1 1 42501 42501 42501 1 1 42501 42501 42501 42501 42501'),
+  'project_members insert (P1): the project''s writers (P2-T11: the Founder too) (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ update public.project_members set role = 'lead' where id = '15100000-0000-4000-8000-000000000001' $q$),
   pg_temp.want('1 1 0 1 0 0 0 0 0 0 0 0 0 0'),
   'project_members update (P2): Business Head, OH (tech is a work department); the member cannot (P2-T11: the Founder too)');
@@ -276,11 +277,11 @@ select is(pg_temp.matrix($q$ update public.project_members set role = 'lead' whe
 -- ---- milestones -----------------------------------------------------------------------------------
 -- M1 (P1): top, dmh, am, tl, emp. M2 (P2): top, oh, emp.
 select is(pg_temp.matrix('select 1 from public.milestones'),
-  pg_temp.want('2 2 1 1 0 0 0 1 1 2 0 0 0 0'), 'milestones: reads as their project');
+  pg_temp.want('2 2 1 2 0 0 0 1 1 2 0 0 0 0'), 'milestones: reads as their project (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ insert into public.milestones (project_id, name, due_on)
     values ('15000000-0000-4000-8000-000000000001', 'January', '2027-01-31') returning id $q$),
-  pg_temp.want('1 1 1 42501 42501 42501 42501 1 1 42501 42501 42501 42501 42501'),
-  'milestones insert (P1): the project''s writers (P2-T11: the Founder too)');
+  pg_temp.want('1 1 1 1 42501 42501 42501 1 1 42501 42501 42501 42501 42501'),
+  'milestones insert (P1): the project''s writers (P2-T11: the Founder too) (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ update public.milestones set name = 'Beta 2' where id = '15200000-0000-4000-8000-000000000002' $q$),
   pg_temp.want('1 1 0 1 0 0 0 0 0 42501 0 0 0 0'),
   'milestones update (P2): Business Head, OH; the member Employee moves it along but does not rename it (P4-T08) (P2-T11: the Founder too)');
@@ -346,32 +347,32 @@ select is(pg_temp.matrix(format($q$ insert into public.tasks (key, title, due_at
 -- Task 1 (b1, social media, TL -> Employee, reviewer TL). Writers: the BH, the DMH (social media), the AM
 -- (b1), the TL, and the Employee (assignee). The Founder reads it but does not write.
 select is(pg_temp.matrix($q$ update public.tasks set title = 'Post three reels' where id = 'd0000000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('1 1 1 0 0 0 0 1 1 1 0 0 0 0'),
-  'tasks update (task 1, scope unchanged): BH, DMH, AM, TL, the assignee (P2-T11: the Founder too)');
+  pg_temp.want('1 1 1 1 0 0 0 1 1 1 0 0 0 0'),
+  'tasks update (task 1, scope unchanged): BH, DMH, AM, TL, the assignee (P2-T11: the Founder too) (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ update public.tasks set brand_id = 'b0000000-0000-4000-8000-000000000002'
                              where id = 'd0000000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('1 1 42501 0 0 0 0 1 1 42501 0 0 0 0'),
-  'R2: moving task 1 to b2: BH, AM (b2 is theirs), TL (delivery brand); refused to the DMH and the assignee (P2-T11: the Founder too)');
+  pg_temp.want('1 1 42501 42501 0 0 0 1 1 42501 0 0 0 0'),
+  'R2: moving task 1 to b2: BH, AM (b2 is theirs), TL (delivery brand); refused to the DMH and the assignee (P2-T11: the Founder too) (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ update public.tasks set assignee_id = 'a0000000-0000-4000-8000-000000000012'
                              where id = 'd0000000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('1 1 1 0 0 0 0 1 1 42501 0 0 0 0'),
-  'R2: handing task 1 to someone else: the scope writers; the assignee cannot (P2-T11: the Founder too)');
+  pg_temp.want('1 1 1 1 0 0 0 1 1 42501 0 0 0 0'),
+  'R2: handing task 1 to someone else: the scope writers; the assignee cannot (P2-T11: the Founder too) (Q-35: the Operations Head too)');
 
 -- ---- task_events (as the task; append-only) -------------------------------------------------------
 -- Task 1 readers: founder, bh, dmh (line, social media), am (b1), tl, emp.
 select is(pg_temp.matrix('select 1 from public.task_events'),
-  pg_temp.want('1 1 1 0 0 0 0 1 1 1 0 0 0 0'), 'task_events: reads as task 1');
+  pg_temp.want('1 1 1 1 0 0 0 1 1 1 0 0 0 0'), 'task_events: reads as task 1 (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ insert into public.task_events (task_id, actor_id, kind, note)
     values ('d0000000-0000-4000-8000-000000000001', public.current_person_id(), 'note', 'Seen') returning id $q$),
-  pg_temp.want('1 1 1 42501 42501 42501 42501 1 1 1 42501 42501 42501 42501'),
-  'task_events insert: in one''s own name, by those who can update the task (P2-T11: the Founder too)');
+  pg_temp.want('1 1 1 1 42501 42501 42501 1 1 1 42501 42501 42501 42501'),
+  'task_events insert: in one''s own name, by those who can update the task (P2-T11: the Founder too) (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ update public.task_events set note = 'Edited' where id = '15300000-0000-4000-8000-000000000001' $q$),
   pg_temp.everyone('42501'), 'task_events update: nobody edits history (no UPDATE grant since P1-T07 round 2, security M-1: refused, not 0 rows)');
 
 -- ---- task_templates ---------------------------------------------------------------------------------
 -- TT1 (social media): top, dmh (work department), tl, emp (home). TT2 (company-wide): everyone.
 select is(pg_temp.matrix('select 1 from public.task_templates'),
-  pg_temp.want('2 2 2 1 1 1 1 1 2 2 1 1 1 1'), 'task_templates: department reads; the company-wide template for all');
+  pg_temp.want('2 2 2 2 1 1 1 1 2 2 1 1 1 1'), 'task_templates: department reads; the company-wide template for all (Q-35: the Operations Head too)');
 select is(pg_temp.matrix(format($q$ insert into public.task_templates (name, department_id, items) values ('New', %L, '[]') returning id $q$,
     pg_temp.dept('social_media'))),
   pg_temp.want('1 1 42501 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501'),
@@ -384,11 +385,11 @@ select is(pg_temp.matrix($q$ update public.task_templates set active = false whe
 -- (top, oh, emp); raiser oh. B3 (b6 only): the delivery readers of b6 (founder, bh, hos; the AM, b6's
 -- AM since P1-T04b; dmh, tl and emp as members); raiser dmh.
 select is(pg_temp.matrix('select 1 from public.blockers'),
-  pg_temp.want('3 3 2 1 1 0 0 2 2 3 0 0 0 0'), 'blockers: reads as the task, project or brand');
+  pg_temp.want('3 3 2 2 1 0 0 2 2 3 0 0 0 0'), 'blockers: reads as the task, project or brand (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ insert into public.blockers (task_id, brand_id, raised_by, impact)
     values ('d0000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', public.current_person_id(), 'x') returning id $q$),
-  pg_temp.want('1 1 1 42501 42501 42501 42501 1 1 1 42501 42501 42501 42501'),
-  'blockers insert (task 1): its readers, in their own name');
+  pg_temp.want('1 1 1 1 42501 42501 42501 1 1 1 42501 42501 42501 42501'),
+  'blockers insert (task 1): its readers, in their own name (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ insert into public.blockers (task_id, brand_id, raised_by, impact)
     values ('d0000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000002', public.current_person_id(), 'x') returning id $q$),
   pg_temp.everyone('42501'), 'R2: a blocker on task 1 (b1) naming b2: refused to all');
@@ -397,8 +398,8 @@ select is(pg_temp.matrix($q$ insert into public.blockers (task_id, brand_id, rai
   pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501 42501'),
   'blockers insert raised in the Employee''s name: only the Employee');
 select is(pg_temp.matrix($q$ update public.blockers set next_action = 'Chase' where id = '15500000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('1 1 1 0 0 0 0 1 1 1 0 0 0 0'),
-  'blockers update (B1): the raiser, the owner and the task''s writers (P2-T11: the Founder too)');
+  pg_temp.want('1 1 1 1 0 0 0 1 1 1 0 0 0 0'),
+  'blockers update (B1): the raiser, the owner and the task''s writers (P2-T11: the Founder too) (Q-35: the Operations Head too)');
 
 -- ---- handoffs ---------------------------------------------------------------------------------------
 -- H1, social media -> studio, requested by the TL. Readers: top and the OH; dmh (the TL's line, social
@@ -408,10 +409,10 @@ select is(pg_temp.matrix('select 1 from public.handoffs'),
 select is(pg_temp.matrix(format($q$ insert into public.handoffs (from_department_id, to_department_id, task_id, brand_id, requested_by, due_on)
     values (%L, %L, 'd0000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', public.current_person_id(), '2026-12-30')
     returning id $q$, pg_temp.dept('social_media'), pg_temp.dept('studio'))),
-  pg_temp.want('1 1 1 42501 42501 42501 42501 42501 1 1 42501 42501 42501 42501'),
-  'handoffs insert (from social media, on task 1): BH; DMH, TL, Employee (from-department mine, task readable); the OH cannot read task 1 (P2-T11: the Founder too)');
+  pg_temp.want('1 1 1 1 42501 42501 42501 42501 1 1 42501 42501 42501 42501'),
+  'handoffs insert (from social media, on task 1): BH; DMH, TL, Employee (from-department mine, task readable), and since Q-35 the OH (P2-T11: the Founder too)');
 select is(pg_temp.matrix($q$ update public.handoffs set due_on = '2026-12-31' where id = '15600000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('1 1 1 42501 0 0 0 0 1 0 0 0 0 0'), 'handoffs update (H1): BH, the requester (TL), DMH; the OH writes H1 but is on its receiving side, which never moves the agreed date (P1-T04b, P1-T04m security L-4) (P2-T11: the Founder too)');
+  pg_temp.want('1 1 1 1 0 0 0 0 1 0 0 0 0 0'), 'handoffs update (H1): BH, the requester (TL), DMH, and since Q-35 the OH, who is on both sides; the receiving side alone never moves the agreed date (P1-T04b, P1-T04m security L-4) (P2-T11: the Founder too)');
 select is(pg_temp.matrix(format($q$ update public.handoffs set from_department_id = %L where id = '15600000-0000-4000-8000-000000000001' $q$,
     pg_temp.dept('account_management'))),
   pg_temp.want('1 1 42501 1 0 0 0 0 42501 0 0 0 0 0'),
@@ -419,7 +420,7 @@ select is(pg_temp.matrix(format($q$ update public.handoffs set from_department_i
 
 -- ---- reviews ----------------------------------------------------------------------------------------
 select is(pg_temp.matrix('select 1 from public.reviews'),
-  pg_temp.want('1 1 1 0 0 0 0 1 1 1 0 0 0 0'), 'reviews: as task 1 (can_see_record, as the caller)');
+  pg_temp.want('1 1 1 1 0 0 0 1 1 1 0 0 0 0'), 'reviews: as task 1 (can_see_record, as the caller) (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ insert into public.reviews (record_type, record_id, round, reviewer_id, decision)
     values ('task', 'd0000000-0000-4000-8000-000000000001', 2, public.current_person_id(), 'changes_requested') returning id $q$),
   pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501'),
@@ -450,7 +451,7 @@ select is(pg_temp.matrix($q$ update public.daily_updates set completed = 'y' whe
 select is(pg_temp.matrix('select 1 from public.daily_update_items'),
   pg_temp.want('1 1 1 0 0 0 0 0 1 1 0 0 0 0'), 'daily_update_items: as the update''s content (the Employee''s line, top)');
 select is(pg_temp.matrix($q$ insert into public.daily_update_items (daily_update_id, task_id, brand_id, hours)
-    values ('15800000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', 1) returning id $q$),
+    values ('15800000-0000-4000-8000-000000000001', null, 'b0000000-0000-4000-8000-000000000001', 1) returning id $q$),
   pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501 42501'),
   'daily_update_items insert: the author');
 select is(pg_temp.matrix($q$ insert into public.daily_update_items (daily_update_id, task_id, brand_id, hours)
@@ -462,7 +463,7 @@ select is(pg_temp.matrix($q$ update public.daily_update_items set hours = 2 wher
 -- ---- department_summaries ---------------------------------------------------------------------------
 -- DS1 social media: top, dmh, tl. DS2 sales: top, hos (home).
 select is(pg_temp.matrix('select 1 from public.department_summaries'),
-  pg_temp.want('2 2 1 0 1 0 0 0 1 0 0 0 0 0'), 'department_summaries: §3 Weekly summaries');
+  pg_temp.want('2 2 1 1 1 0 0 0 1 0 0 0 0 0'), 'department_summaries: §3 Weekly summaries (Q-35: the Operations Head too)');
 select is(pg_temp.matrix(format($q$ insert into public.department_summaries (department_id, week_start, submitted_by)
     values (%L, '2026-12-21', public.current_person_id()) returning id $q$, pg_temp.dept('social_media'))),
   pg_temp.want('1 1 42501 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501'),
@@ -506,21 +507,21 @@ select is(pg_temp.matrix($q$ update public.meeting_participants set required = f
 -- =====================================================================================================
 -- Delegated reach (P1-T03 round 2): a delegation passes on the delegator's led department only when its
 -- covers include approvals, and only while it runs (dated in IST). DL1 runs from the TL (Team Lead and
--- lead of social media) to the OH. With covers {remarks, alerts} the OH still reads only task 37. With
--- {approvals}, social media becomes one of the OH's work departments and the OH also reads its 13 tasks
--- (KG-1001 .. KG-1013): 14. Once DL1 has ended, 1 again. Fixture written as postgres (delegations are
+-- lead of social media) to Talent (the OH oversees social media by role, Q-35). With covers {remarks, alerts} Talent
+-- still reads only tasks 33 and 34. With {approvals}, social media becomes one of Talent's work departments and they also
+-- read its 13 tasks (KG-1001 .. KG-1013): 15. Once DL1 has ended, 2 again. Fixture written as postgres (delegations are
 -- P1-T03's; HR no longer writes them).
 -- =====================================================================================================
 insert into public.delegations (id, from_person_id, to_person_id, starts_on, ends_on, covers) values
-  ('15c00000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000009', 'a0000000-0000-4000-8000-000000000004',
+  ('15c00000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000009', 'a0000000-0000-4000-8000-000000000012',
    work.local_date(now()) - 1, work.local_date(now()) + 30, '{remarks,alerts}');
-select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000004', 'select 1 from public.tasks'), '1',
-  'delegation without approvals: the OH still reads 1 task');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000012', 'select 1 from public.tasks'), '2',
+  'delegation without approvals: Talent still reads 2 tasks');
 update public.delegations set covers = '{approvals}' where id = '15c00000-0000-4000-8000-000000000001';
-select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000004', 'select 1 from public.tasks'), '14',
-  'delegation with approvals: the OH also reads the 13 social media tasks');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000012', 'select 1 from public.tasks'), '15',
+  'delegation with approvals: Talent also reads the 13 social media tasks');
 update public.delegations set ends_on = work.local_date(now()) - 1 where id = '15c00000-0000-4000-8000-000000000001';
-select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000004', 'select 1 from public.tasks'), '1',
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000012', 'select 1 from public.tasks'), '2',
   'an ended delegation passes on nothing');
 
 -- =====================================================================================================

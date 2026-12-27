@@ -124,7 +124,7 @@ select is(
 --   home department: founder, bh, oh management; hos, exec sales; ops sales_ops; am account_management;
 --     tl, emp social_media; hr hr; talent talent; fin finance; dmh and admin none.
 --   work departments: dmh {social_media, performance_ads, seo, influencer} (home unit agency, which they
---     head); oh {studio, tech} (unit grants f..01, f..02); tl {social_media} (home, and they lead it);
+--     head); oh {agency, studio, ai_studio, tech} (by role, Q-35); tl {social_media} (home, and they lead it);
 --     everyone else none. Led departments count for Team Leads only (round 2), so the Founder,
 --     Head of Sales, HR, Talent and Finance, who are named as leads in the seed, get nothing from it.
 --   brands (can_see_brand): founder, bh, hos, ops, fin all six; am b1-b6 (its AM; b5 and b6 since
@@ -203,7 +203,7 @@ select is(pg_temp.matrix($q$ update public.decisions set owner_id = 'a0000000-00
 -- KT1 (person emp): top, hr; emp and their line (tl, dmh, bh, founder). KT2 (social media): top, hr;
 -- dmh, tl (work department). KT3 (company): top, hr. KT4 (unit agency): top, hr; dmh (work unit).
 select is(pg_temp.matrix('select 1 from public.kpi_targets'),
-  pg_temp.want('4 4 3 0 0 0 0 0 2 1 4 0 0 0'), 'kpi_targets: own, line, overseen departments and units; top and HR all');
+  pg_temp.want('4 4 3 2 0 0 0 0 2 1 4 0 0 0'), 'kpi_targets: own, line, overseen departments and units; top and HR all (Q-35: the Operations Head too)');
 -- (P4-T04: a target set in the panel is for the KPI's own period, here the week.)
 select is(pg_temp.matrix($q$ insert into public.kpi_targets (kpi_code, scope_type, scope_id, period_type, target_value, effective_from)
     values ('FND-01', 'person', 'a0000000-0000-4000-8000-000000000010', 'week', 12, current_date + 60) returning id $q$),

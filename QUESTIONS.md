@@ -30,7 +30,7 @@ Answer under **Answer:** for each question. A short line is enough. Where a ques
 | Q-16 | The 28 influencer sectors | 🟠 P3 | P3-T07 |
 | Q-17 | The 28 Studio categories | 🟠 P3 | P3-T08 |
 | Q-18 | KPI weights, targets, which KPIs are live at launch | 🟠 P4 | P4-T04 |
-| Q-19 | Who covers approvals when a Team Lead is away | 🟠 P1 | P1-T17 |
+| Q-19 | Who covers approvals when a Team Lead is away | ✅ answered 27 Dec 2026 (leave and access requests) | — |
 | Q-20 | Google Calendar connection method | 🟠 P2 | P2-T08 |
 | Q-21 | QC checklist and editing SOP documents | 🟠 P3 | P3-T05 |
 | Q-22 | Brand assets: logo, colours, font | 🟠 P1 | P1-T08 |
@@ -44,9 +44,9 @@ Answer under **Answer:** for each question. A short line is enough. Where a ques
 | Q-30 | Data retention and privacy contact | 🟠 P5 | P5-T01 |
 | Q-31 | Running-cost budget | 🟠 by week 4 (first paid item: production, P5-T06) | P1-T23, P5-T06 |
 | Q-32 | Retire the earlier Laravel plan? | ✅ answered 22 Dec 2026 | — |
-| Q-33 | Names of the five process steps | 🟠 P1 | P1-T14 templates |
+| Q-33 | Names of the five process steps | ✅ answered 27 Dec 2026 | — |
 | Q-34 | SOW owner and deadline | 🟠 P2 | P2-T02 |
-| Q-35 | Operations Head's units and departments | 🟠 P1 | P1-T03 |
+| Q-35 | Operations Head's units and departments | ✅ answered 27 Dec 2026 | — |
 | Q-36 | Departments for growth and retention and for strategy and analytics | 🟠 P1 | seed |
 | Q-37 | Employee list for import | 🟠 P1 | P1-T18, P5-T05 |
 | Q-38 | Client, contract and lead lists for import | 🟠 P2 | P5-T05 |
@@ -114,7 +114,7 @@ Answer under **Answer:** for each question. A short line is enough. Where a ques
 
 **Default:** `os.kiganto.com`.
 
-**Answer:**
+**Answer:** `os.kiganto.com` (user, 2026-12-27). Still open: who can add the DNS record (docs/12 part 1 and part 3, step 5).
 
 ### Q-06 Who signs off gates and production deploys
 
@@ -218,7 +218,7 @@ Name one person and a backup.
 
 **Default:** 7:30 AM, yesterday's results, by email, plus WhatsApp to contacts who opted in.
 
-**Answer:**
+**Answer:** **10:30 in the morning**, with yesterday's results (user, 2026-12-27). `settings.client_daily_report_time`. Content and channels: the default stays (spend and results by platform and the top ads, by email, plus WhatsApp to contacts who opted in). The first **monthly** report is about the month in which the client's contract was in the panel by the 15th: confirmed too.
 
 ### Q-11 Daily update cut-off
 
@@ -226,7 +226,7 @@ Name one person and a backup.
 
 **Default:** 19:00 IST, with a reminder at 18:00.
 
-**Answer:**
+**Answer:** **One update a day: a reminder at 12:30 in the afternoon, at the latest 18:30** (user, 2026-12-27). It counts as missing as soon as HR has added the person with a role, from their first working day after that and not before their joining date, also when they have never signed in. Nothing counts for the days before the panel was opened to people. The reminder of whoever never signed in goes by email. docs/02 F10.
 
 ### Q-12 Working days, office hours, exemptions
 
@@ -239,7 +239,7 @@ Name one person and a backup.
 
 **Default:** Mon to Sat, 09:30 to 18:30; the Founder and Business Head exempt.
 
-**Answer:**
+**Answer:** **Office hours 09:30 to 19:30** (user, 2026-12-27), so a working day has 10 hours; times that mean days moved with it (1 day = 10 working hours, 2 days = 20). **The Founder and the Business Head write no updates.** Working days: Monday to Saturday, the default, was not contradicted and stays. Still open: the holiday list for 2027 (`templates/import/holidays.csv`).
 
 ### Q-13 Client issue response times
 
@@ -254,7 +254,7 @@ Name one person and a backup.
 | Medium | 1 working day |
 | Low | 2 working days |
 
-**Answer:**
+**Answer:** The default table is confirmed (user, 2026-12-27). In settings a working day counts as 10 hours since Q-12: medium 10, low 20 working hours.
 
 ### Q-14 Internal brands
 
@@ -306,7 +306,9 @@ Name one person and a backup.
 
 **Default:** their manager (Operations Head or Digital Marketing Head), then the Business Head.
 
-**Answer:**
+**Answer:** The Business Head or HR (user, 2026-12-27, to the question "A Team Lead is away and chose no stand-in. Who approves their team's leave and access requests?"). Either of them decides, both are told, and the first decision counts. The Team Lead's own manager no longer does it. HR can so give access to a client or project, without getting it. docs/02 F17 and F21, docs/04 §7.
+
+The answer is about leave and access requests. Performance reviews and remarks for an absent Team Lead were not asked about and stay as they were.
 
 ### Q-20 Google Calendar connection
 
@@ -394,7 +396,7 @@ Name one person and a backup.
 
 **Default:** Research → Strategy → Planning → Execution → Reporting.
 
-**Answer:**
+**Answer:** The five names are confirmed (user, 2026-12-27): Research → Strategy → Planning → Execution → Reporting. A new project of any department can start with these five as its milestones (`settings.project_steps`, docs/02 F8).
 
 ### Q-34 SOW owner and deadline
 
@@ -416,7 +418,7 @@ Who chases if it is late: the Head of Sales?
 
 **Default:** Studio, AI Studio and Tech, plus cross-department handoffs everywhere.
 
-**Answer:**
+**Answer:** All four units (user, 27 Dec 2026): Agency, Studio, AI Studio and Tech. The role gives them, nobody adds a grant. The Digital Marketing Head keeps the Agency as before. Management and Shared functions are not included. docs/04 §3 note 23.
 
 ### Q-36 Departments for two Agency services
 
@@ -444,7 +446,7 @@ Who chases if it is late: the Head of Sales?
 
 **Default:** the Business Head acts as Finance until named.
 
-**Answer:**
+**Answer:** The Business Head does the Finance work until somebody is named (user, 2026-12-27). HR and Finance cannot be anybody's manager: confirmed too.
 
 ### Q-40 Staff notification defaults
 
@@ -471,7 +473,7 @@ Who chases if it is late: the Head of Sales?
 
 **Default:** IT creates the Google account 2 working days before joining; the lists as seeded; employee code `KG-####`; no Google directory check (HR confirms by hand).
 
-**Answer:**
+**Answer:** Point 4 is answered: the employee code is `KG-0001`, `KG-0002` and so on (user, 2026-12-27). Points 1, 2, 3 and 5 are still open; the default is used for them.
 
 ### Q-42 People's Google Sheets
 

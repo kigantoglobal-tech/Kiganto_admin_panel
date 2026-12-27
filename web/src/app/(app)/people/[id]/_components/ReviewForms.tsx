@@ -6,6 +6,7 @@ import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
 import { FormSelect } from "@/components/forms/FormSelect";
 import { clearDraft, readDraft, writeDraft } from "@/components/threads/drafts";
 import { Button } from "@/components/ui/button";
+import { keepTyped } from "@/lib/keep-typed";
 import type { PeopleFormState } from "../../actions";
 import {
   FilledNotice,
@@ -55,7 +56,7 @@ export function StartReviewsForm({
   people: Place[];
 }) {
   const [state, action, pending] = useActionState<StartState, FormData>(
-    startReviews,
+    keepTyped(startReviews, "harmless"),
     {},
   );
   const v = state.values ?? {};
@@ -198,7 +199,10 @@ export function ManageReviewForm({
 
 /** Cancelling is for good, so it asks first. */
 export function CancelReviewForm({ id, what }: { id: string; what: string }) {
-  const [state, action, pending] = useActionState(cancelReview, {});
+  const [state, action, pending] = useActionState(
+    keepTyped(cancelReview, "harmless"),
+    {},
+  );
   const [asking, setAsking] = useState(false);
   if (!asking)
     return (
@@ -253,7 +257,10 @@ export function AcknowledgeReviewForm({
   const [comment, setComment] = useState("");
   const [state, action, pending] = useActionState(
     async (previous: PeopleFormState, data: FormData) => {
-      const next = await acknowledgeReview(previous, data);
+      const next = await keepTyped(acknowledgeReview, "harmless")(
+        previous,
+        data,
+      );
       if (next.saved) clearDraft(personId, key);
       return next;
     },
@@ -308,7 +315,10 @@ export function CorrectReviewForm({
   id: string;
   personName: string;
 }) {
-  const [state, action, pending] = useActionState(correctReview, {});
+  const [state, action, pending] = useActionState(
+    keepTyped(correctReview, "harmless"),
+    {},
+  );
   return (
     <form action={action} className={FORM} aria-label="Correct the review">
       <input type="hidden" name="id" value={id} />

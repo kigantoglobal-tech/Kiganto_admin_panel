@@ -4,6 +4,7 @@ import { istToday, UUID } from "@/app/(app)/decisions/_lib/registers";
 import { loadAlertBadges } from "@/app/(app)/tasks/_shared/alert-badges";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
+import { SaidArea } from "@/components/forms/SaidArea";
 import { requireMe } from "@/lib/auth/require-me";
 import { APP_ROLES, type AppRole } from "@/lib/enums";
 import { isTop } from "@/lib/top";
@@ -135,7 +136,7 @@ export async function DirectoryTab({
   );
 }
 
-/** docs/02 F21: a person asks, their manager or HR decides. No balances: HRMS has them (Q-09). */
+/** docs/02 F21: a person asks, their manager or HR decides (Q-19: the Business Head or HR while a Team Lead is away). No balances: HRMS has them (Q-09). */
 export async function LeaveTab() {
   const me = await requireMe();
   const cancels = keepsRecords(me.role);
@@ -153,82 +154,85 @@ export async function LeaveTab() {
     waiting.rows.length + decided.rows.length > 0;
   return (
     <div className="flex flex-col gap-5">
-      {others ? (
-        <Card id="leave-waiting" title="Waiting for a decision">
-          {waiting === null ? (
-            <Failed what="The waiting requests" />
-          ) : (
+      <SaidArea place="leave">
+        {others ? (
+          <Card id="leave-waiting" title="Waiting for a decision">
+            {waiting === null ? (
+              <Failed what="The waiting requests" />
+            ) : (
+              <>
+                <LeaveList
+                  rows={waiting.rows}
+                  own={false}
+                  hr={cancels}
+                  today={today}
+                  badges={badges}
+                  empty="Nothing is waiting."
+                />
+                {waiting.cut ? (
+                  <Cut>{`Only the first ${LEAVE_LIMIT} are shown.`}</Cut>
+                ) : null}
+              </>
+            )}
+          </Card>
+        ) : null}
+        <Card id="leave-ask" title="Ask for leave">
+          {on.leave ? (
             <>
-              <LeaveList
-                rows={waiting.rows}
-                own={false}
-                hr={cancels}
-                today={today}
-                badges={badges}
-                empty="Nothing is waiting."
-              />
-              {waiting.cut ? (
-                <Cut>{`Only the first ${LEAVE_LIMIT} are shown.`}</Cut>
-              ) : null}
+              <p className="text-muted-foreground max-w-prose text-sm">
+                Your manager decides. If that is a Team Lead who is away, the
+                Business Head or HR does. While you are away someone can cover
+                for you:{" "}
+                <Link
+                  href="/settings/delegation"
+                  className="text-link underline underline-offset-4"
+                >
+                  set up cover
+                </Link>
+                . Leave balances are in HRMS, not here.
+              </p>
+              <AskLeaveForm />
             </>
+          ) : (
+            <p className="text-sm">{TAKEN_OVER}</p>
           )}
         </Card>
-      ) : null}
-      <Card id="leave-ask" title="Ask for leave">
-        {on.leave ? (
-          <>
-            <p className="text-muted-foreground max-w-prose text-sm">
-              Your manager decides. While you are away someone can cover for
-              you:{" "}
-              <Link
-                href="/settings/delegation"
-                className="text-link underline underline-offset-4"
-              >
-                set up cover
-              </Link>
-              . Leave balances are in HRMS, not here.
-            </p>
-            <AskLeaveForm />
-          </>
-        ) : (
-          <p className="text-sm">{TAKEN_OVER}</p>
-        )}
-      </Card>
-      <Card id="leave-mine" title="My leave">
-        {mine === null ? (
-          <Failed what="Your leave" />
-        ) : (
-          <LeaveList
-            rows={mine.rows}
-            own
-            hr={cancels}
-            today={today}
-            badges={false}
-            empty="You have not asked for leave here."
-          />
-        )}
-      </Card>
-      {others ? (
-        <Card id="leave-decided" title="Decided">
-          {decided === null ? (
-            <Failed what="The decided requests" />
+        <Card id="leave-mine" title="My leave">
+          {mine === null ? (
+            <Failed what="Your leave" />
           ) : (
-            <>
-              <LeaveList
-                rows={decided.rows}
-                own={false}
-                hr={cancels}
-                today={today}
-                badges={badges}
-                empty="Nothing decided yet."
-              />
-              {decided.cut ? (
-                <Cut>{`Only the latest ${LEAVE_LIMIT} are shown.`}</Cut>
-              ) : null}
-            </>
+            <LeaveList
+              rows={mine.rows}
+              own
+              hr={cancels}
+              today={today}
+              badges={false}
+              empty="You have not asked for leave here."
+            />
           )}
         </Card>
-      ) : null}
+        {others ? (
+          <Card id="leave-decided" title="Decided">
+            {decided === null ? (
+              <Failed what="The decided requests" />
+            ) : (
+              <>
+                <LeaveList
+                  rows={decided.rows}
+                  own={false}
+                  hr={cancels}
+                  today={today}
+                  badges={badges}
+                  empty="Nothing decided yet."
+                />
+                {decided.cut ? (
+                  <Cut>{`Only the latest ${LEAVE_LIMIT} are shown.`}</Cut>
+                ) : null}
+              </>
+            )}
+          </Card>
+        ) : null}
+      </SaidArea>
     </div>
   );
 }
@@ -252,56 +256,58 @@ export async function HrRequestsTab() {
   const now = new Date();
   return (
     <div className="flex flex-col gap-5">
-      {answers ? (
-        <Card id="hr-others" title="Requests to HR">
-          {others === null ? (
-            <Failed what="The requests to HR" />
+      <SaidArea place="hr-requests">
+        {answers ? (
+          <Card id="hr-others" title="Requests to HR">
+            {others === null ? (
+              <Failed what="The requests to HR" />
+            ) : (
+              <>
+                <HrRequestList
+                  rows={others.rows}
+                  own={false}
+                  canAnswer={answers}
+                  badges={me.role === "hr"}
+                  now={now}
+                  empty="No requests."
+                />
+                {others.cut ? (
+                  <Cut>{`Only the first ${HR_LIMIT} open ones are shown.`}</Cut>
+                ) : null}
+              </>
+            )}
+          </Card>
+        ) : null}
+        <Card id="hr-ask" title="Ask HR">
+          {!on.hr_requests ? (
+            <p className="text-sm">{TAKEN_OVER}</p>
           ) : (
             <>
-              <HrRequestList
-                rows={others.rows}
-                own={false}
-                canAnswer={answers}
-                badges={me.role === "hr"}
-                now={now}
-                empty="No requests."
-              />
-              {others.cut ? (
-                <Cut>{`Only the first ${HR_LIMIT} open ones are shown.`}</Cut>
+              {otherHr === false ? (
+                <p className="text-sm">
+                  {`${me.role === "hr" ? "You are the only HR person here" : "There is no HR person here"}, so ${ANSWERS_WITHOUT_HR[me.role] ?? "the Business Head or the Founder"} answers.`}
+                </p>
               ) : null}
+              <AskHrForm
+                founder={isTop(me.role) ? "no" : founder ? "yes" : "nobody"}
+              />
             </>
           )}
         </Card>
-      ) : null}
-      <Card id="hr-ask" title="Ask HR">
-        {!on.hr_requests ? (
-          <p className="text-sm">{TAKEN_OVER}</p>
-        ) : (
-          <>
-            {otherHr === false ? (
-              <p className="text-sm">
-                {`${me.role === "hr" ? "You are the only HR person here" : "There is no HR person here"}, so ${ANSWERS_WITHOUT_HR[me.role] ?? "the Business Head or the Founder"} answers.`}
-              </p>
-            ) : null}
-            <AskHrForm
-              founder={isTop(me.role) ? "no" : founder ? "yes" : "nobody"}
+        <Card id="hr-mine" title="My requests">
+          {mine === null ? (
+            <Failed what="Your requests" />
+          ) : (
+            <HrRequestList
+              rows={mine.rows}
+              own
+              canAnswer={false}
+              now={now}
+              empty="You have not asked HR anything here."
             />
-          </>
-        )}
-      </Card>
-      <Card id="hr-mine" title="My requests">
-        {mine === null ? (
-          <Failed what="Your requests" />
-        ) : (
-          <HrRequestList
-            rows={mine.rows}
-            own
-            canAnswer={false}
-            now={now}
-            empty="You have not asked HR anything here."
-          />
-        )}
-      </Card>
+          )}
+        </Card>
+      </SaidArea>
     </div>
   );
 }

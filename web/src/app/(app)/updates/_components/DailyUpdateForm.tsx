@@ -1,11 +1,22 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import {
+  type Filled,
+  FilledNotice,
+  useFilled,
+} from "@/app/(app)/brands/_components/Filled";
 import { Button } from "@/components/ui/button";
 import { saveDailyUpdate, type FormState } from "../actions";
+import type { TimeChoices, TimeLine } from "../_lib/lines";
 import type { DeptField } from "../_lib/schema";
+import { useTextForm } from "./form-state";
+import { TimeLines } from "./TimeLines";
 
 export interface DailyUpdateValues {
+  /** Of the update and its lines; null when there is none yet. */
+  version: string | null;
+  lines: TimeLine[];
   completed: string;
   in_progress: string;
   pending: string;
@@ -58,33 +69,39 @@ function Field({
 
 /**
  * My daily update (docs/02 F10): completed, in progress, pending, blocker or
- * "no blocker", tomorrow, plus the department's own fields. Submit, or keep a
- * draft. Once submitted, the text stays editable and the submission time is
- * the database's first one. What was typed is kept after an error.
+ * "no blocker", tomorrow, plus the department's own fields and the optional
+ * time lines. Submit, or keep a draft. Once submitted, the text stays editable
+ * and the submission time is the database's first one. What was typed is kept
+ * after an error, and a form that was open while the update changed in another
+ * tab does not overwrite it.
  */
 export function DailyUpdateForm({
-  workDate,
   initial,
-  submitted,
-  deptFields,
-}: {
+  ...props
+}: Omit<FieldsProps, "filled"> & { initial: DailyUpdateValues }) {
+  const filled = useFilled(initial, "version");
+  return <Fields key={filled.round} filled={filled} {...props} />;
+}
+
+interface FieldsProps {
   workDate: string;
-  initial: DailyUpdateValues;
+  filled: Filled<DailyUpdateValues>;
   submitted: boolean;
   deptFields: readonly DeptField[];
-}) {
-  const [state, action, pending] = useActionState<FormState, FormData>(
-    saveDailyUpdate,
-    {},
-  );
-  const typed = state.values;
+  choices: TimeChoices;
+}
+
+function Fields({
+  workDate,
+  filled,
+  submitted,
+  deptFields,
+  choices,
+}: FieldsProps) {
+  const { state, form, pending } = useTextForm(saveDailyUpdate, filled);
+  const initial = filled.start;
   const errors = state.fields ?? {};
-  const value = (name: keyof Omit<DailyUpdateValues, "dept" | "no_blocker">) =>
-    typed?.[name] ?? initial[name];
-  // The box itself is the form's (React resets the form after a save, so it
-  // must start from what was sent); the state only follows it.
-  const ticked = typed ? typed.no_blocker === "on" : initial.no_blocker;
-  const [noBlocker, setNoBlocker] = useState(ticked);
+  const [noBlocker, setNoBlocker] = useState(initial.no_blocker);
   const aria = (id: string, name: string, hint = false) => {
     const describedBy = [
       hint ? `${id}-hint` : null,
@@ -100,12 +117,13 @@ export function DailyUpdateForm({
 
   return (
     <form
-      action={action}
+      {...form}
       aria-label="My daily update"
       className="flex max-w-2xl flex-col gap-4"
       noValidate
     >
       <input type="hidden" name="work_date" value={workDate} />
+      <input type="hidden" name="seen" value={initial.version ?? ""} />
       <Field
         id="du-completed"
         label={submitted ? "Completed" : "Completed (required to submit)"}
@@ -117,7 +135,7 @@ export function DailyUpdateForm({
           name="completed"
           rows={3}
           maxLength={4000}
-          defaultValue={value("completed")}
+          defaultValue={initial.completed}
           className={INPUT}
           {...aria("du-completed", "completed", true)}
         />
@@ -141,7 +159,7 @@ export function DailyUpdateForm({
               name={name}
               type={field.type === "number" ? "number" : "text"}
               inputMode={field.type === "number" ? "decimal" : undefined}
-              defaultValue={typed?.[name] ?? initial.dept[field.code] ?? ""}
+              defaultValue={initial.dept[field.code] ?? ""}
               className={INPUT}
               {...aria(id, name)}
             />
@@ -159,7 +177,7 @@ export function DailyUpdateForm({
           name="in_progress"
           rows={2}
           maxLength={4000}
-          defaultValue={value("in_progress")}
+          defaultValue={initial.in_progress}
           className={INPUT}
           {...aria("du-in_progress", "in_progress", true)}
         />
@@ -175,7 +193,7 @@ export function DailyUpdateForm({
           name="pending"
           rows={2}
           maxLength={4000}
-          defaultValue={value("pending")}
+          defaultValue={initial.pending}
           className={INPUT}
           {...aria("du-pending", "pending", true)}
         />
@@ -188,7 +206,7 @@ export function DailyUpdateForm({
           <input
             type="checkbox"
             name="no_blocker"
-            defaultChecked={ticked}
+            defaultChecked={initial.no_blocker}
             onChange={(event) => setNoBlocker(event.target.checked)}
             className="size-4"
           />
@@ -206,7 +224,7 @@ export function DailyUpdateForm({
             rows={2}
             maxLength={2000}
             disabled={noBlocker}
-            defaultValue={value("blocker")}
+            defaultValue={initial.blocker}
             className={INPUT}
             {...aria("du-blocker", "blocker", true)}
           />
@@ -223,11 +241,12 @@ export function DailyUpdateForm({
           name="next_step"
           rows={2}
           maxLength={2000}
-          defaultValue={value("next_step")}
+          defaultValue={initial.next_step}
           className={INPUT}
           {...aria("du-next_step", "next_step", true)}
         />
       </Field>
+      <TimeLines stored={initial.lines} choices={choices} errors={errors} />
 
       {state.error ? (
         <p role="alert" className="text-status-critical text-sm">
@@ -242,6 +261,7 @@ export function DailyUpdateForm({
       <p role="status" className="text-status-ok text-sm empty:hidden">
         {state.done ? DONE_TEXT[state.done] : ""}
       </p>
+      <FilledNotice filled={filled} state={state} />
 
       <div className="flex flex-wrap gap-2">
         {submitted ? (

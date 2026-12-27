@@ -20,6 +20,11 @@ import PersonPage from "./[id]/page";
 import PeoplePage from "./page";
 
 const requireMe = vi.fn();
+vi.mock("@/components/threads/PageRemarksBar", () => ({
+  PageRemarksBar: ({ pageKey }: { pageKey: string }) => (
+    <p data-page-remarks={pageKey} />
+  ),
+}));
 vi.mock("@/lib/auth/require-me", () => ({ requireMe: () => requireMe() }));
 const db = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => db }));

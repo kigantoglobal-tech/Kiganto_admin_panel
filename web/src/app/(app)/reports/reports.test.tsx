@@ -484,7 +484,9 @@ describe("the brand's Reports tab", () => {
     expect(screen.queryByRole("columnheader", { name: "Brand" })).toBeNull();
     cleanup();
     await tab({ recipients: [] });
-    expect(screen.getByText(/^Off\. To switch it on/)).toBeTruthy();
+    expect(screen.getByText(/^Off\. To switch it on/).textContent).toMatch(
+      /A contact ticked before 09:30 India time can get a report the same day\. Ticked later, the first one goes out the next day\./,
+    );
     cleanup();
     await tab({ hasNumbers: false });
     expect(

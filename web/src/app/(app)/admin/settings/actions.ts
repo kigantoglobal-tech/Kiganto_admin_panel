@@ -10,6 +10,7 @@ import {
   ASK_FIRST,
   type Json,
   jsonSchema,
+  KEYS,
   readsAdminConfig,
 } from "./_lib/settings";
 
@@ -51,6 +52,8 @@ export async function saveSetting(input: {
   const parsed = inputSchema.safeParse(input);
   if (!parsed.success) return { error: "This value could not be read." };
   const { key, value, seen, confirmed } = parsed.data;
+  const fixed = KEYS[key]?.fixed;
+  if (fixed) return { error: fixed };
   if (key in ASK_FIRST && !confirmed) return { confirm: true };
 
   const supabase = await createClient();

@@ -83,7 +83,11 @@ beforeEach(() => {
   refresh.mockReset();
   answer = (values) => ({ error: "Refused", values });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  // What a panel said is kept for a few seconds (lib/kept-notice.ts).
+  sessionStorage.clear();
+});
 
 describe("adding a brand", () => {
   it("keeps every choice after a refusal, then links to the new brand", async () => {

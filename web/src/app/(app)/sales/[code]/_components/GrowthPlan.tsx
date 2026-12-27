@@ -140,6 +140,7 @@ export function GrowthPlan({
           }
           fields={fields()}
           initial={{ status: "draft" }}
+          adds
           action={saveGrowthPlan.bind(null, dealRef, null)}
           submitLabel="Add growth plan"
         />

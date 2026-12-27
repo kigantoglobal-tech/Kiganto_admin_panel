@@ -10,11 +10,23 @@ const loadTaskList = vi.fn();
 vi.mock("./_lib/data", () => ({
   LIST_LIMIT: 3,
   loadTaskList: (...args: unknown[]) => loadTaskList(...args),
+  loadTaskFilterOptions: async (view: string) => ({
+    brands: [
+      { id: "b0000000-0000-4000-8000-000000000001", label: "Demo Foods" },
+    ],
+    people:
+      view === "mine"
+        ? []
+        : [{ id: "a0000000-0000-4000-8000-000000000010", label: "Jai T." }],
+  }),
 }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 const loadProjects = vi.fn();
 vi.mock("../projects/_lib/data", () => ({
   loadProjects: () => loadProjects(),
+}));
+vi.mock("../tech/_lib/data", () => ({
+  loadNewProjectDepartments: async () => [],
 }));
 vi.mock("./_shared/alert-badges", () => ({
   loadAlertBadges: async () => new Map(),
@@ -25,6 +37,11 @@ vi.mock("next/navigation", () => ({
   },
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
 }));
+vi.mock("@/components/threads/PageRemarksBar", () => ({
+  PageRemarksBar: ({ pageKey }: { pageKey: string }) => (
+    <p>Remarks on {pageKey}</p>
+  ),
+}));
 // P1-T10's ThreadBadge needs the signed-in shell's PopoverProvider; its own
 // tests cover it. Here it is the same button with the same accessible name.
 vi.mock("@/components/threads/ThreadBadge", () => ({
@@ -33,6 +50,7 @@ vi.mock("@/components/threads/ThreadBadge", () => ({
   ),
 }));
 
+const NO_FILTERS = { brand: null, person: null, sort: null };
 const ROW = {
   id: "d0000000-0000-4000-8000-000000000001",
   key: "KG-1001",
@@ -81,7 +99,7 @@ describe("/tasks", () => {
       requireMe.mockResolvedValue(meFor(role));
       loadTaskList.mockResolvedValue([ROW]);
       render(await TasksPage(params({ view: "team" })));
-      expect(loadTaskList).toHaveBeenCalledWith("mine", false);
+      expect(loadTaskList).toHaveBeenCalledWith("mine", false, NO_FILTERS);
       expect(screen.getByRole("link", { name: "KG-1001" })).toBeInTheDocument();
       expect(screen.getByRole("link", { name: "My tasks" })).toHaveAttribute(
         "aria-current",
@@ -101,6 +119,25 @@ describe("/tasks", () => {
       screen.getByText("Tasks assigned to you show here, nearest due first."),
     ).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "New task" })).toBeNull();
+  });
+
+  it("leads to the handoffs and blockers for who opens them, and has the page's remarks", async () => {
+    requireMe.mockResolvedValue(meFor("employee", "studio"));
+    loadTaskList.mockResolvedValue([ROW]);
+    render(await TasksPage(params()));
+    expect(screen.getByRole("link", { name: "Handoffs" })).toHaveAttribute(
+      "href",
+      "/handoffs",
+    );
+    expect(screen.getByRole("link", { name: "Blockers" })).toHaveAttribute(
+      "href",
+      "/blockers",
+    );
+    expect(screen.getByText("Remarks on tasks")).toBeInTheDocument();
+    cleanup();
+    requireMe.mockResolvedValue(meFor("hr", "hr"));
+    render(await TasksPage(params()));
+    expect(screen.queryByRole("link", { name: "Handoffs" })).toBeNull();
   });
 
   it("gives the Founder every view and a New task link (P2-T11)", async () => {
@@ -155,7 +192,7 @@ describe("/tasks", () => {
     requireMe.mockResolvedValue(meFor("employee", "social_media"));
     loadTaskList.mockResolvedValue([ROW]);
     render(await TasksPage(params()));
-    expect(loadTaskList).toHaveBeenCalledWith("mine", false);
+    expect(loadTaskList).toHaveBeenCalledWith("mine", false, NO_FILTERS);
     expect(screen.getByRole("link", { name: "KG-1001" })).toHaveAttribute(
       "href",
       "/tasks/KG-1001",
@@ -185,7 +222,7 @@ describe("/tasks", () => {
     requireMe.mockResolvedValue(meFor("team_lead", "social_media"));
     loadTaskList.mockResolvedValue([]);
     render(await TasksPage(params({ view: "review" })));
-    expect(loadTaskList).toHaveBeenCalledWith("review", false);
+    expect(loadTaskList).toHaveBeenCalledWith("review", false, NO_FILTERS);
     expect(
       screen.getByRole("heading", { name: "Nothing is waiting for review" }),
     ).toBeInTheDocument();
@@ -216,7 +253,7 @@ describe("/tasks", () => {
 describe("/projects", () => {
   it("is not for HR (docs/04 §3)", async () => {
     requireMe.mockResolvedValue(meFor("hr", "hr"));
-    render(await ProjectsPage());
+    render(await ProjectsPage(params()));
     expect(
       screen.getByRole("heading", { name: "You do not have access to this" }),
     ).toBeInTheDocument();
@@ -245,7 +282,7 @@ describe("/projects", () => {
         department: "Social media",
       },
     ]);
-    render(await ProjectsPage());
+    render(await ProjectsPage(params()));
     expect(screen.getByText("₹1,25,000")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "PRJ-0001" })).toHaveAttribute(
       "href",
@@ -280,7 +317,7 @@ describe("/projects", () => {
         department: "Social media",
       },
     ]);
-    render(await ProjectsPage());
+    render(await ProjectsPage(params()));
     expect(screen.queryByRole("columnheader", { name: "Value" })).toBeNull();
     expect(screen.getByText("Brand hidden")).toBeInTheDocument();
   });
@@ -320,7 +357,7 @@ describe("/projects", () => {
         brand: "Other Brand",
       },
     ]);
-    render(await ProjectsPage());
+    render(await ProjectsPage(params()));
     expect(
       screen.getByRole("columnheader", { name: "Value" }),
     ).toBeInTheDocument();
@@ -331,10 +368,83 @@ describe("/projects", () => {
   it("says what will appear when there is no project", async () => {
     requireMe.mockResolvedValue(meFor("employee", "social_media"));
     loadProjects.mockResolvedValue([]);
-    render(await ProjectsPage());
+    render(await ProjectsPage(params()));
     expect(
       screen.getByRole("heading", { name: "No projects you can see yet" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("the filters and the order of /tasks and /projects", () => {
+  const BRAND = "b0000000-0000-4000-8000-000000000001";
+  const PERSON = "a0000000-0000-4000-8000-000000000010";
+  const hrefOf = (name: string) =>
+    screen.getByRole("link", { name }).getAttribute("href");
+
+  it("asks the database for a brand, a person and an order, and keeps them in every link", async () => {
+    requireMe.mockResolvedValue(meFor("team_lead", "social_media"));
+    loadTaskList.mockResolvedValue([ROW]);
+    render(
+      await TasksPage(
+        params({ view: "team", brand: BRAND, person: PERSON, sort: "-due" }),
+      ),
+    );
+    expect(loadTaskList).toHaveBeenCalledWith("team", false, {
+      brand: BRAND,
+      person: PERSON,
+      sort: { key: "due", down: true },
+    });
+    const kept = `/tasks?view=team&brand=${BRAND}&person=${PERSON}`;
+    expect(hrefOf("Due (IST)")).toBe(`${kept}&sort=due`);
+    expect(hrefOf("Priority")).toBe(`${kept}&sort=priority`);
+    expect(hrefOf("Clear filters")).toBe("/tasks?view=team&sort=-due");
+    expect(
+      screen.getByRole("columnheader", { name: "Due (IST)" }),
+    ).toHaveAttribute("aria-sort", "descending");
+    expect(screen.getByRole("combobox", { name: "Assignee" })).toHaveValue(
+      PERSON,
+    );
+  });
+
+  it("drops what is no id and no column, and has no person on My tasks", async () => {
+    requireMe.mockResolvedValue(meFor("employee", "social_media"));
+    loadTaskList.mockResolvedValue([]);
+    render(
+      await TasksPage(params({ brand: "x", person: PERSON, sort: "owner" })),
+    );
+    expect(loadTaskList).toHaveBeenCalledWith("mine", false, NO_FILTERS);
+    expect(screen.queryByRole("combobox", { name: "Assignee" })).toBeNull();
+  });
+
+  it("narrows and sorts the projects it has read", async () => {
+    requireMe.mockResolvedValue(meFor("employee", "social_media"));
+    const project = (n: number, end: string | null, brand: string) => ({
+      id: `p${n}`,
+      code: `PRJ-000${n}`,
+      name: `Project ${n}`,
+      kind: "internal",
+      status: "active",
+      health: null,
+      target_end_on: end,
+      value: null,
+      valueVisible: false,
+      brand_id: brand,
+      brand: `Brand ${brand}`,
+      owner: "Jai T.",
+      owner_id: "o1",
+    });
+    loadProjects.mockResolvedValue([
+      project(1, null, "b1"),
+      project(2, "2027-02-01", "b1"),
+      project(3, "2027-01-01", "b1"),
+      project(4, "2026-01-01", "b2"),
+    ]);
+    render(await ProjectsPage(params({ brand: "b1", sort: "end" })));
+    const codes = [...document.querySelectorAll("[data-project-code]")].map(
+      (row) => row.getAttribute("data-project-code"),
+    );
+    expect(codes).toEqual(["PRJ-0003", "PRJ-0002", "PRJ-0001"]);
+    expect(hrefOf("Target end")).toBe("/projects?brand=b1&sort=-end");
   });
 });
 

@@ -1,7 +1,7 @@
 -- P4-T12 round 2: a task made from an alert is read by nobody who cannot read the alert (review M-1). Every record type
 -- an alert can be on is either open and compared here, reader by reader, or refused.
 begin;
-select plan(16);
+select plan(17);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 
@@ -33,6 +33,9 @@ create function pg_temp.r(n int) returns uuid language sql immutable as $$
   select ('73d00000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid;
 $$;
 create function pg_temp.b1() returns uuid language sql immutable as $$ select 'b0000000-0000-4000-8000-000000000001'::uuid $$;
+-- With a live line of the Agency: the Operations Head, who reads every task of its departments (Q-35), reads the brand too.
+insert into public.contracts (id, brand_id, pricing_model, status, start_on) values (pg_temp.r(20), pg_temp.b1(), 'retainer', 'active', '2026-01-01');
+insert into public.contract_services (contract_id, service_id) select pg_temp.r(20), id from public.services where code = 'social_media';
 insert into public.projects (id, code, unit_id, department_id, name, kind, owner_id, brand_id)
 select pg_temp.r(n), 'KP-73' || n, d.unit_id, d.id, 'Fixture', (enum_range(null::public.project_kind))[1], pg_temp.p(9), b
 from public.departments d, (values (1, pg_temp.b1()), (2, null::uuid)) v (n, b) where d.code = 'social_media';
@@ -125,6 +128,13 @@ select is((select string_agg(distinct typ || ' own ' || own || ' maker ' || make
           null, 'and every task the window offers is made');
 select is((select array_agg(distinct typ order by typ) from made), alerts.task_types(), 'each open type was compared');
 select ok((select min(c) >= 5 from (select count(*) c from made group by typ) z), 'for several owners and makers each');
+
+-- Without a live line of a unit the task would be read by an Operations Head who cannot read the brand: refused, in words.
+create temp table bare on commit drop as select pg_temp.raise('brand', pg_temp.b1(), 9, pg_temp.dept('social_media'), pg_temp.b1()) as id;
+update public.contracts set status = 'ended' where id = pg_temp.r(20);
+select is(pg_temp.val(pg_temp.p(9), format('select task_id::text from public.alert_make_task(%L, ''x'')', (select id from bare))),
+          '42501: People who cannot read this alert would read the task. Give it to someone else, or file it by hand', 'a brand no unit works for yet: no task from its alert');
+update public.contracts set status = 'active' where id = pg_temp.r(20);
 
 -- ---------------------------------------------------------------- every other type is closed
 -- The types come from the content check itself, so a type added there is closed until someone adds it to the list and

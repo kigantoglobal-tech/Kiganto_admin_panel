@@ -261,7 +261,7 @@ create table public.access_grants (
   updated_by uuid default current_person_id()
 );
 alter table public.access_grants enable row level security;
-comment on table public.access_grants is 'Extra reach beyond a role''s default, e.g. the Operations Head''s units or an employee added to a brand.';
+comment on table public.access_grants is 'Extra reach beyond a role''s default, e.g. an employee added to a brand. An Operations Head needs none for the units that work for clients.';
 comment on column public.access_grants.id is 'Primary key [filled by: sys]';
 comment on column public.access_grants.person_id is 'Who gets access [filled by: admin, tl, sys]';
 comment on column public.access_grants.scope_type is 'unit, department, brand or project [filled by: admin, tl, sys]';
@@ -472,7 +472,7 @@ comment on column public.brand_contacts.is_primary is 'Day-to-day contact [fille
 comment on column public.brand_contacts.is_decision_maker is 'Signs off scope and spend [filled by: am]';
 comment on column public.brand_contacts.is_billing is 'Receives invoices [filled by: am]';
 comment on column public.brand_contacts.is_approver is 'Approves creatives [filled by: am]';
-comment on column public.brand_contacts.receives_daily_report is 'Gets the 7:30 report [filled by: am]';
+comment on column public.brand_contacts.receives_daily_report is 'Gets the 10:30 report [filled by: am]';
 comment on column public.brand_contacts.whatsapp_opt_in is 'Agreed to WhatsApp messages (record when) [filled by: am]';
 comment on column public.brand_contacts.whatsapp_opt_in_at is 'When consent was given [filled by: am]';
 comment on column public.brand_contacts.archived_at is 'When the contact was archived (kept, never deleted). Archived contacts receive nothing: every reader leaves them out [filled by: sys]';
@@ -770,7 +770,7 @@ comment on column public.sows.sent_on is 'Sent to client [filled by: am]';
 comment on column public.sows.signed_on is 'Client signed [filled by: am]';
 comment on column public.sows.signed_file_url is 'Signed SOW file [filled by: am]';
 comment on column public.sows.client_signatory is 'Who signed at the client [filled by: am]';
-comment on column public.sows.reporting_cadence is 'e.g. daily 7:30 report, monthly review [filled by: am]';
+comment on column public.sows.reporting_cadence is 'e.g. daily 10:30 report, monthly review [filled by: am]';
 comment on column public.sows.imported_on is 'Loaded from a file on this day: the signed scope of a client from before the panel; its deliverables count from then [filled by: sys]';
 comment on column public.sows.created_at is 'Created [filled by: sys]';
 comment on column public.sows.created_by is 'Creator [filled by: sys]';
@@ -996,6 +996,7 @@ comment on column public.calls.created_at is 'Created [filled by: sys]';
 comment on column public.calls.created_by is 'Creator [filled by: sys]';
 comment on column public.calls.updated_at is 'Last change [filled by: sys]';
 comment on column public.calls.updated_by is 'Last changed by [filled by: sys]';
+create unique index on public.calls (meeting_id) where meeting_id is not null;
 
 create table public.growth_plans (
   id uuid default gen_random_uuid() primary key,
@@ -1314,7 +1315,7 @@ comment on column public.projects.approval_asker_ids is 'Who asked for the runni
 comment on column public.projects.approved_by is 'Who approved the proposal (AI and Tech) [filled by: sys]';
 comment on column public.projects.approved_at is 'Approved; empties when the proposal changes or goes back to drafting (AI and Tech) [filled by: sys]';
 comment on column public.projects.proposal_version is 'Goes up when the name, kind, brand, value or scope changes: an approval is for the version the approver saw [filled by: sys]';
-comment on column public.projects.needs_approval is 'True from proposal drafting until its first approval, then false; empty when it never had a proposal (AI and Tech) [filled by: sys]';
+comment on column public.projects.needs_approval is 'True while its proposal has no approval, also after an earlier one was dropped, and through a hold or a cancellation; false once approved; empty when it never had a proposal (AI and Tech) [filled by: sys]';
 comment on column public.projects.docs_complete is 'Architecture, runbook, configuration, handover notes done (AI and Tech) [filled by: tl]';
 comment on column public.projects.description is 'Scope summary [filled by: tl]';
 comment on column public.projects.created_at is 'Created [filled by: sys]';
@@ -1489,6 +1490,10 @@ create table public.task_templates (
   service_id uuid,
   items jsonb not null,
   recurrence text,
+  brand_id uuid,
+  instructions text,
+  due_time time,
+  starts_on date,
   active boolean default true,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
@@ -1503,6 +1508,10 @@ comment on column public.task_templates.department_id is 'Department [filled by:
 comment on column public.task_templates.service_id is 'Service [filled by: tl]';
 comment on column public.task_templates.items is '[{title, effort, offset_days, reviewer_role}] [filled by: tl]';
 comment on column public.task_templates.recurrence is 'RRULE, e.g. FREQ=MONTHLY;BYMONTHDAY=25 [filled by: tl]';
+comment on column public.task_templates.brand_id is 'Client the tasks are for; one the writer may use [filled by: tl]';
+comment on column public.task_templates.instructions is 'What to do; every task it makes gets a copy [filled by: tl]';
+comment on column public.task_templates.due_time is 'Time of day the tasks are due, in India; empty is the end of the working day [filled by: tl]';
+comment on column public.task_templates.starts_on is 'First day; nothing is made for a day before it [filled by: tl]';
 comment on column public.task_templates.active is 'On or off [filled by: tl]';
 comment on column public.task_templates.created_at is 'Created [filled by: sys]';
 comment on column public.task_templates.created_by is 'Creator [filled by: sys]';
@@ -1660,7 +1669,7 @@ comment on column public.daily_updates.no_blocker is 'Ticked when there is none 
 comment on column public.daily_updates.next_step is 'Tomorrow [filled by: emp]';
 comment on column public.daily_updates.dept_fields is 'Department fields (blueprint section 7) [filled by: emp]';
 comment on column public.daily_updates.submitted_at is 'When submitted [filled by: sys]';
-comment on column public.daily_updates.is_late is 'After the cut-off (settings: 19:00) [filled by: sys] [computed]';
+comment on column public.daily_updates.is_late is 'After the cut-off (settings: 18:30) [filled by: sys] [computed]';
 comment on column public.daily_updates.created_at is 'Created [filled by: sys]';
 comment on column public.daily_updates.created_by is 'Creator [filled by: sys]';
 comment on column public.daily_updates.updated_at is 'Last change [filled by: sys]';
@@ -1672,6 +1681,7 @@ create table public.daily_update_items (
   task_id uuid,
   brand_id uuid,
   hours numeric(4,2),
+  removed_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -1684,10 +1694,13 @@ comment on column public.daily_update_items.daily_update_id is 'Update [filled b
 comment on column public.daily_update_items.task_id is 'Task [filled by: emp]';
 comment on column public.daily_update_items.brand_id is 'Brand [filled by: emp]';
 comment on column public.daily_update_items.hours is 'Hours on it (optional) [filled by: emp]';
+comment on column public.daily_update_items.removed_at is 'When the author took the line off (kept, never deleted); it counts nowhere and no page shows it [filled by: sys]';
 comment on column public.daily_update_items.created_at is 'Created [filled by: sys]';
 comment on column public.daily_update_items.created_by is 'Creator [filled by: sys]';
 comment on column public.daily_update_items.updated_at is 'Last change [filled by: sys]';
 comment on column public.daily_update_items.updated_by is 'Last changed by [filled by: sys]';
+create unique index on public.daily_update_items (daily_update_id, task_id) where removed_at is null;
+create unique index on public.daily_update_items (daily_update_id, brand_id) where removed_at is null and task_id is null;
 
 create table public.department_summaries (
   id uuid default gen_random_uuid() primary key,
@@ -2830,7 +2843,7 @@ comment on column public.client_reports.kind is 'daily, weekly, monthly [filled 
 comment on column public.client_reports.service_code is 'ads, social, seo or all [filled by: sys]';
 comment on column public.client_reports.period_start is 'From [filled by: sys]';
 comment on column public.client_reports.period_end is 'To [filled by: sys]';
-comment on column public.client_reports.due_at is 'Due (daily: 07:30 IST, to confirm) [filled by: sys]';
+comment on column public.client_reports.due_at is 'Due (daily: 10:30 IST) [filled by: sys]';
 comment on column public.client_reports.sent_at is 'Sent [filled by: sys, am]';
 comment on column public.client_reports.channel is 'email, whatsapp: how it reached the client [filled by: sys]';
 comment on column public.client_reports.file_url is 'Report file. Not used: the whole report is in the email [filled by: sys]';
@@ -3812,7 +3825,7 @@ comment on column public.thread_messages.attachments is '[{name, url}] links or 
 comment on column public.thread_messages.kind is 'message or system (status changes) [filled by: sys]';
 comment on column public.thread_messages.system_event is 'assigned, done_check, resolved, reopened, escalated [filled by: sys]';
 comment on column public.thread_messages.edited_at is 'Last edit [filled by: sys]';
-comment on column public.thread_messages.original_body is 'Body before the first edit [filled by: sys]';
+comment on column public.thread_messages.original_body is 'Body before the first edit; everyone in the chat can look at it [filled by: sys]';
 comment on column public.thread_messages.removed_at is 'Soft removal [filled by: sys]';
 comment on column public.thread_messages.created_at is 'Created [filled by: sys]';
 comment on column public.thread_messages.created_by is 'Creator [filled by: sys]';
@@ -3839,13 +3852,16 @@ create table public.message_reactions (
   message_id uuid not null,
   person_id uuid not null,
   emoji text not null,
-  primary key (message_id, person_id, emoji)
+  thread_id uuid,
+  primary key (message_id, person_id, emoji),
+  unique nulls not distinct (message_id, person_id)
 );
 alter table public.message_reactions enable row level security;
-comment on table public.message_reactions is 'Quick reactions: acknowledged, thumbs up, looking.';
+comment on table public.message_reactions is 'Quick reactions: acknowledged, thumbs up, looking. One for each person on a message.';
 comment on column public.message_reactions.message_id is 'Message [filled by: emp]';
 comment on column public.message_reactions.person_id is 'Who [filled by: sys]';
-comment on column public.message_reactions.emoji is 'One of: ack, thumbs_up, eyes [filled by: emp]';
+comment on column public.message_reactions.emoji is 'One of: ack, thumbs_up, eyes; none when it was taken back [filled by: emp]';
+comment on column public.message_reactions.thread_id is 'The remark of the message: an open chat listens by it [filled by: sys]';
 
 create table public.notifications (
   id uuid default gen_random_uuid() primary key,
@@ -4154,6 +4170,7 @@ create table public.attachments (
   mime text,
   size_bytes bigint,
   checked_mime text,
+  removed_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -4169,6 +4186,7 @@ comment on column public.attachments.name is 'File name [filled by: emp]';
 comment on column public.attachments.mime is 'Type [filled by: sys]';
 comment on column public.attachments.size_bytes is 'Size (max 25 MB) [filled by: sys]';
 comment on column public.attachments.checked_mime is 'Type read from the file''s first bytes by the attachment-check function (P1-T07); null until checked [filled by: sys]';
+comment on column public.attachments.removed_at is 'When the message that carried the file was removed: nobody opens it any more [filled by: sys]';
 comment on column public.attachments.created_at is 'Created [filled by: sys]';
 comment on column public.attachments.created_by is 'Creator [filled by: sys]';
 comment on column public.attachments.updated_at is 'Last change [filled by: sys]';
@@ -4313,11 +4331,11 @@ create table public.saved_views (
   name text not null,
   filters jsonb not null,
   shared boolean default false,
+  removed_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
-  updated_by uuid default current_person_id(),
-  unique nulls not distinct (person_id, page_key, name)
+  updated_by uuid default current_person_id()
 );
 alter table public.saved_views enable row level security;
 comment on table public.saved_views is 'Saved filters per page (my brands, red alerts, this week''s calls).';
@@ -4327,10 +4345,12 @@ comment on column public.saved_views.page_key is 'Page [filled by: emp]';
 comment on column public.saved_views.name is 'View name [filled by: emp]';
 comment on column public.saved_views.filters is 'Filter state [filled by: emp]';
 comment on column public.saved_views.shared is 'Shared with the department [filled by: tl]';
+comment on column public.saved_views.removed_at is 'When its owner took the view away (kept, never deleted); it shows to nobody after that [filled by: emp]';
 comment on column public.saved_views.created_at is 'Created [filled by: sys]';
 comment on column public.saved_views.created_by is 'Creator [filled by: sys]';
 comment on column public.saved_views.updated_at is 'Last change [filled by: sys]';
 comment on column public.saved_views.updated_by is 'Last changed by [filled by: sys]';
+create unique index on public.saved_views (person_id, page_key, name) where removed_at is null;
 
 create table public.audit_log (
   id bigint generated always as identity primary key,
@@ -4534,6 +4554,7 @@ alter table public.task_events add foreign key (created_by) references public.pe
 alter table public.task_events add foreign key (updated_by) references public.people(id);
 alter table public.task_templates add foreign key (department_id) references public.departments(id);
 alter table public.task_templates add foreign key (service_id) references public.services(id);
+alter table public.task_templates add foreign key (brand_id) references public.brands(id);
 alter table public.task_templates add foreign key (created_by) references public.people(id);
 alter table public.task_templates add foreign key (updated_by) references public.people(id);
 alter table public.blockers add foreign key (task_id) references public.tasks(id);
@@ -4807,6 +4828,7 @@ alter table public.thread_participants add foreign key (thread_id) references pu
 alter table public.thread_participants add foreign key (person_id) references public.people(id);
 alter table public.message_reactions add foreign key (message_id) references public.thread_messages(id);
 alter table public.message_reactions add foreign key (person_id) references public.people(id);
+alter table public.message_reactions add foreign key (thread_id) references public.threads(id);
 alter table public.notifications add foreign key (recipient_id) references public.people(id);
 alter table public.notifications add foreign key (thread_id) references public.threads(id);
 alter table public.notifications add foreign key (alert_id) references public.alerts(id);
@@ -4955,6 +4977,7 @@ create index on public.task_events (task_id);
 create index on public.task_events (actor_id);
 create index on public.task_templates (department_id);
 create index on public.task_templates (service_id);
+create index on public.task_templates (brand_id);
 create index on public.blockers (task_id);
 create index on public.blockers (project_id);
 create index on public.blockers (brand_id);
@@ -5106,6 +5129,7 @@ create index on public.thread_participants (thread_id);
 create index on public.thread_participants (person_id);
 create index on public.message_reactions (message_id);
 create index on public.message_reactions (person_id);
+create index on public.message_reactions (thread_id);
 create index on public.notifications (recipient_id);
 create index on public.notifications (thread_id);
 create index on public.notifications (alert_id);

@@ -176,4 +176,5 @@ it("no loader asks for more rows than one answer can hold", () => {
     ),
   );
   expect(over).toEqual([]);
-});
+  // Reads every file of src: more than 5 seconds on a busy PC.
+}, 60_000);

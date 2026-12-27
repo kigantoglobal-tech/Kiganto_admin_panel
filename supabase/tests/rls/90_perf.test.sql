@@ -129,7 +129,7 @@ select is_empty(
 select is(
   (select array_agg(tablename::text order by tablename) from pg_policies
    where schemaname = 'public' and cmd = 'SELECT' and qual ~ 'private\.reach_'),
-  '{ad_accounts,alerts,audit_log,blockers,brands,content_items,contract_services,contracts,creators,daily_update_items,daily_updates,department_summaries,employee_onboarding_items,handoffs,influencer_campaigns,invoices,kpi_measurements,kpi_targets,leave_requests,meetings,performance_reviews,person_setup_steps,projects,requisitions,seo_sites,setup_requests,social_accounts,sows,studio_items,task_templates,tasks,threads,work_sheet_columns,work_sheet_rows,work_sheets}'::text[],
+  '{access_requests,ad_accounts,alerts,audit_log,blockers,brands,content_items,contract_services,contracts,creators,daily_update_items,daily_updates,department_summaries,employee_onboarding_items,handoffs,influencer_campaigns,invoices,kpi_measurements,kpi_targets,leave_requests,meetings,performance_reviews,person_setup_steps,projects,requisitions,seo_sites,setup_requests,social_accounts,sows,studio_items,task_templates,tasks,threads,work_sheet_columns,work_sheet_rows,work_sheets}'::text[],
   'the reach sets are used by the select policies of brands, projects and tasks (02c), audit_log (P1-T04q round 2), and of the tables of P5 speed');
 select is(
   (select coalesce(array_agg(p.proname::text order by p.proname), '{}') from pg_proc p
@@ -139,8 +139,8 @@ select is(
      and has_function_privilege('authenticated', p.oid, 'EXECUTE')
      and not has_function_privilege('anon', p.oid, 'EXECUTE')
      and not has_function_privilege('public', p.oid, 'EXECUTE')),
-  '{reach_alerts_for_remarks,reach_brands,reach_campaign_creators,reach_delivery_brands,reach_home_departments,reach_line_meetings,reach_line_people,reach_managed_brands,reach_project_teams,reach_projects,reach_service_contracts,reach_sows_by_line,reach_work_departments,reach_work_units}'::text[],
-  'the 14 reach sets of ids (7 of 02c, 7 of P5 speed): no arguments, setof uuid, definer, stable, search_path = public, pg_temp; authenticated may run them, anon and PUBLIC may not');
+  '{reach_access_people,reach_alerts_for_remarks,reach_brands,reach_campaign_creators,reach_delivery_brands,reach_home_departments,reach_hr_access_people,reach_line_meetings,reach_line_people,reach_managed_brands,reach_project_teams,reach_projects,reach_service_contracts,reach_sows_by_line,reach_work_departments,reach_work_units}'::text[],
+  'the 16 reach sets of ids (7 of 02c, 7 of P5 speed, 2 of P5 cover): no arguments, setof uuid, definer, stable, search_path = public, pg_temp; authenticated may run them, anon and PUBLIC may not');
 select is(
   (select count(*)::int from private.reach_line_people()) + (select count(*)::int from private.reach_work_departments())
   + (select count(*)::int from private.reach_work_units()) + (select count(*)::int from private.reach_brands())
@@ -307,7 +307,7 @@ select is_empty(
 select is(
   (select string_agg(u.who || '=' || cardinality(pg_temp.ids(u.id, 'select array_agg(id) from public.tasks where key like ''T90-%''')), ' ' order by u.n)
    from pg_temp.users u),
-  'founder=16 bh=16 dmh=8 oh=4 hos=0 exec=2 ops=1 am=6 tl=11 emp=10 hr=1 talent=2 fin=0 admin=0 nobody=0',
+  'founder=16 bh=16 dmh=8 oh=5 hos=0 exec=2 ops=1 am=6 tl=11 emp=10 hr=1 talent=2 fin=0 admin=0 nobody=0',
   'the T90 tasks per user: projects, contract brands, line (6 levels), grants, the cycle');
 
 -- =====================================================================================================
@@ -871,11 +871,11 @@ select is_empty(
   ('public.can_see_page(text)', '41617912e3267650b1ceeb01ec825161'),
   ('public.can_see_project_row(uuid, uuid, uuid, uuid, uuid)', 'c89f25a9ba3d5a0486f274f963e6942c'),
   ('public.can_see_task_row(uuid, uuid, uuid, uuid, uuid, uuid)', '541f8c4098a2a4009e1fa4dd0b43363b'),
-  ('public.can_see_thread_record(text, uuid, text)', '7b96d738f1ad6e2774ef577828663bd2'),
+  ('public.can_see_thread_record(text, uuid, text)', '07ca5ec5ade3880457ebd85d5b934685'),
   ('public.current_person_id()', '8d85178b71e63f43963346d5c6250d15'),
   ('public.in_line_of(uuid)', '8ccc6c952590c533440683d50cd38761'),
   -- P3-T01 round 2: the Business Head reads integration_connection; no copy has a set form of that type
-  ('private.can_read_record_content(text, uuid)', '7efe9ca2d2b455eeb2494f13f7cc2a11'),  -- P2-T11: a joiner sheet's files stay HR's; no set-form copy has it
+  ('private.can_read_record_content(text, uuid)', '6d43b42f8b6e829b756f8cc7cac362ce'),  -- P2-T11: a joiner sheet's files stay HR's; P5 cover: HR reads an access request it decides; no set-form copy has either
   ('private.delivery_brand(uuid)', 'b4dcbbd9b739e0b576f3dde4fc4afb33'),
   ('private.department_ids(boolean)', 'f8373f2900ee0faa9ab28f6e96f01b27'),
   ('private.in_project(uuid)', '7faa2b986660df007479dfd2a56700e6'),
@@ -888,7 +888,9 @@ select is_empty(
   ('private.reach_projects()', '781eacf9d952aa87ff078ec3b81875ab'),
   ('private.reach_work_departments()', 'ae6ce885a2274a194b9b29891f3f8d26'),
   ('private.reach_work_units()', 'b942cc7be8e3e3e2ab49d6657b661237'),
-  ('private.unit_ids(boolean)', 'a58c7532c9206dee1ecb6118530cd272'),
+  ('private.unit_ids(boolean)', '12eba6b4baafc81c910295c51157238f'),  -- Q-35: the units of the Operations Head's role; unit_holders has them too
+  ('private.operations_unit_ids()', 'f5a1cecc5bc4684d4f482a569d5c9a5c'),
+  ('private.works_for_clients(text)', 'e615d0ee01cbbc5a518a7471881ae4ee'),
   ('private.work_department_ids()', '9dc3b1c91b25bfb4ff8afa2a4bbc587a'),
   ('private.work_unit_ids()', '5621aef3f2edf4cfc4e56ff924bae17d'),
   ('threads.person_sees(uuid, text, uuid, text)', 'd27777545fb0b65b64ab7da27828302a'),
@@ -902,7 +904,7 @@ select is_empty(
   ('private.readable_record_ids(text, uuid[])', '9580447d5c693b8461d4f60cdd5b627c'),
   ('private.readers_of(text, uuid, text)', 'f44d45ff6f174cd95f0d3af3599e979b'),
   ('private.signed_in_people()', '5351ff1fadec2dd10583d429f30dac80'),
-  ('private.unit_holders(uuid, public.app_role[])', 'b0d505e0f0ae9da89f2ec287fb6507f2'),
+  ('private.unit_holders(uuid, public.app_role[])', '9ea2475bcc4e81125a088214cb3a4fb4'),
   ('private.work_department_holders(uuid)', '44e6c767d33937d924f37095eccd06a5'),
   ('private.work_unit_holders(uuid)', '2d7010c7dff458d5f157329d446485f4')
      ) v (f, h)
@@ -948,11 +950,10 @@ select p.tablename::text as t, regexp_instr(p.qual, '\( SELECT [a-z_.]+\([^()]*(
 from pg_policies p where p.schemaname = 'public' and p.cmd = 'SELECT';
 select is(
   (select array_agg(b.t order by b.t) from by_row b where b.call_at > 0 and (b.set_at = 0 or b.set_at > b.call_at)),
-  array['access_requests',   -- some hundred rows in years; the page reads access_requests_overview()
-        'attachments',       -- the record is of any kind; read by record or by path, a few at a time
+  array['attachments',       -- the record is of any kind; read by record or by path, a few at a time
         'handovers',         -- one row for each person who leaves
         'reviews',           -- the record is of any kind; read by record
-        'saved_views'],      -- no page reads it
+        'saved_views'],      -- a few for each person; asked only for the shared ones of other people
   'read policies that start with a function per row: only the tables named here, each for its reason');
 select is(
   (select array_agg(b.t order by b.t) from by_row b where b.call_at > 0 and b.set_at > 0 and b.set_at < b.call_at),

@@ -1,5 +1,6 @@
 import { requireMe } from "@/lib/auth/require-me";
 import type { EnumValue } from "@/lib/enums";
+import type { Sort } from "@/lib/sort";
 import { readAll } from "@/lib/supabase/read-all";
 import { createClient } from "@/lib/supabase/server";
 import type { TaskStatus } from "./moves";
@@ -55,6 +56,7 @@ export interface TaskDetail extends TaskListRow {
   source: EnumValue<"task_source"> | null;
   /** The remark, alert or decision it was made from. */
   source_ref?: string | null;
+  project_id: string | null;
   project: { code: string; name: string } | null;
   sow_item_id: string | null;
   /** null while sow_item_id is set: the viewer may not read the SOW (G-10). */
@@ -104,6 +106,23 @@ export const LIST_LIMIT = 200;
 
 const FINISHED: readonly TaskStatus[] = ["closed", "cancelled"];
 
+/** The columns a list of tasks sorts by, and the brand and person it can be narrowed to. */
+export const TASK_SORTS = {
+  key: "key",
+  title: "title",
+  status: "status",
+  due: "due_at",
+  priority: "priority",
+} as const;
+export type TaskSort = keyof typeof TASK_SORTS;
+
+export interface TaskFilters {
+  brand: string | null;
+  person: string | null;
+  sort: Sort<TaskSort> | null;
+}
+const NO_FILTERS: TaskFilters = { brand: null, person: null, sort: null };
+
 /**
  * - mine: tasks assigned to me;
  * - team: tasks I can see that are someone else's (Team Leads and above see their scope);
@@ -113,6 +132,7 @@ const FINISHED: readonly TaskStatus[] = ["closed", "cancelled"];
 export async function loadTaskList(
   view: TaskView,
   finished: boolean,
+  { brand, person: assignee, sort }: TaskFilters = NO_FILTERS,
 ): Promise<TaskListRow[] | null> {
   const me = await requireMe();
   const supabase = await createClient();
@@ -123,6 +143,17 @@ export async function loadTaskList(
     query = query.in("status", ["submitted", "under_review"]);
   } else if (!finished) {
     query = query.not("status", "in", `(${FINISHED.join(",")})`);
+  }
+  if (brand) query = query.eq("brand_id", brand);
+  if (assignee && view !== "mine") query = query.eq("assignee_id", assignee);
+  if (sort) {
+    const { data, error } = await query
+      .order(TASK_SORTS[sort.key], { ascending: !sort.down })
+      .order("key")
+      .limit(LIST_LIMIT);
+    return error || !data
+      ? null
+      : (data as unknown as ListRowRaw[]).map(toListRow);
   }
   // Nearest due first. With the finished ones the list only grows at its end,
   // so then it is the end that is read, and turned round.
@@ -188,6 +219,7 @@ interface DetailRaw extends ListRowRaw {
   source: EnumValue<"task_source"> | null;
   /** The remark, alert or decision it was made from. */
   source_ref?: string | null;
+  project_id: string | null;
   project: { code: string; name: string } | null;
   sow_item_id: string | null;
   sow_item: { deliverable: string } | null;
@@ -213,7 +245,7 @@ export async function loadTask(key: string): Promise<TaskLoad> {
     .select(
       `${LIST_COLUMNS}, description, acceptance_criteria, assigned_by, acknowledged_at, started_at, ` +
         "submitted_at, reviewed_at, approved_at, closed_at, first_pass, deliverable_url, blocked_reason, " +
-        "cancelled_reason, source, source_ref, created_at, sow_item_id, sow_item:sow_items(deliverable), " +
+        "cancelled_reason, source, source_ref, created_at, project_id, sow_item_id, sow_item:sow_items(deliverable), " +
         "assigner:people!tasks_assigned_by_fkey(id, full_name, display_name), " +
         "blocked_by:people!tasks_blocked_needed_from_fkey(id, full_name, display_name), " +
         "project:projects(code, name)",
@@ -270,6 +302,7 @@ export async function loadTask(key: string): Promise<TaskLoad> {
       cancelled_reason: raw.cancelled_reason,
       source: raw.source,
       source_ref: raw.source_ref ?? null,
+      project_id: raw.project_id ?? null,
       project: raw.project,
       sow_item_id: raw.sow_item_id ?? null,
       sow_item: raw.sow_item ?? null,
@@ -333,6 +366,143 @@ export async function mayEditTask(taskId: string): Promise<boolean> {
   const supabase = await createClient();
   const { data } = await supabase.rpc("can_edit_task", { p_task_id: taskId });
   return data === true;
+}
+
+/** What the person may change on a task (public.task_edit_rights): the guards decide every save. */
+export type TaskRights = "all" | "details" | "hand_on" | "none";
+
+export interface TaskEdit {
+  rights: TaskRights;
+  /** What stands in the way of the assignee, for whoever can give the task to somebody else. */
+  assignee: "left" | "no_client" | null;
+}
+
+export async function loadTaskEdit(task: {
+  id: string;
+  assignee_id: string;
+}): Promise<TaskEdit> {
+  await requireMe();
+  const supabase = await createClient();
+  const [rights, lacks, person] = await Promise.all([
+    supabase.rpc("task_edit_rights", { p_task_id: task.id }),
+    supabase.rpc("task_assignee_lacks_client", { p_task_id: task.id }),
+    supabase
+      .from("people")
+      .select("employment_status")
+      .eq("id", task.assignee_id)
+      .maybeSingle(),
+  ]);
+  const found = rights.data as unknown;
+  const may: TaskRights =
+    found === "all" || found === "details" || found === "hand_on"
+      ? found
+      : "none";
+  return {
+    rights: may,
+    assignee:
+      may !== "all" && may !== "hand_on"
+        ? null
+        : person.data?.employment_status === "exited"
+          ? "left"
+          : (lacks.data as unknown) === true
+            ? "no_client"
+            : null,
+  };
+}
+
+/** The handoff the task was made for and the decision it follows from, when the person may read them. */
+export async function loadTaskOrigin(task: {
+  id: string;
+  source: string | null;
+  source_ref?: string | null;
+}): Promise<{
+  handoff: { id: string; label: string } | null;
+  decision: { id: string; title: string } | null;
+}> {
+  await requireMe();
+  const supabase = await createClient();
+  const [handoff, decision] = await Promise.all([
+    supabase
+      .from("handoffs")
+      .select(
+        "id, from_department:departments!handoffs_from_department_id_fkey(name), " +
+          "to_department:departments!handoffs_to_department_id_fkey(name)",
+      )
+      .eq("task_id", task.id)
+      .limit(1)
+      .maybeSingle(),
+    task.source === "decision" && task.source_ref
+      ? supabase
+          .from("decisions")
+          .select("id, title")
+          .eq("id", task.source_ref)
+          .maybeSingle()
+      : { data: null },
+  ]);
+  const from = handoff.data as unknown as {
+    id: string;
+    from_department: { name: string } | null;
+    to_department: { name: string } | null;
+  } | null;
+  return {
+    handoff: from
+      ? {
+          id: from.id,
+          label: `${from.from_department?.name ?? "A department"} to ${from.to_department?.name ?? "a department"}`,
+        }
+      : null,
+    decision: decision.data,
+  };
+}
+
+/** A project work can be filed on; one of a brand only with that brand (can_write_task). */
+export interface ProjectOption extends Option {
+  brandId: string | null;
+}
+
+/** The projects the person can see that still run. Null when they could not be read. */
+export async function loadProjectOptions(): Promise<ProjectOption[] | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("projects")
+    .select("id, code, name, brand_id")
+    .not("status", "in", "(done,cancelled)")
+    .order("name")
+    .limit(1000);
+  if (error || !data) return null;
+  return data.map((row) => ({
+    id: row.id,
+    label: `${row.name} (${row.code})`,
+    brandId: row.brand_id,
+  }));
+}
+
+/** What the filters of a list offer: the brands and, for other people's tasks, the people one can see. */
+export async function loadTaskFilterOptions(
+  view: TaskView,
+): Promise<{ brands: Option[]; people: Option[] } | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const [brands, people] = await Promise.all([
+    supabase.from("brands").select("id, name").order("name").limit(1000),
+    view === "mine"
+      ? null
+      : supabase
+          .from("people")
+          .select("id, full_name, display_name")
+          .in("employment_status", ["active", "onboarding", "notice"])
+          .order("full_name")
+          .limit(1000),
+  ]);
+  if (brands.error || people?.error) return null;
+  return {
+    brands: (brands.data ?? []).map((row) => ({ id: row.id, label: row.name })),
+    people: (people?.data ?? []).map((row) => ({
+      id: row.id,
+      label: row.display_name || row.full_name,
+    })),
+  };
 }
 
 export interface FormOptions {

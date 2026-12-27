@@ -57,6 +57,9 @@ insert into pg_what (name, q) values
   -- updates
   ('updates board 7 days', $q$select b.* from public.daily_update_board(current_date - 6, current_date) b$q$),
   ('updates weekly', $q$select b.* from public.weekly_summary_board(4) b$q$),
+  -- access requests
+  ('access requests page', $q$select t.* from public.access_requests_overview() t$q$),
+  ('access requests table', $q$select t.id, t.person_id, t.status from public.access_requests t where t.status = 'pending'$q$),
   -- inbox and the Remarks list
   ('threads inbox list', $q$select t.* from public.threads t order by t.last_message_at desc nulls last limit 300$q$),
   ('threads inbox mine', $q$select t.thread_id, t.role from public.thread_participants t where t.person_id = {me}$q$),

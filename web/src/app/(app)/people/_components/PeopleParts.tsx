@@ -360,9 +360,11 @@ export function LeaveList({
               decide={!own && row.can_decide}
               cancel={cancelLabel(row, { own, hr, today })}
             />
-            {!own && row.status === "pending" && !row.can_decide ? (
+            {row.status === "pending" && (own || !row.can_decide) ? (
               <p className="text-muted-foreground">
-                HR or another manager decides this one.
+                {row.decides
+                  ? `${row.decides} decides.`
+                  : "Somebody else decides this one."}
               </p>
             ) : null}
             {own &&

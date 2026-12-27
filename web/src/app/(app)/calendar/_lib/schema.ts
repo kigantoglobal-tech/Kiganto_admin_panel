@@ -152,6 +152,8 @@ export function meetingErrorMessage(
   error: { code?: string | null; message?: string | null } | null,
 ): string {
   const text = error?.message ?? "";
+  if (/meeting of a planned call/.test(text))
+    return "This is the meeting of a planned call, so it stays a client call on the same deal or brand.";
   if (/only the organiser/.test(text))
     return "Only the organiser can change this meeting.";
   if (/only a scheduled meeting|cancelled meeting is final/.test(text))

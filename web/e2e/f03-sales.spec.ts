@@ -185,7 +185,11 @@ function removeDealData() {
        (select id from public.proposals where opportunity_id in (select id from e2e203_deals));
      delete from public.proposals where opportunity_id in (select id from e2e203_deals);
      delete from public.growth_plans where opportunity_id in (select id from e2e203_deals);
+     create temp table e2e203_meetings as select id from public.meetings where opportunity_id in (select id from e2e203_deals);
      delete from public.calls where opportunity_id in (select id from e2e203_deals);
+     delete from public.notifications where record_type = 'meeting' and record_id in (select id from e2e203_meetings);
+     delete from public.meeting_participants where meeting_id in (select id from e2e203_meetings);
+     delete from public.meetings where id in (select id from e2e203_meetings);
      delete from public.opportunity_stage_history where opportunity_id in (select id from e2e203_deals);
      update public.opportunities set brand_id = null where id in (select id from e2e203_deals);
      delete from public.brands where id in (select id from e2e203_brands);
@@ -300,6 +304,56 @@ async function holdCall(page: Page, kind: "c1" | "c2") {
   ).toBeVisible();
 }
 
+/** A call that is still to come is in the calendar in the same step, moves there, and is called off there (M-7). */
+async function planAndCallOff(page: Page, code: string) {
+  const both = () =>
+    localSql(
+      `select count(*) || ' ' || min(c.status::text) || ' ' || min(m.status) || ' ' || bool_and(m.starts_at = c.scheduled_at)
+       from public.calls c join public.meetings m on m.id = c.meeting_id join public.opportunities o on o.id = c.opportunity_id
+       where o.code = :'code';`,
+      { code },
+    );
+  const calls = page.getByRole("region", { name: "Calls" });
+  await calls.getByRole("button", { name: "Plan a call" }).click();
+  const plan = calls.getByRole("form", { name: "Plan a call" });
+  await plan.getByLabel("Type of call (required)").selectOption("negotiation");
+  await plan
+    .getByLabel("Planned for (IST) (required)")
+    .fill(istLocal(-3 * 24 * 60));
+  await plan.getByLabel("How long").selectOption("30");
+  await plan.getByRole("button", { name: "Plan call" }).click();
+  await expect(
+    calls.getByText("Call planned. It is in the calendar too."),
+  ).toBeVisible();
+  expect(both()).toBe("1 scheduled scheduled true");
+  await expectNoAxeViolations(page, `/sales/${code}`);
+  await page.reload();
+  await calls
+    .getByRole("button", { name: "Open the Negotiation form" })
+    .click();
+  const form = calls.getByRole("form", { name: "Negotiation form" });
+  await form
+    .getByLabel("Planned for (IST) (required)")
+    .fill(istLocal(-4 * 24 * 60));
+  await form.getByRole("button", { name: "Save call" }).click();
+  await expect(calls.getByText(/^Call saved\./)).toBeVisible();
+  expect(both()).toBe("1 scheduled scheduled true");
+  await page.reload();
+  await calls.getByRole("link", { name: /^Open in the calendar/ }).click();
+  await expect(
+    page.getByRole("heading", {
+      level: 1,
+      name: `Negotiation call: ${COMPANY}`,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/This is the meeting of a planned call/),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Cancel meeting" }).click();
+  await expect.poll(both).toBe("1 cancelled cancelled true");
+  await page.goto(`/sales/${code}`);
+}
+
 test.describe("F3 sales", () => {
   test.skip(
     !ready,
@@ -372,6 +426,7 @@ test.describe("F3 sales", () => {
     await expect(
       mover(am).getByRole("link", { name: "Go to calls" }),
     ).toHaveAttribute("href", "#calls");
+    await planAndCallOff(am, code);
     await holdCall(am, "c1");
     await moveTo(am, code, "C2", "c2");
     await holdCall(am, "c2");

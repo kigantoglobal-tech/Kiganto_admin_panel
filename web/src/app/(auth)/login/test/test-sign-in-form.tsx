@@ -3,6 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
+import { keepTyped } from "@/lib/keep-typed";
 import { LoginAlert } from "../login-alert";
 import { testSignIn, type TestSignInState } from "./actions";
 import {
@@ -16,7 +17,10 @@ const initialState: TestSignInState = { error: null };
 /** Email and password form for test accounts. Plain labels, errors in words (docs/09). */
 export function TestSignInForm() {
   const next = useSearchParams().get("next") ?? "";
-  const [state, formAction, pending] = useActionState(testSignIn, initialState);
+  const [state, formAction, pending] = useActionState(
+    keepTyped(testSignIn, "harmless"),
+    initialState,
+  );
 
   return (
     <form action={formAction} className="flex flex-col gap-4" noValidate>

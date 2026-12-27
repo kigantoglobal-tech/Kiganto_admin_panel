@@ -21,11 +21,16 @@ import {
 // /settings/delegation, and a remark assigned to the person away reaches the
 // cover. axe runs on the panel, the queue and the delegation page.
 //
-// People: three fictional people made for this file only, so no other
+// Then Tara is on leave and nobody stands in (Q-19): the Business Head or HR
+// decides, and HR does so without seeing the brand.
+//
+// People: four fictional people made for this file only, so no other
 // spec's seeded people are touched (the files run in parallel): Tara T17,
 // Team Lead of SEO; Uday T17, SEO employee under her; and Vikram T17, Team
 // Lead of Influencer and Tara's manager, who never signs in (he acts
-// through the database API with claims only). They are inserted as the
+// through the database API with claims only); and Hema T17, an employee of the
+// HR department who has the role HR only during her test, so that no other
+// spec finds one more HR person. They are inserted as the
 // database owner (on conflict do nothing). Tara and Uday sign in once
 // through the test sign-in (KIGANTO_TEST_SIGN_IN=on, never in production)
 // before their account is linked, then are linked through a verified Google
@@ -35,7 +40,7 @@ import {
 // the reach functions read expires_at > now(), so the next page load shows
 // no access, with no job involved.
 //
-// Cleanup: the two people are unlinked and their test accounts deleted. The
+// Cleanup: the three people are unlinked and their test accounts deleted. The
 // people rows, the request, grant, delegation and notifications stay until
 // the next `supabase db reset` (no delete on business tables, G-17).
 
@@ -77,7 +82,14 @@ const VIKRAM: Person = {
   email: "vikram.t17@kigantoglobal.test",
   name: "Vikram T.",
 };
-const PEOPLE = [TARA, UDAY];
+const HEMA: Person = {
+  id: "a1700000-0000-4000-8000-000000000004",
+  email: "hema.t17@kigantoglobal.test",
+  name: "Hema T.",
+};
+const PEOPLE = [TARA, UDAY, HEMA];
+const BHARAT_ID = "a0000000-0000-4000-8000-000000000002"; // Business Head
+const LEAVE_ID = "e1700000-0000-4000-8000-000000000001";
 const CHITRA_ID = "a0000000-0000-4000-8000-000000000003"; // Digital Marketing Head
 
 const BRAND = {
@@ -146,6 +158,24 @@ function makePeople() {
       manager: TARA.id,
     },
   );
+  localSql(
+    `insert into public.people (id, work_email, full_name, display_name, role, unit_id, department_id, manager_id,
+                                designation, employment_status, employment_type, joined_on, location,
+                                daily_update_required, capacity_points_per_week)
+     select :'id'::uuid, :'email', :'full', :'display', 'employee', d.unit_id, d.id, :'manager'::uuid,
+            'HR Executive', 'active', 'full_time', current_date - 200, 'Head office',
+            rp.daily_update_required, rp.capacity_points_per_week
+     from public.departments d, public.role_profiles rp
+     where d.code = 'hr' and rp.role = 'employee'
+     on conflict (id) do nothing;`,
+    {
+      id: HEMA.id,
+      email: HEMA.email,
+      full: "Hema T17",
+      display: HEMA.name,
+      manager: BHARAT_ID,
+    },
+  );
 }
 
 /**
@@ -159,8 +189,10 @@ function resetState() {
      update public.access_grants set expires_at = now() - interval '1 minute'
        where person_id = :'uday'::uuid and (expires_at is null or expires_at > now());
      update public.delegations set starts_on = least(starts_on, current_date - 1), ends_on = current_date - 1
-       where from_person_id = :'tara'::uuid and ends_on >= work.local_date(now());`,
-    { uday: UDAY.id, tara: TARA.id },
+       where from_person_id = :'tara'::uuid and ends_on >= work.local_date(now());
+     update public.leave_requests set status = 'cancelled' where id = :'leave'::uuid;
+     update public.people set role = 'employee' where id = :'hema'::uuid and role = 'hr';`,
+    { uday: UDAY.id, tara: TARA.id, hema: HEMA.id, leave: LEAVE_ID },
   );
 }
 
@@ -537,5 +569,121 @@ test.describe("access requests and delegation (F17, P1-T17)", () => {
       ),
     ).toBe("0");
     await tara.context.close();
+  });
+
+  test("F17: the Team Lead is on leave and nobody stands in: HR decides, without seeing the brand (Q-19)", async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    resetState();
+    localSql(
+      `update public.people set role = 'hr' where id = :'hema'::uuid;
+       insert into public.leave_requests (id, person_id, from_date, to_date, kind, status)
+       values (:'leave'::uuid, :'tara'::uuid, work.local_date(now()), work.local_date(now()) + 1, 'casual', 'approved')
+       on conflict (id) do update set status = 'approved', from_date = excluded.from_date, to_date = excluded.to_date;`,
+      { hema: HEMA.id, tara: TARA.id, leave: LEAVE_ID },
+    );
+    try {
+      // 1. Uday reads who decides, before and after he asks.
+      const uday = await as(browser, UDAY);
+      await uday.page.goto(`/brands/${BRAND.slug}`);
+      const form = uday.page.getByRole("form", {
+        name: "Request access to this brand",
+      });
+      await expect(
+        form.getByText("The Business Head or HR decides.", { exact: false }),
+      ).toBeVisible();
+      await form.getByLabel("Why do you need it?").fill(REASON);
+      await form.getByRole("button", { name: "Request access" }).click();
+      await expect(
+        uday.page.getByText("Request sent. The Business Head or HR decides."),
+      ).toBeVisible();
+      const requestId = localSql(
+        `select id from public.access_requests where person_id = :'p'::uuid and scope_id = :'b'::uuid and status = 'pending';`,
+        { p: UDAY.id, b: BRAND.id },
+      );
+      expect(requestId).toMatch(UUID);
+      const asked = () =>
+        localSql(
+          `select string_agg(case recipient_id when :'hema'::uuid then 'HR' when :'tara'::uuid then 'Tara' else 'Vikram' end
+                             || case when done_at is null then '' else ' done' end, ', ' order by recipient_id)
+           from public.notifications where record_id = :'r'::uuid and kind = 'access_requested'
+             and recipient_id in (:'hema'::uuid, :'tara'::uuid, :'vikram'::uuid);`,
+          {
+            r: requestId,
+            hema: HEMA.id,
+            tara: TARA.id,
+            vikram: VIKRAM.id,
+          },
+        );
+      expect(asked()).toBe("HR");
+      // The Business Head is asked too. The seeded one has a login only while another file runs, and nobody without a
+      // login is told anything, so the message to them is supabase/tests/access/07_lead_cover's to check.
+      expect(
+        localSql(
+          `select concat_ws(' | ', :'bharat'::uuid = any (a), :'hema'::uuid = any (a), :'tara'::uuid = any (a), :'vikram'::uuid = any (a))
+           from access.asked_of(:'uday'::uuid, 'access') a;`,
+          {
+            bharat: BHARAT_ID,
+            hema: HEMA.id,
+            tara: TARA.id,
+            vikram: VIKRAM.id,
+            uday: UDAY.id,
+          },
+        ),
+      ).toBe("t | t | f | f");
+
+      // 2. HR reads who asks, for which brand and why, and approves it.
+      const hema = await as(browser, HEMA);
+      await hema.page.goto(`/access-requests?request=${requestId}`);
+      const name = `${UDAY.name} asked for ${BRAND.name}`;
+      const waiting = hema.page.getByRole("region", {
+        name: "Waiting for you",
+      });
+      await expect(waiting.getByRole("heading", { name })).toBeVisible();
+      await expect(
+        waiting.locator(`#request-${requestId}`).getByText(REASON),
+      ).toBeVisible();
+      await expectNoAxeViolations(hema.page, "the queue of HR");
+      await screenshot(hema.page, "f17-4-hr-queue");
+      await waiting
+        .getByRole("button", {
+          name: `Approve ${UDAY.name}'s request for ${BRAND.name}`,
+        })
+        .click();
+      await expect(
+        hema.page
+          .getByRole("region", { name: "Decided and other requests" })
+          .locator(`#request-${requestId}`)
+          .getByRole("heading", { name }),
+      ).toBeVisible();
+      expect(asked()).toBe("HR done");
+      // The Team Lead reads who decided in their place.
+      expect(
+        localSql(
+          `select concat_ws(' | ', title, done_at is null) from public.notifications
+           where record_id = :'r'::uuid and kind = 'access_decided' and recipient_id = :'tara'::uuid;`,
+          { r: requestId, tara: TARA.id },
+        ),
+      ).toBe(
+        `${HEMA.name} in HR approved the request of ${UDAY.name} for a brand | t`,
+      );
+
+      // 3. It opens the brand to Uday, not to HR.
+      await hema.page.goto(`/brands/${BRAND.slug}`);
+      await expect(
+        hema.page.getByRole("heading", {
+          name: "You do not have access to this brand",
+        }),
+      ).toBeVisible();
+      await uday.page.goto(`/brands/${BRAND.slug}`);
+      await expect(
+        uday.page.getByRole("heading", { level: 1, name: BRAND.name }),
+      ).toBeVisible();
+      await uday.context.close();
+      await hema.context.close();
+    } finally {
+      resetState();
+    }
   });
 });

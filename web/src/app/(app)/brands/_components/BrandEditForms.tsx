@@ -11,6 +11,7 @@ import {
 import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
 import { ENUM_VALUES, enumLabel } from "@/lib/enums";
+import { keepTyped } from "@/lib/keep-typed";
 import {
   type BrandFormState,
   createBrand,
@@ -144,7 +145,7 @@ function BrandFields({
 /** Adds a brand (Founder, Business Head, Head of Sales). The database makes its address from the name. */
 export function NewBrandForm({ managers }: { managers: Option[] }) {
   const [state, action, pending] = useActionState<BrandFormState, FormData>(
-    createBrand,
+    keepTyped(createBrand),
     {},
   );
   return (
@@ -216,6 +217,25 @@ function EditBrandFields({
         brand={brand}
         managers={managers}
       />
+      <Field
+        id="brand-edit-cadence"
+        label="Months between account reviews"
+        hint="From 1 to 24. The next review is due that long after the last one held, or after client since."
+        error={state.fields?.review_cadence_months}
+      >
+        <input
+          id="brand-edit-cadence"
+          name="review_cadence_months"
+          inputMode="numeric"
+          autoComplete="off"
+          required
+          defaultValue={
+            state.values?.review_cadence_months ??
+            String(brand.review_cadence_months ?? 3)
+          }
+          className={INPUT}
+        />
+      </Field>
       <Field
         id="brand-edit-status"
         label="Status"

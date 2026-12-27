@@ -120,15 +120,15 @@ select is(pg_temp.raise(1), 'ok ok', 'the TL raises remark 1 on KG-1001 (owner: 
 
 -- ---- who may move an open remark --------------------------------------------------------------------
 select is(pg_temp.matrix($q$ update public.threads set status = 'done_check' where id = '09000000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('42501 42501 42501 0 0 0 0 42501 42501 1 0 0 0 0'), 'open -> done_check: the owner only');
+  pg_temp.want('42501 42501 42501 42501 0 0 0 42501 42501 1 0 0 0 0'), 'open -> done_check: the owner only (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ update public.threads set status = 'resolved' where id = '09000000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('1 1 1 0 0 0 0 42501 1 42501 0 0 0 0'), 'open -> resolved: the raiser or a manager of the record''s owner');
+  pg_temp.want('1 1 1 42501 0 0 0 42501 1 42501 0 0 0 0'), 'open -> resolved: the raiser or a manager of the record''s owner (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ update public.threads set status = 'cancelled' where id = '09000000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('42501 42501 42501 0 0 0 0 42501 1 42501 0 0 0 0'), 'open -> cancelled: the raiser only');
+  pg_temp.want('42501 42501 42501 42501 0 0 0 42501 1 42501 0 0 0 0'), 'open -> cancelled: the raiser only (Q-35: the Operations Head too)');
 select is(array[pg_temp.matrix($q$ update public.threads set status = 'answered' where id = '09000000-0000-4000-8000-000000000001' $q$),
                 pg_temp.matrix($q$ update public.threads set status = 'reopened' where id = '09000000-0000-4000-8000-000000000001' $q$)],
-  array[pg_temp.want('42501 42501 42501 0 0 0 0 42501 42501 42501 0 0 0 0'),
-        pg_temp.want('42501 42501 42501 0 0 0 0 42501 42501 42501 0 0 0 0')],
+  array[pg_temp.want('42501 42501 42501 42501 0 0 0 42501 42501 42501 0 0 0 0'),
+        pg_temp.want('42501 42501 42501 42501 0 0 0 42501 42501 42501 0 0 0 0')],
   'open -> answered (replies only) and open -> reopened: nobody');
 
 -- ---- replies move open <-> answered -----------------------------------------------------------------
@@ -145,9 +145,9 @@ select is((select string_agg(n.kind || '/' || n.reason, ' ') from public.notific
            where n.recipient_id = 'a0000000-0000-4000-8000-000000000009' and n.kind = 'remark_done_check'),
   'remark_done_check/reply', 'the raiser is told to check it');
 select is(pg_temp.matrix($q$ update public.threads set status = 'reopened' where id = '09000000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('42501 42501 42501 0 0 0 0 42501 1 42501 0 0 0 0'), 'done_check -> reopened ("not done"): the raiser only');
+  pg_temp.want('42501 42501 42501 42501 0 0 0 42501 1 42501 0 0 0 0'), 'done_check -> reopened ("not done"): the raiser only (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ update public.threads set status = 'resolved' where id = '09000000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('1 1 1 0 0 0 0 42501 1 42501 0 0 0 0'), 'done_check -> resolved: the raiser or a manager of the record''s owner');
+  pg_temp.want('1 1 1 42501 0 0 0 42501 1 42501 0 0 0 0'), 'done_check -> resolved: the raiser or a manager of the record''s owner (Q-35: the Operations Head too)');
 select is(array[pg_temp.move('a0000000-0000-4000-8000-000000000009', 1, 'reopened'), pg_temp.status(1), pg_temp.line(1, 'reopened'),
                 pg_temp.got($q$ select string_agg(n.kind || '/' || n.reason, ' ') from public.notifications n
                   where n.recipient_id = 'a0000000-0000-4000-8000-000000000010' and n.kind = 'remark_reopened' $q$)],
@@ -182,7 +182,7 @@ select is(threads.auto_resolve(), 0, 'auto_resolve again: nothing left to do');
 
 -- ---- resolved -> reopened by anyone in the remark; nothing is written on a closed remark -------------
 select is(pg_temp.matrix($q$ update public.threads set status = 'reopened' where id = '09000000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('42501 42501 42501 0 0 0 0 42501 1 1 0 0 0 0'), 'resolved -> reopened: anyone in the remark (the TL, the Employee)');
+  pg_temp.want('42501 42501 42501 42501 0 0 0 42501 1 1 0 0 0 0'), 'resolved -> reopened: anyone in the remark (the TL, the Employee) (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ insert into public.thread_messages (thread_id, author_id, body)
     values ('09000000-0000-4000-8000-000000000001', public.current_person_id(), 'One more') $q$),
   pg_temp.everyone('42501'), 'no reply on a resolved remark (reopen it first)');

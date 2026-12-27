@@ -128,7 +128,8 @@ select is((select count(*)::int from public.notifications where record_type in (
            and concat_ws(' ', title, body) ~* 'family|wedding|casual|sick|earned|unpaid'), 0, 'bell: never the reason or the kind of leave');
 update public.people set employment_status = 'exited' where id = pg_temp.p(9);
 select is(pg_temp.act(10, pg_temp.leave(7, 10, '2055-05-03', '2055-05-03')), 'ok', 'leave: asked while the manager has left');
-select is(pg_temp.told(pg_temp.i(7)) ~ '^11 decision_needed', true, 'bell: HR is asked instead');
+select is((select string_agg(right(recipient_id::text, 2) || ' ' || kind, ', ' order by recipient_id) from public.notifications where record_id = pg_temp.i(7)),
+  '02 decision_needed, 11 decision_needed', 'bell: the Business Head and HR are asked instead (Q-19)');
 update public.people set employment_status = 'active' where id = pg_temp.p(9);
 
 -- ================================================================ H. who is away
@@ -146,8 +147,8 @@ select is(pg_temp.act(10, $q$ select count(*)::text from public.leave_requests w
 
 -- ================================================================ D. HR requests
 select is(pg_temp.act(10, format('insert into public.hr_requests (id, person_id, summary, due_at) values (%L, %L, ''  T406 payslip letter  '', ''2099-01-01'')', pg_temp.i(20), pg_temp.p(10))), 'ok', 'hr request: raised');
-select is((select status || ' [' || summary || '] ' || (due_at = work.add_working_hours(created_at, 18))::text from public.hr_requests where id = pg_temp.i(20)),
-  'open [T406 payslip letter] true', 'hr request: due 18 working hours later, whatever was typed');
+select is((select status || ' [' || summary || '] ' || (due_at = work.add_working_hours(created_at, 20))::text from public.hr_requests where id = pg_temp.i(20)),
+  'open [T406 payslip letter] true', 'hr request: due 20 working hours later, whatever was typed');
 select is(pg_temp.all14(format('update public.hr_requests set due_at = now() + interval ''9 days'' where id = %L', pg_temp.i(20))),
   '42501 42501 0 0 0 0 0 0 0 42501 42501 0 0 0', 'hr request: nobody moves the due time (P2-T11)');
 select is(pg_temp.act(11, format('update public.hr_requests set summary = ''x'' where id = %L', pg_temp.i(20))) ~ '^42501', true, 'hr request: HR does not rewrite it');
@@ -163,7 +164,7 @@ select is((select string_agg(right(recipient_id::text, 2) || ' ' || title, '; ')
 update public.settings set value = '4' where key = 'hr_request_sla_working_hours';
 select is(private.hr_request_due_at('2055-01-04 09:30+05:30'), '2055-01-04 13:30+05:30'::timestamptz, 'hr request: the setting decides');
 update public.settings set value = '"soon"' where key = 'hr_request_sla_working_hours';
-select is(private.hr_request_due_at('2055-01-04 09:30+05:30'), '2055-01-05 18:30+05:30'::timestamptz, 'hr request: a setting that is no number falls back to 2 working days');
+select is(private.hr_request_due_at('2055-01-04 09:30+05:30'), '2055-01-05 19:30+05:30'::timestamptz, 'hr request: a setting that is no number falls back to 2 working days');
 
 -- ================================================================ A. the switch (Q-09)
 update public.settings set value = '{"leave": false, "hr_requests": true}' where key = 'people_requests_in_panel';

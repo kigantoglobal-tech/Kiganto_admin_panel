@@ -32,7 +32,7 @@ The prototype (`prototype/index.html`) is the reference for layout and wording. 
   - grey: not started or not reviewed.
 
   Colour is never the only signal: there is always a word or an icon too.
-- **Icons:** lucide. The ASCII sketches in docs 03 and 09 use emoji only as placeholders. The build uses icons (`MessageSquare` for threads, `ThumbsUp`, `Eye`, `Check` for reactions).
+- **Icons:** lucide. The ASCII sketches in docs 03 and 09 use emoji only as placeholders. The build uses icons (`MessageSquare` for threads; for reactions `Check` acknowledged, `ThumbsUp` thumbs up, `Eye` looking).
 - **Copy:**
   - sentence case, plain words, no emoji in UI text;
   - money as ₹1,25,000 (Indian grouping) or ₹1.25L in tiles;
@@ -43,6 +43,7 @@ The prototype (`prototype/index.html`) is the reference for layout and wording. 
   - **The person's own messages:** on the right on `--acc`, with white text and no name.
   - **Bubbles:** 14 px radius, with a 4 px corner on the sender's side of the first bubble in a run. Padding 7 × 11 px; text 14 px at 1.45 line height. The time sits under the text at 11 px. Bubbles are at most 80% of the chat width, and at most 640 px in the Inbox.
   - **Inside a bubble:** the first message of a thread carries its status chip, a neutral type chip and "to X · reply by Y" in 12 px. A reply to an older thread shows a one-line quote with a 3 px accent bar.
+  - **Under a bubble:** who reacted (24 px pills with an icon and names), then small text buttons (Reply, Make a task) and 24 px icon buttons: `Pencil` and `Trash2` on the person's own message, `SmilePlus` on others'. What they open stands under the bubble, one at a time (03 §1). "Edited" beside the time shows the first wording.
   - **Between bubbles:** a day separator is a pill (`--s1`, 11.5 px, `--sub`). A system line ("Vikram resolved the question") is centred 12 px `--sub` text.
   - **Composer:** a pill textarea and a round 40 px send button on `--acc`. Above it, a reply-target bar with a 3 px accent edge; below it, who will be told.
 - **Conversation rows** (Inbox and Remarks list).
@@ -75,7 +76,7 @@ The prototype (`prototype/index.html`) is the reference for layout and wording. 
 └──────────────┴─────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-The sidebar shows only the modules the role can open (04 §3). The counts beside each module are my open threads and alerts there.
+The sidebar shows only the modules the role can open (04 §3). The number beside an entry is what waits for me there: remarks and alerts (03 §4, "Counts in the menu"). The breadcrumbs are the entry of the menu, as a link, and the record: its code, or what it is ("Site", "Details"). A page outside the menu has its own name there (Settings, Handoffs, Blockers).
 
 **The Inbox** uses the whole content area, with no page bar and no page padding:
 - the conversation list, 340 px;
@@ -88,19 +89,19 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 
 | Feature | Behaviour |
 |---|---|
-| ⌘K / Ctrl+K palette | Search brands, people, tasks (by key), leads and pages; actions such as "New task", "Write daily update", "New remark on this page" and "Go to inbox". Results respect RLS (server search RPC) |
+| ⌘K / Ctrl+K palette | Search brands, people, tasks (by key), leads and pages; actions by role: "New task" (who files tasks), "Write daily update" (not the Founder and the Business Head, who owe none), "New remark on this page" (where the page or its record takes one), "Go to inbox", "New joiner" (HR, Business Head, Founder) and "Keyboard shortcuts". Results respect RLS (server search RPC) |
 | Thread badges | On every record row, card, tile and SOW line (03 §2) |
 | Remarks on this page | Page bar button: opens the page's own conversation and says who page remarks go to (03 §2) |
 | Remarks list | Top bar button next to the bell: every conversation the person can see, unread first, with filters and Go to (03 §2) |
 | Remark window | Every remark and alert opens as a chat in the middle of the screen; the page behind never moves; **Go to** opens the exact page and item (03 §2) |
 | Deep links | `?thread=`, `?alert=`, `?tab=` and filter state in the URL, so every view is shareable |
-| Saved views | Save the current filters as a view, optionally shared with the department |
+| Saved views | A button on Tasks, Sales, Studio, Content calendar and Ads: save the filters of now under a name, open, rename, take away (the row is kept, `removed_at`). A Team Lead, the Business Head and the Founder can share one with their own department. A view keeps only the filters of its page (`components/views/model.ts`): never an open remark, and in the content calendar never the day |
 | Freshness | Synced tiles show "as of 10:05" and turn amber when past the freshness limit |
-| Keyboard | `?` shows shortcuts; `G` then `I` inbox, `G` `H` home, `G` `B` brands; `C` new remark; `N` new task |
+| Keyboard | `?` shows the shortcuts; `G` then `I` inbox, `G` `H` home, `G` `B` brands; `C` remarks on the row in focus, or on the page; `N` new task (who files tasks). They never fire while somebody types, with a window or menu open, or with Ctrl, Alt or Meta. They can be switched off for the device in the `?` window and in Settings (WCAG 2.1.4) |
 | Toasts | Saves, errors (with Retry), and high or critical notifications |
-| Offline | A banner says so; forms keep drafts; no silent failures |
+| Offline | A banner under the top bar says so; it moves the page down and covers nothing. A save that gets no answer keeps the form as it is and says that it may or may not have been saved. Pressing again adds nothing twice, or the form says to look first (§6). The same banner says when the session has ended, with a sign-in link that opens a new tab |
 | Mobile | The sidebar becomes a bottom bar (Home, Inbox, Tasks, Update, More); the remark window becomes a sheet at 90% height; tables become cards |
-| PWA | Installable. The push permission is asked after the first assigned remark, not on first visit |
+| PWA | Installable, with PNG icons of 192 and 512 px and a maskable one (`web/public/icons`; a plain K until Q-22). The push permission is asked after the first assigned remark, not on first visit |
 
 ## 4. Routes (App Router)
 
@@ -114,16 +115,19 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/brands/[slug]` | Brand page with tabs `overview, work, content, ads, seo, influencers, studio, competitors, budget, reports, billing, links, history` | scoped |
 | `/sales` | Pipeline board and table; stage filters; days in stage | sales roles, AM |
 | `/sales/[code]` | Opportunity: stages, calls (C1/C2 forms), growth plan, proposals, pro forma, payment, **SOW** (`#sow` anchor kept from the prototype), onboarding | sales roles, AM |
-| `/tasks` | My tasks, team tasks (TL), review queue; board and table; `?tab=templates` recurring work: the department reads, its Team Lead and the Business Head add (`&open=new`), change (`&open=<id>`), switch off and on | all |
-| `/tasks/[key]` | Task detail | scoped |
-| `/projects`, `/projects/[code]` | Projects with milestones, AI and Tech fields | scoped |
-| `/updates` | My daily update form; team view (TL): submitted, late or missing | all |
+| `/tasks` | My tasks, team tasks (TL), review queue; board and table; `?brand=`, `?person=` (assignee), `?sort=` a column, `-` before it for the other way; `?tab=templates` recurring work: the department reads, its Team Lead and the Business Head add (`&open=new`), change (`&open=<id>`), switch off and on | all |
+| `/tasks/[key]` | Task detail, with **Edit the task** for the people who may assign it | scoped |
+| `/tasks/new` | New task; `?decision=<id>` a follow-up task of a decision | who files tasks (04 §3) |
+| `/handoffs`, `/blockers` | Work between departments, and what stops work; both under Work in the menu and linked from `/tasks` | the roles of "Tasks and projects" (04 §3) |
+| `/projects`, `/projects/[code]` | Projects (`?brand=`, `?person=` the owner, `?sort=`) with milestones; whoever may change one gets the forms here (step, details, members), for AI and Tech on its page under `/tech`. A closed project offers Request access (F17) | scoped |
+| `/projects/new` | New project for every department that delivers work, with the five steps of Q-33 ticked | whoever may write a project (04 §3) |
+| `/updates` | My daily update form, with optional time per task or client; team view (TL): submitted, late or missing | all |
 | `/updates/weekly` | Weekly department summary | TL and above |
 | `/calendar` | Meetings, shoots, interviews; conflicts | all |
 | `/agency/content` | Content calendar with QC: month, week, list; `/[id]` one post; `/accounts` social accounts; `/checklists` QC checklists | Social, Studio, AM |
 | `/agency/ads` | Ad accounts: today's spend against cap, pacing, ROAS, alerts; change log; tracking checks | Ads, DMH, AM |
 | `/agency/seo` | Sites, keywords, issues | SEO |
-| `/agency/influencers` | Creators, campaigns | Influencer |
+| `/agency/influencers` | Creators, campaigns (`?tab=campaigns&brand=<id>` one brand's) | Influencer |
 | `/studio` | Production board by stage and category | Studio, AM, DMH |
 | `/tech` | AI and Tech projects, defects, releases, incidents, evaluations | AI, Tech |
 | `/billing` | Invoices to send, unpaid, payments. The brand's `billing` tab also ends, pauses and reopens contracts, with what that changes, and corrects contracts without a deal | Finance, AM, Sales head |
@@ -135,7 +139,7 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/hiring` | Requisitions, candidates | Talent, TL, HR |
 | `/decisions` | Decision register | TL and above |
 | `/handover`, `/handover?person=` | People whose work can be handed over; everything one person holds, bulk reassignment with a check (F24) | whoever manages people, HR, Founder, BH |
-| `/settings` | My notifications, quiet hours, push, theme | all |
+| `/settings` | My notifications, quiet hours, push, keyboard shortcuts on or off | all |
 | `/settings/profile`, `/settings/calendar`, `/settings/access` | To read, for Get started: what the panel has about me and who changes it; whether Google Calendar is connected (the company does that once); my role, units, departments and grants | all |
 | `/people/me` | Goes to my own page in People (`?tab=policies`: to where I acknowledge policies) | all |
 | `/admin/*` | `settings`, `alert-rules`, `role-profiles`, `integrations`, `imports`, `sync-runs`, `audit`, `people-roles` | Admin, Founder, BH; HR opens `role-profiles` and `people-roles` too |
@@ -160,8 +164,8 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `Composer` | Plain textarea with @mention popover (people who can see the record), type chips, owner and reply-by pickers, Enter sends |
 | `AlertPopover` | The same centred window for an alert: title, detail, record, owner, who was told and who is next, timeline, actions (I'm on it, Snooze, Resolve, Hand over, Create task, Comment); 03 §5. `useAlerts().openAlert(id)` opens it; a strip uses `AlertLink`, a record row `AlertBadge` with `alertId` |
 | `NotificationBell` | Pop window in the middle of the screen (440 px, light backdrop) with the latest 20; reason chips; clicking a line swaps the window to the remark, alert or approval itself, with a back arrow to the list. The page underneath does not move |
-| `AlertStrip` | Page-filtered alerts, collapsible, severity sorted |
-| `DataTable` | Column visibility, sorting, filters in URL, saved views, a badge column, row height 36 px, keyboard row focus |
+| `AlertStrip` | The open alerts of a record on its page, highest first: three, and the rest behind "2 more alerts". On a brand, ad account, task, project, deal, Studio item, post, client report and meeting. Pages that list records have the alert badge on each row and no strip |
+| `DataTable` | No component: tables share a look (36 px rows, a badge column, `ScrollRegion`). `SortHead` sorts by a column head, the order in the URL (tasks, projects); `FilterSelect` is one choice of a filter form; `SavedViews` keeps them. Columns cannot be hidden |
 | `TileSection` | One section of a home (`components/home`): its numbers, each a link to its list, and the first rows of one list. One call (`home_section`), which answers only the tiles of the person's role. A section of a module without data is left out; nothing waiting is said in words; a missing amount or reading is said beside the number, never added as 0. Words and sections per role are in `tiles.ts`, what is counted is in the database |
 | `KpiTile` | Value ("4 of 6" for a count out of a population), period, target, weight, trend sparkline with the change in words, one of on target, below or above target, tracking only; or why there is no number: not measured yet, data incomplete, nothing due, could not be calculated, not shown to you. Several unlike numbers stand side by side. "Can still change until ..." and the earlier role where they apply. Thread badge (anchor `kpi:<code>`). Click → How it is measured, with the way to the KPI's page |
 | `KpiTrend` | Up to 12 periods as one line from 0, the target dashed, a gap where there is no number, a hollow dot for incomplete data; a table of the same numbers beside it. Plain SVG, no chart library |
@@ -178,7 +182,10 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 - Plain React forms with a zod schema. The **same zod schema** validates the Server Action.
 - Required fields are marked. Errors appear inline in plain words: "Add a reason for blocking", not "Invalid input".
 - Status changes that need a reason (blocked, cancelled, changes requested, lost, health amber or red) open a small reason prompt.
-- Long forms (C1, C2, SOW, onboarding) autosave a draft every 5 seconds.
+- Long forms autosave a draft every 5 seconds: the call forms (C1, C2 and the others; words only), and the SOW and its lines while the version is still being written. A SOW that waits for approval, is approved or is signed never saves by itself, because a change clears the approval. The onboarding forms keep what was typed when they are closed, until the page is left.
+- Every call of a Server Action goes through `keepTyped` (a `useActionState` form) or `answerOr` (any other call) in `web/src/lib/keep-typed.ts`; `src/keep-typed.test.ts` fails on a bare one. Without them a lost connection throws the page away with what was typed. The third argument says what a second press does: `once` (a new record with an id made by the form, `lib/once.ts`), `harmless` (a change the database refuses or repeats without effect) or `look`, the default (it could save a second record, so the person is told to look first).
+- React resets a form after its action. A radio or tick box held in state (`checked`), and a plain `<select>`, need a `key` that changes with each answer (`useAnswerRound`, `FormSelect`), or the form sends something else than it shows. `src/components/forms/kept-choices.test.tsx` renders the forms and compares, and fails on one without a key. Where a choice decides who may read something, the server refuses a form that does not say it clearly.
+- A row that leaves its list with the save is confirmed above the list, never in its own form: `AnnounceArea` on a brand page, `SaidArea` elsewhere. The line is kept for a few seconds, so a page that is built anew after the save still shows it.
 - Money is entered in rupees and stored in paise. Dates use a picker. Times are IST.
 
 ## 7. Accessibility
@@ -237,10 +244,9 @@ When someone is hired, HR fills one **joiner sheet** in a side panel, and that s
 | Employee | Brands and projects to join (with their role on each) | That brand's Account Manager, or the department's Team Lead |
 | Team Lead | Make them the lead of their department (the current lead is shown) | Business Head |
 | Account Manager | Brands to take over, from whom, with a handover note | Head of Sales |
-| Operations Head | Units and departments to oversee | Business Head |
 | Digital Marketing Head | Head of the Agency unit | Founder |
 | Sales executive | Add to lead routing | Sales Operations |
-| HR, Talent, Finance, Portal Admin, Founder, Business Head | Nothing extra: their reach comes from the role | — |
+| Operations Head, HR, Talent, Finance, Portal Admin, Founder, Business Head | Nothing extra: their reach comes from the role | — |
 
 Each request reaches its approver as a `setup_request` notification. They approve or decline it in the window in the middle of whatever page they are on (03 §2), and approval applies the change at once. If a request waits more than 1 working day, `setup_request_pending` fires.
 

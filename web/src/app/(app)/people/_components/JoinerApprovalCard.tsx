@@ -7,6 +7,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { type AppRole, roleLabel } from "@/lib/enums";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { answerOr, asMessage, NOT_LOADED } from "@/lib/keep-typed";
 import {
   decideJoinerSetup,
   type JoinerReview,
@@ -101,14 +102,16 @@ export function JoinerApprovalCard({
 
   useEffect(() => {
     let live = true;
-    void loadJoinerReview(setupId).then((result) => {
-      if (!live) return;
-      setState(
-        result.ok
-          ? { kind: "ready", review: result.review }
-          : { kind: "error", message: result.message },
-      );
-    });
+    void answerOr(loadJoinerReview(setupId), () => asMessage(NOT_LOADED)).then(
+      (result) => {
+        if (!live) return;
+        setState(
+          result.ok
+            ? { kind: "ready", review: result.review }
+            : { kind: "error", message: result.message },
+        );
+      },
+    );
     return () => {
       live = false;
     };
@@ -133,11 +136,16 @@ export function JoinerApprovalCard({
   async function decide(approve: boolean) {
     setBusy(true);
     setError(null);
-    const result = await decideJoinerSetup({
-      id: r.id,
-      approve,
-      ...(approve ? {} : { note }),
-    });
+    const result = await answerOr(
+      decideJoinerSetup({
+        id: r.id,
+        sent: r.submittedAt,
+        approve,
+        ...(approve ? {} : { note }),
+      }),
+      asMessage,
+      "harmless",
+    );
     setBusy(false);
     if (!result.ok) {
       setError(result.message);

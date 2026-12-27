@@ -12,10 +12,11 @@ import {
   useRef,
   useState,
 } from "react";
+import { noAccessHref } from "@/components/access/scope";
 import { parseDeepLink } from "@/lib/deeplink";
 import { SIGNOUT_PATH } from "@/lib/supabase/routes";
 import { BadgeProvider, useBadges } from "./BadgeProvider";
-import { brandSlug, loadThread } from "./data";
+import { closedRecord, loadThread, recordRef } from "./data";
 import { DeepLinkOpener } from "./DeepLinkOpener";
 import { clearAllDrafts, keepOnlyDraftsOf } from "./drafts";
 import { MiniWindowDock } from "./MiniWindowDock";
@@ -75,6 +76,8 @@ interface ActiveWindow {
   fromList: boolean;
   /** Opened from a ?thread= link: closing removes it from the URL. */
   fromLink: boolean;
+  /** No access: where to ask for the record, if the page behind names it. */
+  requestHref?: string | null;
 }
 
 export interface DockItem extends ChatTarget {
@@ -171,16 +174,14 @@ function readDock(personId: string): DockItem[] {
 /** Derives what the window shows from a remark row (deep links and the Remarks list). */
 export async function chatForThread(thread: ThreadRow): Promise<ChatTarget> {
   const key = conversationOf(thread);
-  const slug =
-    key.recordType === "brand" && key.recordId
-      ? await brandSlug(key.recordId)
-      : null;
+  // The conversation is the record's; Go to leads to the row this remark is on.
+  const place = { ...key, anchor: thread.anchor };
   return {
     key,
     meta: {
       label: thread.record_label,
       place: placeOf(key, thread.record_label),
-      goToHref: goToHref(key, thread.record_label, { slug }),
+      goToHref: goToHref(place, thread.record_label, await recordRef(thread)),
       goToLabel: goToLabel(key.recordType),
       pageKey: thread.page_key,
     },
@@ -396,7 +397,14 @@ function ThreadsLayer({
       const thread = await loadThread(threadId);
       if (!thread) {
         // Missing and not readable look the same: no text was sent (N3).
+        // The Portal Admin asks for no brand or project (docs/04 §1).
+        const closed =
+          options.fromLink && viewer.role !== "portal_admin"
+            ? await closedRecord(window.location.pathname)
+            : null;
         setActive({
+          requestHref:
+            closed && noAccessHref(closed.scopeType, closed.reference),
           view: "no-access",
           chat: null,
           threadId,
@@ -417,7 +425,7 @@ function ThreadsLayer({
         fromLink: !!options.fromLink,
       });
     },
-    [],
+    [viewer.role],
   );
 
   const close = useCallback(() => {
@@ -516,10 +524,14 @@ function ThreadsLayer({
           : result.items;
       });
       setActive(null);
-      visit(
-        chat.meta.goToHref,
-        thread ? outlineTargets(thread) : [keyId(chat.key)],
-      );
+      const targets = thread ? outlineTargets(thread) : [keyId(chat.key)];
+      // The chat of a whole record holds remarks on its rows too: Go to leads to the row of this one.
+      if (thread?.anchor && !chat.key.anchor)
+        void chatForThread(thread).then(
+          (own) => visit(own.meta.goToHref, targets),
+          () => visit(chat.meta.goToHref, targets),
+        );
+      else visit(chat.meta.goToHref, targets);
     },
     [visit],
   );

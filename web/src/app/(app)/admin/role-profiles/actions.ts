@@ -6,6 +6,7 @@ import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
 import {
   profileEditSchema,
+  type ProfileRow,
   roleProfilesAccess,
   updateFor,
 } from "./_lib/profile";
@@ -21,9 +22,20 @@ import {
 
 const PATH = "/admin/role-profiles";
 
-export type SaveResult = { ok: true } | { ok: false; message: string };
+export type SaveResult =
+  | { ok: true; stored: Partial<ProfileRow> }
+  | { ok: false; message: string; stale?: true };
 
-export async function saveRoleProfile(input: unknown): Promise<SaveResult> {
+/**
+ * `seen` is the row the form was filled from. public.save_role_profile writes
+ * only the parts this person saves, and none of them when somebody else
+ * changed one meanwhile: HR and the Portal Admin do not get in each other's
+ * way, and nobody's steps are undone from an old page.
+ */
+export async function saveRoleProfile(
+  input: unknown,
+  seen: ProfileRow,
+): Promise<SaveResult> {
   let me;
   try {
     me = await requireMe();
@@ -44,11 +56,10 @@ export async function saveRoleProfile(input: unknown): Promise<SaveResult> {
     return { ok: false, message: "Your role cannot change role profiles." };
 
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("role_profiles")
-    .update(update)
-    .eq("role", parsed.data.role)
-    .select("role");
+  const { data, error } = await supabase.rpc(
+    "save_role_profile" as never,
+    { p_role: parsed.data.role, p_seen: seen, p_new: update } as never,
+  );
   if (error) {
     console.warn(`[role-profiles] save: ${error.code || "no code"}`);
     if (error.code === "42501")
@@ -67,8 +78,13 @@ export async function saveRoleProfile(input: unknown): Promise<SaveResult> {
       message: "The profile could not be saved. Try again in a moment.",
     };
   }
-  if (!data || data.length !== 1)
-    return { ok: false, message: "Your role cannot change role profiles." };
+  if (!data)
+    return {
+      ok: false,
+      stale: true,
+      message:
+        "Somebody else changed this profile after you opened it. Nothing was saved over it.",
+    };
   revalidatePath(PATH);
-  return { ok: true };
+  return { ok: true, stored: data as unknown as Partial<ProfileRow> };
 }

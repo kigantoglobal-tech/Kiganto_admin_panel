@@ -7,6 +7,12 @@ import {
   type ReactNode,
   useActionState,
 } from "react";
+import {
+  type Filled,
+  FilledNotice,
+  useFilled,
+  useFilledAction,
+} from "@/app/(app)/brands/_components/Filled";
 import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
 import { enumLabel, ENUM_VALUES } from "@/lib/enums";
@@ -214,12 +220,32 @@ export function BlockerEditForm({
     review_on: string | null;
     severity: string;
     status: string;
+    /** The version: a save over a newer row is refused. */
+    updated_at: string;
   };
 }) {
-  const [state, action, pending] = useActionState<RegisterFormState, FormData>(
-    keepTyped(editBlocker, "harmless"),
-    {},
+  const filled = useFilled(current, "updated_at");
+  return (
+    <BlockerEditFields
+      key={filled.round}
+      id={id}
+      people={people}
+      filled={filled}
+    />
   );
+}
+
+function BlockerEditFields({
+  id,
+  people,
+  filled,
+}: {
+  id: string;
+  people: Option[];
+  filled: Filled<Parameters<typeof BlockerEditForm>[0]["current"]>;
+}) {
+  const [state, action, pending] = useFilledAction(editBlocker, filled);
+  const current = filled.start;
   const v = state.values ?? {};
   const f = state.fields ?? {};
   return (
@@ -229,6 +255,7 @@ export function BlockerEditForm({
       aria-label="Manage the blocker"
     >
       <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="seen" value={current.updated_at} />
       <Field
         id="blocker-owner"
         label="Owner"
@@ -297,8 +324,9 @@ export function BlockerEditForm({
         </FormSelect>
       </Field>
       <FormMessage state={state} />
+      <FilledNotice filled={filled} state={state} />
       <div>
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" disabled={pending || filled.loading}>
           {pending ? "Saving" : "Save blocker"}
         </Button>
       </div>

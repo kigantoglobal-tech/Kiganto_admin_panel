@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import { ErrorState } from "@/components/data/ErrorState";
 import { buttonVariants } from "@/components/ui/button";
+import { PageRemarksBar } from "@/components/threads/PageRemarksBar";
 import { requireMe } from "@/lib/auth/require-me";
 import { istDateKey } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
@@ -89,6 +90,7 @@ export default async function PeoplePage({
           </Link>
         ) : null}
       </div>
+      <PageRemarksBar pageKey="people" />
       <TabLinks label="People tabs" tabs={tabs} current={tab} />
       {tab === "joiners" ? (
         <JoinersTab joiner={joinerParam} />

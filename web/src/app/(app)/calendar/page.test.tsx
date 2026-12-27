@@ -12,6 +12,11 @@ vi.mock("./_lib/data", async (original) => ({
   loadTeamAway,
 }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
+vi.mock("@/components/threads/PageRemarksBar", () => ({
+  PageRemarksBar: ({ pageKey }: { pageKey: string }) => (
+    <p data-page-remarks={pageKey} />
+  ),
+}));
 vi.mock("@/lib/auth/require-me", () => ({
   requireMe: async () => meFor("employee", "social_media"),
 }));
@@ -36,7 +41,10 @@ it("shows who is away in a week the database still answers for", async () => {
       to_date: OLDEST,
     },
   ]);
-  await open(OLDEST);
+  const { container } = await open(OLDEST);
+  expect(
+    container.querySelector("[data-page-remarks=calendar]"),
+  ).not.toBeNull();
   expect(loadTeamAway).toHaveBeenCalledWith(OLDEST);
   expect(screen.getByText("Isha T.", { exact: false })).toBeVisible();
   expect(screen.queryByText(NOTE)).toBeNull();

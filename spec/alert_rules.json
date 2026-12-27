@@ -152,7 +152,7 @@
   "code": "decision_overdue",
   "module": "Management",
   "name": "Decision overdue",
-  "condition": "Open decision past required_by.",
+  "condition": "Open decision past required_by, or a deferred one past its new day.",
   "first_to": "Decider",
   "escalation": "Founder (if the decider is the Business Head).",
   "severity": "high",

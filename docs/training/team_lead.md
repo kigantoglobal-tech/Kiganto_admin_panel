@@ -10,9 +10,9 @@ Read [For everyone](everyone.md) first. You run a department: its people, its wo
 
 **2. Ten minutes for the team.** **Updates**, **Team**: who submitted, who is blocked? **Blockers**: each open one needs an owner, a next action and a review date (**Manage the blocker**).
 
-**3. Handoffs** within one working day: **Accept** or **Decline** with a reason, then **Make the task for this handoff**. At the end **Mark done** with notes and links.
+**3. Handoffs** within one working day: choose **Who does it** and the due time, then **Accept**: their task is made at once. Or **Decline** with a reason. If you do not know the person yet, accept without one and **Make the task** later. At the end **Mark done** with notes and links.
 
-**4. Give work.** **New task**: outcome, assignee, reviewer, effort, due date. If a client pays for it, choose the **SOW line it delivers**: then it counts for the month by itself. (SOW: the signed list of what we deliver.)
+**4. Give work.** **New task**: outcome, assignee, reviewer, effort, due date. If a client pays for it, choose the **SOW line it delivers**: then it counts for the month by itself. (SOW: the signed list of what we deliver.) Something changed? **Edit the task** on its page: the person, the due time, the priority. Tick **Process improvement** when the task makes the way we work better.
 
 ## Every week and month
 
@@ -22,7 +22,7 @@ Read [For everyone](everyone.md) first. You run a department: its people, its wo
 
 **7. Quality.** You do QC on posts (**Pass QC**) and the internal review of Studio items, but never on what you worked on yourself.
 
-**8. Work that comes back.** **Tasks**, **Recurring work**, **Add recurring work**: a monthly report, a weekly check. Give it the client, the instructions and a due time if you like, and a first day if it starts later. Every night the tasks of the next 7 days are made. They come to you without a message, and you hand them on. If the client is paused or leaves, no tasks are made, and you are told.
+**8. Work that comes back.** **Tasks**, **Recurring work**, **Add recurring work**: a monthly report, a weekly check. Give it the client, the instructions and a due time if you like, and a first day if it starts later. Every night the tasks of the next 7 days are made. They come to you without a message: open the task, **Hand the task to somebody else**, before you accept it. If the client is paused or leaves, no tasks are made, and you are told.
 
 ## Now and then
 

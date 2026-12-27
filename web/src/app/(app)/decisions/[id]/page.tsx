@@ -4,6 +4,7 @@ import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
 import { StatusChip } from "@/components/data/StatusChip";
 import { buttonVariants } from "@/components/ui/button";
+import { tasksAccess } from "@/app/(app)/tasks/_lib/access";
 import { requireMe } from "@/lib/auth/require-me";
 import { formatDateTime } from "@/lib/format";
 import { DecideForm } from "../_components/DecisionForms";
@@ -11,6 +12,7 @@ import { DecisionBadges, DecisionNeededBy } from "../_components/DecisionTable";
 import {
   decisionsAccess,
   loadDecision,
+  loadFollowUpTasks,
   loadDecisionRemarkKeys,
 } from "../_lib/data";
 import { ageText, istToday, loadRecordAlerts, UUID } from "../_lib/registers";
@@ -67,9 +69,10 @@ export default async function DecisionPage({
   }
   if (!row) return <NotFound />;
   const today = istToday();
-  const [alerts, remarks] = await Promise.all([
+  const [alerts, remarks, tasks] = await Promise.all([
     loadRecordAlerts("decision", [row.id]),
     loadDecisionRemarkKeys([row]),
+    loadFollowUpTasks(row.id),
   ]);
   const canDecide = decisionsAccess(me.role) === "decide";
   return (
@@ -123,6 +126,57 @@ export default async function DecisionPage({
           <Block label="Decision" text={row.decision} />
         ) : null}
       </div>
+      {row.status === "decided" || tasks === null || tasks.length > 0 ? (
+        <section
+          aria-labelledby="follow-up-heading"
+          className="flex flex-col gap-3"
+        >
+          <h2 id="follow-up-heading" className="text-lg font-semibold">
+            Follow-up tasks
+          </h2>
+          {tasks === null ? (
+            <p role="status" className="text-muted-foreground text-sm">
+              The tasks could not be loaded. Try again in a moment.
+            </p>
+          ) : tasks.length === 0 ? (
+            <p className="text-muted-foreground text-sm">
+              No task that you can see follows from this decision yet.
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-2 text-sm">
+              {tasks.map((task) => (
+                <li
+                  key={task.id}
+                  className="flex flex-wrap items-center gap-x-2 gap-y-1"
+                >
+                  <Link
+                    href={`/tasks/${encodeURIComponent(task.key)}`}
+                    className="text-link underline-offset-4 hover:underline"
+                  >
+                    {task.key} · {task.title}
+                  </Link>
+                  <StatusChip enumName="task_status" value={task.status} />
+                  <span className="text-muted-foreground">
+                    {task.assignee?.name ?? "Someone"}, due{" "}
+                    {formatDateTime(task.due_at)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {row.status === "decided" && tasksAccess(me.role) === "work" ? (
+            <Link
+              href={`/tasks/new?decision=${row.id}`}
+              className={buttonVariants({
+                variant: "outline",
+                className: "w-fit",
+              })}
+            >
+              Create follow-up task
+            </Link>
+          ) : null}
+        </section>
+      ) : null}
       {canDecide ? (
         <section
           aria-labelledby="decide-heading"
@@ -131,7 +185,15 @@ export default async function DecisionPage({
           <h2 id="decide-heading" className="text-lg font-semibold">
             Your decision
           </h2>
-          <DecideForm id={row.id} status={row.status} decision={row.decision} />
+          <DecideForm
+            id={row.id}
+            current={{
+              status: row.status,
+              decision: row.decision,
+              required_by: row.required_by,
+              updated_at: row.updated_at,
+            }}
+          />
         </section>
       ) : (
         <p className="text-muted-foreground text-sm">

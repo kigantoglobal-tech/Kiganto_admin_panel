@@ -19,6 +19,11 @@ import PersonPage from "./[id]/page";
 import PeoplePage from "./page";
 
 const requireMe = vi.fn();
+vi.mock("@/components/threads/PageRemarksBar", () => ({
+  PageRemarksBar: ({ pageKey }: { pageKey: string }) => (
+    <p data-page-remarks={pageKey} />
+  ),
+}));
 vi.mock("@/lib/auth/require-me", () => ({ requireMe: () => requireMe() }));
 const db = vi.hoisted(() => ({
   from: vi.fn(),
@@ -194,6 +199,9 @@ describe("/people", () => {
       `/people/${JAI}`,
     );
     expect(screen.queryByText("Gone T.")).toBeNull();
+    expect(
+      container.querySelector("[data-page-remarks=people]"),
+    ).not.toBeNull();
     // Remarks on a person are HR's; the joiners are for HR and the top two.
     expect(container.querySelectorAll("[data-badge]").length > 0).toBe(
       role === "hr",

@@ -7,11 +7,13 @@ const loadHandoff = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/auth/require-me", () => ({ requireMe: async () => ({}) }));
 vi.mock("@/app/(app)/tasks/_components/HandoffData", () => ({
   loadHandoff,
+  loadHandoffTaskStart: async () => null,
   handoffLabel: () => "Studio to Performance ads",
   handoffState: () => ({ nextOwner: "Performance ads" }),
 }));
 vi.mock("@/app/(app)/tasks/_components/HandoffForms", () => ({
   HandoffMoveForm: () => null,
+  HandoffTaskForm: () => null,
 }));
 vi.mock("@/app/(app)/tasks/_components/HandoffList", () => ({
   HandoffBadges: () => null,

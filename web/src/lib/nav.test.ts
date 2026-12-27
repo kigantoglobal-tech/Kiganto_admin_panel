@@ -14,7 +14,7 @@ import {
   isNavGroup,
   navForRole,
 } from "./nav";
-import { tasksAccess } from "@/app/(app)/tasks/_lib/access";
+import { handoffsAccess, tasksAccess } from "@/app/(app)/tasks/_lib/access";
 
 /** Routes under web/src/app/(app)/ in FILE_STRUCTURE.md and docs/09 §4. */
 const ROUTES = new Set([
@@ -23,6 +23,8 @@ const ROUTES = new Set([
   "/brands",
   "/sales",
   "/tasks",
+  "/handoffs",
+  "/blockers",
   "/projects",
   "/updates",
   "/updates/weekly",
@@ -290,6 +292,12 @@ describe("navForRole", () => {
     }
     // P1-T15: HR opens /updates for its own update and the status-only view.
     expect(hrefs("hr")).toContain("/updates");
+  });
+
+  it("shows Handoffs and Blockers to who may open them (S-8)", () => {
+    const may = APP_ROLES.filter(handoffsAccess);
+    expect(whoSees("/handoffs")).toEqual(may);
+    expect(whoSees("/blockers")).toEqual(may);
   });
 
   it("shows Portal Admin no business records (docs/04 §1)", () => {

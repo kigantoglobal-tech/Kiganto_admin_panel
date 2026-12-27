@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import {
+  NOT_SAVED_OVER,
   registerErrorMessage,
   UUID,
 } from "@/app/(app)/decisions/_lib/registers";
@@ -22,6 +23,10 @@ export interface RegisterFormState {
   fields?: Record<string, string>;
   values?: Record<string, string>;
   saved?: boolean;
+  /** Refused because the row changed after the form was filled (Filled.tsx). */
+  stale?: boolean;
+  /** What the person's own save left there, its new version included. */
+  stored?: Record<string, unknown>;
 }
 
 const optionalId = z
@@ -61,6 +66,8 @@ const raiseBlockerSchema = z.object({
 
 const editBlockerSchema = z.object({
   id: z.string().regex(UUID),
+  /** updated_at of the row the form was filled from. */
+  seen: z.string().min(1),
   owner_id: optionalId,
   next_action: optionalText(1000),
   review_on: optionalDate,
@@ -134,18 +141,19 @@ export async function editBlocker(
   const parsed = editBlockerSchema.safeParse(values);
   if (!parsed.success)
     return { fields: fieldErrors(parsed.error.issues), values };
-  const { id, ...patch } = parsed.data;
+  const { id, seen, ...patch } = parsed.data;
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("blockers")
     .update(patch)
     .eq("id", id)
-    .select("id");
+    .eq("updated_at", seen)
+    .select("updated_at, owner_id, next_action, review_on, severity, status");
   if (error) return { error: registerErrorMessage(error, "blocker"), values };
   if (!data || data.length === 0) {
-    return { error: "You cannot make this change to this blocker.", values };
+    return { error: NOT_SAVED_OVER, stale: true, values };
   }
   revalidatePath("/blockers");
   revalidatePath(`/blockers/${id}`);
-  return { saved: true, values };
+  return { saved: true, stored: data[0] };
 }

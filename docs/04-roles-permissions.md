@@ -187,7 +187,7 @@ create policy tasks_update on public.tasks for update to authenticated
 
 The functions per row stay: write rules and `can_see_record` use them. `rls/90_perf` refuses a policy that starts with one, unless the table is named there with the reason. `rls/91_read_speed` holds each policy to its function, for every role and the odd cases: change both together. Measure with `supabase/perf/93_volume.sql` and `94_page_statements.sql` (goal 300 ms a statement).
 
-Column-level limits (for example an assignee may change `status` and `deliverable_url` but not `due_at`) are enforced in a `before update` trigger that compares OLD and NEW against the caller's role. The trigger raises `insufficient_privilege` with a readable message that the UI shows.
+Column-level limits (for example an assignee may change `status` and `deliverable_url` but not `due_at`) are enforced in a `before update` trigger that compares OLD and NEW against the caller's role. The trigger raises `insufficient_privilege` with a readable message that the UI shows. One exception: the Team Lead or head who got a recurring task as the lead of its department gives it to somebody else, and names the reviewer, until the work starts (`can_hand_on_task`).
 
 ### Realtime
 

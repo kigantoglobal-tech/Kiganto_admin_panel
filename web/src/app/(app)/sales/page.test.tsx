@@ -12,6 +12,11 @@ import DealPageView from "./[code]/page";
 import SalesPage from "./page";
 
 const requireMe = vi.fn();
+vi.mock("@/components/threads/PageRemarksBar", () => ({
+  PageRemarksBar: ({ pageKey }: { pageKey: string }) => (
+    <p data-page-remarks={pageKey} />
+  ),
+}));
 vi.mock("@/lib/auth/require-me", () => ({ requireMe: () => requireMe() }));
 const loadPipeline = vi.fn();
 const loadPlannedCalls = vi.fn();
@@ -284,6 +289,7 @@ describe("/sales", () => {
     ).toBeInTheDocument();
     unmount();
     const { container } = render(await SalesPage(search()));
+    expect(container.querySelector("[data-page-remarks=sales]")).not.toBeNull();
     expect(container.querySelector("[data-stage]")?.parentElement).toHaveClass(
       "relative",
       "overflow-x-auto",

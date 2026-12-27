@@ -112,8 +112,7 @@ export interface RoleProfile {
   joiner_items: JoinerItem[];
 }
 
-/** A row as the database returned it, read leniently: a part that does not parse is dropped, never invented. */
-export function profileFromRow(row: {
+export interface ProfileRow {
   role: AppRole;
   home_page: string;
   daily_update_required: boolean | null;
@@ -121,7 +120,10 @@ export function profileFromRow(row: {
   default_kpi_codes: string[] | null;
   get_started_steps: unknown;
   joiner_items: unknown;
-}): RoleProfile {
+}
+
+/** A row as the database returned it, read leniently: a part that does not parse is dropped, never invented. */
+export function profileFromRow(row: ProfileRow): RoleProfile {
   const list = <T>(value: unknown, schema: z.ZodType<T>): T[] =>
     Array.isArray(value)
       ? value.flatMap((entry) => {

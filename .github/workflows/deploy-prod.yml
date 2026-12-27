@@ -43,7 +43,9 @@ env:
   NODE_VERSION: "26"
   SUPABASE_CLI_VERSION: "3.7.0"
   VERCEL_CLI_VERSION: "69.10.0"
+  VERCEL_CLI_BEFORE: "2026-12-24T00:00:00Z"
   NETLIFY_CLI_VERSION: "27.33.0"
+  NETLIFY_CLI_BEFORE: "2026-12-22T00:00:00Z"
 
 jobs:
   ci:
@@ -64,10 +66,10 @@ jobs:
       # Reads the environment's protection rules; nothing else.
       actions: read
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: ${{ env.NODE_VERSION }}
       - name: The production environment asks a person, and only for main
@@ -110,13 +112,13 @@ jobs:
       VERCEL_TELEMETRY_DISABLED: "1"
       NETLIFY_TELEMETRY_DISABLED: "1"
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
       - name: Every secret this job needs is present (names only)
@@ -198,13 +200,13 @@ jobs:
         run: node scripts/prod-settings.mjs check
 
       # e. The app. Nothing of web/ was installed or run before this line.
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           package_json_file: web/package.json
       - name: Install the web host's tool (pinned)
         run: |
-          if [ "$PROD_WEB_HOST" = vercel ]; then npm install --global "vercel@${VERCEL_CLI_VERSION}"; fi
-          if [ "$PROD_WEB_HOST" = netlify ]; then npm install --global "netlify-cli@${NETLIFY_CLI_VERSION}"; fi
+          if [ "$PROD_WEB_HOST" = vercel ]; then npm install --global --before="$VERCEL_CLI_BEFORE" "vercel@${VERCEL_CLI_VERSION}"; fi
+          if [ "$PROD_WEB_HOST" = netlify ]; then npm install --global --before="$NETLIFY_CLI_BEFORE" "netlify-cli@${NETLIFY_CLI_VERSION}"; fi
 
       - name: Vercel, read the project's production settings
         if: vars.PROD_WEB_HOST == 'vercel'
@@ -249,10 +251,10 @@ jobs:
       SMOKE_SUPABASE_URL: https://${{ vars.PROD_PROJECT_REF }}.supabase.co
       SMOKE_SUPABASE_ANON_KEY: ${{ vars.PROD_SUPABASE_PUBLISHABLE_KEY }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: ${{ env.NODE_VERSION }}
       - name: The app is up, the test sign-in is off, security headers are set, no open redirect

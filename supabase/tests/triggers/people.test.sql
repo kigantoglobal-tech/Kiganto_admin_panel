@@ -95,15 +95,15 @@ select is(pg_temp.act(13, pg_temp.leave(6, 13, '2055-01-08', '2055-01-11')), 'ok
 
 -- ---------------------------------------------------------------- changing what was asked
 select is(pg_temp.all14(format('update public.leave_requests set to_date = ''2055-01-05'' where id = %L', pg_temp.i(1))),
-  '42501 42501 42501 0 0 0 0 0 42501 1 1 0 0 0', 'leave: only the person and HR change the days while it waits; the line does not');
+  '1 1 42501 0 0 0 0 0 42501 1 1 0 0 0', 'leave: only the person and HR change the days while it waits; the line does not (P2-T11)');
 select is(pg_temp.act(10, format('update public.leave_requests set from_date = ''2055-01-05'', to_date = ''2055-01-07'' where id = %L', pg_temp.i(1))),
   '22023: leave_requests: these dates overlap another request', 'leave: a change is checked like a new one');
 select is(pg_temp.act(10, format('update public.leave_requests set reason = ''T406 wedding'' where id = %L', pg_temp.i(1))), 'ok', 'leave: a change on its own days is no overlap');
 
 -- ---------------------------------------------------------------- leave_facts and the decision
 select is((select string_agg(u.n || ':' || pg_temp.act(u.n, format('select working_days || '' '' || can_decide from public.leave_facts(array[%L]::uuid[])', pg_temp.i(1))), ', ' order by u.n) from generate_series(1, 14) u(n)),
-  '1:3 false, 2:3 true, 3:3 true, 4:ok, 5:ok, 6:ok, 7:ok, 8:ok, 9:3 true, 10:3 false, 11:3 true, 12:ok, 13:ok, 14:ok',
-  'leave_facts: the readers get the working days; can_decide is what the policy allows (line below the Founder, HR), never the person');
+  '1:3 true, 2:3 true, 3:3 true, 4:ok, 5:ok, 6:ok, 7:ok, 8:ok, 9:3 true, 10:3 false, 11:3 true, 12:ok, 13:ok, 14:ok',
+  'leave_facts: the readers get the working days; can_decide is what the policy allows (line below the Founder, HR), never the person (P2-T11)');
 select is((select string_agg(u.n || ':' || (pg_temp.act(u.n, format('select can_decide::text from public.leave_facts(array[%L]::uuid[])', pg_temp.i(1))) = 'true')::text, ' ' order by u.n) from generate_series(1, 14) u(n)),
   (select string_agg(x.n || ':' || (x.v = '1')::text, ' ' order by x.n) from unnest(string_to_array(pg_temp.all14(format('update public.leave_requests set status = ''approved'' where id = %L', pg_temp.i(1))), ' ')) with ordinality x(v, n)),
   'leave_facts: can_decide is exactly who the update succeeds for, role by role');
@@ -149,7 +149,7 @@ select is(pg_temp.act(10, format('insert into public.hr_requests (id, person_id,
 select is((select status || ' [' || summary || '] ' || (due_at = work.add_working_hours(created_at, 18))::text from public.hr_requests where id = pg_temp.i(20)),
   'open [T406 payslip letter] true', 'hr request: due 18 working hours later, whatever was typed');
 select is(pg_temp.all14(format('update public.hr_requests set due_at = now() + interval ''9 days'' where id = %L', pg_temp.i(20))),
-  '0 0 0 0 0 0 0 0 0 42501 42501 0 0 0', 'hr request: nobody moves the due time');
+  '42501 42501 0 0 0 0 0 0 0 42501 42501 0 0 0', 'hr request: nobody moves the due time (P2-T11)');
 select is(pg_temp.act(11, format('update public.hr_requests set summary = ''x'' where id = %L', pg_temp.i(20))) ~ '^42501', true, 'hr request: HR does not rewrite it');
 select is(pg_temp.act(10, format('update public.hr_requests set summary = '' '' where id = %L', pg_temp.i(20))), '22023: hr_requests: the request is 1 to 1,000 characters', 'hr request: not empty');
 select is(pg_temp.act(10, format('update public.hr_requests set summary = ''my aadhaar 2345 6789 0123'' where id = %L', pg_temp.i(20))),
@@ -177,13 +177,13 @@ select is(private.in_panel('leave'), true, 'switch: a missing answer means on');
 
 -- ================================================================ E. policies
 select is(pg_temp.all14('select public.assign_policy(''T406 none'', ''a0000000-0000-4000-8000-000000000010'')'),
-  '42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501', 'policy: only HR assigns');
+  '1 1 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501', 'policy: only HR assigns (P2-T11)');
 select is(pg_temp.act(11, 'select public.assign_policy('' T406 conduct '', null, (select id from public.departments where code = ''social_media''))::text'), '{"already": 0, "assigned": 2}', 'policy: to a department');
 select is(pg_temp.act(11, 'select public.assign_policy(''t406 CONDUCT'')::text'),
   (select format('{"already": 2, "assigned": %s}', count(*) - 2) from public.people where employment_status <> 'exited'), 'policy: then to everyone, skipping who has it');
 select is(pg_temp.act(11, 'select public.assign_policy(''T406 x'', ''40600000-0000-4000-8000-000000000099'')::text'), '22023: assign_policy: nobody to assign it to', 'policy: to somebody');
 select is(pg_temp.all14('update public.policy_acknowledgements set acknowledged_at = ''2020-01-01'' where policy = ''T406 conduct'' and person_id = ''a0000000-0000-4000-8000-000000000010'''),
-  '0 0 0 0 0 0 0 0 0 1 42501 0 0 0', 'policy: only the person acknowledges');
+  '42501 42501 0 0 0 0 0 0 0 1 42501 0 0 0', 'policy: only the person acknowledges (P2-T11)');
 select is(pg_temp.act(10, 'update public.policy_acknowledgements set acknowledged_at = ''2020-01-01'' where policy = ''T406 conduct'''), 'ok', 'policy: acknowledged');
 select is((select (acknowledged_at = now())::text from public.policy_acknowledgements where policy = 'T406 conduct' and person_id = pg_temp.p(10)), 'true', 'policy: at the database''s time');
 select is(pg_temp.act(10, 'update public.policy_acknowledgements set acknowledged_at = null where policy = ''T406 conduct''') ~ '^42501', true, 'policy: and it stays');
@@ -194,7 +194,7 @@ insert into public.employee_onboarding_items (id, person_id, item, category, own
   (pg_temp.i(30), pg_temp.p(10), 'T406 laptop', 'it', pg_temp.p(13), '2055-01-04'),
   (pg_temp.i(31), pg_temp.p(10), 'Joining documents received', 'hr', pg_temp.p(11), '2055-01-06');
 select is(pg_temp.all14(format('update public.employee_onboarding_items set due_on = ''2055-02-01'' where id = %L', pg_temp.i(30))),
-  '0 0 0 0 0 0 0 0 0 0 1 0 42501 42501', 'checklist: only HR changes an item, not its owner or the Portal Admin');
+  '1 1 0 0 0 0 0 0 0 0 1 0 42501 42501', 'checklist: only HR changes an item, not its owner or the Portal Admin (P2-T11)');
 select is(pg_temp.act(13, format('update public.employee_onboarding_items set done_at = ''2020-01-01'' where id = %L', pg_temp.i(30))), 'ok', 'checklist: its owner ticks it');
 select is((select (done_at = now())::text from public.employee_onboarding_items where id = pg_temp.i(30)), 'true', 'checklist: at the database''s time');
 
@@ -313,8 +313,8 @@ insert into public.leave_requests (id, person_id, from_date, to_date, kind, stat
   (pg_temp.i(92), pg_temp.p(12), work.local_date(now()), work.local_date(now()) + 1, 'casual', 'approved'),
   (pg_temp.i(93), pg_temp.p(12), work.local_date(now()) + 20, work.local_date(now()) + 21, 'casual', 'approved'),
   (pg_temp.i(94), pg_temp.p(11), work.local_date(now()) - 5, work.local_date(now()) - 4, 'casual', 'approved');
-select is(pg_temp.all14(format('update public.leave_requests set status = ''cancelled'' where id = %L', pg_temp.i(92))) , '42501 42501 0 0 0 0 0 0 0 0 1 42501 0 0', 'Q-5: leave that has started is cancelled by HR only');
+select is(pg_temp.all14(format('update public.leave_requests set status = ''cancelled'' where id = %L', pg_temp.i(92))) , '1 1 0 0 0 0 0 0 0 0 1 42501 0 0', 'Q-5: leave that has started is cancelled by HR only (P2-T11)');
 select is(pg_temp.act(12, format('update public.leave_requests set status = ''cancelled'' where id = %L', pg_temp.i(93))), 'ok', 'Q-5: leave still ahead by the person');
-select is(pg_temp.act(11, format('update public.leave_requests set status = ''cancelled'' where id = %L', pg_temp.i(94))), '42501: leave_requests: only HR cancels leave that has started', 'Q-5: HR not their own');
+select is(pg_temp.act(11, format('update public.leave_requests set status = ''cancelled'' where id = %L', pg_temp.i(94))), '42501: leave_requests: only HR, the Business Head or the Founder cancels leave that has started, never their own', 'Q-5: HR not their own (P2-T11)');
 select * from finish();
 rollback;

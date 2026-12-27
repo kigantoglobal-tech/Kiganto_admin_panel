@@ -89,6 +89,7 @@ test("each security header must be present with a safe value", async () => {
     "x-content-type-options": "off",
     "referrer-policy": "unsafe-url",
     "permissions-policy": "camera=(self)",
+    "cross-origin-opener-policy": "same-origin-allow-popups",
     "strict-transport-security": "max-age=0",
   };
   assert.deepEqual(Object.keys(weak), HEADER_CHECKS.map(([name]) => name));

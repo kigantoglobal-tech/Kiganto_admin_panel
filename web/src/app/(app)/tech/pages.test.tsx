@@ -259,10 +259,12 @@ describe("/tech", () => {
     ).toBeInTheDocument();
   });
 
-  it("offers the Founder, who reads projects, nothing to add", async () => {
+  it("offers the Founder a new project (P2-T11)", async () => {
     requireMe.mockResolvedValue(meFor("founder"));
     await list();
-    expect(screen.queryByRole("link", { name: /New project/ })).toBeNull();
+    expect(
+      screen.getByRole("link", { name: /New project/ }),
+    ).toBeInTheDocument();
   });
 });
 

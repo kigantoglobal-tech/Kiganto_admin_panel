@@ -1,7 +1,7 @@
 -- P4-T12 round 2: a task made from an alert is read by nobody who cannot read the alert (review M-1). Every record type
 -- an alert can be on is either open and compared here, reader by reader, or refused.
 begin;
-select plan(15);
+select plan(16);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 
@@ -95,7 +95,7 @@ declare
 begin
   for x in select * from rec loop
     foreach own in array array[10, 9, 8] loop
-      foreach maker in array array[2, 3, 8, 9, 10] loop
+      foreach maker in array array[1, 2, 3, 8, 9, 10] loop
         a := pg_temp.raise(x.typ, x.id, own, pg_temp.dept(x.dept), x.brand);
         offered := pg_temp.val(pg_temp.p(maker), format('select public.alert_window(%L) ->> ''task_for''', a));
         for who in select (o ->> 'id')::uuid from jsonb_array_elements(coalesce(offered, '[]')::jsonb) o loop
@@ -142,8 +142,10 @@ select is((select string_agg(typ, ',') from shut
 select is((select string_agg(distinct pg_temp.val(pg_temp.p(9), format('select task_id::text from public.alert_make_task(%L, ''x'')', id)), ',') from shut),
           '42501: This alert makes no task: more people read a task than may read what it is about', 'and a direct call is refused, for each of them');
 select is((select count(*)::int from public.tasks where source = 'alert' and title in ('x', 'Fixture')), 0, 'nothing was left behind');
-select is(pg_temp.val(pg_temp.p(1), format('select public.alert_window(%L) ->> ''no_task''', (select id from shut limit 1))), 'false',
-          'someone who files no tasks is not told about it');
+select is(pg_temp.val(pg_temp.p(1), format('select public.alert_window(%L) ->> ''no_task''', (select id from shut limit 1))), 'true',
+          'the Founder, who files tasks since P2-T11, is told so too');
+select is(pg_temp.val(pg_temp.p(5), format('select (w #>> ''{may,act}'') || '' '' || (w ->> ''no_task'') from public.alert_window(%L) w', pg_temp.raise('thread', gen_random_uuid(), 5, null, null))), 'true false',
+          'someone who may act and files no tasks is not told about it');
 
 -- ---------------------------------------------------------------- the last look, whatever the list says
 -- The Account Manager covers for the Employee and may open the task the alert is about (as its reviewer). A task they

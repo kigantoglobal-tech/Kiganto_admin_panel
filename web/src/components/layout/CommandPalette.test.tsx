@@ -156,9 +156,12 @@ describe("CommandPalette", () => {
     );
   });
 
-  it("offers HR a New joiner action, and nobody else (P1-T21 QA L-4)", () => {
+  it("offers HR, the Business Head and the Founder a New joiner action, and nobody else", () => {
     expect(paletteActions("account_manager")).toEqual([]);
     expect(paletteActions("portal_admin")).toEqual([]);
+    expect(paletteActions(null)).toEqual([]);
+    for (const role of ["business_head", "founder"] as const)
+      expect(paletteActions(role)).toEqual(paletteActions("hr"));
     render(
       <CommandPalette
         open

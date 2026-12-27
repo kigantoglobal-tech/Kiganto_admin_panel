@@ -768,11 +768,11 @@ select is_empty(
   $$ select * from pg_temp.mismatch(
        'select array_agg(md5(id::text)::uuid order by id) from public.audit_log',
        'select array_agg(md5(id::text)::uuid order by id) from public.audit_log a
-        where (public.my_role() = ''founder'' or (public.my_role() = ''portal_admin'' and public.can_see_audit_row(a.table_name)))
+        where (public.is_top() or (public.my_role() = ''portal_admin'' and public.can_see_audit_row(a.table_name)))
           and (coalesce(a.table_name, '''') <> all (array[''threads'', ''thread_messages'', ''thread_participants'',
                                                           ''message_reactions'', ''attachments'', ''reviews''])
                or public.can_read_audit_content(a.id))') $$,
-  'audit_log_select (02d round 2) shows each user exactly the rows of P1-T04b''s 05d text');
+  'audit_log_select (02d round 2) shows each user exactly the rows of P1-T04b''s 05d text, the Business Head as the Founder since P2-T11');
 select ok(
   cardinality(pg_temp.ids('a0000000-0000-4000-8000-000000000001',
     $q$ select array_agg(md5(id::text)::uuid) from public.audit_log where table_name in ('threads', 'thread_participants') $q$)) > 0
@@ -854,7 +854,8 @@ select is_empty(
      from (values
   -- the rules (department_ids, unit_ids, can_see_brand_row and reach_brands as P1-T07's 20261224203000_07_write_grants
   -- leaves them: no reach for the Portal Admin)
-  ('auth_hooks.person_has_access(uuid)', 'a51e037d46cc608bc339152c3cb51dbe'),
+  ('auth_hooks.person_has_access(uuid)', 'ed7d3a4d74fab8cdb0b7292e08b9f214'),  -- P5-T01: India's day, whatever settings.timezone says
+  ('private.today()', '2b8fe29272b5d474aa2c03e8531b7a16'),
   ('public.can_see_brand_row(uuid, uuid)', 'f515c8749b102414d6aca92212e7c67c'),
   ('public.can_see_page(text)', '41617912e3267650b1ceeb01ec825161'),
   ('public.can_see_project_row(uuid, uuid, uuid, uuid, uuid)', 'c89f25a9ba3d5a0486f274f963e6942c'),
@@ -863,7 +864,7 @@ select is_empty(
   ('public.current_person_id()', '8d85178b71e63f43963346d5c6250d15'),
   ('public.in_line_of(uuid)', '8ccc6c952590c533440683d50cd38761'),
   -- P3-T01 round 2: the Business Head reads integration_connection; no copy has a set form of that type
-  ('private.can_read_record_content(text, uuid)', '42bf15b5805f61b8c93b3e54653839c0'),
+  ('private.can_read_record_content(text, uuid)', '7efe9ca2d2b455eeb2494f13f7cc2a11'),  -- P2-T11: a joiner sheet's files stay HR's; no set-form copy has it
   ('private.delivery_brand(uuid)', 'b4dcbbd9b739e0b576f3dde4fc4afb33'),
   ('private.department_ids(boolean)', 'f8373f2900ee0faa9ab28f6e96f01b27'),
   ('private.in_project(uuid)', '7faa2b986660df007479dfd2a56700e6'),

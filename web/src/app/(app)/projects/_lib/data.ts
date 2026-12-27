@@ -1,5 +1,6 @@
 import { requireMe } from "@/lib/auth/require-me";
 import type { EnumValue } from "@/lib/enums";
+import { inParts, readAll } from "@/lib/supabase/read-all";
 import { createClient } from "@/lib/supabase/server";
 import type { Me } from "@/lib/auth/me";
 import { loadRights } from "../../tech/_lib/data";
@@ -153,24 +154,31 @@ async function loadValues(
       ...new Set(rows.flatMap((row) => (row.brand_id ? [row.brand_id] : []))),
     ];
     if (brandIds.length === 0) return values;
-    const { data: brands, error: brandError } = await supabase
-      .from("brands")
-      .select("id")
-      .eq("account_manager_id", me.person.id)
-      .in("id", brandIds);
-    if (brandError) return null;
-    const mine = new Set((brands ?? []).map((brand) => brand.id));
+    const brands = await Promise.all(
+      inParts(brandIds).map((part) =>
+        supabase
+          .from("brands")
+          .select("id")
+          .eq("account_manager_id", me.person.id)
+          .in("id", part),
+      ),
+    );
+    if (brands.some((found) => found.error)) return null;
+    const mine = new Set(
+      brands.flatMap((found) => (found.data ?? []).map((brand) => brand.id)),
+    );
     ids = rows
       .filter((row) => row.brand_id && mine.has(row.brand_id))
       .map((row) => row.id);
     if (ids.length === 0) return values;
   }
-  const { data, error } = await supabase
-    .from("projects_public")
-    .select("id, value")
-    .in("id", ids);
-  if (error) return null;
-  for (const row of data ?? []) {
+  const answers = await Promise.all(
+    inParts(ids).map((part) =>
+      supabase.from("projects_public").select("id, value").in("id", part),
+    ),
+  );
+  if (answers.some((found) => found.error)) return null;
+  for (const row of answers.flatMap((found) => found.data ?? [])) {
     if (row.id) values.set(row.id, row.value ?? null);
   }
   return values;
@@ -179,13 +187,16 @@ async function loadValues(
 export async function loadProjects(): Promise<ProjectRow[] | null> {
   const me = await requireMe();
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("projects")
-    .select(COLUMNS)
-    .order("code", { ascending: true })
-    .limit(500);
-  if (error || !data) return null;
-  const rows = data as unknown as RowRaw[];
+  const found = await readAll((from, to) =>
+    supabase
+      .from("projects")
+      .select(COLUMNS)
+      .order("code", { ascending: true })
+      .order("id")
+      .range(from, to),
+  );
+  if (!found) return null;
+  const rows = found.rows as unknown as RowRaw[];
   const values = await loadValues(supabase, me, rows);
   if (!values) return null;
   return rows.map((row) => toRow(row, values));
@@ -237,17 +248,20 @@ export async function loadProject(code: string): Promise<ProjectLoad> {
         "id, role, person:people!project_members_person_id_fkey(full_name, display_name)",
       )
       .eq("project_id", raw.id),
-    supabase
-      .from("tasks")
-      .select(
-        "id, key, title, status, due_at, assignee:people!tasks_assignee_id_fkey(full_name, display_name)",
-      )
-      .eq("project_id", raw.id)
-      .order("due_at", { ascending: true })
-      .limit(200),
+    readAll((from, to) =>
+      supabase
+        .from("tasks")
+        .select(
+          "id, key, title, status, due_at, assignee:people!tasks_assignee_id_fkey(full_name, display_name)",
+        )
+        .eq("project_id", raw.id)
+        .order("due_at", { ascending: true })
+        .order("id")
+        .range(from, to),
+    ),
     loadRights(raw.id),
   ]);
-  if (!values || milestones.error || members.error || tasks.error)
+  if (!values || milestones.error || members.error || !tasks)
     return { state: "error" };
   return {
     state: "found",
@@ -272,7 +286,7 @@ export async function loadProject(code: string): Promise<ProjectLoad> {
       name: nameOf(row.person) ?? "Someone you cannot see",
     })),
     tasks: (
-      (tasks.data ?? []) as unknown as (Omit<ProjectTaskRow, "assignee"> & {
+      tasks.rows as unknown as (Omit<ProjectTaskRow, "assignee"> & {
         assignee: Named | null;
       })[]
     ).map((row) => ({ ...row, assignee: nameOf(row.assignee) })),

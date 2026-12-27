@@ -86,20 +86,20 @@ select is(pg_temp.matrix(format('select 1 from public.ads_accounts(%L)', pg_temp
 select is((select count(*)::int from unnest(array['ads_accounts(uuid)', 'ads_totals(uuid,uuid,boolean)', 'set_ad_account_archived(uuid,boolean)', 'can_set_ad_limits(uuid)']) f
            cross join unnest(array['anon', 'service_role']) r where r = 'anon' and has_function_privilege(r, 'public.' || f, 'execute')), 0, 'anon calls none of them');
 select is(pg_temp.matrix(format($q$ insert into public.ad_accounts (brand_id, platform, external_id, currency, time_zone) values (%L, 'google', '3200099', 'INR', 'Asia/Kolkata') $q$, pg_temp.b(1))),
-  '42501 42501 1 42501 42501 42501 42501 42501 1 1 42501 42501 42501 42501', 'an account is entered by the Digital Marketing Head, a Team Lead and an Employee in reach (docs/04 §3)');
+  '1 1 1 42501 42501 42501 42501 42501 1 1 42501 42501 42501 42501', 'an account is entered by the Digital Marketing Head, a Team Lead and an Employee in reach (docs/04 §3) (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix(format($q$ insert into public.ad_accounts (brand_id, platform, external_id, daily_cap) values (%L, 'google', '3200099', 100) $q$, pg_temp.b(1))),
-  '42501 42501 1 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501', 'with a cap: not by the Employee');
-select is(pg_temp.matrix(format('update public.ad_accounts set daily_cap = 2000000 where id = %L', pg_temp.a(1))), '0 0 1 0 0 0 0 0 1 42501 0 0 0 0', 'the cap: the Team Lead and the Digital Marketing Head');
+  '1 1 1 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501', 'with a cap: not by the Employee (P2-T11: the Founder and the Business Head too)');
+select is(pg_temp.matrix(format('update public.ad_accounts set daily_cap = 2000000 where id = %L', pg_temp.a(1))), '1 1 1 0 0 0 0 0 1 42501 0 0 0 0', 'the cap: the Team Lead and the Digital Marketing Head (P2-T11: the Founder and the Business Head too)');
 select is((select string_agg(c || '=' || pg_temp.try(10, format('update public.ad_accounts set %I = %s where id = %L', c, v, pg_temp.a(1)), false), ' ' order by c)
            from (values ('monthly_budget', '5'), ('roas_floor', '3'), ('cpl_target', '5'), ('cpa_target', '5'), ('objective', '''leads'''), ('owner_id', quote_literal(pg_temp.p(10)))) x(c, v)),
   'cpa_target=42501 cpl_target=42501 monthly_budget=42501 objective=42501 owner_id=42501 roas_floor=42501', 'nor budget, targets, objective or owner by the Employee');
-select is(pg_temp.matrix(format('update public.ad_accounts set time_zone = ''Asia/Dubai'' where id = %L', pg_temp.a(4))), '0 0 1 0 0 0 0 0 1 42501 0 0 0 0',
-  'the time zone, before the first read: the Team Lead and the Digital Marketing Head, not the Employee');
-select is(pg_temp.matrix(format('update public.ad_accounts set time_zone = ''America/Denver'' where id = %L', pg_temp.a(1))), '0 0 22023 0 0 0 0 0 22023 22023 0 0 0 0',
-  'after it: nobody, so nobody moves midnight under an open alert');
+select is(pg_temp.matrix(format('update public.ad_accounts set time_zone = ''Asia/Dubai'' where id = %L', pg_temp.a(4))), '1 1 1 0 0 0 0 0 1 42501 0 0 0 0',
+  'the time zone, before the first read: the Team Lead and the Digital Marketing Head, not the Employee (P2-T11: the Founder and the Business Head too)');
+select is(pg_temp.matrix(format('update public.ad_accounts set time_zone = ''America/Denver'' where id = %L', pg_temp.a(1))), '22023 22023 22023 0 0 0 0 0 22023 22023 0 0 0 0',
+  'after it: nobody, so nobody moves midnight under an open alert (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix(format('select 1 from (select public.set_ad_account_archived(%L, true)) x', pg_temp.a(1))),
-  '42501 42501 1 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501', 'archived by the Team Lead or the Digital Marketing Head');
-select is((select string_agg(pg_temp.val(n, format('select public.can_set_ad_limits(%L)', pg_temp.b(1)))::boolean::int::text, '' order by n) from generate_series(1, 14) n), '00100000100000', 'can_set_ad_limits says the same');
+  '1 1 1 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501', 'archived by the Team Lead or the Digital Marketing Head (P2-T11: the Founder and the Business Head too)');
+select is((select string_agg(pg_temp.val(n, format('select public.can_set_ad_limits(%L)', pg_temp.b(1)))::boolean::int::text, '' order by n) from generate_series(1, 14) n), '11100000100000', 'can_set_ad_limits says the same (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix('delete from public.ad_accounts'), repeat('42501 ', 13) || '42501', 'nobody deletes an account');
 
 -- ================================================================ the rules of an account

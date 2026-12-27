@@ -3,14 +3,15 @@
 //   POST …/import/validate  {sheet, file_name, csv}   records the upload and checks every row
 //   POST …/import/apply     {import_id, csv}          checks every row again and writes them all, in
 //                                                     one transaction, or nothing
-//   GET  …/import/templates                           the templates and which ones the caller may load
+//   GET  …/import/templates                           the templates and which ones the caller can load
 //
 // Rights. Every call that reads or writes business data goes to the database with the caller's own JWT
 // (deps marked "as the caller"), so RLS and the P1-T03/P1-T04 guards judge every row:
 //   * public.import_start records the upload (the only way to create one): the sheet rule (Portal
-//     Admin any, Finance invoices, payments and people_costs, HR people, people_private and
-//     people_costs; P1-T24: the Founder, Business Head, Digital Marketing Head, Operations Head, Head
-//     of Sales, Account Manager and Team Lead brands and brand_members) and the per-person rate limit
+//     Admin any, Finance invoices, payments and people_costs, HR people, people_private,
+//     people_costs and holidays; P1-T24: the Digital Marketing Head, Operations Head, Head of Sales, Account
+//     Manager and Team Lead brands and brand_members; P5: the Head of Sales contracts and contract_services;
+//     P2-T11: the Founder and the Business Head any but people_private, so only they sows and sow_items) and the per-person rate limit
 //     (12 uploads per 10 minutes, docs/07 §7);
 //   * public.import_rows converts each row (references among the rows the caller can see, rupees to
 //     paise exactly) and inserts it as the caller, each row in a savepoint; unless this is an apply and
@@ -52,20 +53,48 @@ export const MAX_FILE_NAME = 200;
  * the uploader, so each of these roles loads only the brand and member rows it may already write.
  */
 const BRAND_SHEETS = ["brands", "brand_members"] as const;
+/** P5: the contracts of clients from before the panel, for the Head of Sales, who writes contracts there. */
+const CONTRACT_SHEETS = ["contracts", "contract_services"] as const;
+
+/**
+ * P2-T11 (user decision 2026-12-25): the Founder and the Business Head; the private record stays with HR. What clients
+ * from before the panel have signed (sows, sow_items) is theirs alone: they approve a SOW (private.loads_sows).
+ */
+const ALL_BUT_PRIVATE = Object.keys(TEMPLATES).filter((sheet) => sheet !== "people_private");
 
 /** Who may load which sheet: the same rule as private.import_may_load (docs/04 §3). Shown, not enforced here. */
 export const SHEETS_BY_ROLE: Readonly<Record<string, readonly string[] | "all">> = {
   portal_admin: "all",
   finance: ["invoices", "payments", "people_costs"],
-  hr: ["people", "people_private", "people_costs"],
-  founder: BRAND_SHEETS,
-  business_head: BRAND_SHEETS,
+  hr: ["people", "people_private", "people_costs", "holidays"],
+  founder: ALL_BUT_PRIVATE,
+  business_head: ALL_BUT_PRIVATE,
   digital_marketing_head: BRAND_SHEETS,
   operations_head: BRAND_SHEETS,
-  sales_head: BRAND_SHEETS,
+  sales_head: [...BRAND_SHEETS, ...CONTRACT_SHEETS],
   account_manager: BRAND_SHEETS,
   team_lead: BRAND_SHEETS,
 };
+
+/**
+ * P5: what the page offers a role whose rows of the other sheets are always refused (docs/04 §3 notes ² and ³): the
+ * Portal Admin holds no business records, and only the Founder, the Business Head and the Head of Sales add brands.
+ * templates/import/README.md, "Loaded by", says the same (templates.test.ts compares them).
+ */
+export const OFFERED_BY_ROLE: Readonly<Record<string, readonly string[]>> = {
+  portal_admin: ["business_units", "departments", "allowed_email_domains", "sectors", "services"],
+  digital_marketing_head: ["brand_members"],
+  operations_head: ["brand_members"],
+  account_manager: ["brand_members"],
+  team_lead: ["brand_members"],
+};
+
+/** The sheets this role can load: it may send the file, and may write rows of it. */
+export function offers(role: string | null, sheet: string): boolean {
+  const allowed = (role && SHEETS_BY_ROLE[role]) || [];
+  const offered = role ? OFFERED_BY_ROLE[role] : undefined;
+  return (allowed === "all" || allowed.includes(sheet)) && (offered === undefined || offered.includes(sheet));
+}
 
 export type ImportStatus = "validating" | "ready" | "applied" | "failed" | "cancelled";
 export type Problem = { row: number | null; column: string | null; message: string };
@@ -179,14 +208,13 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
 
 async function templates(authorization: string, deps: Deps): Promise<Response> {
   const role = await deps.roleOf(authorization);
-  const allowed = (role && SHEETS_BY_ROLE[role]) || [];
   const sheets = Object.entries(TEMPLATES)
     .sort((a, b) => a[1].order - b[1].order)
     .map(([sheet, t]) => ({
       sheet,
       order: t.order,
       columns: t.columns,
-      may_upload: allowed === "all" || allowed.includes(sheet),
+      may_upload: offers(role, sheet),
     }));
   return json(200, { sheets, max_rows: MAX_ROWS, max_csv_chars: MAX_CSV_CHARS });
 }
@@ -342,7 +370,14 @@ export function readFile(sheet: string, csv: string): FileRead {
     } else if (seen.has(h)) {
       problems.push({ row: 1, column: h, message: "Appears twice in the header." });
     } else if (!template.columns.includes(h)) {
-      problems.push({ row: 1, column: h, message: `Is not a column of the ${sheet} template.` });
+      problems.push({
+        row: 1,
+        column: h,
+        // Rupees and paise are 100 apart, so a money column says which it holds.
+        message: template.columns.includes(`${h}_inr`)
+          ? `Holds money: name the column ${h}_inr and give rupees, e.g. 35000.50.`
+          : `Is not a column of the ${sheet} template.`,
+      });
     }
     seen.add(h);
   });

@@ -81,7 +81,7 @@ create type public.delivery_state as enum ('waiting', 'sending', 'sent', 'skippe
 create type public.import_status as enum ('validating', 'ready', 'applied', 'failed', 'cancelled');
 create type public.issue_status as enum ('open', 'responded', 'resolved', 'cancelled');
 create type public.joiner_setup_status as enum ('draft', 'submitted', 'created', 'cancelled');
-create type public.setup_request_kind as enum ('department_lead', 'unit_head', 'scope_grant', 'brand_account_manager', 'brand_member', 'project_member');
+create type public.setup_request_kind as enum ('department_lead', 'unit_head', 'scope_grant', 'brand_account_manager', 'brand_member', 'project_member', 'hr_role');
 create type public.sheet_setup_by as enum ('hr', 'joiner', 'none');
 create type public.work_sheet_status as enum ('pending', 'created', 'linked', 'sync_error', 'archived');
 create type public.sheet_column_type as enum ('text', 'number', 'money', 'date', 'yes_no', 'list');
@@ -321,6 +321,8 @@ create table public.holidays (
   id uuid default gen_random_uuid() primary key,
   day date not null unique,
   name text not null,
+  added_at timestamptz default now() not null,
+  removed_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -331,6 +333,8 @@ comment on table public.holidays is 'Company holidays; due dates and SLAs skip t
 comment on column public.holidays.id is 'Primary key [filled by: sys]';
 comment on column public.holidays.day is 'Holiday date [filled by: hr]';
 comment on column public.holidays.name is 'Holiday name [filled by: hr]';
+comment on column public.holidays.added_at is 'When it was put on the list, or put back; one that has passed can be taken off for 7 days from then [filled by: sys]';
+comment on column public.holidays.removed_at is 'When it was taken off the list; it no longer counts and nobody reads it [filled by: sys]';
 comment on column public.holidays.created_at is 'Created [filled by: sys]';
 comment on column public.holidays.created_by is 'Creator [filled by: sys]';
 comment on column public.holidays.updated_at is 'Last change [filled by: sys]';
@@ -646,6 +650,13 @@ create table public.contracts (
   signed_deed_url text,
   approved_by uuid,
   below_billing_rule boolean,
+  imported_on date,
+  status_on date,
+  status_reason text,
+  paused_on date,
+  end_decided_at timestamptz,
+  end_reason text,
+  ended_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -672,6 +683,13 @@ comment on column public.contracts.signed_on is 'Deed signed [filled by: sales_h
 comment on column public.contracts.signed_deed_url is 'Link to the signed deed [filled by: sales_head]';
 comment on column public.contracts.approved_by is 'Not used (Q-15: deal amounts are informed, not approved) [filled by: sys]';
 comment on column public.contracts.below_billing_rule is 'True when under the per-category or per-deed minimum [filled by: sys] [computed]';
+comment on column public.contracts.imported_on is 'Loaded from a file on this day: the contract of a client from before the panel [filled by: sys]';
+comment on column public.contracts.status_on is 'The day the last end, pause, resuming or reopening counts from [filled by: sys]';
+comment on column public.contracts.status_reason is 'Why it was last ended, paused, resumed or reopened, as typed on the Billing tab [filled by: sys]';
+comment on column public.contracts.paused_on is 'Paused since; empty while it runs, and kept when it ends during the pause [filled by: sys]';
+comment on column public.contracts.end_decided_at is 'When somebody decided to end it; after end_on the status becomes ended by itself [filled by: sys]';
+comment on column public.contracts.end_reason is 'Why it is to end, kept through a pause until it has ended [filled by: sys]';
+comment on column public.contracts.ended_at is 'When the status became ended; it can be reopened for 7 days from then [filled by: sys]';
 comment on column public.contracts.created_at is 'Created [filled by: sys]';
 comment on column public.contracts.created_by is 'Creator [filled by: sys]';
 comment on column public.contracts.updated_at is 'Last change [filled by: sys]';
@@ -725,6 +743,7 @@ create table public.sows (
   signed_file_url text,
   client_signatory text,
   reporting_cadence text,
+  imported_on date,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -752,6 +771,7 @@ comment on column public.sows.signed_on is 'Client signed [filled by: am]';
 comment on column public.sows.signed_file_url is 'Signed SOW file [filled by: am]';
 comment on column public.sows.client_signatory is 'Who signed at the client [filled by: am]';
 comment on column public.sows.reporting_cadence is 'e.g. daily 7:30 report, monthly review [filled by: am]';
+comment on column public.sows.imported_on is 'Loaded from a file on this day: the signed scope of a client from before the panel; its deliverables count from then [filled by: sys]';
 comment on column public.sows.created_at is 'Created [filled by: sys]';
 comment on column public.sows.created_by is 'Creator [filled by: sys]';
 comment on column public.sows.updated_at is 'Last change [filled by: sys]';
@@ -3282,6 +3302,8 @@ create table public.hr_requests (
   status public.request_status default 'open',
   due_at timestamptz,
   resolved_at timestamptz,
+  founder_only boolean default false not null,
+  given_to_hr_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -3295,6 +3317,8 @@ comment on column public.hr_requests.summary is 'Request [filled by: emp] [restr
 comment on column public.hr_requests.status is 'Lifecycle [filled by: hr]';
 comment on column public.hr_requests.due_at is 'SLA [filled by: sys]';
 comment on column public.hr_requests.resolved_at is 'Resolved [filled by: hr]';
+comment on column public.hr_requests.founder_only is 'About the Business Head: only the Founder and the person who wrote it read it [filled by: emp]';
+comment on column public.hr_requests.given_to_hr_at is 'When the Founder gave it to HR, who read it from then on [filled by: sys]';
 comment on column public.hr_requests.created_at is 'Created [filled by: sys]';
 comment on column public.hr_requests.created_by is 'Creator [filled by: sys]';
 comment on column public.hr_requests.updated_at is 'Last change [filled by: sys]';

@@ -1,4 +1,5 @@
 import type { AppRole, EnumValue } from "@/lib/enums";
+import { isTop } from "@/lib/top";
 
 /**
  * Rules of the content calendar with no reads in them (docs/02 F11). The database decides
@@ -25,12 +26,13 @@ const READERS: readonly AppRole[] = [
 export const contentAccess = (role: AppRole) => READERS.includes(role);
 /** Who may write posts at all; which brands, the database says (can_edit_brand_work). */
 export const writesContent = (role: AppRole) =>
-  role === "digital_marketing_head" ||
-  role === "team_lead" ||
-  role === "employee";
+  isLead(role) || role === "employee";
 /** The lead side: accounts, cancelling, opening again. An employee is not. */
 export const isLead = (role: AppRole) =>
-  role === "digital_marketing_head" || role === "team_lead";
+  isTop(role) || role === "digital_marketing_head" || role === "team_lead";
+/** The Team Lead's part: QC and its checklists, whose post it is, and marking one wrong. */
+export const isTeamLead = (role: AppRole) =>
+  isTop(role) || role === "team_lead";
 
 /** Every status in the order of the work. */
 export const STATUSES: readonly ContentStatus[] = [

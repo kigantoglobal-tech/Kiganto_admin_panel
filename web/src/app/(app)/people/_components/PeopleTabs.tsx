@@ -5,11 +5,13 @@ import { loadAlertBadges } from "@/app/(app)/tasks/_shared/alert-badges";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
 import { requireMe } from "@/lib/auth/require-me";
-import { APP_ROLES } from "@/lib/enums";
+import { APP_ROLES, type AppRole } from "@/lib/enums";
+import { isTop } from "@/lib/top";
 import {
   HR_LIMIT,
   LEAVE_LIMIT,
   loadDirectory,
+  loadFounderCanAnswer,
   loadHrRequests,
   loadLeave,
   loadOtherHr,
@@ -22,6 +24,7 @@ import {
   filterDirectory,
   policySummaries,
   seesLeavers,
+  keepsRecords,
 } from "../_lib/model";
 import { AskHrForm, AskLeaveForm, AssignPolicyForm } from "./PeopleForms";
 import {
@@ -135,6 +138,7 @@ export async function DirectoryTab({
 /** docs/02 F21: a person asks, their manager or HR decides. No balances: HRMS has them (Q-09). */
 export async function LeaveTab() {
   const me = await requireMe();
+  const cancels = keepsRecords(me.role);
   const [mine, waiting, decided, on] = await Promise.all([
     loadLeave({ person: me.person.id }),
     loadLeave("waiting"),
@@ -158,7 +162,7 @@ export async function LeaveTab() {
               <LeaveList
                 rows={waiting.rows}
                 own={false}
-                hr={badges}
+                hr={cancels}
                 today={today}
                 badges={badges}
                 empty="Nothing is waiting."
@@ -197,7 +201,7 @@ export async function LeaveTab() {
           <LeaveList
             rows={mine.rows}
             own
-            hr={badges}
+            hr={cancels}
             today={today}
             badges={false}
             empty="You have not asked for leave here."
@@ -213,7 +217,7 @@ export async function LeaveTab() {
               <LeaveList
                 rows={decided.rows}
                 own={false}
-                hr={badges}
+                hr={cancels}
                 today={today}
                 badges={badges}
                 empty="Nothing decided yet."
@@ -229,20 +233,26 @@ export async function LeaveTab() {
   );
 }
 
+/** Nobody answers their own request. */
+const ANSWERS_WITHOUT_HR: Partial<Record<AppRole, string>> = {
+  business_head: "the Founder",
+  founder: "the Business Head",
+};
+
 export async function HrRequestsTab() {
   const me = await requireMe();
-  const answers = me.role === "hr";
-  const reads = answers || ["founder", "business_head"].includes(me.role);
-  const [mine, others, on, otherHr] = await Promise.all([
+  const answers = keepsRecords(me.role);
+  const [mine, others, on, otherHr, founder] = await Promise.all([
     loadHrRequests("mine"),
-    reads ? loadHrRequests("others") : null,
+    answers ? loadHrRequests("others") : null,
     loadSwitches(),
     loadOtherHr(),
+    isTop(me.role) ? null : loadFounderCanAnswer(),
   ]);
   const now = new Date();
   return (
     <div className="flex flex-col gap-5">
-      {reads ? (
+      {answers ? (
         <Card id="hr-others" title="Requests to HR">
           {others === null ? (
             <Failed what="The requests to HR" />
@@ -252,6 +262,7 @@ export async function HrRequestsTab() {
                 rows={others.rows}
                 own={false}
                 canAnswer={answers}
+                badges={me.role === "hr"}
                 now={now}
                 empty="No requests."
               />
@@ -265,14 +276,17 @@ export async function HrRequestsTab() {
       <Card id="hr-ask" title="Ask HR">
         {!on.hr_requests ? (
           <p className="text-sm">{TAKEN_OVER}</p>
-        ) : otherHr === false ? (
-          <p className="text-sm">
-            {answers
-              ? "You are the only HR person here, and nobody answers their own request. Ask the Business Head."
-              : "There is no HR person here who could answer. Ask the Business Head."}
-          </p>
         ) : (
-          <AskHrForm />
+          <>
+            {otherHr === false ? (
+              <p className="text-sm">
+                {`${me.role === "hr" ? "You are the only HR person here" : "There is no HR person here"}, so ${ANSWERS_WITHOUT_HR[me.role] ?? "the Business Head or the Founder"} answers.`}
+              </p>
+            ) : null}
+            <AskHrForm
+              founder={isTop(me.role) ? "no" : founder ? "yes" : "nobody"}
+            />
+          </>
         )}
       </Card>
       <Card id="hr-mine" title="My requests">
@@ -294,11 +308,11 @@ export async function HrRequestsTab() {
 
 export async function PoliciesTab() {
   const me = await requireMe();
-  const isHr = me.role === "hr";
+  const assigns = keepsRecords(me.role);
   const [mine, all, directory] = await Promise.all([
     loadPolicies("mine"),
-    isHr ? loadPolicies("all") : null,
-    isHr ? loadDirectory() : null,
+    assigns ? loadPolicies("all") : null,
+    assigns ? loadDirectory() : null,
   ]);
   const lines = all ? policySummaries(all.rows) : [];
   return (
@@ -310,7 +324,7 @@ export async function PoliciesTab() {
           <MyPolicies rows={mine.rows} />
         )}
       </Card>
-      {isHr ? (
+      {assigns ? (
         <>
           <Card id="policies-all" title="Who has acknowledged">
             {all === null ? (

@@ -74,7 +74,7 @@ select is(
         'hr_requests:id,summary', 'integration_connections:id,secret_ref', 'interview_feedback:id,recommendation,notes', 'joiner_setups:id,draft', 'leave_requests:id,reason',
         'meeting_participants:id,external_email', 'opportunities:id,contact_email,contact_phone',
         'people:id,auth_user_id', 'people_costs:id,monthly_cost',
-        'people_private:person_id,personal_email,personal_phone,date_of_birth,emergency_contact,documents_due_on',
+        'people_private:person_id,personal_email,personal_phone,date_of_birth,emergency_contact,documents_complete,documents_due_on',
         'performance_reviews:id,correction_reason,goals,improvements,kpi_snapshot,person_comment,score,strengths',
         'push_subscriptions:id,auth,p256dh'],
   'masked columns per table match spec/schema.json pii flags plus the secret-like list');

@@ -193,21 +193,23 @@ describe("the list", () => {
     expect(screen.queryByRole("form")).toBeNull();
   });
 
-  it("the Business Head changes every one; who may not write reads, and gets no form", async () => {
+  it("the Business Head and the Founder change every one; who may not write reads, and gets no form", async () => {
     db.leads = [];
-    as("business_head");
-    await page({ open: "new" });
-    expect(
-      within(box("Department (required)")).getAllByRole("option"),
-    ).toHaveLength(4);
-    cleanup();
-    for (const role of ["employee", "founder", "team_lead"] as const) {
+    for (const role of ["business_head", "founder"] as const) {
+      as(role);
+      await page({ open: "new" });
+      expect(
+        within(box("Department (required)")).getAllByRole("option"),
+      ).toHaveLength(4);
+      cleanup();
+    }
+    for (const role of ["employee", "sales_head", "team_lead"] as const) {
       as(role);
       await page({ open: "new" });
       expect(screen.queryByRole("form"), role).toBeNull();
       expect(screen.queryByRole("button"), role).toBeNull();
       expect(
-        screen.getByText(/Team Lead of the department and the Business Head/),
+        screen.getByText(/Team Lead of the department, the Business Head/),
       ).toBeInTheDocument();
       expect(screen.getByText("Weekly check")).toBeInTheDocument();
       cleanup();

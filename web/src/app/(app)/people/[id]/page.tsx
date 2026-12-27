@@ -9,6 +9,7 @@ import {
   UUID,
 } from "@/app/(app)/decisions/_lib/registers";
 import { loadAlertBadges } from "@/app/(app)/tasks/_shared/alert-badges";
+import { writesDailyUpdates } from "@/app/(app)/updates/_lib/access";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
 import { StatusChip } from "@/components/data/StatusChip";
@@ -17,6 +18,8 @@ import { requireMe } from "@/lib/auth/require-me";
 import { enumLabel, type EnumValue, roleLabel } from "@/lib/enums";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { isTop } from "@/lib/top";
+import { HrRoleWaits } from "../_components/HrRoleWaits";
 import { countedItems } from "../_components/JoinerSetupPanel.schema";
 import {
   CapacityForm,
@@ -46,6 +49,7 @@ import {
 } from "../_lib/data";
 import {
   hrSetsManager,
+  keepsRecords,
   MANAGING_ROLES,
   type PersonDetail,
   seesLeavers,
@@ -54,8 +58,6 @@ import {
 import { PersonReviews } from "./_components/ReviewTabs";
 
 export const metadata: Metadata = { title: "Person · Kiganto OS" };
-
-const TOP = ["founder", "business_head"];
 
 function Facts({ facts }: { facts: [string, ReactNode][] }) {
   return (
@@ -199,7 +201,7 @@ export default async function PersonPage({
           <PersonLeaveTab
             person={person}
             mine={person.id === me.person.id}
-            hr={isHr}
+            hr={keepsRecords(me.role)}
           />
         ) : (
           <Refused title="This leave is not shared with you">
@@ -280,25 +282,25 @@ async function AboutTab({
     ]);
   const isHr = me.role === "hr";
   const own = person.id === me.person.id;
-  // Who opens /admin/people-roles to change people (docs/04 §7).
-  const changes = isHr || TOP.includes(me.role);
+  // They also open /admin/people-roles to change people (docs/04 §7).
+  const keeps = keepsRecords(me.role);
+  const setsManager = isTop(me.role) || hrSetsManager(person.role);
   const canEdit =
-    isHr &&
+    keeps &&
     !own &&
-    !TOP.includes(person.role) &&
+    !isTop(person.role) &&
     person.employment_status !== "exited";
   const managers =
-    canEdit && hrSetsManager(person.role)
-      ? await loadManagers(MANAGING_ROLES)
-      : null;
+    canEdit && setsManager ? await loadManagers(MANAGING_ROLES) : null;
   return (
     <>
+      <HrRoleWaits person={person} />
       <Card id="about-details" title="Details">
         <Facts facts={facts} />
       </Card>
       {canEdit ? (
         <Card id="about-edit" title="Edit the record">
-          {hrSetsManager(person.role) && managers === null ? (
+          {setsManager && managers === null ? (
             <p role="status" className="text-sm">
               The list of managers could not be loaded, so the manager cannot be
               changed now.
@@ -307,6 +309,7 @@ async function AboutTab({
           <PersonForm
             id={person.id}
             managers={managers?.filter((m) => m.id !== person.id) ?? null}
+            writesUpdates={writesDailyUpdates(person.role)}
             current={{
               full_name: person.full_name,
               display_name: person.display_name,
@@ -328,16 +331,18 @@ async function AboutTab({
             }}
           />
         </Card>
-      ) : isHr ? (
+      ) : keeps ? (
         <p className="text-muted-foreground text-sm">
           {own
-            ? "Another HR person or the Business Head changes your own record."
+            ? isHr
+              ? "Another HR person or the Business Head changes your own record."
+              : "Nobody changes their own record."
             : person.employment_status === "exited"
               ? "This person has left. Their record stays as it was."
-              : "HR does not change the Founder's or the Business Head's record."}
+              : "The Founder's and the Business Head's records are not changed on this page."}
         </p>
       ) : null}
-      {!own && (changes || reach.manages) ? (
+      {!own && (keeps || reach.manages) ? (
         <Card id="about-move" title="Changing role, or leaving">
           <p className="max-w-prose text-sm">
             Hand over the open work first: tasks, remarks and brands move to
@@ -352,7 +357,7 @@ async function AboutTab({
                 Hand over their work
               </Link>
             </li>
-            {changes ? (
+            {keeps ? (
               <li>
                 <Link
                   href={`/admin/people-roles?person=${person.id}`}

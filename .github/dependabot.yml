@@ -1,0 +1,35 @@
+# Updates of what the app and the workflows are built from (docs/07 section 7, P5-T01 L-1). Each one is a pull request
+# that CI checks like any other; nothing is merged by itself.
+#
+# Not watched here: the Supabase, Netlify and Vercel CLIs (versions in the workflows' env) and the edge functions'
+# imports (deno.json). They are moved by hand.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: Asia/Kolkata
+    open-pull-requests-limit: 3
+    # A release that turns out bad is usually withdrawn within days. Security updates do not wait.
+    cooldown:
+      default-days: 7
+    groups:
+      # Small steps together, a new major version each on its own.
+      web:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: Asia/Kolkata
+    open-pull-requests-limit: 2
+    # Moves the commit and the release in the comment behind it.
+    groups:
+      actions:
+        patterns: ["*"]

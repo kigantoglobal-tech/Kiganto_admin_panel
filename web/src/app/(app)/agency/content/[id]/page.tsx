@@ -12,6 +12,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
 import { enumLabel } from "@/lib/enums";
 import { formatDateTime } from "@/lib/format";
+import { isTop } from "@/lib/top";
 import {
   BackLink,
   Facts,
@@ -53,6 +54,7 @@ import {
   contentAccess,
   editable,
   isLead,
+  isTeamLead,
   needsAccount,
   nextStatuses,
   qcSkipped,
@@ -234,8 +236,8 @@ export default async function PostPage({
   ]);
   const write = rights?.write ?? false;
   const lead = write && isLead(me.role);
-  const teamLead = write && me.role === "team_lead";
-  const top = me.role === "founder" || me.role === "business_head";
+  const teamLead = write && isTeamLead(me.role);
+  const top = isTop(me.role);
   const live = post.published_at !== null;
   const late = qcSkipped(post);
   const internal = post.brand?.kind === "internal";

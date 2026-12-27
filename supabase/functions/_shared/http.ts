@@ -20,7 +20,10 @@ export function fromStatus(status: number): SendResult {
   return { ok: false, retry, detail: `http_${status}` };
 }
 
-/** POST with a timeout. A timeout or network error becomes a retryable result, never an exception. */
+/**
+ * POST with a timeout. A timeout or network error becomes a retryable result, never an exception. So does a
+ * redirect: these addresses never send one, and following it could carry a token to another host.
+ */
 export async function post(
   fetchFn: FetchLike,
   url: string,
@@ -28,7 +31,7 @@ export async function post(
   timeoutMs: number = SEND_TIMEOUT_MS,
 ): Promise<{ status: number } | SendResult> {
   try {
-    const res = await fetchFn(url, { ...init, method: "POST", signal: AbortSignal.timeout(timeoutMs) });
+    const res = await fetchFn(url, { ...init, method: "POST", redirect: "error", signal: AbortSignal.timeout(timeoutMs) });
     // Drain the body so the connection is released; its content is never logged or stored.
     await res.body?.cancel().catch(() => {});
     return { status: res.status };
@@ -40,4 +43,29 @@ export async function post(
       detail: name === "TimeoutError" || name === "AbortError" ? "timeout" : "network",
     };
   }
+}
+
+/** A request's body, or null as soon as it is larger than `limit`, whatever Content-Length says. */
+export async function readBody(req: Request, limit: number): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (Number(req.headers.get("content-length") ?? "0") > limit) return null;
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  const reader = req.body?.getReader();
+  while (reader) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > limit) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    parts.push(value);
+  }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const part of parts) {
+    out.set(part, at);
+    at += part.length;
+  }
+  return out;
 }

@@ -59,14 +59,14 @@ select is(
         order by 1),
   '{}'::text[], 'trigger arguments match the current key, pii comments and secret list of every table (run audit.attach_all() after a spec change)');
 -- Secret-like columns masked on top of pii (architect decision, P1-T05). P1-T04 adds the two hidden
--- columns the audit readers may not read (people.auth_user_id, people_private.documents_due_on).
+-- columns the audit readers may not read (people.auth_user_id, people_private.documents_due_on), and people_private.documents_complete (P5-T01).
 select is(
   array(select s.table_name || '.' || s.column_name from audit.secret_columns() s order by 1),
   array['candidates.name', 'candidates.source', 'integration_connections.secret_ref', 'joiner_setups.draft', 'people.auth_user_id',
-        'people_private.documents_due_on', 'performance_reviews.correction_reason', 'performance_reviews.goals',
+        'people_private.documents_complete', 'people_private.documents_due_on', 'performance_reviews.correction_reason', 'performance_reviews.goals',
         'performance_reviews.improvements', 'performance_reviews.kpi_snapshot', 'performance_reviews.person_comment',
         'performance_reviews.score', 'performance_reviews.strengths', 'push_subscriptions.auth', 'push_subscriptions.p256dh'],
-  'the secret-like column list is exactly push_subscriptions.p256dh, auth, integration_connections.secret_ref, joiner_setups.draft, people.auth_user_id, people_private.documents_due_on, candidates.name, candidates.source and what a performance review says (P4-T05)');
+  'the secret-like column list is exactly push_subscriptions.p256dh, auth, integration_connections.secret_ref, joiner_setups.draft, people.auth_user_id, people_private.documents_complete and documents_due_on, candidates.name, candidates.source and what a performance review says (P4-T05)');
 select is(
   array(select s.table_name || '.' || s.column_name from audit.secret_columns() s
         where not exists (select 1 from pg_attribute a
@@ -138,7 +138,7 @@ on conflict (person_id) do update set personal_email = excluded.personal_email, 
 select is((pg_temp.last_audit()).record_id, 'a0000000-0000-4000-8000-000000000010'::uuid, 'people_private: record_id is person_id');
 select is((pg_temp.last_audit()).after ->> 'personal_email', '[masked]', 'people_private: personal_email masked');
 select is((pg_temp.last_audit()).after ->> 'date_of_birth', '[masked]', 'people_private: date_of_birth masked');
-select is((pg_temp.last_audit()).after ->> 'documents_complete', 'false', 'people_private: other columns kept');
+select is((pg_temp.last_audit()).after ->> 'documents_complete', '[masked]', 'people_private: documents_complete masked too (P5-T01)');
 
 insert into public.push_subscriptions (id, person_id, endpoint, p256dh, auth, user_agent)
 values ('e1000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000008',

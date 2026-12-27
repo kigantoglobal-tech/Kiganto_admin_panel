@@ -138,7 +138,7 @@ describe("what a form shows after a save (QA D1)", () => {
     expect(screen.queryByRole("checkbox")).toBeNull();
     press("Record payment");
     fireEvent.click(
-      await screen.findByRole("checkbox", { name: "This is another payment." }),
+      await screen.findByRole("checkbox", { name: "This is right." }),
     );
     press("Record payment");
     await waitFor(() => expect(answer).toHaveBeenCalledTimes(2));

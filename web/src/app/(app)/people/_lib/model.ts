@@ -1,5 +1,6 @@
 import type { AppRole, EnumValue } from "@/lib/enums";
 import { formatDate } from "@/lib/format";
+import { isTop } from "@/lib/top";
 
 /**
  * People (docs/02 F21, docs/04 §3): the shapes the pages share, and what is
@@ -59,7 +60,7 @@ export function filterDirectory(
 
 /** Roles that may list people who have left (UI only). */
 export function seesLeavers(role: AppRole): boolean {
-  return ["hr", "founder", "business_head"].includes(role);
+  return keepsRecords(role);
 }
 
 /**
@@ -168,6 +169,8 @@ export interface HrRequestRow {
   resolved_at: string | null;
   created_at: string;
   updated_at: string;
+  /** About the Business Head: only the Founder and who wrote it read it. */
+  founder_only: boolean;
 }
 
 /** How an HR request stands against its response time. */
@@ -246,7 +249,12 @@ export function weekdaysText(days: readonly number[] | null): string {
   return names.length === 0 ? "Not recorded" : names.join(", ");
 }
 
-/** The roles whose manager HR changes; for the others the Business Head does (people guard, docs/04 §7). */
+/** Who keeps other people's records as HR does; people_private stays with HR alone. */
+export function keepsRecords(role: AppRole): boolean {
+  return role === "hr" || isTop(role);
+}
+
+/** The roles whose manager HR changes; for the others the Business Head or the Founder does (people guard, docs/04 §7). */
 export function hrSetsManager(role: AppRole): boolean {
   return ["employee", "sales_exec", "talent"].includes(role);
 }

@@ -457,7 +457,7 @@ select is(pg_temp.matrix($q$ select 1 from public.reviews where id = '24200000-0
   pg_temp.want('1 1 1 0 0 0 0 0 1 1 0 0 0 0'), 'H-2 (REST): REVIEW-NOTE-ON-DU for the update''s content readers; not HR');
 -- Attachments (the reviewer's C2 fixtures and REST X4).
 select is(pg_temp.matrix($q$ select 1 from public.attachments where id = '24700000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 0 1 1 0 0 0'), 'H-2: the HR-request attachment for the Employee and HR; not the Founder or the BH');
+  pg_temp.want('1 1 0 0 0 0 0 0 0 1 1 0 0 0'), 'H-2: the HR-request attachment for the Employee and HR; not the Founder or the BH (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ select 1 from public.attachments where id = '24700000-0000-4000-8000-000000000002' $q$),
   pg_temp.want('1 1 1 0 0 0 0 0 1 1 0 0 0 0'), 'H-2: the daily-update attachment for its content readers; not HR');
 select is(pg_temp.matrix($q$ select 1 from public.attachments where id = '24700000-0000-4000-8000-000000000003' $q$),
@@ -476,7 +476,7 @@ select is(pg_temp.matrix($q$ select 1 from public.alert_events where alert_id = 
 select is(pg_temp.matrix($q$ select 1 where public.can_see_record('daily_update', '24100000-0000-4000-8000-000000000010') $q$),
   pg_temp.want('1 1 1 0 0 0 0 0 1 1 0 0 0 0'), 'H-2 (REST rpc): can_see_record(daily_update) false for HR');
 select is(pg_temp.matrix($q$ select 1 where public.can_see_record('hr_request', '24300000-0000-4000-8000-000000000010') $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 0 1 1 0 0 0'), 'H-2: can_see_record(hr_request): the summary''s readers');
+  pg_temp.want('1 1 0 0 0 0 0 0 0 1 1 0 0 0'), 'H-2: can_see_record(hr_request): the summary''s readers (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ select 1 where public.can_see_record('joiner_setup', '24400000-0000-4000-8000-000000000001') $q$),
   pg_temp.want('0 0 0 0 0 0 0 0 0 0 1 0 0 0'), 'H-2: can_see_record(joiner_setup): the private step''s readers (HR)');
 select is(pg_temp.matrix($q$ select 1 where public.can_see_record('work_sheet', '24500000-0000-4000-8000-000000000010') $q$),
@@ -501,7 +501,7 @@ select is(pg_temp.matrix($q$
 select is(pg_temp.matrix($q$
     select x.id from public.daily_updates x where exists (select 1 from private.daily_updates_hidden(x.id)) and not public.can_see_record('daily_update', x.id)
     union all select x.id from public.hr_requests x where exists (select 1 from private.hr_requests_hidden(x.id)) and not public.can_see_record('hr_request', x.id)
-    union all select x.id from public.joiner_setups x where exists (select 1 from private.joiner_setups_hidden(x.id)) and not public.can_see_record('joiner_setup', x.id)
+    union all select x.id from public.joiner_setups x where exists (select 1 from private.joiner_setups_hidden(x.id)) and not public.is_top() and not public.can_see_record('joiner_setup', x.id)
     union all select x.id from public.work_sheets x where exists (select 1 from private.work_sheets_hidden(x.id)) and not public.can_see_record('work_sheet', x.id)
     union all select x.id from public.candidates x where exists (select 1 from private.candidates_hidden(x.id)) and not public.can_see_record('candidate', x.id)
     union all select x.id from public.leave_requests x where exists (select 1 from private.leave_requests_hidden(x.id)) and not public.can_see_record('leave_request', x.id)
@@ -509,7 +509,7 @@ select is(pg_temp.matrix($q$
     union all select x.id from public.opportunities x where exists (select 1 from private.opportunities_hidden(x.id)) and not public.can_see_record('opportunity', x.id)
     union all select x.id from public.proposals x where exists (select 1 from private.proposals_hidden(x.id)) and not public.can_see_record('proposal', x.id)
     union all select x.id from public.contracts x where exists (select 1 from private.contracts_hidden(x.id)) and not public.can_see_record('contract', x.id) $q$),
-  pg_temp.everyone('0'), 'H-2 control: every record whose hidden columns the caller reads passes can_see_record');
+  pg_temp.everyone('0'), 'H-2 control: every record whose hidden columns the caller reads passes can_see_record (P2-T11: but a joiner sheet for the Founder and the Business Head, who fill the sheet and not the private files on it)');
 
 -- =====================================================================================================
 -- H-2: private.can_read_record_content, as P1-T09 calls it. P1-T09's definer functions (notify(), the
@@ -535,7 +535,7 @@ select is(current_user::text, 'postgres', 'H-2 (P1-T09 path): these checks run a
 select is(pg_temp.content_matrix('daily_update', '24100000-0000-4000-8000-000000000010'),
   pg_temp.want('1 1 1 0 0 0 0 0 1 1 0 0 0 0'), 'can_read_record_content(daily_update): the author, their line, top; not HR');
 select is(pg_temp.content_matrix('hr_request', '24300000-0000-4000-8000-000000000010'),
-  pg_temp.want('0 0 0 0 0 0 0 0 0 1 1 0 0 0'), 'can_read_record_content(hr_request): the person and HR; not the Founder or the BH');
+  pg_temp.want('1 1 0 0 0 0 0 0 0 1 1 0 0 0'), 'can_read_record_content(hr_request): the person and HR; not the Founder or the BH (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.content_matrix('joiner_setup', '24400000-0000-4000-8000-000000000001'),
   pg_temp.want('0 0 0 0 0 0 0 0 0 0 1 0 0 0'), 'can_read_record_content(joiner_setup): HR only; not the planned manager');
 select is(pg_temp.content_matrix('work_sheet', '24500000-0000-4000-8000-000000000010'),
@@ -617,7 +617,10 @@ end $$;
 create function pg_temp.content_visible(tbl text, r uuid) returns boolean language plpgsql as $$
 declare v boolean := true;
 begin
-  if tbl = 'people' then
+  -- P2-T11: the files and remarks on a joiner sheet stay HR's, though the Founder and the Business Head fill it.
+  if tbl = 'joiner_setups' and public.is_top() then
+    v := false;
+  elsif tbl = 'people' then
     execute 'select exists (select 1 from private.people_private_hidden($1))' into v using r;
   elsif to_regprocedure(format('private.%I(uuid)', tbl || '_hidden')) is not null then
     execute format('select exists (select 1 from private.%I($1))', tbl || '_hidden') into v using r;
@@ -688,7 +691,7 @@ select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
 update public.tasks set status = 'submitted', deliverable_url = 'https://drive.example.test/r2-brief'
 where id = 'd0000000-0000-4000-8000-000000000001';
 select is(pg_temp.matrix($q$ update public.tasks set status = 'approved' where id = 'd0000000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 1 1 0 0 0 0 1 1 42501 0 0 0 0'), 'M-2 (REST X6): task 1 approved by its writers, never by its assignee');
+  pg_temp.want('1 1 1 0 0 0 0 1 1 42501 0 0 0 0'), 'M-2 (REST X6): task 1 approved by its writers, never by its assignee (P2-T11: the Founder too)');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000010',
     $q$ update public.tasks set first_pass = true where id = 'd0000000-0000-4000-8000-000000000001' $q$),
   '42501', 'M-2: the assignee cannot set first_pass');
@@ -724,8 +727,8 @@ select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
 -- requester (and holds a grant on performance ads here).
 select is(pg_temp.matrix($q$ update public.handoffs set status = 'accepted', accepted_by = public.current_person_id(), accepted_at = now()
                              where id = '24d00000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 1 42501 42501 0 0 0 0 42501 0 0 0 0 0'),
-  'M-2 (W1): HO1 accepted by the receiving side; not the requester (TL), not the OH; not the DMH, who holds the TL''s delegation (P1-T04m R2-L2)');
+  pg_temp.want('1 1 42501 42501 0 0 0 0 42501 0 0 0 0 0'),
+  'M-2 (W1): HO1 accepted by the receiving side; not the requester (TL), not the OH; not the DMH, who holds the TL''s delegation (P1-T04m R2-L2) (P2-T11: the Founder too)');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000015',
     $q$ update public.handoffs set status = 'accepted', accepted_by = public.current_person_id(), accepted_at = now()
         where id = '24d00000-0000-4000-8000-000000000001' $q$),
@@ -783,7 +786,7 @@ select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
     $q$ update public.performance_reviews set score = 4.0 where id = '24f00000-0000-4000-8000-000000000002' $q$),
   '42501', 'M-3 (P4-T05): after submission the reviewer (TL) does not change the score either: a correction is a new version');
 select is(pg_temp.matrix($q$ update public.performance_reviews set status = 'draft' where id = '24f00000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 42501 42501 42501 0 0 0'), 'M-3 (P4-T05): after submission nobody takes the review back to draft');
+  pg_temp.want('42501 42501 0 0 0 0 0 0 42501 42501 42501 0 0 0'), 'M-3 (P4-T05): after submission nobody takes the review back to draft (P2-T11: the Founder and the Business Head reach the row now, and the guard refuses them)');
 
 -- =====================================================================================================
 -- The coordinator's round 2 decisions on the QA report (orchestration/reports/P1-T04-qa.md, round 1
@@ -814,14 +817,14 @@ select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000011',
 insert into public.imports (id, sheet, file_name, created_by) values
   ('25100000-0000-4000-8000-000000000001', 'invoices', 'invoices.csv', 'a0000000-0000-4000-8000-000000000013');
 select is(pg_temp.matrix($q$ select 1 from (select public.import_start('invoices', 'invoices.csv') r) x where r ->> 'ok' = 'true' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 0 0 0 0 1 1'),
-  'D-2: invoices.csv: Finance ("import billing") and the Portal Admin; not the AM, TL, Sales Ops or HR');
+  pg_temp.want('1 1 0 0 0 0 0 0 0 0 0 0 1 1'),
+  'D-2: invoices.csv: Finance ("import billing") and the Portal Admin; not the AM, TL, Sales Ops or HR (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ select 1 from (select public.import_start('payments', 'payments.csv') r) x where r ->> 'ok' = 'true' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 0 0 0 0 1 1'),
-  'D-2: payments.csv: Finance and the Portal Admin');
+  pg_temp.want('1 1 0 0 0 0 0 0 0 0 0 0 1 1'),
+  'D-2: payments.csv: Finance and the Portal Admin (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ select 1 from (select public.import_start('people', 'people.csv') r) x where r ->> 'ok' = 'true' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 0 0 1 0 0 1'),
-  'D-2: people.csv: HR ("import people") and the Portal Admin');
+  pg_temp.want('1 1 0 0 0 0 0 0 0 0 1 0 0 1'),
+  'D-2: people.csv: HR ("import people") and the Portal Admin (P2-T11: the Founder and the Business Head too)');
 -- P1-T24 (user decision 2026-12-24): the Founder, the Business Head and the leads and heads also upload
 -- brands.csv (rows still written as the uploader: supabase/tests/imports/brand_uploads.test.sql).
 select is(pg_temp.matrix($q$ select 1 from (select public.import_start('brands', 'brands.csv') r) x where r ->> 'ok' = 'true' $q$),
@@ -844,8 +847,8 @@ select is(pg_temp.matrix($q$ select 1 from public.imports where id = '25100000-0
 select is(pg_temp.matrix(format($q$ insert into public.handoffs (from_department_id, to_department_id, requested_by, due_on)
     select p.department_id, %L, p.id, '2027-01-09' from public.people p
     where p.id = public.current_person_id() and p.department_id is not null $q$, pg_temp.dept('studio'))),
-  pg_temp.want('42501 1 0 1 42501 42501 42501 1 1 1 42501 42501 42501 0'),
-  'D-3: handoffs filed by the Tasks-and-projects writers only (BH, OH, AM, TL, Employee)');
+  pg_temp.want('1 1 0 1 42501 42501 42501 1 1 1 42501 42501 42501 0'),
+  'D-3: handoffs filed by the Tasks-and-projects writers only (BH, OH, AM, TL, Employee) (P2-T11: the Founder too)');
 
 -- ---- QA D-4: the Founder decides only as direct manager or as the Team Lead's manager (Q-19) ---------
 -- tl3 (fictional) is a Team Lead of SEO who reports to the Founder; e3 (fictional) reports to tl3. LB is
@@ -866,14 +869,14 @@ from unnest(array[2, 16, 17]) n;
 insert into public.access_requests (id, person_id, scope_type, scope_id, reason) values
   ('25300000-0000-4000-8000-000000000017', 'a0000000-0000-4000-8000-000000000017', 'brand', 'b0000000-0000-4000-8000-000000000005', 'need it');
 select is(pg_temp.matrix($q$ update public.leave_requests set status = 'approved' where id = '24a00000-0000-4000-8000-000000000010' $q$),
-  pg_temp.want('42501 1 1 0 0 0 0 0 1 42501 42501 0 0 0'),
-  'D-4: the Employee''s leave: the line below the Founder decides (TL, DMH, BH); the Founder does not (HR: M-1 delegation)');
+  pg_temp.want('1 1 1 0 0 0 0 0 1 42501 42501 0 0 0'),
+  'D-4: the Employee''s leave: the line below the Founder decides (TL, DMH, BH); the Founder does not (HR: M-1 delegation) (P2-T11: the Founder too)');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000001',
     $q$ select 1 from public.leave_requests where id = '24a00000-0000-4000-8000-000000000010' $q$),
   '1', 'D-4 control: the Founder still reads the Employee''s leave');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000001',
     $q$ update public.access_requests set status = 'approved' where id = '24900000-0000-4000-8000-000000000010' $q$),
-  '0', 'D-4: the Founder does not decide the Employee''s access request');
+  '1', 'P2-T11 (D-4 before): the Founder decides the Employee''s access request too');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000001',
     $q$ update public.leave_requests set status = 'approved' where id = '25200000-0000-4000-8000-000000000002' $q$),
   '1', 'D-4: the Founder decides the Business Head''s leave (direct manager)');
@@ -888,7 +891,7 @@ select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000001',
   '1', 'D-4: the Founder decides e3''s access request (Q-19 cover)');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000001',
     $q$ update public.leave_requests set status = 'cancelled' where id = '24a00000-0000-4000-8000-000000000009' $q$),
-  '42501', 'D-4: nor does the Founder cancel the TL''s leave (the TL reports to the DMH)');
+  '1', 'P2-T11 (D-4 before): and cancels the TL''s leave (the TL reports to the DMH)');
 
 -- ---- QA D-5: a head reads the KPI targets of the department they lead (docs/04 §3) -------------------
 -- KS: a target of the sales department, which the Head of Sales leads (seed). KF: one of finance, led
@@ -952,8 +955,8 @@ select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000002',
 -- from HR) nor guard_performance_reviews (the subject only acknowledges) also covers.
 select is(pg_temp.matrix($q$ update public.performance_reviews set reviewer_id = person_id
                              where id = '24f00000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 42501 0 42501 0 0 0'),
-  'M-3: nobody makes the subject the reviewer of their own review on update (HR and the TL refused)');
+  pg_temp.want('42501 42501 0 0 0 0 0 0 42501 0 42501 0 0 0'),
+  'M-3: nobody makes the subject the reviewer of their own review on update (HR and the TL refused) (P2-T11: the Founder and the Business Head reach the row now, and the guard refuses them)');
 
 select * from finish();
 rollback;

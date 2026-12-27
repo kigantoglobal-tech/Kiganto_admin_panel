@@ -1,6 +1,6 @@
 // attachment-check, mocked (no network calls): the caller's reads, the service role's two writes, CORS.
 import { assert, assertEquals } from "@std/assert";
-import { type AttachmentRow, type Deps, handle, HEAD_BYTES, MISMATCH_MESSAGE, originCheck, readAtMost } from "./handler.ts";
+import { type AttachmentRow, type Deps, handle, HEAD_BYTES, MAX_BODY, MISMATCH_MESSAGE, originCheck, readAtMost } from "./handler.ts";
 
 const PATH = "thread/09000000-0000-4000-8000-000000000001/0a000000-0000-4000-8000-000000000001/brief.pdf";
 const JWT = "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln";
@@ -109,6 +109,10 @@ Deno.test("refused before any read: not POST 405, no bearer 401, bad body or pat
     [post({ path: "thread/../../secret" }), 400],
     [post({ path: "other/09000000-0000-4000-8000-000000000001/0a000000-0000-4000-8000-000000000001/a.pdf" }), 400],
     [post({ path: `${PATH}/x` }), 400],
+    [post("null"), 400],
+    [post(""), 400],
+    // Larger than any path: not read to its end (P5-T01 L-4).
+    [post({ path: PATH, more: "x".repeat(MAX_BODY) }), 413],
   ];
   for (const [req, status] of cases) {
     const f = fakes();

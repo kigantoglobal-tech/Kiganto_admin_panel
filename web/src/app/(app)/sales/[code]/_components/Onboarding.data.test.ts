@@ -104,9 +104,13 @@ describe("the onboarding of a deal", () => {
       choices: [{ id: "b1" }],
     });
     expect(filters).toContain("brands.account_manager_id=me");
-    for (const role of ["sales_exec", "sales_ops", "founder", "finance"]) {
+    for (const role of ["sales_exec", "sales_ops", "finance"]) {
       as(role);
       expect(await loadOnboarding(before)).toMatchObject({ choices: null });
     }
+    as("founder");
+    expect(await loadOnboarding(before)).toMatchObject({
+      choices: [{ id: "b1" }],
+    });
   });
 });

@@ -29,7 +29,7 @@ const item = {
 };
 
 describe("who opens and files (docs/04 §3)", () => {
-  it("lets the eight delivery and management roles read, and three file", () => {
+  it("lets the eight delivery and management roles read, and five file", () => {
     const roles = ENUM_VALUES.app_role;
     expect(roles.filter((r) => !studioAccess(r)).sort()).toEqual(
       [
@@ -42,8 +42,10 @@ describe("who opens and files (docs/04 §3)", () => {
       ].sort(),
     );
     expect(roles.filter(filesStudioItems).sort()).toEqual([
+      "business_head",
       "digital_marketing_head",
       "employee",
+      "founder",
       "team_lead",
     ]);
   });

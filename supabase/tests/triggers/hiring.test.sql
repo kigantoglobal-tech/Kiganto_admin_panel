@@ -93,9 +93,9 @@ select is(pg_temp.all14(format('insert into public.requisitions (department_id, 
 select is(pg_temp.act(2, format('insert into public.requisitions (department_id, role_title, requested_by, approved_by) values (%L, ''X'', %L, %L)', pg_temp.dept('social_media'), pg_temp.p(2), pg_temp.p(2))),
   '42501: requisitions: a requisition starts as a draft and waits for approval', 'requisition: nor with an approver');
 select is(pg_temp.all14(format('update public.requisitions set status = ''approved'', approved_by = public.current_person_id() where id = %L', pg_temp.i(1))),
-  '0 42501 0 0 0 0 0 0 42501 0 0 42501 0 0', 'requisition: no direct write approves one');
+  '42501 42501 0 0 0 0 0 0 42501 0 0 42501 0 0', 'requisition: no direct write approves one (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.all14(format('update public.requisitions set requested_by = %L where id = %L', pg_temp.p(12), pg_temp.i(1))),
-  '0 42501 0 0 0 0 0 0 42501 0 0 42501 0 0', 'requisition: whoever raised it stays');
+  '42501 42501 0 0 0 0 0 0 42501 0 0 42501 0 0', 'requisition: whoever raised it stays (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.act(9, format('update public.requisitions set reason = ''CTC 6 LPA'' where id = %L', pg_temp.i(1))),
   '22023: Reason: salary does not go in the panel; leave it out', 'requisition: no salary in the reason');
 select is(pg_temp.act(9, format('update public.requisitions set role_title = '' '' where id = %L', pg_temp.i(1))), '22023: requisitions: a role is required', 'requisition: a role is required');
@@ -152,7 +152,7 @@ select is(pg_temp.act(2, format('update public.requisitions set urgency = ''low'
 create function pg_temp.st(r int, seen text, "to" text, note text default null) returns text language sql as $$
   select format('select public.move_requisition(%L, %L, %L, %L)', pg_temp.i(r), seen, "to", note);
 $$;
-select is(pg_temp.all14(pg_temp.st(1, 'approved', 'open')), '42501 1 22023 22023 22023 22023 22023 22023 42501 22023 42501 1 22023 22023', 'status: Talent and the Business Head open it; whoever cannot read it is told nothing');
+select is(pg_temp.all14(pg_temp.st(1, 'approved', 'open')), '1 1 22023 22023 22023 22023 22023 22023 42501 22023 42501 1 22023 22023', 'status: Talent and the Business Head open it; whoever cannot read it is told nothing (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.act(12, pg_temp.st(1, 'approved', 'filled')), '22023: move_requisition: not a next step', 'status: not filled before it was open');
 select is(pg_temp.act(12, pg_temp.st(1, 'approved', 'open')), 'ok', 'status: open');
 select is(pg_temp.act(2, pg_temp.st(1, 'approved', 'on_hold', 'Budget')), '55000: move_requisition: changed since you opened it', 'status: a second session on the old status is refused');
@@ -176,13 +176,13 @@ select is(pg_temp.act(12, pg_temp.cand(12, 1, 'X', 'not an email')), '22023: can
 select is(pg_temp.act(12, pg_temp.cand(12, 1, '4111 1111 1111 1111', null)) ~ '^22023: Name: this looks like a card', true, 'candidate: no card number as a name');
 select is(pg_temp.act(12, format('insert into public.candidates (requisition_id, name, stage) values (%L, ''X'', ''offer'')', pg_temp.i(1))), '42501: candidates: a candidate starts as sourced', 'candidate: no head start');
 select is(pg_temp.act(12, format('insert into public.candidates (requisition_id, name, owner_id) values (%L, ''X'', %L)', pg_temp.i(1), pg_temp.p(10))), '22023: candidates: the recruiter is someone in Talent or the Business Head', 'candidate: a recruiter who may see them');
-select is(pg_temp.all14(format('update public.candidates set stage = ''screened'' where id = %L', pg_temp.i(10))), '0 42501 0 0 0 0 0 0 42501 0 42501 42501 0 0', 'candidate: no direct stage');
-select is(pg_temp.all14(format('update public.candidates set joining_on = ''2027-01-01'', offer_accepted = true, joined = true where id = %L', pg_temp.i(10))), '0 42501 0 0 0 0 0 0 42501 0 42501 42501 0 0', 'candidate: no direct offer or joining');
-select is(pg_temp.all14(format('update public.candidates set source = ''LinkedIn'' where id = %L', pg_temp.i(10))), '0 1 0 0 0 0 0 0 42501 0 42501 1 0 0', 'candidate: Talent and the Business Head change the details; HR reads (docs/04 §3)');
+select is(pg_temp.all14(format('update public.candidates set stage = ''screened'' where id = %L', pg_temp.i(10))), '42501 42501 0 0 0 0 0 0 42501 0 42501 42501 0 0', 'candidate: no direct stage (P2-T11: the Founder and the Business Head too)');
+select is(pg_temp.all14(format('update public.candidates set joining_on = ''2027-01-01'', offer_accepted = true, joined = true where id = %L', pg_temp.i(10))), '42501 42501 0 0 0 0 0 0 42501 0 42501 42501 0 0', 'candidate: no direct offer or joining (P2-T11: the Founder and the Business Head too)');
+select is(pg_temp.all14(format('update public.candidates set source = ''LinkedIn'' where id = %L', pg_temp.i(10))), '1 1 0 0 0 0 0 0 42501 0 42501 1 0 0', 'candidate: Talent and the Business Head change the details; HR reads (docs/04 §3) (P2-T11: the Founder and the Business Head too)');
 
 -- save_candidate: changed fields only, and only over what the person saw.
 create function pg_temp.sv(was jsonb, "new" jsonb) returns text language sql as $$ select format('select public.save_candidate(%L, %L, %L)', pg_temp.i(10), was, "new") $$;
-select is(pg_temp.all14(pg_temp.sv('{"source": "Referral"}', '{"source": "LinkedIn"}')), '42501 1 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501', 'save: who');
+select is(pg_temp.all14(pg_temp.sv('{"source": "Referral"}', '{"source": "LinkedIn"}')), '1 1 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501', 'save: who (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.act(12, pg_temp.sv('{"source": "Referral", "email": "asha.t407@example.test"}', '{"source": "LinkedIn", "email": "asha.t407@example.test"}')), 'ok', 'save: one field');
 select is(pg_temp.act(2, pg_temp.sv('{"source": "Referral", "name": "Asha T407"}', '{"source": "Event", "name": "Asha T407"}')), '55000: save_candidate: changed since you opened it', 'save: a second session with the old value does not overwrite it');
 select is(pg_temp.act(2, pg_temp.sv('{"source": "Referral", "name": "Asha T407"}', '{"source": "Referral", "name": "Asha Rao T407"}')), 'ok', 'save: another field of the same old form is fine');
@@ -191,8 +191,8 @@ select is(pg_temp.act(12, pg_temp.sv('{}', jsonb_build_object('consent_on', pg_t
 
 -- Stages: forward, back, out and in again, with history.
 select is((select string_agg(n || ':' || pg_temp.act(n, format('select public.candidate_moves(%L)::text', pg_temp.i(10))), ' ' order by n) from unnest(array[1, 2, 3, 9, 10, 11, 12, 14]) n),
-  '1:{} 2:{screened,rejected,withdrawn} 3:ok 9:{screened,rejected,withdrawn} 10:ok 11:{} 12:{screened,rejected,withdrawn} 14:ok', 'moves: what each may do with a sourced candidate');
-select is(pg_temp.all14(format('select public.move_candidate(%L, ''sourced'', ''screened'')', pg_temp.i(10))), '42501 1 22023 22023 22023 22023 22023 22023 1 22023 42501 1 22023 22023', 'move: who; whoever cannot see the candidate is told there is none');
+  '1:{screened,rejected,withdrawn} 2:{screened,rejected,withdrawn} 3:ok 9:{screened,rejected,withdrawn} 10:ok 11:{} 12:{screened,rejected,withdrawn} 14:ok', 'moves: what each may do with a sourced candidate (P2-T11: the Founder and the Business Head too)');
+select is(pg_temp.all14(format('select public.move_candidate(%L, ''sourced'', ''screened'')', pg_temp.i(10))), '1 1 22023 22023 22023 22023 22023 22023 1 22023 42501 1 22023 22023', 'move: who; whoever cannot see the candidate is told there is none (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.mv(12, 10, 'sourced', 'offer'), '42501: move_candidate: not a next step for you', 'move: no jump');
 select is(pg_temp.mv(12, 10, 'sourced', 'screened'), 'ok', 'move: forward');
 select is(pg_temp.mv(9, 10, 'sourced', 'rejected', 'No'), '55000: move_candidate: moved since you opened it', 'move: a second session on the old stage is refused');
@@ -217,7 +217,7 @@ create function pg_temp.bk(iv uuid, who int[], h numeric, why text default null,
     (select array_agg(pg_temp.p(x)) from unnest(who) x), why, seen);
 $$;
 create function pg_temp.iv() returns uuid language sql stable as $$ select id from public.interviews where candidate_id = pg_temp.i(10) order by created_at, id limit 1 $$;
-select is(pg_temp.all14(pg_temp.bk(pg_temp.iv(), '{9,11}', 48)), '42501 1 42501 42501 42501 42501 42501 42501 1 42501 42501 1 42501 42501', 'book: Talent, the Business Head and the hiring Team Lead');
+select is(pg_temp.all14(pg_temp.bk(pg_temp.iv(), '{9,11}', 48)), '1 1 42501 42501 42501 42501 42501 42501 1 42501 42501 1 42501 42501', 'book: Talent, the Business Head and the hiring Team Lead (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.act(12, pg_temp.bk(pg_temp.iv(), '{9,10}', 48)), '22023: book_interview: an interviewer is someone who may see this candidate', 'book: an employee is no interviewer (docs/04 §3)');
 select is(pg_temp.act(12, pg_temp.bk(pg_temp.iv(), '{3}', 48)), '22023: book_interview: an interviewer is someone who may see this candidate', 'book: nor a head whom docs/04 does not name');
 select is(pg_temp.act(12, pg_temp.bk(pg_temp.iv(), null, 48)), '22023: book_interview: 1 to 10 interviewers', 'book: with an interviewer');
@@ -258,7 +258,7 @@ select is(pg_temp.all14('update public.candidate_stages set moved_at = now()') |
   array_to_string(array_fill('42501'::text, array[14]), ' ') || ' / ' || array_to_string(array_fill('42501'::text, array[14]), ' ') || ' / ' || array_to_string(array_fill('42501'::text, array[14]), ' '), 'and none is written directly');
 select is(pg_temp.all14('select * from public.hiring_interviews()'), '1 1 0 0 0 0 0 0 1 0 1 1 0 0', 'hiring_interviews: for those who read the candidate');
 select is(pg_temp.all14(format('select * from public.candidate_history(%L)', pg_temp.i(10))), '5 5 0 0 0 0 0 0 5 0 5 5 0 0', 'candidate_history: the same people');
-select is(pg_temp.all14(format('select * from public.hiring_interviewers(%L)', pg_temp.i(10))), '0 5 0 0 0 0 0 0 5 0 0 5 0 0', 'hiring_interviewers: for those who book');
+select is(pg_temp.all14(format('select * from public.hiring_interviewers(%L)', pg_temp.i(10))), '5 5 0 0 0 0 0 0 5 0 0 5 0 0', 'hiring_interviewers: for those who book (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.act(12, format('select string_agg(right(id::text, 2), '','' order by id) from public.hiring_interviewers(%L)', pg_temp.i(10))), '01,02,09,11,12', 'hiring_interviewers: exactly the people docs/04 §3 names for this department');
 select is((select string_agg(n || ' ' || d.code, ', ' order by n, d.code) from generate_series(1, 14) n cross join public.departments d
            where private.reads_hiring(pg_temp.p(n), d.id) and pg_temp.act(n, format('select public.can_see_requisition(%L)::text', d.id)) <> 'true'), null,
@@ -364,7 +364,7 @@ select is(pg_temp.panel(70) || ' ' || private.owes_feedback(pg_temp.i(70), pg_te
 select is(pg_temp.b2(12, 60, 70, '{9,12}', 500) ~ '"saved": true', true, 'Q-5: and may come back');
 select is(private.owes_feedback(pg_temp.i(70), pg_temp.p(12)), true, 'Q-5: then they owe it again');
 select is(pg_temp.act(2, format('select public.cancel_interview(%L, ''old'')', pg_temp.i(70))), '55000: cancel_interview: changed since you opened it', 'Q-8: not over a change');
-select is(pg_temp.all14(format('select public.cancel_interview(%L, %L)', pg_temp.i(70), private.interview_version(pg_temp.i(70)))), '42501 1 42501 42501 42501 42501 42501 42501 1 42501 42501 1 42501 42501', 'Q-8: whoever may book calls it off, also when someone else booked it');
+select is(pg_temp.all14(format('select public.cancel_interview(%L, %L)', pg_temp.i(70), private.interview_version(pg_temp.i(70)))), '1 1 42501 42501 42501 42501 42501 42501 1 42501 42501 1 42501 42501', 'Q-8: whoever may book calls it off, also when someone else booked it (P2-T11: the Founder and the Business Head too)');
 update public.people set employment_status = 'exited' where id = pg_temp.p(12);
 select is(pg_temp.act(2, format('select public.cancel_interview(%L, %L)', pg_temp.i(70), private.interview_version(pg_temp.i(70)))), 'ok', 'Q-8: the one who booked it has left');
 update public.people set employment_status = 'active' where id = pg_temp.p(12);

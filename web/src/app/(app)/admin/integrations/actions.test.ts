@@ -124,13 +124,13 @@ describe("saveConnection", () => {
     warn.mockRestore();
   });
 
-  it.each(["founder", "business_head", "employee"] as const)(
+  it.each(["hr", "digital_marketing_head", "employee"] as const)(
     "%s: nothing is sent",
     async (role) => {
       requireMe.mockResolvedValue(meFor(role));
       await expect(saveConnection(EDIT)).resolves.toEqual({
         ok: false,
-        message: "Only the Portal Admin changes connections.",
+        message: "Your role does not change connections.",
       });
       await expect(disconnect(ID)).resolves.toMatchObject({ ok: false });
       expect(calls).toEqual([]);

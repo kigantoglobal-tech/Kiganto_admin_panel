@@ -139,7 +139,9 @@ export async function ToSend({
                           }
                         >
                           {formatDate(row.due_by, {
-                            missing: "Started after the due day",
+                            missing: contract?.imported_on?.startsWith(month)
+                              ? "Loaded this month, not asked for"
+                              : "Started after the due day",
                           })}
                           {late ? " · late" : ""}
                         </span>

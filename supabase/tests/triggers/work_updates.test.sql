@@ -384,8 +384,8 @@ select is(pg_temp.val_as(pg_temp.p(10), 'select count(*)::text from public.weekl
 select is(pg_temp.val_as(pg_temp.p(11), 'select count(*)::text from public.weekly_summary_board(4)'), '0',
   'weekly board as HR: nothing (docs/04 §3 gives HR no weekly summaries)');
 select is(pg_temp.val_as(pg_temp.p(1), format($q$ select count(*)::text || ' ' || bool_or(can_write)::text
-    from public.weekly_summary_board(2) where department_id = %L $q$, pg_temp.dept('social_media'))), '2 false',
-  'weekly board as the Founder: reads, does not write');
+    from public.weekly_summary_board(2) where department_id = %L $q$, pg_temp.dept('social_media'))), '2 true',
+  'weekly board as the Founder: reads and writes (P2-T11)');
 
 -- A summary's remark: its own record, read as the summary.
 create temp table ws1 on commit drop as

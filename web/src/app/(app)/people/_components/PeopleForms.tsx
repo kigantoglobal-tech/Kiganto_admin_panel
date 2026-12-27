@@ -12,6 +12,7 @@ import {
   askHr,
   askLeave,
   assignPolicy,
+  giveRequestToHr,
   moveHrRequest,
   moveLeave,
   type PeopleFormState,
@@ -93,7 +94,7 @@ export function AskLeaveForm() {
         id="leave-reason"
         label="Reason (optional)"
         error={f.reason}
-        hint="Your managers and HR read it. Your team sees only that you are away."
+        hint="Your managers, HR, the Business Head and the Founder read it. Your team sees only that you are away."
       >
         <textarea
           id="leave-reason"
@@ -191,15 +192,61 @@ export function LeaveButtons({
 
 // -------------------------------------------------------------- HR requests
 
-export function AskHrForm() {
+/**
+ * founder: whether a request can go to the Founder alone (user decision,
+ * 2026-12-27). "no": the Founder and the Business Head, who are not offered it;
+ * "nobody": no Founder can sign in, or it could not be asked.
+ */
+export function AskHrForm({ founder }: { founder: "yes" | "no" | "nobody" }) {
   const [state, action, pending] = useActionState(askHr, {});
+  const [readers, setReaders] = useState<"hr" | "founder">(
+    state.values?.readers === "founder" ? "founder" : "hr",
+  );
+  const alone = founder === "yes" && readers === "founder";
   return (
     <form action={action} className={FORM} aria-label="Ask HR">
+      {founder === "no" ? (
+        <input type="hidden" name="readers" value="hr" />
+      ) : (
+        <fieldset className="flex flex-col gap-2 text-sm">
+          <legend className="mb-2 font-medium">Who reads it?</legend>
+          <label className="flex items-start gap-2">
+            <input
+              type="radio"
+              name="readers"
+              value="hr"
+              checked={!alone}
+              onChange={() => setReaders("hr")}
+              className="mt-1"
+            />
+            <span>HR, the Business Head and the Founder read it.</span>
+          </label>
+          <label className="flex items-start gap-2">
+            <input
+              type="radio"
+              name="readers"
+              value="founder"
+              checked={alone}
+              disabled={founder === "nobody"}
+              onChange={() => setReaders("founder")}
+              className="mt-1"
+            />
+            <span>
+              This is about the Business Head. Only the Founder will read it.
+            </span>
+          </label>
+          <p className="text-muted-foreground">
+            {founder === "nobody"
+              ? "It cannot go to the Founder alone now: no Founder can sign in. It would be read by nobody."
+              : "This cannot be changed after you send it. The Founder may give it to HR later, and you are told if that happens."}
+          </p>
+        </fieldset>
+      )}
       <Field
         id="hr-summary"
         label="What do you need?"
         error={state.fields?.summary}
-        hint="Only HR reads this. Never write salary, bank, PAN or Aadhaar details."
+        hint={`${alone ? "Only the Founder reads this" : "HR, the Business Head and the Founder read this"}. Never write salary, bank, PAN or Aadhaar details.`}
       >
         <textarea
           id="hr-summary"
@@ -214,10 +261,61 @@ export function AskHrForm() {
       <Message state={state} />
       <div>
         <Button type="submit" disabled={pending}>
-          {pending ? "Sending" : "Send to HR"}
+          {pending ? "Sending" : alone ? "Send to the Founder" : "Send to HR"}
         </Button>
       </div>
     </form>
+  );
+}
+
+/** The Founder, on a request that only the Founder reads. */
+export function GiveToHrForm({
+  id,
+  seen,
+  about,
+}: {
+  id: string;
+  seen: string;
+  about: string;
+}) {
+  const [state, action, pending] = useActionState(giveRequestToHr, {});
+  return (
+    <details>
+      <summary
+        className="text-link cursor-pointer underline-offset-4 hover:underline"
+        aria-label={`Give it to HR, ${about}`}
+      >
+        Give it to HR
+      </summary>
+      <form
+        action={action}
+        className="mt-2 flex max-w-prose flex-col gap-3"
+        aria-label={`Give it to HR, ${about}`}
+      >
+        <p className="text-status-critical">
+          HR and the Business Head can read all of it from then on. This cannot
+          be taken back, and the person is told.
+        </p>
+        <input type="hidden" name="id" value={id} />
+        <input type="hidden" name="seen" value={seen} />
+        <label className="flex items-start gap-2">
+          <input
+            type="checkbox"
+            name="sure"
+            value="yes"
+            required
+            className="mt-1"
+          />
+          <span>I want HR and the Business Head to read it.</span>
+        </label>
+        <Message state={state} />
+        <div>
+          <Button type="submit" variant="outline" disabled={pending}>
+            {pending ? "Giving it to HR" : "Give it to HR now"}
+          </Button>
+        </div>
+      </form>
+    </details>
   );
 }
 
@@ -365,9 +463,12 @@ export function PersonForm({
   id,
   current,
   managers,
+  writesUpdates = true,
 }: {
   id: string;
   current: PersonStart;
+  /** False for a role that writes no daily updates: then none is asked of them. */
+  writesUpdates?: boolean;
   /** Null when HR does not set this person's manager (docs/04 §7). */
   managers: Place[] | null;
 }) {
@@ -493,18 +594,22 @@ export function PersonForm({
             <p className="text-status-critical text-sm">{f.working_days}</p>
           ) : null}
         </fieldset>
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            name="daily_update_required"
-            defaultChecked={
-              v
-                ? v.daily_update_required === "on"
-                : start.daily_update_required === true
-            }
-          />
-          Must send a daily update
-        </label>
+        {writesUpdates ? (
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              name="daily_update_required"
+              defaultChecked={
+                v
+                  ? v.daily_update_required === "on"
+                  : start.daily_update_required === true
+              }
+            />
+            Must send a daily update
+          </label>
+        ) : (
+          <p className="text-sm">This role writes no daily updates.</p>
+        )}
       </div>
       <Message state={state} />
       <FilledNotice filled={filled} state={state} />

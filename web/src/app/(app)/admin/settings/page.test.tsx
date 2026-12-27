@@ -181,11 +181,13 @@ describe("/admin/settings", () => {
     ).toBeInTheDocument();
   });
 
-  it("the Business Head is not shown the log, only the last change", async () => {
+  it("the Business Head reads the log too, so the earlier changes are asked for (note 15)", async () => {
     await renderAs("business_head");
-    expect(rpc.mock.calls.map(([name]) => name)).toEqual(["settings_overview"]);
+    expect(rpc.mock.calls.map(([name]) => name)).toEqual([
+      "settings_overview",
+      "config_changes",
+    ]);
     expect(card("digest_time").getByText(/, by Asha T\./)).toBeInTheDocument();
-    expect(screen.queryByText("Earlier changes")).toBeNull();
   });
 
   it("a key someone may not change has its value and no field", async () => {
@@ -393,7 +395,7 @@ describe("the words and the values", () => {
   it("reads the seed, and has words for the keys of today", () => {
     // Not every key: one that a later task adds shows by its description.
     expect(seeded.length).toBeGreaterThanOrEqual(25);
-    expect(seeded.filter(({ key }) => key in KEYS)).toHaveLength(25);
+    expect(seeded.filter(({ key }) => key in KEYS)).toHaveLength(26);
   });
 
   it.each(seeded)("$key: the fields give back the stored value", (item) => {

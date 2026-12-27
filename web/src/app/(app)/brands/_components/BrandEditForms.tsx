@@ -10,6 +10,7 @@ import {
 } from "@/app/(app)/tasks/_components/BlockerForms";
 import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
+import { ENUM_VALUES, enumLabel } from "@/lib/enums";
 import {
   type BrandFormState,
   createBrand,
@@ -215,6 +216,28 @@ function EditBrandFields({
         brand={brand}
         managers={managers}
       />
+      <Field
+        id="brand-edit-status"
+        label="Status"
+        hint="On notice: invoices and reports go on, deliverables stop after the last day of the contracts. Paused or churned: from today no deliverables and no daily report, and no more invoices of contracts that run without an agreed end; churned also stops the monthly report. When the client leaves, end the contracts on the Billing tab first: then every invoice up to the last day is still asked for."
+        error={state.fields?.status}
+      >
+        <FormSelect
+          id="brand-edit-status"
+          name="status"
+          defaultValue={state.values?.status ?? brand.status}
+          className={INPUT}
+        >
+          {ENUM_VALUES.brand_status
+            // Onboarding starts and ends with the deal (docs/02 F5).
+            .filter((v) => v !== "onboarding" || brand.status === "onboarding")
+            .map((v) => (
+              <option key={v} value={v}>
+                {enumLabel("brand_status", v)}
+              </option>
+            ))}
+        </FormSelect>
+      </Field>
       <p className="text-muted-foreground text-xs">
         With a new name the brand keeps its web address, so old links still open
         it.

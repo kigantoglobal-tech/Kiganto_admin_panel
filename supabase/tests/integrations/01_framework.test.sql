@@ -144,7 +144,7 @@ select is((select string_agg(a.n, ',' order by a.n) from pg_proc p cross join un
 -- C. What the Portal Admin may write
 -- =====================================================================================================
 select is(pg_temp.matrix($$ update public.integration_connections set account_ref = 'x1@kigantoglobal.test' where provider = 'youtube' $$),
-  '0 0 0 0 0 0 0 0 0 0 0 0 0 1', 'only the Portal Admin changes a connection');
+  '1 1 0 0 0 0 0 0 0 0 0 0 0 1', 'only the Portal Admin changes a connection (P2-T11)');
 select is(pg_temp.act(14, $$ insert into public.integration_connections (provider, account_ref, secret_ref, status, last_ok_at, last_error, connected_by, scopes)
     values ('linkedin', '1234', 'integ_linkedin_test', 'connected', now(), 'x', 'a0000000-0000-4000-8000-000000000001', '{abcdef0123456789abcdef0123456789}') $$), 'ok', 'the Portal Admin adds one');
 select is((select concat_ws('/', status, last_ok_at, last_error, scopes::text, connected_by, connected_at = now()) from public.integration_connections where provider = 'linkedin'),

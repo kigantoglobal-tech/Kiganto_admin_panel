@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { writesDailyUpdates } from "@/app/(app)/updates/_lib/access";
 import { Button } from "@/components/ui/button";
 import { APP_ROLES, type AppRole, roleLabel } from "@/lib/enums";
 import { formatDate, formatDateTime, formatTime } from "@/lib/format";
@@ -96,8 +97,10 @@ export interface JoinerSetupPanelProps {
   sheet: JoinerSheet | null;
   /** After Create: what has happened since. */
   progress: JoinerProgress | null;
-  /** HR edits; the Founder and the Business Head read the progress view. */
+  /** HR, the Founder and the Business Head fill sheets. */
   canEdit: boolean;
+  /** HR alone adds the private details (docs/04 §5); the Founder and the Business Head create without them. */
+  privateDetails: boolean;
   /** Where Close goes. */
   closeHref: string;
 }
@@ -113,6 +116,7 @@ export function JoinerSetupPanel({
   sheet,
   progress,
   canEdit,
+  privateDetails,
   closeHref,
 }: JoinerSetupPanelProps) {
   const name = sheet?.form.full_name || "new person";
@@ -138,7 +142,7 @@ export function JoinerSetupPanel({
               progress={progress}
               options={options}
               canTick={canEdit}
-              canAddPrivate={canEdit}
+              canAddPrivate={privateDetails}
             />
           ) : (
             <div className="p-4 text-sm" data-cancelled="">
@@ -152,7 +156,12 @@ export function JoinerSetupPanel({
           )}
         </>
       ) : canEdit ? (
-        <JoinerForm options={options} sheet={sheet} closeHref={closeHref} />
+        <JoinerForm
+          options={options}
+          sheet={sheet}
+          privateDetails={privateDetails}
+          closeHref={closeHref}
+        />
       ) : (
         <>
           <PanelHeader title={`New joiner · ${name}`} closeHref={closeHref} />
@@ -209,10 +218,12 @@ function PanelHeader({
 function JoinerForm({
   options,
   sheet,
+  privateDetails,
   closeHref,
 }: {
   options: PanelOptions;
   sheet: JoinerSheet | null;
+  privateDetails: boolean;
   closeHref: string;
 }) {
   const router = useRouter();
@@ -413,8 +424,9 @@ function JoinerForm({
   const privateCheck = privateStepSchema.safeParse(priv);
   const pending = save.kind === "waiting" || save.kind === "saving";
   // H-1 (user decision "approval first"): HR creates employees, sales
-  // executives and talent at once; any other role is sent to its approver.
-  const direct = isDirectRole(form.role);
+  // executives and talent at once; any other role is sent to its approver. The
+  // Founder and the Business Head approve with Create, whatever the role.
+  const direct = !privateDetails || isDirectRole(form.role);
   const approverName = checks?.sheet_approver_name ?? "the Business Head";
   const createBlockedBy: string | null = !setupId
     ? "Add the work email and the full name first"
@@ -440,7 +452,7 @@ function JoinerForm({
     setCreateError(null);
     const result = await createJoiner({
       id: setupId,
-      private: direct ? priv : EMPTY_PRIVATE,
+      private: direct && privateDetails ? priv : EMPTY_PRIVATE,
     });
     setCreating(false);
     if (!result.ok) {
@@ -511,6 +523,7 @@ function JoinerForm({
           <PersonStep form={form} update={update} />
         ) : stepKey === "private" ? (
           <PrivateStepView
+            forHr={privateDetails}
             value={priv}
             onChange={setPriv}
             role={form.role}
@@ -535,6 +548,7 @@ function JoinerForm({
             options={options}
             checks={checks}
             priv={priv}
+            privateDetails={privateDetails}
             direct={direct}
             approverName={approverName}
           />
@@ -794,6 +808,7 @@ function PersonStep({ form, update }: { form: JoinerForm; update: Update }) {
 }
 
 function PrivateStepView({
+  forHr,
   value,
   onChange,
   role,
@@ -803,8 +818,17 @@ function PrivateStepView({
   onChange: (next: PrivateStep) => void;
   role: AppRole | "";
   approverName: string;
+  forHr: boolean;
 }) {
   const set = (patch: Partial<PrivateStep>) => onChange({ ...value, ...patch });
+  if (!forHr) {
+    return (
+      <p role="note" data-private-later="" className="text-sm">
+        HR adds the private details after you create the person. Nobody else
+        reads or writes them.
+      </p>
+    );
+  }
   if (role !== "" && !isDirectRole(role)) {
     return (
       <div
@@ -1422,17 +1446,26 @@ function WorkStep({
   );
 }
 
+const writes = (form: JoinerForm) =>
+  form.role === "" || writesDailyUpdates(form.role);
+
 function DailyStep({ form, update }: { form: JoinerForm; update: Update }) {
   return (
     <>
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={form.daily_update_required}
-          onChange={(e) => update({ daily_update_required: e.target.checked })}
-        />
-        Daily update on
-      </label>
+      {writes(form) ? (
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={form.daily_update_required}
+            onChange={(e) =>
+              update({ daily_update_required: e.target.checked })
+            }
+          />
+          Daily update on
+        </label>
+      ) : (
+        <p className="text-sm">This role writes no daily updates.</p>
+      )}
       <Field
         label="Capacity points per week"
         hint="From the role profile; change it if this person carries less or more."
@@ -1583,6 +1616,7 @@ function ReviewStep({
   options,
   checks,
   priv,
+  privateDetails,
   direct,
   approverName,
 }: {
@@ -1590,6 +1624,7 @@ function ReviewStep({
   options: PanelOptions;
   checks: JoinerChecks | null;
   priv: PrivateStep;
+  privateDetails: boolean;
   direct: boolean;
   approverName: string;
 }) {
@@ -1619,7 +1654,7 @@ function ReviewStep({
     ],
     [
       "Daily update",
-      form.daily_update_required
+      form.daily_update_required && writes(form)
         ? `On, ${form.capacity_points_per_week} capacity points a week`
         : "Off",
     ],
@@ -1646,11 +1681,13 @@ function ReviewStep({
     ],
     [
       "Private details",
-      !direct
-        ? "You add them after the approval"
-        : hasPrivate(priv)
-          ? "Saved to the private record on Create"
-          : "None typed (you can add them later)",
+      !privateDetails
+        ? "HR adds them after you create the person"
+        : !direct
+          ? "You add them after the approval"
+          : hasPrivate(priv)
+            ? "Saved to the private record on Create"
+            : "None typed (you can add them later)",
     ],
   ];
   return (

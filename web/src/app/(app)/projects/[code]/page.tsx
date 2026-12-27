@@ -7,6 +7,7 @@ import { StatusChip } from "@/components/data/StatusChip";
 import { buttonVariants } from "@/components/ui/button";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { requireMe } from "@/lib/auth/require-me";
+import { isTop } from "@/lib/top";
 import { enumLabel } from "@/lib/enums";
 import {
   formatDate,
@@ -105,8 +106,7 @@ export default async function ProjectPage({ params }: { params: Params }) {
     steps: milestoneSteps(
       row.status,
       rights ?? NO_RIGHTS,
-      me.role !== "business_head" &&
-        (row.accept_barred_ids ?? []).includes(me.person.id),
+      !isTop(me.role) && (row.accept_barred_ids ?? []).includes(me.person.id),
     ),
   }));
   const anySteps = milestoneRows.some((row) => row.steps.length > 0);

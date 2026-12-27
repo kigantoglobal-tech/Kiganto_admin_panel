@@ -150,6 +150,10 @@ export interface BillingContract {
   renewal_on: string | null;
   payment_terms_days: number | null;
   gst_rate: number | null;
+  /** The day it was loaded from a file; null for a contract made in the panel. */
+  imported_on?: string | null;
+  /** Somebody decided to end it: its date is its last day, not a renewal. */
+  end_decided_at?: string | null;
   brand: { id: string; slug: string; name: string };
 }
 
@@ -163,7 +167,7 @@ export async function loadContracts(
   let query = supabase
     .from("contracts")
     .select(
-      `id, number, pricing_model, status, start_on, renewal_on, payment_terms_days, gst_rate, ${BRAND}`,
+      `id, number, pricing_model, status, start_on, renewal_on, payment_terms_days, gst_rate, imported_on, end_decided_at, ${BRAND}`,
     )
     .eq("brand.kind", "client");
   query = ids

@@ -62,7 +62,7 @@ stateDiagram-v2
   answered --> open: raiser replies again
   open --> done_check: owner marks done
   answered --> done_check: owner marks done
-  done_check --> resolved: raiser confirms (or 3 working days pass)
+  done_check --> resolved: raiser confirms (or 3 working days pass, a setting)
   done_check --> reopened: raiser says not done
   reopened --> done_check: owner marks done
   open --> resolved: raiser resolves
@@ -75,7 +75,7 @@ Rules:
 
 - **Overdue** is computed: `due_at < now()` and status is `open` or `reopened`. Replying moves it to `answered`, which stops the overdue clock. It is not resolved.
 - **Who can resolve:** the raiser, or the record's owner's manager. ClickUp only lets the commenter or assignee resolve, and users report getting stuck with nobody able to close. We add the manager.
-- **Auto-resolve:** `done_check` with no response from the raiser for 3 working days resolves, with a system message saying so.
+- **Auto-resolve:** `done_check` with no response from the raiser for `settings.remark_auto_resolve_working_days` (1 to 30, default 3) resolves, with a system message saying so and after how long.
 - **Nothing is deleted.** An edit keeps `original_body`. Removing a message leaves "message removed" and the audit log keeps the text.
 - **Note threads** never go overdue and never notify except on @mention.
 
@@ -378,7 +378,7 @@ The full rule list (46 rules) with owner, escalation, schedule and auto-clear co
   3. auto-resolves the ones gone;
   4. applies escalation;
   5. calls `notify()` for each new or escalated alert.
-- **Rules that depend on synced data** (ads, social, SEO) run after the sync job that feeds them, so an alert is never raised on stale data. If the source is stale, the rule is skipped and `integration_stale` fires instead. Skipped means that nothing new is raised; an alert that is open already stays while the last figures that were read still say so, because "not read" is not "back to normal".
+- **Rules that depend on synced data** (ads, social, SEO) run after the sync job that feeds them, so an alert is never raised on stale data. If the job a rule reads from is stale, the rule is skipped and `integration_stale` fires instead. Skipped means that nothing new is raised; an alert that is open already stays while the last figures that were read still say so, because "not read" is not "back to normal".
 - **The ads rules** (P3-T04) look at accounts that were read at least once, are not archived, and whose brand has not left; the rules about money only at accounts in rupees.
   - They go by the last read of the account itself, not by the whole source: one account that cannot be read says nothing about the others, and must not silence their alerts. Only `creative_fatigue` also waits for the source.
   - `ad_spend_cap` opens at 85%, for each account and day of the account. At 100% another alert takes its place, so there is one alert at a time; its owner and the Digital Marketing Head are told at once. While an account is not read, 100% still takes the place of an open 85%, because a day's spend does not go down again.
@@ -407,6 +407,12 @@ The **dispatch** edge function runs every minute (pg_cron calling `pg_net`). It 
 - `deal_amount` goes to the Business Head and the Founder only, when a deal first has an amount, when the amount changes or is taken out, when a change of services puts it below the minimum, and when the contract's fee or pricing, or until the deal is active its term, is not the approved one ([02 F4](02-system-design-flows.md)). It is a notification, never an alert or a remark, because those are read by everyone who can open the deal. Whoever made the change is not told about it. A remark that quotes the amount is read by everyone who can open the deal.
 - `decision_needed` goes to the Business Head and the Founder at once when a SOW is sent for approval, but not to the one who sent it. Its text holds no amount.
 - `sow_approval_waiting` (an alert, 3 days after the SOW was sent for approval) goes to the Business Head, then the Founder. Its text holds no amount.
+
+### What waits for the Founder alone
+
+- `decision_needed` (high, cannot be muted) goes to the Founder when the Business Head makes somebody HR (Q-44), with a link to the request. The Business Head gets `access_decided` with the answer.
+- `decision_needed` goes to the Founder when somebody sends a request about the Business Head (Q-45). It says only that there is one: no name and no text. HR and the Business Head get nothing.
+- Both are under "Waiting for my decision" on the Founder's home, and not for somebody who covers for the Founder.
 
 ### Performance reviews
 
@@ -437,9 +443,10 @@ The table is generated in [`03a-alert-rules.generated.md`](03a-alert-rules.gener
 - **Send caps** limit what goes out by push, email and WhatsApp. An item over a cap is not sent later; it stays in-app and is listed in the person's next digest ("held back").
   - Per recipient and actor, in a rolling hour: push 30, email 20, WhatsApp 5. One person's burst therefore never blocks what others send to the same recipient.
   - Critical items from a person use their own allowance instead: 5 an hour per recipient and actor.
-  - Per recipient, from everyone together, in a rolling hour: push 60, email 40, WhatsApp 10. This is a safety ceiling.
+  - Per recipient, from everyone together, in a rolling hour: push 60, email 40, WhatsApp 10. This is a safety ceiling for what people write. Critical items from a person are not held back by it.
   - Per actor, across all recipients: push 120, email 60, WhatsApp 10 an hour, and push 600, email 300, WhatsApp 30 in a rolling 24 hours.
-  - Items with no actor (system kinds, the alert engine) count only toward the ceiling. System critical items are never rate-limited.
+  - Items with no actor (system kinds, the alert engine) have the same ceiling for themselves: what people write never uses it up, and items of priority high count only one another. System critical items are never rate-limited.
+  - Escalations of one alert rule (and severity) send once per recipient, channel and hour, the newest for all of them. In the inbox each alert keeps its own line.
   - Repeats in one group (one escalation thread, a run of replies) send once per channel per hour.
 - **Held back in the digest.** A held-back item stays in the digest until a sent digest has listed it or the person reads it, however old it is. A Friday burst therefore reaches Monday's digest, or the first digest after a holiday or leave.
 - **Provider off.** A send that falls due while its channel has no live provider is recorded as `provider_off` and never sent later. A critical item first waits 30 minutes for the provider. Each run that meets this writes a failed `sync_runs` row (one per channel per hour) and logs a warning.
@@ -458,7 +465,7 @@ The QA agent must automate each of these as a Playwright or pgTAP test before th
 | N4 | Assigning a remark creates exactly one notification for the assignee, none for the actor; the bell updates within 2 seconds without reload. |
 | N5 | Five replies within 10 minutes show as one grouped line in the inbox. |
 | N6 | A thread past `due_at` shows a red badge; a reply moves it to answered and clears overdue. |
-| N7 | Done-check then 3 working days with no raiser action → resolved, with a system message. |
+| N7 | Done-check then the working days of the setting (3) with no raiser action → resolved, with a system message. |
 | N8 | A rule that stays true across 4 runs creates 1 alert, not 4; when false it auto-resolves. |
 | N9 | Escalation adds the manager after the configured hours and keeps the owner. |
 | N10 | High alert snooze is capped at 24 hours in the UI and the database. |

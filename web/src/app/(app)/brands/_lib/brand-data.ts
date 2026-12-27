@@ -1,6 +1,7 @@
 import type { Me } from "@/lib/auth/me";
 import type { EnumValue } from "@/lib/enums";
 import { isUuid } from "@/lib/deeplink";
+import { readAll } from "@/lib/supabase/read-all";
 import { createClient } from "@/lib/supabase/server";
 import { istToday } from "../../updates/_lib/dates";
 import type { BrandDelivery } from "./brand";
@@ -94,15 +95,21 @@ export async function loadBrands(
   if (mine) list = list.eq("account_manager_id", me.person.id);
   const [brands, services, closed, delivery] = await Promise.all([
     list.order("name").limit(BRAND_LIMIT + 1),
-    supabase
-      .from("contract_services_public")
-      .select(SERVICE_COLUMNS)
-      .limit(1000),
-    supabase
-      .from("contracts_public")
-      .select("id")
-      .in("status", ["ended", "cancelled"])
-      .limit(1000),
+    readAll((from, to) =>
+      supabase
+        .from("contract_services_public")
+        .select(SERVICE_COLUMNS)
+        .order("id")
+        .range(from, to),
+    ),
+    readAll((from, to) =>
+      supabase
+        .from("contracts_public")
+        .select("id")
+        .in("status", ["ended", "cancelled"])
+        .order("id")
+        .range(from, to),
+    ),
     supabase.rpc("brands_delivery"),
   ]);
   if (brands.error) return null;
@@ -116,9 +123,9 @@ export async function loadBrands(
     "manager" | "services"
   > & { manager: Person | null })[];
   const today = istToday();
-  const shut = new Set((closed.data ?? []).map((c) => c.id as string));
+  const shut = new Set((closed?.rows ?? []).map((c) => c.id as string));
   const byBrand = new Map<string, ServiceRow[]>();
-  for (const s of (services.data ?? []) as ServiceRow[]) {
+  for (const s of (services?.rows ?? []) as ServiceRow[]) {
     if (!s.brand_id) continue;
     byBrand.set(s.brand_id, [...(byBrand.get(s.brand_id) ?? []), s]);
   }
@@ -129,7 +136,7 @@ export async function loadBrands(
       manager: nameOf(b.manager),
       // Without the closed contracts, an ended service would look live.
       services:
-        services.error || closed.error
+        !services || !closed
           ? null
           : liveServices(byBrand.get(b.id) ?? [], today, shut),
       delivery:

@@ -221,23 +221,10 @@ describe("loaders", () => {
 });
 
 describe("canFile", () => {
-  it("asks the database for the Business Head and the Founder (P2-T11)", async () => {
-    found = { id: "b1" };
-    for (const role of ["business_head", "founder"]) {
-      me.role = role;
-      for (const answer of [false, true]) {
-        allowed = answer;
-        expect(await canFile()).toBe(answer);
-      }
-    }
-    expect(rpc).toHaveBeenCalledWith("can_edit_brand_work", {
-      p_brand_id: "b1",
-      p_department_code: "studio",
-    });
-  });
-
-  it("goes by role for the others", async () => {
+  it("goes by role", async () => {
     for (const [role, files] of [
+      ["business_head", true],
+      ["founder", true],
       ["team_lead", true],
       ["account_manager", false],
       ["sales_head", false],

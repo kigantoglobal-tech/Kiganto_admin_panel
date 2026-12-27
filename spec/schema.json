@@ -783,7 +783,8 @@
     "scope_grant",
     "brand_account_manager",
     "brand_member",
-    "project_member"
+    "project_member",
+    "hr_role"
    ],
    "note": "Reach beyond the role asked for in the New joiner panel; each goes to its approver."
   },
@@ -2570,6 +2571,36 @@
      ],
      "desc": "Holiday name",
      "imp": true,
+     "pii": false
+    },
+    {
+     "name": "added_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "When it was put on the list, or put back; one that has passed can be taken off for 7 days from then",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "removed_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When it was taken off the list; it no longer counts and nobody reads it",
+     "imp": false,
      "pii": false
     },
     {
@@ -4691,7 +4722,7 @@
    "name": "contracts",
    "module": "Catalogue",
    "purpose": "The commercial agreement: retainer, project, performance or hybrid.",
-   "nk": null,
+   "nk": "number",
    "when": "At closing; on renewal",
    "rls": "Founder, Business Head, Head of Sales, Finance, the brand's Account Manager.",
    "bare": false,
@@ -5002,6 +5033,104 @@
      "pii": false
     },
     {
+     "name": "imported_on",
+     "type": "date",
+     "sql": "date",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Loaded from a file on this day: the contract of a client from before the panel",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "status_on",
+     "type": "date",
+     "sql": "date",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The day the last end, pause, resuming or reopening counts from",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "status_reason",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Why it was last ended, paused, resumed or reopened, as typed on the Billing tab",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "paused_on",
+     "type": "date",
+     "sql": "date",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Paused since; empty while it runs, and kept when it ends during the pause",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "end_decided_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When somebody decided to end it; after end_on the status becomes ended by itself",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "end_reason",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Why it is to end, kept through a pause until it has ended",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "ended_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When the status became ended; it can be reopened for 7 days from then",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "created_at",
      "type": "timestamptz",
      "sql": "timestamptz",
@@ -5262,7 +5391,7 @@
    "name": "sows",
    "module": "Catalogue",
    "purpose": "Scope of work. Written after the final invoice is paid; the Business Head or Founder approves it; the client signs it; it gates onboarding.",
-   "nk": null,
+   "nk": "contract_number",
    "when": "Within 3 days of payment",
    "rls": "Same as the brand; Team Leads of the services in it.",
    "bare": false,
@@ -5301,16 +5430,14 @@
      "name": "opportunity_id",
      "type": "uuid",
      "sql": "uuid",
-     "flags": [
-      "imp"
-     ],
+     "flags": [],
      "fk": "opportunities",
      "default": null,
      "by": [
       "am"
      ],
      "desc": "Deal",
-     "imp": true,
+     "imp": false,
      "pii": false
     },
     {
@@ -5350,8 +5477,7 @@
      "type": "enum:sow_status",
      "sql": "sow_status",
      "flags": [
-      "req",
-      "imp"
+      "req"
      ],
      "fk": null,
      "default": "'draft'",
@@ -5359,7 +5485,7 @@
       "am"
      ],
      "desc": "draft, in_review, approved, sent, signed, superseded",
-     "imp": true,
+     "imp": false,
      "pii": false
     },
     {
@@ -5426,16 +5552,14 @@
      "name": "file_url",
      "type": "text",
      "sql": "text",
-     "flags": [
-      "imp"
-     ],
+     "flags": [],
      "fk": null,
      "default": null,
      "by": [
       "am"
      ],
      "desc": "The SOW file sent for approval, before signing",
-     "imp": true,
+     "imp": false,
      "pii": false
     },
     {
@@ -5484,16 +5608,14 @@
      "name": "sent_on",
      "type": "date",
      "sql": "date",
-     "flags": [
-      "imp"
-     ],
+     "flags": [],
      "fk": null,
      "default": null,
      "by": [
       "am"
      ],
      "desc": "Sent to client",
-     "imp": true,
+     "imp": false,
      "pii": false
     },
     {
@@ -5558,6 +5680,20 @@
      ],
      "desc": "e.g. daily 7:30 report, monthly review",
      "imp": true,
+     "pii": false
+    },
+    {
+     "name": "imported_on",
+     "type": "date",
+     "sql": "date",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Loaded from a file on this day: the signed scope of a client from before the panel; its deliverables count from then",
+     "imp": false,
      "pii": false
     },
     {
@@ -8476,7 +8612,7 @@
    "name": "invoices",
    "module": "Billing",
    "purpose": "Pro forma and monthly invoices. If Finance Invoice (in Kiganto CRM) issues them, this is a synced copy.",
-   "nk": null,
+   "nk": "number",
    "when": "Monthly; at pro forma",
    "rls": "Founder, Business Head, Head of Sales, Finance, the brand's Account Manager.",
    "bare": false,
@@ -23234,7 +23370,7 @@
    "purpose": "Employee queries to HR, for the HR query SLA.",
    "nk": null,
    "when": "As raised",
-   "rls": "Employee and HR.",
+   "rls": "Employee and HR; the Founder and the Business Head (docs/04 §3 note 15); one about the Business Head: the employee and the Founder.",
    "bare": false,
    "columns": [
     {
@@ -23325,6 +23461,36 @@
       "hr"
      ],
      "desc": "Resolved",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "founder_only",
+     "type": "boolean",
+     "sql": "boolean",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "false",
+     "by": [
+      "emp"
+     ],
+     "desc": "About the Business Head: only the Founder and the person who wrote it read it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "given_to_hr_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When the Founder gave it to HR, who read it from then on",
      "imp": false,
      "pii": false
     },

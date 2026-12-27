@@ -312,8 +312,10 @@ describe("words and access", () => {
       ),
     );
     expect(APP_ROLES.filter(entersAccounts).sort()).toEqual([
+      "business_head",
       "digital_marketing_head",
       "employee",
+      "founder",
       "team_lead",
     ]);
   });

@@ -300,13 +300,23 @@ describe("requisitions", () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole("form", { name: "Add a candidate" })).toBeNull();
   });
-  it("HR and the Founder read an open one and change nothing", async () => {
-    for (const role of ["hr", "founder"] as const) {
+  it("HR reads an open one and changes nothing; the Founder runs it as the Business Head does", async () => {
+    as("hr");
+    const hr = await show(requisitionPage());
+    expect(hr.container.querySelectorAll("form")).toHaveLength(0);
+    hr.unmount();
+    const forms = [];
+    for (const role of ["business_head", "founder"] as const) {
       as(role);
       const { container, unmount } = await show(requisitionPage());
-      expect(container.querySelectorAll("form")).toHaveLength(0);
+      expect(
+        screen.getByRole("form", { name: "Add a candidate" }),
+      ).toBeInTheDocument();
+      forms.push(container.querySelectorAll("form").length);
       unmount();
     }
+    expect(forms[0]).toBeGreaterThan(1);
+    expect(forms[1]).toBe(forms[0]);
   });
   it("fills the form in from the capacity alert, without who", async () => {
     rpcs.capacity_gaps = [
@@ -356,12 +366,12 @@ describe("a candidate", () => {
       unmount();
     }
   });
-  it("the details are edited by Talent and the Business Head only", async () => {
+  it("the details are edited by Talent, the Business Head and the Founder only", async () => {
     for (const role of HIRING_ROLES) {
       as(role);
       const { unmount } = await show(candidatePage());
       expect(screen.queryByText("Edit the details") !== null, role).toBe(
-        ["talent", "business_head"].includes(role),
+        ["talent", "business_head", "founder"].includes(role),
       );
       unmount();
     }

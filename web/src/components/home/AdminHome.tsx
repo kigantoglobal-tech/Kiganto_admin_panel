@@ -127,7 +127,8 @@ export async function AdminHome({ ctx }: { ctx: HomeContext }) {
           >
             Open imports
           </Link>{" "}
-          to bring in brands, people and work from a sheet.
+          to load units, departments, sectors, services and sign-in domains from
+          a file. HR, Finance, the Business Head and the heads load the rest.
         </p>
       </HomeSection>
       {ROLE_SECTIONS[me.role]

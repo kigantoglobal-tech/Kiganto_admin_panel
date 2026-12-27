@@ -195,7 +195,7 @@ export const KEYS: Readonly<Record<string, KeyWords>> = {
     label: "Time zone",
     meaning: "The time zone in which the company's days and times are counted.",
     affects:
-      "Every cut-off, due time, reminder and working-hour count. The panel itself always shows India time, so keep Asia/Kolkata unless the company moves.",
+      "Every cut-off, due time, reminder and working-hour count. The panel itself always shows India time, and access after a last day or a cover always ends with the day in India, so keep Asia/Kolkata unless the company moves.",
   },
   working_hours: {
     subject: "Working time",
@@ -283,7 +283,8 @@ export const KEYS: Readonly<Record<string, KeyWords>> = {
     label: "Closing a remark marked as done",
     meaning:
       "After how many working days without an answer a remark marked as done closes by itself.",
-    affects: "Remarks wait 3 working days today, whatever is set here.",
+    affects:
+      "Remarks that are marked as done and wait for an answer, from the next hour on.",
   },
   page_owners: {
     subject: "Remarks and notifications",
@@ -333,6 +334,12 @@ export const KEYS: Readonly<Record<string, KeyWords>> = {
     label: "Reply time for HR requests",
     meaning: "How long HR has to answer a request.",
     affects: "The due time of new HR requests.",
+  },
+  leave_request_sla_working_hours: {
+    subject: "People",
+    label: "Time to decide a leave request",
+    meaning: "How long the manager or HR has to decide.",
+    affects: "The KPI for leave requests.",
   },
   billing_rules: {
     subject: "Money",

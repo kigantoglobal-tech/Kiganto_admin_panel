@@ -139,7 +139,7 @@ async function RequisitionsTab({ closed }: { closed: boolean }) {
         >
           {closed
             ? "Filled and cancelled requisitions appear here."
-            : "A Team Lead, Talent or the Business Head raises one, and the Founder or the Business Head approves it."}
+            : "A Team Lead, Talent, the Business Head or the Founder raises one, and the Founder or the Business Head approves it."}
         </EmptyState>
       ) : (
         <>

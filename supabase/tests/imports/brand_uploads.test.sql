@@ -143,9 +143,9 @@ select is(
   (select string_agg(u.who || ' ' || (pg_temp.call_as(u.id,
             $q$ select to_jsonb(array(select s from unnest(public.import_sheets()) s where private.import_may_load(s))) $q$))::text,
           ' | ' order by u.n)
-   from users u where u.who in ('founder', 'bh', 'dmh', 'oh', 'hos', 'am', 'tl')),
-  'founder ["brands", "brand_members"] | bh ["brands", "brand_members"] | dmh ["brands", "brand_members"] | oh ["brands", "brand_members"] | hos ["brands", "brand_members"] | am ["brands", "brand_members"] | tl ["brands", "brand_members"]',
-  'A3: the seven listed roles may load these two sheets and no other of the 41');
+   from users u where u.who in ('dmh', 'oh', 'hos', 'am', 'tl')),
+  'dmh ["brands", "brand_members"] | oh ["brands", "brand_members"] | hos ["brands", "brand_members", "contracts", "contract_services"] | am ["brands", "brand_members"] | tl ["brands", "brand_members"]',
+  'A3: five of them load these two sheets, the Head of Sales also contracts and their services (P5), and no other of the 41 (the Founder and the Business Head all but people_private since P2-T11: rls/26_security_r3)');
 select is(
   (select p.prolang = (select oid from pg_language where lanname = 'sql') and not p.prosecdef and p.provolatile = 's'
           and p.proconfig = array['search_path=public, pg_temp']

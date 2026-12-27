@@ -2,6 +2,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { channelsFromEnv, liveChannels } from "./config.ts";
 import { createMockEmailProvider, createResendProvider, RESEND_URL } from "./email.ts";
+import { post, readBody } from "./http.ts";
 
 const KEY = "fixture-resend-key"; // made-up value, not a credential
 const MESSAGE = {
@@ -43,6 +44,40 @@ Deno.test("Resend: one POST with the key, the idempotency key, the sender and th
     html: MESSAGE.html,
     text: MESSAGE.text,
   });
+});
+
+Deno.test("post: a redirect is refused and tried again later, never followed (P5-T01 L-5)", async () => {
+  const seen: (string | undefined)[] = [];
+  // As fetch does with redirect: "error".
+  const moved = (_url: string, init: RequestInit) => {
+    seen.push(init.redirect);
+    return Promise.reject(new TypeError("unexpected redirect"));
+  };
+  assertEquals(await post(moved, "https://mail.example.test/send", { redirect: "follow" }), { ok: false, retry: true, detail: "network" });
+  assertEquals(seen, ["error"]);
+});
+
+Deno.test("readBody: whole up to the limit, null above it, whatever the header says", async () => {
+  const request = (body: BodyInit | null, headers: Record<string, string> = {}) =>
+    new Request("http://fn/x", { method: "POST", body, headers, duplex: "half" } as RequestInit);
+  assertEquals(new TextDecoder().decode((await readBody(request("abcd"), 4))!), "abcd");
+  assertEquals((await readBody(request(null), 4))!.length, 0);
+  assertEquals(await readBody(request("abcde"), 4), null);
+  assertEquals(await readBody(request("a", { "content-length": "5" }), 4), null);
+  // Endless and without a length: reading stops at the limit.
+  let sent = 0;
+  let stopped = false;
+  const endless = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      sent += 1;
+      controller.enqueue(new Uint8Array(3));
+    },
+    cancel() {
+      stopped = true;
+    },
+  });
+  assertEquals(await readBody(request(endless), 10), null);
+  assertEquals([stopped, sent < 10], [true, true]);
 });
 
 Deno.test("Resend outcomes: 429, 5xx, 409, timeouts and network errors retry; 4xx fails", async () => {

@@ -137,8 +137,26 @@ describe("checking a file", () => {
     expect(screen.queryByText(/monthly_cost_inr is/)).toBeNull();
   });
 
-  it("says contracts come first for the scoped brand member loaders (P1-T24 round 2, QA D3)", () => {
+  it("says contracts come first for the scoped brand member loaders (P1-T24 round 2, QA D3), and nobody else reads it", () => {
     renderWorkspace();
+    expect(screen.queryByText(/add people only to brands/)).toBeNull();
+    cleanup();
+    render(
+      <ImportsWorkspace
+        access="upload"
+        sheets={[
+          {
+            sheet: "brand_members",
+            order: 14,
+            columns: ["brand_slug"],
+            may_upload: true,
+          },
+        ]}
+        history={[]}
+        meId={ME}
+        now={NOW}
+      />,
+    );
     expect(
       screen.getByText(
         /add people only to brands that already have a contract/,
@@ -246,6 +264,28 @@ describe("checking a file", () => {
     expect(
       screen.getByText(/Applied Wed 23 Dec, 11:30 am/),
     ).toBeInTheDocument();
+  });
+
+  it("a file that passed can carry a note: it is shown, and does not stop Apply", async () => {
+    const note =
+      "Contract KG-9: the monthly fee of its services does not add up to the monthly fee on the contract.";
+    fetchMock.mockImplementation(() =>
+      answer(200, {
+        ok: true,
+        import: importOf({
+          errors: [{ row: null, column: null, message: note }],
+        }),
+      }),
+    );
+    renderWorkspace();
+    chooseFile(FIXED_CSV);
+    fireEvent.click(screen.getByRole("button", { name: "Check file" }));
+    const notes = await screen.findByRole("list", {
+      name: "Notes of the check",
+    });
+    expect(notes).toHaveTextContent(note);
+    expect(screen.queryByText(/problem/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Apply 2 rows" })).toBeEnabled();
   });
 
   it.each([

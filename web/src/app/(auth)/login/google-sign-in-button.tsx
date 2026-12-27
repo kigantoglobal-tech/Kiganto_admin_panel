@@ -9,7 +9,7 @@ import { LoginAlert } from "./login-alert";
 import {
   AUTH_UNREACHABLE_MESSAGE,
   GOOGLE_OFF_MESSAGE,
-  signInStartFailedMessage,
+  SIGN_IN_START_FAILED_MESSAGE,
 } from "./messages";
 
 export function GoogleSignInButton({
@@ -81,10 +81,8 @@ async function startGoogleSignIn(): Promise<string | null> {
         queryParams: { hd: GOOGLE_HOSTED_DOMAIN_HINT },
       },
     });
-    return error ? signInStartFailedMessage(error.message) : null;
-  } catch (thrown) {
-    return signInStartFailedMessage(
-      thrown instanceof Error ? thrown.message : "unknown error",
-    );
+    return error ? SIGN_IN_START_FAILED_MESSAGE : null;
+  } catch {
+    return SIGN_IN_START_FAILED_MESSAGE;
   }
 }

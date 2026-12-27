@@ -48,7 +48,7 @@ export function RenewalTable({
               Monthly fee
             </th>
             <th scope="col" className={TH}>
-              Renews on
+              Renews or ends
             </th>
             <th scope="col" className={TH}>
               Last account review
@@ -60,8 +60,15 @@ export function RenewalTable({
         </thead>
         <tbody>
           {rows.map((row) => {
+            const word =
+              row.status === "ended"
+                ? "Ended "
+                : row.end_decided_at
+                  ? "Ends "
+                  : "";
             const passed =
               row.status === "active" &&
+              !row.end_decided_at &&
               row.renewal_on !== null &&
               row.renewal_on < today;
             return (
@@ -100,9 +107,13 @@ export function RenewalTable({
                       passed ? "text-status-critical font-medium" : undefined
                     }
                   >
+                    {word}
                     {formatDate(row.renewal_on, {
                       year: "always",
-                      missing: "Rolling, no end date",
+                      missing:
+                        row.status === "ended"
+                          ? "on a day not recorded"
+                          : "Rolling, no end date",
                     })}
                     {passed ? " · date passed" : ""}
                   </span>

@@ -2,7 +2,7 @@
 -- Remarks raised by the TL on the Employee's tasks (the Employee is the owner). Task KG-1001's owner is
 -- the Employee, so "a manager of the record's owner" is the TL, the DMH, the BH and the Founder.
 begin;
-select plan(29);
+select plan(33);
 
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -100,6 +100,12 @@ create function pg_temp.line(n int, ev text) returns text language sql as $$
   where m.thread_id = ('09000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid and m.kind = 'system'
     and m.system_event = ev;
 $$;
+-- What the job takes from a setting.
+create function pg_temp.days(v jsonb) returns int language plpgsql as $$
+begin
+  update public.settings set value = v where key = 'remark_auto_resolve_working_days';
+  return threads.auto_resolve_days();
+end $$;
 -- A query run with a fresh snapshot: a plain subquery in the same statement as an act() does not see
 -- what the act() wrote.
 create function pg_temp.got(q text) returns text language plpgsql as $$
@@ -220,6 +226,19 @@ select is(array[pg_temp.act('a0000000-0000-4000-8000-000000000010', $q$ insert i
 select is(array[pg_temp.raise(6), pg_temp.move('a0000000-0000-4000-8000-000000000009', 6, 'cancelled'), pg_temp.status(6),
                 pg_temp.line(6, 'cancelled')],
   array['ok ok', 'ok', 'cancelled', 'Isha T. cancelled this.'], 'the raiser cancels an open remark, with a system line');
+
+-- ---- P5: settings.remark_auto_resolve_working_days ----------------------------------------------------
+select is(array[pg_temp.raise(7), pg_temp.move('a0000000-0000-4000-8000-000000000010', 7, 'done_check')], array['ok ok', 'ok'], 'control: remark 7 is marked done');
+-- 10 days ago: 8 or 9 working days, Monday to Saturday.
+update public.thread_messages set created_at = created_at - interval '10 days' where thread_id = '09000000-0000-4000-8000-000000000007';
+update public.settings set value = '12' where key = 'remark_auto_resolve_working_days';
+select is(array[threads.auto_resolve()::text, pg_temp.status(7)], array['0', 'done_check'], 'with 12 working days in the setting it still waits after 10 days');
+update public.settings set value = '1' where key = 'remark_auto_resolve_working_days';
+select is(array[threads.auto_resolve()::text, pg_temp.got($q$ select pg_temp.status(7) $q$), pg_temp.got($q$ select pg_temp.line(7, 'resolved') $q$)],
+  array['1', 'resolved', 'Resolved automatically: no reply from the person who raised it for 1 working day after it was marked done.'],
+  'with 1 it closes, and the line in the chat says how long it waited');
+select is(array(select pg_temp.days(v::jsonb) from unnest('{5,0,99,"\"three\"",2.9}'::text[]) with ordinality u(v, n) order by n), '{5,1,30,3,2}'::int[],
+  'a whole number from 1 to 30; anything that is not a number counts as 3');
 
 select * from finish();
 rollback;

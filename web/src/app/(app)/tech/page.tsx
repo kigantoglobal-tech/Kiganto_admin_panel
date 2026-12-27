@@ -189,7 +189,7 @@ export default async function TechPage({
   const adds =
     tab === "projects"
       ? offersNewProject(me.role, me.department?.code ?? null)
-      : me.role !== "founder";
+      : true;
   const addHref =
     tab === "projects"
       ? "/tech/projects/new"

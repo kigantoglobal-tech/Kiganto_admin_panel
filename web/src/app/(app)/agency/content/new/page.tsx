@@ -11,7 +11,7 @@ import { BackLink } from "../../influencers/_components/parts";
 import { NewPostForm } from "../_components/forms";
 import { ContentNoAccess } from "../_components/parts";
 import { loadOptions } from "../_lib/data";
-import { addDays, isDay, writesContent } from "../_lib/model";
+import { addDays, isDay, isTeamLead, writesContent } from "../_lib/model";
 
 export const metadata: Metadata = { title: "New post · Kiganto OS" };
 
@@ -39,7 +39,7 @@ export default async function NewPostPage({
       </div>
       <NewPostForm
         brands={options.brands}
-        owners={me.role === "team_lead" ? options.owners : null}
+        owners={isTeamLead(me.role) ? options.owners : null}
         brandId={brand && UUID.test(brand) ? brand : null}
         plannedAt={`${isDay(day) ? day : addDays(istToday(), 7)}T18:00`}
       />

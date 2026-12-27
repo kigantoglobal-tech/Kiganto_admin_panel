@@ -11,7 +11,7 @@ import { NewTaskShortcut } from "./_components/NewTaskShortcut";
 import { RecurringWork } from "./_components/RecurringWork";
 import { TaskBoard, TaskTable } from "./_components/TaskList";
 import { tasksAccess } from "./_lib/access";
-import { loadTaskList, type TaskView } from "./_lib/data";
+import { LIST_LIMIT, loadTaskList, type TaskView } from "./_lib/data";
 import { loadAlertBadges } from "./_shared/alert-badges";
 
 export const metadata: Metadata = { title: "Tasks · Kiganto OS" };
@@ -60,8 +60,7 @@ function href(view: TaskView, layout: string, finished: boolean) {
  * board. Filters live in the URL so every view is shareable (docs/09 §3).
  * Who files tasks (docs/04 §3 W) gets New task and N (docs/09 §3); everyone
  * else sees My tasks only, the tasks assigned to them (decision D9 (a), P1-T14
- * round 2b), and the Founder reads every view and files no task. RLS decides
- * every row.
+ * round 2b). RLS decides every row.
  */
 export default async function TasksPage({
   searchParams,
@@ -85,14 +84,11 @@ export default async function TasksPage({
   const layout = one(params.layout) === "board" ? "board" : "table";
   const finished = one(params.finished) === "1";
   const current = views.find((item) => item.id === view) ?? views[0];
-  // The empty-state hint fits the reader (QA D14, P1-T14 round 2c): the Founder
-  // reads every view but files and works none.
+  // The empty-state hint fits the reader (QA D14, P1-T14 round 2c).
   const hint =
     access === "work"
       ? current.hint
-      : access === "own"
-        ? "Tasks assigned to you show here, nearest due first."
-        : "No tasks here.";
+      : "Tasks assigned to you show here, nearest due first.";
 
   const rows = await loadTaskList(view, finished);
   const alerts = rows
@@ -202,6 +198,13 @@ export default async function TasksPage({
           caption={current.label}
         />
       )}
+      {rows && rows.length >= LIST_LIMIT ? (
+        <p className="text-muted-foreground text-xs">
+          {finished
+            ? `Only the ${LIST_LIMIT} tasks due last are shown.`
+            : `Only the ${LIST_LIMIT} tasks due first are shown.`}
+        </p>
+      ) : null}
     </div>
   );
 }

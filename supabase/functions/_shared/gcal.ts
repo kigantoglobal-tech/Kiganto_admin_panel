@@ -230,7 +230,7 @@ export function createCalendarClient(config: CalendarConfig): CalendarClient {
 
   async function http(url: string, init: RequestInit): Promise<{ status: number; body: Json } | Failure> {
     try {
-      const res = await config.fetch(url, { ...init, signal: AbortSignal.timeout(SEND_TIMEOUT_MS) });
+      const res = await config.fetch(url, { ...init, redirect: "error", signal: AbortSignal.timeout(SEND_TIMEOUT_MS) });
       let body: Json = null;
       try {
         body = await res.json();

@@ -143,8 +143,8 @@ select is(pg_temp.saves(9, '8:' || pg_temp.approver(91)), '22023:', '... and nob
 -- ---------------------------------------------------------------- Q-3 and the Business Head
 select pg_temp.new(5, 92);
 select is(pg_temp.saves(5, '91:' || pg_temp.ask(91)), '22023:', 'whoever asks does not name themself');
-select is(pg_temp.val(91, format('select string_agg(right(person_id::text, 2), '' '' order by person_id) from public.tech_project_people(%L) where can_approve', pg_temp.i(5))), '02 04 09', '... and is not in the list they choose from');
-select is(pg_temp.val(4, format('select string_agg(right(person_id::text, 2), '' '' order by person_id) from public.tech_project_people(%L) where can_approve', pg_temp.i(5))), '02 09 91', '... which is made for the person asking');
+select is(pg_temp.val(91, format('select string_agg(right(person_id::text, 2), '' '' order by person_id) from public.tech_project_people(%L) where can_approve', pg_temp.i(5))), '01 02 04 09', '... and is not in the list they choose from (P2-T11)');
+select is(pg_temp.val(4, format('select string_agg(right(person_id::text, 2), '' '' order by person_id) from public.tech_project_people(%L) where can_approve', pg_temp.i(5))), '01 02 09 91', '... which is made for the person asking (P2-T11)');
 update public.projects set owner_id = pg_temp.p(2) where id = pg_temp.i(5);
 select is(pg_temp.saves(5, '2:' || pg_temp.ask(2)), 'done 1', 'the Business Head asks themself, on a project they own');
 select is(pg_temp.decide(2, 5, pg_temp.seen(5)), 'done 1', '... and approves it (user decision)');

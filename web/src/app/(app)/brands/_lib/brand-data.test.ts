@@ -21,6 +21,7 @@ vi.mock("@/lib/supabase/server", () => ({
         "or",
         "order",
         "limit",
+        "range",
       ])
         query[step] = (...args: unknown[]) => {
           filters.push([table, step, ...args]);

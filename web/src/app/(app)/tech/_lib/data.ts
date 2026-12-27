@@ -9,6 +9,7 @@ import {
 import type { Option } from "@/app/(app)/tasks/_components/BlockerForms";
 import { requireMe } from "@/lib/auth/require-me";
 import type { EnumValue } from "@/lib/enums";
+import { readAll } from "@/lib/supabase/read-all";
 import { createClient } from "@/lib/supabase/server";
 import {
   asDefectStatus,
@@ -202,14 +203,17 @@ export async function loadTechProjects(
 export async function loadProjectOptions(): Promise<Option[] | null> {
   await requireMe();
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("projects")
-    .select(`id, code, name, ${UNIT}`)
-    .in("unit.code", TECH_UNITS)
-    .order("code", { ascending: true })
-    .limit(500);
-  if (error || !data) return null;
-  return (data as unknown as ProjectRef[]).map((row) => ({
+  const found = await readAll((from, to) =>
+    supabase
+      .from("projects")
+      .select(`id, code, name, ${UNIT}`)
+      .in("unit.code", TECH_UNITS)
+      .order("code", { ascending: true })
+      .order("id")
+      .range(from, to),
+  );
+  if (!found) return null;
+  return (found.rows as unknown as ProjectRef[]).map((row) => ({
     id: row.code,
     label: `${row.code} · ${row.name}`,
   }));
@@ -477,6 +481,7 @@ export async function loadNewProjectOptions(): Promise<{
       .from("people")
       .select(PERSON_EMBED)
       .in("role", [
+        "founder",
         "business_head",
         "digital_marketing_head",
         "operations_head",

@@ -265,7 +265,7 @@ select is(pg_temp.act('fin', $q$ update public.contracts set one_time_fee = -1 w
   || ', ' || pg_temp.act('bh', $q$ update public.services set min_monthly_fee = -1 where code = 'photography' $q$),
   '42501, 23514, 23514, 23514, 23514', 'no amount is negative');
 select is((select string_agg(u.who || ' ' || pg_temp.act(u.who, $q$ update public.services set min_monthly_fee = 0 where code = 'photography' $q$, false, true), ' | ' order by u.n)
-           from pg_temp.users u where u.who in ('founder', 'bh', 'admin')), 'founder ok 0 | bh ok 1 | admin 42501', 'M-3: the Portal Admin does not lower a minimum');
+           from pg_temp.users u where u.who in ('founder', 'bh', 'admin')), 'founder ok 1 | bh ok 1 | admin 42501', 'M-3: the Portal Admin does not lower a minimum (P2-T11)');
 
 -- =====================================================================================================
 -- 4. Proposals and contracts need no approval
@@ -860,7 +860,7 @@ select is(pg_temp.to6('pro_forma'), 'The client rejected the latest proposal ver
 -- 7. Who
 -- =====================================================================================================
 select is(pg_temp.matrix($q$ update public.opportunities set stage = 'c1' where id = 'c2020000-0000-4000-8000-000000000002' $q$),
-  '0 1 0 0 1 1 1 1 0 0 0 0 0 0', 'moving a deal: BH, Head of Sales, its owner, Sales Ops, its AM');
+  '1 1 0 0 1 1 1 1 0 0 0 0 0 0', 'moving a deal: BH, Head of Sales, its owner, Sales Ops, its AM (P2-T11)');
 select is((select string_agg(u.who, ' ' order by u.n) from pg_temp.users u where pg_temp.val(u.who, $q$ select count(*) from public.opportunity_stage_checks('c2020000-0000-4000-8000-000000000002') $q$) = '14'),
   'founder bh hos exec ops am fin', 'the stage checks follow the deal');
 select is(pg_temp.act('am', $q$ select public.move_opportunity('c2020000-0000-4000-8000-000000000002', 'c1', 'Call booked') $q$)

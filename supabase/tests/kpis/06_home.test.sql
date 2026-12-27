@@ -7,7 +7,7 @@
 --   6  the departments and units side by side, home_kpis, and the delivery column of /brands
 -- Fixtures are fictional and rolled back. Triggers are off while they are written: they are data, not steps.
 begin;
-select plan(51);
+select plan(59);
 
 update public.people set auth_user_id = id where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create temp table users (n int primary key, who text not null, role text not null, id uuid not null) on commit drop;
@@ -80,7 +80,7 @@ from (values
   (8, 'social_media', 'agency', 1, 'founder', 'bh', 'assigned', pg_temp.at(1, '00:00') - interval '1 millisecond', null),
   (9, 'social_media', 'agency', 1, 'bh', null, 'assigned', now() - interval '3 hours', null),
   (10, 'social_media', 'agency', 1, 'oh', null, 'submitted', now() + interval '1 day', now() - interval '1 hour'),
-  -- Two name a reviewer whom the database lets decide no task.
+  -- One names a reviewer whom the database lets decide no task, one the Founder, who may (P2-T11).
   (11, 'social_media', 'agency', 1, 'emp', 'hos', 'submitted', now() + interval '20 days', now()),
   (12, 'social_media', 'agency', 1, 'emp', 'founder', 'submitted', now() + interval '20 days', now())) v(n, d, u, b, a, r, s, due, sub);
 insert into public.blockers (id, task_id, project_id, raised_by, owner_id, impact, severity, status, created_at)
@@ -529,7 +529,7 @@ do $$
 declare
   t text;
 begin
-  foreach t in array '{tasks,sows,projects,milestones,handoffs,decisions,budget_plans,leave_requests,joiner_setups,setup_requests,access_requests,requisitions}'::text[] loop
+  foreach t in array '{tasks,sows,projects,milestones,handoffs,decisions,budget_plans,leave_requests,joiner_setups,setup_requests,access_requests,requisitions,hr_requests}'::text[] loop
     execute format('alter table public.%I enable trigger user', t);
   end loop;
 end $$;
@@ -538,6 +538,10 @@ end $$;
 insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on, covers)
 values (pg_temp.u('bh'), pg_temp.u('oh'), pg_temp.d(-1), pg_temp.d(3), '{approvals}'), (pg_temp.u('am'), pg_temp.u('dmh'), pg_temp.d(-1), pg_temp.d(3), '{approvals}'),
        (pg_temp.u('tl'), pg_temp.u('emp'), pg_temp.d(-1), pg_temp.d(3), '{approvals}'), (pg_temp.u('bh'), pg_temp.u('talent'), pg_temp.d(-9), pg_temp.d(-1), '{approvals}');
+-- Two that are the Founder's alone, whoever covers (P2-T11, 2026-12-27): a request about the Business Head, and somebody
+-- who is to become HR. The ordinary HR request beside it is on HR's own section, not here.
+insert into public.hr_requests (id, person_id, summary, founder_only) values (pg_temp.x(591), pg_temp.u('emp'), 'Home', true), (pg_temp.x(592), pg_temp.u('emp'), 'Home', false);
+insert into public.setup_requests (id, person_id, kind, scope_id, approver_id, created_by) values (pg_temp.x(593), pg_temp.u('emp'), 'hr_role', pg_temp.u('emp'), pg_temp.u('founder'), pg_temp.u('bh'));
 -- Each kind: what waits, and the decision itself. sure: only a decision that goes through counts. The others are functions
 -- that first ask who is calling and then refuse what the caller has not seen; past the first question the caller may decide.
 create temp table kinds (kind text, waits text, decide text, sure boolean) on commit drop;
@@ -550,6 +554,7 @@ insert into kinds values
   ('joiner_setup', 'select id from public.joiner_setups where status = ''submitted''', 'select public.decide_joiner_setup(%L, false, ''Home'')', true),
   ('setup_request', 'select id from public.setup_requests where status = ''pending''', 'select public.decide_setup_request(%L, false, ''Home'')', true),
   ('access_request', 'select id from public.access_requests where status = ''pending''', 'select public.decide_access_request(%L, false, ''Home'')', true),
+  ('hr_request', 'select id from public.hr_requests where founder_only and status in (''open'', ''in_progress'')', 'update public.hr_requests set status = ''resolved'' where id = %L', true),
   ('leave_request', 'select id from public.leave_requests where status = ''pending''', 'update public.leave_requests set status = ''declined'' where id = %L', true),
   ('milestone', 'select id from public.milestones where status = ''submitted''', 'update public.milestones set status = ''changes_requested'' where id = %L', true),
   -- Of tasks only those that name me, someone I cover for, or nobody: see private.home_waiting.
@@ -612,12 +617,43 @@ select is((select string_agg(distinct kind, ' ' order by kind) from truth t wher
   'what somebody could decide and the home does not list is only the review of a task that names another reviewer');
 select is((select string_agg(x, ' ' order by x) from (select distinct kind as x from kinds except select kind from listed) y), null, 'every kind is somebody''s to decide here');
 select is((select string_agg(who || ' ' || kind, ', ') from listed where nullif(label, '') is null), null, 'every one has a name, also for someone who covers for the approver');
+select is((select string_agg(who || ' ' || kind, ', ' order by kind) from listed where id in (pg_temp.x(591), pg_temp.x(593))), 'founder hr_request, founder setup_request', 'a request about the Business Head and somebody who is to become HR wait for the Founder in person');
 select is((select string_agg(distinct kind, ' ' order by kind) from listed where who = 'oh' and kind in ('joiner_setup', 'milestone', 'project')), 'joiner_setup milestone project',
   'covering for the Business Head: the Operations Head has the joiner that waits for them');
-select is((select string_agg(who, ' ' order by who) from listed where id = pg_temp.x(314)), 'bh dmh', 'the milestone of a project the Team Lead owns waits for the head of the unit and the Business Head');
-select is((select string_agg(who, ' ' order by who) from listed where id = pg_temp.x(135)), 'bh dmh', 'a handoff the Team Lead asked for themselves is not theirs to accept, nor for whoever covers for them');
+select is((select string_agg(who, ' ' order by who) from listed where id = pg_temp.x(314)), 'bh dmh founder', 'the milestone of a project the Team Lead owns waits for the head of the unit, the Business Head and the Founder');
+select is((select string_agg(who, ' ' order by who) from listed where id = pg_temp.x(135)), 'bh dmh founder', 'a handoff the Team Lead asked for themselves is not theirs to accept, nor for whoever covers for them');
 select is(pg_temp.val(pg_temp.u('founder'), $$ select string_agg(k.key, ' ' order by k.key) from jsonb_each(public.home_section('{approvals}') -> 'tiles' -> 'approvals' -> 'keys') k where k.key like 'decision%' $$), 'decision decision_other',
   'decisions asked of the other of the two are named as such');
+
+-- =====================================================================================================
+-- P5 loose ends A: contracts loaded from a file, planned to end, and ended today (20261226237000, 20261226236000)
+-- =====================================================================================================
+create function pg_temp.fees() returns text language plpgsql as $$
+declare
+  r text;
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', pg_temp.u('founder'), 'role', 'authenticated')::text, true);
+  select count(*) || ' ' || coalesce(sum(monthly_fee), 0) into r from private.home_top_fees();
+  perform set_config('request.jwt.claims', '', true);
+  return r;
+end $$;
+create temp table was on commit drop as select pg_temp.shown(pg_temp.u('hos'), 'invoices-to-send') as invoices, pg_temp.shown(pg_temp.u('hos'), 'renewals') as renewals, pg_temp.fees() as fees;
+insert into public.brands (id, slug, name, kind, status, account_manager_id) values (pg_temp.x(890), 'home-p5', 'Home P5', 'client', 'active', pg_temp.u('am'));
+insert into public.contracts (id, brand_id, number, pricing_model, status, start_on, imported_on, monthly_fee) values (pg_temp.x(891), pg_temp.x(890), 'H-P5-1', 'retainer', 'active', pg_temp.d(-400), pg_temp.d(0), 700);
+select is(pg_temp.shown(pg_temp.u('hos'), 'invoices-to-send'), (select invoices from was), 'invoices to send: not a contract that was loaded this month');
+update public.contracts set imported_on = pg_temp.d(-40) where id = pg_temp.x(891);
+select isnt(pg_temp.shown(pg_temp.u('hos'), 'invoices-to-send'), (select invoices from was), 'control: loaded earlier it is one more');
+update public.contracts set end_on = pg_temp.d(10), renewal_on = pg_temp.d(10), end_decided_at = now() where id = pg_temp.x(891);
+select is(pg_temp.shown(pg_temp.u('hos'), 'renewals'), (select renewals from was), 'renewals: not a contract whose end is planned');
+update public.contracts set end_decided_at = null where id = pg_temp.x(891);
+select isnt(pg_temp.shown(pg_temp.u('hos'), 'renewals'), (select renewals from was), 'control: a term that runs out is one more');
+create temp table running on commit drop as select pg_temp.fees() as fees;
+update public.contracts set status = 'ended', end_on = pg_temp.d(0), ended_at = now() where id = pg_temp.x(891);
+select is(pg_temp.fees(), (select fees from running), 'monthly fees: a contract that ended today still counts today');
+update public.contracts set end_on = pg_temp.d(-1) where id = pg_temp.x(891);
+select is(pg_temp.fees(), (select fees from was), 'and tomorrow it no longer does');
+update public.contracts set end_on = pg_temp.d(0), paused_on = pg_temp.d(0) where id = pg_temp.x(891);
+select is(pg_temp.fees(), (select fees from was), 'nor one that ended during a pause');
 
 select * from finish();
 rollback;

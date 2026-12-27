@@ -138,7 +138,7 @@ E("import_status", "validating ready applied failed cancelled")
 E("issue_status", "open responded resolved cancelled")
 E("joiner_setup_status", "draft submitted created cancelled",
   "submitted = sent to the Business Head or the Founder, for a role HR does not add alone (P1-T21 round 2).")
-E("setup_request_kind", "department_lead unit_head scope_grant brand_account_manager brand_member project_member",
+E("setup_request_kind", "department_lead unit_head scope_grant brand_account_manager brand_member project_member hr_role",
   "Reach beyond the role asked for in the New joiner panel; each goes to its approver.")
 E("sheet_setup_by", "hr joiner none", "Who makes a person's Google Sheet: HR on Create, the joiner at first sign-in, or nobody. Unused since 2026-12-24 (P1-T25, panel only: daily work is entered in the panel); kept so the feature can come back.")
 E("work_sheet_status", "pending created linked sync_error archived")
@@ -249,6 +249,8 @@ domain: text req uniq imp @admin -- e.g. kigantoglobal.com
 T("holidays", "Organisation", "Company holidays; due dates and SLAs skip them.", """
 day: date req uniq imp @hr -- Holiday date
 name: text req imp @hr -- Holiday name
+added_at: timestamptz req def:now() @sys -- When it was put on the list, or put back; one that has passed can be taken off for 7 days from then
+removed_at: timestamptz @sys -- When it was taken off the list; it no longer counts and nobody reads it
 """, nk="day", when="Yearly", rls="Everyone reads. HR writes.")
 
 T("sectors", "Organisation", "The 28 sectors used by brands and the creator database (list to be confirmed).", """
@@ -376,7 +378,14 @@ signed_on: date imp @sales_head -- Deed signed
 signed_deed_url: text imp @sales_head -- Link to the signed deed
 approved_by: uuid fk:people @sys -- Not used (Q-15: deal amounts are informed, not approved)
 below_billing_rule: boolean gen @sys -- True when under the per-category or per-deed minimum
-""", when="At closing; on renewal", rls="Founder, Business Head, Head of Sales, Finance, the brand's Account Manager.")
+imported_on: date @sys -- Loaded from a file on this day: the contract of a client from before the panel
+status_on: date @sys -- The day the last end, pause, resuming or reopening counts from
+status_reason: text @sys -- Why it was last ended, paused, resumed or reopened, as typed on the Billing tab
+paused_on: date @sys -- Paused since; empty while it runs, and kept when it ends during the pause
+end_decided_at: timestamptz @sys -- When somebody decided to end it; after end_on the status becomes ended by itself
+end_reason: text @sys -- Why it is to end, kept through a pause until it has ended
+ended_at: timestamptz @sys -- When the status became ended; it can be reopened for 7 days from then
+""", nk="number", when="At closing; on renewal", rls="Founder, Business Head, Head of Sales, Finance, the brand's Account Manager.")
 
 T("contract_services", "Catalogue", "Services inside a contract, with fee per service.", """
 contract_id: uuid req fk:contracts imp @sales_head -- Contract
@@ -389,24 +398,25 @@ end_on: date imp @sales_head -- End
 
 T("sows", "Catalogue", "Scope of work. Written after the final invoice is paid; the Business Head or Founder approves it; the client signs it; it gates onboarding.", """
 brand_id: uuid fk:brands @sys -- Set when the brand exists
-opportunity_id: uuid fk:opportunities imp @am -- Deal
+opportunity_id: uuid fk:opportunities @am -- Deal
 contract_id: uuid fk:contracts imp @am -- Contract it details
 version: int req def:1 @sys -- New version supersedes the old
-status: enum:sow_status req def:'draft' imp @am -- draft, in_review, approved, sent, signed, superseded
+status: enum:sow_status req def:'draft' @am -- draft, in_review, approved, sent, signed, superseded
 written_by: uuid fk:people @sys -- Account Manager
 proposal_id: uuid fk:proposals @sys -- The deal's latest proposal: the price this SOW carries (read it there; SOW readers may not see prices)
 start_on: date imp @am -- Work starts
 end_on: date imp @am -- Work ends (empty = ongoing)
-file_url: text imp @am -- The SOW file sent for approval, before signing
+file_url: text @am -- The SOW file sent for approval, before signing
 review_requested_at: timestamptz @sys -- When it was last sent for approval
 approved_by: uuid fk:people @sys -- Business Head or Founder who approved it
 approved_at: timestamptz @sys -- Approved; empties when the price, file, services or dates change
-sent_on: date imp @am -- Sent to client
+sent_on: date @am -- Sent to client
 signed_on: date imp @am -- Client signed
 signed_file_url: text imp @am -- Signed SOW file
 client_signatory: text imp @am -- Who signed at the client
 reporting_cadence: text imp @am -- e.g. daily 7:30 report, monthly review
-""", when="Within 3 days of payment", rls="Same as the brand; Team Leads of the services in it.")
+imported_on: date @sys -- Loaded from a file on this day: the signed scope of a client from before the panel; its deliverables count from then
+""", nk="contract_number", when="Within 3 days of payment", rls="Same as the brand; Team Leads of the services in it.")
 
 T("sow_items", "Catalogue", "One line of deliverables per service per month.", """
 sow_id: uuid req fk:sows imp @am/tl -- SOW
@@ -580,7 +590,7 @@ paid_on: date @finance/integ.crm -- Fully paid
 pdf_url: text @finance/integ.crm -- PDF
 source: enum:invoice_source def:'panel' @sys -- panel or finance_invoice
 external_id: text @integ.crm -- Id in Finance Invoice
-""", when="Monthly; at pro forma", rls="Founder, Business Head, Head of Sales, Finance, the brand's Account Manager.")
+""", nk="number", when="Monthly; at pro forma", rls="Founder, Business Head, Head of Sales, Finance, the brand's Account Manager.")
 
 T("payments", "Billing", "Money received against an invoice. References only; never bank or card numbers.", """
 invoice_id: uuid req fk:invoices imp @finance/integ.crm -- Invoice
@@ -1382,7 +1392,9 @@ summary: text req pii @emp -- Request
 status: enum:request_status def:'open' @hr -- Lifecycle
 due_at: timestamptz @sys -- SLA
 resolved_at: timestamptz @hr -- Resolved
-""", when="As raised", rls="Employee and HR.")
+founder_only: boolean req def:false @emp -- About the Business Head: only the Founder and the person who wrote it read it
+given_to_hr_at: timestamptz @sys -- When the Founder gave it to HR, who read it from then on
+""", when="As raised", rls="Employee and HR; the Founder and the Business Head (docs/04 §3 note 15); one about the Business Head: the employee and the Founder.")
 
 T("employee_onboarding_items", "People", "New joiner checklist (laptop, access, documents, induction).", """
 person_id: uuid req fk:people @hr -- New joiner
@@ -2169,9 +2181,12 @@ def parse():
 def money_csv(name):
     return name[:-0] + "_inr" if True else name
 
+# Columns of a template that fill nothing: the importer compares them with the row (private.import_row_problems).
+CSV_CHECKS = {"payments": ["brand_slug"]}
+
 def csv_header(t):
     tmap = {x["name"]: x for x in TABLES}
-    out = []
+    out = list(CSV_CHECKS.get(t["name"], []))
     for c in t["columns"]:
         if not c["imp"]: continue
         n = c["name"]
@@ -2328,13 +2343,17 @@ def write_alerts_doc():
 # led department on brands with a live line of it; never via grants or delegations, never themselves
 # (P1-T24 round 2). Sheets with no loader are
 # entered in the panel by the roles in "Filled by" until a go-live load is decided (P1-T07 report).
+# The Business Head and the Founder load every sheet but people_private (P2-T11, docs/04 §3 note 15): added below.
 IMPORT_LOADERS = {
     "allowed_email_domains": ["admin"], "business_units": ["admin"], "departments": ["admin"],
     "sectors": ["admin"], "services": ["admin"],
     "people": ["hr"], "people_private": ["hr"], "people_costs": ["finance", "hr"],
-    "invoices": ["finance"], "payments": ["finance"],
-    "brands": ["founder", "bh", "sales_head"],
-    "brand_members": ["founder", "bh", "sales_head", ("am", "own brands"), ("dmh", "units it heads, once contracts exist"),
+    "invoices": ["finance"], "payments": ["finance"], "holidays": ["hr"],
+    # P5: the contracts of the clients from before the panel. Who loads them writes both tables in the panel too.
+    "contracts": ["sales_head"], "contract_services": ["sales_head"],
+    # sows and sow_items: only the two, who approve a SOW (Q-15), because a loaded one counts without another approval.
+    "brands": ["sales_head"],
+    "brand_members": ["sales_head", ("am", "own brands"), ("dmh", "units it heads, once contracts exist"),
                       ("ops", "units it heads, once contracts exist"), ("tl", "own or led department, once contracts exist")],
 }
 
@@ -2363,13 +2382,17 @@ def write_templates():
         fillers = sorted({b for c in t["columns"] if c["imp"] for b in c["by"] if b in ROLE_CODES})
         rows.append((order.index(t["name"]) if t["name"] in order else 99, t, h, fillers))
     rows.sort(key=lambda r: r[0])
-    L = ["# CSV import templates\n\nGenerated by `spec/spec.py`. One file per sheet, header row only. Load them in the order below (later sheets refer to earlier ones) from **Admin, Imports** in the panel. One exception to the order: `brand_members.csv` (14) comes before contracts (16, 17, entered in the panel), so at go-live the Business Head loads it; the Digital Marketing Head, the Operations Head and the Team Lead can add people to a brand only once it has a contract with a service of their unit or department. Each file is validated row by row before anything is written; nothing is applied until every row passes.\n\n",
-         "**Formats.** Dates `YYYY-MM-DD`. Times `YYYY-MM-DD HH:MM` in IST. Money columns end in `_inr` and take rupees (`35000` or `35000.50`); the importer stores paise. Yes/no columns take `true` or `false`. Lists (e.g. `services_interested`) are separated by `;`. Columns ending in `_email`, `_slug`, `_code` or `_key` refer to another sheet by that value (a person by work email, a brand by slug, a service by code).\n\n",
+    L = ["# CSV import templates\n\nGenerated by `spec/spec.py`. One file per sheet, header row only. Load them in the order below (later sheets refer to earlier ones) from **Admin, Imports** in the panel. One exception to the order: `brand_members.csv` (14) comes before contracts (16, 17), so at go-live the Business Head loads it; the Digital Marketing Head, the Operations Head and the Team Lead can add people to a brand only once it has a contract with a service of their unit or department. Each file is validated row by row before anything is written; nothing is applied until every row passes.\n\n",
+         "**Formats.** Dates `YYYY-MM-DD`. Times `YYYY-MM-DD HH:MM` in IST. Money columns end in `_inr` and take rupees (`35000` or `35000.50`); the importer stores paise and refuses a money column without `_inr`. Yes/no columns take `true` or `false`. Lists (e.g. `services_interested`) are separated by `;`. Columns ending in `_email`, `_slug`, `_code` or `_key` refer to another sheet by that value (a person by work email, a brand by slug, a service by code); so do `contract_number`, `invoice_number` and `sow_contract_number` (the SOW of the contract with that number).\n\n",
+         "**Contracts of clients from before the panel.** Load `contracts.csv`, then `contract_services.csv`. A contract needs its number, comes in with the status it has now, and is refused when the client's live contract came from a deal in the panel, when it is active or paused and its term is over or the client has left, and when it starts before 2010 or more than a year from now. A number that differs only in capitals, spaces or the kind of dash is the same number. GST (0 to 40 percent) and payment terms (0 to 180 days) are taken as the file has them. Services that do not add up to the contract's fee are taken, and the check names the contract. A mistake is corrected on the brand's **Billing** tab. Services are added only to contracts loaded this way. Nobody gets a message. The alert for the monthly invoice starts the month after the load; an active contract that renews within 30 days shows as due for renewal, because it is.\n\n",
+         "**What those clients have signed.** Load `sows.csv` (one row for each contract), then `sow_items.csv` (one row for each deliverable and what it is a month). The Business Head or the Founder loads it, because whoever approves a SOW decides what counts. Only for contracts that were loaded from a file and still run, one scope at a time for each, and only a scope that was signed by the day the contract was loaded; a later one goes through a deal and its approval. Not while the client has a deal whose SOW is being agreed or is in force. It comes in as signed on the day the file says: nobody approves it again and nobody gets a message. A line names a service of that contract and a quantity above zero. The deliverables of a month are planned from the day of the load on: nothing is opened for the time before, and in the month of the load only the days from then on are due. Lines can be added for 30 days, and a scope that was loaded wrongly can be taken back on the brand's page for as long, while nothing was delivered on it; after that it can only be ended. It also ends with its contract, and rests while that is paused.\n\n",
+         "**Payments** name the invoice by its number, with the client beside it: a number that belongs to another client is refused, so that a mistyped one books nothing. The same payment (invoice, amount, date and reference, however the reference is written) is not loaded twice; a second one on the same day has its own reference. The check asks about a payment that may be there already because one of the two has no reference, more than is due, TDS above 20 percent and a year before 2010; it does not refuse them.\n\n",
          "**Never put passwords, tokens, bank account, card, PAN or Aadhaar numbers in any sheet.** The importer rejects columns it does not know.\n\n",
-         "**Who loads a sheet.** \"Filled by\" is who owns the data in it. \"Loaded by\" is who can load the file: the upload rule (docs/04 §3) lets the Portal Admin upload any sheet, Finance its billing sheets, HR its people sheets, and the Founder, the Business Head and the leads and heads (Digital Marketing Head, Operations Head, Head of Sales, Account Manager, Team Lead) `brands.csv` and `brand_members.csv` (user decision 2026-12-24). Every row is then written as the uploader, through the same row and column rules as the panel. So a sheet loads only for an uploader who may also write its rows: the Account Manager, the Digital Marketing Head, the Operations Head and the Team Lead may upload `brands.csv` but every row is refused (only the Founder, the Business Head and the Head of Sales create brands); of `brand_members.csv` the Account Manager loads the rows of its own brands; the Digital Marketing Head and the Operations Head load people of a unit they head (or their home unit) onto brands with a live contract line of that same unit; the Team Lead loads people of its own or led department, for that department, onto brands with a live contract line of it. None of the three adds themselves, the Founder or the Business Head, or an `account_manager` row. Contracts come first: until a brand has a contract with a service of their unit or department, these three are refused with \"No live contract line of your unit or department on this brand yet\", so at go-live the Business Head loads all the members. The Portal Admin holds no business records (docs/04 §1), so it loads the reference sheets only. A sheet marked \"in the panel\" is entered on its page by the roles that fill it.\n\n",
+         "**Who loads a sheet.** \"Filled by\" is who owns the data in it. \"Loaded by\" is who can load the file: the upload rule (docs/04 §3) lets the Portal Admin upload any sheet, the Founder and the Business Head any sheet but `people_private.csv` (user decision 2026-12-25), Finance its billing sheets, HR its people sheets and the holidays, the Head of Sales also contracts and their services, and the leads and heads (Digital Marketing Head, Operations Head, Head of Sales, Account Manager, Team Lead) `brands.csv` and `brand_members.csv` (user decision 2026-12-24). Every row is then written as the uploader, through the same row and column rules as the panel. So a sheet loads only for an uploader who may also write its rows: the Account Manager, the Digital Marketing Head, the Operations Head and the Team Lead may upload `brands.csv` but every row is refused (only the Founder, the Business Head and the Head of Sales create brands); of `brand_members.csv` the Account Manager loads the rows of its own brands; the Digital Marketing Head and the Operations Head load people of a unit they head (or their home unit) onto brands with a live contract line of that same unit; the Team Lead loads people of its own or led department, for that department, onto brands with a live contract line of it. None of the three adds themselves, the Founder or the Business Head, or an `account_manager` row. Contracts come first: until a brand has a contract with a service of their unit or department, these three are refused with \"No live contract line of your unit or department on this brand yet\", so at go-live the Business Head loads all the members. The Portal Admin holds no business records (docs/04 §1), so it loads the reference sheets only.\n\n",
          "| Order | File | Filled by | Loaded by | Columns |\n|---|---|---|---|---|\n"]
     for i, (o, t, h, fillers) in enumerate(rows, 1):
-        loaders = ', '.join(loader_name(b) for b in IMPORT_LOADERS.get(t['name'], [])) or 'in the panel (no uploader may write these rows)'
+        top = [] if t["name"] == "people_private" else ["founder", "bh"]
+        loaders = ', '.join(loader_name(b) for b in top + IMPORT_LOADERS.get(t['name'], []))
         L.append(f"| {i} | `{t['name']}.csv` | {', '.join(ROLE_NAME[b] for b in fillers) or 'Portal Admin'} | {loaders} | {', '.join(h)} |\n")
     with open(os.path.join(d, "README.md"), "w", encoding="utf8", newline="\n") as f:
         f.write("".join(L))
@@ -2613,7 +2636,8 @@ ROLE_JOINER = {
     "sales_exec": [("Add to lead routing", "role", "sales_ops", 1)],
     "employee": [("Add to brands or projects", "role", "manager", 3)],
 }
-NO_DAILY_UPDATE = {"founder", "business_head"}
+# The Portal Admin looks after the panel and delivers no work (docs/04 §3: no daily updates).
+NO_DAILY_UPDATE = {"founder", "business_head", "portal_admin"}
 HEAD_ROLES = {"founder", "business_head", "digital_marketing_head", "operations_head", "sales_head"}
 
 # Google Sheet templates (F28, Q-42 confirms the columns). (key, label, type, required, maps_to)

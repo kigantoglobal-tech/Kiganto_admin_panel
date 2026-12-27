@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { endGrant, giveRemit, saveExit, savePlace } from "./actions";
+import { endGrant, giveRemit, saveExit, saveLead, savePlace } from "./actions";
 
 const requireMe = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/auth/require-me", () => ({ requireMe }));
@@ -45,7 +45,7 @@ beforeEach(() => {
 describe("People and roles actions", () => {
   it("every one asks for a session first", async () => {
     requireMe.mockRejectedValue(new Error("redirect"));
-    for (const action of [savePlace, saveExit, giveRemit, endGrant])
+    for (const action of [savePlace, saveExit, giveRemit, endGrant, saveLead])
       await expect(action({}, form({ id: ID }))).rejects.toThrow("redirect");
     expect(rpc).not.toHaveBeenCalled();
   });
@@ -68,6 +68,18 @@ describe("People and roles actions", () => {
       saved: true,
       stored: { ...WAS, role: "team_lead" },
     });
+  });
+
+  it("says that HR waits for the Founder, and fills the form with the role they kept", async () => {
+    rpc.mockResolvedValue({
+      data: { ...WAS, changed: true, hr_waits: true },
+      error: null,
+    });
+    const answer = await savePlace({}, place({ role: "hr" }));
+    expect(answer.message).toBe(
+      "Saved. Their role stays until the Founder approves that they become HR.",
+    );
+    expect(answer.stored).toEqual(WAS);
   });
 
   it("an old form is refused, keeps what was typed and asks to load the new values", async () => {
@@ -108,6 +120,29 @@ describe("People and roles actions", () => {
       (await savePlace({}, place({ role: "owner" }))).fields,
     ).toHaveProperty("role");
     expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("a lead is not sent without its old value or with another shape", async () => {
+    const lead = (over = {}) =>
+      form({
+        scope: "department",
+        id: D,
+        person_id: M,
+        was: JSON.stringify({ person_id: null }),
+        ...over,
+      });
+    expect((await saveLead({}, lead({ was: "x" }))).error).toBe(
+      "Open the page again.",
+    );
+    expect((await saveLead({}, lead({ scope: "team" }))).fields).toHaveProperty(
+      "scope",
+    );
+    expect(
+      (await saveLead({}, lead({ person_id: "me" }))).fields,
+    ).toHaveProperty("person_id");
+    expect(rpc).not.toHaveBeenCalled();
+    rpc.mockResolvedValue({ data: { changed: false }, error: null });
+    expect((await saveLead({}, lead())).message).toBe("Nothing to change.");
   });
 
   it("the last day, leaving now and taking it back", async () => {

@@ -7,7 +7,9 @@ import {
 import type { Option } from "@/app/(app)/tasks/_components/BlockerForms";
 import { requireMe } from "@/lib/auth/require-me";
 import type { EnumValue } from "@/lib/enums";
+import { readAll } from "@/lib/supabase/read-all";
 import { createClient } from "@/lib/supabase/server";
+import { isTop, TOP_ROLES } from "@/lib/top";
 import {
   type CampaignStatus,
   type CreatorStatus,
@@ -351,31 +353,15 @@ export async function loadCampaignRights(
   return {
     write: writes,
     client: client.data === true,
-    teamLead: writes && me.role === "team_lead",
+    teamLead: writes && (me.role === "team_lead" || isTop(me.role)),
     lead: writes && me.role !== "employee",
   };
 }
 
-/**
- * Who sees New campaign: the roles of docs/04 §3, and the Business Head and
- * the Founder as soon as the database lets them write this work (P2-T11).
- */
+/** Who sees New campaign (docs/04 §3). */
 export async function canFileCampaigns(): Promise<boolean> {
   const me = await requireMe();
-  if (filesCampaigns(me.role)) return true;
-  if (me.role !== "business_head" && me.role !== "founder") return false;
-  const supabase = await createClient();
-  const brand = await supabase
-    .from("brands")
-    .select("id")
-    .limit(1)
-    .maybeSingle();
-  if (!brand.data) return false;
-  const { data } = await supabase.rpc("can_edit_brand_work", {
-    p_brand_id: brand.data.id,
-    p_department_code: "influencer",
-  });
-  return data === true;
+  return filesCampaigns(me.role);
 }
 
 export interface CampaignOptions {
@@ -390,7 +376,12 @@ export async function loadCampaignOptions(): Promise<CampaignOptions | null> {
     supabase
       .from("people")
       .select(PERSON_EMBED)
-      .in("role", ["digital_marketing_head", "team_lead", "employee"])
+      .in("role", [
+        ...TOP_ROLES,
+        "digital_marketing_head",
+        "team_lead",
+        "employee",
+      ])
       .neq("employment_status", "exited")
       .order("full_name")
       .limit(1000),
@@ -441,14 +432,16 @@ const ENTRY =
 export async function loadEntries(campaignId: string): Promise<Entry[] | null> {
   await requireMe();
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("campaign_creators")
-    .select(ENTRY)
-    .eq("campaign_id", campaignId)
-    .order("created_at")
-    .limit(500);
-  if (error || !data) return null;
-  return data as unknown as Entry[];
+  const found = await readAll((from, to) =>
+    supabase
+      .from("campaign_creators")
+      .select(ENTRY)
+      .eq("campaign_id", campaignId)
+      .order("created_at")
+      .order("id")
+      .range(from, to),
+  );
+  return found && (found.rows as unknown as Entry[]);
 }
 
 export async function loadEntry(

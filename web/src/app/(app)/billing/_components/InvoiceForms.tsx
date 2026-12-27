@@ -143,7 +143,7 @@ export function CreateInvoiceForm({
           value={v.bill_to ?? billTo}
         >
           <option value="">Choose a contract or a brand</option>
-          <optgroup label="Active contracts">
+          <optgroup label="Contracts">
             {contracts.map((c) => (
               <option key={c.id} value={`contract:${c.id}`}>
                 {c.label}
@@ -362,7 +362,7 @@ function PaymentFields({
               className="mt-0.5"
               aria-describedby={`${prefix}-duplicate`}
             />
-            This is another payment.
+            This is right.
           </label>
         </div>
       ) : null}

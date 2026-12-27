@@ -1,5 +1,6 @@
 import type { AppRole, EnumValue } from "@/lib/enums";
 import { formatDate, formatRupees, MISSING_LABEL } from "@/lib/format";
+import { TOP_ROLES } from "@/lib/top";
 
 /**
  * Rules of the Ads pages with no reads in them (P3-T04, docs/02 F12). Which
@@ -26,6 +27,7 @@ const READERS: readonly AppRole[] = [
   "employee",
 ];
 const WRITERS: readonly AppRole[] = [
+  ...TOP_ROLES,
   "digital_marketing_head",
   "team_lead",
   "employee",

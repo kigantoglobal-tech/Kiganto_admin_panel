@@ -28,8 +28,8 @@ export default async function IntegrationsPage() {
             </Link>
           }
         >
-          Connections are set up by the Portal Admin, and read by the Founder
-          and the Business Head.
+          Connections are set up by the Portal Admin, the Founder and the
+          Business Head.
         </NoAccess>
       </div>
     );

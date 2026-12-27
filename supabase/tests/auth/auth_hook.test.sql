@@ -555,15 +555,16 @@ update public.people set exit_on = work.local_date(now()) where id = 'c6060000-0
 select is(pg_temp.sessions((select uid from xo where person = 'c6060000-0000-4000-8000-000000000003')), 1::bigint,
           'exit_on moved to today: access kept, session kept');
 
--- "Today" is the company's date (settings.timezone), not the server's: two zones 26 hours apart never
--- share a date, so the same exit_on is today in one and already passed in the other.
+-- "Today" is India's day, from the clock alone: whoever changes settings.timezone moves nobody's last day (P5-T01, M-1).
+-- Two zones 26 hours apart never share a date, so one of them is always on another day than India.
+update public.people set exit_on = private.today() where id = 'c6060000-0000-4000-8000-000000000002';
+update public.people set exit_on = private.today() - 1 where id = 'c6060000-0000-4000-8000-000000000003';
 update public.settings set value = to_jsonb('Etc/GMT+12'::text) where key = 'timezone';
-update public.people set exit_on = work.local_date(now()) where id = 'c6060000-0000-4000-8000-000000000002';
-select ok(auth_hooks.person_has_access('c6060000-0000-4000-8000-000000000002'),
-          'exit_on = today in the company time zone (UTC-12 here): access');
+select is(auth_hooks.person_has_access('c6060000-0000-4000-8000-000000000002')::text || ' ' || auth_hooks.person_has_access('c6060000-0000-4000-8000-000000000003')::text,
+          'true false', 'settings.timezone at UTC-12: today is still the last day, yesterday stays over');
 update public.settings set value = to_jsonb('Etc/GMT-14'::text) where key = 'timezone';
-select ok(not auth_hooks.person_has_access('c6060000-0000-4000-8000-000000000002'),
-          'the same exit_on where the company date is already later (UTC+14): no access');
+select is(auth_hooks.person_has_access('c6060000-0000-4000-8000-000000000002')::text || ' ' || auth_hooks.person_has_access('c6060000-0000-4000-8000-000000000003')::text,
+          'true false', 'the same at UTC+14');
 update public.settings set value = to_jsonb('Asia/Kolkata'::text) where key = 'timezone';
 
 -- =====================================================================================================

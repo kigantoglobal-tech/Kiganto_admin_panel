@@ -116,6 +116,12 @@ export function SetupRequestCard({
         ) : null}
       </div>
       {r.current ? <p>{r.current}.</p> : null}
+      {r.askedBy ? (
+        <p data-asked-by="">
+          {r.askedBy} asked for it. Approving gives them HR&apos;s rights at
+          once, the private details of everyone included.
+        </p>
+      ) : null}
       {r.note ? <p>Note from HR: {r.note}</p> : null}
       {r.status !== "pending" ? (
         <p

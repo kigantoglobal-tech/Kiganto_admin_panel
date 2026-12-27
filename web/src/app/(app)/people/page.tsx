@@ -6,6 +6,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
 import { istDateKey } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
+import { isTop } from "@/lib/top";
 import { JoinerApprovalWindow } from "./_components/JoinerApprovalCard";
 import { JoinerSetupPanel } from "./_components/JoinerSetupPanel";
 import {
@@ -27,6 +28,7 @@ import {
 import { SetupRequestWindow } from "./_components/SetupRequestCard";
 import { ReviewsTab } from "./[id]/_components/ReviewTabs";
 import { seesLeavers } from "./_lib/model";
+import { PEOPLE_TABS } from "./_lib/tabs";
 
 export const metadata: Metadata = { title: "People · Kiganto OS" };
 
@@ -38,19 +40,10 @@ function one(value: string | string[] | undefined): string | null {
   return (Array.isArray(value) ? value[0] : value) ?? null;
 }
 
-const TABS = [
-  { id: "directory", label: "Directory", href: "/people" },
-  { id: "joiners", label: "Joiners", href: "/people?tab=joiners" },
-  { id: "leave", label: "Leave", href: "/people?tab=leave" },
-  { id: "reviews", label: "Reviews", href: "/people?tab=reviews" },
-  { id: "hr-requests", label: "HR requests", href: "/people?tab=hr-requests" },
-  { id: "policies", label: "Policies", href: "/people?tab=policies" },
-] as const;
-
 /**
  * /people (P4-T06, docs/02 F21): the directory, leave, HR requests and
  * policies, beside P1-T21's Joiners tab and New joiner side panel (docs/09
- * §8). HR fills joiner sheets; the Founder and the Business Head read them
+ * §8). HR, the Founder and the Business Head fill joiner sheets
  * (joiner_setups RLS). ?joiner=<id> (or new) opens the panel over the Joiners
  * tab; ?setup_request=<id> and ?joiner_approval=<id> open their centred window
  * over any tab, from the bell, an email or an alert.
@@ -72,10 +65,10 @@ export default async function PeoplePage({
   const approvalParam = one(params.joiner_approval);
   const approvalId =
     approvalParam && UUID.test(approvalParam) ? approvalParam : null;
-  const isHr = me.role === "hr";
+  const fillsSheets = me.role === "hr" || isTop(me.role);
   // The same three roles read the joiner sheets and may list who has left.
   const seesJoiners = seesLeavers(me.role);
-  const tabs = TABS.filter((t) => t.id !== "joiners" || seesJoiners);
+  const tabs = PEOPLE_TABS.filter((t) => t.id !== "joiners" || seesJoiners);
   const tab =
     joinerParam && seesJoiners
       ? "joiners"
@@ -85,7 +78,7 @@ export default async function PeoplePage({
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="flex-1 text-2xl font-semibold">People</h1>
-        {isHr ? (
+        {fillsSheets ? (
           <Link
             href="/people?joiner=new"
             scroll={false}
@@ -136,17 +129,18 @@ export default async function PeoplePage({
 /** P1-T21's tab and side panel, as they were. */
 async function JoinersTab({ joiner }: { joiner: string | null }) {
   const me = await requireMe();
-  const isHr = me.role === "hr";
+  const fillsSheets = me.role === "hr" || isTop(me.role);
   const supabase = await createClient();
-  const [rows, options] = await Promise.all([
-    loadJoiners(supabase),
+  const today = istDateKey(new Date());
+  const [joiners, options] = await Promise.all([
+    loadJoiners(supabase, today),
     loadPanelOptions(supabase),
   ]);
 
   let sheet: JoinerSheet | null = null;
   let progress: JoinerProgress | null = null;
   let panelState: "closed" | "open" | "missing" | "error" = "closed";
-  if (joiner === "new" && isHr) {
+  if (joiner === "new" && fillsSheets) {
     panelState = "open";
   } else if (joiner && UUID.test(joiner)) {
     const loaded = await loadJoinerSheet(supabase, joiner);
@@ -164,13 +158,14 @@ async function JoinersTab({ joiner }: { joiner: string | null }) {
 
   return (
     <>
-      {rows === null ? (
+      {joiners === null ? (
         <ErrorState description="The joiners could not be loaded. Nothing was changed. Try again in a moment." />
       ) : (
         <JoinersTable
-          rows={rows}
+          rows={joiners.rows}
+          finished={joiners.finished}
           departments={options?.departments ?? []}
-          today={istDateKey(new Date())}
+          today={today}
           selectedId={sheet?.id ?? null}
         />
       )}
@@ -180,7 +175,8 @@ async function JoinersTab({ joiner }: { joiner: string | null }) {
           options={options}
           sheet={sheet}
           progress={progress}
-          canEdit={isHr}
+          canEdit={fillsSheets}
+          privateDetails={me.role === "hr"}
           closeHref="/people?tab=joiners"
         />
       ) : panelState === "open" ? (

@@ -16,6 +16,8 @@ const load = vi.hoisted(() => ({
   loadUnits: vi.fn(),
   loadManagerChoices: vi.fn(),
   loadGrants: vi.fn(),
+  loadLeadPosts: vi.fn(),
+  loadLeadChoices: vi.fn(),
   loadPersonChanges: vi.fn(),
   CHANGES_LIMIT: 100,
 }));
@@ -23,6 +25,7 @@ vi.mock("./_lib/data", () => load);
 const people = vi.hoisted(() => ({
   loadDirectory: vi.fn(),
   loadPerson: vi.fn(),
+  loadHrRole: vi.fn(),
   PEOPLE_LIMIT: 1000,
 }));
 vi.mock("@/app/(app)/people/_lib/data", () => people);
@@ -33,12 +36,30 @@ vi.mock("./actions", () => ({
   saveExit: vi.fn(),
   giveRemit: vi.fn(),
   endGrant: vi.fn(),
+  saveLead: vi.fn(),
 }));
+vi.mock("@/app/(app)/people/actions", () => ({ withdrawHrRole: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 const JAI = "a0000000-0000-4000-8000-000000000010";
 const U = "b0000000-0000-4000-8000-000000000001";
+
+const POST = {
+  scope: "department",
+  id: "c0000000-0000-4000-8000-000000000001",
+  name: "SEO",
+  unit_name: "Agency",
+  people: 2,
+  person_id: null,
+  person_name: null,
+  person_role: null,
+  leaves_on: null,
+  hint: null,
+  problem: "Nobody leads it",
+  changed_at: null,
+  changed_by: null,
+};
 
 /** Server components in the tree are async: resolve them, then render. */
 async function resolve(node: ReactNode): Promise<ReactNode> {
@@ -87,6 +108,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   as("founder");
   people.loadPerson.mockResolvedValue(jai());
+  people.loadHrRole.mockResolvedValue(null);
   people.loadDirectory.mockResolvedValue({
     rows: [
       {
@@ -105,6 +127,8 @@ beforeEach(() => {
   ]);
   load.loadManagerChoices.mockResolvedValue([]);
   load.loadGrants.mockResolvedValue([]);
+  load.loadLeadPosts.mockResolvedValue([POST]);
+  load.loadLeadChoices.mockResolvedValue([]);
   load.loadPersonChanges.mockResolvedValue([]);
   loadOpenWork.mockResolvedValue([
     { how: "set", total: 3, one: "task", many: "tasks" },
@@ -126,12 +150,106 @@ describe("/admin/people-roles", () => {
     expect(people.loadDirectory).toHaveBeenCalledTimes(opens ? 1 : 0);
   });
 
+  it.each(APP_ROLES)(
+    "who leads what: %s opens it, or is told who does",
+    async (role) => {
+      as(role);
+      const { container } = await page({ view: "leads" });
+      const opens = ["founder", "business_head", "hr", "portal_admin"].includes(
+        role,
+      );
+      expect(
+        screen.queryByRole("region", { name: "Who leads what" }) !== null,
+      ).toBe(opens);
+      expect(load.loadLeadPosts).toHaveBeenCalledTimes(opens ? 1 : 0);
+      expect(container.querySelector("form")).toBeNull();
+    },
+  );
+
+  it("the list of people says how many departments need a look, also when that cannot be read", async () => {
+    await page();
+    expect(
+      screen.getByRole("link", { name: "Who leads what (1 to look at)" }),
+    ).toHaveAttribute("href", "/admin/people-roles?view=leads");
+    cleanup();
+    load.loadLeadPosts.mockResolvedValue(null);
+    await page();
+    expect(screen.getByRole("link", { name: "Who leads what" })).toBeVisible();
+    cleanup();
+    await page({ view: "leads" });
+    expect(
+      screen.getByText(/Who leads what could not be loaded/),
+    ).toBeVisible();
+  });
+
+  it("one department by its link", async () => {
+    await page({ view: "leads", department: POST.id });
+    expect(
+      screen.getByRole("heading", { level: 2, name: "SEO" }),
+    ).toBeVisible();
+    cleanup();
+    await page({ view: "leads", department: JAI });
+    expect(screen.getByText("No such department or unit")).toBeVisible();
+  });
+
   it("the Portal Admin reads one person and has no form", async () => {
     as("portal_admin");
     const { container } = await page({ person: JAI });
     expect(screen.getByText(/You can look here/)).toBeVisible();
     expect(container.querySelector("form")).toBeNull();
     expect(loadOpenWork).not.toHaveBeenCalled();
+  });
+
+  it("who waits to become HR: what they are now, and what each may do about it", async () => {
+    const asked = {
+      id: "r1",
+      status: "pending",
+      asked_by: "Bharat T.",
+      asked_at: "2026-12-27T05:00:00Z",
+      decided_at: null,
+      decision_note: null,
+      can_decide: false,
+      can_withdraw: true,
+    };
+    people.loadHrRole.mockResolvedValue(asked);
+    as("business_head");
+    await page({ person: JAI });
+    expect(
+      screen.getByText(
+        /^Their role is Employee now, with none of HR's rights\./,
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Take it back" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: /Approve/ })).toBeNull();
+    expect(screen.getByText(/HR is different: the Founder/)).toBeVisible();
+    cleanup();
+    people.loadHrRole.mockResolvedValue({
+      ...asked,
+      can_decide: true,
+      can_withdraw: false,
+    });
+    as("founder");
+    await page({ person: JAI });
+    expect(
+      screen.getByRole("link", { name: "Approve or refuse it" }),
+    ).toHaveAttribute("href", "/people?setup_request=r1");
+    expect(screen.queryByText(/HR is different/)).toBeNull();
+    cleanup();
+    people.loadHrRole.mockResolvedValue({
+      ...asked,
+      status: "declined",
+      decided_at: "2026-12-27T06:00:00Z",
+      decision_note: "One is enough",
+    });
+    as("business_head");
+    await page({ person: JAI });
+    expect(
+      screen.getByText(/One is enough\. Their role stays Employee/),
+    ).toBeVisible();
+    cleanup();
+    people.loadHrRole.mockResolvedValue("error");
+    await page({ person: JAI });
+    expect(screen.getByText(/could not be loaded/)).toBeVisible();
   });
 
   it("nobody gets a form for themselves", async () => {

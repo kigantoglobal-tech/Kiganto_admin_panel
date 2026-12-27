@@ -209,11 +209,18 @@ export async function loadEntries(
     query = query.in("table_name", [...tables]);
   if (target && "id" in target) query = query.eq("record_id", target.id);
   if (target && "table" in target) {
-    // The key was checked against the table, so it holds nothing to quote.
-    const column = target.table === "settings" ? "key" : "code";
-    query = query.or(
-      `after->>${column}.eq.${target.key},before->>${column}.eq.${target.key}`,
-    );
+    // The key stands in what an entry held, which only functions read (P5-T01).
+    const ids = await supabase.rpc("audit_config_entries", {
+      p_table: target.table,
+      p_key: target.key,
+    });
+    const found = z.array(z.number()).safeParse(ids.data);
+    if (ids.error || !found.success) {
+      warn("key", ids.error);
+      return null;
+    }
+    if (found.data.length === 0) return { entries: [], more: false };
+    query = query.in("id", found.data);
   }
   if (search.action) query = query.eq("action", search.action);
   if (search.person === NO_PERSON) query = query.is("actor_id", null);

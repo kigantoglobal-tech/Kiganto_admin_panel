@@ -30,6 +30,7 @@ import {
 } from "../_lib/model";
 import {
   AcknowledgeButton,
+  GiveToHrForm,
   HrRequestButtons,
   LeaveButtons,
 } from "./PeopleForms";
@@ -307,7 +308,7 @@ export function LeaveList({
 }: {
   rows: LeaveRow[];
   own: boolean;
-  /** The viewer is HR: they cancel other people's leave, also once it has started. */
+  /** The viewer keeps the records (HR, the Business Head, the Founder): they cancel other people's leave, also once it has started. */
   hr: boolean;
   /** Today in India, YYYY-MM-DD. */
   today: string;
@@ -391,13 +392,16 @@ export function HrRequestList({
   rows,
   own,
   canAnswer,
+  badges = false,
   now,
   empty,
 }: {
   rows: HrRequestRow[];
   own: boolean;
-  /** HR, on other people's requests. The Founder and the Business Head read the status only. */
+  /** HR, the Business Head and the Founder, on other people's requests. */
   canAnswer: boolean;
+  /** Remarks and alerts on a person are HR's. */
+  badges?: boolean;
   now: Date;
   empty: string;
 }) {
@@ -425,12 +429,20 @@ export function HrRequestList({
                 </Link>
               )}
               <StatusChip enumName="request_status" value={row.status} />
-              <PersonBadges person={row.person} show={canAnswer} />
+              <PersonBadges person={row.person} show={badges} />
             </div>
+            {row.founder_only ? (
+              <p className="font-medium" data-founder-only="">
+                {own
+                  ? "Only you and the Founder read this."
+                  : "Only you and the person who wrote it read this. HR, the Business Head and who covers for you do not see that it is there."}
+              </p>
+            ) : null}
             <p className="break-words whitespace-pre-line">
               {row.summary ?? (
                 <span className="text-muted-foreground">
-                  Only the person and HR read the text.
+                  Only the person, HR, the Business Head and the Founder read
+                  the text.
                 </span>
               )}
             </p>
@@ -457,6 +469,13 @@ export function HrRequestList({
                 }
                 status={row.status}
                 mine={own}
+              />
+            ) : null}
+            {open && !own && row.founder_only ? (
+              <GiveToHrForm
+                id={row.id}
+                seen={row.updated_at}
+                about={`request of ${row.person.name}`}
               />
             ) : null}
           </li>

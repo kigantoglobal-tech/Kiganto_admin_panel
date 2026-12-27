@@ -66,7 +66,7 @@ Each flow below lists: the trigger, the steps, the records written, the alerts, 
   2. Sales Ops assigns `owner_id` within 2 working hours (`owner_assigned_at`).
   3. The owner records first contact (`first_contacted_at`) within 4 working hours. Both times count from the lead's arrival (KPIs SOP-01, SAL-02) and are settings.
   4. Qualify, or mark disqualified with a reason: the deal is then lost with that reason. Opened again, it is to be qualified anew.
-- **Who:** the queue on `/sales` is for Sales Ops, the Head of Sales and the Business Head; the Founder reads it. A lead is given to a Sales executive or the Head of Sales.
+- **Who:** the queue on `/sales` is for Sales Ops, the Head of Sales, the Business Head and the Founder. A lead is given to a Sales executive or the Head of Sales.
 - **Alerts:** `deal_stuck`.
 - **KPIs:** SOP-01, SOP-02, SOP-03, SAL-01, SAL-02.
 - **Integration:** if Kiganto CRM stays the lead system (Q-07), `crm_lead_id` links the two and the panel reads stage changes from it.
@@ -128,7 +128,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - A line added by mistake is taken off before signing (`sow_items.archived_at`). That clears the approval, and the line counts nowhere.
 - **Steps:**
   1. Create `brands` (or link an existing one) and `brand_members`: the AM plus a Team Lead for each department in the SOW. The database does this when the deal moves to onboarding, once, whoever moves it.
-     - A deal whose contract is on a brand uses that brand. Another existing brand is linked on the deal page before the move, by those who write both. A company with the name of an existing brand is not made a second time: the move is refused until the deal is linked. From the signed SOW on, only the Business Head and the Head of Sales change the company name.
+     - A deal whose contract is on a brand uses that brand. Another existing brand is linked on the deal page before the move, by those who write both. A company with the name of an existing brand is not made a second time: the move is refused until the deal is linked. From the signed SOW on, only the Founder, the Business Head and the Head of Sales change the company name.
      - Without an Account Manager on the deal the move is refused. A department without a Team Lead shows as missing; nobody is guessed.
   2. Generate 10 `onboarding_items`: signed scope, commercials, contacts, goals, assets and access, owners assigned, timeline, reporting cadence, kickoff, final review. Each deal has its own ten. The owner is the AM and they are due in 7 days, until someone changes that; the kickoff has no day until it is planned.
      - The panel checks four from the records, and nobody ticks them: signed scope (the SOW), contacts (day to day, who approves creatives, who receives the daily report), assets and access (every platform connected or not needed, and the Drive folder), owners assigned.
@@ -165,7 +165,14 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - Work names a line of its own brand's signed SOW (`sow_item_id` on tasks, content and studio items), chosen by someone who may edit that work.
 - The Team Lead of the department that delivers a line can correct the count, with a reason. The correction (`correction_qty`) is a number beside the count, shown as such, and stays when the count changes. It can be made for the running month and the one before; older months are closed. The department is the line's own, else its service's; the lead of the service's department does not correct a line another department delivers.
 - A change to the scope makes a new SOW version (`superseded`), never an edit to a signed one.
-- **Alerts:** `deliverables_behind` (from the 16th, more than 20% below the pro-rated plan: planned × working days run so far ÷ working days of the month). It goes on for a brand on notice until its last day. The Team Lead of the line's department has it; after 1 working day the Account Manager is told, after 3 the Digital Marketing Head or the Operations Head, whoever runs that department and can open the brand.
+- **A client from before the panel** has no deal, so what it signed is loaded from a file (`sows.csv`, then `sow_items.csv`; F25). Such a SOW is signed on the day the file says, without an approval and without a message, and `sows.imported_on` says when it was loaded.
+  - Its deliverables count from the day of the load: no month before is opened, and in the month of the load only the days from then on are due. The brand page says so.
+  - Two contracts of a client each have their own scope, side by side; one contract has one at a time.
+  - **Who** (the coordinator's decision until the user says otherwise, TODO(user question, 2026-12-27)): only who approves a SOW loads it, adds lines, ends it or takes it back, because it counts without another approval: the Business Head and the Founder (`private.loads_sows`). The Head of Sales loads the contracts and reads the scopes.
+  - It is refused while the client has a deal between SOW and active, or a deal's SOW in force. When a deal comes later, its page and the brand page say that the older scope still runs and is planned too, until it gets a last day.
+  - On the brand page, under **This month**, it gets a last day, and one that is still ahead can be taken off again. For 30 days (TODO(user question, 2026-12-27)) it can be taken back as if it had never been loaded, while nothing was delivered on it (`end_loaded_sow`). A new scope is written on a deal and approved there.
+  - It ends with its contract, on the last day that somebody decided, and rests while the contract is paused. SOWs of a deal do not (F20).
+- **Alerts:** `deliverables_behind` (not in the month a scope was loaded from a file; from the 16th, more than 20% below the pro-rated plan: planned × working days run so far ÷ working days of the month). It goes on for a brand on notice until its last day. The Team Lead of the line's department has it; after 1 working day the Account Manager is told, after 3 the Digital Marketing Head or the Operations Head, whoever runs that department and can open the brand.
 - **Brand page:** a "This month" strip shows planned against delivered for every line, the correction and what is behind, then the five months before, without prices. A brand without a signed SOW says so.
 
 ### F7. Brand page and account management
@@ -198,8 +205,8 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - **Who can assign:**
   - Team Leads, the AM on their brands, the Founder, Business Head and Operations Head;
   - employees can only create tasks for themselves or a handoff (F9).
-- **Milestones** of every project follow the same steps (the ones of F26): planned, in progress, handed in, then accepted or sent back. A planned one is not accepted at once. The Team Lead side or the brand's Account Manager accepts it, never whoever handed it in or has owned the project since then (the Business Head excepted). The database writes when and by whom; the due day of an accepted milestone does not change.
-- **Recurring work:** `task_templates` with an RRULE. A daily job creates the next tasks 7 days ahead, for example the monthly SEO report on the 25th or the weekly tracking check on Monday.
+- **Milestones** of every project follow the same steps (the ones of F26): planned, in progress, handed in, then accepted or sent back. A planned one is not accepted at once. The Team Lead side or the brand's Account Manager accepts it, never whoever handed it in or has owned the project since then (the Business Head and the Founder excepted). The database writes when and by whom; the due day of an accepted milestone does not change.
+- **Recurring work:** `task_templates` with an RRULE. A job at 00:15 creates the next tasks 7 days ahead, for example the monthly SEO report on the 25th or the weekly tracking check on Monday.
   - **Setting it up** (`/tasks?tab=templates`): every working day, every week on chosen days, or every month on one day or the last one. The form never shows an RRULE, and keeps one it cannot show.
   - **Days off:** a daily task is made only on the lead's working days. A weekly or monthly one is always made, and is due on the next working day. A month without the day (31) is left out.
   - **A change** holds from the next night. Tasks already made, up to 7 days ahead, stay.
@@ -221,6 +228,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - **Daily update:** five fields (completed, in progress, pending, blocker or "no blocker", tomorrow), plus department fields (blueprint section 7), plus optional task, brand and hours lines.
   - The cut-off is 19:00 IST (Q-11) with a reminder at 18:00. Both are settings; the reminder is at least 15 minutes before the cut-off (P4-T11).
   - People with `daily_update_required = false` (Founder and others decided in Q-12) are exempt.
+  - The Portal Admin delivers no work and writes none (04 §3): the role never owes one, is not reminded and raises no alert (`private.writes_daily_updates`).
   - Holidays and the person's non-working days are skipped.
 - **Weekly summary:** each Team Lead submits one by Monday 11:00, covering milestones, deliverables, client issues, blockers, next priorities and decisions needed.
 - **Visibility:**
@@ -393,7 +401,14 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
   - Option B: invoices are entered in the panel.
 - **Monthly:** an invoice for every active client contract must be sent by the 5th, or `invoice_not_sent` fires.
 - **Overdue:** if not paid after `due_on`, `invoice_unpaid` fires and escalates to the Business Head at 7 days and the Founder at 30.
-- **Renewal:** 30 days before `renewal_on`, `renewal_due` fires if no recent review.
+- **Renewal:** 30 days before `renewal_on`, `renewal_due` fires if no recent review. Not for a contract whose end is decided.
+- **Ending, pausing, reopening** a contract, from a deal or loaded, is done on the brand's **Billing** tab by the Business Head and the Head of Sales, always with a day and a reason (`move_contract`). A direct change of the status past it is refused. The tab says what changes before saving, and lists what happened, when, why and by whom.
+  - **End:** a last day ahead leaves the contract running; the night after that day it becomes `ended` (`private.end_due_contracts()`). Today or an earlier day ends it at once, never before the start; a day that has passed is asked for once more. A planned end can be taken back; another end date typed on a form takes it back too, because the plan was for the day it named, and the form says so. What was planned keeps its reason through a pause. An end date alone, a term that runs out, never ends a contract: it waits to be renewed.
+  - **After the end:** every invoice up to the month of the last day is asked for, whatever the brand's status is, no later one (one rule for the list, the alert, the home and KPI AM-09: `private.contract_billed`); nothing that was added, sent or paid changes. Fees count until the last day, and KPIs count the contract on the days it ran (`private.contract_ran`). Its last day is not changed by hand any more. Services without an end of their own stop with the contract. The signed SOW of a deal stays as it is; what was loaded from a file with the contract ends with it (F6). Whoever opened the brand only through these services no longer does.
+  - **Pause:** from today or an earlier day. No invoice is asked for, also not this month's when it was not sent, no fee counts and no renewal is asked for. Access, deliverables and client reports go on. A contract that ends during a pause owes no invoice for that month; one whose last day is before the pause does.
+  - **Reopen:** for 7 days after it ended (TODO(user question, 2026-12-27)), with a new end date or none. Later a new contract is needed.
+  - **The brand's status does not change with it.** It is a decision of its own, under Edit the brand: on notice, deliverables stop after the last day of its contracts; paused or churned, they stop at once (F6), and contracts that run without a decided end are no longer invoiced. So the contracts are ended first.
+  - Nobody is sent a message: no notification kind fits.
 - Internal brands are excluded.
 
 ### F21. People: joiners, leave, HR requests, hiring
@@ -402,12 +417,13 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
   1. HR adds `people` and `people_private`; everything else is set up automatically (F27);
   2. the `employee_onboarding_items` checklist is created from the role profile: Google account, laptop, documents, intro, first tasks, role items;
   3. documents are due within 48 hours (`joining_documents_due`).
-- **Leave:** request, then the manager decides (or HR); nobody decides their own. Approved leave shows as "Away" on the team calendar, without the kind or the reason, to the person's team (`team_away`). The panel stores no balances: those stay in HRMS (Q-09). `settings.people_requests_in_panel` turns leave or HR requests off here when HRMS takes them over.
-- **HR requests** are queries with an SLA: `settings.hr_request_sla_working_hours`, 18 working hours until it is decided (Q-09).
+- **Leave:** request, then the manager decides (or HR, the Business Head or the Founder); nobody decides their own. Approved leave shows as "Away" on the team calendar, without the kind or the reason, to the person's team (`team_away`). The panel stores no balances: those stay in HRMS (Q-09). `settings.people_requests_in_panel` turns leave or HR requests off here when HRMS takes them over.
+- **HR requests** are queries with an SLA: `settings.hr_request_sla_working_hours`, 18 working hours until it is decided (Q-09). The form asks first who reads it: HR, with the Business Head and the Founder, or, when it is about the Business Head, the Founder alone (Q-45; docs/04 §3 note 15). Only the Founder can give such a request to HR later. At most 20 requests of one person wait at a time. It is not in KPI HR-05.
 - **A leave request** should be decided within `settings.leave_request_sla_working_hours`, 18 working hours until it is decided (Q-09); KPI HR-03 measures it.
-- **Policies** are assigned by HR and acknowledged by the person only.
+- **Policies** are assigned by HR, the Business Head or the Founder and acknowledged by the person only.
+- **Holidays** (`/people/holidays`): everyone reads the list by year. HR, the Business Head or the Founder adds, changes and removes days, or loads `holidays.csv` for a whole year. A holiday is no working day for anyone: no daily update is asked for, and due times, SLAs, alert steps and KPIs that count working time skip it. Due times that are already set do not move. A holiday that has passed stays as it is; one that was added by mistake can be taken off for 7 days after adding it (`holidays.added_at`), and the day then counts as a working day again. A removed one is marked, never deleted; nobody reads it and nothing counts it.
 - **Hiring** (`/hiring`, for Talent, HR, the department's Team Lead, the Founder and the Business Head):
-  1. a Team Lead raises a requisition (Talent and the Business Head may too); `capacity_overload` for 2 weeks pre-fills one with the department, the usual role and how many people are overloaded, never who;
+  1. a Team Lead raises a requisition (Talent, the Business Head and the Founder may too); `capacity_overload` for 2 weeks pre-fills one with the department, the usual role and how many people are overloaded, never who;
   2. the Founder or Business Head approves, their own too (user decision, 2026-12-26), and nobody else. The history keeps who raised it, who changed the department, role or reason, and who approved it; the Founder is told when the Business Head approves what they raised or changed. What was approved stays; a change is a new requisition;
   3. Talent opens it and runs the candidate pipeline and interviews (F16). A candidate moves one step forward or back, out with a reason, and back in to where they were; every step is kept with who and why. Before the hiring manager gets them as submitted, the day they agreed that we keep their details is recorded (Q-30). An interview is a meeting named for the role, never for the candidate; the candidate is told by whoever books it. Each interviewer sends feedback once, and reads the others' only after that. Whoever may book calls an interview off, also someone else's; it then waits to be booked again. A requisition is marked filled once someone accepted and every offer has its answer; the others' interviews are called off;
   4. the offer, without the salary, then joining: HR starts the joiner sheet by hand (F27) and marks the candidate joined on the day;
@@ -455,14 +471,26 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 - **Admin, Imports:** upload a CSV built from `templates/import/<table>.csv`.
 - **Validation:** every row is validated (types, enums, references by email, slug or code, money in rupees) and every error is shown with its row and column. Nothing is written until every row passes. It is then applied in one transaction and recorded in `imports`.
 - **Load order:** the order in `templates/import/README.md`.
+- **Money:** a column that holds money is named with `_inr` and takes rupees. The bare name is refused in every sheet, because it would be read as paise.
+- **Contracts of clients from before the panel** (`contracts.csv`, then `contract_services.csv`; the Business Head or the Head of Sales, once at go-live):
+  - a contract has no deal, so it comes in with the status it has now and needs its number, by which a service names it;
+  - refused: a number that is there already, also in other capitals, spaces or dashes; a client whose live contract came from a deal; an active or paused contract whose term is over, or of a client who has left; an end before the start; a start before 2010 or more than a year ahead; a service on a contract that was not loaded this way;
+  - the GST rate and the payment terms are taken as the file has them (0 to 40 percent, 0 to 180 days); left out, they are 18 percent and 7 days;
+  - services that do not add up to the contract's fee are taken, and the check names the contract;
+  - nobody gets a message. `contracts.imported_on` is the day; `invoice_not_sent` and KPI AM-09 count from the month after it, whichever day of the month it was loaded, and Billing shows the contract at once. `renewal_due` fires only for a contract that does renew within 30 days;
+  - what the client signed comes with `sows.csv` (contract number, from, until, the day it was signed), then `sow_items.csv` (contract number, service, what, how many a month), by the Business Head or the Founder only, who approve SOWs (F6). Refused: a contract that was not loaded from a file or does not run, a client with a deal between SOW and active or a deal's SOW in force, a scope signed after the contract was loaded (it goes through a deal, where it is approved), a second scope for a contract while the first is not over, a line for a service the contract does not have or without a quantity, the same line twice. Lines can be added for 30 days (F6);
+  - a mistake is corrected on the brand's **Billing** tab, for every contract without a deal: the Business Head and the Head of Sales change its number, dates, fees and its services' dates and fees, Finance its number, GST rate and payment terms. The audit log keeps what it was.
+
+- **Payments** (`payments.csv`, Finance): the invoice by its number, with the client beside it. A number that belongs to another client is refused, and so is the same payment again (invoice, amount, date and reference, whatever its capitals, spaces and dashes); a second one has its own reference. The check asks, and does not refuse, when one of two such payments has no reference, when more than is due was received, when TDS is above 20 percent and when the year is before 2010; the form asks the same with a tick, but for the amount that is due. Everything else is checked as in the form.
+- **The list of sheets** shows each person only the ones whose rows they may write (04 §3, notes ² and ³).
 
 ### F26. AI and Tech delivery
 
 - **Projects** run `proposal_drafting → awaiting_approval → proposal_sent → planning → build → uat → live`, with milestones and acceptance.
 - **Internal approval** is required before a proposal is sent (`proposal_approval_waiting` after 3 days).
   - This is the internal check of an AI or Tech project. Sales proposals are not approved.
-  - The approver is the Business Head, or a head or Team Lead who can open the project. Whoever covers the approver's approvals (F17) may decide.
-  - These never approve it, in any number of saves: whoever has owned the project since the approval was first asked for, whoever asked, and whoever changed its owner or approver while it waits. The Business Head is excepted (user decision). A change of owner or approver starts the wait again.
+  - The approver is the Business Head or the Founder, or a head or Team Lead who can open the project. Whoever covers the approver's approvals (F17) may decide.
+  - These never approve it, in any number of saves: whoever has owned the project since the approval was first asked for, whoever asked, and whoever changed its owner or approver while it waits. The Business Head and the Founder are excepted (user decision). A change of owner or approver starts the wait again.
   - The approval is for what the approver's page showed. If the name, kind, brand, value or scope changed meanwhile it is refused, and says only that the proposal changed, because not every approver may read the value (04 §6). The approver is told of a change while it waits.
   - Approving is recorded with who and when; the proposal is then marked sent as a separate step. Returning it needs what to change, which becomes a remark to the owner. A change after the approval asks for it again.
   - A project whose proposal was never approved comes back from a hold or a cancellation only to proposal drafting.
@@ -481,6 +509,7 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 
 - **Trigger:** HR opens **People, + New joiner**. A side panel opens with the **joiner sheet** (docs/09 §8): person, private details, job and role, work setup, daily work and KPIs, first week, then review. It saves as a draft, and **Create** starts everything below. Existing staff can be loaded in bulk with `people.csv`, which runs the same setup. The person's Google Workspace account must exist (Q-41).
 - **Reach beyond the role** that HR asks for (department lead, brands to take over, units to oversee, brands to join) becomes `setup_requests`. Each goes to the person allowed to approve it, and approval applies it at once.
+- **Somebody who is to become HR** is an Employee, or keeps the role they had, until the Founder approves it in person: also a `setup_requests` row, kind `hr_role` (Q-44). The person's page and People and roles say so. Their setup for HR runs when it is approved.
 - **What the system does by itself** (a trigger on `people` runs `setup.apply_role(person)`):
 
 | # | What | How |
@@ -528,7 +557,7 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 
 ## Scheduled jobs
 
-All times IST. The jobs run as pg_cron in Postgres; the ones that call outside APIs go through an edge function using `pg_net`.
+All times IST. The jobs run as pg_cron in Postgres, on staging and production only; the ones that call outside APIs go through an edge function using `pg_net`. `scripts/scheduled-jobs.test.mjs` compares this table with what the migrations schedule: a job named here without a schedule fails CI, and so does a schedule that is not named here. A job with — under When is not built.
 
 | Job | When | What |
 |---|---|---|
@@ -539,16 +568,25 @@ All times IST. The jobs run as pg_cron in Postgres; the ones that call outside A
 | `dispatch` (edge) | every minute | Push, email and WhatsApp sends |
 | `digest` (edge) | 09:00 | Morning digest email |
 | `sync-meta`, `sync-google-ads` (edge) | hourly; nightly 01:30 to 05:30, the last days again (docs/08) | Ad accounts, campaigns, metrics, intraday spend |
-| `sync-social`, `sync-seo` (edge) | 02:00 | Instagram, Facebook, YouTube, LinkedIn, GSC, GA4 |
+| `sync-social` (edge) | nightly, in several runs: Meta 01:47 to 09:27, YouTube and LinkedIn 02:03 to 04:23 | Instagram, Facebook, YouTube, LinkedIn |
+| `sync-seo` (edge) | nightly, in several runs: 01:33 to 04:29 | GSC, GA4 |
 | `sync-calendar` (edge) | every 15 min, plus push notifications | Meetings and conflicts |
 | `sync-sheets` (edge) | — (parked, F28) | Each person's Google Sheet into `work_sheet_rows` and daily updates (F28; not built: panel only) |
-| `sync-finance` (edge) | every 15 min | Invoices and payments from Finance Invoice |
+| `sync-finance` (edge) | — (waits for Q-08) | Invoices and payments from Finance Invoice. Until then they are entered or loaded in the panel (F20) |
 | `private.run_client_reports()` and `daily-client-report` (edge) | every 5 min; daily reports from 07:30 (`settings.client_daily_report_time`) | Opens and fixes the daily reports; the edge function is called only when a message waits |
 | `private.monthly_reports_tick()` | 06:11 | Monthly drafts, 1st to 5th; their numbers until the 10th |
 | `kpi.compute_all()` | 01:00 | KPI measurements |
+| `kpi.delivery_late_ads()` | 01:15 | Ads KPIs of an earlier period, while late sales can still change them |
+| `private.end_due_contracts()` | 00:05 every night | Contracts whose decided last day is over become `ended` |
 | `deliverables.open_month()` | 00:30 every night | Opens the month's deliverables on the 1st; the other nights it adds what was missed and recounts |
-| `tasks.create_recurring()` | 00:15 | Recurring tasks 7 days ahead |
+| `tasks.create_recurring()` | 00:15 every night | Recurring tasks 7 days ahead; a missed night is made good by the next, and nothing is made twice |
 | `alerts.run('daily')` people rules | 10:00 | `joiner_not_signed_in`, `setup_incomplete`, `joining_documents_due` |
 | `private.open_competitor_snapshots()` | Monday 06:00 | An empty snapshot per competitor, for the team to count (F23) |
-| `threads.auto_resolve()` | hourly | Done-check older than 3 working days |
-| `housekeeping` | 04:00 | Expire grants and delegations, purge push subscriptions, retention |
+| `setup.send_due_welcomes()` | 09:00 | The welcome of joiners whose first day is at most 1 working day away (F27) |
+| `public.revoke_exited_sessions()` | hourly | Ends what is left of the sessions of people whose access has ended (F1) |
+| `threads.auto_resolve()` | hourly | Done-check older than `settings.remark_auto_resolve_working_days` (3) |
+| `private.clear_old_candidates()` | 02:45 | Retention: clears candidates who were not hired, 12 months after closing |
+| `private.remove_old_notifications()` | 04:00 | Retention (Q-30): notifications older than 12 months, read or not, in batches |
+| `private.remove_old_ad_spend()` | 04:10 | Retention (Q-30): hourly ad spend older than 90 days, in batches. Never the totals per day |
+
+No job ends access grants, covers or push subscriptions, and none is needed: a grant after `expires_at` and a cover after `ends_on` count for nothing from that moment, because every rule reads the date; a browser that is gone is marked `expired_at` when the push service says so, is never used again and is never deleted (docs/03 §6).

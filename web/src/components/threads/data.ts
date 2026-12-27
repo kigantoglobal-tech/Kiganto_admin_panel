@@ -2,6 +2,7 @@
 
 import { roleLabel } from "@/lib/enums";
 import { createClient } from "@/lib/supabase/browser";
+import { API_ROWS, inParts, readAll } from "@/lib/supabase/read-all";
 import type { Json } from "@/types/database";
 import { checkUpload, uploadPath } from "./mime";
 import {
@@ -64,11 +65,25 @@ function fail(
 const FALLBACK = "That did not work. Nothing was changed. Try again.";
 
 export interface ConversationData {
+  /** Every remark of the conversation, the newest activity first. */
   threads: ThreadRow[];
+  /** The newest messages, oldest first, without a gap up to the last one. */
   messages: MessageRow[];
   participants: ParticipantRow[];
   people: Map<string, PersonInfo>;
+  /** There are messages before the first one here. */
+  older: boolean;
+  /**
+   * The message a link leads to: the one it names, or the first of its remark
+   * when that is not among the newest. Null: the end of the chat.
+   */
+  linked: string | null;
 }
+
+/** Messages shown at first, and added by each "Show older messages". */
+export const MESSAGE_PAGE = 200;
+/** How far back a link to an old message, or reading again, goes at most. */
+const MOST_MESSAGES = 5 * API_ROWS;
 
 async function peopleById(
   ids: Iterable<string>,
@@ -76,64 +91,267 @@ async function peopleById(
   const list = [...new Set(ids)];
   const map = new Map<string, PersonInfo>();
   if (list.length === 0) return map;
-  const { data, error } = await db()
-    .from("people")
-    .select("id, display_name, full_name, role")
-    .in("id", list);
-  if (error) fail(null, "Names could not be loaded.");
-  for (const p of data ?? []) {
-    map.set(p.id, {
-      id: p.id,
-      name: p.display_name || p.full_name,
-      roleLabel: roleLabel(p.role as AppRole),
-    });
+  const answers = await Promise.all(
+    inParts(list).map((ids) =>
+      db()
+        .from("people")
+        .select("id, display_name, full_name, role")
+        .in("id", ids),
+    ),
+  );
+  for (const { data, error } of answers) {
+    if (error) fail(null, "Names could not be loaded.");
+    for (const p of data ?? []) {
+      map.set(p.id, {
+        id: p.id,
+        name: p.display_name || p.full_name,
+        roleLabel: roleLabel(p.role as AppRole),
+      });
+    }
   }
   return map;
 }
 
-/** Every remark, message and participant of one conversation the person can read. */
+const NOT_LOADED = "The conversation could not be loaded.";
+
+type Place = Pick<MessageRow, "created_at" | "id">;
+/** Newest first, as the database orders them: by time, then by id. */
+const newestFirst = (a: Place, b: Place) =>
+  a.created_at === b.created_at
+    ? a.id < b.id
+      ? 1
+      : -1
+    : a.created_at < b.created_at
+      ? 1
+      : -1;
+
+/** The `count` newest messages of these remarks (before a message, when given), newest first. */
+async function newestMessages(
+  threadIds: readonly string[],
+  count: number,
+  before: Place | null = null,
+): Promise<MessageRow[]> {
+  const answers = await Promise.all(
+    inParts(threadIds).map((ids) => {
+      let query = db()
+        .from("thread_messages")
+        .select(MESSAGE_COLUMNS)
+        .in("thread_id", ids);
+      // Two messages can have the same time (a remark and its system line).
+      if (before)
+        query = query.or(
+          `created_at.lt."${before.created_at}",and(created_at.eq."${before.created_at}",id.lt.${before.id})`,
+        );
+      return query
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .limit(count);
+    }),
+  );
+  const rows: MessageRow[] = [];
+  for (const { data, error } of answers) {
+    if (error) fail(null, NOT_LOADED);
+    rows.push(...((data ?? []) as MessageRow[]));
+  }
+  return rows.sort(newestFirst).slice(0, count);
+}
+
+/** Every message of these remarks since a moment, newest first; `cut` when that was too many. */
+async function messagesSince(
+  threadIds: readonly string[],
+  since: string,
+): Promise<{ messages: MessageRow[]; cut: boolean }> {
+  const answers = await Promise.all(
+    inParts(threadIds).map((ids) =>
+      readAll<MessageRow>(
+        (from, to) =>
+          db()
+            .from("thread_messages")
+            .select(MESSAGE_COLUMNS)
+            .in("thread_id", ids)
+            .gte("created_at", since)
+            .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
+            .range(from, to),
+        MOST_MESSAGES,
+      ),
+    ),
+  );
+  // A message sent between two parts moves the rest down by one: no row twice.
+  const rows = new Map<string, MessageRow>();
+  // Where one part was cut: before that moment the others would stand there with a gap.
+  let end = "";
+  for (const answer of answers) {
+    if (!answer) fail(null, NOT_LOADED);
+    for (const m of answer.rows) rows.set(m.id, m);
+    const last = answer.cut ? answer.rows[answer.rows.length - 1] : null;
+    if (last && last.created_at > end) end = last.created_at;
+  }
+  return {
+    messages: [...rows.values()]
+      .filter((m) => m.created_at >= end)
+      .sort(newestFirst),
+    cut: end !== "",
+  };
+}
+
+/** Every remark of one conversation the person can read, the newest activity first. */
+async function threadsOf(key: ConversationKey): Promise<ThreadRow[]> {
+  const found = await readAll<ThreadRow>((from, to) => {
+    let query = db()
+      .from("threads")
+      .select(THREAD_COLUMNS)
+      .eq("record_type", key.recordType);
+    if (key.recordType === "page") {
+      query = query.is("record_id", null).eq("page_key", key.pageKey ?? "");
+    } else {
+      query = query.eq("record_id", key.recordId ?? "");
+      if (key.anchor !== null) query = query.eq("anchor", key.anchor);
+    }
+    return query
+      .order("last_message_at", { ascending: false, nullsFirst: false })
+      .order("id")
+      .range(from, to);
+  });
+  if (!found) fail(null, NOT_LOADED);
+  return found.rows;
+}
+
+/**
+ * One conversation the person can read: every remark and the newest messages
+ * (docs/03 §2). A long chat is never cut without a word: `older` says that
+ * there is more, and loadOlder reads it.
+ *
+ * - `shown`: what is on the screen when it is read again: from which moment
+ *   on, and whether there was more before it. All of it comes back, so what
+ *   was asked for with "Show older messages" stays.
+ * - `link`: a remark or a message a link names. The chat is read back to it.
+ */
 export async function loadConversation(
   key: ConversationKey,
+  options: {
+    shown?: { from: string; older: boolean } | null;
+    link?: { threadId: string | null; messageId: string | null };
+  } = {},
 ): Promise<ConversationData> {
-  let query = db()
-    .from("threads")
-    .select(THREAD_COLUMNS)
-    .eq("record_type", key.recordType);
-  if (key.recordType === "page") {
-    query = query.is("record_id", null).eq("page_key", key.pageKey ?? "");
+  const threads = await threadsOf(key);
+  if (threads.length === 0) {
+    return {
+      threads: [],
+      messages: [],
+      participants: [],
+      people: new Map(),
+      older: false,
+      linked: null,
+    };
+  }
+  const ids = threads.map((t) => t.id);
+
+  // Newest first until the end of this block.
+  let messages: MessageRow[];
+  let older: boolean;
+  let linked: string | null = null;
+  if (options.shown) {
+    const again = await messagesSince(ids, options.shown.from);
+    messages = again.messages;
+    // Nothing is ever written into the past, so the answer still holds.
+    older = options.shown.older || again.cut;
   } else {
-    query = query.eq("record_id", key.recordId ?? "");
-    if (key.anchor !== null) query = query.eq("anchor", key.anchor);
+    // One more than is shown: it only tells that there is more.
+    messages = await newestMessages(ids, MESSAGE_PAGE + 1);
+    older = messages.length > MESSAGE_PAGE;
+    messages = messages.slice(0, MESSAGE_PAGE);
   }
-  const { data: threads, error } = await query.order("created_at").limit(100);
-  if (error) fail(null, "The conversation could not be loaded.");
-  const rows = (threads ?? []) as ThreadRow[];
-  if (rows.length === 0) {
-    return { threads: [], messages: [], participants: [], people: new Map() };
+  const link = options.link;
+  if (link && older) {
+    const back = await linkedMessage(ids, messages, link);
+    if (back && !messages.some((m) => m.id === back.id)) {
+      messages = (await messagesSince(ids, back.created_at)).messages;
+      const first = messages[messages.length - 1];
+      older = (await newestMessages(ids, 1, first)).length > 0;
+    }
+    if (back && messages.some((m) => m.id === back.id)) linked = back.id;
+  } else if (link?.messageId) {
+    linked = link.messageId;
   }
-  const ids = rows.map((t) => t.id);
-  const [messages, participants] = await Promise.all([
-    db()
-      .from("thread_messages")
-      .select(MESSAGE_COLUMNS)
-      .in("thread_id", ids)
-      .order("created_at")
-      .limit(2000),
-    db()
-      .from("thread_participants")
-      .select(PARTICIPANT_COLUMNS)
-      .in("thread_id", ids),
-  ]);
-  if (messages.error || participants.error)
-    fail(null, "The conversation could not be loaded.");
-  const msgs = (messages.data ?? []) as MessageRow[];
-  const parts = (participants.data ?? []) as ParticipantRow[];
+  messages.reverse();
+
+  const participants = await participantsOf(ids);
   const people = await peopleById([
-    ...msgs.map((m) => m.author_id),
-    ...parts.map((p) => p.person_id),
-    ...rows.flatMap((t) => (t.assignee_id ? [t.assignee_id] : [])),
+    ...messages.map((m) => m.author_id),
+    ...participants.map((p) => p.person_id),
+    ...threads.flatMap((t) => (t.assignee_id ? [t.assignee_id] : [])),
   ]);
-  return { threads: rows, messages: msgs, participants: parts, people };
+  return { threads, messages, participants, people, older, linked };
+}
+
+/** Where a link leads: its message, or the first message of a remark that is not on the screen. */
+async function linkedMessage(
+  threadIds: readonly string[],
+  shown: readonly MessageRow[],
+  link: { threadId: string | null; messageId: string | null },
+): Promise<Place | null> {
+  if (link.messageId) {
+    const known = shown.find((m) => m.id === link.messageId);
+    if (known) return known;
+    const { data } = await db()
+      .from("thread_messages")
+      .select("id, created_at, thread_id")
+      .eq("id", link.messageId)
+      .maybeSingle();
+    // Of another conversation: a link that does not fit is no link.
+    if (data && threadIds.includes(data.thread_id)) return data;
+  }
+  if (
+    !link.threadId ||
+    !threadIds.includes(link.threadId) ||
+    shown.some((m) => m.thread_id === link.threadId)
+  )
+    return null;
+  const { data } = await db()
+    .from("thread_messages")
+    .select("id, created_at")
+    .eq("thread_id", link.threadId)
+    .order("created_at")
+    .order("id")
+    .limit(1);
+  return data?.[0] ?? null;
+}
+
+async function participantsOf(
+  threadIds: readonly string[],
+): Promise<ParticipantRow[]> {
+  const answers = await Promise.all(
+    inParts(threadIds).map((ids) =>
+      readAll<ParticipantRow>((from, to) =>
+        db()
+          .from("thread_participants")
+          .select(PARTICIPANT_COLUMNS)
+          .in("thread_id", ids)
+          .order("thread_id")
+          .order("person_id")
+          .range(from, to),
+      ),
+    ),
+  );
+  return answers.flatMap((answer) => {
+    if (!answer) fail(null, NOT_LOADED);
+    return answer.rows;
+  });
+}
+
+/** The messages before the first one on the screen, oldest first, and the names of who wrote them. */
+export async function loadOlder(
+  threadIds: readonly string[],
+  first: Place,
+): Promise<Pick<ConversationData, "messages" | "people" | "older">> {
+  const found = await newestMessages(threadIds, MESSAGE_PAGE + 1, first);
+  const messages = found.slice(0, MESSAGE_PAGE).reverse();
+  return {
+    messages,
+    people: await peopleById(messages.map((m) => m.author_id)),
+    older: found.length > MESSAGE_PAGE,
+  };
 }
 
 /** One remark by id, or null when it does not exist or the person cannot read it (the same answer). */
@@ -256,9 +474,9 @@ export async function watchThread(
 /** Opening a chat marks it read: the person's own participant rows and notifications (mark_threads_read). */
 export async function markRead(threadIds: readonly string[]): Promise<void> {
   if (threadIds.length === 0) return;
-  await db().rpc("mark_threads_read", {
-    p_thread_ids: [...threadIds].slice(0, 200),
-  });
+  // The database takes 200 at a time.
+  for (const ids of inParts(threadIds, 200))
+    await db().rpc("mark_threads_read", { p_thread_ids: ids });
 }
 
 /** Badge counts for many conversations in one call (thread_badges_for, N14). */
@@ -436,68 +654,87 @@ async function answerOf(
   }
 }
 
+/** Remarks in the Remarks list and the Inbox, the newest activity first. */
+export const LIST_LIMIT = 300;
+
 export interface ListData {
   threads: ThreadRow[];
+  /** There are more than LIST_LIMIT: the list says so. */
+  cut: boolean;
   raised: Set<string>;
   latest: Map<string, MessageRow>;
   people: Map<string, PersonInfo>;
 }
 
+/** Which of these remarks the person raised: asked for exactly these, so none is missing. */
+async function raisedBy(
+  meId: string,
+  threadIds: readonly string[],
+): Promise<Set<string>> {
+  const answers = await Promise.all(
+    inParts(threadIds).map((ids) =>
+      db()
+        .from("thread_participants")
+        .select("thread_id")
+        .eq("person_id", meId)
+        .eq("role", "raiser")
+        .in("thread_id", ids),
+    ),
+  );
+  if (answers.some((answer) => answer.error))
+    fail(null, "Your remarks could not be loaded.");
+  return new Set(
+    answers.flatMap((answer) => (answer.data ?? []).map((p) => p.thread_id)),
+  );
+}
+
 /** Every remark the person can read (RLS), newest first, for the Remarks list (N20). */
 export async function loadRemarksList(meId: string): Promise<ListData> {
-  const [threads, mine] = await Promise.all([
-    db()
-      .from("threads")
-      .select(THREAD_COLUMNS)
-      .order("last_message_at", { ascending: false, nullsFirst: false })
-      .limit(300),
-    db()
-      .from("thread_participants")
-      .select("thread_id, role")
-      .eq("person_id", meId),
-  ]);
+  // Each remark with its own newest message: a busy one never pushes out another's.
+  const threads = await db()
+    .from("threads")
+    .select(`${THREAD_COLUMNS}, latest:thread_messages(${MESSAGE_COLUMNS})`)
+    .order("last_message_at", { ascending: false, nullsFirst: false })
+    .order("id")
+    .limit(LIST_LIMIT + 1)
+    .eq("latest.kind", "message")
+    .order("created_at", { referencedTable: "latest", ascending: false })
+    .limit(1, { referencedTable: "latest" });
   if (threads.error) fail(null, "Your remarks could not be loaded.");
-  const rows = (threads.data ?? []) as ThreadRow[];
-  const raised = new Set(
-    (mine.data ?? [])
-      .filter((p) => p.role === "raiser")
-      .map((p) => p.thread_id),
-  );
+  const found = (threads.data ?? []) as unknown as (ThreadRow & {
+    latest: MessageRow[];
+  })[];
   const latest = new Map<string, MessageRow>();
-  const since = rows.reduce<string | null>((min, t) => {
-    const at = t.last_message_at;
-    return at && (!min || at < min) ? at : min;
-  }, null);
-  if (rows.length > 0 && since) {
-    const { data } = await db()
-      .from("thread_messages")
-      .select(MESSAGE_COLUMNS)
-      .in(
-        "thread_id",
-        rows.slice(0, 150).map((t) => t.id),
-      )
-      .eq("kind", "message")
-      .gte("created_at", since)
-      .order("created_at", { ascending: false })
-      .limit(1000);
-    for (const m of (data ?? []) as MessageRow[]) {
-      if (!latest.has(m.thread_id)) latest.set(m.thread_id, m);
-    }
-  }
+  const rows = found.slice(0, LIST_LIMIT).map(({ latest: newest, ...row }) => {
+    if (newest[0]) latest.set(row.id, newest[0]);
+    return row;
+  });
+  const raised = await raisedBy(
+    meId,
+    rows.map((t) => t.id),
+  );
   const people = await peopleById([...latest.values()].map((m) => m.author_id));
-  return { threads: rows, raised, latest, people };
+  return {
+    threads: rows,
+    cut: found.length > LIST_LIMIT,
+    raised,
+    latest,
+    people,
+  };
 }
 
 /** How many remarks have an unread notification for the person (the top bar's Remarks count). */
 export async function unreadRemarkCount(): Promise<number> {
-  const { data, error } = await db()
-    .from("notifications")
-    .select("thread_id")
-    .is("read_at", null)
-    .not("thread_id", "is", null)
-    .limit(500);
-  if (error) return 0;
-  return new Set((data ?? []).map((n) => n.thread_id)).size;
+  const found = await readAll<{ thread_id: string | null }>((from, to) =>
+    db()
+      .from("notifications")
+      .select("thread_id")
+      .is("read_at", null)
+      .not("thread_id", "is", null)
+      .order("id")
+      .range(from, to),
+  );
+  return new Set(found?.rows.map((n) => n.thread_id)).size;
 }
 
 /** The manager's name, for "an escalation also tells their manager" (docs/03 §2). */

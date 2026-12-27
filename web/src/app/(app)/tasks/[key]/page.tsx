@@ -7,6 +7,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { AlertLink } from "@/components/alerts/AlertLink";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { requireMe } from "@/lib/auth/require-me";
+import { isTop } from "@/lib/top";
 import { enumLabel, isEnumValue } from "@/lib/enums";
 import { formatDateTime, MISSING, MISSING_LABEL } from "@/lib/format";
 import { TaskActions } from "../_components/TaskActions";
@@ -136,11 +137,11 @@ export default async function TaskPage({ params }: { params: Params }) {
     ),
     loadAlertBadges("task", [task.id]),
   ]);
-  // The Founder reads tasks and moves none (docs/04 §3 "R"); the roles that
-  // file no task make only the assignee's moves on their own (D9 (a)).
+  // The roles that file no task make only the assignee's moves on their own
+  // (D9 (a)).
   const isAssignee = task.assignee_id === me.person.id;
   const moves =
-    access === "read" || (access === "own" && !isAssignee)
+    access === "own" && !isAssignee
       ? []
       : availableMoves({
           status: task.status,
@@ -149,10 +150,11 @@ export default async function TaskPage({ params }: { params: Params }) {
           isReviewer: access === "work" && task.reviewer_id === me.person.id,
           role: me.role,
         });
-  // The approvers link it, never its assignee (guard_tasks, P2-T04).
+  // The approvers link it, never its assignee (guard_tasks, P2-T04) unless they
+  // are the Business Head or the Founder.
   const mayLink =
     access === "work" &&
-    !isAssignee &&
+    (!isAssignee || isTop(me.role)) &&
     task.brand_id !== null &&
     (await mayEditTask(task.id));
   const sowLines = mayLink ? await loadSowLines(task.brand_id ?? "") : [];

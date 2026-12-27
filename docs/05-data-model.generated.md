@@ -82,7 +82,7 @@
 | `import_status` | validating, ready, applied, failed, cancelled |  |
 | `issue_status` | open, responded, resolved, cancelled |  |
 | `joiner_setup_status` | draft, submitted, created, cancelled | submitted = sent to the Business Head or the Founder, for a role HR does not add alone (P1-T21 round 2). |
-| `setup_request_kind` | department_lead, unit_head, scope_grant, brand_account_manager, brand_member, project_member | Reach beyond the role asked for in the New joiner panel; each goes to its approver. |
+| `setup_request_kind` | department_lead, unit_head, scope_grant, brand_account_manager, brand_member, project_member, hr_role | Reach beyond the role asked for in the New joiner panel; each goes to its approver. |
 | `sheet_setup_by` | hr, joiner, none | Who makes a person's Google Sheet: HR on Create, the joiner at first sign-in, or nobody. Unused since 2026-12-24 (P1-T25, panel only: daily work is entered in the panel); kept so the feature can come back. |
 | `work_sheet_status` | pending, created, linked, sync_error, archived |  |
 | `sheet_column_type` | text, number, money, date, yes_no, list |  |
@@ -270,6 +270,8 @@ Company holidays; due dates and SLAs skip them.
 |---|---|---|---|---|
 | `day` | date | required, unique, imp | HR | Holiday date |
 | `name` | text | required, imp | HR | Holiday name |
+| `added_at` | timestamptz | required, default `now()` | System (computed or set automatically) | When it was put on the list, or put back; one that has passed can be taken off for 7 days from then |
+| `removed_at` | timestamptz |  | System (computed or set automatically) | When it was taken off the list; it no longer counts and nobody reads it |
 
 ### sectors
 
@@ -479,6 +481,13 @@ The commercial agreement: retainer, project, performance or hybrid.
 | `signed_deed_url` | text | imp | Head of Sales | Link to the signed deed |
 | `approved_by` | uuid | → `people` | System (computed or set automatically) | Not used (Q-15: deal amounts are informed, not approved) |
 | `below_billing_rule` | boolean | computed | System (computed or set automatically) | True when under the per-category or per-deed minimum |
+| `imported_on` | date |  | System (computed or set automatically) | Loaded from a file on this day: the contract of a client from before the panel |
+| `status_on` | date |  | System (computed or set automatically) | The day the last end, pause, resuming or reopening counts from |
+| `status_reason` | text |  | System (computed or set automatically) | Why it was last ended, paused, resumed or reopened, as typed on the Billing tab |
+| `paused_on` | date |  | System (computed or set automatically) | Paused since; empty while it runs, and kept when it ends during the pause |
+| `end_decided_at` | timestamptz |  | System (computed or set automatically) | When somebody decided to end it; after end_on the status becomes ended by itself |
+| `end_reason` | text |  | System (computed or set automatically) | Why it is to end, kept through a pause until it has ended |
+| `ended_at` | timestamptz |  | System (computed or set automatically) | When the status became ended; it can be reopened for 7 days from then |
 
 ### contract_services
 
@@ -510,23 +519,24 @@ Scope of work. Written after the final invoice is paid; the Business Head or Fou
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
 | `brand_id` | uuid | → `brands` | System (computed or set automatically) | Set when the brand exists |
-| `opportunity_id` | uuid | imp, → `opportunities` | Account Manager | Deal |
+| `opportunity_id` | uuid | → `opportunities` | Account Manager | Deal |
 | `contract_id` | uuid | imp, → `contracts` | Account Manager | Contract it details |
 | `version` | int | required, default `1` | System (computed or set automatically) | New version supersedes the old |
-| `status` | enum sow_status | required, imp, default `'draft'` | Account Manager | draft, in_review, approved, sent, signed, superseded |
+| `status` | enum sow_status | required, default `'draft'` | Account Manager | draft, in_review, approved, sent, signed, superseded |
 | `written_by` | uuid | → `people` | System (computed or set automatically) | Account Manager |
 | `proposal_id` | uuid | → `proposals` | System (computed or set automatically) | The deal's latest proposal: the price this SOW carries (read it there; SOW readers may not see prices) |
 | `start_on` | date | imp | Account Manager | Work starts |
 | `end_on` | date | imp | Account Manager | Work ends (empty = ongoing) |
-| `file_url` | text | imp | Account Manager | The SOW file sent for approval, before signing |
+| `file_url` | text |  | Account Manager | The SOW file sent for approval, before signing |
 | `review_requested_at` | timestamptz |  | System (computed or set automatically) | When it was last sent for approval |
 | `approved_by` | uuid | → `people` | System (computed or set automatically) | Business Head or Founder who approved it |
 | `approved_at` | timestamptz |  | System (computed or set automatically) | Approved; empties when the price, file, services or dates change |
-| `sent_on` | date | imp | Account Manager | Sent to client |
+| `sent_on` | date |  | Account Manager | Sent to client |
 | `signed_on` | date | imp | Account Manager | Client signed |
 | `signed_file_url` | text | imp | Account Manager | Signed SOW file |
 | `client_signatory` | text | imp | Account Manager | Who signed at the client |
 | `reporting_cadence` | text | imp | Account Manager | e.g. daily 7:30 report, monthly review |
+| `imported_on` | date |  | System (computed or set automatically) | Loaded from a file on this day: the signed scope of a client from before the panel; its deliverables count from then |
 
 ### sow_items
 
@@ -2055,7 +2065,7 @@ Leave requests and decisions (until HRMS takes over).
 Employee queries to HR, for the HR query SLA.
 
 - **Updated:** As raised
-- **Who can see it (RLS):** Employee and HR.
+- **Who can see it (RLS):** Employee and HR; the Founder and the Business Head (docs/04 §3 note 15); one about the Business Head: the employee and the Founder.
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
@@ -2064,6 +2074,8 @@ Employee queries to HR, for the HR query SLA.
 | `status` | enum request_status | default `'open'` | HR | Lifecycle |
 | `due_at` | timestamptz |  | System (computed or set automatically) | SLA |
 | `resolved_at` | timestamptz |  | HR | Resolved |
+| `founder_only` | boolean | required, default `false` | Employee | About the Business Head: only the Founder and the person who wrote it read it |
+| `given_to_hr_at` | timestamptz |  | System (computed or set automatically) | When the Founder gave it to HR, who read it from then on |
 
 ### employee_onboarding_items
 

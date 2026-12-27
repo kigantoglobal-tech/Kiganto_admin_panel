@@ -104,11 +104,11 @@ The repository is public for now, and on a public repository GitHub Free include
    - **Ruleset Name** `main`, **Enforcement status** **Active**, **Bypass list** empty;
    - **Target branches**, **Add target**, **Include by pattern**: `main`;
    - tick **Restrict deletions**, **Block force pushes**, and **Require a pull request before merging** with **Required approvals** 0 (nobody can approve their own pull request);
-   - tick **Require status checks to pass**, **Add checks**, and add these four by name:
+   - tick **Require status checks to pass**, **Add checks**, and add these seven by name:
      - `Web (lint, format, typecheck, unit tests, build)`
      - `Spec check and key guard`
      - `Edge functions (deno check and test)`
-     - `Database tests and e2e against local Supabase`
+     - `Local Supabase, database tests`, `Local Supabase, e2e 1/3`, `Local Supabase, e2e 2/3` and `Local Supabase, e2e 3/3`
 
      Leave **Require branches to be up to date before merging** unticked;
    - click **Create**.

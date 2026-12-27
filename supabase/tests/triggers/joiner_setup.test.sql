@@ -96,7 +96,7 @@ select is(
 select is(
   array(select t.tgname::text from pg_trigger t where t.tgrelid = 'public.setup_requests'::regclass and not t.tgisinternal
           and t.tgname like 'setup_requests_%' order by t.tgname),
-  '{setup_requests_30_rules,setup_requests_40_tell}'::text[],
+  '{setup_requests_10_hr_role,setup_requests_30_rules,setup_requests_40_tell}'::text[],
   'setup_requests: the role-fit rules (every writer) and the approver''s notification');
 select ok(not has_function_privilege('authenticated', 'setup.strip_private(jsonb)', 'execute')
           and not has_function_privilege('authenticated', 'setup.apply_request(uuid)', 'execute')
@@ -353,9 +353,10 @@ select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000009', $q$
 select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000014', $q$
   select public.decide_joiner_setup('f9100000-0000-4000-8000-000000000001', true) $q$), '42501',
   'the Portal Admin cannot');
+-- P2-T11: the Founder may decide it as well, though the Business Head is its approver (access/04_full_rights does).
 select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000001', $q$
-  select public.decide_joiner_setup('f9100000-0000-4000-8000-000000000001', true) $q$), '42501',
-  'the Founder cannot either: the Business Head is its approver');
+  select public.joiner_sheet_review('f9100000-0000-4000-8000-000000000001') ->> 'can_decide' $q$), 'true',
+  'the Founder may too (P2-T11), though the Business Head is its approver');
 select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000002', $q$
   select (r ->> 'can_decide') || ' ' || (r ->> 'role') || ' ' || (r ->> 'department') || ' ' || (r ->> 'manager') || ' '
          || (r -> 'requests' -> 0 ->> 'label') || ' ' || (r ->> 'submitted_by') || ' ' || (r ->> 'capacity_points_per_week')

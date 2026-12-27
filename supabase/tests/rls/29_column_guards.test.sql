@@ -144,8 +144,8 @@ select is(
      from public.departments d where d.code = 'social_media' $q$),
   '42501 42501', 'O-1: source and source_ref are the system''s on insert');
 select is(pg_temp.matrix($q$ update public.tasks set submitted_at = '2020-01-01' where id = '29e10000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('42501 42501 42501 0 0 0 0 0 42501 42501 0 0 0 0'),
-  'D-2: nobody types submitted_at (K1''s writers: BH, DMH, TL, the assignee) (P2-T11: the Founder reaches the row now, and the guard refuses)');
+  pg_temp.want('42501 42501 42501 42501 0 0 0 0 42501 42501 0 0 0 0'),
+  'D-2: nobody types submitted_at (K1''s writers: BH, DMH, TL, the assignee) (P2-T11: the Founder reaches the row now, and the guard refuses) (Q-35: the Operations Head too)');
 select is(
   pg_temp.run_as('a0000000-0000-4000-8000-000000000010', $q$ update public.tasks set status = 'acknowledged', acknowledged_at = '2020-01-01' where id = '29e10000-0000-4000-8000-000000000001' $q$)
   || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000010', $q$ update public.tasks set started_at = now() where id = '29e10000-0000-4000-8000-000000000001' $q$)
@@ -161,11 +161,11 @@ select is((select string_agg(v, ' ' order by k) from kept where k like 'MV_') ||
           (select concat_ws(' ', (acknowledged_at = now())::text, (started_at = now())::text, (submitted_at = now())::text) from public.tasks where id = '29e10000-0000-4000-8000-000000000001'),
   '1 1 1 true true true', 'D-2 control: the assignee''s moves write acknowledged_at, started_at and submitted_at (the database''s time)');
 select is(pg_temp.matrix($q$ update public.tasks set key = 'W29-K1X' where id = '29e10000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('42501 42501 42501 0 0 0 0 0 42501 42501 0 0 0 0'),
-  'P1-T14 M-3: nobody re-keys a task (links, alerts and threads open it by key) (P2-T11: the Founder reaches the row now, and the guard refuses)');
+  pg_temp.want('42501 42501 42501 42501 0 0 0 0 42501 42501 0 0 0 0'),
+  'P1-T14 M-3: nobody re-keys a task (links, alerts and threads open it by key) (P2-T11: the Founder reaches the row now, and the guard refuses) (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ update public.tasks set source = 'alert' where id = '29e10000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('42501 42501 42501 0 0 0 0 0 42501 42501 0 0 0 0'),
-  'O-1: nor changes where it came from (P2-T11: the Founder reaches the row now, and the guard refuses)');
+  pg_temp.want('42501 42501 42501 42501 0 0 0 0 42501 42501 0 0 0 0'),
+  'O-1: nor changes where it came from (P2-T11: the Founder reaches the row now, and the guard refuses) (Q-35: the Operations Head too)');
 
 -- =====================================================================================================
 -- 2. Proposals

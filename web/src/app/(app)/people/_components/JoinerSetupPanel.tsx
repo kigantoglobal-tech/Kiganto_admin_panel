@@ -1302,34 +1302,21 @@ function WorkStep({
                     ? `${nameOf(u.head_person_id)} heads it today`
                     : "no head today",
                 }))
-              : kind === "scope_grant"
-                ? [
-                    ...options.units.map((u) => ({
-                      id: u.id,
-                      name: `${u.name} (unit)`,
-                      detail: "",
-                    })),
-                    ...options.departments.map((d) => ({
-                      id: d.id,
-                      name: d.name,
-                      detail: "",
-                    })),
-                  ]
-                : options.scopes
-                    .filter((s) =>
-                      kind === "project_member"
-                        ? s.kind === "project"
-                        : s.kind === "brand",
-                    )
-                    .map((s) => ({
-                      id: s.id,
-                      name: s.name,
-                      detail: s.holder_name
-                        ? kind === "brand_account_manager"
-                          ? `from ${s.holder_name}`
-                          : `held by ${s.holder_name}`
-                        : "",
-                    }));
+              : options.scopes
+                  .filter((s) =>
+                    kind === "project_member"
+                      ? s.kind === "project"
+                      : s.kind === "brand",
+                  )
+                  .map((s) => ({
+                    id: s.id,
+                    name: s.name,
+                    detail: s.holder_name
+                      ? kind === "brand_account_manager"
+                        ? `from ${s.holder_name}`
+                        : `held by ${s.holder_name}`
+                      : "",
+                  }));
           return (
             <fieldset
               key={kind}

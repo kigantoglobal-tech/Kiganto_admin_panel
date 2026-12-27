@@ -89,7 +89,7 @@ from (values
 ) as v(dept_code, person_id)
 where d.code = v.dept_code and d.lead_person_id is null;
 
--- Operations Head reach comes only from grants (docs/04 §1): Studio and Tech units.
+-- Two grants of an Operations Head from before the role gave all four units (Q-35): such rows go on working.
 insert into public.access_grants (id, person_id, scope_type, scope_id, reason, granted_by)
 select v.id::uuid, 'a0000000-0000-4000-8000-000000000004', 'unit', u.id, v.reason,
        'a0000000-0000-4000-8000-000000000002'

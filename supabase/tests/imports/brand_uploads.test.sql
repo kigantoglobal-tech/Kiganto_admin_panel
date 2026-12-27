@@ -402,7 +402,7 @@ select is(
   || ' | 9 - ' || pg_temp.no_line(),
   'D2: the DMH is refused a Studio brand, a Studio person, a Sales person, the account_manager role, a Studio department, itself (H-1), the Business Head, and a brand it is on with no line of its unit (told why)');
 
--- ---- the Operations Head: its seed grants (Studio, Tech) and a stand-in turn give no scope (M-1) -------
+-- ---- the Operations Head: neither the units of the role (Q-35) nor a stand-in turn give a scope (M-1) --
 insert into public.delegations (id, from_person_id, to_person_id, starts_on, ends_on, covers) values
   ('e2400000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000004',
    current_date - 2, current_date + 3, '{approvals}');
@@ -413,13 +413,13 @@ select is(
    || ' :: sees ' || pg_temp.sees('oh')),
   '2 - ' || pg_temp.no_line() || ' | 3 - ' || pg_temp.no_line()
   || ' :: sees p1t24-agency,p1t24-mixed,p1t24-perf,p1t24-seo,p1t24-studio,p1t24-tech,p1t24-visible',
-  'D3: the Operations Head sees Studio and Tech brands by its grants and Agency brands by the DMH''s stand-in turn, but may assign on none of them (scope is home or led only)');
+  'D3: the Operations Head sees the brands of all units by role, and stands in for the DMH, but may assign on none of them (scope is home or led only)');
 update public.delegations set ends_on = current_date - 1 where id = 'e2400000-0000-4000-8000-000000000001';
 select is(
   (select pg_temp.sees('oh') || ' :: written ' || count(*)
    from public.brand_members where created_by = 'a0000000-0000-4000-8000-000000000004'),
-  'p1t24-mixed,p1t24-studio,p1t24-tech,p1t24-visible :: written 0',
-  'D4: once the stand-in turn ends the Agency brands are gone, and nothing the Operations Head could have written outlives it');
+  'p1t24-agency,p1t24-mixed,p1t24-perf,p1t24-seo,p1t24-studio,p1t24-tech,p1t24-visible :: written 0',
+  'D4: once the stand-in turn ends they see the same, by role, and nothing they could have written outlives it');
 
 -- The Operations Head heads Studio and Tech (fixture; its home unit is management, which never counts).
 update public.business_units set head_person_id = 'a0000000-0000-4000-8000-000000000004' where code in ('studio', 'tech');
@@ -441,7 +441,7 @@ select is(
      pg_temp.mrow(9, 'p1t24-tech', 'bharat.test@kigantoglobal.test', 'observer', ''),
      pg_temp.mrow(10, 'p1t24-visible', 'studio.p1t24@kigantoglobal.test', 'executor', 'studio'))))),
   '2 - you may not add this row: it is outside what your role may write'
-  || ' | 3 brand_slug no brand has this slug, or you may not see it; check it against the sheet of brands'
+  || ' | 3 - ' || pg_temp.no_line()
   || ' | 4 - you may not add this row: it is outside what your role may write'
   || ' | 5 - you may not add this row: it is outside what your role may write'
   || ' | 6 - you may not add this row: it is outside what your role may write'

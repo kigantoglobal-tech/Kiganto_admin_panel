@@ -78,11 +78,11 @@ insert into public.ad_spend_intraday (ad_account_id, captured_at, spend_today) v
   (pg_temp.a(1), now(), 850000), (pg_temp.a(1), now() - interval '2 days', 999999999);
 
 -- ================================================================ who may do what
-select is(pg_temp.matrix('select 1 from public.ad_accounts where id::text like ''32%'''), '4 4 4 0 4 0 0 4 3 3 0 0 0 0', 'the accounts each role reads (P1-T04, unchanged)');
-select is(pg_temp.matrix('select 1 from public.ads_accounts() where ad_account_id::text like ''32%'''), '4 4 4 0 4 0 0 4 3 3 0 0 0 0', 'ads_accounts: exactly those');
-select is(pg_temp.matrix('select 1 from public.ads_totals() where ad_account_id::text like ''32%'' and period = ''yesterday'''), '4 4 4 0 4 0 0 4 3 3 0 0 0 0', 'ads_totals: exactly those');
-select is(pg_temp.matrix(format('select 1 from public.ads_totals(null, %L, true) where period = ''yesterday''', pg_temp.a(1))), '2 2 2 0 2 0 0 2 2 2 0 0 0 0', 'its campaigns: as the account');
-select is(pg_temp.matrix(format('select 1 from public.ads_accounts(%L)', pg_temp.b(3))), '1 1 1 0 1 0 0 1 0 0 0 0 0 0', 'of one brand: only its readers');
+select is(pg_temp.matrix('select 1 from public.ad_accounts where id::text like ''32%'''), '4 4 4 4 4 0 0 4 3 3 0 0 0 0', 'the accounts each role reads (P1-T04, unchanged) (Q-35: the Operations Head too)');
+select is(pg_temp.matrix('select 1 from public.ads_accounts() where ad_account_id::text like ''32%'''), '4 4 4 4 4 0 0 4 3 3 0 0 0 0', 'ads_accounts: exactly those (Q-35: the Operations Head too)');
+select is(pg_temp.matrix('select 1 from public.ads_totals() where ad_account_id::text like ''32%'' and period = ''yesterday'''), '4 4 4 4 4 0 0 4 3 3 0 0 0 0', 'ads_totals: exactly those (Q-35: the Operations Head too)');
+select is(pg_temp.matrix(format('select 1 from public.ads_totals(null, %L, true) where period = ''yesterday''', pg_temp.a(1))), '2 2 2 2 2 0 0 2 2 2 0 0 0 0', 'its campaigns: as the account (Q-35: the Operations Head too)');
+select is(pg_temp.matrix(format('select 1 from public.ads_accounts(%L)', pg_temp.b(3))), '1 1 1 1 1 0 0 1 0 0 0 0 0 0', 'of one brand: only its readers (Q-35: the Operations Head too)');
 select is((select count(*)::int from unnest(array['ads_accounts(uuid)', 'ads_totals(uuid,uuid,boolean)', 'set_ad_account_archived(uuid,boolean)', 'can_set_ad_limits(uuid)']) f
            cross join unnest(array['anon', 'service_role']) r where r = 'anon' and has_function_privilege(r, 'public.' || f, 'execute')), 0, 'anon calls none of them');
 select is(pg_temp.matrix(format($q$ insert into public.ad_accounts (brand_id, platform, external_id, currency, time_zone) values (%L, 'google', '3200099', 'INR', 'Asia/Kolkata') $q$, pg_temp.b(1))),

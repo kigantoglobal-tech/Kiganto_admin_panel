@@ -266,6 +266,8 @@ describe("the joiner form schema (security M1)", () => {
     expect(suggestDisplayName("Asha")).toBe("Asha");
     expect(requestKindsFor("team_lead")).toEqual(["department_lead"]);
     expect(requestKindsFor("sales_exec")).toEqual([]);
+    // The role gives the units (Q-35): nobody asks for them.
+    expect(requestKindsFor("operations_head")).toEqual([]);
     expect(requestKindsFor("")).toEqual([]);
   });
 

@@ -129,7 +129,7 @@ select is(
 --   home department: founder, bh, oh management; hos, exec sales; ops sales_ops; am account_management;
 --     tl, emp social_media; hr hr; talent talent; fin finance; dmh and admin none.
 --   work departments: dmh {social_media, performance_ads, seo, influencer} (home unit agency, which they
---     head); oh {studio, tech} (unit grants f..01, f..02); tl {social_media} (home, and they lead it);
+--     head); oh {agency, studio, ai_studio, tech} (by role, Q-35); tl {social_media} (home, and they lead it);
 --     everyone else none. Led departments count for Team Leads only (round 2), so the Founder,
 --     Head of Sales, HR, Talent and Finance, who are named as leads in the seed, get nothing from it.
 --   brands (can_see_brand): founder, bh, hos, ops, fin all six; am b1-b6 (its AM; b5 and b6 since
@@ -207,7 +207,7 @@ insert into public.audit_log (actor_id, action) values ('a0000000-0000-4000-8000
 -- H-2; it was can_see_person: founder bh hr hos).
 -- AT3: an unknown record type is refused.
 select is(pg_temp.matrix('select 1 from public.attachments'),
-  pg_temp.want('1 1 1 0 0 0 0 1 1 1 1 0 0 0'), 'attachments: the record''s content readers (a person: HR); unknown record types to nobody');
+  pg_temp.want('1 1 1 1 0 0 0 1 1 1 1 0 0 0'), 'attachments: the record''s content readers (a person: HR); unknown record types to nobody (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ insert into public.attachments (record_type, record_id, storage_path, name)
     values ('task', 'd0000000-0000-4000-8000-000000000001', 't04/x.pdf', 'x.pdf') $q$),
   pg_temp.everyone('42501'), 'attachments insert: nobody until the storage work (P1-T09)');

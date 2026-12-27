@@ -33,6 +33,7 @@ vi.mock("@/lib/supabase/server", () => ({
       const query = {
         select: () => query,
         eq: () => query,
+        not: () => query,
         order: async () => result,
         maybeSingle: async () => ({
           data: (tables[table] ?? [])[0] ?? null,
@@ -121,9 +122,12 @@ describe("my calendar", () => {
 });
 
 describe("my access", () => {
-  it("lists what I head or lead and what was granted, without a name I cannot read", async () => {
+  it("lists what I oversee by role, head or lead and what was granted, without a name I cannot read", async () => {
     tables = {
-      business_units: [{ id: "u", name: "Studio" }],
+      business_units: [
+        { id: "u", code: "studio", name: "Studio" },
+        { id: "s", code: "shared", name: "Shared functions" },
+      ],
       departments: [],
     };
     const grant = { scope_id: "x", expires_at: null };
@@ -135,10 +139,17 @@ describe("my access", () => {
       ],
     };
     render(await MyAccessPage());
-    screen.getByText("Studio");
+    const said = (term: string) =>
+      screen.getByText(term).nextElementSibling?.textContent;
+    expect(said("Units you oversee, by role")).toBe("Studio");
+    expect(said("Units you head")).toBe("Studio, Shared functions");
     screen.getByText("Unit: Studio");
     screen.getByText("A brand");
     screen.getByText("None");
+    cleanup();
+    as("digital_marketing_head");
+    render(await MyAccessPage());
+    expect(screen.queryByText("Units you oversee, by role")).toBeNull();
   });
 });
 

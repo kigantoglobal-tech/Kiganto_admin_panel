@@ -365,20 +365,20 @@ from (values
 -- =====================================================================================================
 -- K1's writers: the BH, the DMH (social media), the TL (lead, assigner, reviewer) and the assignee.
 select is(pg_temp.matrix($q$ update public.tasks set title = title || ' (edited)' where id = '27e10000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('1 1 1 0 0 0 0 0 1 1 0 0 0 0'),
-  'control: K1''s writers (BH, DMH, TL, the assignee) change the title (P2-T11: the Founder too)');
+  pg_temp.want('1 1 1 1 0 0 0 0 1 1 0 0 0 0'),
+  'control: K1''s writers (BH, DMH, TL, the assignee) change the title (P2-T11: the Founder too) (Q-35: the Operations Head too)');
 -- L-6: assigned_by is fixed at insert, for every writer.
 select is(pg_temp.matrix($q$ update public.tasks set assigned_by = 'a0000000-0000-4000-8000-000000000002' where id = '27e10000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('42501 42501 42501 0 0 0 0 0 42501 42501 0 0 0 0'),
-  'L-6: nobody re-points assigned_by (X-6-01, X-6-03) (P2-T11: the Founder reaches the row now, and the guard refuses)');
+  pg_temp.want('42501 42501 42501 42501 0 0 0 0 42501 42501 0 0 0 0'),
+  'L-6: nobody re-points assigned_by (X-6-01, X-6-03) (P2-T11: the Founder reaches the row now, and the guard refuses) (Q-35: the Operations Head too)');
 select is(pg_temp.msg_as('a0000000-0000-4000-8000-000000000010',
     $q$ update public.tasks set assigned_by = public.current_person_id() where id = '27e10000-0000-4000-8000-000000000001' $q$),
   'tasks: assigned_by is set when the task is filed and never changes',
   'L-6: the assignee naming itself assigner (the two-write release of rule 4) is refused by the guard');
 -- The assignee's column list (status and progress fields only).
 select is(pg_temp.matrix($q$ update public.tasks set effort = 'xl' where id = '27e10000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('1 1 1 0 0 0 0 0 1 42501 0 0 0 0'),
-  'assignee column list: effort is the approvers'', never the assignee''s (EMP-01 input) (P2-T11: the Founder too)');
+  pg_temp.want('1 1 1 1 0 0 0 0 1 42501 0 0 0 0'),
+  'assignee column list: effort is the approvers'', never the assignee''s (EMP-01 input) (P2-T11: the Founder too) (Q-35: the Operations Head too)');
 select is(
   pg_temp.run_as('a0000000-0000-4000-8000-000000000010', $q$ update public.tasks set priority = 'urgent' where id = '27e10000-0000-4000-8000-000000000001' $q$)
   || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000010', $q$ update public.tasks set description = 'x' where id = '27e10000-0000-4000-8000-000000000001' $q$)
@@ -393,11 +393,11 @@ select is(
   '1 1 1', 'assignee column list, control: the deliverable, blocking, submitting and the Meet link pass (submitted_at is the database''s, round 3)');
 -- N-3: the assignee side never reassigns (E16, and the delegate variant).
 select is(pg_temp.matrix($q$ update public.tasks set assignee_id = 'a0000000-0000-4000-8000-000000000017' where id = '27e10000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('1 1 1 0 0 0 0 0 1 42501 0 0 0 0'),
-  'N-3: K1 is handed to emp2 by its approvers, never by its assignee (P2-T11: the Founder too)');
+  pg_temp.want('1 1 1 1 0 0 0 0 1 42501 0 0 0 0'),
+  'N-3: K1 is handed to emp2 by its approvers, never by its assignee (P2-T11: the Founder too) (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ update public.tasks set assignee_id = 'a0000000-0000-4000-8000-000000000010' where id = '27e10000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('1 1 1 0 0 0 0 0 42501 0 0 0 0 0'),
-  'N-3 (E16): the TL cannot hand its own task K2 to the Employee (to cancel or approve it, then take it back); its approvers can (P2-T11: the Founder too)');
+  pg_temp.want('1 1 1 1 0 0 0 0 42501 0 0 0 0 0'),
+  'N-3 (E16): the TL cannot hand its own task K2 to the Employee (to cancel or approve it, then take it back); its approvers can (P2-T11: the Founder too) (Q-35: the Operations Head too)');
 select is(pg_temp.msg_as('a0000000-0000-4000-8000-000000000003',
     $q$ update public.tasks set assignee_id = public.current_person_id() where id = '27e10000-0000-4000-8000-000000000001' $q$),
   'tasks: the assignee, or whoever holds their approvals delegation, does not reassign the task; its approvers do (docs/02 F8)',
@@ -438,20 +438,20 @@ update public.delegations set starts_on = current_date - 9, ends_on = current_da
 where id = '27e40000-0000-4000-8000-000000000001';
 -- N-2: approved and closed tasks keep their due date, first_pass and approved_at.
 select is(pg_temp.matrix($q$ update public.tasks set due_at = due_at + interval '30 days' where id = '27e10000-0000-4000-8000-000000000003' $q$),
-  pg_temp.want('42501 42501 42501 0 0 0 0 0 42501 42501 0 0 0 0'),
-  'N-2 (X-3-01): nobody moves the due date of the approved K3 (TL-02 measures the TL) (P2-T11: the Founder reaches the row now, and the guard refuses)');
+  pg_temp.want('42501 42501 42501 42501 0 0 0 0 42501 42501 0 0 0 0'),
+  'N-2 (X-3-01): nobody moves the due date of the approved K3 (TL-02 measures the TL) (P2-T11: the Founder reaches the row now, and the guard refuses) (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ update public.tasks set due_at = due_at - interval '30 days' where id = '27e10000-0000-4000-8000-000000000004' $q$),
-  pg_temp.want('42501 42501 42501 0 0 0 0 0 42501 42501 0 0 0 0'),
-  'N-2 (X-3-03): nor of the closed K4 (P2-T11: the Founder reaches the row now, and the guard refuses)');
+  pg_temp.want('42501 42501 42501 42501 0 0 0 0 42501 42501 0 0 0 0'),
+  'N-2 (X-3-03): nor of the closed K4 (P2-T11: the Founder reaches the row now, and the guard refuses) (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ update public.tasks set first_pass = false where id = '27e10000-0000-4000-8000-000000000003' $q$),
-  pg_temp.want('42501 42501 42501 0 0 0 0 0 42501 42501 0 0 0 0'),
-  'N-2 (X-3-04): nobody flips first_pass after the approval (P2-T11: the Founder reaches the row now, and the guard refuses)');
+  pg_temp.want('42501 42501 42501 42501 0 0 0 0 42501 42501 0 0 0 0'),
+  'N-2 (X-3-04): nobody flips first_pass after the approval (P2-T11: the Founder reaches the row now, and the guard refuses) (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ update public.tasks set approved_at = approved_at - interval '60 days' where id = '27e10000-0000-4000-8000-000000000004' $q$),
-  pg_temp.want('42501 42501 42501 0 0 0 0 0 42501 42501 0 0 0 0'),
-  'N-2 (REST 36): nobody backdates approved_at (P2-T11: the Founder reaches the row now, and the guard refuses)');
+  pg_temp.want('42501 42501 42501 42501 0 0 0 0 42501 42501 0 0 0 0'),
+  'N-2 (REST 36): nobody backdates approved_at (P2-T11: the Founder reaches the row now, and the guard refuses) (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ update public.tasks set title = title || ' (edited)' where id = '27e10000-0000-4000-8000-000000000003' $q$),
-  pg_temp.want('1 1 1 0 0 0 0 0 1 1 0 0 0 0'),
-  'N-2 control: other fields of the approved K3 still change (P2-T11: the Founder too)');
+  pg_temp.want('1 1 1 1 0 0 0 0 1 1 0 0 0 0'),
+  'N-2 control: other fields of the approved K3 still change (P2-T11: the Founder too) (Q-35: the Operations Head too)');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000010',
     $q$ update public.tasks set status = 'closed' where id = '27e10000-0000-4000-8000-000000000003' $q$),
   '1', 'N-2 control: the assignee closes the approved K3');
@@ -516,8 +516,8 @@ join public.departments f on f.code = 'social_media';
 select is(
   pg_temp.matrix($q$ update public.handoffs set due_on = due_on + 2 where id = '27e20000-0000-4000-8000-000000000001' $q$)
   || ' | tl2 ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000015', $q$ update public.handoffs set due_on = due_on + 2 where id = '27e20000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('1 1 1 42501 0 0 0 0 1 0 0 0 0 0') || ' | tl2 42501',
-  'L-4 (X-2-01): while HA is requested, the requesting side (the TL, the DMH, the BH and, since P2-T11, the Founder) moves the agreed date; neither the receiving tl2 nor the OH (a handoff writer on neither side)');
+  pg_temp.want('1 1 1 1 0 0 0 0 1 0 0 0 0 0') || ' | tl2 42501',
+  'L-4 (X-2-01): while HA is requested, the requesting side (the TL, the DMH, the BH, since P2-T11 the Founder and since Q-35 the OH) moves the agreed date; not the receiving tl2');
 select is(
   pg_temp.matrix($q$ update public.handoffs set due_on = due_on - 10 where id = '27e20000-0000-4000-8000-000000000002' $q$)
   || ' | tl2 ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000015', $q$ update public.handoffs set due_on = current_date where id = '27e20000-0000-4000-8000-000000000002' $q$),
@@ -530,8 +530,8 @@ select is(pg_temp.keep_as('a0000000-0000-4000-8000-000000000015',
 select is(
   pg_temp.matrix($q$ update public.handoffs set notes_complete = true where id = '27e20000-0000-4000-8000-000000000002' $q$)
   || ' | tl2 ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000015', $q$ update public.handoffs set notes_complete = true where id = '27e20000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('1 1 1 42501 0 0 0 0 42501 0 0 0 0 0') || ' | tl2 1',
-  'notes_complete (Q-14j, REST 130): confirmed by the receiving side (tl2; the DMH, the BH and, since P2-T11, the Founder write both sides), never by the requesting TL or the OH');
+  pg_temp.want('1 1 1 1 0 0 0 0 42501 0 0 0 0 0') || ' | tl2 1',
+  'notes_complete (Q-14j, REST 130): confirmed by the receiving side (tl2; the DMH, the BH, since P2-T11 the Founder and since Q-35 the OH write both sides), never by the requesting TL');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
     $q$ insert into public.handoffs (from_department_id, to_department_id, requested_by, due_on, notes_complete)
         select f.id, t.id, public.current_person_id(), current_date + 5, true

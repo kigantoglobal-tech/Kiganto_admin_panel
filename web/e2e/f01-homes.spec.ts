@@ -97,9 +97,6 @@ function addPeople() {
 function addRecords() {
   localSql(
     `update public.people set manager_id = :'tl' where id = :'emp';
-     -- The Operations Head oversees the Agency here, so their cards have numbers.
-     insert into public.access_grants (id, person_id, scope_type, scope_id, reason, granted_by)
-     select 'e2e69000-0000-4000-8000-000000000170', :'ops', 'unit', id, 'E2E69', :'bh' from public.business_units where code = 'agency';
      insert into public.brands (id, slug, name, kind, status, account_manager_id, health, health_reason, health_updated_at, health_since)
      values ('e2e69000-0000-4000-8000-000000000100', 'e2e69-brand', 'E2E69 Brand', 'client', 'active', :'am', 'red', 'E2E69', now(), now());
      insert into public.contracts (id, brand_id, number, pricing_model, status, start_on, renewal_on, monthly_fee, signed_on)
@@ -133,7 +130,6 @@ function addRecords() {
       am: byRole("account_manager").person,
       exec: byRole("sales_exec").person,
       founder: byRole("founder").person,
-      ops: byRole("operations_head").person,
       bh: byRole("business_head").person,
     },
   );
@@ -150,7 +146,6 @@ function removeRecords() {
      delete from public.alert_events where alert_id in (select id from e2e69_alerts);
      delete from public.alerts where id in (select id from e2e69_alerts);
      delete from public.notifications where recipient_id::text like 'e2e69000-%' or actor_id::text like 'e2e69000-%' or record_id::text like 'e2e69000-%';
-     delete from public.access_grants where id::text like 'e2e69000-%';
      delete from public.requisition_events where requisition_id::text like 'e2e69000-%';
      delete from public.requisitions where id::text like 'e2e69000-%';
      delete from public.hr_requests where id::text like 'e2e69000-%';
@@ -310,6 +305,7 @@ const MUST_SHOW: Readonly<Record<AppRole, readonly string[]>> = {
   founder: ["approvals", "unit-revenue", "changes", "decisions-others-overdue"],
   business_head: ["approvals", "unit-pipeline", "unit-brands"],
   digital_marketing_head: ["dept-overdue", "brands-health"],
+  // The overdue task is of SEO: the role gives the Agency (Q-35).
   operations_head: ["dept-overdue"],
   sales_head: ["pipeline", "leads-unrouted"],
   sales_exec: ["my-leads", "follow-ups"],

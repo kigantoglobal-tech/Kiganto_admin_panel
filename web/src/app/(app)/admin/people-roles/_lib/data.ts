@@ -11,13 +11,14 @@ export async function loadUnits(): Promise<Unit[] | null> {
   await requireMe();
   const supabase = await createClient();
   const [units, departments] = await Promise.all([
-    supabase.from("business_units").select("id, name").order("name"),
+    supabase.from("business_units").select("id, code, name").order("name"),
     supabase.from("departments").select("id, name, unit_id").order("name"),
   ]);
   if (units.error || departments.error || !units.data || !departments.data)
     return null;
   return units.data.map((u) => ({
     id: u.id,
+    code: u.code,
     name: u.name,
     departments: departments
       .data!.filter((d) => d.unit_id === u.id)

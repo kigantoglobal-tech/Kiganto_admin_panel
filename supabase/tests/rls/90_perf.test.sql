@@ -307,7 +307,7 @@ select is_empty(
 select is(
   (select string_agg(u.who || '=' || cardinality(pg_temp.ids(u.id, 'select array_agg(id) from public.tasks where key like ''T90-%''')), ' ' order by u.n)
    from pg_temp.users u),
-  'founder=16 bh=16 dmh=8 oh=4 hos=0 exec=2 ops=1 am=6 tl=11 emp=10 hr=1 talent=2 fin=0 admin=0 nobody=0',
+  'founder=16 bh=16 dmh=8 oh=5 hos=0 exec=2 ops=1 am=6 tl=11 emp=10 hr=1 talent=2 fin=0 admin=0 nobody=0',
   'the T90 tasks per user: projects, contract brands, line (6 levels), grants, the cycle');
 
 -- =====================================================================================================
@@ -888,7 +888,9 @@ select is_empty(
   ('private.reach_projects()', '781eacf9d952aa87ff078ec3b81875ab'),
   ('private.reach_work_departments()', 'ae6ce885a2274a194b9b29891f3f8d26'),
   ('private.reach_work_units()', 'b942cc7be8e3e3e2ab49d6657b661237'),
-  ('private.unit_ids(boolean)', 'a58c7532c9206dee1ecb6118530cd272'),
+  ('private.unit_ids(boolean)', '12eba6b4baafc81c910295c51157238f'),  -- Q-35: the units of the Operations Head's role; unit_holders has them too
+  ('private.operations_unit_ids()', 'f5a1cecc5bc4684d4f482a569d5c9a5c'),
+  ('private.works_for_clients(text)', 'e615d0ee01cbbc5a518a7471881ae4ee'),
   ('private.work_department_ids()', '9dc3b1c91b25bfb4ff8afa2a4bbc587a'),
   ('private.work_unit_ids()', '5621aef3f2edf4cfc4e56ff924bae17d'),
   ('threads.person_sees(uuid, text, uuid, text)', 'd27777545fb0b65b64ab7da27828302a'),
@@ -902,7 +904,7 @@ select is_empty(
   ('private.readable_record_ids(text, uuid[])', '9580447d5c693b8461d4f60cdd5b627c'),
   ('private.readers_of(text, uuid, text)', 'f44d45ff6f174cd95f0d3af3599e979b'),
   ('private.signed_in_people()', '5351ff1fadec2dd10583d429f30dac80'),
-  ('private.unit_holders(uuid, public.app_role[])', 'b0d505e0f0ae9da89f2ec287fb6507f2'),
+  ('private.unit_holders(uuid, public.app_role[])', '9ea2475bcc4e81125a088214cb3a4fb4'),
   ('private.work_department_holders(uuid)', '44e6c767d33937d924f37095eccd06a5'),
   ('private.work_unit_holders(uuid)', '2d7010c7dff458d5f157329d446485f4')
      ) v (f, h)

@@ -111,10 +111,9 @@ select is((select count(*)::int from public.alerts where dedupe_key in ('blocker
           'blocker_unowned: not for a complete blocker or one raised an hour ago');
 select pg_temp.run('blocker_unowned', '2027-03-03 07:05+00');
 select is(pg_temp.episodes('blocker_unowned:b9000000-0000-4000-8000-000000000001'), 1, 'blocker_unowned: dedupe');
--- The Operations Head is outside the social media line: before the escalation reaches them they do not
--- see the alert.
+-- The Operations Head oversees social media (Q-35): they read the alert before the escalation tells them.
 select is(pg_temp.val(pg_temp.p(4), $q$select count(*)::text from public.alerts where dedupe_key = 'blocker_unowned:b9000000-0000-4000-8000-000000000001'$q$),
-          '0', 'blocker_unowned: the Operations Head does not see the alert before it reaches them');
+          '1', 'blocker_unowned: the Operations Head reads the alert before it reaches them');
 -- One working day: level 2, the Operations Head. The step reaches them (round 2, decision 3): they now
 -- see the alert, notify() tells them, and the event says so.
 select pg_temp.run('blocker_unowned', '2027-03-04 06:05+00');

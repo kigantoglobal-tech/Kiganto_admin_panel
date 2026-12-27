@@ -101,7 +101,11 @@ export function defaultsFor(
   };
 }
 
-/** What HR may ask for in step ④, by role (docs/09 §8 "Step ④ by role"); the database checks the same. */
+/**
+ * What HR may ask for in step ④, by role (docs/09 §8 "Step ④ by role"); the
+ * database checks the same. It still takes scope_grant for an Operations Head,
+ * for sheets from before the role gave them their units (Q-35).
+ */
 export function requestKindsFor(role: AppRole | ""): RequestKind[] {
   switch (role) {
     case "employee":
@@ -110,8 +114,6 @@ export function requestKindsFor(role: AppRole | ""): RequestKind[] {
       return ["department_lead"];
     case "account_manager":
       return ["brand_account_manager"];
-    case "operations_head":
-      return ["scope_grant"];
     case "digital_marketing_head":
       return ["unit_head"];
     default:
@@ -145,7 +147,7 @@ export const ROLE_CARD: Readonly<Record<AppRole, string>> = {
   digital_marketing_head:
     "Sees the Agency unit: its departments, brands and KPIs. Fills: weekly summary.",
   operations_head:
-    "Sees the units and departments they oversee. Fills: weekly summary.",
+    "Sees the work of every unit but Management and Shared functions. Fills: weekly summary.",
   sales_head: "Sees sales and every brand. Fills: approvals, weekly summary.",
   sales_exec: "Sees their own leads and deals. Fills: daily update, calls.",
   sales_ops: "Sees sales operations. Fills: daily update, routing.",

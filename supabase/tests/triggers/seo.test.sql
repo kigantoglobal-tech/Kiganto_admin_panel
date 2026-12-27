@@ -292,8 +292,8 @@ delete from public.seo_metrics_daily where site_id = pg_temp.id(1, 2);
 select is(pg_temp.overview(2), '0 |  | 0 | no earlier | 1 0 1 1 0', 'a site never read: 0 days with numbers, and no 0 for clicks or sessions');
 select is((select count(*)::int from public.seo_overview('b0000000-0000-4000-8000-000000000005')), 1, 'one brand');
 select set_config('request.jwt.claims', '', true);
-select is(pg_temp.matrix('select 1 from public.seo_overview()'), pg_temp.want('3 3 3 0 3 0 0 3 2 2 0 0 0 0 3 2'), 'whose sites: the same as the table''s');
-select is(pg_temp.matrix('select 1 from public.seo_sites'), pg_temp.want('3 3 3 0 3 0 0 3 2 2 0 0 0 0 3 2'), 'control: seo_sites itself');
+select is(pg_temp.matrix('select 1 from public.seo_overview()'), pg_temp.want('3 3 3 3 3 0 0 3 2 2 0 0 0 0 3 2'), 'whose sites: the same as the table''s (Q-35: the Operations Head too)');
+select is(pg_temp.matrix('select 1 from public.seo_sites'), pg_temp.want('3 3 3 3 3 0 0 3 2 2 0 0 0 0 3 2'), 'control: seo_sites itself (Q-35: the Operations Head too)');
 select ok(not has_function_privilege('anon', 'public.seo_overview(uuid, uuid)', 'EXECUTE'), 'never without signing in');
 
 select * from finish();

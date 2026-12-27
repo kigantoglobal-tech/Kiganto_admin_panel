@@ -82,7 +82,7 @@ set local session_replication_role = replica;
 update public.brands set status = 'paused';
 update public.opportunities set stage = 'nurture';
 update public.departments set created_at = pg_temp.at('01-01 09:00');
-update public.access_grants set created_at = pg_temp.at('01-01 09:00');   -- the Operations Head: Studio and Tech
+update public.access_grants set created_at = pg_temp.at('01-01 09:00');   -- the Operations Head's grants; the role gives all four units
 delete from public.holidays;
 
 -- Two more Team Leads. tl9 (seeded) leads Social media; tl2 Performance ads and SEO; tl3 Studio.
@@ -414,25 +414,25 @@ select is(pg_temp.month_after($$update public.sows set status = 'superseded'$$, 
 select is(pg_temp.got('DMH-07', '2024-01-01', '2024-01-31', 'unit:agency'), '-/- - [0] incomplete', 'DMH-07: before the first SOW');
 
 -- =====================================================================================================
--- Operations Head (oversees Studio and Tech)
+-- Operations Head (oversees the four units by role, Q-35: all but Management and Shared functions)
 -- =====================================================================================================
--- OPS-01: P1 and P3 have everything, P2 has no target end: 2 of 3; Studio and Tech 1 of 2.
+-- OPS-01: P1 and P3 have everything, P2 has no target end: 2 of 3; the Operations Head has all three.
 select is(pg_temp.week('OPS-01', 'company'), '2/3 66.67 [3] complete', 'OPS-01: 2 of 3 active projects are filled in');
-select is(pg_temp.week('OPS-01', 'person:operations_head'), '1/2 50 [2] complete', 'OPS-01: the Operations Head: only the units they oversee');
-select is(pg_temp.week_after($$update public.milestones set status = 'accepted' where id = pg_temp.i('M4')$$, 'OPS-01', 'person:operations_head'), '0/2 0 [2] complete', 'OPS-01: a project with no open milestone has no next one');
+select is(pg_temp.week('OPS-01', 'person:operations_head'), '2/3 66.67 [3] complete', 'OPS-01: the Operations Head: the projects of the four units');
+select is(pg_temp.week_after($$update public.milestones set status = 'accepted' where id = pg_temp.i('M4')$$, 'OPS-01', 'person:operations_head'), '1/3 33.33 [3] complete', 'OPS-01: a project with no open milestone has no next one');
 select is(pg_temp.week_after($$update public.projects set status = 'done'$$, 'OPS-01', 'company'), '0/0 - [0] complete', 'OPS-01: no active project');
 select is(pg_temp.after($$update public.projects set status = 'done'$$, 'OPS-01', '2024-01-01', '2024-01-07', 'company'), '-/- - [0] incomplete', 'OPS-01: before the first project');
-select is(pg_temp.week_after($$update public.access_grants set expires_at = '2025-03-05 10:00+05:30'$$, 'OPS-01', 'person:operations_head'), '-/- - [0] incomplete', 'OPS-01: an Operations Head who oversees nothing at the end of the period: not known, not 0');
+select is(pg_temp.week_after($$update public.access_grants set expires_at = '2025-03-05 10:00+05:30'$$, 'OPS-01', 'person:operations_head'), '2/3 66.67 [3] complete', 'OPS-01: without any grant the same: the role gives the units');
 
--- OPS-02: company as BH-03; Studio or Tech: H2 no, H4 yes.
+-- OPS-02: company as BH-03; every one of them is from or to one of the four units.
 select is(pg_temp.week('OPS-02', 'company'), '2/5 40 [5] complete', 'OPS-02: 2 of 5');
-select is(pg_temp.week('OPS-02', 'person:operations_head'), '1/2 50 [2] complete', 'OPS-02: handoffs from or to Studio and Tech');
-select is(pg_temp.week_after($$update public.handoffs set accepted_at = null where id = pg_temp.i('H4')$$, 'OPS-02', 'person:operations_head'), '0/1 0 [1] incomplete', 'OPS-02: missing input');
+select is(pg_temp.week('OPS-02', 'person:operations_head'), '2/5 40 [5] complete', 'OPS-02: handoffs from or to the four units');
+select is(pg_temp.week_after($$update public.handoffs set accepted_at = null where id = pg_temp.i('H4')$$, 'OPS-02', 'person:operations_head'), '1/4 25 [4] incomplete', 'OPS-02: missing input');
 select is(pg_temp.got('OPS-02', '2025-04-07', '2025-04-13', 'company'), '0/0 - [0] complete', 'OPS-02: nothing due');
 
--- OPS-03 on 5 March: B1 Tech, B2 Studio, B6 Social: 3; Studio and Tech 2.
+-- OPS-03 on 5 March: B1 Tech, B2 Studio, B6 Social: 3, all in the four units.
 select is(pg_temp.got('OPS-03', '2025-03-05', '2025-03-05', 'company'), '3/- 3 [3] complete', 'OPS-03: 3 blockers open at the end of the day');
-select is(pg_temp.got('OPS-03', '2025-03-05', '2025-03-05', 'person:operations_head'), '2/- 2 [2] complete', 'OPS-03: 2 in Studio and Tech');
+select is(pg_temp.got('OPS-03', '2025-03-05', '2025-03-05', 'person:operations_head'), '3/- 3 [3] complete', 'OPS-03: 3 in the four units');
 select is(pg_temp.got('OPS-03', '2025-03-06', '2025-03-06', 'company'), '3/- 3 [3] complete', 'OPS-03: a day later B2 is resolved and B5 is new');
 select is(pg_temp.after($$update public.blockers set resolved_at = null where id = pg_temp.i('B2')$$, 'OPS-03', '2025-03-05', '2025-03-05', 'company'), '2/- 2 [2] incomplete', 'OPS-03: resolved with no time: incomplete');
 select is(pg_temp.after($$update public.blockers set status = 'cancelled'$$, 'OPS-03', '2025-03-05', '2025-03-05', 'company'), '0/- 0 [0] complete', 'OPS-03: none open: a real 0');
@@ -440,7 +440,7 @@ select is(pg_temp.got('OPS-03', '2024-01-01', '2024-01-01', 'company'), '-/- - [
 
 -- OPS-04 at the end of 9 March: TD3 Management, OT1 Studio, OT2 Tech, OT3 Social: 4.
 select is(pg_temp.week('OPS-04', 'company'), '4/- 4 [4] complete', 'OPS-04: 4 tasks past due at the end of the week');
-select is(pg_temp.week('OPS-04', 'person:operations_head'), '2/- 2 [2] complete', 'OPS-04: 2 in Studio and Tech');
+select is(pg_temp.week('OPS-04', 'person:operations_head'), '3/- 3 [3] complete', 'OPS-04: 3 in the four units, not the one of Management');
 select is(pg_temp.week('OPS-04', 'department:studio'), '1/- 1 [1] complete', 'OPS-04: Studio (approved only on the 12th)');
 select is(pg_temp.week('OPS-04', 'department:performance_ads'), '0/- 0 [0] complete', 'OPS-04: Performance ads has none');
 select is(pg_temp.week_after($$update public.tasks set closed_at = null, approved_at = null where id = pg_temp.i('TD1')$$, 'OPS-04', 'company'), '4/- 4 [4] incomplete', 'OPS-04: closed with no time: incomplete');
@@ -448,13 +448,13 @@ select is(pg_temp.got('OPS-04', '2024-01-01', '2024-01-07', 'company'), '-/- - [
 
 -- OPS-05: the lead of Social yes; the lead of Performance and SEO no (SEO was late); the lead of Studio no.
 select is(pg_temp.week('OPS-05', 'company'), '1/3 33.33 [4] complete', 'OPS-05: 1 of 3 Team Leads in time with everything they lead');
-select is(pg_temp.week('OPS-05', 'person:operations_head'), '0/1 0 [1] complete', 'OPS-05: Studio''s Team Lead sent none');
+select is(pg_temp.week('OPS-05', 'person:operations_head'), '1/3 33.33 [4] complete', 'OPS-05: the Team Leads of the four units');
 select is(pg_temp.week_after($$update public.department_summaries set is_late = null where id = pg_temp.i('S1')$$, 'OPS-05', 'company'), '0/2 0 [3] incomplete', 'OPS-05: missing input');
 select is(pg_temp.got('OPS-05', '2025-04-08', '2025-04-13', 'company'), '0/0 - [0] complete', 'OPS-05: nothing due');
 
 -- OPS-06: TI1 yes (Studio), TI2 no (Social).
 select is(pg_temp.month('OPS-06', 'company'), '1/2 50 [2] complete', 'OPS-06: 1 of 2 improvements closed in time');
-select is(pg_temp.month('OPS-06', 'person:operations_head'), '1/1 100 [1] complete', 'OPS-06: Studio''s');
+select is(pg_temp.month('OPS-06', 'person:operations_head'), '1/2 50 [2] complete', 'OPS-06: Studio''s and Social''s');
 select is(pg_temp.month_after($$update public.tasks set status = 'closed' where id = pg_temp.i('TI2')$$, 'OPS-06', 'company'), '1/1 100 [1] incomplete', 'OPS-06: missing input');
 select is(pg_temp.got('OPS-06', '2025-05-01', '2025-05-31', 'company'), '0/0 - [0] complete', 'OPS-06: nothing due');
 select is(pg_temp.month_after($$update public.tasks set source = 'manual'$$, 'OPS-06', 'company'), '-/- - [0] incomplete', 'OPS-06: no improvement task was ever filed: not known');
@@ -496,7 +496,7 @@ select is(pg_temp.split_after($$update public.brands set health_updated_at = nul
   'health:green=2/4, health:red=1/4, health:not_reviewed=1/4, overdue_tasks:red=1/2, overdue_tasks:not_reviewed=1/2', 'a brand that was not reviewed is shown as that, not under its old colour');
 -- On 5 March: B1 is 4 days old, B6 3 days, B2 1 day.
 select is(pg_temp.split('OPS-03', '2025-03-05', '2025-03-05', 'company'), 'age:days_0_2=1/3, age:days_3_7=2/3, severity:high=3/3', 'OPS-03: by age and severity');
-select is(pg_temp.split('OPS-03', '2025-03-05', '2025-03-05', 'person:operations_head'), 'age:days_0_2=1/2, age:days_3_7=1/2, severity:high=2/2', 'OPS-03: only what the Operations Head oversees');
+select is(pg_temp.split('OPS-03', '2025-03-05', '2025-03-05', 'person:operations_head'), 'age:days_0_2=1/3, age:days_3_7=2/3, severity:high=3/3', 'OPS-03: what the Operations Head oversees');
 select is(pg_temp.split('OPS-04', '2025-03-03', '2025-03-09', 'company'), 'status:not_started=2/4, status:in_progress=1/4, status:not_known=1/4', 'OPS-04: by status at the end of the week');
 select is(pg_temp.split('OPS-04', '2025-03-03', '2025-03-09', 'department:tech'), 'status:not_started=1/1', 'OPS-04: a department''s own');
 select is((select r.breakdown from kpi.ops_03('2024-01-01', '2024-01-01') r where r.subject_type = 'company'), null, 'nothing known: no breakdown, not a list of zeros');

@@ -237,10 +237,9 @@ When someone is hired, HR fills one **joiner sheet** in a side panel, and that s
 | Employee | Brands and projects to join (with their role on each) | That brand's Account Manager, or the department's Team Lead |
 | Team Lead | Make them the lead of their department (the current lead is shown) | Business Head |
 | Account Manager | Brands to take over, from whom, with a handover note | Head of Sales |
-| Operations Head | Units and departments to oversee | Business Head |
 | Digital Marketing Head | Head of the Agency unit | Founder |
 | Sales executive | Add to lead routing | Sales Operations |
-| HR, Talent, Finance, Portal Admin, Founder, Business Head | Nothing extra: their reach comes from the role | — |
+| Operations Head, HR, Talent, Finance, Portal Admin, Founder, Business Head | Nothing extra: their reach comes from the role | — |
 
 Each request reaches its approver as a `setup_request` notification. They approve or decline it in the window in the middle of whatever page they are on (03 §2), and approval applies the change at once. If a request waits more than 1 working day, `setup_request_pending` fires.
 

@@ -38,6 +38,7 @@ import {
   roleLabel,
 } from "@/lib/enums";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { worksForClients } from "@/lib/units";
 import {
   EndGrantButton,
   ExitForm,
@@ -492,15 +493,27 @@ async function Access({ person, me }: { person: PersonDetail; me: Me }) {
               ))}
             </ul>
           )}
-          {oversees ? <RemitForm id={person.id} units={units} /> : null}
+          {oversees ? (
+            <>
+              <p className="max-w-prose text-sm">
+                By role, an Operations Head oversees every unit but Management
+                and Shared functions. Nothing has to be added for that, and
+                ending one of those units here takes nothing away.
+              </p>
+              <RemitForm
+                id={person.id}
+                units={units.filter((unit) => !worksForClients(unit.code))}
+              />
+            </>
+          ) : null}
           {top ? (
             <p className="text-muted-foreground max-w-prose text-xs">
               Brands and projects are given through a request, on{" "}
               <Link href="/access-requests" className={LINK}>
                 Access requests
               </Link>
-              . Units and departments to oversee are for an Operations Head and
-              end when the role does.
+              . Management and Shared functions can be opened for an Operations
+              Head only, and end when the role does.
             </p>
           ) : null}
         </>

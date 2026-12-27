@@ -358,7 +358,7 @@ As built (P3-T09):
 
 - **No access?** A page or record a person cannot see shows "You don't have access to Urban Threads · Request access". It never shows a blank page or a 404 that leaks nothing useful.
 - **The request** goes to the department Team Lead (or their delegate), who approves with an optional expiry. That writes `access_grants`.
-- **The Operations Head** gets unit or department grants from the Founder or Business Head (the Script's "department-wise access").
+- **The Operations Head** oversees all four units by role, without a grant (user decision, 27 Dec 2026, Q-35). The Founder or the Business Head can open Management, Shared functions or one of their departments on top.
 - **Delegation:** before leave, a person or HR sets `delegations`. Approvals, remark assignments and alert ownership route to the delegate for the dates covered. The delegate sees "On behalf of Ravi" chips.
 - **Alerts:** `access_request_pending`.
 
@@ -518,7 +518,7 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 ### F27. Adding a person: everything is set up from the email and role
 
 - **Trigger:** HR opens **People, + New joiner**. A side panel opens with the **joiner sheet** (docs/09 §8): person, private details, job and role, work setup, daily work and KPIs, first week, then review. It saves as a draft, and **Create** starts everything below. Existing staff can be loaded in bulk with `people.csv`, which runs the same setup. The person's Google Workspace account must exist (Q-41).
-- **Reach beyond the role** that HR asks for (department lead, brands to take over, units to oversee, brands to join) becomes `setup_requests`. Each goes to the person allowed to approve it, and approval applies it at once.
+- **Reach beyond the role** that HR asks for (department lead, brands to take over, brands to join) becomes `setup_requests`. Each goes to the person allowed to approve it, and approval applies it at once.
 - **Somebody who is to become HR** is an Employee, or keeps the role they had, until the Founder approves it in person: also a `setup_requests` row, kind `hr_role` (Q-44). The person's page and People and roles say so. Their setup for HR runs when it is approved.
 - **What the system does by itself** (a trigger on `people` runs `setup.apply_role(person)`):
 
@@ -538,7 +538,7 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 - **Role or department change:** the same function runs again.
   - Access moves at once.
   - The old role's open work (tasks, remarks they own, alerts, brands) is listed on the Handover page (F24) for the manager; when the manager changes too, the one before is asked as well.
-  - Who leads a department or a unit hands that over first. What an Operations Head oversees (`access_grants` for units and departments) ends with the role, and with an exit.
+  - Who leads a department or a unit hands that over first. What an Operations Head oversees, by role or by a grant, ends with the role, and with an exit.
   - The new role's steps are added, and the person gets `role_changed`.
   - KPI history stays with the old role up to the change date.
 - **Leaving:** F24 and F1. Status `exited` ends access that day.

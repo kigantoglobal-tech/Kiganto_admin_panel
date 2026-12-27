@@ -263,6 +263,7 @@ export function Contracts({
                     title="Add a contract service"
                     openLabel="Add a service"
                     fields={lineFields}
+                    adds
                     action={saveContractLine.bind(null, dealRef, row.id, null)}
                     submitLabel="Add service"
                   />
@@ -340,6 +341,7 @@ export function Contracts({
             openLabel="Add a contract"
             fields={CONTRACT_FIELDS}
             initial={{ pricing_model: "retainer" }}
+            adds
             action={saveContract.bind(null, dealRef, null)}
             submitLabel="Add contract"
           />

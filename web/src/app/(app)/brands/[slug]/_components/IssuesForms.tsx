@@ -14,6 +14,7 @@ import {
 import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
 import { ENUM_VALUES, enumLabel } from "@/lib/enums";
+import { keepTyped } from "@/lib/keep-typed";
 import { cn } from "@/lib/utils";
 import { Field, INPUT } from "../../../tasks/_components/BlockerForms";
 import {
@@ -177,7 +178,7 @@ export function IssueLogForm({
   const [opened, setOpened] = useState(false);
   const [state, action, pending] = useActionState<IssueFormState, FormData>(
     async (previous, formData) => {
-      const next = await logIssue(previous, formData);
+      const next = await keepTyped(logIssue, "once")(previous, formData);
       if (next.saved) setOpen(false);
       return next;
     },
@@ -401,7 +402,7 @@ function MoveForm({
   const [issue] = useState(current);
   const [state, action, pending] = useActionState<IssueFormState, FormData>(
     async (previous, formData) => {
-      const next = await moveIssue(previous, formData);
+      const next = await keepTyped(moveIssue, "harmless")(previous, formData);
       if (next.saved) {
         notify(
           `Saved. “${shortSummary(issue.summary)}” ${moveDone(issue, move)}`,
@@ -475,7 +476,7 @@ function EditForm({
     FormData
   >(
     async (previous, formData) => {
-      const next = await editIssue(previous, formData);
+      const next = await keepTyped(editIssue, "harmless")(previous, formData);
       const stored = { ...previous.stored };
       if (next.saved) {
         for (const [name, value] of formData.entries()) {

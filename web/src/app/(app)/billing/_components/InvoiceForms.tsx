@@ -10,6 +10,7 @@ import {
 } from "@/app/(app)/tasks/_components/BlockerForms";
 import { Button } from "@/components/ui/button";
 import { ENUM_VALUES, enumLabel } from "@/lib/enums";
+import { type Again, keepTyped } from "@/lib/keep-typed";
 import {
   cancelPayment,
   createInvoice,
@@ -53,9 +54,10 @@ function useBillingForm(
     state: RegisterFormState,
     formData: FormData,
   ) => Promise<RegisterFormState>,
+  again: Again = "harmless",
 ) {
   const [state, submit, pending] = useActionState<RegisterFormState, FormData>(
-    action,
+    keepTyped(action, again),
     {},
   );
   return {
@@ -132,7 +134,10 @@ export function CreateInvoiceForm({
   billTo: string;
   start: InvoiceValues;
 }) {
-  const { state, submit, pending, v, f } = useBillingForm(createInvoice);
+  const { state, submit, pending, v, f } = useBillingForm(
+    createInvoice,
+    "once",
+  );
   return (
     <form action={submit} className={FORM} aria-label="Add an invoice">
       <Field id="invoice-bill_to" label="Bill to" error={f.bill_to}>
@@ -381,7 +386,10 @@ export function PaymentForm({
   /** The balance in rupees, offered as the amount; empty when it is not known. */
   left: string;
 }) {
-  const { state, submit, pending, v, f } = useBillingForm(recordPayment);
+  const { state, submit, pending, v, f } = useBillingForm(
+    recordPayment,
+    "once",
+  );
   return (
     <form action={submit} className={FORM} aria-label="Record a payment">
       <input type="hidden" name="id" value={id} />

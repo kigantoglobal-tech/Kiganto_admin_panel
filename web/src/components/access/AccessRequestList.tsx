@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/data/EmptyState";
 import { StatusChip } from "@/components/data/StatusChip";
 import { Button } from "@/components/ui/button";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { answerOr, asMessage } from "@/lib/keep-typed";
 import { decideRequest, revokeGrant, withdrawRequest } from "./actions";
 import type { ActionResult } from "./messages";
 
@@ -202,7 +203,7 @@ function useAction() {
   } | null>(null);
   function run(action: () => Promise<ActionResult>, done: string) {
     startTransition(async () => {
-      const result = await action();
+      const result = await answerOr(action(), asMessage, "harmless");
       setMessage(
         result.ok
           ? { tone: "ok", text: done }

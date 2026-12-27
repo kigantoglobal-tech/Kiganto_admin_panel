@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { z } from "zod";
 import { requireMe } from "@/lib/auth/require-me";
+import { onceId } from "@/lib/once";
 import { createClient } from "@/lib/supabase/server";
 import { salesAccess } from "./_lib/access";
 import type { Seen } from "./_lib/approval-values";
@@ -171,6 +172,7 @@ export async function createDeal(values: Values): Promise<Saved> {
     .from("opportunities")
     .insert({
       ...dealRow(me.role, parsed.data),
+      ...onceId(values),
       // Their own lead: RLS accepts no other owner from these two roles.
       ...(me.role === "sales_exec" ? { owner_id: me.person.id } : {}),
       ...(me.role === "account_manager"
@@ -244,7 +246,7 @@ export async function planCall(ref: DealRef, values: Values): Promise<Saved> {
     "calls",
     null,
     parsed.data,
-    { opportunity_id: ref.id, status: "scheduled" },
+    { opportunity_id: ref.id, status: "scheduled", ...onceId(values) },
     null,
     "Call planned.",
   );
@@ -374,7 +376,7 @@ export async function saveGrowthPlan(
     "growth_plans",
     planId,
     parsed.data,
-    { opportunity_id: ref.id },
+    { opportunity_id: ref.id, ...onceId(values) },
     base,
     "Growth plan saved.",
   );
@@ -402,7 +404,7 @@ export async function saveProposal(
     "proposals",
     proposalId,
     prices ? { value, monthly_value, ...rest } : rest,
-    { opportunity_id: ref.id },
+    { opportunity_id: ref.id, ...onceId(values) },
     base,
     "Proposal saved.",
   );
@@ -447,7 +449,7 @@ export async function logFollowUp(
   const db = await createClient();
   const { error } = await db
     .from("proposal_follow_ups")
-    .insert({ proposal_id: proposalId, ...parsed.data });
+    .insert({ proposal_id: proposalId, ...parsed.data, ...onceId(values) });
   return error ? refused(error) : done(ref, "Follow-up logged.");
 }
 
@@ -540,7 +542,7 @@ export async function saveSowLine(
     "sow_items",
     lineId,
     parsed.data,
-    { sow_id: sowId },
+    { sow_id: sowId, ...onceId(values) },
     base,
     "SOW line saved.",
   );
@@ -714,6 +716,7 @@ export async function saveContract(
       brand_id: deal.data.brand_id,
       opportunity_id: ref.id,
       status: "draft",
+      ...onceId(values),
     };
   }
   return save(
@@ -744,7 +747,7 @@ export async function saveContractLine(
     "contract_services",
     lineId,
     parsed.data,
-    { contract_id: contractId },
+    { contract_id: contractId, ...onceId(values) },
     base,
     "Contract service saved.",
   );

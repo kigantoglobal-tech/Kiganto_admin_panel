@@ -6,6 +6,7 @@ import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { StatusChip } from "@/components/data/StatusChip";
 import { Button } from "@/components/ui/button";
 import { formatDateTime, MISSING } from "@/lib/format";
+import { answerOr } from "@/lib/keep-typed";
 import { loadProblems } from "../actions";
 import {
   canCancel,
@@ -80,7 +81,9 @@ export function ImportHistory({
       return;
     }
     setOpen((current) => ({ ...current, [row.id]: { state: "loading" } }));
-    const result = await loadProblems(row.id);
+    const result = await answerOr(loadProblems(row.id), () => ({
+      ok: false as const,
+    }));
     setOpen((current) =>
       current[row.id]
         ? {

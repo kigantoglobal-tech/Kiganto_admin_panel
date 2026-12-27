@@ -14,6 +14,7 @@ import {
   useFilledAction,
 } from "@/app/(app)/brands/_components/Filled";
 import { Button } from "@/components/ui/button";
+import { keepTyped } from "@/lib/keep-typed";
 import { weightText, weightTotal } from "../_lib/model";
 import { saveTarget, saveWeights, setCounting } from "../actions";
 
@@ -227,7 +228,7 @@ export function CountingButton({
   counts: boolean;
 }) {
   const [state, action, pending] = useActionState<BrandFormState, FormData>(
-    setCounting,
+    keepTyped(setCounting, "harmless"),
     {},
   );
   const label = counts ? "Stop counting" : "Start counting";

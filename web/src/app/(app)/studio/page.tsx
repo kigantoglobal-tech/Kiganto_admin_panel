@@ -219,7 +219,7 @@ export default async function StudioPage({
       )}
 
       {items === null ? (
-        <ErrorState description="The board could not be loaded. Your work is safe. Try again in a moment." />
+        <ErrorState description="The board could not be loaded. Nothing that was saved is lost. Try again in a moment." />
       ) : items.length === 0 ? (
         <EmptyState
           title={

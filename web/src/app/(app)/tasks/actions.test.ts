@@ -2,11 +2,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const calls: { op: string; row: unknown; where: unknown[][] }[] = [];
 let result: { data: unknown; error: unknown };
+/** As in Next.js: redirect() ends the action. */
+let movesPage = false;
 vi.mock("@/lib/auth/require-me", () => ({
   requireMe: async () => ({ person: { id: "p1" } }),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  redirect: vi.fn((to: string) => {
+    if (movesPage) throw new Error(`redirect ${to}`);
+  }),
+}));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     from: (table: string) => {
@@ -31,6 +37,9 @@ vi.mock("@/lib/supabase/server", () => ({
           call.where.push(["eq", ...where]);
           return query;
         },
+        gte: () => query,
+        order: () => query,
+        limit: () => query,
         is: (...where: unknown[]) => {
           call.where.push(["is", ...where]);
           return query;
@@ -45,6 +54,7 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
+import { REPEAT } from "@/lib/once";
 import { createTask, linkTaskToSowLine } from "./actions";
 
 const T = "d0000000-0000-4000-8000-000000000001";
@@ -118,4 +128,62 @@ it("a new task without a brand names no SOW line", async () => {
   expect(
     calls.map((call) => (call.row as { sow_item_id: unknown }).sow_item_id),
   ).toEqual([null, L1]);
+});
+
+describe("a new task after a press that got no answer (P5, S-1)", () => {
+  const values = {
+    title: "Write the post",
+    description: "Nine captions",
+    department_id: T,
+    assignee_id: T,
+    priority: "normal",
+    effort: "s",
+    due: "2027-01-04T18:30",
+  };
+  const made = {
+    key: "KG-7",
+    description: "Nine captions",
+    assignee_id: T,
+    priority: "normal",
+    effort: "s",
+    due_at: "2027-01-04T13:00:00+00:00",
+  };
+  const again = (change = {}) =>
+    createTask({}, form({ ...values, [REPEAT]: "yes", ...change }));
+  beforeEach(() => {
+    movesPage = true;
+    return () => {
+      movesPage = false;
+    };
+  });
+
+  it("opens the task of that press", async () => {
+    result = { data: [made], error: null };
+    await expect(again()).rejects.toThrow("redirect /tasks/KG-7");
+    expect(calls).toEqual([]);
+  });
+  it("says so when something was changed since, and keeps it", async () => {
+    result = { data: [made], error: null };
+    const state = await again({ description: "Ten captions" });
+    expect(state.error).toMatch(/already saved .* as KG-7, without what you/);
+    expect(state.values?.description).toBe("Ten captions");
+    expect(calls).toEqual([]);
+  });
+  it("adds it when that press never arrived", async () => {
+    result = { data: [], error: null };
+    await expect(again()).rejects.toThrow("redirect /tasks/KG-1");
+    expect(calls.map((call) => call.op)).toEqual(["insert tasks"]);
+  });
+  it("adds nothing when it cannot look", async () => {
+    result = { data: null, error: { code: "PGRST000", message: "down" } };
+    expect((await again()).error).toBeTruthy();
+    expect(calls).toEqual([]);
+  });
+  it("does not look on a first press: two tasks may have one title", async () => {
+    result = { data: [made], error: null };
+    await expect(createTask({}, form(values))).rejects.toThrow(
+      "redirect /tasks/KG-1",
+    );
+    expect(calls).toHaveLength(1);
+  });
 });

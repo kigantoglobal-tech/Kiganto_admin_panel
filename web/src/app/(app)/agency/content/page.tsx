@@ -295,7 +295,7 @@ export default async function ContentPage({
       ) : null}
 
       {posts === null ? (
-        <ErrorState description="The posts could not be loaded. Your work is safe. Try again in a moment." />
+        <ErrorState description="The posts could not be loaded. Nothing that was saved is lost. Try again in a moment." />
       ) : posts.length === 0 ? (
         <EmptyState
           title={

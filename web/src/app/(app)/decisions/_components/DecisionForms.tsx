@@ -10,6 +10,7 @@ import {
   INPUT,
   type Option,
 } from "@/app/(app)/tasks/_components/BlockerForms";
+import { keepTyped } from "@/lib/keep-typed";
 import { decideDecision, raiseDecision } from "../actions";
 
 /** Raise a decision for the Founder or the Business Head (docs/02 F22). */
@@ -21,7 +22,7 @@ export function DecisionRaiseForm({
   brands: Option[];
 }) {
   const [state, action, pending] = useActionState<RegisterFormState, FormData>(
-    raiseDecision,
+    keepTyped(raiseDecision, "once"),
     {},
   );
   const v = state.values ?? {};
@@ -118,7 +119,7 @@ export function DecideForm({
   decision: string | null;
 }) {
   const [state, action, pending] = useActionState<RegisterFormState, FormData>(
-    decideDecision,
+    keepTyped(decideDecision, "harmless"),
     {},
   );
   const v = state.values ?? {};

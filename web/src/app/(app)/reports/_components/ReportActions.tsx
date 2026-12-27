@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
+import { keepTyped } from "@/lib/keep-typed";
 import {
   refreshReport,
   reopenReport,
@@ -51,7 +52,7 @@ export function ReportAction({
 }) {
   const { run, label, main } = ACTIONS[kind];
   const [state, action, pending] = useActionState<ReportState, FormData>(
-    run,
+    keepTyped(run, "harmless"),
     {},
   );
   return (

@@ -98,7 +98,7 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | Freshness | Synced tiles show "as of 10:05" and turn amber when past the freshness limit |
 | Keyboard | `?` shows shortcuts; `G` then `I` inbox, `G` `H` home, `G` `B` brands; `C` new remark; `N` new task |
 | Toasts | Saves, errors (with Retry), and high or critical notifications |
-| Offline | A banner says so; forms keep drafts; no silent failures |
+| Offline | A banner under the top bar says so; it moves the page down and covers nothing. A save that gets no answer keeps the form as it is and says that it may or may not have been saved. Pressing again adds nothing twice, or the form says to look first (§6). The same banner says when the session has ended, with a sign-in link that opens a new tab |
 | Mobile | The sidebar becomes a bottom bar (Home, Inbox, Tasks, Update, More); the remark window becomes a sheet at 90% height; tables become cards |
 | PWA | Installable. The push permission is asked after the first assigned remark, not on first visit |
 
@@ -179,6 +179,7 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 - Required fields are marked. Errors appear inline in plain words: "Add a reason for blocking", not "Invalid input".
 - Status changes that need a reason (blocked, cancelled, changes requested, lost, health amber or red) open a small reason prompt.
 - Long forms (C1, C2, SOW, onboarding) autosave a draft every 5 seconds.
+- Every call of a Server Action goes through `keepTyped` (a `useActionState` form) or `answerOr` (any other call) in `web/src/lib/keep-typed.ts`; `src/keep-typed.test.ts` fails on a bare one. Without them a lost connection throws the page away with what was typed. The third argument says what a second press does: `once` (a new record with an id made by the form, `lib/once.ts`), `harmless` (a change the database refuses or repeats without effect) or `look`, the default (it could save a second record, so the person is told to look first).
 - Money is entered in rupees and stored in paise. Dates use a picker. Times are IST.
 
 ## 7. Accessibility

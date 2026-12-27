@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { enumLabel, isEnumValue } from "@/lib/enums";
+import { answerOr, asError } from "@/lib/keep-typed";
 import type { Saved, Values } from "../_lib/errors";
 import {
   nextStage,
@@ -82,30 +83,25 @@ export function StageMover({
         // Before the answer: the page may show the new stage first.
         setOwnMove(chosen || null);
         startTransition(async () => {
-          try {
-            const answer = await action({
+          const answer = await answerOr(
+            action({
               stage: chosen,
               seen_stage: stage,
               note,
               lost_reason: lostReason,
               nurture_until: nurture,
-            });
-            setResult(answer);
-            if (answer.ok) {
-              setNote("");
-              setLostReason("");
-              setNurture("");
-              router.refresh();
-            } else {
-              setOwnMove(null);
-            }
-          } catch {
+            }),
+            asError,
+            "harmless",
+          );
+          setResult(answer);
+          if (answer.ok) {
+            setNote("");
+            setLostReason("");
+            setNurture("");
+            router.refresh();
+          } else {
             setOwnMove(null);
-            setResult({
-              ok: false,
-              error:
-                "The deal could not be moved. What you typed is still here.",
-            });
           }
         });
       }}

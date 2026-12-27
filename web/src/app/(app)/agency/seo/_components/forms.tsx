@@ -271,7 +271,7 @@ export function AddIssueForm({
   lead: boolean;
   owners: Option[];
 }) {
-  const form = useFields(addIssue, "new-issue", ISSUE);
+  const form = useFields(addIssue, "new-issue", ISSUE, "look");
   return (
     <Shell
       label="Add an issue"

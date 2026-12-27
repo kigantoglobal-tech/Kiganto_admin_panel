@@ -218,6 +218,7 @@ export function Calls({
             },
           ]}
           initial={{ kind: nextKind(calls) }}
+          adds
           action={planCall.bind(null, dealRef)}
           submitLabel="Plan call"
         />

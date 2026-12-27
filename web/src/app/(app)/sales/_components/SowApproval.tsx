@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
+import { answerOr, asError } from "@/lib/keep-typed";
 import {
   approvalRows,
   changedKeys,
@@ -37,20 +38,16 @@ export function SowApproval({
   function approve() {
     setError(null);
     startTransition(async () => {
-      try {
-        const result = await action(seen);
-        if (result.ok) {
-          setDone(true);
-          router.refresh();
-          return;
-        }
-        setError(result.error);
-        if (result.now) {
-          setChanged(changedKeys(seen, result.now, names));
-          setSeen(result.now);
-        }
-      } catch {
-        setError("The SOW could not be approved. Try again in a moment.");
+      const result = await answerOr(action(seen), asError, "harmless");
+      if (result.ok) {
+        setDone(true);
+        router.refresh();
+        return;
+      }
+      setError(result.error);
+      if (result.now) {
+        setChanged(changedKeys(seen, result.now, names));
+        setSeen(result.now);
       }
     });
   }

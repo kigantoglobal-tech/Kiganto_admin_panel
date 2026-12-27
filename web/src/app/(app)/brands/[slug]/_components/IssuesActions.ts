@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireMe } from "@/lib/auth/require-me";
 import { isUuid } from "@/lib/deeplink";
 import { ENUM_VALUES } from "@/lib/enums";
+import { onceId } from "@/lib/once";
 import { createClient } from "@/lib/supabase/server";
 import { istInputToIso, issueErrorMessage } from "./IssuesModel";
 
@@ -105,7 +106,9 @@ export async function logIssue(
   const parsed = logSchema.safeParse(values);
   if (!parsed.success) return invalid(parsed.error, values);
   const supabase = await createClient();
-  const { error } = await supabase.from("client_issues").insert(parsed.data);
+  const { error } = await supabase
+    .from("client_issues")
+    .insert({ ...parsed.data, ...onceId(values) });
   if (error) return { error: issueErrorMessage(error), values };
   revalidatePath("/brands/[slug]", "page");
   return { saved: true };

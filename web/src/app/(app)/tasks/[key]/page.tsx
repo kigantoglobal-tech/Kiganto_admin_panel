@@ -107,7 +107,7 @@ export default async function TaskPage({ params }: { params: Params }) {
     return (
       <div className="flex flex-col gap-6">
         <h1 className="text-2xl font-semibold">Task {key}</h1>
-        <ErrorState description="This task could not be loaded. Your work is safe. Try again in a moment." />
+        <ErrorState description="This task could not be loaded. Nothing that was saved is lost. Try again in a moment." />
       </div>
     );
   }

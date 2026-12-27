@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { formatTime } from "@/lib/format";
+import { answerOr, asError } from "@/lib/keep-typed";
+import { nextOnceId, ONCE } from "@/lib/once";
 import type { Saved, Values } from "../_lib/errors";
 
 export interface FieldSpec {
@@ -41,6 +43,8 @@ export interface RecordFormProps {
   submitLabel: string;
   /** Shows a button that opens the form. Without it the form is always open. */
   openLabel?: string;
+  /** The action adds a record, with the id this form sends (lib/once.ts). */
+  adds?: boolean;
   /** Saves a draft every 5 seconds while something changed (docs/09 §6). */
   draft?: (values: Values, base: string | null) => Promise<Saved>;
 }
@@ -93,6 +97,7 @@ export function RecordForm({
   action,
   submitLabel,
   openLabel,
+  adds = false,
   draft,
 }: RecordFormProps) {
   const router = useRouter();
@@ -114,6 +119,8 @@ export function RecordForm({
     null,
   );
   const drafting = useRef<Promise<unknown> | null>(null);
+  /** What the last press sent, while nothing says that it was saved. */
+  const last = useRef<Values>({});
   const [dirty, setDirty] = useState(false);
 
   const valueOf = (name: string) => edits[name] ?? initial[name] ?? "";
@@ -233,22 +240,21 @@ export function RecordForm({
       // A draft on its way first, so the two saves do not meet.
       await drafting.current;
       const values = all();
-      let result: Saved;
-      try {
-        result = await action(values, baseToSend());
-      } catch (error) {
-        // redirect() after a save travels as an error Next.js handles.
-        if (
-          typeof (error as { digest?: unknown } | null)?.digest === "string" &&
-          (error as { digest: string }).digest.startsWith("NEXT_REDIRECT")
-        ) {
-          throw error;
-        }
-        result = {
-          ok: false,
-          error: "This could not be saved. What you typed is still here.",
-        };
-      }
+      const from = baseToSend();
+      // A new record carries its id, the same one until the server answered.
+      const sent = adds
+        ? {
+            ...values,
+            [ONCE]: nextOnceId(last.current, values, refusal?.error),
+          }
+        : values;
+      last.current = sent;
+      const result = await answerOr(
+        action(sent, from),
+        asError,
+        adds ? "once" : from === null ? "look" : "harmless",
+      );
+      if (result.ok) last.current = {};
       if (!result.ok) {
         setErrors(result.fields ?? {});
         setRefusal(result);

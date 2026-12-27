@@ -134,7 +134,7 @@ export default async function BlockersPage({
         </nav>
       </div>
       {rows === null ? (
-        <ErrorState description="The blockers could not be loaded. Your work is safe. Try again in a moment." />
+        <ErrorState description="The blockers could not be loaded. Nothing that was saved is lost. Try again in a moment." />
       ) : rows.length === 0 ? (
         <EmptyState
           title="No blockers here"

@@ -9,6 +9,7 @@ import {
   UUID,
 } from "@/app/(app)/decisions/_lib/registers";
 import { requireMe } from "@/lib/auth/require-me";
+import { onceId } from "@/lib/once";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -80,7 +81,12 @@ export async function requestHandoff(
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("handoffs")
-    .insert({ ...parsed.data, requested_by: me.person.id, status: "requested" })
+    .insert({
+      ...parsed.data,
+      requested_by: me.person.id,
+      status: "requested",
+      ...onceId(values),
+    })
     .select("id")
     .single();
   if (error || !data)

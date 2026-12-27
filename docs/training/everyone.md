@@ -68,4 +68,6 @@ Choose **This is about the Business Head. Only the Founder will read it.** Then 
 - **KPIs**: your scorecard, calculated every night. Click a KPI: how it is counted, from which records. "Tracking only": it is measured but does not count yet.
 - **People**, **Reviews**, **My reviews**: when your manager has shared one, read it, add a comment if you like, **I have read this review**. That says you read it, not that you agree. No message is sent, so look there at the end of a quarter.
 
+**No connection?** A line under the top bar says so. Keep the page open: what you typed stays, and you save when the line is gone. "May or may not have been saved" means the answer got lost: do what the message says, look first or press again.
+
 Something wrong? Reload once. Then a remark on that page: what you did, what you saw.

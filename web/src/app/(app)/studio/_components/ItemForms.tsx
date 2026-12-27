@@ -10,6 +10,7 @@ import {
 } from "@/app/(app)/tasks/_components/BlockerForms";
 import { Button } from "@/components/ui/button";
 import { enumLabel, ENUM_VALUES } from "@/lib/enums";
+import { type Again, keepTyped } from "@/lib/keep-typed";
 import type { StudioStage, StudioType } from "../_lib/model";
 import {
   createItem,
@@ -34,9 +35,9 @@ type Action = (
  * what a refused save had sent no longer counts. So an old form never sends
  * back a tick or an owner that is gone.
  */
-function useForm(action: Action, seen = "") {
+function useForm(action: Action, seen = "", again?: Again) {
   const [state, run, pending] = useActionState<RegisterFormState, FormData>(
-    action,
+    keepTyped(action, again),
     {},
   );
   const current = (state.values?.seen ?? "") === seen;
@@ -283,7 +284,11 @@ export function PlanForm({
     location: current.location,
     due_on: current.due_on,
   });
-  const { state, run, pending, errors, values } = useForm(savePlan, seen);
+  const { state, run, pending, errors, values } = useForm(
+    savePlan,
+    seen,
+    "harmless",
+  );
   return (
     <ActionForm action={run} label="Plan">
       <input type="hidden" name="id" value={id} />
@@ -351,7 +356,11 @@ export function BriefForm({
     shot_list_url: shotListUrl,
     brief_ready: ready,
   });
-  const { state, run, pending, errors, values } = useForm(saveBrief, seen);
+  const { state, run, pending, errors, values } = useForm(
+    saveBrief,
+    seen,
+    "harmless",
+  );
   return (
     <ActionForm action={run} label="Brief">
       <input type="hidden" name="id" value={id} />
@@ -405,7 +414,7 @@ export function BriefForm({
 
 /** One button per stage the item may move to now. */
 export function StageForm({ id, to }: { id: string; to: StudioStage[] }) {
-  const { state, run, pending } = useForm(moveItem);
+  const { state, run, pending } = useForm(moveItem, "", "harmless");
   return (
     <ActionForm
       action={run}
@@ -442,7 +451,11 @@ export function FilesForm({
   assetUrl: string | null;
 }) {
   const seen = JSON.stringify({ asset_url: assetUrl });
-  const { state, run, pending, errors, values } = useForm(saveFiles, seen);
+  const { state, run, pending, errors, values } = useForm(
+    saveFiles,
+    seen,
+    "harmless",
+  );
   return (
     <ActionForm action={run} label="Final files">
       <input type="hidden" name="id" value={id} />
@@ -502,7 +515,11 @@ export function ChecksForm({
     rework,
     rework_reason: reworkReason,
   });
-  const { state, run, pending, errors, values } = useForm(saveChecks, seen);
+  const { state, run, pending, errors, values } = useForm(
+    saveChecks,
+    seen,
+    "harmless",
+  );
   return (
     <ActionForm action={run} label="Team Lead checks">
       <input type="hidden" name="id" value={id} />

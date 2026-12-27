@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { keepTyped } from "@/lib/keep-typed";
 import { saveDailyUpdate, type FormState } from "../actions";
 import type { DeptField } from "../_lib/schema";
 
@@ -74,7 +75,7 @@ export function DailyUpdateForm({
   deptFields: readonly DeptField[];
 }) {
   const [state, action, pending] = useActionState<FormState, FormData>(
-    saveDailyUpdate,
+    keepTyped(saveDailyUpdate, "harmless"),
     {},
   );
   const typed = state.values;

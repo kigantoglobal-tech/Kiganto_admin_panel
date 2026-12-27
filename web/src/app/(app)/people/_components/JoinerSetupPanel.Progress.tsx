@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { Button } from "@/components/ui/button";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { answerOr, asMessage, NOT_LOADED } from "@/lib/keep-typed";
 import { cn } from "@/lib/utils";
 import {
   loadJoinerPrivateStatus,
@@ -132,10 +133,11 @@ export function JoinerProgressView({
                   onChange={async (e) => {
                     setBusy(item.id);
                     setError(null);
-                    const result = await tickJoinerItem({
-                      id: item.id,
-                      done: e.target.checked,
-                    });
+                    const result = await answerOr(
+                      tickJoinerItem({ id: item.id, done: e.target.checked }),
+                      asMessage,
+                      "harmless",
+                    );
                     setBusy(null);
                     if (!result.ok) setError(result.message);
                     else router.refresh();
@@ -254,7 +256,9 @@ function PrivateDetails({ setupId }: { setupId: string }) {
   );
   useEffect(() => {
     let live = true;
-    void loadJoinerPrivateStatus(setupId).then((result) => {
+    void answerOr(loadJoinerPrivateStatus(setupId), () =>
+      asMessage(NOT_LOADED),
+    ).then((result) => {
       if (live && result.ok) setFilled(result.filled);
     });
     return () => {
@@ -268,7 +272,11 @@ function PrivateDetails({ setupId }: { setupId: string }) {
   async function save() {
     setBusy(true);
     setMessage(null);
-    const result = await saveJoinerPrivate({ id: setupId, private: value });
+    const result = await answerOr(
+      saveJoinerPrivate({ id: setupId, private: value }),
+      asMessage,
+      "harmless",
+    );
     setBusy(false);
     if (!result.ok) {
       setMessage({ ok: false, text: result.message });

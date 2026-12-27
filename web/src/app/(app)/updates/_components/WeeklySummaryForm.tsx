@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
+import { keepTyped } from "@/lib/keep-typed";
 import { saveWeeklySummary, type FormState } from "../actions";
 
 export interface WeeklyValues {
@@ -82,7 +83,7 @@ export function WeeklySummaryForm({
   submitted: boolean;
 }) {
   const [state, action, pending] = useActionState<FormState, FormData>(
-    saveWeeklySummary,
+    keepTyped(saveWeeklySummary, "harmless"),
     {},
   );
   const errors = state.fields ?? {};

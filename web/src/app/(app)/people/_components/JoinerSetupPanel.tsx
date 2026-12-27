@@ -15,6 +15,7 @@ import { writesDailyUpdates } from "@/app/(app)/updates/_lib/access";
 import { Button } from "@/components/ui/button";
 import { APP_ROLES, type AppRole, roleLabel } from "@/lib/enums";
 import { formatDate, formatDateTime, formatTime } from "@/lib/format";
+import { answerOr, asMessage, NOT_LOADED } from "@/lib/keep-typed";
 import { cn } from "@/lib/utils";
 import {
   cancelJoiner,
@@ -265,10 +266,13 @@ function JoinerForm({
   useEffect(() => {
     if (!typedEmail.includes("@")) return;
     const timer = setTimeout(async () => {
-      const result = await checkJoinerEmail({
-        email: typedEmail,
-        id: latest.current.id ?? undefined,
-      });
+      const result = await answerOr(
+        checkJoinerEmail({
+          email: typedEmail,
+          id: latest.current.id ?? undefined,
+        }),
+        () => asMessage(NOT_LOADED),
+      );
       if (result.ok)
         setEmailAnswer({ email: typedEmail, checks: result.checks });
     }, 500);
@@ -319,11 +323,15 @@ function JoinerForm({
     }
     inFlight.current = true;
     setSave({ kind: "saving" });
-    const result = await saveJoinerDraft({
-      id: latest.current.id ?? undefined,
-      step: stepNow,
-      form: value,
-    });
+    const result = await answerOr(
+      saveJoinerDraft({
+        id: latest.current.id ?? undefined,
+        step: stepNow,
+        form: value,
+      }),
+      asMessage,
+      "harmless",
+    );
     inFlight.current = false;
     if (!result.ok) {
       setSave({ kind: "error", message: result.message });
@@ -450,10 +458,14 @@ function JoinerForm({
     if (!setupId || createBlockedBy) return;
     setCreating(true);
     setCreateError(null);
-    const result = await createJoiner({
-      id: setupId,
-      private: direct && privateDetails ? priv : EMPTY_PRIVATE,
-    });
+    const result = await answerOr(
+      createJoiner({
+        id: setupId,
+        private: direct && privateDetails ? priv : EMPTY_PRIVATE,
+      }),
+      asMessage,
+      "harmless",
+    );
     setCreating(false);
     if (!result.ok) {
       setCreateError(result.message);
@@ -1775,7 +1787,11 @@ function CancelSheet({ id, onDone }: { id: string; onDone: () => void }) {
           variant="outline"
           disabled={!reason.trim()}
           onClick={async () => {
-            const result = await cancelJoiner({ id, reason });
+            const result = await answerOr(
+              cancelJoiner({ id, reason }),
+              asMessage,
+              "harmless",
+            );
             if (result.ok) onDone();
             else setError(result.message);
           }}

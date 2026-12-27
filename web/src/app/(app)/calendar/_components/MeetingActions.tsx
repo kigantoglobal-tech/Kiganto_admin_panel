@@ -8,6 +8,7 @@ import {
 } from "@/app/(app)/tasks/_components/BlockerForms";
 import { Button } from "@/components/ui/button";
 import type { EnumValue } from "@/lib/enums";
+import { keepTyped } from "@/lib/keep-typed";
 import {
   closeMeeting,
   type MeetingFormState,
@@ -29,7 +30,7 @@ export function RespondForm({
   response: EnumValue<"rsvp">;
 }) {
   const [state, action, pending] = useActionState<MeetingFormState, FormData>(
-    respondToMeeting,
+    keepTyped(respondToMeeting, "harmless"),
     {},
   );
   return (
@@ -61,7 +62,7 @@ export function RespondForm({
 /** The organiser marks the meeting done, or cancels it. */
 export function CloseForms({ id, started }: { id: string; started: boolean }) {
   const [state, action, pending] = useActionState<MeetingFormState, FormData>(
-    closeMeeting,
+    keepTyped(closeMeeting, "harmless"),
     {},
   );
   return (

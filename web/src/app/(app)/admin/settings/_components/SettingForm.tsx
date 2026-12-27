@@ -14,6 +14,7 @@ import {
   useFilled,
 } from "@/app/(app)/brands/_components/Filled";
 import { Button } from "@/components/ui/button";
+import { answerOr } from "@/lib/keep-typed";
 import { saveSetting, type SettingState } from "../actions";
 import {
   ASK_FIRST,
@@ -49,15 +50,16 @@ export function SettingForm({
   const [state, save, pending] = useActionState<SettingState, Send>(
     async (_, next) => {
       if ("problem" in next) return { error: next.problem };
-      const answer = await saveSetting({
-        key: settingKey,
-        value: next.value,
-        confirmed: next.confirmed,
-        seen: JSON.parse(filled.start.value) as Json,
-      }).catch((): SettingState => ({
-        error:
-          "The server did not answer. What you typed is still here: try again in a moment.",
-      }));
+      const answer = await answerOr<SettingState>(
+        saveSetting({
+          key: settingKey,
+          value: next.value,
+          confirmed: next.confirmed,
+          seen: JSON.parse(filled.start.value) as Json,
+        }),
+        (error) => ({ error }),
+        "harmless",
+      );
       const stored = answer.stored as Partial<Row> | undefined;
       if (stored) startTransition(() => filled.stored(stored));
       return answer;

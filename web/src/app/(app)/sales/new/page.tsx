@@ -36,6 +36,7 @@ export default async function NewLeadPage() {
           title="New lead"
           fields={dealFields(access, options.services, options.people)}
           initial={{ qualification: "unqualified" }}
+          adds
           action={createDeal}
           submitLabel="Add lead"
         />

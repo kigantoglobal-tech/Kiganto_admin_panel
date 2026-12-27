@@ -93,6 +93,8 @@ describe("ask for leave", () => {
         from_date: "2027-01-04",
         to_date: "2027-01-05",
         reason: "Fever",
+        // The id of the request, so a repeated press adds it once (once.ts).
+        once_id: expect.any(String),
       });
       await waitFor(() =>
         expect(screen.getByLabelText("Kind of leave")).toHaveValue("sick"),

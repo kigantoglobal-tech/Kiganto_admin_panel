@@ -285,8 +285,41 @@ test.describe("F8 tasks", () => {
       .getByLabel("Assignee (required)")
       .selectOption({ label: WORKER.display });
     await lead.getByLabel("Priority (required)").selectOption("high");
-    await lead.getByRole("button", { name: "Create task" }).click();
+    // Without a connection the form stays as it is (P5, S-1).
+    const create = lead.getByRole("button", { name: "Create task" });
+    const refusal = lead
+      .getByRole("alert")
+      .filter({ hasText: "Nothing you typed is lost." });
+    await lead.context().setOffline(true);
+    await create.click();
+    await expect(refusal).toBeVisible();
+    await expect(lead.getByLabel("Title (required)")).toHaveValue(TITLE);
+    await expect(lead.getByLabel("Priority (required)")).toHaveValue("high");
+    await lead.context().setOffline(false);
+    await expect(lead.locator("[data-connection]")).toBeEmpty();
+    // The save arrives and only its answer is lost: pressing again opens that
+    // task and makes no second one.
+    const isForm = (url: URL) => url.pathname === "/tasks/new";
+    let dropped = 0;
+    await lead.route(isForm, async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      await route.fetch({ maxRedirects: 0 });
+      dropped += 1;
+      await route.abort("connectionreset");
+    });
+    await create.click();
+    await expect.poll(() => dropped).toBe(1);
+    await expect(create).toBeEnabled();
+    await expect(refusal).toBeVisible();
+    await lead.unroute(isForm);
+    await create.click();
     await expect(lead).toHaveURL(/\/tasks\/KG-\d+$/);
+    expect(
+      localSql(
+        `select count(*) from public.tasks where title = :'title' and assigned_by = :'lead';`,
+        { title: TITLE, lead: LEAD.person },
+      ),
+    ).toBe("1");
     const key = decodeURIComponent(
       new URL(lead.url()).pathname.split("/").pop() ?? "",
     );

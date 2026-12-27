@@ -15,6 +15,7 @@ import {
 } from "@/app/(app)/tasks/_components/BlockerForms";
 import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
+import { keepTyped } from "@/lib/keep-typed";
 import {
   addPlatform,
   linkDealBrand,
@@ -256,7 +257,7 @@ export function AddPlatformForm({
   platforms: Platform[];
 }) {
   const [state, action, pending] = useActionState<BrandFormState, FormData>(
-    addPlatform,
+    keepTyped(addPlatform, "harmless"),
     {},
   );
   const id = useId();

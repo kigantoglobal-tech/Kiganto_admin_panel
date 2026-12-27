@@ -11,6 +11,7 @@ import {
 import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
 import { ENUM_VALUES, enumLabel } from "@/lib/enums";
+import { keepTyped } from "@/lib/keep-typed";
 import {
   type BrandFormState,
   createBrand,
@@ -144,7 +145,7 @@ function BrandFields({
 /** Adds a brand (Founder, Business Head, Head of Sales). The database makes its address from the name. */
 export function NewBrandForm({ managers }: { managers: Option[] }) {
   const [state, action, pending] = useActionState<BrandFormState, FormData>(
-    createBrand,
+    keepTyped(createBrand),
     {},
   );
   return (

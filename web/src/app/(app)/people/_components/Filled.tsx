@@ -10,6 +10,7 @@ import {
   useTransition,
 } from "react";
 import { Button } from "@/components/ui/button";
+import { keepTyped } from "@/lib/keep-typed";
 import type { PeopleFormState } from "../actions";
 
 /**
@@ -79,7 +80,7 @@ export function useFilledAction<T extends object>(
     PeopleFormState & { round?: number },
     FormData
   >(async (previous, data) => {
-    const next = await action(previous, data);
+    const next = await keepTyped(action, "harmless")(previous, data);
     const row = next.stored;
     if (row) startTransition(() => filled.stored(row as Partial<T>));
     return { ...next, round: filled.round };

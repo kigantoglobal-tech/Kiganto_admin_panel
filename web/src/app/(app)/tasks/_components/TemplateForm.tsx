@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { enumLabel, ENUM_VALUES, roleLabel } from "@/lib/enums";
 import { formatDate, formatTime } from "@/lib/format";
 import { addDays } from "@/app/(app)/updates/_lib/dates";
+import { answerOr, keepTyped } from "@/lib/keep-typed";
 import type { Option } from "../_lib/data";
 import {
   dueDay,
@@ -146,7 +147,7 @@ export function SwitchTemplate({
   active: boolean;
 }) {
   const [state, action, pending] = useActionState<BrandFormState, FormData>(
-    switchTemplate,
+    keepTyped(switchTemplate, "harmless"),
     {},
   );
   const label = active ? "Switch off" : "Switch on";
@@ -295,7 +296,11 @@ function Fields({
     };
     startSaving(async () => {
       try {
-        const next = await saveTemplate(input);
+        const next = await answerOr(
+          saveTemplate(input),
+          (error) => ({ error }),
+          input.id ? "harmless" : "look",
+        );
         startTransition(() => {
           setState(next);
           if (next.stored) {

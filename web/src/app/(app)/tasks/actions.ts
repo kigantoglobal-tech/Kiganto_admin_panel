@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { BrandFormState } from "@/app/(app)/brands/actions";
 import { requireMe } from "@/lib/auth/require-me";
+import { REPEAT } from "@/lib/once";
 import { createClient } from "@/lib/supabase/server";
 import { taskErrorMessage } from "./_lib/errors";
 import {
@@ -37,6 +38,9 @@ function fieldErrors(issues: { path: PropertyKey[]; message: string }[]) {
   return fields;
 }
 
+/** How long a task counts as the one of a press that got no answer. */
+const REPEAT_WINDOW_MS = 60 * 60 * 1000;
+
 /** New task (docs/02 F8 "assign"): filed in my name; the database gives it its key. */
 export async function createTask(
   _previous: FormState,
@@ -63,6 +67,34 @@ export async function createTask(
       fields: { department_id: "Choose a department from the list." },
       values,
     };
+  }
+  // The press before got no answer: the task of that press is the one asked for.
+  // The database gives a task its own id, so it is known by its title (once.ts).
+  if (values[REPEAT]) {
+    const { data: made, error: unknown } = await supabase
+      .from("tasks")
+      .select("key, description, assignee_id, priority, effort, due_at")
+      .eq("assigned_by", me.person.id)
+      .eq("title", input.title)
+      .gte("created_at", new Date(Date.now() - REPEAT_WINDOW_MS).toISOString())
+      .order("created_at", { ascending: false })
+      .limit(1);
+    if (unknown) return { error: taskErrorMessage(unknown), values };
+    const task = made?.[0];
+    if (task) {
+      revalidatePath("/tasks");
+      const same =
+        (task.description ?? "") === (input.description ?? "") &&
+        task.assignee_id === input.assignee_id &&
+        task.priority === input.priority &&
+        task.effort === input.effort &&
+        Date.parse(task.due_at) === Date.parse(istLocalToIso(input.due) ?? "");
+      if (same) redirect(`/tasks/${encodeURIComponent(task.key)}`);
+      return {
+        error: `This task was already saved the first time you pressed, as ${task.key}, without what you changed since then. Open it to change it. For a second task, give this one another title.`,
+        values,
+      };
+    }
   }
   const { data, error } = await supabase
     .from("tasks")

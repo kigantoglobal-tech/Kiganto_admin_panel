@@ -8,13 +8,14 @@ import {
   INPUT,
 } from "@/app/(app)/tasks/_components/BlockerForms";
 import { Button } from "@/components/ui/button";
+import { keepTyped } from "@/lib/keep-typed";
 import type { StudioCategory } from "../_lib/data";
 import { addCategory, saveCategory } from "../actions";
 import { ActionForm } from "./ActionForm";
 
 export function AddCategoryForm() {
   const [state, run, pending] = useActionState<RegisterFormState, FormData>(
-    addCategory,
+    keepTyped(addCategory, "harmless"),
     {},
   );
   return (
@@ -41,7 +42,7 @@ export function AddCategoryForm() {
 /** Rename a category, or stop offering it. Items that use it keep it. */
 export function CategoryRow({ category }: { category: StudioCategory }) {
   const [state, run, pending] = useActionState<RegisterFormState, FormData>(
-    saveCategory,
+    keepTyped(saveCategory, "harmless"),
     {},
   );
   const id = `category-${category.id}`;

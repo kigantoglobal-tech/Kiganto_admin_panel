@@ -1,4 +1,5 @@
 import type { AppRole } from "@/lib/enums";
+import { SAVED_BEFORE_RULE } from "@/lib/once";
 
 /**
  * Rules of the brand pages with no reads in them (docs/02 F7, docs/09 §3).
@@ -122,6 +123,7 @@ export function setsAccountManager(role: AppRole): boolean {
 
 /** Plain words for a refused brand write. Only the database's own fixed messages are matched (G-06). */
 const KNOWN: readonly [RegExp, string][] = [
+  SAVED_BEFORE_RULE,
   [
     /There is already a brand with this name/,
     "There is already a brand with this name. Open it from the list, or give this one a name that tells them apart.",

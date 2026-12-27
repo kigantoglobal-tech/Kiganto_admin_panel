@@ -8,6 +8,7 @@ import {
 import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/format";
+import { keepTyped } from "@/lib/keep-typed";
 import type { BrandFormState } from "../../actions";
 import {
   type Filled,
@@ -344,7 +345,10 @@ function RecommendationFields({
   const say = useAnnounce();
   const row = filled.start;
   const save = async (previous: BrandFormState, data: FormData) => {
-    const next = await saveRecommendation(previous, data);
+    const next = await keepTyped(
+      saveRecommendation,
+      row.id ? "harmless" : "look",
+    )(previous, data);
     const status = data.get("status") as RecommendationStatus;
     // The row goes to the other list, and this form with it.
     if (next.saved && row.status && isClosed(status) !== isClosed(row.status))

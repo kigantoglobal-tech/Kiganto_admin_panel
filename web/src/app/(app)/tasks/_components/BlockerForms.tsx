@@ -15,6 +15,7 @@ import {
   raiseBlocker,
   type RegisterFormState,
 } from "@/app/(app)/blockers/actions";
+import { keepTyped } from "@/lib/keep-typed";
 import { INPUT } from "./fieldStyle";
 
 /** For other client files. A server page imports it from ./fieldStyle. */
@@ -108,7 +109,7 @@ export function BlockerRaiseForm({
   defaultTask: string | null;
 }) {
   const [state, action, pending] = useActionState<RegisterFormState, FormData>(
-    raiseBlocker,
+    keepTyped(raiseBlocker, "once"),
     {},
   );
   const v = state.values ?? {};
@@ -216,7 +217,7 @@ export function BlockerEditForm({
   };
 }) {
   const [state, action, pending] = useActionState<RegisterFormState, FormData>(
-    editBlocker,
+    keepTyped(editBlocker, "harmless"),
     {},
   );
   const v = state.values ?? {};

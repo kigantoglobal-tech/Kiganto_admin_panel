@@ -18,6 +18,7 @@ import { enumLabel, type EnumValue, roleLabel } from "@/lib/enums";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { isTop } from "@/lib/top";
+import { HrRoleWaits } from "../_components/HrRoleWaits";
 import { countedItems } from "../_components/JoinerSetupPanel.schema";
 import {
   CapacityForm,
@@ -292,6 +293,7 @@ async function AboutTab({
     canEdit && setsManager ? await loadManagers(MANAGING_ROLES) : null;
   return (
     <>
+      <HrRoleWaits person={person} />
       <Card id="about-details" title="Details">
         <Facts facts={facts} />
       </Card>

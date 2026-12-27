@@ -70,6 +70,18 @@ describe("People and roles actions", () => {
     });
   });
 
+  it("says that HR waits for the Founder, and fills the form with the role they kept", async () => {
+    rpc.mockResolvedValue({
+      data: { ...WAS, changed: true, hr_waits: true },
+      error: null,
+    });
+    const answer = await savePlace({}, place({ role: "hr" }));
+    expect(answer.message).toBe(
+      "Saved. Their role stays until the Founder approves that they become HR.",
+    );
+    expect(answer.stored).toEqual(WAS);
+  });
+
   it("an old form is refused, keeps what was typed and asks to load the new values", async () => {
     rpc.mockResolvedValue({
       data: null,

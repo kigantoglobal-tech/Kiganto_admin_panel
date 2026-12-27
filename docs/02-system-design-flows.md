@@ -410,7 +410,7 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
   2. the `employee_onboarding_items` checklist is created from the role profile: Google account, laptop, documents, intro, first tasks, role items;
   3. documents are due within 48 hours (`joining_documents_due`).
 - **Leave:** request, then the manager decides (or HR, the Business Head or the Founder); nobody decides their own. Approved leave shows as "Away" on the team calendar, without the kind or the reason, to the person's team (`team_away`). The panel stores no balances: those stay in HRMS (Q-09). `settings.people_requests_in_panel` turns leave or HR requests off here when HRMS takes them over.
-- **HR requests** are queries with an SLA: `settings.hr_request_sla_working_hours`, 18 working hours until it is decided (Q-09).
+- **HR requests** are queries with an SLA: `settings.hr_request_sla_working_hours`, 18 working hours until it is decided (Q-09). The form asks first who reads it: HR, with the Business Head and the Founder, or, when it is about the Business Head, the Founder alone (Q-45; docs/04 §3 note 15). Only the Founder can give such a request to HR later. It is not in KPI HR-05.
 - **A leave request** should be decided within `settings.leave_request_sla_working_hours`, 18 working hours until it is decided (Q-09); KPI HR-03 measures it.
 - **Policies** are assigned by HR, the Business Head or the Founder and acknowledged by the person only.
 - **Holidays** (`/people/holidays`): everyone reads the list by year. HR, the Business Head or the Founder adds, changes and removes days, or loads `holidays.csv` for a whole year. A holiday is no working day for anyone: no daily update is asked for, and due times, SLAs, alert steps and KPIs that count working time skip it. Due times that are already set do not move. A holiday that has passed stays as it is; one that was added by mistake can be taken off for 7 days after adding it (`holidays.added_at`), and the day then counts as a working day again. A removed one is marked, never deleted; nobody reads it and nothing counts it.
@@ -497,6 +497,7 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 
 - **Trigger:** HR opens **People, + New joiner**. A side panel opens with the **joiner sheet** (docs/09 §8): person, private details, job and role, work setup, daily work and KPIs, first week, then review. It saves as a draft, and **Create** starts everything below. Existing staff can be loaded in bulk with `people.csv`, which runs the same setup. The person's Google Workspace account must exist (Q-41).
 - **Reach beyond the role** that HR asks for (department lead, brands to take over, units to oversee, brands to join) becomes `setup_requests`. Each goes to the person allowed to approve it, and approval applies it at once.
+- **Somebody who is to become HR** is an Employee, or keeps the role they had, until the Founder approves it in person: also a `setup_requests` row, kind `hr_role` (Q-44). The person's page and People and roles say so. Their setup for HR runs when it is approved.
 - **What the system does by itself** (a trigger on `people` runs `setup.apply_role(person)`):
 
 | # | What | How |

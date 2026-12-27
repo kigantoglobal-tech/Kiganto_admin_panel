@@ -30,6 +30,7 @@ import {
 } from "../_lib/model";
 import {
   AcknowledgeButton,
+  GiveToHrForm,
   HrRequestButtons,
   LeaveButtons,
 } from "./PeopleForms";
@@ -430,6 +431,13 @@ export function HrRequestList({
               <StatusChip enumName="request_status" value={row.status} />
               <PersonBadges person={row.person} show={badges} />
             </div>
+            {row.founder_only ? (
+              <p className="font-medium" data-founder-only="">
+                {own
+                  ? "Only you and the Founder read this."
+                  : "Only you and the person who wrote it read this. HR, the Business Head and who covers for you do not see that it is there."}
+              </p>
+            ) : null}
             <p className="break-words whitespace-pre-line">
               {row.summary ?? (
                 <span className="text-muted-foreground">
@@ -461,6 +469,13 @@ export function HrRequestList({
                 }
                 status={row.status}
                 mine={own}
+              />
+            ) : null}
+            {open && !own && row.founder_only ? (
+              <GiveToHrForm
+                id={row.id}
+                seen={row.updated_at}
+                about={`request of ${row.person.name}`}
               />
             ) : null}
           </li>

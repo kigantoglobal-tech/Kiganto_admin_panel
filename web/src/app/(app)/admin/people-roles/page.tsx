@@ -7,6 +7,7 @@ import {
 } from "@/app/(app)/decisions/_lib/registers";
 import { loadOpenWork } from "@/app/(app)/handover/_lib/data";
 import { countText } from "@/app/(app)/handover/_lib/model";
+import { HrRoleWaits } from "@/app/(app)/people/_components/HrRoleWaits";
 import {
   Card,
   DirectoryFilterForm,
@@ -245,6 +246,7 @@ async function OnePerson({ id, me }: { id: string; me: Me }) {
           </Link>
         </p>
       </div>
+      <HrRoleWaits person={person} />
       {refusal ? (
         <Card id="person-now" title="Role and place">
           <Facts person={person} />
@@ -338,6 +340,7 @@ async function Change({
             place: !setsPlace(viewer, person.role),
             manager: !setsManager(viewer, person.role),
           }}
+          hrWaits={viewer === "business_head" && person.role !== "hr"}
         />
       </Card>
       <Card id="person-exit" title="Leaving">

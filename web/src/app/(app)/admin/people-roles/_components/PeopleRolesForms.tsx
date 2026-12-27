@@ -49,6 +49,7 @@ export function PlaceForm({
   units,
   managers,
   fixed,
+  hrWaits = false,
 }: {
   id: string;
   current: PlaceNow;
@@ -57,6 +58,8 @@ export function PlaceForm({
   managers: readonly { id: string; name: string }[];
   /** What the reader may not change for this person. */
   fixed: { place: boolean; manager: boolean };
+  /** The Founder approves whoever the reader makes HR. */
+  hrWaits?: boolean;
 }) {
   const filled = useFilled(current);
   const [state, action, pending] = useFilledAction(savePlace, filled);
@@ -84,7 +87,9 @@ export function PlaceForm({
           hint={
             roles.length === 1
               ? "Only the Business Head or the Founder changes this role."
-              : "Their access, home page, KPIs and get-started steps follow the role at once."
+              : hrWaits
+                ? "Their access, home page, KPIs and get-started steps follow the role at once. HR is different: the Founder approves it first, and until then they keep the role they have."
+                : "Their access, home page, KPIs and get-started steps follow the role at once."
           }
         >
           <FormSelect

@@ -27,6 +27,7 @@ const REQUEST: SetupRequestView = {
   scopeName: "Social media",
   current: "Lead T. is the Social media lead today",
   note: null,
+  askedBy: null,
   approverName: "Bharat T.",
   onBehalfOfName: null,
   status: "pending",
@@ -34,6 +35,27 @@ const REQUEST: SetupRequestView = {
   decisionNote: null,
   canDecide: true,
 };
+
+it("somebody becoming HR: what they are now, who asked and what it gives", async () => {
+  await renderCard({
+    ...REQUEST,
+    joinerName: "Jai T.",
+    role: "employee",
+    ask: "New role",
+    scopeName: "HR",
+    current:
+      "Their role is Employee until the Founder approves, and they sign in as jai@kigantoglobal.test",
+    askedBy: "Bharat T.",
+  });
+  expect(await screen.findByText("New role: HR")).toBeInTheDocument();
+  expect(
+    screen.getByText(/they sign in as jai@kigantoglobal.test/),
+  ).toBeVisible();
+  expect(document.querySelector("[data-asked-by]")).toHaveTextContent(
+    "Bharat T. asked for it. Approving gives them HR's rights at once",
+  );
+  expect(screen.getByRole("button", { name: "Approve" })).toBeVisible();
+});
 
 beforeEach(() => {
   loadSetupRequest.mockReset();

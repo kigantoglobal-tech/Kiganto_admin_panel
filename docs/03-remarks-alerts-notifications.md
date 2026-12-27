@@ -408,6 +408,12 @@ The **dispatch** edge function runs every minute (pg_cron calling `pg_net`). It 
 - `decision_needed` goes to the Business Head and the Founder at once when a SOW is sent for approval, but not to the one who sent it. Its text holds no amount.
 - `sow_approval_waiting` (an alert, 3 days after the SOW was sent for approval) goes to the Business Head, then the Founder. Its text holds no amount.
 
+### What waits for the Founder alone
+
+- `decision_needed` (high, cannot be muted) goes to the Founder when the Business Head makes somebody HR (Q-44), with a link to the request. The Business Head gets `access_decided` with the answer.
+- `decision_needed` goes to the Founder when somebody sends a request about the Business Head (Q-45). It says only that there is one: no name and no text. HR and the Business Head get nothing.
+- Both are under "Waiting for my decision" on the Founder's home, and not for somebody who covers for the Founder.
+
 ### Performance reviews
 
 No notification, email or alert is sent for a performance review, and there are no remarks on one: people see theirs under Reviews on the People page. TODO(user question, 2026-12-26): a bell message to the person when a review is shared, and to the reviewer when one is due. It would never hold the text, the score or a KPI number. The audit log records that a review changed, never what it says.

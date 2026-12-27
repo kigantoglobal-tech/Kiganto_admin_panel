@@ -97,7 +97,8 @@ select is((select string_agg(pg_temp.value_as(js.approver_id, format('select pub
   'each of the 9 sheets sent for approval is approved by its approver, with nothing about a sheet to decide');
 
 select is((select count(*)::int from public.joiner_setups js join r on r.id = js.id
-           join public.people p on p.id = js.person_id and p.role = r.role
+           join public.people p on p.id = js.person_id
+             and p.role = case when r.role = 'hr' then 'employee' else r.role end   -- HR waits for the Founder (P2-T11)
            where js.status = 'created' and js.sheet_setup_by = 'none'), 12,
   'all 12: the sheet is created, the person has the planned role, and the sheet choice is none');
 select is((select count(*)::int from public.work_sheets ws join public.joiner_setups js on js.person_id = ws.person_id

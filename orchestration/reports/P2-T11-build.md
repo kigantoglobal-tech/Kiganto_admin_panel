@@ -467,3 +467,42 @@ Mutants, four, on the database only, all caught: `holds` is true for stand-ins (
 - The other `triggers/`, `kpis/`, `threads/`, `handover/`, `delivery/` and `integrations/` files were not run in this round.
 - The counts of tables and columns (`rls/03`, `triggers/audit`, `audit_hardening`) were not touched; they pass as they are.
 - **Still open for the user:** the second person's approval (M-3), and who reads the text of an HR request.
+
+## User decisions of 27 December
+
+The user answered the two open questions. Both are built in `20261227001000_35b_founder_columns.sql` and `20261227001100_35c_founder_decisions.sql`. `20261227000000_35_full_rights.sql` is closed and was not changed; its two TODO comments for these questions are still in it. The answers are in QUESTIONS.md (Q-44, Q-45) and docs/04 §3 note 15.
+
+### 1. The Founder approves whom the Business Head makes HR
+
+- One trigger on `people` (`people_55_hr_waits`) covers every way: People and roles, `set_person_role`, a joiner sheet, an import, bringing somebody back, a direct write, and a stand-in of either of the two. The person keeps the role they had; somebody new or back is an Employee.
+- It uses `setup_requests` with a new kind, `hr_role`, and its page, notices and home entry. Only the Founder in person approves it, or refuses it with a reason. The Business Head can take it back, and hears the answer. It is withdrawn when the person gets another role or leaves.
+- The person's page and People and roles say what the person is meanwhile, and what is waited for.
+- While it waits, nobody but the Founder changes the person's sign-in email, nor that of an HR person who has not signed in yet. Otherwise the approval, or the role, could go to another account.
+- Refused at once: somebody who left or leads a department or unit, and anybody while no Founder can sign in.
+- Unchanged: who is HR stays HR, leaving that role needs no approval, and the Founder makes HR at once.
+
+### 2. Only the Founder reads a request about the Business Head
+
+- The form asks first who reads it. Everybody gets the choice but the two. Without a Founder who can sign in, the choice is off and the form says why.
+- `hr_requests.founder_only` is read by the Founder in person and by who wrote it. The Founder's notice has no name and no text.
+- It is left out of HR's and the Business Head's lists, home numbers, search and notices, and of KPI HR-05. Its audit entries are open to the Founder only, also after it was given to HR.
+- Nobody changes the mark after sending. The Founder can give the request to HR after a warning (`give_request_to_hr`).
+
+### Numbers
+
+- `access/05_founder_decisions`: new, 113 tests, all 14 roles and the stand-ins of the Founder, the Business Head and HR.
+- `access/03`: 216 statements, 435 tests. `access/04`: 236 tests. `kpis/06_home`: 59 tests.
+- All 174 database test files were run on the private database (147 migrations). 173 pass; `auth/session_check` 10 fails there as before, because the private database is a stand-in for the sign-in service.
+- Web: 3,511 tests in 223 files pass; typecheck, lint and format:check pass; `linkscan` 15 as before, `clientconst` and `clientserver` 0.
+- Four mutants on the database only, all caught by `access/05`: the Business Head decides too (10 tests), the Business Head makes HR (38), both read a founder-only request (1), its audit entries are open (4).
+- `e2e/f30-founder-only.spec.ts` (label e2e89): 3 tests that stand on their own, listed only. No page address was added.
+
+Changed pins: `access/04` (HR became Portal Admin where the notice is tested), `triggers/joiner_setup` 2 and `triggers/panel_only` 13 (HR waits), `threads/10_security_r2` 9 (audit policy), `rls/03_policy_shape_t04` 31 (the two columns nobody updates), `delivery/qa_p1t12_r3_probes` 17 (`ask_for_hr_role` also writes notifications).
+
+### To know, and not done
+
+- **`web/src/types/database.ts` was edited by hand and must be regenerated** (`tools/gentypes.sh`).
+- The browser tests were not run.
+- The person who waits to become HR gets no notice.
+- When requests to HR are switched off in Settings (HRMS), a request about the Business Head cannot be sent in the panel either.
+- When several Founders can sign in, each of them reads such requests and may approve HR.

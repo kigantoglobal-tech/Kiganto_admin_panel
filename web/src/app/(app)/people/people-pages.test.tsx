@@ -1,4 +1,10 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import {
   type ComponentProps,
   isValidElement,
@@ -478,6 +484,70 @@ describe("leave, HR requests and policies", () => {
       "Withdraw, your request: A salary letter",
       "Withdraw, your request: A new laptop bag",
     ]);
+  });
+
+  it("offers a request about the Business Head to everyone but the two, says first who reads it, and not without a Founder", async () => {
+    const answers = (founder: unknown) =>
+      db.rpc.mockImplementation(async (name: string) => ({
+        data: name === "founder_can_answer" ? founder : [],
+        error: null,
+      }));
+    answers(true);
+    for (const role of ["employee", "hr", "portal_admin"] as const) {
+      as(role);
+      await people({ tab: "hr-requests" });
+      const ask = within(screen.getByRole("form", { name: "Ask HR" }));
+      const alone = ask.getByRole("radio", {
+        name: "This is about the Business Head. Only the Founder will read it.",
+      });
+      expect(alone).not.toBeChecked();
+      expect(
+        alone.compareDocumentPosition(ask.getByLabelText("What do you need?")) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(ask.getByRole("button", { name: "Send to HR" })).toBeVisible();
+      fireEvent.click(alone);
+      expect(ask.getByText(/^Only the Founder reads this\./)).toBeVisible();
+      expect(
+        ask.getByRole("button", { name: "Send to the Founder" }),
+      ).toBeVisible();
+      cleanup();
+    }
+    for (const role of ["business_head", "founder"] as const) {
+      as(role);
+      await people({ tab: "hr-requests" });
+      expect(screen.queryAllByRole("radio")).toEqual([]);
+      cleanup();
+    }
+    answers(false);
+    as("employee");
+    await people({ tab: "hr-requests" });
+    expect(
+      screen.getByRole("radio", { name: /^This is about the Business Head/ }),
+    ).toBeDisabled();
+    expect(screen.getByText(/no Founder can sign in/)).toBeVisible();
+  });
+
+  it("the Founder gives one that only they read to HR, after a warning; who wrote it sees who reads it", async () => {
+    tables.hr_requests_public = [
+      { ...REQUEST, founder_only: true },
+      { ...REQUEST, id: "h2", summary: "A bag", founder_only: false },
+    ];
+    as("founder");
+    await people({ tab: "hr-requests" });
+    expect(document.querySelectorAll("[data-founder-only]")).toHaveLength(1);
+    const give = within(
+      screen.getByRole("form", { name: "Give it to HR, request of Jai T." }),
+    );
+    expect(give.getByText(/This cannot be taken back/)).toBeInTheDocument();
+    expect(give.getByRole("checkbox")).toBeRequired();
+    cleanup();
+    as("employee", JAI);
+    await people({ tab: "hr-requests" });
+    expect(
+      screen.getByText("Only you and the Founder read this."),
+    ).toBeVisible();
+    expect(screen.queryByRole("form", { name: /^Give it to HR/ })).toBeNull();
   });
 
   it("policies: a person acknowledges their own; HR sees who has not yet", async () => {

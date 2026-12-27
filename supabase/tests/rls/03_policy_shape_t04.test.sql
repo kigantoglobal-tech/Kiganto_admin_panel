@@ -364,8 +364,8 @@ select is(
           and a.attnum > 0 and not a.attisdropped
           and not has_column_privilege('authenticated', c.oid, a.attnum, 'UPDATE')
         order by (c.relname || '.' || a.attname) collate "C"),
-  '{access_requests.created_at,access_requests.created_by,access_requests.id,access_requests.person_id,hr_requests.created_at,hr_requests.created_by,hr_requests.id,hr_requests.person_id,leave_requests.created_at,leave_requests.created_by,leave_requests.id,leave_requests.person_id}'::text[],
-  'requests: authenticated never updates the requester (person_id), the id or the creation stamps');
+  '{access_requests.created_at,access_requests.created_by,access_requests.id,access_requests.person_id,hr_requests.created_at,hr_requests.created_by,hr_requests.founder_only,hr_requests.given_to_hr_at,hr_requests.id,hr_requests.person_id,leave_requests.created_at,leave_requests.created_by,leave_requests.id,leave_requests.person_id}'::text[],
+  'requests: authenticated never updates the requester (person_id), who reads an HR request (founder_only, P2-T11), the id or the creation stamps');
 select ok(
   not has_column_privilege('authenticated', 'public.people', 'auth_user_id', 'UPDATE')
   and not has_column_privilege('authenticated', 'public.people', 'auth_user_id', 'INSERT')

@@ -6,6 +6,7 @@ import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
 import {
   askHrSchema,
+  giveToHrSchema,
   askLeaveSchema,
   assignPolicySchema,
   capacitySchema,
@@ -125,12 +126,64 @@ export async function askHr(
   const form = read(askHrSchema, values, values);
   if ("state" in form) return form.state;
   const supabase = await createClient();
-  const { error } = await supabase
-    .from("hr_requests")
-    .insert({ summary: form.data.summary, person_id: me.person.id });
+  const founder = form.data.readers === "founder";
+  const { error } = await supabase.from("hr_requests").insert({
+    summary: form.data.summary,
+    person_id: me.person.id,
+    founder_only: founder,
+  });
   if (error) return { error: peopleErrorMessage(error), values };
   refresh();
-  return { saved: true, message: "Sent to HR." };
+  return {
+    saved: true,
+    message: founder
+      ? "Sent to the Founder, and to nobody else."
+      : "Sent to HR.",
+  };
+}
+
+/** The Founder gives a request that only the Founder reads to HR. There is no way back. */
+export async function giveRequestToHr(
+  _previous: PeopleFormState,
+  formData: FormData,
+): Promise<PeopleFormState> {
+  await requireMe();
+  const values = typed(formData);
+  const form = read(giveToHrSchema, values, values);
+  if ("state" in form) return form.state;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("give_request_to_hr", {
+    p_id: form.data.id,
+    p_seen: form.data.seen,
+  });
+  if (error)
+    return {
+      error:
+        "It was not given to HR: it changed, or it is answered already. Look at it again.",
+    };
+  refresh();
+  return { saved: true, message: "HR has it now." };
+}
+
+/** The Business Head takes back that somebody should become HR. */
+export async function withdrawHrRole(
+  _previous: PeopleFormState,
+  formData: FormData,
+): Promise<PeopleFormState> {
+  await requireMe();
+  const parsed = idSchema.safeParse(typed(formData));
+  if (!parsed.success) return { error: "Open the page again." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("withdraw_hr_request", {
+    p_request_id: parsed.data.id,
+  });
+  refresh();
+  if (error)
+    return {
+      error:
+        "It was not taken back: the Founder has decided meanwhile, or it is gone. Look at it again.",
+    };
+  return { saved: true, message: "Taken back. Their role stays." };
 }
 
 export async function moveHrRequest(

@@ -138,7 +138,7 @@ E("import_status", "validating ready applied failed cancelled")
 E("issue_status", "open responded resolved cancelled")
 E("joiner_setup_status", "draft submitted created cancelled",
   "submitted = sent to the Business Head or the Founder, for a role HR does not add alone (P1-T21 round 2).")
-E("setup_request_kind", "department_lead unit_head scope_grant brand_account_manager brand_member project_member",
+E("setup_request_kind", "department_lead unit_head scope_grant brand_account_manager brand_member project_member hr_role",
   "Reach beyond the role asked for in the New joiner panel; each goes to its approver.")
 E("sheet_setup_by", "hr joiner none", "Who makes a person's Google Sheet: HR on Create, the joiner at first sign-in, or nobody. Unused since 2026-12-24 (P1-T25, panel only: daily work is entered in the panel); kept so the feature can come back.")
 E("work_sheet_status", "pending created linked sync_error archived")
@@ -1391,7 +1391,9 @@ summary: text req pii @emp -- Request
 status: enum:request_status def:'open' @hr -- Lifecycle
 due_at: timestamptz @sys -- SLA
 resolved_at: timestamptz @hr -- Resolved
-""", when="As raised", rls="Employee and HR.")
+founder_only: boolean req def:false @emp -- About the Business Head: only the Founder and the person who wrote it read it
+given_to_hr_at: timestamptz @sys -- When the Founder gave it to HR, who read it from then on
+""", when="As raised", rls="Employee and HR; the Founder and the Business Head (docs/04 §3 note 15); one about the Business Head: the employee and the Founder.")
 
 T("employee_onboarding_items", "People", "New joiner checklist (laptop, access, documents, induction).", """
 person_id: uuid req fk:people @hr -- New joiner

@@ -4211,14 +4211,14 @@ isOneToOne: false
                   ]
                 },"sows": {
                   Row: {
-                    "approved_at": string | null,"approved_by": string | null,"brand_id": string | null,"client_signatory": string | null,"contract_id": string | null,"created_at": string,"created_by": string | null,"end_on": string | null,"file_url": string | null,"id": string,"opportunity_id": string | null,"proposal_id": string | null,"reporting_cadence": string | null,"review_requested_at": string | null,"sent_on": string | null,"signed_file_url": string | null,"signed_on": string | null,"start_on": string | null,"status": Database["public"]['Enums']["sow_status"],"updated_at": string,"updated_by": string | null,"version": number,"written_by": string | null
+                    "approved_at": string | null,"approved_by": string | null,"brand_id": string | null,"client_signatory": string | null,"contract_id": string | null,"created_at": string,"created_by": string | null,"end_on": string | null,"file_url": string | null,"id": string,"imported_on": string | null,"opportunity_id": string | null,"proposal_id": string | null,"reporting_cadence": string | null,"review_requested_at": string | null,"sent_on": string | null,"signed_file_url": string | null,"signed_on": string | null,"start_on": string | null,"status": Database["public"]['Enums']["sow_status"],"updated_at": string,"updated_by": string | null,"version": number,"written_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "approved_at"?: string | null,"approved_by"?: string | null,"brand_id"?: string | null,"client_signatory"?: string | null,"contract_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"end_on"?: string | null,"file_url"?: string | null,"id"?: string,"opportunity_id"?: string | null,"proposal_id"?: string | null,"reporting_cadence"?: string | null,"review_requested_at"?: string | null,"sent_on"?: string | null,"signed_file_url"?: string | null,"signed_on"?: string | null,"start_on"?: string | null,"status"?: Database["public"]['Enums']["sow_status"],"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"written_by"?: string | null
+                    "approved_at"?: string | null,"approved_by"?: string | null,"brand_id"?: string | null,"client_signatory"?: string | null,"contract_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"end_on"?: string | null,"file_url"?: string | null,"id"?: string,"imported_on"?: string | null,"opportunity_id"?: string | null,"proposal_id"?: string | null,"reporting_cadence"?: string | null,"review_requested_at"?: string | null,"sent_on"?: string | null,"signed_file_url"?: string | null,"signed_on"?: string | null,"start_on"?: string | null,"status"?: Database["public"]['Enums']["sow_status"],"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"written_by"?: string | null
                   }
                   Update: {
-                    "approved_at"?: string | null,"approved_by"?: string | null,"brand_id"?: string | null,"client_signatory"?: string | null,"contract_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"end_on"?: string | null,"file_url"?: string | null,"id"?: string,"opportunity_id"?: string | null,"proposal_id"?: string | null,"reporting_cadence"?: string | null,"review_requested_at"?: string | null,"sent_on"?: string | null,"signed_file_url"?: string | null,"signed_on"?: string | null,"start_on"?: string | null,"status"?: Database["public"]['Enums']["sow_status"],"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"written_by"?: string | null
+                    "approved_at"?: string | null,"approved_by"?: string | null,"brand_id"?: string | null,"client_signatory"?: string | null,"contract_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"end_on"?: string | null,"file_url"?: string | null,"id"?: string,"imported_on"?: string | null,"opportunity_id"?: string | null,"proposal_id"?: string | null,"reporting_cadence"?: string | null,"review_requested_at"?: string | null,"sent_on"?: string | null,"signed_file_url"?: string | null,"signed_on"?: string | null,"start_on"?: string | null,"status"?: Database["public"]['Enums']["sow_status"],"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"written_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -6236,6 +6236,9 @@ isOneToOne: false
 "end_delegation":
 { Args: { "p_delegation_id": string }; Returns: undefined
                            },
+"end_loaded_sow":
+{ Args: { "p_id": string,"p_last_day": string,"p_move": string,"p_seen": string }; Returns: string
+                           },
 "founder_can_answer":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
@@ -6292,14 +6295,14 @@ isOneToOne: false
 "home_section":
 { Args: { "p_key"?: string,"p_list"?: string,"p_rows"?: number,"p_tiles": (string)[] }; Returns: Json
                            },
+"hr_role_request":
+{ Args: { "p_person_id": string }; Returns: Json
+                           },
 "import_rows":
 { Args: { "p_apply"?: boolean,"p_headers": (string)[],"p_import_id": string,"p_rows": Json }; Returns: Json
                            },
 "import_sheets":
 { Args: Record<PropertyKey, never>; Returns: (string)[]
-                           },
-"hr_role_request":
-{ Args: { "p_person_id": string }; Returns: Json
                            },
 "import_start":
 { Args: { "p_file_name": string,"p_sheet": string }; Returns: Json
@@ -6366,6 +6369,11 @@ isOneToOne: false
               "can_set": boolean,"detail": string,"name": string,"scope_id": string,"scope_type": string
             }[]
                            },
+"lead_choices":
+{ Args: { "p_id": string,"p_scope": string }; Returns: {
+              "hint": string,"leaves_on": string,"name": string,"person_id": string,"role": Database["public"]['Enums']["app_role"]
+            }[]
+                           },
 "lead_duplicates":
 { Args: { "p_ids": (string)[] }; Returns: {
               "capped": boolean,"deals": Json,"hidden": boolean,"lead_id": string,"visible": number
@@ -6374,6 +6382,11 @@ isOneToOne: false
 "lead_intake_facts":
 { Args: { "p_ids": (string)[] }; Returns: {
               "assign_due_at": string,"assign_minutes_left": number,"contact_due_at": string,"contact_minutes_left": number,"enquiry": string,"lead_id": string
+            }[]
+                           },
+"lead_posts":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "changed_at": string,"changed_by": string,"hint": string,"id": string,"leaves_on": string,"name": string,"people": number,"person_id": string,"person_name": string,"person_role": Database["public"]['Enums']["app_role"],"problem": string,"scope": string,"unit_name": string
             }[]
                            },
 "leave_facts":
@@ -6583,6 +6596,9 @@ isOneToOne: false
                            },
 "set_kpi_weights":
 { Args: { "p_department_code": string,"p_role": Database["public"]['Enums']["app_role"],"p_seen": Json,"p_weights": Json }; Returns: undefined
+                           },
+"set_lead":
+{ Args: { "p_id": string,"p_person": string,"p_scope": string,"p_was": string }; Returns: Json
                            },
 "set_person_exit":
 { Args: { "p_confirmed": boolean,"p_exit_on": string,"p_left": boolean,"p_person_id": string,"p_was": Json }; Returns: Json

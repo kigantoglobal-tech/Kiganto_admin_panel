@@ -315,10 +315,20 @@ describe("recordPayment", () => {
     expect(sent("insert")).toEqual([]);
     expect(sent("is")).toEqual([["is", "cancelled_at", null]]);
 
+    // The tick speaks for the figures it was asked about: another amount is asked about again.
+    const ticked = { ...state.values, confirm_duplicate: "yes" };
+    queue.payments = [
+      { data: [{ id: "p", reference: "utr–123 45" }], error: null },
+    ];
+    const other = await recordPayment({}, form({ ...ticked, amount: "501" }));
+    expect(other.fields?.confirm_duplicate).toMatch(/already on this invoice/);
+    expect(other.values?.confirm_duplicate).toBe("");
+    expect(sent("insert")).toEqual([]);
+
     queue.payments = [];
-    await expect(
-      recordPayment({}, form({ ...payment, confirm_duplicate: "yes" })),
-    ).resolves.toEqual({ saved: true });
+    await expect(recordPayment({}, form(ticked))).resolves.toEqual({
+      saved: true,
+    });
     expect(sent("insert")).toHaveLength(1);
     expect(sent("insert")[0][1]).not.toHaveProperty("confirm_duplicate");
   });

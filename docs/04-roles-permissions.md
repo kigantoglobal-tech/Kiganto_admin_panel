@@ -215,7 +215,7 @@ Channels are created with `config: { private: true }`. Public channels are not u
 
 ## 5. Things that are never allowed
 
-- A "switch user" or impersonation control in production. In **staging only**, Portal Admin can use "view as": read-only (all writes are blocked by the `app.view_as` session flag), audited, and shown with a red banner.
+- A "switch user" or impersonation control in production. "View as" is not built either, on staging or anywhere else: to see what a role sees, sign in on staging as one of the made-up people.
 - Reading `people_private` from any role but HR (Founder sees `documents_complete` through a view).
 - Exposing the `service_role` key to the browser, or using it in Next.js server code that acts on a user's behalf. Server code uses the user's session.
 - Storing passwords, OTPs, card, bank, PAN or Aadhaar numbers anywhere.

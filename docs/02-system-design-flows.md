@@ -56,7 +56,7 @@ Each flow below lists: the trigger, the steps, the records written, the alerts, 
   5. When HR sets someone to `exited`, `current_person_id()` returns null at once, so every RLS policy denies them. Their sessions are revoked by an edge function.
 - **Records:** `people.auth_user_id`, `audit_log (sign_in)`.
 - **Alerts:** none.
-- **Correction vs v1:** removed "switch user". Portal Admin gets read-only, audited "view as" in staging only.
+- **Correction vs v1:** removed "switch user". "View as" for the Portal Admin is not built; to see what a role sees, use one of the made-up people on staging.
 
 ### F2. Lead intake and routing
 

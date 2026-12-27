@@ -365,6 +365,11 @@ function PaymentFields({
           >
             {question}
           </p>
+          <input
+            type="hidden"
+            name="confirmed_figures"
+            value={v.confirmed_figures ?? ""}
+          />
           <label className="flex items-start gap-2 text-sm">
             <input
               type="checkbox"

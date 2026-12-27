@@ -26,7 +26,7 @@
 | YouTube Data and Analytics API | OAuth of the channel owner or manager | views, subscribers | — | daily | `social_metrics_daily` | 3 |
 | LinkedIn Community Management API | OAuth, app approval needed | page followers, post stats | — | daily | `social_metrics_daily` | 3 (if approved) |
 | WhatsApp Cloud API | System user token, WhatsApp Business Account, approved templates | delivery status and STOP, by webhook | template messages | on event | `client_report_deliveries`, `brand_contacts` (later `notifications`) | 3 |
-| Email (Resend or Gmail API) | API key, or a Workspace service account sending as the sender | bounces (webhook) | emails | on event | `notifications` | 1 |
+| Email (Resend or Gmail API) | API key, or a Workspace service account sending as the sender | nothing yet: bounces are not read (Q-03), so a mail to a dead address counts as sent | emails | on event | `notifications` | 1 |
 | Web Push | VAPID keys | — | push messages | on event | `push_subscriptions` | 1 |
 | Google Drive | links only (phase 1); optional Picker later | — | — | — | `brand_links`, `*_url` columns | 1 |
 | Google Sheets and Drive (people sheets), **parked: panel only (F28)** | Service account, a member of the shared drive "People sheets" (no domain-wide delegation needed) | changed rows of each person's sheet | make the sheet, header row, protection, validation, sharing; add columns | 15 min; on Create | `work_sheets`, `work_sheet_columns`, `work_sheet_rows` | 1 |

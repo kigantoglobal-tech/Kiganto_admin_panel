@@ -133,7 +133,7 @@ Business logic in TypeScript is limited to formatting, forms and integration map
 - **Client platforms:**
   - partner or manager access only (Meta Business Manager system user, Google Ads MCC);
   - **no client passwords are ever requested or stored.**
-- **Audit:** an append-only `audit_log` trigger on every table, with restricted columns masked. Exports and "view as" are logged too.
+- **Audit:** an append-only `audit_log` trigger on every table, with restricted columns masked. Exports are logged too.
 - **Headers** (`web/src/lib/security-headers.ts`, P5-T01): a content security policy, HSTS, Permissions-Policy, Referrer-Policy, X-Frame-Options, nosniff and Cross-Origin-Opener-Policy `same-origin` (Google sign-in is a redirect in the same window, so it needs no other window).
   - The policy lets a page load only from this site and talk only to this site and its Supabase project (https, and wss for Realtime). No frames, no plugins, no `eval`, no `onclick=""`. A new outside address (Sentry in P5-T06) is added there.
   - **Inline scripts are allowed (`'unsafe-inline'`), and it is the one loose part.** Next.js writes each page's data as inline scripts; their text differs per person, so hashes cannot name them, and nonces do not work with the prerendered shells of `cacheComponents`.

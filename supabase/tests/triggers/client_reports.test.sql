@@ -2,7 +2,10 @@
 -- once-only sending, and what the WhatsApp webhook records. Fictional fixtures, rolled back; nothing is sent.
 -- The report day is Wed 10 Mar 2027, 07:30 IST (02:00 UTC), about Tue 9 Mar.
 begin;
-select plan(150);
+select plan(156);
+-- This file is about the rules, not about today's defaults: it brings its own times.
+update public.settings s set value = v.value::jsonb from (values ('working_hours', '{"start": "09:30", "end": "18:30"}'),
+  ('client_daily_report_time', '"07:30"')) v(key, value) where s.key = v.key;
 -- P3-T04's columns, when this branch does not have them yet.
 alter table public.ad_accounts add column if not exists time_zone text default 'Asia/Kolkata', add column if not exists archived_at timestamptz;
 update public.people set auth_user_id = id
@@ -460,6 +463,20 @@ select is((select count(*)::int from pg_proc p where p.pronamespace = 'private':
            and p.proname ~ '(client_report|monthly_report|daily_report|report_address|report_recipients|report_ad_accounts|whatsapp_stopped_at|whatsapp_word|ads_period|ads_sections)'
            and (has_function_privilege('authenticated', p.oid, 'EXECUTE') or has_function_privilege('anon', p.oid, 'EXECUTE') or has_function_privilege('service_role', p.oid, 'EXECUTE'))), 0,
   'the building blocks: the owner only');
+
+-- ---------------------------------------------------------------- the time it goes out (Q-10: 10:30, about yesterday)
+create function pg_temp.opened(p_day date) returns text language sql stable as $$
+  select string_agg(distinct (r.due_at at time zone 'Asia/Kolkata')::text, ' ') from public.client_reports r where r.kind = 'daily' and r.period_start = p_day $$;
+update public.settings set value = '"10:30"' where key = 'client_daily_report_time';
+update public.brands set status = 'active' where id = pg_temp.b(1);
+update public.brand_contacts set receives_daily_report = true, archived_at = null where id = pg_temp.x(1);
+select lives_ok($$ select private.client_reports_tick('2027-03-15 10:28+05:30') $$, 'the job two minutes before the time');
+select is(pg_temp.opened('2027-03-14'), null, 'opens nothing yet');
+select lives_ok($$ select private.client_reports_tick('2027-03-15 10:33+05:30') $$, 'the job at its next run');
+select is(pg_temp.opened('2027-03-14'), '2027-03-15 10:30:00', 'opens the reports about yesterday, due at 10:30');
+update public.settings set value = '"?"' where key = 'client_daily_report_time';
+select lives_ok($$ select private.client_reports_tick('2027-03-16 10:33+05:30') $$, 'with a setting nobody can read');
+select is(pg_temp.opened('2027-03-15'), '2027-03-16 10:30:00', 'the same time holds');
 
 select * from finish();
 rollback;

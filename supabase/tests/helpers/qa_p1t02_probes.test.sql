@@ -4,6 +4,8 @@
 -- Tue 12-29, Thu 12-31, Fri 2027-01-01 (holiday), Sat 01-02, Sun 01-03, Mon 01-04, Sat 01-09, Mon 01-11.
 begin;
 select plan(46);
+-- This file is about the rules, not about today's defaults: it brings its own times.
+update public.settings s set value = v.value::jsonb from (values ('working_hours', '{"start": "09:30", "end": "18:30"}')) v(key, value) where s.key = v.key;
 
 insert into public.holidays (day, name) values
   ('2026-12-25', 'QA holiday 1'), ('2026-12-26', 'QA holiday 2'), ('2026-12-28', 'QA holiday 3'), ('2027-01-01', 'QA holiday 4')

@@ -981,14 +981,14 @@ export function istDateInput(iso: string): string {
   return parts;
 }
 
-/** The reply-by to send: null keeps the database's default; a changed day is that day at 6:30 pm IST. */
+/** The reply-by to send: null keeps the database's default; a changed day is that day at 7:30 pm IST, when the office closes (Q-12). */
 export function dueChanged(
   day: string,
   defaultIso: string | null,
 ): string | null {
   if (defaultIso && istDateInput(defaultIso) === day) return null;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
-  return `${day}T18:30:00+05:30`;
+  return `${day}T19:30:00+05:30`;
 }
 
 function dueText(day: string, defaultIso: string): string {

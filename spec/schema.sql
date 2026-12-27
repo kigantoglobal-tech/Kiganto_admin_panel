@@ -472,7 +472,7 @@ comment on column public.brand_contacts.is_primary is 'Day-to-day contact [fille
 comment on column public.brand_contacts.is_decision_maker is 'Signs off scope and spend [filled by: am]';
 comment on column public.brand_contacts.is_billing is 'Receives invoices [filled by: am]';
 comment on column public.brand_contacts.is_approver is 'Approves creatives [filled by: am]';
-comment on column public.brand_contacts.receives_daily_report is 'Gets the 7:30 report [filled by: am]';
+comment on column public.brand_contacts.receives_daily_report is 'Gets the 10:30 report [filled by: am]';
 comment on column public.brand_contacts.whatsapp_opt_in is 'Agreed to WhatsApp messages (record when) [filled by: am]';
 comment on column public.brand_contacts.whatsapp_opt_in_at is 'When consent was given [filled by: am]';
 comment on column public.brand_contacts.archived_at is 'When the contact was archived (kept, never deleted). Archived contacts receive nothing: every reader leaves them out [filled by: sys]';
@@ -770,7 +770,7 @@ comment on column public.sows.sent_on is 'Sent to client [filled by: am]';
 comment on column public.sows.signed_on is 'Client signed [filled by: am]';
 comment on column public.sows.signed_file_url is 'Signed SOW file [filled by: am]';
 comment on column public.sows.client_signatory is 'Who signed at the client [filled by: am]';
-comment on column public.sows.reporting_cadence is 'e.g. daily 7:30 report, monthly review [filled by: am]';
+comment on column public.sows.reporting_cadence is 'e.g. daily 10:30 report, monthly review [filled by: am]';
 comment on column public.sows.imported_on is 'Loaded from a file on this day: the signed scope of a client from before the panel; its deliverables count from then [filled by: sys]';
 comment on column public.sows.created_at is 'Created [filled by: sys]';
 comment on column public.sows.created_by is 'Creator [filled by: sys]';
@@ -1668,7 +1668,7 @@ comment on column public.daily_updates.no_blocker is 'Ticked when there is none 
 comment on column public.daily_updates.next_step is 'Tomorrow [filled by: emp]';
 comment on column public.daily_updates.dept_fields is 'Department fields (blueprint section 7) [filled by: emp]';
 comment on column public.daily_updates.submitted_at is 'When submitted [filled by: sys]';
-comment on column public.daily_updates.is_late is 'After the cut-off (settings: 19:00) [filled by: sys] [computed]';
+comment on column public.daily_updates.is_late is 'After the cut-off (settings: 18:30) [filled by: sys] [computed]';
 comment on column public.daily_updates.created_at is 'Created [filled by: sys]';
 comment on column public.daily_updates.created_by is 'Creator [filled by: sys]';
 comment on column public.daily_updates.updated_at is 'Last change [filled by: sys]';
@@ -2842,7 +2842,7 @@ comment on column public.client_reports.kind is 'daily, weekly, monthly [filled 
 comment on column public.client_reports.service_code is 'ads, social, seo or all [filled by: sys]';
 comment on column public.client_reports.period_start is 'From [filled by: sys]';
 comment on column public.client_reports.period_end is 'To [filled by: sys]';
-comment on column public.client_reports.due_at is 'Due (daily: 07:30 IST, to confirm) [filled by: sys]';
+comment on column public.client_reports.due_at is 'Due (daily: 10:30 IST) [filled by: sys]';
 comment on column public.client_reports.sent_at is 'Sent [filled by: sys, am]';
 comment on column public.client_reports.channel is 'email, whatsapp: how it reached the client [filled by: sys]';
 comment on column public.client_reports.file_url is 'Report file. Not used: the whole report is in the email [filled by: sys]';

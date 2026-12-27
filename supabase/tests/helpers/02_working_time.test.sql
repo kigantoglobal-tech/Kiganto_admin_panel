@@ -5,6 +5,8 @@
 -- Times are written with their offset (+05:30 = IST), compared as timestamptz.
 begin;
 select plan(39);
+-- This file is about the rules, not about today's defaults: it brings its own times.
+update public.settings s set value = v.value::jsonb from (values ('working_hours', '{"start": "09:30", "end": "18:30"}')) v(key, value) where s.key = v.key;
 
 insert into public.holidays (day, name) values ('2027-01-07', 'Test holiday') on conflict (day) do nothing;
 -- A Mon to Fri person (fictional), for per-person working days.

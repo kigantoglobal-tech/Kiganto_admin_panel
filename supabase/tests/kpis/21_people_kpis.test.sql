@@ -6,6 +6,12 @@
 -- of March is followed to 30 April. Office hours 09:30 to 18:30, Monday to Saturday. Fixtures are fictional and rolled back.
 begin;
 select plan(94);
+-- This file is about the rules, not about today's defaults: it brings its own times, as if they had always been so
+-- (without an entry in the audit log, where a KPI looks up what a setting was).
+set local session_replication_role = replica;
+update public.settings s set value = v.value::jsonb from (values ('working_hours', '{"start": "09:30", "end": "18:30"}'),
+  ('leave_request_sla_working_hours', '18')) v(key, value) where s.key = v.key;
+set local session_replication_role = origin;
 
 -- ---- helpers -------------------------------------------------------------------------------------------
 create function pg_temp.i(p text) returns uuid language sql immutable as $$ select md5('p4t02p:' || p)::uuid $$;

@@ -79,7 +79,7 @@ admin_panel/                          ← repository root (git init in P0-T02)
 │   │   ├── dispatch/                 push, email, WhatsApp sends for notifications
 │   │   ├── digest/                   09:00 digest
 │   │   ├── import/                   CSV validate + apply
-│   │   ├── daily-client-report/      7:30 reports
+│   │   ├── daily-client-report/      10:30 reports
 │   │   ├── sync-meta/  sync-google-ads/  sync-social/  sync-seo/
 │   │   ├── sync-calendar/  sync-finance/
 │   │   ├── whatsapp-webhook/  email-webhook/

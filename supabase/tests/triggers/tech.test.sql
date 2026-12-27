@@ -97,7 +97,7 @@ select is((select count(*)::int from public.people p, generate_series(1, 3) n wh
   'the fixer check answers by the project''s readers, for everyone and every project');
 select is(pg_temp.val(91, format('select string_agg(right(person_id::text, 2), '' '' order by person_id) from public.tech_project_people(%L) where can_approve', pg_temp.i(1))),
   (select string_agg(right(p.id::text, 2), ' ' order by p.id) from public.people p where private.can_approve_project(p.id, pg_temp.i(1)) and p.id <> pg_temp.p(91)), 'the list of approvers and the check on the project agree');
-select is(pg_temp.val(92, 'select string_agg(severity || '' '' || hours, '', '') from public.defect_fix_hours()'), 'critical 9, high 18, medium 45, low 90', 'fix times by severity');
+select is(pg_temp.val(92, 'select string_agg(severity || '' '' || hours, '', '') from public.defect_fix_hours()'), 'critical 10, high 20, medium 50, low 100', 'fix times by severity');
 
 -- ---------------------------------------------------------------- filing a project
 select is(pg_temp.act(91, format($q$ insert into public.projects (id, code, unit_id, department_id, name, kind, owner_id, status, approved_at, docs_complete)
@@ -186,14 +186,14 @@ update public.projects set owner_id = pg_temp.p(92) where id = pg_temp.i(1);
 -- ---------------------------------------------------------------- defects: the due day (G-09)
 select is(array[private.defect_due_on('2027-03-01', '2027-03-05 12:00+05:30', 'critical'), private.defect_due_on('2027-03-01', '2027-03-05 12:00+05:30', 'high'),
                 private.defect_due_on('2027-03-01', '2027-03-05 12:00+05:30', 'medium'), private.defect_due_on('2027-03-01', '2027-03-05 12:00+05:30', 'low')],
-  '{2027-03-01,2027-03-02,2027-03-05,2027-03-11}'::date[], 'from the opening of Monday 1 March: 9, 18, 45 and 90 working hours, Sunday skipped');
-select is(private.defect_due_on('2027-03-01', '2027-03-01 10:00+05:30', 'critical'), '2027-03-02'::date, 'written down at 10:00 that day: 9 hours end the next morning');
+  '{2027-03-01,2027-03-02,2027-03-05,2027-03-11}'::date[], 'from the opening of Monday 1 March: 1, 2, 5 and 10 working days of 10 hours, Sunday skipped');
+select is(private.defect_due_on('2027-03-01', '2027-03-01 10:00+05:30', 'critical'), '2027-03-02'::date, 'written down at 10:00 that day: 10 hours end the next morning');
 select is(private.defect_due_on('2027-03-06', '2027-03-06 18:00+05:30', 'critical'), '2027-03-08'::date, 'Saturday evening: Monday');
 insert into public.holidays (day, name) values ('2027-03-02', 'Fictional holiday');
 select is(private.defect_due_on('2027-03-01', '2027-03-05 12:00+05:30', 'high'), '2027-03-03'::date, 'a holiday is skipped');
 update public.settings set value = '{"critical": 18, "high": "soon", "medium": -1}' where key = 'defect_sla_hours';
-select is(array[private.defect_sla_hours('critical'), private.defect_sla_hours('high'), private.defect_sla_hours('medium'), private.defect_sla_hours('low')], '{18,18,45,90}'::numeric[], 'the setting counts; a malformed or missing one falls back');
-update public.settings set value = '{"critical": 9, "high": 18, "medium": 45, "low": 90}' where key = 'defect_sla_hours';
+select is(array[private.defect_sla_hours('critical'), private.defect_sla_hours('high'), private.defect_sla_hours('medium'), private.defect_sla_hours('low')], '{18,20,50,100}'::numeric[], 'the setting counts; a malformed or missing one falls back');
+update public.settings set value = '{"critical": 10, "high": 20, "medium": 50, "low": 100}' where key = 'defect_sla_hours';
 
 -- ---------------------------------------------------------------- defects: the flow
 create function pg_temp.file(p int, n int, cols text default '', vals text default '') returns text language plpgsql as $$

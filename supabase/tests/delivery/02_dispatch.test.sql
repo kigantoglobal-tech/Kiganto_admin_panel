@@ -4,6 +4,8 @@
 -- are fictional; no network: nothing here calls pg_net.
 begin;
 select plan(48);
+-- This file is about the rules, not about today's defaults: it brings its own times.
+update public.settings s set value = v.value::jsonb from (values ('working_hours', '{"start": "09:30", "end": "18:30"}')) v(key, value) where s.key = v.key;
 
 -- Tuesday 5 January 2027 (a working day: Mon-Sat, no holiday rows), office hours 09:30-18:30, quiet
 -- hours 21:00-08:00 (Q-40 defaults: no person_settings row).

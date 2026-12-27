@@ -17,10 +17,10 @@ What it does **not** do: it does not change anything in Ads Manager or Google Ad
 
 | Who                                 | Day one                                                                                                                                                | During the week                                                                                                 |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| **Everyone**                        | sign in, the steps under **Get started** on Home, phone notifications on, first daily update (not the Founder, the Business Head and the Portal Admin) | finish **Get started** by day two; the daily update before 7:00 pm; look at **Inbox** twice a day               |
+| **Everyone**                        | sign in, the steps under **Get started** on Home, phone notifications on, first daily update (not the Founder, the Business Head and the Portal Admin) | finish **Get started** by day two; the daily update by 6:30 pm; look at **Inbox** twice a day               |
 | **Founder**                         | goes through the go-live list with IT (docs/12, part 12); approves who becomes HR                                                                      | **Decisions**, SOWs to approve, weights and targets of the KPIs                                                 |
 | **Business Head**                   | checks **People and roles**: the right role, department and manager for everyone, and **Who leads what**                                               | what existing clients have signed is right on their pages; decisions; red brands                                |
-| **HR**                              | who has not signed in? Ask them: no alert does it for you                                                                                              | leave requests, joiners, the holiday list                                                                       |
+| **HR**                              | who has not signed in? Ask them: their updates count as missing                                                                                              | leave requests, joiners, the holiday list                                                                       |
 | **Portal Admin (IT)**               | **People to set up** on Home: who has never signed in; the morning look: **Sync runs**, **Integrations**, the backup                                   | sign-in problems, connections                                                                                   |
 | **Head of Sales, Sales Operations** | every lead has an owner                                                                                                                                | open deals have a next step and a date                                                                          |
 | **Account Managers**                | contacts and links on each brand, **Review health**                                                                                                    | client issues, invoices, the first monthly report                                                               |
@@ -31,7 +31,7 @@ What it does **not** do: it does not change anything in Ads Manager or Google Ad
 
 - **Day one:** few, and about something real: an unpaid invoice, a red brand, a contract that ends soon. If a date is wrong, correct the date.
 - **Three working days after signing in:** whoever has open steps under **Get started** gets "Get-started steps not done". Do the steps, and it goes. Two working days later your manager gets it.
-- **Your daily update** is owed from the day you first sign in. For the days before, nobody is "missing".
+- **Your daily update** is owed from the day the panel is opened, and later from the first working day after somebody was added. Whoever has not signed in counts as "missing" too. For the days before, nobody does.
 - **The monthly report** of a client begins with the first month the panel really knows.
 
 ## Something is wrong: where to look

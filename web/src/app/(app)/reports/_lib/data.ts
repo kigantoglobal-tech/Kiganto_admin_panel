@@ -168,7 +168,7 @@ export async function loadReport(
 }
 
 export interface DailySetup {
-  /** settings.client_daily_report_time, "07:30". */
+  /** settings.client_daily_report_time, "10:30". */
   time: string | null;
   recipients: Recipient[] | null;
   /** An ad account whose numbers were read at least once. */

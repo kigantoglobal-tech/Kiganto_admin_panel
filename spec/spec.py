@@ -300,7 +300,7 @@ is_primary: boolean def:false imp @am -- Day-to-day contact
 is_decision_maker: boolean def:false imp @am -- Signs off scope and spend
 is_billing: boolean def:false imp @am -- Receives invoices
 is_approver: boolean def:false imp @am -- Approves creatives
-receives_daily_report: boolean def:false imp @am -- Gets the 7:30 report
+receives_daily_report: boolean def:false imp @am -- Gets the 10:30 report
 whatsapp_opt_in: boolean def:false imp @am -- Agreed to WhatsApp messages (record when)
 whatsapp_opt_in_at: timestamptz @am -- When consent was given
 archived_at: timestamptz @sys -- When the contact was archived (kept, never deleted). Archived contacts receive nothing: every reader leaves them out
@@ -414,7 +414,7 @@ sent_on: date @am -- Sent to client
 signed_on: date imp @am -- Client signed
 signed_file_url: text imp @am -- Signed SOW file
 client_signatory: text imp @am -- Who signed at the client
-reporting_cadence: text imp @am -- e.g. daily 7:30 report, monthly review
+reporting_cadence: text imp @am -- e.g. daily 10:30 report, monthly review
 imported_on: date @sys -- Loaded from a file on this day: the signed scope of a client from before the panel; its deliverables count from then
 """, nk="contract_number", when="Within 3 days of payment", rls="Same as the brand; Team Leads of the services in it.")
 
@@ -764,7 +764,7 @@ no_blocker: boolean def:false @emp -- Ticked when there is none
 next_step: text @emp -- Tomorrow
 dept_fields: jsonb @emp -- Department fields (blueprint section 7)
 submitted_at: timestamptz @sys -- When submitted
-is_late: boolean gen @sys -- After the cut-off (settings: 19:00)
+is_late: boolean gen @sys -- After the cut-off (settings: 18:30)
 """, when="Daily before the cut-off", rls="Author, their Team Lead and managers up the line, Founder, Business Head. HR sees only submitted or missing.")
 
 T("daily_update_items", "Work", "Optional links from a daily update to tasks and brands, with hours (feeds brand effort and profitability).", """
@@ -1208,7 +1208,7 @@ kind: enum:report_kind req @sys -- daily, weekly, monthly
 service_code: text @sys -- ads, social, seo or all
 period_start: date req @sys -- From
 period_end: date req @sys -- To
-due_at: timestamptz req @sys -- Due (daily: 07:30 IST, to confirm)
+due_at: timestamptz req @sys -- Due (daily: 10:30 IST)
 sent_at: timestamptz @sys/am -- Sent
 channel: text @sys -- email, whatsapp: how it reached the client
 file_url: text @sys -- Report file. Not used: the whole report is in the email
@@ -2036,7 +2036,7 @@ def A(code, module, name, condition, first_to, escalation, severity, schedule, c
 A("task_overdue","Work","Task overdue","due_at passed and status not in approved, closed, cancelled.","Assignee","Team Lead after 3 days; Business Head and Founder after 7.","medium; high after 3 days","Every 15 min","Task approved, closed or cancelled, or due date moved (audited).","tasks.due_at tasks.status tasks.assignee_id",{"tl_after_days":3,"top_after_days":7})
 A("task_blocked","Work","Task blocked too long","status = blocked for more than 3 days.","Assignee and Team Lead","Business Head","high","Every 15 min","Status leaves blocked.","tasks.status task_events.at",{"days":3})
 A("task_review_waiting","Work","Review waiting","Submitted and not reviewed within the review SLA.","Reviewer","Team Lead after 2 working days.","medium","Every 15 min","A review decision is recorded.","tasks.submitted_at tasks.reviewed_at tasks.reviewer_id",{"working_days":1})
-A("daily_update_missing","Work","Daily update missing","No daily update by the cut-off on a working day for someone who must submit.","Person (reminder 18:00)","Team Lead next morning 09:30.","low","18:00 reminder, 19:00 mark","Update submitted.","daily_updates.work_date people.daily_update_required people.working_days holidays.day")  # cut-off and reminder: settings.daily_update_cutoff and daily_update_reminder (P1-T15 round 2, one source)
+A("daily_update_missing","Work","Daily update missing","No daily update by the cut-off on a working day for someone who must submit.","Person (reminder 12:30)","Team Lead next morning 09:30.","low","12:30 reminder, 18:30 mark","Update submitted.","daily_updates.work_date people.daily_update_required people.working_days holidays.day")  # cut-off and reminder: settings.daily_update_cutoff and daily_update_reminder (P1-T15 round 2, one source)
 A("weekly_summary_missing","Work","Weekly summary missing","Team Lead has not submitted the weekly department summary by Monday 11:00.","Team Lead","Operations Head or Digital Marketing Head, then Business Head.","medium","Monday 11:00","Summary submitted.","department_summaries.week_start department_summaries.submitted_at")  # due: settings.weekly_summary_due (P1-T15 round 2, one source)
 A("blocker_unowned","Work","Blocker without owner or review date","Open blocker missing owner, next action or review date for 24 hours.","Team Lead","Operations Head","medium","Hourly","Fields filled or blocker resolved.","blockers.owner_id blockers.next_action blockers.review_on blockers.status",{"hours":24})
 A("handoff_not_accepted","Work","Handoff not accepted","Handoff requested and not accepted within 1 working day, or past due_on.","Receiving Team Lead","Operations Head","medium","Hourly","Accepted, declined or done.","handoffs.status handoffs.due_on handoffs.created_at",{"working_days":1})
@@ -2563,17 +2563,17 @@ QC_CHECKLIST = [  # code, question, required (required: the answer must be yes; 
 
 SETTINGS = {  # key: (value, description). Values marked Q-xx are placeholders until QUESTIONS.md is answered.
     "timezone": ("Asia/Kolkata", "Display time zone"),
-    "daily_update_cutoff": ("19:00", "Daily update cut-off (Q-11)"),
-    "daily_update_reminder": ("18:00", "Reminder time"),
+    "daily_update_cutoff": ("18:30", "Latest time for the daily update (Q-11)"),
+    "daily_update_reminder": ("12:30", "Reminder of the daily update (Q-11)"),
     "weekly_summary_due": ({"weekday": 1, "time": "11:00"}, "Weekly summary due (Monday 11:00)"),
-    "client_daily_report_time": ("07:30", "Client daily report time, AM or PM to confirm (Q-10)"),
+    "client_daily_report_time": ("10:30", "Client daily report time, in the morning, about the day before (Q-10)"),
     "billing_rules": ({"min_monthly_per_category_paise": 3500000, "min_per_deed_paise": 10000000}, "Billing minimums (Q-15)"),
-    "client_issue_sla_hours": ({"critical": 2, "high": 4, "medium": 9, "low": 18}, "Client issue response SLA in working hours (Q-13)"),
-    "defect_sla_hours": ({"critical": 9, "high": 18, "medium": 45, "low": 90}, "Time to fix a defect in working hours, by severity; a day is 9 (P4-T08 default, not confirmed)"),
+    "client_issue_sla_hours": ({"critical": 2, "high": 4, "medium": 10, "low": 20}, "Client issue response SLA in working hours (Q-13)"),
+    "defect_sla_hours": ({"critical": 10, "high": 20, "medium": 50, "low": 100}, "Time to fix a defect in working hours, by severity; a day is 10 (P4-T08 default, not confirmed)"),
     "review_sla_working_days": (1, "Review turnaround SLA"),
     "lead_routing_sla_working_hours": (2, "Lead assignment SLA"),
     "lead_first_response_sla_working_hours": (4, "First response SLA"),
-    "working_hours": ({"start": "09:30", "end": "18:30"}, "Office hours used for working-hour SLAs (Q-12)"),
+    "working_hours": ({"start": "09:30", "end": "19:30"}, "Office hours used for working-hour SLAs (Q-12)"),
     "remark_default_reply_by": ({"instruction": "next_working_day_end", "question": "next_working_day_end", "feedback": "2_working_days", "decision": "2_working_days", "escalation": "4_working_hours"}, "Default reply-by per remark type"),
     "remark_auto_resolve_working_days": (3, "Done-check auto-resolves after this"),
     "notification_email_delay_min": (30, "Email only if unread after this many minutes"),
@@ -2594,8 +2594,8 @@ SETTINGS = {  # key: (value, description). Values marked Q-xx are placeholders u
         {"code": "github", "label": "GitHub organisation", "owner": "team_lead"}],
         "Tools offered in the New joiner panel; each becomes a joiner checklist item for its owner (Q-41)"),
     "people_requests_in_panel": ({"leave": True, "hr_requests": True}, "Whether leave and HR requests are asked for in the panel; set one to false when HRMS takes it over (Q-09)"),
-    "hr_request_sla_working_hours": (18, "HR request response time in working hours, 18 = 2 working days (placeholder, Q-09)"),
-    "leave_request_sla_working_hours": (18, "Time to decide a leave request in working hours, 18 = 2 working days (KPI HR-03; default, Q-09)"),
+    "hr_request_sla_working_hours": (20, "HR request response time in working hours, 20 = 2 working days (placeholder, Q-09)"),
+    "leave_request_sla_working_hours": (20, "Time to decide a leave request in working hours, 20 = 2 working days (KPI HR-03; default, Q-09)"),
     "sheet_sync_minutes": (15, "How often each person's Google Sheet is read (F28)"),
     "people_sheets_folder": ("Shared drive / People sheets", "Where new Google Sheets are made; set by Portal Admin (Q-42)"),
     "page_owners": ({"ads": "department_lead", "content": "department_lead", "seo": "department_lead", "creators": "department_lead",

@@ -4,6 +4,9 @@
 -- head), 13 Meera (record made on 2 Mar for this test), 12 Lokesh (leaves), 01 Founder (no daily update).
 begin;
 select plan(33);
+-- This file is about the rules, not about today's defaults: it brings its own times.
+update public.settings s set value = v.value::jsonb from (values ('daily_update_cutoff', '"19:00"'),
+  ('daily_update_reminder', '"18:00"')) v(key, value) where s.key = v.key;
 -- The 14 seeded people get a login (auth_user_id = id), so notify() can tell them and run_as can act.
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -120,7 +123,7 @@ select is((select count(*)::int from public.alerts where rule_code = 'daily_upda
           'daily_update_missing: nobody without daily_update_required');
 select is((select string_agg(split_part(dedupe_key, ':', 3), ',' order by dedupe_key) from public.alerts
            where rule_code = 'daily_update_missing' and record_id = pg_temp.p(13)),
-          '2027-03-02,2027-03-03', 'daily_update_missing: not for days before the person''s record existed');
+          '2027-03-03', 'daily_update_missing: from the day after the person was added, not on that day or before');
 select pg_temp.run('daily_update_missing', '2027-03-03 13:46+00');
 select is(pg_temp.episodes(pg_temp.du(10, '2027-03-03')), 1, 'daily_update_missing: dedupe');
 -- Submitted late for 2 Mar: clears.

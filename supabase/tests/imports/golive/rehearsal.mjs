@@ -149,7 +149,10 @@ try {
   // ---- 4. The jobs, switched on a week later ----------------------------------------------------------------------------------
   const day = (n, from = p.today) => new Date(Date.parse(`${from}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
   const go = day(8);
-  await db.admin(`update public.people set first_sign_in_at = timestamptz '${go} 09:30+05:30' where auth_user_id is not null`);
+  // Whoever loads data signed in on the day of the load, the Employees on go-live day: that is when the panel counts as
+  // opened (work.panel_opened_on). Two of them never sign in.
+  await db.admin(`update public.people set first_sign_in_at = case when role = 'employee' then timestamptz '${go} 09:30+05:30' else timestamptz '${p.today} 09:30+05:30' end where auth_user_id is not null`);
+  is(await db.sql("select work.panel_opened_on()"), go, "the panel was opened on go-live day, not on the day of the load");
   const monthOf = (d, n) => new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1 + n, 1)).toISOString().slice(0, 10);
   const loaded = monthOf(p.today, 0);
   const next = monthOf(loaded, 1);
@@ -166,15 +169,18 @@ try {
       select private.monthly_reports_tick(${t("06:11")}); select setup.send_due_welcomes(${t("09:00")}); select private.open_competitor_snapshots();
       ${["08:00", "09:00", "10:00"].map((x) => `select alerts.run('daily', ${t(x)});`).join(" ")}
       ${["09:05", "15:05"].map((x) => `select alerts.run('hourly', ${t(x)});`).join(" ")}
-      ${["08:15", "11:00", "18:00", "19:15"].map((x) => `select alerts.run('15m', ${t(x)}); select private.send_update_reminders(${t(x)});`).join(" ")}
+      ${["08:15", "11:00", "12:30", "18:45"].map((x) => `select alerts.run('15m', ${t(x)}); select private.send_update_reminders(${t(x)});`).join(" ")}
       select threads.auto_resolve(); select count(*) from public.revoke_exited_sessions(); select private.run_client_reports()`);
   }
   const last = days.at(-1);
   const alerts = async (rule, what) => await rows(`select ${what} from public.alerts a left join public.people o on o.id = a.owner_id left join public.brands b on b.id = a.brand_id where a.rule_code = '${rule}' order by 1`);
   is(await rows("select distinct rule_code from public.alerts where rule_code not in ('daily_update_missing', 'weekly_summary_missing', 'invoice_unpaid', 'invoice_not_sent', 'client_report_not_sent', 'brand_health_red', 'deal_stuck', 'setup_incomplete', 'renewal_due', 'call_unclaimed')"), [], "no kind of alert that has nothing to do with what was loaded");
-  is(await rows(`select a.dedupe_key from public.alerts a join public.people o on o.id = a.record_id where a.rule_code = 'daily_update_missing' and (split_part(a.dedupe_key, ':', 3) < '${go}' or o.auth_user_id is null)`), [], "no daily update is asked for a day before that person opened the panel");
+  is(await rows(`select a.dedupe_key from public.alerts a where a.rule_code = 'daily_update_missing' and split_part(a.dedupe_key, ':', 3) < '${go}'`), [], "no daily update is asked for a day before the opening");
+  const owed = (await rows(`select d::date from generate_series(date '${go}', date '${last}', interval '1 day') d where work.is_working_day(d::date) order by 1`))[0];
+  is(await rows(`select lower(o.work_email::text) from public.alerts a join public.people o on o.id = a.record_id where a.rule_code = 'daily_update_missing' and o.first_sign_in_at is null and split_part(a.dedupe_key, ':', 3) = '${owed}' order by 1`), late, "on the first working day from the opening on it is, also from the two who never signed in");
+  is(await rows(`select distinct lower(o.work_email::text) from public.notifications n join public.people o on o.id = n.recipient_id where n.kind = 'daily_update_reminder' and o.first_sign_in_at is null order by 1`), late, "and they are reminded too");
   is(await db.sql("select count(distinct record_id) from public.alerts where rule_code = 'daily_update_missing'") !== "0", true, "from then on it is, because nobody here writes one");
-  is(await rows(`select dedupe_key from public.alerts where rule_code = 'weekly_summary_missing' and split_part(dedupe_key, ':', 3)::date - 7 < '${go}'`), [], "no weekly summary for a week in which its Team Lead had not opened the panel");
+  is(await rows(`select dedupe_key from public.alerts where rule_code = 'weekly_summary_missing' and split_part(dedupe_key, ':', 3)::date - 7 < '${go}'`), [], "no weekly summary for a week in which the panel was not open from Monday on");
   is(await alerts("invoice_unpaid", "b.slug || ' ' || (select i.number from public.invoices i where i.id = a.record_id)"),
     await rows(`select b.slug || ' ' || i.number from public.invoices i join public.brands b on b.id = i.brand_id where i.number in ('INV/26-27/203', 'INV/26-27/170', 'INV/25-26/031', 'INV/26-27/221', 'INV/26-27/222', 'INV/26-27/223') and i.due_on < '${last}' order by 1`),
     "every loaded invoice that is over its day and not paid is followed up, and no paid one");

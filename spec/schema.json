@@ -3556,7 +3556,7 @@
      "by": [
       "am"
      ],
-     "desc": "Gets the 7:30 report",
+     "desc": "Gets the 10:30 report",
      "imp": true,
      "pii": false
     },
@@ -5678,7 +5678,7 @@
      "by": [
       "am"
      ],
-     "desc": "e.g. daily 7:30 report, monthly review",
+     "desc": "e.g. daily 10:30 report, monthly review",
      "imp": true,
      "pii": false
     },
@@ -12042,7 +12042,7 @@
      "by": [
       "sys"
      ],
-     "desc": "After the cut-off (settings: 19:00)",
+     "desc": "After the cut-off (settings: 18:30)",
      "imp": false,
      "pii": false
     },
@@ -20098,7 +20098,7 @@
      "by": [
       "sys"
      ],
-     "desc": "Due (daily: 07:30 IST, to confirm)",
+     "desc": "Due (daily: 10:30 IST)",
      "imp": false,
      "pii": false
     },

@@ -354,7 +354,7 @@ People at the client.
 | `is_decision_maker` | boolean | imp, default `false` | Account Manager | Signs off scope and spend |
 | `is_billing` | boolean | imp, default `false` | Account Manager | Receives invoices |
 | `is_approver` | boolean | imp, default `false` | Account Manager | Approves creatives |
-| `receives_daily_report` | boolean | imp, default `false` | Account Manager | Gets the 7:30 report |
+| `receives_daily_report` | boolean | imp, default `false` | Account Manager | Gets the 10:30 report |
 | `whatsapp_opt_in` | boolean | imp, default `false` | Account Manager | Agreed to WhatsApp messages (record when) |
 | `whatsapp_opt_in_at` | timestamptz |  | Account Manager | When consent was given |
 | `archived_at` | timestamptz |  | System (computed or set automatically) | When the contact was archived (kept, never deleted). Archived contacts receive nothing: every reader leaves them out |
@@ -535,7 +535,7 @@ Scope of work. Written after the final invoice is paid; the Business Head or Fou
 | `signed_on` | date | imp | Account Manager | Client signed |
 | `signed_file_url` | text | imp | Account Manager | Signed SOW file |
 | `client_signatory` | text | imp | Account Manager | Who signed at the client |
-| `reporting_cadence` | text | imp | Account Manager | e.g. daily 7:30 report, monthly review |
+| `reporting_cadence` | text | imp | Account Manager | e.g. daily 10:30 report, monthly review |
 | `imported_on` | date |  | System (computed or set automatically) | Loaded from a file on this day: the signed scope of a client from before the panel; its deliverables count from then |
 
 ### sow_items
@@ -1060,7 +1060,7 @@ Five-field end-of-day update (blueprint 5.4). Missing shows as missing, never as
 | `next_step` | text |  | Employee | Tomorrow |
 | `dept_fields` | jsonb |  | Employee | Department fields (blueprint section 7) |
 | `submitted_at` | timestamptz |  | System (computed or set automatically) | When submitted |
-| `is_late` | boolean | computed | System (computed or set automatically) | After the cut-off (settings: 19:00) |
+| `is_late` | boolean | computed | System (computed or set automatically) | After the cut-off (settings: 18:30) |
 
 ### daily_update_items
 
@@ -1781,7 +1781,7 @@ Every report due to a client and when it was sent.
 | `service_code` | text |  | System (computed or set automatically) | ads, social, seo or all |
 | `period_start` | date | required | System (computed or set automatically) | From |
 | `period_end` | date | required | System (computed or set automatically) | To |
-| `due_at` | timestamptz | required | System (computed or set automatically) | Due (daily: 07:30 IST, to confirm) |
+| `due_at` | timestamptz | required | System (computed or set automatically) | Due (daily: 10:30 IST) |
 | `sent_at` | timestamptz |  | System (computed or set automatically), Account Manager | Sent |
 | `channel` | text |  | System (computed or set automatically) | email, whatsapp: how it reached the client |
 | `file_url` | text |  | System (computed or set automatically) | Report file. Not used: the whole report is in the email |

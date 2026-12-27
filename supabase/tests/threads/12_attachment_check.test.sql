@@ -122,7 +122,7 @@ reset role;
 select results_eq($$ select mime, checked_mime from att $$, $$ values ('image/png'::text, 'image/png'::text) $$,
   'the service role (the attachment-check function) sets checked_mime');
 select is(pg_temp.matrix($q$ select 1 from storage.objects where name like '%/page.png' $q$),
-  pg_temp.want('1 1 1 0 0 0 0 1 1 1 0 0 0 0'), 'storage: once checked, the remark''s readers read the file');
+  pg_temp.want('1 1 1 1 0 0 0 1 1 1 0 0 0 0'), 'storage: once checked, the remark''s readers read the file (Q-35: the Operations Head too)');
 select is(pg_temp.say('a0000000-0000-4000-8000-000000000010',
     '[{"name": "page.png", "path": "thread/09000000-0000-4000-8000-000000000001/0a000000-0000-4000-8000-000000000001/page.png"}]'),
   'ok', 'message: a checked file can be attached');

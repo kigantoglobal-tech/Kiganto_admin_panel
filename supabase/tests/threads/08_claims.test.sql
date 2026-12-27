@@ -116,9 +116,10 @@ select is(threads.person_sees('a0000000-0000-4000-8000-000000000003', 'task', 'd
 -- ---- record_readers: the people evaluated are everyone with access ----------------------------------
 select is(threads.record_readers('task', 'd0000000-0000-4000-8000-000000000001', null),
   array['a0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000002',
+        'a0000000-0000-4000-8000-000000000004',
         'a0000000-0000-4000-8000-000000000008', 'a0000000-0000-4000-8000-000000000009',
         'a0000000-0000-4000-8000-000000000010']::uuid[],
-  'record_readers(KG-1001): Founder, BH, AM, TL, Employee (the DMH is unlinked here)');
+  'record_readers(KG-1001): Founder, BH, OH (Q-35), AM, TL, Employee (the DMH is unlinked here)');
 select is(threads.record_readers('page', null, 'people'),
   array['a0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000002',
         'a0000000-0000-4000-8000-000000000011']::uuid[],

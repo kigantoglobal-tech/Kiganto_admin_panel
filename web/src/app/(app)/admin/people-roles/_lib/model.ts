@@ -63,6 +63,7 @@ export function bringsBack(viewer: AppRole, role: AppRole): boolean {
 
 export interface Unit {
   id: string;
+  code: string;
   name: string;
   departments: { id: string; name: string }[];
 }

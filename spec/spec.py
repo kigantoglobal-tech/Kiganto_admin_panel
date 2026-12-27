@@ -224,7 +224,7 @@ monthly_cost: money req pii imp @finance/hr -- Fully loaded monthly cost in pais
 effective_from: date req imp @finance/hr -- Start of this cost
 """, when="Monthly or on change", rls="Founder, Business Head, Finance and HR only.")
 
-T("access_grants", "Organisation", "Extra reach beyond a role's default, e.g. the Operations Head's units or an employee added to a brand.", """
+T("access_grants", "Organisation", "Extra reach beyond a role's default, e.g. an employee added to a brand. An Operations Head needs none for the units that work for clients.", """
 person_id: uuid req fk:people @admin/tl/sys -- Who gets access
 scope_type: enum:scope_type req @admin/tl/sys -- unit, department, brand or project
 scope_id: uuid req @admin/tl/sys -- Id of the unit, department, brand or project
@@ -288,7 +288,7 @@ next_review_on: date @sys -- Computed from the last review meeting
 opportunity_id: uuid fk:opportunities @sys -- The deal it came from
 crm_account_id: text @integ.crm -- Id in Kiganto CRM when linked
 notes: text imp @am -- Background a new team member should read first
-""", nk="slug", when="At win; health weekly", rls="Founder, Business Head, Head of Sales: all. Digital Marketing Head and Operations Head: brands their units serve. Account Manager: own brands. Team Lead: brands with a service of their department. Employee: brands they are a member of.")
+""", nk="slug", when="At win; health weekly", rls="Founder, Business Head, Head of Sales: all. Digital Marketing Head: brands their unit serves. Operations Head: brands that any unit working for clients serves. Account Manager: own brands. Team Lead: brands with a service of their department. Employee: brands they are a member of.")
 
 T("brand_contacts", "Clients", "People at the client.", """
 brand_id: uuid req fk:brands imp @am -- Brand
@@ -2615,7 +2615,7 @@ ROLE_STEPS = {
     "founder": [("targets", "Set KPI weights and targets", "/kpis?tab=targets", False, 10), ("thresholds", "Review alert thresholds and billing rules", "/admin/alert-rules", False, 10)],
     "business_head": [("targets", "Set KPI weights and targets", "/kpis?tab=targets", True, 10), ("thresholds", "Review alert thresholds and billing rules", "/admin/alert-rules", True, 10)],
     "digital_marketing_head": [("agency_leads", "Confirm the Agency department leads", "/people?unit=agency", True, 2), ("agency_targets", "Review Agency KPI targets", "/kpis?view=unit", True, 5)],
-    "operations_head": [("remit", "Confirm the units and departments you oversee", "/settings/access", True, 2), ("handoffs", "Review handoffs and blockers waiting", "/tasks?view=blockers", True, 2)],
+    "operations_head": [("remit", "See which units you oversee", "/settings/access", True, 2), ("handoffs", "Review handoffs and blockers waiting", "/tasks?view=blockers", True, 2)],
     "sales_head": [("pipeline", "Review the pipeline and calls without an owner", "/sales", True, 1)],
     "sales_exec": [("leads", "Open your lead queue", "/sales?view=mine", True, 1)],
     "sales_ops": [("routing", "Check the lead routing queue", "/sales?view=routing", True, 1)],
@@ -2637,7 +2637,6 @@ COMMON_JOINER = [
 ]
 ROLE_JOINER = {
     "team_lead": [("Set as department lead", "role", "business_head", 1)],
-    "operations_head": [("Grant the units and departments to oversee", "role", "business_head", 1)],
     "digital_marketing_head": [("Set as head of the Agency unit", "role", "founder", 1)],
     "account_manager": [("Assign brands with a handover note", "role", "sales_head", 3)],
     "sales_exec": [("Add to lead routing", "role", "sales_ops", 1)],

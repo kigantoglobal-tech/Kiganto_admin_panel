@@ -144,7 +144,7 @@ begin
   perform set_config('request.jwt.claims', '', true);
   return r;
 end $$;
-select is((select string_agg(pg_temp.sees(n, 'qc_skipped:' || pg_temp.c(21))::text, ' ' order by n) from generate_series(1, 14) n), '1 1 1 0 1 0 0 1 1 1 0 0 0 0', 'qc_skipped: the readers of the post');
-select is((select string_agg(pg_temp.sees(n, 'posts_behind_plan:' || pg_temp.c(901) || ':2027-03')::text, ' ' order by n) from generate_series(1, 14) n), '1 1 1 0 1 0 0 1 1 1 0 0 0 0', 'posts_behind_plan: the readers of the account');
+select is((select string_agg(pg_temp.sees(n, 'qc_skipped:' || pg_temp.c(21))::text, ' ' order by n) from generate_series(1, 14) n), '1 1 1 1 1 0 0 1 1 1 0 0 0 0', 'qc_skipped: the readers of the post');
+select is((select string_agg(pg_temp.sees(n, 'posts_behind_plan:' || pg_temp.c(901) || ':2027-03')::text, ' ' order by n) from generate_series(1, 14) n), '1 1 1 1 1 0 0 1 1 1 0 0 0 0', 'posts_behind_plan: the readers of the account');
 select * from finish();
 rollback;

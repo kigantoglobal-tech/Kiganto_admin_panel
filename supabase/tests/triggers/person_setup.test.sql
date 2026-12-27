@@ -138,7 +138,7 @@ select is((select string_agg(distinct coalesce(o.full_name, 'nobody'), ', ' orde
 select is((select string_agg(j.role || ': ' || e.item || ' (' || coalesce(o.full_name, 'nobody') || ')', '; ' order by j.n)
            from public.employee_onboarding_items e join j on j.id = e.person_id
            left join public.people o on o.id = e.owner_id where e.category = 'role'),
-          'digital_marketing_head: Set as head of the Agency unit (Asha Test); operations_head: Grant the units and departments to oversee (Bharat Test); '
+          'digital_marketing_head: Set as head of the Agency unit (Asha Test); '
           'sales_exec: Add to lead routing (Gauri Test); account_manager: Assign brands with a handover note (Esha Test); '
           'team_lead: Set as department lead (Bharat Test); employee: Add to brands or projects (Bharat Test)',
           'role items: their owners (the Founder, the Business Head, Sales Ops, the Head of Sales, the manager)');

@@ -126,23 +126,23 @@ select is(pg_temp.act('a0000000-0000-4000-8000-000000000011', $q$ insert into pu
 
 -- ---- select -----------------------------------------------------------------------------------------
 select is(pg_temp.matrix('select 1 from public.threads'),
-  pg_temp.want('3 3 1 0 1 0 1 2 2 2 2 0 1 0'), 'threads: as the record''s content (T4 on a person: HR only; Talent, a participant only, reads none)');
+  pg_temp.want('3 3 1 1 1 0 1 2 2 2 2 0 1 0'), 'threads: as the record''s content (T4 on a person: HR only; Talent, a participant only, reads none) (Q-35: the Operations Head too)');
 select is(pg_temp.matrix('select 1 from public.thread_messages'),
-  pg_temp.want('4 4 2 0 1 0 1 3 3 3 2 0 1 0'), 'thread_messages: as the remark');
+  pg_temp.want('4 4 2 2 1 0 1 3 3 3 2 0 1 0'), 'thread_messages: as the remark (Q-35: the Operations Head too)');
 select is(pg_temp.matrix('select 1 from public.thread_participants'),
-  pg_temp.want('6 6 3 0 1 0 1 4 4 4 4 0 1 0'), 'thread_participants: as the remark');
+  pg_temp.want('6 6 3 3 1 0 1 4 4 4 4 0 1 0'), 'thread_participants: as the remark (Q-35: the Operations Head too)');
 select is(pg_temp.matrix('select 1 from public.message_reactions'),
-  pg_temp.want('2 2 1 0 1 0 1 2 2 2 0 0 1 0'), 'message_reactions: as the message');
+  pg_temp.want('2 2 1 1 1 0 1 2 2 2 0 0 1 0'), 'message_reactions: as the message (Q-35: the Operations Head too)');
 
 -- ---- threads insert ---------------------------------------------------------------------------------
 select is(pg_temp.matrix($q$ insert into public.threads (record_type, record_id, page_key)
     values ('task', 'd0000000-0000-4000-8000-000000000001', 'tasks') $q$),
-  pg_temp.want('1 1 1 42501 42501 42501 42501 1 1 1 42501 42501 42501 42501'),
-  'threads insert (note): everyone who reads the task');
+  pg_temp.want('1 1 1 1 42501 42501 42501 1 1 1 42501 42501 42501 42501'),
+  'threads insert (note): everyone who reads the task (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ insert into public.threads (record_type, record_id, page_key, type)
     values ('task', 'd0000000-0000-4000-8000-000000000001', 'tasks', 'instruction') $q$),
-  pg_temp.want('1 1 1 42501 42501 42501 42501 1 1 42501 42501 42501 42501 42501'),
-  'threads insert (instruction, owner by default): readers in a raiser role; the Employee starts notes only');
+  pg_temp.want('1 1 1 1 42501 42501 42501 1 1 42501 42501 42501 42501 42501'),
+  'threads insert (instruction, owner by default): readers in a raiser role; the Employee starts notes only (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ insert into public.threads (record_type, record_id, page_key, type, assignee_id)
     values ('task', 'd0000000-0000-4000-8000-000000000001', 'tasks', 'instruction', 'a0000000-0000-4000-8000-000000000011') $q$),
   pg_temp.everyone('42501'), 'threads insert: an owner who cannot read the task (HR) is refused for everyone');
@@ -158,8 +158,8 @@ select is(pg_temp.matrix($q$ insert into public.threads (record_type, record_id,
 -- ---- thread_messages insert -------------------------------------------------------------------------
 select is(pg_temp.matrix($q$ insert into public.thread_messages (thread_id, author_id, body)
     values ('09000000-0000-4000-8000-000000000001', public.current_person_id(), 'Noted') $q$),
-  pg_temp.want('1 1 1 42501 42501 42501 42501 1 1 1 42501 42501 42501 42501'),
-  'thread_messages insert: everyone who reads the remark replies (N22); Talent, a participant only, does not');
+  pg_temp.want('1 1 1 1 42501 42501 42501 1 1 1 42501 42501 42501 42501'),
+  'thread_messages insert: everyone who reads the remark replies (N22); Talent, a participant only, does not (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ insert into public.thread_messages (thread_id, author_id, body)
     values ('09000000-0000-4000-8000-000000000004', public.current_person_id(), 'Noted') $q$),
   pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501'),
@@ -175,8 +175,8 @@ select is(pg_temp.matrix($q$ insert into public.thread_messages (thread_id, auth
 -- ---- thread_participants insert ---------------------------------------------------------------------
 select is(pg_temp.matrix($q$ insert into public.thread_participants (thread_id, person_id, role)
     values ('09000000-0000-4000-8000-000000000001', public.current_person_id(), 'watcher') $q$),
-  pg_temp.want('1 1 1 42501 42501 42501 42501 1 23505 23505 42501 42501 42501 42501'),
-  'thread_participants insert: readers watch (the TL and the Employee are in already)');
+  pg_temp.want('1 1 1 1 42501 42501 42501 1 23505 23505 42501 42501 42501 42501'),
+  'thread_participants insert: readers watch (the TL and the Employee are in already) (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ insert into public.thread_participants (thread_id, person_id, role)
     values ('09000000-0000-4000-8000-000000000002', public.current_person_id(), 'assignee') $q$),
   pg_temp.everyone('42501'), 'thread_participants insert: only as a watcher');
@@ -188,7 +188,7 @@ select is(pg_temp.matrix($q$ insert into public.thread_participants (thread_id, 
 -- ---- message_reactions insert -----------------------------------------------------------------------
 select is(pg_temp.matrix($q$ insert into public.message_reactions (message_id, person_id, emoji)
     values ('09100000-0000-4000-8000-000000000001', public.current_person_id(), 'thumbs_up') $q$),
-  pg_temp.want('1 1 1 42501 42501 42501 42501 1 1 1 42501 42501 42501 42501'), 'message_reactions insert: readers of the message');
+  pg_temp.want('1 1 1 1 42501 42501 42501 1 1 1 42501 42501 42501 42501'), 'message_reactions insert: readers of the message (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ insert into public.message_reactions (message_id, person_id, emoji)
     values ('09100000-0000-4000-8000-000000000001', public.current_person_id(), 'ok') $q$),
   pg_temp.everyone('42501'), 'message_reactions insert: only ack, thumbs_up and eyes (spec)');
@@ -199,13 +199,13 @@ select is(pg_temp.matrix($q$ insert into public.message_reactions (message_id, p
 
 -- ---- updates ----------------------------------------------------------------------------------------
 select is(pg_temp.matrix($q$ update public.threads set priority = 'high' where id = '09000000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('1 1 1 0 0 0 0 42501 1 42501 0 0 0 0'),
-  'threads update (priority): top, the raiser (TL) and the owner''s line (DMH); not the AM or the owner');
+  pg_temp.want('1 1 1 42501 0 0 0 42501 1 42501 0 0 0 0'),
+  'threads update (priority): top, the raiser (TL) and the owner''s line (DMH); not the AM or the owner (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ update public.threads set anchor = 'row:x' where id = '09000000-0000-4000-8000-000000000001' $q$),
   pg_temp.everyone('42501'), 'threads update: record, page and anchor are not granted');
 select is(pg_temp.matrix($q$ update public.threads set status = 'cancelled' where id = '09000000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('42501 42501 42501 0 0 0 0 42501 42501 42501 0 0 0 0'),
-  'threads update: an answered remark cannot be cancelled (only open, by the raiser; 05_status)');
+  pg_temp.want('42501 42501 42501 42501 0 0 0 42501 42501 42501 0 0 0 0'),
+  'threads update: an answered remark cannot be cancelled (only open, by the raiser; 05_status) (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ update public.thread_messages set body = 'Please add captions to the three posts'
     where id = '09100000-0000-4000-8000-000000000001' $q$),
   pg_temp.want('0 0 0 0 0 0 0 0 1 0 0 0 0 0'), 'thread_messages update: the author edits their own message');

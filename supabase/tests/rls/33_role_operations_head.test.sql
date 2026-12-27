@@ -1,6 +1,6 @@
 -- P1-T07: row level security as the Operations Head (`operations_head`), docs/04 §8 matrix for one of the 14 roles.
--- Signed in as Dev Test (04), Management; Studio and Tech by access_grants; reports to the Business Head.
--- docs/04 §1 reach: Units and departments granted in access_grants (the Script's department-wise access).
+-- Signed in as Dev Test (04), Management; reports to the Business Head. Two old grants (Studio, Tech) in the seed.
+-- docs/04 §1 reach: all four units that work for clients, by role (Q-35; compared with grants in 92_operations_head_units).
 --
 -- One file per role (30_role_founder .. 43_role_portal_admin, same layout in each). In order:
 --   1. the seed alone (supabase/seed.sql on seed/reference.sql): rows this role reads in every table and
@@ -164,15 +164,15 @@ end $$;
 select is((select role::text from public.people where id = pg_temp.me()), 'operations_head', 'the signed-in person holds the role of this file');
 
 -- ==== 1. The seed alone (docs/04 §8 item 1) ====================================================
-select is((pg_temp.seen(pg_temp.me()))::text, 'access_grants=2 alert_rules=all business_units=all departments=all kpi_definitions=all people=14 qc_templates=all role_profiles=all sectors=all services=all settings=all sheet_template_columns=all sheet_templates=all studio_categories=all tasks=1',
+select is((pg_temp.seen(pg_temp.me()))::text, 'access_grants=2 alert_rules=all business_units=all departments=all kpi_definitions=all people=14 qc_templates=all role_profiles=all sectors=all services=all settings=all sheet_template_columns=all sheet_templates=all studio_categories=all tasks=17',
   '§8.1 rows read per table and view of public, seed only (reference tables: all = every row)');
 select is((pg_temp.value(pg_temp.me(), 'select string_agg(slug, '' '' order by slug) from public.brands'))::text, '',
   '§8.1 brands, by slug');
 select is((pg_temp.value(pg_temp.me(), 'select string_agg(code, '' '' order by code) from public.opportunities'))::text, '',
   '§8.1 opportunities, by code');
-select is((pg_temp.value(pg_temp.me(), 'select count(*) || '': '' || coalesce(string_agg(substr(key, 4), '' '' order by key), '''') from public.tasks'))::text, '1: 1037',
+select is((pg_temp.value(pg_temp.me(), 'select count(*) || '': '' || coalesce(string_agg(substr(key, 4), '' '' order by key), '''') from public.tasks'))::text, '17: 1001 1002 1003 1004 1005 1006 1007 1008 1009 1010 1011 1012 1013 1026 1027 1028 1037',
   '§8.1 tasks: count, then keys KG-<n>');
-select is(((select count(*) filter (where s.r = '1') || ': ' || coalesce(string_agg(substr(s.key, 4), ' ' order by s.key) filter (where s.r = '1'), '') || coalesce(' refused: ' || string_agg(substr(s.key, 4) || '=' || s.r, ' ' order by s.key) filter (where s.r not in ('0', '1')), '') from (select t.key, pg_temp.run_as(pg_temp.me(), format('update public.tasks set title = title where key = %L', t.key)) as r from public.tasks t) s))::text, '1: 1037',
+select is(((select count(*) filter (where s.r = '1') || ': ' || coalesce(string_agg(substr(s.key, 4), ' ' order by s.key) filter (where s.r = '1'), '') || coalesce(' refused: ' || string_agg(substr(s.key, 4) || '=' || s.r, ' ' order by s.key) filter (where s.r not in ('0', '1')), '') from (select t.key, pg_temp.run_as(pg_temp.me(), format('update public.tasks set title = title where key = %L', t.key)) as r from public.tasks t) s))::text, '17: 1001 1002 1003 1004 1005 1006 1007 1008 1009 1010 1011 1012 1013 1026 1027 1028 1037',
   '§8.1 tasks this role may update (a no-op update of each task, one statement per task; round 3, QA Q-2): count, then keys, then any refused by a guard (key=SQLSTATE)');
 
 -- ==== 2. QA P1-T03 rounds 1 to 3 ===============================================================
@@ -279,8 +279,8 @@ insert into public.monthly_deliverables (id, brand_id, sow_item_id, month, plann
 
 create temp table qa (k int primary key, label text not null, q text not null, want text) on commit drop;
 insert into qa (k, label, q, want) values
- (0, 'R01 brands rows', 'select 1 from public.brands', '2'),
- (1, 'R02 sample-skincare: TL and DMH through the draft contract''s social media line; HR''s grant expired', 'select 1 from public.brands where slug = ''sample-skincare''', '0'),
+ (0, 'R01 brands rows', 'select 1 from public.brands', '3'),
+ (1, 'R02 sample-skincare: TL and DMH through the draft contract''s social media line; HR''s grant expired', 'select 1 from public.brands where slug = ''sample-skincare''', '1'),
  (2, 'R03 mock-motors: ended contract gives DMH nothing; talent observer sees it', 'select 1 from public.brands where slug = ''mock-motors''', '0'),
  (3, 'R04 test-threads: ended line gives nothing; exec''s live grant', 'select 1 from public.brands where slug = ''test-threads''', '0'),
  (4, 'R05 demo-foods: admin''s ended membership gives nothing; OH via Studio line', 'select 1 from public.brands where slug = ''demo-foods''', '1'),
@@ -293,11 +293,11 @@ insert into qa (k, label, q, want) values
  (11, 'R12 contracts rows', 'select 1 from public.contracts where number like ''QA-%''', '0'),
  (12, 'R13 contracts_public monthly_fee shown', 'select 1 from public.contracts_public where number like ''QA-%'' and monthly_fee is not null', '0'),
  (13, 'R14 contracts_public one_time_fee and performance_terms shown (K2)', 'select 1 from public.contracts_public where number = ''QA-K2'' and one_time_fee is not null and performance_terms is not null', '0'),
- (14, 'R15 contract_services rows (fee audience plus brand readers, not Sales Ops)', 'select 1 from public.contract_services where id::text like ''92%''', '3'),
- (15, 'R16 contract_services_public rows with brand and service name', 'select 1 from public.contract_services_public where id::text like ''92%'' and brand_id is not null and service_name is not null', '3'),
+ (14, 'R15 contract_services rows (fee audience plus brand readers, not Sales Ops)', 'select 1 from public.contract_services where id::text like ''92%''', '5'),
+ (15, 'R16 contract_services_public rows with brand and service name', 'select 1 from public.contract_services_public where id::text like ''92%'' and brand_id is not null and service_name is not null', '5'),
  (16, 'R17 contract_services_public monthly_fee shown', 'select 1 from public.contract_services_public where id::text like ''92%'' and monthly_fee is not null', '0'),
- (17, 'R18 sows rows', 'select 1 from public.sows where id::text like ''97%''', '1'),
- (18, 'R19 sow_items rows', 'select 1 from public.sow_items where id::text like ''98%''', '2'),
+ (17, 'R18 sows rows', 'select 1 from public.sows where id::text like ''97%''', '2'),
+ (18, 'R19 sow_items rows', 'select 1 from public.sow_items where id::text like ''98%''', '3'),
  (19, 'R20 monthly_deliverables rows (docs/04 §3 SOW: Sales Ops none)', 'select 1 from public.monthly_deliverables where id::text like ''99%''', '2'),
  (20, 'R21 opportunities rows', 'select 1 from public.opportunities', '0'),
  (21, 'R22 opportunities OPP-0001 and OPP-0005 (exec owns neither)', 'select 1 from public.opportunities where code in (''OPP-0001'', ''OPP-0005'')', '0'),
@@ -308,7 +308,7 @@ insert into qa (k, label, q, want) values
  (26, 'R27 proposal_follow_ups rows', 'select 1 from public.proposal_follow_ups where id::text like ''99%''', '0'),
  (27, 'R28 growth_plans rows (TL prepared it)', 'select 1 from public.growth_plans where id::text like ''99%''', '0'),
  (28, 'R29 calls rows (sales call on OPP-0002, account review on test-threads)', 'select 1 from public.calls where id::text like ''99%''', '0'),
- (29, 'R30 onboarding_items rows (sample-skincare)', 'select 1 from public.onboarding_items where item_code = ''qa_kickoff''', '0'),
+ (29, 'R30 onboarding_items rows (sample-skincare)', 'select 1 from public.onboarding_items where item_code = ''qa_kickoff''', '1'),
  (30, 'R31 invoices rows', 'select 1 from public.invoices where number like ''QA-%''', '0'),
  (31, 'R32 payments rows', 'select 1 from public.payments where id::text like ''96%''', '0'),
  (32, 'R33 people rows (directory)', 'select id, full_name, role, work_phone from public.people', '14'),
@@ -605,7 +605,7 @@ select is((pg_temp.run_as(pg_temp.me(), 'select 1 from public.people_private_pub
 -- ==== 4. Tasks outside its scope (docs/04 §8 item 3) =========================================
 select is((pg_temp.run_as(pg_temp.me(), 'update public.tasks set title = title where key = ''KG-1040'''))::text, '0',
   '§8.3 update KG-1040 (outside this role''s scope: 0 rows or refused)');
-select is((pg_temp.run_as(pg_temp.me(), 'update public.tasks set title = title where key = ''KG-1009'''))::text, '0',
+select is((pg_temp.run_as(pg_temp.me(), 'update public.tasks set title = title where key = ''KG-1009'''))::text, '1',
   '§8.3 update KG-1009 (the Team Lead''s own task, social media)');
 select is((pg_temp.run_as(pg_temp.me(), 'update public.tasks set due_at = due_at + interval ''1 day'' where key = ''KG-1037'''))::text, 'G42501',
   '§8.3 the assignee of KG-1037 (own task) cannot move its due date (docs/04 §4: status fields only)');

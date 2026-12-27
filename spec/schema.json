@@ -2029,7 +2029,7 @@
   {
    "name": "access_grants",
    "module": "Organisation",
-   "purpose": "Extra reach beyond a role's default, e.g. the Operations Head's units or an employee added to a brand.",
+   "purpose": "Extra reach beyond a role's default, e.g. an employee added to a brand. An Operations Head needs none for the units that work for clients.",
    "nk": null,
    "when": "On an approved access request or a remit change",
    "rls": "Person reads own. Founder, Business Head, Portal Admin read all. Writes through approved access requests only.",
@@ -2934,7 +2934,7 @@
    "purpose": "Every client brand and Kiganto's own internal brands.",
    "nk": "slug",
    "when": "At win; health weekly",
-   "rls": "Founder, Business Head, Head of Sales: all. Digital Marketing Head and Operations Head: brands their units serve. Account Manager: own brands. Team Lead: brands with a service of their department. Employee: brands they are a member of.",
+   "rls": "Founder, Business Head, Head of Sales: all. Digital Marketing Head: brands their unit serves. Operations Head: brands that any unit working for clients serves. Account Manager: own brands. Team Lead: brands with a service of their department. Employee: brands they are a member of.",
    "bare": false,
    "columns": [
     {

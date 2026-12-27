@@ -285,8 +285,8 @@ select is(array[
   array['ok', 'ok', 'ok', 'reopened'],
   'control (docs/03 §1): a reader who watches may still reopen a resolved remark');
 select is(pg_temp.matrix(format($q$ update public.threads set status = 'resolved' where id = %L $q$, pg_temp.id('r'))),
-  pg_temp.want('1 1 1 0 0 0 0 42501 1 42501 0 0 0 0'),
-  'L-2: reopened -> resolved: the raiser or a manager of the record''s owner, as from open (round 1: nobody)');
+  pg_temp.want('1 1 1 42501 0 0 0 42501 1 42501 0 0 0 0'),
+  'L-2: reopened -> resolved: the raiser or a manager of the record''s owner, as from open (round 1: nobody) (Q-35: the Operations Head too)');
 select is(array[
     pg_temp.val('a0000000-0000-4000-8000-000000000009', format($q$ select can_resolve || ' ' || can_reopen from public.thread_rights(%L) $q$, pg_temp.id('r'))),
     pg_temp.val('a0000000-0000-4000-8000-000000000010', format($q$ select can_resolve || ' ' || can_mark_done from public.thread_rights(%L) $q$, pg_temp.id('r'))),

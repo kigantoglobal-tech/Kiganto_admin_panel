@@ -44,6 +44,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 const JAI = "a0000000-0000-4000-8000-000000000010";
 const U = "b0000000-0000-4000-8000-000000000001";
+const SHARED = "b0000000-0000-4000-8000-000000000002";
 
 const POST = {
   scope: "department",
@@ -123,7 +124,8 @@ beforeEach(() => {
     cut: false,
   });
   load.loadUnits.mockResolvedValue([
-    { id: U, name: "Agency", departments: [] },
+    { id: U, code: "agency", name: "Agency", departments: [] },
+    { id: SHARED, code: "shared", name: "Shared functions", departments: [] },
   ]);
   load.loadManagerChoices.mockResolvedValue([]);
   load.loadGrants.mockResolvedValue([]);
@@ -272,7 +274,7 @@ describe("/admin/people-roles", () => {
     expect(screen.getByLabelText("Manager")).toHaveValue("m1");
   });
 
-  it("HR sees no access; the Founder ends it, and gives units to an Operations Head only", async () => {
+  it("HR sees no access; the Founder ends it, and gives an Operations Head only what the role does not", async () => {
     load.loadGrants.mockResolvedValue([
       {
         id: "g1",
@@ -297,7 +299,13 @@ describe("/admin/people-roles", () => {
     cleanup();
     people.loadPerson.mockResolvedValue(jai({ role: "operations_head" }));
     await page({ person: JAI });
-    expect(screen.getByLabelText("Unit or department")).toBeVisible();
+    const more = screen.getByLabelText("Unit or department");
+    expect(
+      [...more.querySelectorAll("option")].map((option) => option.textContent),
+    ).toEqual(["Choose what to oversee", "Shared functions, the whole unit"]);
+    expect(
+      screen.getByText(/^By role, an Operations Head oversees every unit but/),
+    ).toBeVisible();
   });
 
   it("shows who changed what and when, and says when it could not be read", async () => {

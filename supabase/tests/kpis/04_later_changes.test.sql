@@ -42,6 +42,10 @@ create function pg_temp.now_is(p_code text, p_subject text default 'company') re
 set local session_replication_role = replica;
 update public.departments set created_at = pg_temp.at('01-01 09:00'), lead_person_id = null;
 update public.access_grants set created_at = pg_temp.at('01-01 09:00');
+-- This file is about who oversaw what then: an Operations Head with Studio and Tech by grant, so without the four units of the
+-- role (Q-35), which hold every one of these records (they are counted in 02_management_kpis and rls/92_operations_head_units).
+create or replace function private.works_for_clients(p_unit_code text) returns boolean
+  language sql immutable set search_path = public, pg_temp as $$ select false $$;
 update public.brands set status = 'paused';
 insert into public.people (id, work_email, full_name, role, unit_id, department_id, employment_status, joined_on, working_days, created_at)
 select pg_temp.i(c), 'p4t01l.' || c || '@kigantoglobal.test', 'Kpi ' || c, r::public.app_role, pg_temp.unit(u), pg_temp.dept(d), 'active', '2024-01-01', w::int[], pg_temp.at('01-01 09:00')

@@ -127,7 +127,7 @@ select is(
 --   home department: founder, bh, oh management; hos, exec sales; ops sales_ops; am account_management;
 --     tl, emp social_media; hr hr; talent talent; fin finance; dmh and admin none.
 --   work departments: dmh {social_media, performance_ads, seo, influencer} (home unit agency, which they
---     head); oh {studio, tech} (unit grants f..01, f..02); tl {social_media} (home, and they lead it);
+--     head); oh {agency, studio, ai_studio, tech} (by role, Q-35); tl {social_media} (home, and they lead it);
 --     everyone else none. Led departments count for Team Leads only (round 2), so the Founder,
 --     Head of Sales, HR, Talent and Finance, who are named as leads in the seed, get nothing from it.
 --   brands (can_see_brand): founder, bh, hos, ops, fin all six; am b1-b4 (its AM); tl b1 b2 b4 b6;
@@ -164,26 +164,26 @@ create temp table threads_t (t text) on commit drop;
 insert into threads_t values ('threads'), ('thread_messages'), ('thread_participants'), ('message_reactions');
 -- Each of the four rows is read by the readers of task 1, and by nobody else.
 select is(array(select t || ': ' || pg_temp.matrix(format('select 1 from public.%I', t)) from threads_t order by t),
-  pg_temp.each(array(select t from threads_t), ': ' || pg_temp.want('1 1 1 0 0 0 0 1 1 1 0 0 0 0')),
-  'threads: the remark, its message, participant and reaction are read by the readers of task 1 (P1-T09)');
+  pg_temp.each(array(select t from threads_t), ': ' || pg_temp.want('1 1 1 1 0 0 0 1 1 1 0 0 0 0')),
+  'threads: the remark, its message, participant and reaction are read by the readers of task 1 (P1-T09) (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ insert into public.threads (record_type, record_id, page_key, record_label)
     values ('task', 'd0000000-0000-4000-8000-000000000001', 'tasks', 'KG-1001') $q$),
-  pg_temp.want('1 1 1 42501 42501 42501 42501 1 1 1 42501 42501 42501 42501'),
-  'threads insert (a note on task 1): its readers; everyone else refused (P1-T09)');
+  pg_temp.want('1 1 1 1 42501 42501 42501 1 1 1 42501 42501 42501 42501'),
+  'threads insert (a note on task 1): its readers; everyone else refused (P1-T09) (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ insert into public.thread_messages (thread_id, author_id, body)
     values ('22000000-0000-4000-8000-000000000001', public.current_person_id(), 'x') $q$),
-  pg_temp.want('1 1 1 42501 42501 42501 42501 1 1 1 42501 42501 42501 42501'),
-  'thread_messages insert (a reply in one''s own name): the remark''s readers (P1-T09)');
+  pg_temp.want('1 1 1 1 42501 42501 42501 1 1 1 42501 42501 42501 42501'),
+  'thread_messages insert (a reply in one''s own name): the remark''s readers (P1-T09) (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ insert into public.thread_participants (thread_id, person_id, role)
     values ('22000000-0000-4000-8000-000000000001', public.current_person_id(), 'watcher') $q$),
-  pg_temp.want('1 1 1 42501 42501 42501 42501 1 23505 1 42501 42501 42501 42501'),
-  'thread_participants insert (oneself as watcher): the remark''s readers; the TL is in already as the raiser (P1-T09)');
+  pg_temp.want('1 1 1 1 42501 42501 42501 1 23505 1 42501 42501 42501 42501'),
+  'thread_participants insert (oneself as watcher): the remark''s readers; the TL is in already as the raiser (P1-T09) (Q-35: the Operations Head too)');
 select is(array[pg_temp.matrix($q$ insert into public.message_reactions (message_id, person_id, emoji)
                     values ('22010000-0000-4000-8000-000000000001', public.current_person_id(), 'ack') $q$),
                  pg_temp.matrix($q$ insert into public.message_reactions (message_id, person_id, emoji)
                     values ('22010000-0000-4000-8000-000000000001', public.current_person_id(), 'up') $q$)],
-  array[pg_temp.want('1 1 1 42501 42501 42501 42501 1 1 1 42501 42501 42501 42501'), pg_temp.everyone('42501')],
-  'message_reactions insert (one''s own ''ack''): the remark''s readers; an emoji outside ack, thumbs_up, eyes: nobody (P1-T09 round 2, QA I-2)');
+  array[pg_temp.want('1 1 1 1 42501 42501 42501 1 1 1 42501 42501 42501 42501'), pg_temp.everyone('42501')],
+  'message_reactions insert (one''s own ''ack''): the remark''s readers; an emoji outside ack, thumbs_up, eyes: nobody (P1-T09 round 2, QA I-2) (Q-35: the Operations Head too)');
 select is(array(select t || ': ' || pg_temp.matrix(format('update public.%I set person_id = person_id', t))
                 from threads_t where t in ('thread_participants', 'message_reactions') order by t)
           || array(select 'threads: ' || pg_temp.matrix('update public.threads set anchor = anchor'))
@@ -260,7 +260,7 @@ insert into public.alert_events (id, alert_id, kind) values
 -- AL2: top; the owner's line (hr); the Portal Admin (an integration rule). The record does not exist.
 -- AL3: top; the owner's line (hos); readers of b5 (hos, ops, fin).
 select is(pg_temp.matrix('select 1 from public.alerts'),
-  pg_temp.want('3 3 1 0 1 0 1 2 1 1 1 0 1 1'), 'alerts: owner and line, top, Portal Admin for integration rules, readers of the record');
+  pg_temp.want('3 3 1 1 1 0 1 2 1 1 1 0 1 1'), 'alerts: owner and line, top, Portal Admin for integration rules, readers of the record (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ insert into public.alerts (rule_code, dedupe_key, record_type, owner_id, severity, title, detail, link_path)
     values ('task_overdue', 't04-x', 'task', public.current_person_id(), 'low', 'x', 'x', '/') $q$),
   pg_temp.everyone('42501'), 'alerts insert: the alert engine only (G-16)');
@@ -278,7 +278,7 @@ select is(pg_temp.matrix($q$ update public.alerts set owner_id = 'a0000000-0000-
 select is(pg_temp.matrix($q$ update public.alerts set owner_id = 'a0000000-0000-4000-8000-000000000012' where id = '22300000-0000-4000-8000-000000000001' $q$),
   pg_temp.want('22023 22023 42501 0 0 0 0 0 42501 42501 0 0 0 0'), 'L-2: handing AL1 to someone who cannot read its task: refused for everyone');
 select is(pg_temp.matrix('select 1 from public.alert_events'),
-  pg_temp.want('2 2 1 0 0 0 0 1 1 1 1 0 0 1'), 'alert_events: as the alert');
+  pg_temp.want('2 2 1 1 0 0 0 1 1 1 1 0 0 1'), 'alert_events: as the alert (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ insert into public.alert_events (alert_id, kind) values ('22300000-0000-4000-8000-000000000001', 'note') $q$),
   pg_temp.everyone('42501'), 'alert_events insert: the alert engine only');
 select is(pg_temp.matrix('update public.alert_events set note = note'), pg_temp.everyone('42501'), 'alert_events update: nobody (no UPDATE grant since P1-T07 round 2, security M-1: refused, not 0 rows)');

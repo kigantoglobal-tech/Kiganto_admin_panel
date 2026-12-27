@@ -346,7 +346,7 @@ select pg_temp.w(6), 'Fictional open task', d.id, pg_temp.b(1), pg_temp.id('tl')
 from public.departments d where d.code = 'social_media';
 insert into public.studio_items (id, brand_id, type, title, owner_id, due_on, stage) values (pg_temp.w(9), pg_temp.b(1), 'design', 'Fictional design', pg_temp.id('emp'), current_date, 'brief');
 select is(pg_temp.matrix(format('update public.tasks set sow_item_id = %L where id = %L', pg_temp.l(10), pg_temp.w(6))),
-  pg_temp.want('1,1,1,0,0,0,0,1,1,42501,0,0,0,0'), 'a task: the Founder (P2-T11), the Business Head, the Digital Marketing Head, the brand''s Account Manager and the Team Lead who may edit it; not its assignee');
+  pg_temp.want('1,1,1,1,0,0,0,1,1,42501,0,0,0,0'), 'a task: the Founder (P2-T11), the Business Head, the Digital Marketing Head, the Operations Head (Q-35), the brand''s Account Manager and the Team Lead who may edit it; not its assignee');
 -- Without the Account Manager: today they may, P3-T05 leaves a post to the Social team.
 select is(replace(replace(pg_temp.matrix(format('update public.content_items set sow_item_id = %L where id = %L', pg_temp.l(11), pg_temp.w(1))), 'am 1 | ', ''), 'am 42501 | ', ''),
   replace(pg_temp.want('1,1,1,0,0,0,0,x,1,1,0,0,0,0'), 'am x | ', ''), 'a post: those who edit it');

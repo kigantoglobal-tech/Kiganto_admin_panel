@@ -261,7 +261,7 @@ create table public.access_grants (
   updated_by uuid default current_person_id()
 );
 alter table public.access_grants enable row level security;
-comment on table public.access_grants is 'Extra reach beyond a role''s default, e.g. the Operations Head''s units or an employee added to a brand.';
+comment on table public.access_grants is 'Extra reach beyond a role''s default, e.g. an employee added to a brand. An Operations Head needs none for the units that work for clients.';
 comment on column public.access_grants.id is 'Primary key [filled by: sys]';
 comment on column public.access_grants.person_id is 'Who gets access [filled by: admin, tl, sys]';
 comment on column public.access_grants.scope_type is 'unit, department, brand or project [filled by: admin, tl, sys]';

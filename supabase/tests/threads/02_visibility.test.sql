@@ -92,9 +92,9 @@ select is(pg_temp.matrix($q$ select 1 from pg_temp.t09_records r
     where public.can_see_thread_record(r.rt, r.id, null) is distinct from public.can_see_record(r.rt, r.id) $q$),
   pg_temp.everyone('0'), 'record remarks: can_see_thread_record = can_see_record for all 74 records and 14 users');
 select is(pg_temp.matrix($q$ select 1 from public.tasks t where public.can_see_thread_record('task', t.id, null) $q$),
-  pg_temp.want('40 40 16 1 14 4 3 21 20 15 4 2 2 1'), 'task remarks: the 40 seeded tasks, as tasks_select (15_work; the AM 21 since P1-T04b''s seed made it b5''s and b6''s AM)');
+  pg_temp.want('40 40 16 17 14 4 3 21 20 15 4 2 2 1'), 'task remarks: the 40 seeded tasks, as tasks_select (15_work; the AM 21 since P1-T04b''s seed made it b5''s and b6''s AM) (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ select 1 where public.can_see_thread_record('task', 'd0000000-0000-4000-8000-000000000001', null) $q$),
-  pg_temp.want('1 1 1 0 0 0 0 1 1 1 0 0 0 0'), 'task 1 (KG-1001): Founder, BH, DMH, AM, TL, Employee');
+  pg_temp.want('1 1 1 1 0 0 0 1 1 1 0 0 0 0'), 'task 1 (KG-1001): Founder, BH, DMH, AM, TL, Employee (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ select 1 where public.can_see_thread_record('person', 'a0000000-0000-4000-8000-000000000010', null) $q$),
   pg_temp.want('0 0 0 0 0 0 0 0 0 0 1 0 0 0'),
   'person remark on the Employee: HR only, as P1-T04''s content check for a person (people_private''s readers; not self, the line or the Founder)');
@@ -159,15 +159,15 @@ insert into public.thread_participants (thread_id, person_id, role) values
   ('09000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000012', 'watcher'),
   ('09000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000012', 'watcher');
 select is(pg_temp.matrix($q$ select 1 where public.can_see_record('thread', '09000000-0000-4000-8000-000000000001') $q$),
-  pg_temp.want('1 1 1 0 0 0 0 1 1 1 0 0 0 0'), 'can_see_record(''thread''): the readers of the remark''s record');
+  pg_temp.want('1 1 1 1 0 0 0 1 1 1 0 0 0 0'), 'can_see_record(''thread''): the readers of the remark''s record (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ select 1 from public.threads $q$),
-  pg_temp.want('1 1 1 0 0 0 0 1 1 1 1 0 0 0'),
-  'threads_select: as the record (the task remark for its readers, the person remark for HR); Talent, a participant of both, reads neither (no widening)');
+  pg_temp.want('1 1 1 1 0 0 0 1 1 1 1 0 0 0'),
+  'threads_select: as the record (the task remark for its readers, the person remark for HR); Talent, a participant of both, reads neither (no widening) (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ select 1 from public.threads t
     where public.can_see_thread(t.id) is distinct from public.can_see_record('thread', t.id) $q$),
   pg_temp.everyone('0'), 'can_see_thread = can_see_record(''thread'')');
 select is(pg_temp.matrix($q$ select 1 from public.thread_participants $q$),
-  pg_temp.want('1 1 1 0 0 0 0 1 1 1 1 0 0 0'), 'thread_participants: as the remark');
+  pg_temp.want('1 1 1 1 0 0 0 1 1 1 1 0 0 0'), 'thread_participants: as the remark (Q-35: the Operations Head too)');
 
 -- ---- the seam ---------------------------------------------------------------------------------------
 select is(

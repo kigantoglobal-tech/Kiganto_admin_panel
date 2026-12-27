@@ -9,7 +9,7 @@ The access rules are enforced in Postgres with row level security (RLS) on every
 | `founder` | Founder | Everything, reading and writing (§3 note 15), except `people_private` content (sees `documents_complete` only) |
 | `business_head` | Business Head | Everything, reading and writing (§3 note 15), except `people_private` |
 | `digital_marketing_head` | Head of the Agency unit | Agency unit: its departments, brands with an Agency service, Agency people |
-| `operations_head` | Operations Head | Units and departments granted in `access_grants` (the Script's department-wise access) |
+| `operations_head` | Operations Head | All four units that work for clients (Agency, Studio, AI Studio, Tech): their departments, tasks and projects, and the brands with a service of theirs (note ²³). Not Management and Shared functions |
 | `sales_head` | Head of Sales | All opportunities, all brands (commercial view), sales, sales ops and account management people |
 | `sales_exec` | Sales executive | Own opportunities and calls |
 | `sales_ops` | Sales Operations / CRM coordinator | All opportunities (no contract fees), lead routing |
@@ -31,7 +31,7 @@ What each number counts is in `private.home_facts`, and which role has it in `pr
 |---|---|
 | Founder, Business Head | Symmetric four-unit grid (Agency, Studio, AI Studio, Tech): a few KPIs with the way to the unit's scorecard, health of its client brands, overdue tasks, alerts by severity, pipeline, monthly fees booked. Below: what waits for my decision, by kind; what changed in the last 7 days; work across the company; decisions past their date; weekly summaries |
 | Digital Marketing Head | Agency departments side by side, Agency brands by health, ad spend against cap today, reports due |
-| Operations Head | Delivery board across granted units: overdue, blockers by age, handoffs waiting, weekly summaries status |
+| Operations Head | Delivery board across the four units: overdue, blockers by age, handoffs waiting, weekly summaries status |
 | Head of Sales | Pipeline by stage with days in stage, calls this week without owner, proposals waiting, SOWs not signed, invoices not sent |
 | Sales executive, Sales Ops | My leads and follow-ups today; routing queue (Sales Ops) |
 | Account Manager | My brands with health, this month's deliverables, client issues, reports due, renewals |
@@ -44,7 +44,7 @@ What each number counts is in `private.home_facts`, and which role has it in `pr
 
 ## 3. Module access matrix
 
-R = read, W = write, O = own records only, S = scoped (own brands, own department, granted units), — = none. Column fees, contact details and `pii` columns have their own column-level rules in §6.
+R = read, W = write, O = own records only, S = scoped (own brands, own department, the units they oversee), — = none. Column fees, contact details and `pii` columns have their own column-level rules in §6.
 
 | Module | Founder¹⁵ | BH¹⁵ | DMH | Ops | Sales head | Sales | Sales ops | AM | TL | Emp | HR | Talent | Finance | Admin |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -136,6 +136,8 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 
 ²² P5, 2026-12-27. Everyone but the Portal Admin may write their own daily update, the Founder, the Business Head and the heads included; the Founder and the Business Head need not (Q-12). The Portal Admin writes none, so none is asked: `people.daily_update_required` is never true for that role, whoever ticks it, and the policies refuse one by a direct call (`private.writes_daily_updates`). What somebody wrote before they got the role stays readable. The board, the reminder, the alert and KPI TL-04 read the same column.
 
+²³ User decision, 27 Dec 2026 (Q-35): the Operations Head oversees all four units, and nobody adds a grant for it. The role gives, for every unit in use but Management and Shared functions, exactly what a row in `access_grants` for that unit gives an Operations Head, reading and writing: `private.operations_unit_ids()` is asked by `private.unit_ids()` (what I reach), `private.unit_holders()` (who reaches a record) and `kpi.overseers()` (the role's own KPIs). So the ad spend and ad budgets of the Agency, creators' fees and client calls come with the work; contracts and fees, bills, deals, hiring, private data, HR requests, reviews and other people's daily updates do not. Assigning people to brands stays with the units they head (note ⁴). A unit added later is overseen from its first day, one no longer in use is not. Old grants go on working. Whoever covers for an Operations Head gets the units that person heads, as before, not these.
+
 ## 4. How RLS is written
 
 ### Helper functions
@@ -150,7 +152,7 @@ All are `security definer` with `search_path = public` and `stable`. They live i
 | `private.holds(roles)` | One of these roles, or Founder or Business Head, who hold every right (§3 note 15) |
 | `private.approves_own(person_id)` | True for the Founder and the Business Head: they approve work of their own |
 | `in_line_of(person_id)` | True if I am that person or above them in the `manager_id` chain (recursive, depth 6) |
-| `my_unit_ids()`, `my_department_ids()` | Home plus granted, plus led (`departments.lead_person_id`), plus delegated |
+| `my_unit_ids()`, `my_department_ids()` | Home plus granted, plus led (`departments.lead_person_id`), plus delegated; for the Operations Head also every unit that works for clients (`private.operations_unit_ids()`, note ²³) |
 | `can_see_brand(brand_id)` | top, or sales_head, or AM of the brand, or member, or the brand has a contract service whose department is mine, or DMH and the brand has an Agency service, or granted |
 | `can_see_project(project_id)`, `can_see_task(task_id)`, `can_see_opportunity(id)` | Same pattern |
 | `can_see_record(record_type, record_id)` | Dispatcher used by threads, alerts, notifications, attachments |
@@ -244,7 +246,7 @@ These are implemented as **views with `security_invoker = true`**, plus column g
 
 ## 7. New people and role changes
 
-Access is never granted by hand for a role's normal reach. Adding a person with a role (F27) gives them exactly the rows that role, unit and department allow, because every policy reads `people.role`, `unit_id`, `department_id` and `manager_id` live. Changing those columns changes access at once. Only reach beyond the role (the Operations Head's units, an employee added to a brand) needs `access_grants` or `brand_members`. The role profile's joiner checklist reminds the right person to add them.
+Access is never granted by hand for a role's normal reach. Adding a person with a role (F27) gives them exactly the rows that role, unit and department allow, because every policy reads `people.role`, `unit_id`, `department_id` and `manager_id` live. Changing those columns changes access at once. Only reach beyond the role (an employee added to a brand) needs `access_grants` or `brand_members`. The role profile's joiner checklist reminds the right person to add them.
 
 **Changing people** (Admin, People and roles; P4-T09). Role, unit, department, manager and last working day:
 
@@ -261,11 +263,11 @@ Access is never granted by hand for a role's normal reach. Adding a person with 
 - The new lead gets the department's handoffs, approvals, alerts, recurring work and KPIs at once. Open work, the people who report to them and the role stay with the former one, and Handover moves them. Both are told.
 - A department without a lead, or with one who left or no longer fits, is shown as a problem in words. A unit has a head "where one exists": without one its alerts go on to the Business Head.
 
-For everyone: a department belongs to its unit, a manager works here and does not report to the person, however many levels below, and the last Founder and the last Portal Admin who can sign in keep their role and access. Units and departments for an Operations Head to oversee are given by the Business Head or the Founder. Each change shows who made it and when; who is on notice is hidden from the Portal Admin (§6), and access from HR.
+For everyone: a department belongs to its unit, a manager works here and does not report to the person, however many levels below, and the last Founder and the last Portal Admin who can sign in keep their role and access. An Operations Head oversees the four units by role (§3 note 23); Management, Shared functions or one of their departments can be opened to them by the Business Head or the Founder, and that ends with the role. Each change shows who made it and when; who is on notice is hidden from the Portal Admin (§6), and access from HR.
 
 **Handing over work** (F24, `/handover`) gives nobody a right: every record moves as a single change by the same person would. HR therefore moves people, joiner items, candidates, performance reviews and covers, and sees only the number of tasks, brands and deals.
 
-HR, the Business Head and the Founder create people and joiner sheets; what the last two create needs no further approval, except that the Founder approves whoever becomes HR (§3 note 15). HR cannot by itself grant reach that belongs to others. In the New joiner panel such reach becomes `setup_requests`, approved by: the Business Head (department lead, units to oversee), the Founder (unit head), the Head of Sales (brands to a new Account Manager), the brand's Account Manager or the department's Team Lead (brands and projects to join), and Sales Operations (lead routing). Approval runs a `security definer` function that applies exactly that one change and audits it.
+HR, the Business Head and the Founder create people and joiner sheets; what the last two create needs no further approval, except that the Founder approves whoever becomes HR (§3 note 15). HR cannot by itself grant reach that belongs to others. In the New joiner panel such reach becomes `setup_requests`, approved by: the Business Head (department lead), the Founder (unit head), the Head of Sales (brands to a new Account Manager), the brand's Account Manager or the department's Team Lead (brands and projects to join), and Sales Operations (lead routing). Approval runs a `security definer` function that applies exactly that one change and audits it.
 
 **Google Sheets (F28).** `work_sheets`, `work_sheet_columns` and `work_sheet_rows` are read by the person, their line managers, HR, the Founder and the Business Head; Portal Admin reads only the status fields of `work_sheets` (view `work_sheet_status`). HR writes `work_sheets` and `work_sheet_columns`. Only the `sync-sheets` function writes `work_sheet_rows`. The same people get the same access in Google itself: the person edits; their manager and HR view. When a manager changes, `sheets-make` moves the reader permission at the next run.
 

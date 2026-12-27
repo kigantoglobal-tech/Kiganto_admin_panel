@@ -215,7 +215,7 @@ Monthly cost per person for brand profitability. Optional; Phase 4.
 
 ### access_grants
 
-Extra reach beyond a role's default, e.g. the Operations Head's units or an employee added to a brand.
+Extra reach beyond a role's default, e.g. an employee added to a brand. An Operations Head needs none for the units that work for clients.
 
 - **Updated:** On an approved access request or a remit change
 - **Who can see it (RLS):** Person reads own. Founder, Business Head, Portal Admin read all. Writes through approved access requests only.
@@ -307,7 +307,7 @@ The 28 Studio production categories (list to be confirmed).
 Every client brand and Kiganto's own internal brands.
 
 - **Updated:** At win; health weekly
-- **Who can see it (RLS):** Founder, Business Head, Head of Sales: all. Digital Marketing Head and Operations Head: brands their units serve. Account Manager: own brands. Team Lead: brands with a service of their department. Employee: brands they are a member of.
+- **Who can see it (RLS):** Founder, Business Head, Head of Sales: all. Digital Marketing Head: brands their unit serves. Operations Head: brands that any unit working for clients serves. Account Manager: own brands. Team Lead: brands with a service of their department. Employee: brands they are a member of.
 - **Import template:** `templates/import/brands.csv`
 
 | Column | Type | Rules | Who fills it | Meaning |

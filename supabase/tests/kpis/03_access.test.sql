@@ -67,9 +67,9 @@ create function pg_temp.readers(n int) returns text language sql as $$
 select is(pg_temp.readers(1), '1 1 0 0 0 0 0 0 0 0 1 0 0 0', 'company: the Founder, the Business Head and HR');
 select is(pg_temp.readers(2), '1 1 0 0 0 0 0 0 0 0 1 0 0 0', 'the Founder''s scorecard: the same three');
 select is(pg_temp.readers(3), '1 1 0 1 0 0 0 0 0 0 1 0 0 0', 'the Operations Head''s: also themself');
-select is(pg_temp.readers(4), '1 1 1 0 0 0 0 0 0 0 1 0 0 0', 'the Agency unit: also the Digital Marketing Head');
-select is(pg_temp.readers(5), '1 1 0 1 0 0 0 0 0 0 1 0 0 0', 'the Tech unit: also the Operations Head, by grant');
-select is(pg_temp.readers(6), '1 1 1 0 0 0 0 0 1 0 1 0 0 0', 'the Social media department: also its Team Lead and the DMH');
+select is(pg_temp.readers(4), '1 1 1 1 0 0 0 0 0 0 1 0 0 0', 'the Agency unit: also the Digital Marketing Head and the Operations Head');
+select is(pg_temp.readers(5), '1 1 0 1 0 0 0 0 0 0 1 0 0 0', 'the Tech unit: also the Operations Head');
+select is(pg_temp.readers(6), '1 1 1 1 0 0 0 0 1 0 1 0 0 0', 'the Social media department: also its Team Lead, the DMH and the Operations Head');
 select is(pg_temp.readers(7), '1 1 0 1 0 0 0 0 0 0 1 0 0 0', 'the Studio department: also the Operations Head');
 select is(pg_temp.readers(8), '1 1 1 0 0 0 0 0 1 1 1 0 0 0', 'an employee''s scorecard: themself and their line');
 select is(pg_temp.readers(9), '1 1 0 0 1 1 0 0 0 0 1 0 0 0', 'a sales executive''s: themself, the Head of Sales and up');
@@ -78,12 +78,12 @@ select is(pg_temp.readers(9), '1 1 0 0 1 1 0 0 0 0 1 0 0 0', 'a sales executive'
 select is((select array_agg(d.code order by d.code) from public.kpi_definitions d where d.unit = 'inr'), '{ADS-03,ADS-04,FND-04,SAL-06}'::text[], 'the KPIs in rupees; ADS-02 and ADS-05 are ratios of rupees');
 select is(pg_temp.readers(11), '1 1 0 0 0 0 0 0 0 0 0 0 0 0', 'FND-04, the value of all open deals: not HR');
 select is(pg_temp.readers(17), '1 1 0 0 0 0 0 0 0 0 0 0 0 0', 'SAL-06, the revenue booked: not HR');
-select is(array(select pg_temp.readers(n) from generate_series(12, 15) n order by n), array_fill('1 1 1 0 0 0 0 0 0 0 0 0 0 0'::text, array[4]), 'ADS-02 to ADS-05, ad money: not HR; the DMH as before');
-select is(pg_temp.readers(16), '1 1 1 0 0 0 0 0 0 0 1 0 0 0', 'ADS-06, a rate: HR too');
+select is(array(select pg_temp.readers(n) from generate_series(12, 15) n order by n), array_fill('1 1 1 1 0 0 0 0 0 0 0 0 0 0'::text, array[4]), 'ADS-02 to ADS-05, ad money: not HR; the DMH and the Operations Head, who oversee it');
+select is(pg_temp.readers(16), '1 1 1 1 0 0 0 0 0 0 1 0 0 0', 'ADS-06, a rate: HR too');
 create function pg_temp.targets(n int) returns text language sql as $$ select pg_temp.matrix(format('select target_value from public.kpi_targets where id = %L', pg_temp.m(n))) $$;
-select is(array[pg_temp.targets(21), pg_temp.targets(22), pg_temp.targets(23)], '{1 1 0 0 0 0 0 0 0 0 0 0 0 0,1 1 0 0 0 0 0 0 0 0 1 0 0 0,1 1 1 0 0 0 0 0 0 0 0 0 0 0}'::text[], 'targets: the same rule');
+select is(array[pg_temp.targets(21), pg_temp.targets(22), pg_temp.targets(23)], '{1 1 0 0 0 0 0 0 0 0 0 0 0 0,1 1 0 0 0 0 0 0 0 0 1 0 0 0,1 1 1 1 0 0 0 0 0 0 0 0 0 0}'::text[], 'targets: the same rule');
 select is(array[pg_temp.matrix('select breakdown from public.kpi_measurements where breakdown is not null and kpi_code = ''FND-04'''), pg_temp.matrix('select breakdown from public.kpi_measurements where breakdown is not null and kpi_code = ''FND-03''')],
-  '{1 1 0 0 0 0 0 0 0 0 0 0 0 0,1 1 1 0 0 0 0 0 0 0 1 0 0 0}'::text[], 'a breakdown is read with its number, by nobody else');
+  '{1 1 0 0 0 0 0 0 0 0 0 0 0 0,1 1 1 1 0 0 0 0 0 0 1 0 0 0}'::text[], 'a breakdown is read with its number, by nobody else');
 select is(pg_temp.matrix($$select 1 from (values (public.can_see_kpi('FND-04', 'company', null))) v(x) where x$$) || ' / ' || pg_temp.matrix($$select 1 from (values (public.can_see_kpi('FND-03', 'company', null))) v(x) where x$$),
   '1 1 0 0 0 0 0 0 0 0 0 0 0 0 / 1 1 0 0 0 0 0 0 0 0 1 0 0 0', 'can_see_kpi says the same');
 select ok(not has_function_privilege('anon', 'public.can_see_kpi(text, text, uuid)', 'EXECUTE'), 'and anon cannot ask');
@@ -102,7 +102,7 @@ create function pg_temp.may_open(p_m int, p_table text) returns text language sq
 select is(pg_temp.opened(1), '40 40 0 0 0 0 0 0 0 0 4 0 0 0', 'the company row: the Founder and the Business Head open the 40 tasks; HR reads the number, and opens only the 4 tasks HR may open anyway');
 select is(array(select pg_temp.opened(n) from generate_series(1, 9) n order by n), array(select pg_temp.may_open(n, 'tasks') from generate_series(1, 9) n order by n),
   'for each of the 14 roles and each kind of subject: exactly the tasks their own policies let them open, when they read the measurement');
-select is(pg_temp.opened(6), '40 40 16 0 0 0 0 0 20 0 4 0 0 0', 'the Social media row: the DMH opens 16 of the 40 tasks, the Team Lead 20');
+select is(pg_temp.opened(6), '40 40 16 17 0 0 0 0 20 0 4 0 0 0', 'the Social media row: the DMH opens 16 of the 40 tasks, the Operations Head 17, the Team Lead 20');
 select is(pg_temp.opened(10), pg_temp.may_open(10, 'brands'), 'brands: the same');
 select is(pg_temp.opened(11), pg_temp.may_open(11, 'opportunities'), 'deals: the same');
 select is(pg_temp.matrix($$select * from public.kpi_measurement_records('40100000-0000-4000-8000-000000000099')$$), btrim(repeat('0 ', 14)), 'an id that is no measurement: nothing');

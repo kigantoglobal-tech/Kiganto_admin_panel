@@ -147,8 +147,8 @@ select is(array[pg_temp.matrix(format($q$ insert into public.message_reactions (
                   values (%L, public.current_person_id(), 'ack') $q$, pg_temp.id('m19_sys'))),
                 pg_temp.matrix(format($q$ insert into public.message_reactions (message_id, person_id, emoji)
                   values (%L, public.current_person_id(), 'ack') $q$, pg_temp.id('m19_msg')))],
-  array[pg_temp.everyone('42501'), pg_temp.want('1 1 1 42501 42501 42501 42501 1 1 1 42501 42501 42501 42501')],
-  'M11: nobody reacts to a system line; the remark''s readers react to a person''s message (control)');
+  array[pg_temp.everyone('42501'), pg_temp.want('1 1 1 1 42501 42501 42501 1 1 1 42501 42501 42501 42501')],
+  'M11: nobody reacts to a system line; the remark''s readers react to a person''s message (control) (Q-35: the Operations Head too)');
 
 -- =====================================================================================================
 -- M20: a remark its raiser owns (HR on a person) stays answered on the owner's next message

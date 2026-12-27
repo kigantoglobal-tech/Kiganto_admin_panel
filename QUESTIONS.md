@@ -46,7 +46,7 @@ Answer under **Answer:** for each question. A short line is enough. Where a ques
 | Q-32 | Retire the earlier Laravel plan? | ✅ answered 22 Dec 2026 | — |
 | Q-33 | Names of the five process steps | 🟠 P1 | P1-T14 templates |
 | Q-34 | SOW owner and deadline | 🟠 P2 | P2-T02 |
-| Q-35 | Operations Head's units and departments | 🟠 P1 | P1-T03 |
+| Q-35 | Operations Head's units and departments | ✅ answered 27 Dec 2026 | — |
 | Q-36 | Departments for growth and retention and for strategy and analytics | 🟠 P1 | seed |
 | Q-37 | Employee list for import | 🟠 P1 | P1-T18, P5-T05 |
 | Q-38 | Client, contract and lead lists for import | 🟠 P2 | P5-T05 |
@@ -416,7 +416,7 @@ Who chases if it is late: the Head of Sales?
 
 **Default:** Studio, AI Studio and Tech, plus cross-department handoffs everywhere.
 
-**Answer:**
+**Answer:** All four units (user, 27 Dec 2026): Agency, Studio, AI Studio and Tech. The role gives them, nobody adds a grant. The Digital Marketing Head keeps the Agency as before. Management and Shared functions are not included. docs/04 §3 note 23.
 
 ### Q-36 Departments for two Agency services
 

@@ -311,7 +311,7 @@ export function EndGrantButton({ id, what }: { id: string; what: string }) {
   );
 }
 
-/** A unit or department for an Operations Head to oversee. */
+/** What an Operations Head does not oversee by role: Management, Shared functions, or a department of theirs. */
 export function RemitForm({
   id,
   units,

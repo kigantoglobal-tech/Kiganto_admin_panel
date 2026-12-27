@@ -3,7 +3,7 @@
 -- rolled-back transaction. Two people at the same moment need two connections: checked by hand,
 -- orchestration/reports/P4-T09-build.md.
 begin;
-select plan(83);
+select plan(84);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 
@@ -199,21 +199,23 @@ update auth.users set banned_until = null where id = pg_temp.h(3);
 select is(pg_temp.leave_on(pg_temp.p(11), pg_temp.h(3), null, false, false), 'active -', 'nothing to take back: nothing happens');
 
 -- ================================================================ D. units to oversee
-select is(pg_temp.each14(format('select left(pg_temp.act($1, format(''select public.grant_remit(%%L, ''''unit'''', %%L, ''''T409 covers Tech'''')'', %L::uuid, pg_temp.un(''tech''))), 5)', pg_temp.h(4))) ~ '^[0-9a-f-]{5} [0-9a-f-]{5}( 42501){12}$', true, 'oversee: given by the Founder and the Business Head only');
+select is(pg_temp.each14(format('select left(pg_temp.act($1, format(''select public.grant_remit(%%L, ''''unit'''', %%L, ''''T409 covers Shared'''')'', %L::uuid, pg_temp.un(''shared''))), 5)', pg_temp.h(4))) ~ '^[0-9a-f-]{5} [0-9a-f-]{5}( 42501){12}$', true, 'oversee: given by the Founder and the Business Head only');
 select is(pg_temp.act(pg_temp.p(2), format('select public.grant_remit(%L, ''unit'', %L, ''T409'')', pg_temp.h(3), pg_temp.un('tech'))) ~ 'are for an Operations Head', true, 'oversee: for an Operations Head');
 select is(pg_temp.act(pg_temp.p(2), format('select public.grant_remit(%L, ''brand'', %L, ''T409'')', pg_temp.h(4), 'b0000000-0000-4000-8000-000000000001')), '22023: Choose a unit or a department', 'oversee: a brand goes through a request');
-select is(pg_temp.act(pg_temp.p(2), format('select public.grant_remit(%L, ''unit'', %L, ''  '')', pg_temp.h(4), pg_temp.un('tech'))), '22023: Say why, in under 500 characters', 'oversee: with a reason');
-select is(pg_temp.act(pg_temp.p(2), format('select length(public.grant_remit(%L, ''unit'', %L, ''T409 covers Tech'')::text)', pg_temp.h(4), pg_temp.un('tech'))) || pg_temp.act(pg_temp.p(2), format('select public.grant_remit(%L, ''unit'', %L, ''T409'')', pg_temp.h(4), pg_temp.un('tech'))), '3622023: They already oversee it', 'oversee: once');
-select is(pg_temp.act(pg_temp.h(4), format('select (%L = any (public.my_unit_ids()))::text', pg_temp.un('tech'))), 'true', 'oversee: it reaches the unit');
+select is(pg_temp.act(pg_temp.p(2), format('select public.grant_remit(%L, ''unit'', %L, ''  '')', pg_temp.h(4), pg_temp.un('shared'))), '22023: Say why, in under 500 characters', 'oversee: with a reason');
+select is(pg_temp.act(pg_temp.p(2), format('select length(public.grant_remit(%L, ''unit'', %L, ''T409 covers Shared'')::text)', pg_temp.h(4), pg_temp.un('shared'))) || pg_temp.act(pg_temp.p(2), format('select public.grant_remit(%L, ''unit'', %L, ''T409'')', pg_temp.h(4), pg_temp.un('shared'))), '3622023: They already oversee it', 'oversee: once');
+select is(pg_temp.act(pg_temp.p(2), format('select public.grant_remit(%L, ''unit'', %L, ''T409'')', pg_temp.h(4), pg_temp.un('tech'))) || ' ' || pg_temp.act(pg_temp.p(1), format('select public.grant_remit(%L, ''department'', %L, ''T409'')', pg_temp.h(4), pg_temp.d('seo'))),
+  '22023: The role gives this already: an Operations Head oversees every unit that works for clients 22023: The role gives this already: an Operations Head oversees every unit that works for clients', 'oversee: not what the role gives (Q-35)');
+select is(pg_temp.act(pg_temp.h(4), format('select (array[%L, %L]::uuid[] <@ public.my_unit_ids())::text', pg_temp.un('tech'), pg_temp.un('shared'))), 'true', 'oversee: it reaches the unit, and those of the role');
 select is(pg_temp.place(pg_temp.p(2), pg_temp.h(4), jsonb_build_object('role', 'employee')), 'true', 'oversee: when they stop being Operations Head');
-select is((select count(*)::int from public.access_grants where person_id = pg_temp.h(4) and (expires_at is null or expires_at > now())) || pg_temp.act(pg_temp.h(4), format('select (%L = any (public.my_unit_ids()))::text', pg_temp.un('tech'))), '0false', 'oversee: it ends');
+select is((select count(*)::int from public.access_grants where person_id = pg_temp.h(4) and (expires_at is null or expires_at > now())) || pg_temp.act(pg_temp.h(4), format('select (array[%L, %L]::uuid[] && public.my_unit_ids())::text', pg_temp.un('tech'), pg_temp.un('shared'))), '0false', 'oversee: it ends, and what the role gave');
 
 -- ================================================================ E. who changed what
 select is(pg_temp.each14(format('select pg_temp.act($1, format(''select string_agg(distinct field, '''','''' order by field) from public.person_changes(%%L)'', %L::uuid))', pg_temp.h(4))),
   'Access ended,Access given,Department,Manager,Role,Status,Unit Access ended,Access given,Department,Manager,Role,Status,Unit ok ok ok ok ok ok ok ok Department,Manager,Role,Status,Unit ok ok Department,Manager,Role,Unit',
   'history: the top reads all of it, HR not the access, the Portal Admin neither access nor status, nobody else anything');
 select is(pg_temp.act(pg_temp.p(2), format('select string_agg(by_name || '': '' || field || '' '' || coalesce(from_text, ''-'') || '' > '' || coalesce(to_text, ''-''), ''; '') from public.person_changes(%L) where by_name <> ''Kiganto OS''', pg_temp.h(4))),
-  'Bharat T.: Access ended - > ' || (select name from public.business_units where code = 'tech') || '; Bharat T.: Role Operations Head > Employee; Bharat T.: Access given - > ' || (select name from public.business_units where code = 'tech'),
+  'Bharat T.: Access ended - > ' || (select name from public.business_units where code = 'shared') || '; Bharat T.: Role Operations Head > Employee; Bharat T.: Access given - > ' || (select name from public.business_units where code = 'shared'),
   'history: who, and from what to what');
 select is(pg_temp.act(pg_temp.p(11), format('select string_agg(field || '' '' || coalesce(from_text, ''-'') || '' > '' || coalesce(to_text, ''-''), ''; '') from (select * from public.person_changes(%L) where by_name = ''Kavya T.'' limit 4) x', pg_temp.h(3))) ~ 'Status Left > Active', true, 'history: an exit taken back stays readable');
 

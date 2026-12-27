@@ -110,7 +110,6 @@ from (values ('am1', 'account_manager', 'account_management'), ('am2', 'account_
 join public.departments d on d.code = v.x;
 -- Everybody here has used the panel from the start: nothing is owed before that.
 update public.people set first_sign_in_at = created_at where first_sign_in_at is null;
-update public.people set first_sign_in_at = pg_temp.at('01-01 09:00') where role = 'employee';  -- and the panel was open (work.panel_opened_on)
 update public.departments set created_at = pg_temp.at('01-01 09:00');
 update public.departments set lead_person_id = pg_temp.i('lead') where code = 'sales_ops';
 insert into public.department_summaries (id, department_id, week_start, submitted_by, submitted_at, is_late, created_at)

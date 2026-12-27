@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { type AppRole, humanizeEnumValue } from "@/lib/enums";
-import { formatRupees, parseRupees, toRupeesString } from "@/lib/format";
+import {
+  formatDate,
+  formatRupees,
+  parseRupees,
+  toRupeesString,
+} from "@/lib/format";
 
 /**
  * /admin/settings (P4-T11): what the page knows about a settings key. The keys,
@@ -34,6 +39,8 @@ export { jsonSchema };
 /** What a value may be: private.setting_rule in the migration lists the types. */
 export type Rule =
   | { type: "time" }
+  /** A day, "2027-01-04"; empty is stored as "". */
+  | { type: "date" }
   | { type: "timezone" }
   | { type: "yes_no" }
   | { type: "weekday" }
@@ -50,7 +57,7 @@ export type Rule =
 const ruleSchema: z.ZodType<Rule> = z.lazy(() =>
   z.union([
     z.object({
-      type: z.enum(["time", "timezone", "yes_no", "weekday", "code"]),
+      type: z.enum(["time", "date", "timezone", "yes_no", "weekday", "code"]),
     }),
     z.object({ type: z.literal("text"), max: z.number() }),
     z.object({
@@ -88,6 +95,7 @@ export type Setting = Omit<z.infer<typeof settingSchema>, "rule"> & {
   known: boolean;
 };
 
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** A key without a rule: the fields follow the value it has now. */
@@ -220,6 +228,14 @@ export const KEYS: Readonly<Record<string, KeyWords>> = {
     meaning: "Until when a daily update counts as on time.",
     affects:
       "Whether an update is late, and when the alert “Daily update missing” starts. It is owed from the first working day after somebody was added, also before they signed in. Updates that were already sent keep their mark. Updates that were already sent keep their mark.",
+  },
+  panel_opened_on: {
+    subject: "Updates and summaries",
+    label: "Day the panel was opened",
+    meaning:
+      "The first day for which daily updates and weekly summaries are owed. The panel writes it down by itself when the first Employee signs in, and never moves it afterwards. Empty: not open yet.",
+    affects:
+      "What counts as missing: the alerts, the boards, Home and the KPIs. You can enter go-live day beforehand; then it does not matter who signs in earlier.",
   },
   weekly_summary_due: {
     subject: "Updates and summaries",
@@ -387,6 +403,8 @@ export const KEYS: Readonly<Record<string, KeyWords>> = {
 
 /** Keys whose change moves so much that it is asked once more, with what it does. */
 export const ASK_FIRST: Readonly<Record<string, string>> = {
+  panel_opened_on:
+    "This changes for which days everybody owes a daily update. An earlier day makes more of them missing, a later day takes the missing ones before it away, and an empty one means that nobody owes any until the next Employee signs in for the first time. Change the day?",
   timezone:
     "This moves every cut-off, due time, reminder and working hour in the company at once, and the day a KPI counts for. The panel goes on showing India time. Change the time zone?",
 };
@@ -485,6 +503,8 @@ export function limitText(rule: Rule): string {
       return `At most ${rule.max.toLocaleString("en-IN")} characters`;
     case "code":
       return "2 to 40 small letters, digits and underscores";
+    case "date":
+      return "Empty while there is no day";
     case "timezone":
       return "The time zone of a place, such as Asia/Kolkata";
     case "list":
@@ -503,6 +523,12 @@ export function valueText(rule: Rule, value: Json | undefined): string {
       return CLOCK.test(value as string)
         ? clockText(value as string)
         : (value as string);
+    case "date":
+      return value === ""
+        ? "Not set"
+        : DAY.test(value as string)
+          ? formatDate(value as string)
+          : (value as string);
     case "yes_no":
       return value ? "Yes" : "No";
     case "weekday":

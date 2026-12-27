@@ -205,6 +205,7 @@ select is(
         'seo_keywords.guard_seo_position -> guard_seo_position 23',
         'seo_sites.guard_seo_sites -> guard_seo_sites 23',
         'services.guard_service_reach -> guard_top_only_columns 19',
+        'settings.guard_panel_opened_on -> guard_panel_opened_on 23',
         'settings.guard_settings -> guard_settings 23',
         'setup_requests.guard_columns -> guard_columns 23',
         'setup_requests.guard_request_decisions -> guard_request_decisions 19',

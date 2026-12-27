@@ -622,10 +622,10 @@ select is((select count(*)::int from alerts.rule_joiner_not_signed_in(now()) whe
           'L-1: and joiner_not_signed_in');
 
 -- ---------------------------------------------------------------- the reminder also reaches who never signed in
--- (user decision, 27 Dec 2026; SEC-I1 left them out). They have no bell yet, so it goes by email: imports/golive.test.sql.
+-- (user decision, 27 Dec 2026; SEC-I1 left them out). They have no bell yet, so it goes by email, for five working days: imports/golive.test.sql.
 insert into public.people (id, work_email, full_name, role, unit_id, department_id, manager_id, employment_status, joined_on, created_at)
 select 'f2000000-0000-4000-8000-000000000025', 'p1t20.never@kigantoglobal.test', 'Never Signed', 'employee',
-       d.unit_id, d.id, 'a0000000-0000-4000-8000-000000000009', 'active', work.local_date(now()) - 30, now() - interval '20 days'
+       d.unit_id, d.id, 'a0000000-0000-4000-8000-000000000009', 'active', work.local_date(now()) - 30, now() - interval '1 day'
 from public.departments d where d.code = 'social_media';
 select private.send_update_reminders((work.local_date(now()) + time '18:30') at time zone 'Asia/Kolkata');
 select is((select count(*)::int from public.notifications where recipient_id = 'f2000000-0000-4000-8000-000000000025' and kind = 'daily_update_reminder'),

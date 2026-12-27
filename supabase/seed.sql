@@ -76,6 +76,10 @@ join public.role_profiles rp on rp.role = v.role::public.app_role
 cross join (select (now() at time zone 'Asia/Kolkata')::date as d0) a
 on conflict (id) do nothing;
 
+-- This company has used the panel for long: every day since a person was added counts (work.panel_opened_on). Without it
+-- the panel counts as opened when the first Employee signs in.
+update public.settings set value = '"2020-01-01"' where key = 'panel_opened_on' and value = '""';
+
 -- Unit head and department leads (only where a seeded person holds the post).
 update public.business_units set head_person_id = 'a0000000-0000-4000-8000-000000000003'
 where code = 'agency' and head_person_id is null;

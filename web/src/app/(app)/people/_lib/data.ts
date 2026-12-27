@@ -433,6 +433,7 @@ export async function loadLeave(
         id: string;
         working_days: number | null;
         can_decide: boolean | null;
+        decides?: string | null;
       }[]
     ).map((f) => [f.id, f]),
   );
@@ -451,6 +452,7 @@ export async function loadLeave(
       updated_at: r.updated_at,
       working_days: fact.get(r.id)?.working_days ?? null,
       can_decide: fact.get(r.id)?.can_decide === true,
+      decides: fact.get(r.id)?.decides ?? null,
     })),
     cut: data.length >= LEAVE_LIMIT,
   };

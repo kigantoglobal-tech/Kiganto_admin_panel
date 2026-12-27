@@ -6,7 +6,7 @@ Read [For everyone](everyone.md) first. You run a department: its people, its wo
 
 ## Every day
 
-**1. Decide what waits.** The first box on Home holds work to review, handoffs, leave, access requests. In **Tasks**, **Review queue**: **Start review**, then **Approve** or **Request changes** with a note that says what.
+**1. Decide what waits.** The first box on Home holds work to review, handoffs, leave, access requests. In **Tasks**, **Review queue**: **Start review**, then **Approve** or **Request changes** with a note that says what. While you are away, the Business Head or HR decides your team's leave, and its access requests too if nobody covers your approvals.
 
 **2. Ten minutes for the team.** **Updates**, **Team**: who submitted, who is blocked? **Blockers**: each open one needs an owner, a next action and a review date (**Manage the blocker**).
 

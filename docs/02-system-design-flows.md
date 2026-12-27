@@ -361,7 +361,9 @@ As built (P3-T09):
 ### F17. Access requests and delegation
 
 - **No access?** A page or record a person cannot see shows "You don't have access to Urban Threads · Request access". It never shows a blank page or a 404 that leaks nothing useful.
-- **The request** goes to the department Team Lead (or their delegate), who approves with an optional expiry. That writes `access_grants`.
+- **The request** goes to the department Team Lead (or their delegate), who approves with an end date (30 days unless another is chosen, at most 90). That writes `access_grants`.
+- **The Team Lead is away and nobody stands in** (Q-19, user decision, 2026-12-27): the Business Head or HR decides. Both are asked, the first decision counts, and what the others were asked is then done. "Away" is approved leave that covers today, "on leave" on the person's record, or no access any more; an Employee whose department has nobody who leads it is in the same place. Whoever is above the Team Lead does not decide in that time; the person's own direct manager still does. The person who asked reads "The Business Head or HR decides". Once a Team Lead or a stand-in is there, HR no longer sees what waits.
+- **A request that waits while this changes** (a leave begins, somebody comes back or leaves) is put to whoever decides now: `access.ask_waiting()`, every hour.
 - **The Operations Head** gets unit or department grants from the Founder or Business Head (the Script's "department-wise access").
 - **Delegation:** before leave, a person or HR sets `delegations`. Approvals, remark assignments and alert ownership route to the delegate for the dates covered. The delegate sees "On behalf of Ravi" chips.
 - **Alerts:** `access_request_pending`.
@@ -423,7 +425,7 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
   1. HR adds `people` and `people_private`; everything else is set up automatically (F27);
   2. the `employee_onboarding_items` checklist is created from the role profile: Google account, laptop, documents, intro, first tasks, role items;
   3. documents are due within 48 hours (`joining_documents_due`).
-- **Leave:** request, then the manager decides (or HR, the Business Head or the Founder); nobody decides their own. Approved leave shows as "Away" on the team calendar, without the kind or the reason, to the person's team (`team_away`). The panel stores no balances: those stay in HRMS (Q-09). `settings.people_requests_in_panel` turns leave or HR requests off here when HRMS takes them over.
+- **Leave:** request, then the manager decides (or HR, the Business Head or the Founder); nobody decides their own, and nobody in HR that of somebody in HR. While the manager is a Team Lead who is away, the Business Head and HR are asked, and nobody above the Team Lead decides (Q-19, F17); this is so with a stand-in too, because a cover never opens anybody's leave. Approved leave shows as "Away" on the team calendar, without the kind or the reason, to the person's team (`team_away`). The panel stores no balances: those stay in HRMS (Q-09). `settings.people_requests_in_panel` turns leave or HR requests off here when HRMS takes them over.
 - **HR requests** are queries with an SLA: `settings.hr_request_sla_working_hours`, 18 working hours until it is decided (Q-09). The form asks first who reads it: HR, with the Business Head and the Founder, or, when it is about the Business Head, the Founder alone (Q-45; docs/04 §3 note 15). Only the Founder can give such a request to HR later. At most 20 requests of one person wait at a time. It is not in KPI HR-05.
 - **A leave request** should be decided within `settings.leave_request_sla_working_hours`, 18 working hours until it is decided (Q-09); KPI HR-03 measures it.
 - **Policies** are assigned by HR, the Business Head or the Founder and acknowledged by the person only.
@@ -598,6 +600,7 @@ All times IST. The jobs run as pg_cron in Postgres, on staging and production on
 | `private.open_competitor_snapshots()` | Monday 06:00 | An empty snapshot per competitor, for the team to count (F23) |
 | `setup.send_due_welcomes()` | 09:00 | The welcome of joiners whose first day is at most 1 working day away (F27) |
 | `public.revoke_exited_sessions()` | hourly | Ends what is left of the sessions of people whose access has ended (F1) |
+| `access.ask_waiting()` | hourly :12 | Asks whoever decides a waiting leave or access request now and was not asked yet (F17) |
 | `threads.auto_resolve()` | hourly | Done-check older than `settings.remark_auto_resolve_working_days` (3) |
 | `private.clear_old_candidates()` | 02:45 | Retention: clears candidates who were not hired, 12 months after closing |
 | `private.remove_old_notifications()` | 04:00 | Retention (Q-30): notifications older than 12 months, read or not, in batches |

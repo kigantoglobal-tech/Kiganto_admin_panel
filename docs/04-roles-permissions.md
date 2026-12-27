@@ -148,6 +148,7 @@ All are `security definer` with `search_path = public` and `stable`. They live i
 | `my_role()` | Their `app_role` |
 | `is_top()` | Founder or Business Head |
 | `private.holds(roles)` | One of these roles, or Founder or Business Head, who hold every right (§3 note 15) |
+| `can_decide_access_request(person_id)`, `private.decides_leave_of(person_id)` | Who decides a person's access requests and leave (§7) |
 | `private.approves_own(person_id)` | True for the Founder and the Business Head: they approve work of their own |
 | `in_line_of(person_id)` | True if I am that person or above them in the `manager_id` chain (recursive, depth 6) |
 | `my_unit_ids()`, `my_department_ids()` | Home plus granted, plus led (`departments.lead_person_id`), plus delegated |
@@ -254,6 +255,18 @@ Access is never granted by hand for a role's normal reach. Adding a person with 
 | Business Head | everyone below the Founder and the Business Head, but themselves | never makes a Founder or Business Head; makes HR only with the Founder's approval (§3 note 15) |
 | HR | the same people as the Business Head | roles only between employee, sales executive and talent; the manager only of those three, chosen from the managing posts and never themselves or someone below them; never moves a Team Lead to another department or a unit head to another unit; after an exit brings back only those three roles |
 | Portal Admin | reads the page | changes nobody (§1) |
+
+**Who decides leave and access requests** (Q-19, user decision, 2026-12-27; docs/02 F17 and F21):
+
+| | Access request | Leave |
+|---|---|---|
+| As a rule | the Team Lead of the department, or who covers their approvals; everybody above the person in the line; the Business Head and the Founder | everybody above the person in the line; HR, the Business Head and the Founder |
+| The Team Lead is away and nobody stands in | the Business Head or HR (and the Founder); a direct manager. Nobody else above the Team Lead | the same, also when somebody stands in: a cover never opens leave |
+| Somebody in HR asks | their line, never another HR person | the same |
+
+- Nobody decides their own, nor that of a person they were chosen to cover for (the Founder and the Business Head excepted).
+- HR reads an access request only while it waits in that time, and afterwards those HR decided themself: who asks, the name of the client or project, why, and until when. No client or project opens to HR by it, and an HR person ends only access they gave themself.
+- Whoever is above the Team Lead goes on reading these requests, and may end access that was given, as before.
 
 **Who leads a department and who heads a unit** (Admin, People and roles, **Who leads what**; P5). The Founder and the Business Head set it, HR and the Portal Admin read it. No right is new: the tables let only those two write `lead_person_id` and `head_person_id`.
 

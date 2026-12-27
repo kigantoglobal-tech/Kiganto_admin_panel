@@ -657,7 +657,7 @@
   "module": "Collaboration",
   "name": "Access request waiting",
   "condition": "Access request pending more than 24 hours.",
-  "first_to": "Team Lead (or delegate)",
+  "first_to": "Team Lead (or delegate); the Business Head and HR while the Team Lead is away and nobody stands in",
   "escalation": "Business Head",
   "severity": "low",
   "schedule": "Hourly",

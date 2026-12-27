@@ -51,7 +51,7 @@ const SECTION_EMPTY: Readonly<
 > = {
   decide: {
     title: "Nothing waiting for you",
-    text: "When someone in your team asks for access to a brand or project, the request shows here.",
+    text: "When someone whose requests you decide asks for access to a brand or project, the request shows here.",
   },
   mine: {
     title: "You have not asked for access",

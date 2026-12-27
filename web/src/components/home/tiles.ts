@@ -550,7 +550,8 @@ export const TILES = {
   },
   "leave-waiting": {
     title: "Leave waiting for an answer",
-    counts: "Leave requests nobody has decided. The person's manager decides.",
+    counts:
+      "Leave requests nobody has decided. The person's manager decides; while a Team Lead is away, the Business Head or HR.",
     at: "Asked",
     who: "From",
     keys: {

@@ -196,7 +196,8 @@ export const RULES: Readonly<Record<string, RuleWords>> = {
   access_request_pending: {
     area: "Remarks and requests",
     watches: "A request for access has not been decided.",
-    owner: "The Team Lead, or who covers for them",
+    owner:
+      "The Team Lead, or who covers for them; while nobody does, the Business Head, and HR is told too",
   },
   decision_overdue: {
     area: "Management",

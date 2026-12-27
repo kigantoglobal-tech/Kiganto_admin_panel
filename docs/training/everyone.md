@@ -55,7 +55,7 @@ On the phone, open the panel and sign in. iPhone: first the share button, **Add 
 
 ## Leave, holidays, policies
 
-- **People**, **Leave**, **Ask for leave**. Your manager decides; your team sees only that you are away. Then **Delegation**, **Set up cover**: who takes your remarks, alerts and approvals meanwhile.
+- **People**, **Leave**, **Ask for leave**. Your manager decides (a Team Lead who is away: the Business Head or HR); your team sees only that you are away. Then **Delegation**, **Set up cover**: who takes your remarks, alerts and approvals meanwhile.
 - **People**, **Holidays**: the list of the year. **People**, **Policies**: read, then **I have read it**.
 - **People**, **HR requests**, **Ask HR**: a question, a problem, a complaint. The form first asks **Who reads it?**
 

@@ -12,7 +12,7 @@
 --        minutes for a provider set late, the digest with email off records provider_off.
 -- delivery.* driven with fixed IST times as the owner. Fictional fixtures, all rolled back; no network.
 begin;
-select plan(68);
+select plan(89);
 
 create function pg_temp.ist(t text) returns timestamptz language sql immutable as $$
   select (t::timestamp at time zone 'Asia/Kolkata') $$;
@@ -292,20 +292,103 @@ select is(pg_temp.run('2027-02-17 14:00'), '02:push:60', 'the system too stops a
 select pg_temp.mk('02', 'alert_raised', 'high', '2027-02-17 14:05', 70);
 select is(pg_temp.run('2027-02-17 14:05'), '02:push:60', 'and its high ones at 60, whatever the normal ones used');
 select is(pg_temp.run('2027-02-17 14:40'), '02:email:40', 'their emails, half an hour later, at 40');
--- 100 escalations of one rule and 2 of another, in one hour: one push and one email for each rule.
+-- ======== R2-1: escalations of one rule go out as one message an hour, and none is dropped ========
+-- alert(n, rule, severity) with its record; esc(who, n, at): its escalation; heard(at): what a run sends, with the titles.
+create function pg_temp.a(n int) returns uuid language sql immutable as $$ select ('b8a00000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
 insert into public.alerts (id, rule_code, dedupe_key, record_type, owner_id, severity, title, detail, link_path)
-select ('b8a00000-0000-4000-8000-' || lpad(g::text, 12, '0'))::uuid, case when g <= 100 then 'task_blocked' else 'invoice_unpaid' end, 'r3-' || g, 'task', pg_temp.p('08'), 'high', 'R3 alert ' || g, 'x', '/tasks'
-from generate_series(1, 102) g;
-insert into public.notifications (recipient_id, kind, reason, title, link_path, priority, alert_id, group_key, created_at)
-select pg_temp.p(w), 'alert_escalated', 'escalated', 'R3 alert ' || g, '/tasks', 'high', ('b8a00000-0000-4000-8000-' || lpad(g::text, 12, '0'))::uuid, 'alert:' || g, pg_temp.ist('2027-02-17 15:00') - make_interval(secs => g / 1000.0)
-from generate_series(1, 102) g, unnest(array['08', '11']) w;
-select is(pg_temp.run('2027-02-17 15:00'), '08:email:2 08:push:2 11:email:2 11:push:2', '102 escalations of two rules: one push and one email for each rule and recipient');
-select is((select string_agg(title, ', ' order by title) from public.notifications where recipient_id = pg_temp.p('08') and push_state = 'sent' and alert_id is not null), 'R3 alert 1, R3 alert 101', 'the newest of each rule is the one that goes');
-insert into public.notifications (recipient_id, kind, reason, title, link_path, priority, alert_id, created_at)
-select pg_temp.p('08'), 'alert_escalated', 'escalated', 'R3 later', '/tasks', 'high', 'b8a00000-0000-4000-8000-000000000002', pg_temp.ist(t) from unnest(array['2027-02-17 15:30', '2027-02-17 16:10']) t;
-select is(pg_temp.run('2027-02-17 15:30'), '-', 'another one within the hour waits in the inbox');
-select is(pg_temp.run('2027-02-17 16:10'), '08:email:1 08:push:1', 'an hour later the next one goes out');
-select is((select count(distinct group_key)::int from public.notifications where recipient_id = pg_temp.p('08') and alert_id is not null), 102, 'in the inbox each alert keeps its own line');
+select pg_temp.a(g), case when g between 101 and 102 then 'invoice_unpaid' when g between 301 and 302 then 'ad_spend_cap' else 'task_blocked' end, 'r3-' || g, 'task', pg_temp.p('01'),
+       case when g between 301 and 302 then 'critical' else 'high' end::public.severity, 'R3 alert ' || g, 'x', '/tasks'
+from generate_series(1, 302) g where g <= 102 or g between 201 and 230 or g > 300;
+create function pg_temp.esc(who text, n int, at text) returns uuid language sql as $$
+  insert into public.notifications (recipient_id, kind, reason, title, link_path, priority, alert_id, group_key, created_at)
+  values (pg_temp.p(who), 'alert_escalated', 'escalated', 'E' || n, '/tasks', 'high', pg_temp.a(n), 'alert:' || pg_temp.a(n) || ':' || at, pg_temp.ist(at)) returning id $$;
+create function pg_temp.heard(at text, ok boolean default true) returns text language plpgsql as $$
+declare v text;
+begin
+  create temp table h on commit drop as select c.* from delivery.claim(pg_temp.ist(at), 500) c where c.recipient_id::text like 'b8000000-%';
+  perform delivery.report(coalesce(jsonb_agg(jsonb_build_object('notification_id', notification_id, 'channel', channel, 'attempt', attempt, 'ok', ok, 'retry', false, 'detail', 'mock')), '[]'), pg_temp.ist(at)) from h;
+  select coalesce(string_agg(x, ' | ' order by x), '-') into v
+  from (select right(recipient_id::text, 2) || ' ' || string_agg(channel, '+' order by channel) || ' ' || title as x from h group by recipient_id, title) y;
+  drop table h;
+  return v;
+end $$;
+
+-- 102 at once: one message for each rule, with the number of the others.
+select count(pg_temp.esc(w, g, '2027-02-17 15:00:0' || g % 2)) from generate_series(1, 102) g, unnest(array['08', '11']) w;
+select is((select string_agg(right(recipient_id::text, 2) || ':' || channel || ':' || (title ~ '^E(101|102)\. 1 more alert of ')::text || ':' || (title ~ '^E[0-9]+\. 99 more alerts of ')::text, ' ' order by recipient_id, channel, title ~ ' 99 ')
+           from (select * from delivery.claim(pg_temp.ist('2027-02-17 15:01'), 500) c where c.recipient_id::text like 'b8000000-%') c),
+  '08:email:true:false 08:email:false:true 08:push:true:false 08:push:false:true 11:email:true:false 11:email:false:true 11:push:true:false 11:push:false:true', '102 escalations of two rules: one push and one email for each rule and recipient, which say how many more');
+select delivery.report((select jsonb_agg(jsonb_build_object('notification_id', id, 'channel', c, 'attempt', 1, 'ok', true, 'detail', 'mock')) from public.notifications, unnest(array['push', 'email']) c where push_state = 'sending' and alert_id is not null), pg_temp.ist('2027-02-17 15:01'));
+select is(pg_temp.heard('2027-02-17 15:03'), '-', 'those that were counted do not go out after it');
+select is(pg_temp.states('08', 'email'), (select 'sent/mock:' || (count(*) filter (where email_state = 'sent')) || ' skipped/told_together:100' from public.notifications where recipient_id = pg_temp.p('08') and kind <> 'digest'), 'they are marked as told together');
+-- Two more within the hour wait, and go out as one when it is over; one alone goes out on its own.
+select pg_temp.esc('08', 201, '2027-02-17 15:10'), pg_temp.esc('08', 202, '2027-02-17 15:20'), pg_temp.esc('11', 201, '2027-02-17 15:10');
+select is(pg_temp.heard('2027-02-17 15:20'), '-', 'within the hour the next ones wait');
+select is((select string_agg(coalesce(push_state::text, 'open') || ' ' || to_char(push_next_at at time zone 'Asia/Kolkata', 'HH24:MI'), ' ' order by created_at) from public.notifications where recipient_id = pg_temp.p('08') and alert_id in (pg_temp.a(201), pg_temp.a(202))), 'open 15:25 open 15:25', 'they are looked at again in five minutes');
+select matches(pg_temp.heard('2027-02-17 16:01'), '^08 email\+push E202\. 1 more alert of [^|]+ \| 11 email\+push E201$', 'then they go out: two as one message, one alone on its own');
+select is(pg_temp.heard('2027-02-17 16:03') || pg_temp.heard('2027-02-17 18:00'), '--', 'and once only');
+-- The newer one is read, done, cleared, or fails, before it went out: the older one goes out.
+select pg_temp.esc('08', 203, '2027-02-18 11:00:01'), pg_temp.esc('11', 203, '2027-02-18 11:00:01'), pg_temp.esc('07', 203, '2027-02-18 11:00:01');
+select pg_temp.esc('08', 204, '2027-02-18 11:00:02'), pg_temp.esc('11', 204, '2027-02-18 11:00:02');
+update public.notifications set read_at = pg_temp.ist('2027-02-18 11:00:30') where recipient_id = pg_temp.p('08') and alert_id = pg_temp.a(204);
+update public.notifications set done_at = pg_temp.ist('2027-02-18 11:00:30') where recipient_id = pg_temp.p('11') and alert_id = pg_temp.a(204);
+select pg_temp.esc('07', 205, '2027-02-18 11:00:02');
+update public.alerts set state = 'auto_resolved', resolved_at = now() where id = pg_temp.a(205);
+select is(pg_temp.heard('2027-02-18 11:01'), '07 email+push E203 | 08 email+push E203 | 11 email+push E203', 'a newer one that was read, done or whose alert is over holds nothing back');
+select is(pg_temp.states('07', 'push') ~ 'skipped/cleared:1', true, 'and nothing is sent about an alert that is over');
+select pg_temp.esc('08', 206, '2027-02-18 13:00:01'), pg_temp.esc('08', 207, '2027-02-18 13:00:02');
+select matches(pg_temp.heard('2027-02-18 13:01', false), '^08 email\+push E207\. 1 more', 'the message for two fails for good');
+select is(pg_temp.heard('2027-02-18 13:03'), '08 email+push E206', 'so the one it had counted goes out');
+-- At night: the newer one is read in the inbox before quiet hours end.
+select pg_temp.esc('08', 208, '2027-02-18 23:00');
+select set_config('t.night', pg_temp.esc('08', 209, '2027-02-18 23:10')::text, true);
+select is(pg_temp.heard('2027-02-18 23:11'), '-', 'quiet hours');
+update public.notifications set read_at = pg_temp.ist('2027-02-19 07:00') where id = current_setting('t.night')::uuid;
+select is(pg_temp.heard('2027-02-19 08:01'), '08 email+push E208', 'in the morning the older one goes out');
+-- Severity critical: each by itself, at once.
+select pg_temp.esc('03', 301, '2027-02-19 11:00');
+select is(pg_temp.heard('2027-02-19 11:01'), '03 email+push E301', 'a critical alert of one brand');
+select pg_temp.esc('03', 302, '2027-02-19 11:10');
+select is(pg_temp.heard('2027-02-19 11:11'), '03 email+push E302', 'and of the next brand ten minutes later');
+-- What still waits at 09:00 is in the digest, and so is what only a number told of; the message goes out all the same.
+update public.notifications set read_at = pg_temp.ist('2027-02-19 08:00') where recipient_id = pg_temp.p('12');   -- what the caps above left
+select pg_temp.esc('12', 210, '2027-02-19 08:20'), pg_temp.esc('12', 211, '2027-02-19 08:30');
+select matches(pg_temp.heard('2027-02-19 08:31'), '^12 email\+push E211\. 1 more', 'two at 8:30');
+select pg_temp.esc('12', 212, '2027-02-19 08:40');
+select is(pg_temp.heard('2027-02-19 08:41') || pg_temp.held('12', '2027-02-19 09:00'), '-2/2', 'the digest has the one that waits and the one that was only counted');
+select is(pg_temp.digest('12', '2027-02-19 09:00'), '2/2', 'it is sent');
+select is(pg_temp.heard('2027-02-19 09:32') || ' ' || pg_temp.held('12', '2027-02-20 09:00'), '12 email+push E212 none', 'the one that waited goes out in its turn, and the next digest has neither');
+select pg_temp.esc('12', 213, '2027-02-19 10:00');
+update public.notifications set read_at = pg_temp.ist('2027-02-19 10:05') where recipient_id = pg_temp.p('12') and alert_id = pg_temp.a(213);
+select is(pg_temp.held('12', '2027-02-19 10:06'), 'none', 'one that was read is not in it');
+select is((select count(distinct group_key)::int from public.notifications where recipient_id = pg_temp.p('08') and alert_id is not null), (select count(distinct alert_id)::int from public.notifications where recipient_id = pg_temp.p('08') and alert_id is not null), 'in the inbox each alert keeps its own line');
+
+-- R3-1: 250 of one rule wait and a run takes 100. A critical item of somebody else goes out in the first run, and the queue
+-- moves on to the newest, which speaks for all of them.
+insert into public.alerts (id, rule_code, dedupe_key, record_type, owner_id, severity, title, detail, link_path)
+select pg_temp.a(g), 'task_blocked', 'r3-' || g, 'task', pg_temp.p('01'), 'high', 'R3 alert ' || g, 'x', '/tasks' from generate_series(401, 652) g;
+create function pg_temp.dispatch(at text) returns text language plpgsql as $$
+declare v text;
+begin
+  create temp table h on commit drop as select c.* from delivery.claim(pg_temp.ist(at), 100) c;
+  perform delivery.report(coalesce(jsonb_agg(jsonb_build_object('notification_id', notification_id, 'channel', channel, 'attempt', attempt, 'ok', true, 'detail', 'mock')), '[]'), pg_temp.ist(at)) from h;
+  select coalesce(string_agg(x, ' | ' order by x), '-') into v
+  from (select right(recipient_id::text, 2) || ' ' || string_agg(channel, '+' order by channel) || ' ' || title as x from h
+        where recipient_id::text like 'b8000000-%' group by recipient_id, title) y;
+  drop table h;
+  return v;
+end $$;
+select count(pg_temp.esc('08', g, '2027-02-22 11:00:0' || g % 2)) from generate_series(401, 650) g;
+select pg_temp.mk('09', 'decision_needed', 'critical', '2027-02-22 11:00:30');
+select is(pg_temp.dispatch('2027-02-22 11:01'), '09 email+push R3 decision_needed', '250 wait: a critical item of somebody else goes out in the first run');
+select matches(pg_temp.dispatch('2027-02-22 11:02') || ' ' || pg_temp.dispatch('2027-02-22 11:03') || ' ' || pg_temp.dispatch('2027-02-22 11:04'),
+  '08 email\+push E[0-9]+\. 249 more alerts of', 'and within three runs one message for all of them');
+select is((select count(*)::int from public.notifications where recipient_id = pg_temp.p('08') and alert_id between pg_temp.a(401) and pg_temp.a(650) and push_sent_at is not null), 1, 'one push, not 250');
+-- R3-3: an alert that becomes critical while its message waits does not wait for the hour.
+select pg_temp.esc('08', 651, '2027-02-22 11:20');
+select is(pg_temp.heard('2027-02-22 11:20'), '-', 'within the hour it waits');
+update public.alerts set severity = 'critical' where id = pg_temp.a(651);
+select is(pg_temp.heard('2027-02-22 11:25'), '08 email+push E651', 'five minutes later it goes out: it is critical now');
 
 select * from finish();
 rollback;

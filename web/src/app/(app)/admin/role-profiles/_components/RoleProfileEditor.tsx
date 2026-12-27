@@ -3,6 +3,7 @@
 import { Plus, Save, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
+import { writesDailyUpdates } from "@/app/(app)/updates/_lib/access";
 import { Button } from "@/components/ui/button";
 import { type AppRole, roleLabel } from "@/lib/enums";
 import { saveRoleProfile } from "../actions";
@@ -170,17 +171,21 @@ export function RoleProfileEditor({
               </span>
             ) : null}
           </div>
-          <label htmlFor={ids.daily} className="flex items-center gap-2 pt-6">
-            <input
-              id={ids.daily}
-              type="checkbox"
-              checked={daily}
-              disabled={!setup}
-              onChange={(event) => setDaily(event.target.checked)}
-              className="size-4"
-            />
-            <span className="font-medium">Daily update required</span>
-          </label>
+          {writesDailyUpdates(profile.role) ? (
+            <label htmlFor={ids.daily} className="flex items-center gap-2 pt-6">
+              <input
+                id={ids.daily}
+                type="checkbox"
+                checked={daily}
+                disabled={!setup}
+                onChange={(event) => setDaily(event.target.checked)}
+                className="size-4"
+              />
+              <span className="font-medium">Daily update required</span>
+            </label>
+          ) : (
+            <p className="pt-6">This role writes no daily updates.</p>
+          )}
           <label htmlFor={ids.capacity} className="flex flex-col gap-1">
             <span className="font-medium">Capacity (points a week)</span>
             <input

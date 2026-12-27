@@ -84,6 +84,12 @@ vi.mock("./actions", () => {
 vi.mock("../tasks/_shared/alert-badges", () => ({
   loadAlertBadges: async () => new Map(),
 }));
+// Its own tests: brands/[slug]/_components/Scopes.test.tsx.
+vi.mock("../brands/[slug]/_components/Scopes", () => ({
+  DealScopes: ({ brandId }: { brandId: string }) => (
+    <i data-testid="deal-scopes">{brandId}</i>
+  ),
+}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
 }));
@@ -610,6 +616,8 @@ describe("/sales/[code]", () => {
       contracts: [contract],
       contractLines: [once],
     });
+    // The client is known, so an older scope of it is looked for (P5).
+    expect(screen.getByTestId("deal-scopes")).toHaveTextContent("b1");
     const section = screen.getByRole("region", { name: "Contract" });
     expect(section).toHaveTextContent("Photography · ₹70,000 once");
     expect(

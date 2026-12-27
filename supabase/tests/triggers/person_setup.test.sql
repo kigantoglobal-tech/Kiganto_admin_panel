@@ -163,7 +163,7 @@ select is((select string_agg(j.role || '=' || p.daily_update_required || '/' || 
            from j join public.people p on p.id = j.id),
           'founder=false/10,business_head=false/10,digital_marketing_head=true/10,operations_head=true/10,sales_head=true/10,'
           'sales_exec=true/20,sales_ops=true/20,account_manager=true/20,team_lead=true/20,employee=true/20,hr=true/20,'
-          'talent=true/20,finance=true/20,portal_admin=true/20',
+          'talent=true/20,finance=true/20,portal_admin=false/20',
           'defaults: daily update and capacity from the role profile');
 select is((select count(*)::int from public.notifications n join j on n.title like 'J ' || j.role || ' joins on %'
            where n.kind = 'new_joiner'), 13,

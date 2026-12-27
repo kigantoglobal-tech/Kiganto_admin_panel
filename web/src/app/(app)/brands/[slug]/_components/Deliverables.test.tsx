@@ -69,6 +69,7 @@ const ok = (
   current: [],
   earlier: [],
   sows: [],
+  loaded: [],
   alerts: new Map(),
   ...part,
 });

@@ -9,6 +9,7 @@ import {
   UUID,
 } from "@/app/(app)/decisions/_lib/registers";
 import { loadAlertBadges } from "@/app/(app)/tasks/_shared/alert-badges";
+import { writesDailyUpdates } from "@/app/(app)/updates/_lib/access";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
 import { StatusChip } from "@/components/data/StatusChip";
@@ -306,6 +307,7 @@ async function AboutTab({
           <PersonForm
             id={person.id}
             managers={managers?.filter((m) => m.id !== person.id) ?? null}
+            writesUpdates={writesDailyUpdates(person.role)}
             current={{
               full_name: person.full_name,
               display_name: person.display_name,

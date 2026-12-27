@@ -26,6 +26,7 @@ import {
   undatedText,
 } from "./DeliverablesModel";
 import { IssueFocus } from "./IssuesForms";
+import { LoadedScopes } from "./Scopes";
 
 interface Brand {
   id: string;
@@ -49,7 +50,7 @@ export async function DeliverablesSection({
   brand: Brand;
   lineParam?: string;
 }) {
-  await requireMe();
+  const me = await requireMe();
   const load = await loadDeliverables(brand.id);
   return (
     <section
@@ -77,7 +78,20 @@ export async function DeliverablesSection({
       ) : load.state === "error" ? (
         <ErrorState description="The deliverables could not be loaded. Try again in a moment." />
       ) : (
-        <Months brand={brand} load={load} focus={lineParam?.toLowerCase()} />
+        <>
+          <Months brand={brand} load={load} focus={lineParam?.toLowerCase()} />
+          <LoadedScopes
+            scopes={load.loaded}
+            role={me.role}
+            today={load.today}
+            besideDeal={load.sows.some(
+              (s) =>
+                s.opportunity_id &&
+                s.status === "signed" &&
+                (!s.end_on || s.end_on >= load.today),
+            )}
+          />
+        </>
       )}
     </section>
   );
@@ -179,7 +193,11 @@ function Line({
 }) {
   const isCurrent = row.month === load.month;
   const status = lineStatus(row, isCurrent);
-  const period = periodText(row, load.today);
+  const period = periodText(
+    row,
+    load.today,
+    load.loaded.find((s) => s.imported_on === row.from_day)?.imported_on,
+  );
   const undated = undatedText(row.undated);
   // Under "Earlier months" (h3) one level lower than under "This month" (h2).
   const Name = isCurrent ? "h3" : "h4";

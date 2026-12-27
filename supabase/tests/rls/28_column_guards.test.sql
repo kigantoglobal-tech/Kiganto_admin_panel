@@ -127,7 +127,7 @@ $$;
 -- =====================================================================================================
 select is(pg_temp.matrix($q$ insert into public.daily_updates (person_id, work_date, completed, submitted_at, is_late)
                              values (public.current_person_id(), current_date - 3, 'x', now() - interval '4 days', false) $q$),
-  pg_temp.want('1 1 1 1 1 1 1 1 1 1 1 1 1 1'), 'control: everyone files their own daily update');
+  pg_temp.want('1 1 1 1 1 1 1 1 1 1 1 1 1 42501'), 'control: everyone files their own daily update but the Portal Admin, who has none (docs/04 §3)');
 insert into kept select 'DU1', pg_temp.keep_as('a0000000-0000-4000-8000-000000000010',
   $q$ insert into public.daily_updates (id, person_id, work_date, completed, submitted_at, is_late)
      values ('28e10000-0000-4000-8000-000000000001', public.current_person_id(),

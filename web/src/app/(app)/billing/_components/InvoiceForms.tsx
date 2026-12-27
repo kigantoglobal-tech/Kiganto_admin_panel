@@ -362,7 +362,7 @@ function PaymentFields({
               className="mt-0.5"
               aria-describedby={`${prefix}-duplicate`}
             />
-            This is another payment.
+            This is right.
           </label>
         </div>
       ) : null}

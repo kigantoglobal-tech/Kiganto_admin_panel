@@ -118,6 +118,14 @@ insert into public.daily_updates (id, person_id, work_date) values (pg_temp.f(75
 insert into public.kpi_measurements (id, kpi_code, subject_type, subject_id, period_start, period_end)
 select pg_temp.f(76), code, 'department', pg_temp.dept('social_media'), pg_temp.today() - 30, pg_temp.today() - 1 from public.kpi_definitions order by code limit 1;
 
+-- A client from before the panel: its contract and its signed scope came from a file (P5).
+insert into public.contracts (id, brand_id, number, pricing_model, status, start_on, imported_on)
+values (pg_temp.f(201), pg_temp.b(2), 'T211-K2', 'retainer', 'active', pg_temp.today() - 400, pg_temp.today());
+insert into public.contract_services (contract_id, service_id) values (pg_temp.f(201), pg_temp.svc('social_media'));
+insert into public.sows (id, brand_id, contract_id, version, status, start_on, signed_on, imported_on)
+values (pg_temp.f(203), pg_temp.b(2), pg_temp.f(201), 9000, 'signed', pg_temp.today() - 400, pg_temp.today() - 410, pg_temp.today());
+insert into public.sow_items (sow_id, service_id, deliverable, quantity_per_month) values (pg_temp.f(203), pg_temp.svc('social_media'), 'T211 posts', 10);
+
 create temp table m (k serial primary key, label text not null, q text not null, top text not null, others text not null) on commit drop;
 insert into m (label, q, top, others) values
 --MATRIX
@@ -251,7 +259,7 @@ insert into m (label, q, top, others) values
  ('client_reports approve', 'select 1 from public.approve_client_report(''71100000-0000-4000-8000-000000000139'', (select data_at from public.client_reports where id = ''71100000-0000-4000-8000-000000000139''), ''T211 summary'')', 'both', 'DMH AM'),
  ('client_reports send', 'select 1 where public.can_send_client_report(''b0000000-0000-4000-8000-000000000001'')', 'both', 'DMH AM'),
  ('client_report_deliveries add', 'insert into public.client_report_deliveries (report_id) values (''71100000-0000-4000-8000-000000000039'')', 'none', ''),
- ('daily_updates add one of their own', 'insert into public.daily_updates (person_id, work_date) values (%me%, (now() at time zone ''Asia/Kolkata'')::date)', 'both', 'DMH OH SH SE SO AM TL EM HR TA FI PA CF CB'),
+ ('daily_updates add one of their own', 'insert into public.daily_updates (person_id, work_date) values (%me%, (now() at time zone ''Asia/Kolkata'')::date)', 'both', 'DMH OH SH SE SO AM TL EM HR TA FI CF CB'),
  ('daily_updates add someone else''s', 'insert into public.daily_updates (person_id, work_date) values (''71100000-0000-4000-8000-000000000060'', (now() at time zone ''Asia/Kolkata'')::date)', 'none', ''),
  ('daily_updates change someone else''s', 'update public.daily_updates set completed = ''x'' where id = ''71100000-0000-4000-8000-000000000075''', 'none', ''),
  ('people add', 'insert into public.people (work_email, full_name, role, unit_id, department_id, manager_id) values (''t211.b@kigantoglobal.test'', ''T211 B'', ''employee'', (select id from public.business_units where code = ''agency''), (select id from public.departments where code = ''social_media''), ''a0000000-0000-4000-8000-000000000009'')', 'both', 'HR'),
@@ -333,7 +341,19 @@ insert into m (label, q, top, others) values
  ('home what waits for a decision', 'select 1 where public.home_section(''{approvals}'') -> ''tiles'' ? ''approvals''', 'both', 'DMH OH SH SE SO AM TL EM HR TA FI CF CB'),
  ('audit log its page', 'select 1 from public.audit_coverage() limit 1', 'both', 'PA'),
  ('settings read their page', 'select 1 from public.settings_overview() limit 1', 'both', 'PA'),
- ('alert_rules read their page', 'select 1 from public.alert_rules_state() limit 1', 'both', 'PA');
+ ('alert_rules read their page', 'select 1 from public.alert_rules_state() limit 1', 'both', 'PA'),
+ ('departments change the lead', 'select 1 from public.set_lead(''department'', (select id from public.departments where code = ''social_media''), null, (select lead_person_id from public.departments where code = ''social_media''))', 'both', ''),
+ ('departments change the lead by hand', 'update public.departments set lead_person_id = null where code = ''social_media''', 'both', ''),
+ ('business_units change the head', 'select 1 from public.set_lead(''unit'', (select id from public.business_units where code = ''agency''), null, (select head_person_id from public.business_units where code = ''agency''))', 'both', ''),
+ ('departments who could lead one', 'select 1 from public.lead_choices(''department'', (select id from public.departments where code = ''social_media'')) limit 1', 'both', ''),
+ ('departments who leads what', 'select 1 from public.lead_posts() limit 1', 'both', 'HR PA'),
+ ('sows give one from a file a last day', 'select 1 from public.end_loaded_sow(''71100000-0000-4000-8000-000000000203'', ''end'', (now() at time zone ''Asia/Kolkata'')::date + 9, (select updated_at from public.sows where id = ''71100000-0000-4000-8000-000000000203''))', 'both', ''),
+ ('sows take one from a file back', 'select 1 from public.end_loaded_sow(''71100000-0000-4000-8000-000000000203'', ''back'', null, (select updated_at from public.sows where id = ''71100000-0000-4000-8000-000000000203''))', 'both', ''),
+ ('sows change one from a file by hand', 'update public.sows set end_on = start_on + 500 where id = ''71100000-0000-4000-8000-000000000203''', 'none', ''),
+ ('import of contracts', 'select 1 where (public.import_start(''contracts'', ''x.csv'') ->> ''ok'')::boolean', 'both', 'SH PA'),
+ ('import of sows', 'select 1 where (public.import_start(''sows'', ''x.csv'') ->> ''ok'')::boolean', 'both', 'PA'),
+ ('import of sow_items', 'select 1 where (public.import_start(''sow_items'', ''x.csv'') ->> ''ok'')::boolean', 'both', 'PA'),
+ ('import of payments', 'select 1 where (public.import_start(''payments'', ''x.csv'') ->> ''ok'')::boolean', 'both', 'FI PA');
 --END MATRIX
 
 -- A cover gives what it gave before this migration, never the rights of the two.

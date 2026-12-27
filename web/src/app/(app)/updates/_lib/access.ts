@@ -24,11 +24,21 @@ const TEAM_ROLES: readonly AppRole[] = [
   "team_lead",
 ];
 
+/**
+ * May this role write a daily update? Everyone but the Portal Admin, who
+ * delivers no work (docs/04 §3). The database asks the same
+ * (private.writes_daily_updates): such a role never owes one, is not reminded
+ * and raises no alert.
+ */
+export function writesDailyUpdates(role: AppRole): boolean {
+  return role !== "portal_admin";
+}
+
 export function updatesViews(
   role: AppRole,
   hasReports: boolean,
 ): UpdatesView[] {
-  if (role === "portal_admin") return [];
+  if (!writesDailyUpdates(role)) return [];
   const views: UpdatesView[] = ["mine"];
   if (TEAM_ROLES.includes(role) || hasReports) views.push("team");
   if (role === "hr") views.push("status");

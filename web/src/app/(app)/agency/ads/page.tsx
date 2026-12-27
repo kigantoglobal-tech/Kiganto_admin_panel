@@ -14,6 +14,7 @@ import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
 import { PageRemarksBar } from "@/components/threads/PageRemarksBar";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { SavedViews } from "@/components/views/SavedViews";
 import { requireMe } from "@/lib/auth/require-me";
 import { formatDateTime } from "@/lib/format";
 import { AccountsTable, GroupTable, TEXT_LINK } from "./_components/tables";
@@ -89,6 +90,7 @@ export default async function AdsPage({
         <h1 className="text-2xl font-semibold">Ads</h1>
         <div className="flex flex-wrap items-center gap-2">
           <PageRemarksBar pageKey="ads" />
+          <SavedViews page="ads" />
           {entersAccounts(me.role) ? (
             <Link href="/agency/ads/new" className={buttonVariants()}>
               <Plus aria-hidden="true" />

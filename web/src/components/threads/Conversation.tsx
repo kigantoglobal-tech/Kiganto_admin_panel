@@ -29,6 +29,7 @@ import { ErrorState } from "@/components/data/ErrorState";
 import { enumLabel } from "@/lib/enums";
 import { formatTime } from "@/lib/format";
 import { answerOr } from "@/lib/keep-typed";
+import { isPlainKey } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 import { signAttachment } from "./attachment-action";
 import { useBadges } from "./BadgeProvider";
@@ -601,10 +602,25 @@ export function Conversation({
     .map((id) => people.get(id)?.name)
     .filter((n): n is string => !!n);
 
+  const pinChat = () => {
+    if (pin(chat)) onClose?.();
+  };
+
   return (
     <div
       className="flex h-full min-h-0 flex-col"
       data-conversation={chat.meta.label}
+      onKeyDown={(event) => {
+        // P pins (docs/03 §2): the one shortcut of the window itself.
+        if (
+          variant !== "window" ||
+          event.key.toLowerCase() !== "p" ||
+          !isPlainKey(event.nativeEvent)
+        )
+          return;
+        event.preventDefault();
+        pinChat();
+      }}
     >
       {variant !== "dock" ? (
         <header className="flex items-center gap-2 border-b px-3 py-2">
@@ -639,9 +655,8 @@ export function Conversation({
           {variant === "window" ? (
             <button
               type="button"
-              onClick={() => {
-                if (pin(chat)) onClose?.();
-              }}
+              onClick={pinChat}
+              aria-keyshortcuts="P"
               className="hover:bg-accent flex size-9 shrink-0 items-center justify-center rounded-lg"
             >
               <Pin aria-hidden="true" className="size-4" />

@@ -7,6 +7,12 @@ import { useId, useSyncExternalStore } from "react";
 import { useUnreadCount } from "@/components/notifications";
 import { activeHref, isNavGroup, type NavEntry, type NavLink } from "@/lib/nav";
 import { cn } from "@/lib/utils";
+import {
+  useMenuCounts,
+  WaitingCount,
+  waitingText,
+  WaitingWords,
+} from "./MenuCounts";
 import { NAV_ICONS } from "./nav-icons";
 import {
   isSidebarCollapsed,
@@ -69,43 +75,55 @@ function SidebarLink({
   current,
   collapsed,
   unread = null,
+  waiting = 0,
 }: {
   link: NavLink;
   current: boolean;
   collapsed: boolean;
   /** Inbox only: the unread count, or null when it is not known. */
   unread?: number | null;
+  /** Every other entry: remarks and alerts there that wait for me; 0 also while unknown, and shows nothing. */
+  waiting?: number;
 }) {
   const Icon = NAV_ICONS[link.icon];
   const dot = unread !== null && unread > 0;
+  const words = useId();
   return (
-    <Link
-      href={link.href}
-      aria-current={current ? "page" : undefined}
-      title={
-        collapsed
-          ? dot
-            ? `${link.label}, ${unreadText(unread)} unread`
-            : link.label
-          : undefined
-      }
-      className={cn(
-        "relative flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors",
-        "sidebar-collapsed:justify-center sidebar-collapsed:px-0",
-        current
-          ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium"
-          : "text-sidebar-foreground hover:bg-accent hover:text-accent-foreground",
-      )}
-    >
-      <Icon aria-hidden="true" className="size-4 shrink-0" />
-      <span className="sidebar-collapsed:sr-only truncate">{link.label}</span>
-      {dot ? (
-        <>
-          {" "}
-          <UnreadDot count={unread} />
-        </>
-      ) : null}
-    </Link>
+    <>
+      <Link
+        href={link.href}
+        aria-current={current ? "page" : undefined}
+        aria-describedby={waiting > 0 ? words : undefined}
+        title={
+          collapsed
+            ? dot
+              ? `${link.label}, ${unreadText(unread)} unread`
+              : waiting > 0
+                ? `${link.label}: ${waitingText(waiting)}`
+                : link.label
+            : undefined
+        }
+        className={cn(
+          "relative flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors",
+          "sidebar-collapsed:justify-center sidebar-collapsed:px-0",
+          current
+            ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium"
+            : "text-sidebar-foreground hover:bg-accent hover:text-accent-foreground",
+        )}
+      >
+        <Icon aria-hidden="true" className="size-4 shrink-0" />
+        <span className="sidebar-collapsed:sr-only truncate">{link.label}</span>
+        {dot ? (
+          <>
+            {" "}
+            <UnreadDot count={unread} />
+          </>
+        ) : waiting > 0 ? (
+          <WaitingCount count={waiting} />
+        ) : null}
+      </Link>
+      {waiting > 0 ? <WaitingWords id={words} count={waiting} /> : null}
+    </>
   );
 }
 
@@ -114,11 +132,13 @@ function SidebarGroup({
   current,
   collapsed,
   unread,
+  counts,
 }: {
   entry: Extract<NavEntry, { items: NavLink[] }>;
   current: string | null;
   collapsed: boolean;
   unread: number | null;
+  counts: ReadonlyMap<string, number>;
 }) {
   const headingId = useId();
   return (
@@ -137,6 +157,7 @@ function SidebarGroup({
               current={link.href === current}
               collapsed={collapsed}
               unread={link.id === "inbox" ? unread : null}
+              waiting={counts.get(link.href)}
             />
           </li>
         ))}
@@ -160,6 +181,7 @@ export function Sidebar({ entries }: { entries: NavEntry[] }) {
     notCollapsedOnServer,
   );
   const unread = useUnreadCount();
+  const counts = useMenuCounts();
 
   return (
     <aside className="bg-sidebar sidebar-collapsed:w-14 sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r transition-[width] md:flex">
@@ -168,7 +190,7 @@ export function Sidebar({ entries }: { entries: NavEntry[] }) {
       </div>
       <nav
         aria-label="Main"
-        className="sidebar-collapsed:px-1.5 flex-1 overflow-y-auto px-2 py-3"
+        className="sidebar-collapsed:px-1.5 relative flex-1 overflow-y-auto px-2 py-3"
       >
         <ul className="flex flex-col gap-0.5">
           {entries.map((entry) =>
@@ -179,6 +201,7 @@ export function Sidebar({ entries }: { entries: NavEntry[] }) {
                 current={current}
                 collapsed={collapsed}
                 unread={unread}
+                counts={counts}
               />
             ) : (
               <li key={entry.id}>
@@ -187,6 +210,7 @@ export function Sidebar({ entries }: { entries: NavEntry[] }) {
                   current={entry.href === current}
                   collapsed={collapsed}
                   unread={entry.id === "inbox" ? unread : null}
+                  waiting={counts.get(entry.href)}
                 />
               </li>
             ),

@@ -101,6 +101,7 @@ function PageRail({
         <button
           ref={button}
           type="button"
+          data-page-remarks={pageKey}
           onClick={() =>
             openChat(
               { key, meta: chatMeta(key, { label, startPageKey: pageKey }) },

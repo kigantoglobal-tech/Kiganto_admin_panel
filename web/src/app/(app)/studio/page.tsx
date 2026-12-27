@@ -15,6 +15,7 @@ import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
 import { PageRemarksBar } from "@/components/threads/PageRemarksBar";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { SavedViews } from "@/components/views/SavedViews";
 import { requireMe } from "@/lib/auth/require-me";
 import { enumLabel, ENUM_VALUES, isEnumValue } from "@/lib/enums";
 import { StudioBoard } from "./_components/Board";
@@ -123,6 +124,7 @@ export default async function StudioPage({
         <h1 className="text-2xl font-semibold">Studio</h1>
         <div className="flex flex-wrap items-center gap-2">
           <PageRemarksBar pageKey="studio" />
+          <SavedViews page="studio" />
           <Link
             href="/studio/categories"
             className={buttonVariants({ variant: "outline" })}

@@ -1806,6 +1806,7 @@ page_key: text req @emp -- Page
 name: text req @emp -- View name
 filters: jsonb req @emp -- Filter state
 shared: boolean def:false @tl -- Shared with the department
+removed_at: timestamptz @emp -- When its owner took the view away (kept, never deleted); it shows to nobody after that
 """, when="Any time", rls="Owner; department when shared.")
 
 T("audit_log", "Platform", "Every change: who, what, before and after. Append-only.", """
@@ -1870,7 +1871,7 @@ UNIQUES = {
     "interviews": [("where meeting_id is not null", "meeting_id")],
     "interview_feedback": [("unique", "interview_id person_id")],
     "access_requests": [("where status = 'pending'", "person_id scope_type scope_id")],
-    "saved_views": [("unique", "person_id page_key name")],
+    "saved_views": [("where removed_at is null", "person_id page_key name")],
     "person_setup_steps": [("unique", "person_id step_code")],
     "joiner_setups": [("where status = 'draft'", "work_email")],
     "setup_requests": [("where status = 'pending'", "person_id kind scope_id")],

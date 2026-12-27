@@ -297,6 +297,18 @@ test.describe("N alerts: the alert window", () => {
     await expect(
       worker.getByRole("heading", { level: 1 }).filter({ visible: true }),
     ).toContainText(TASK.title);
+    // The task's own strip has it, and the menu counts what waits for them.
+    await expect(
+      worker
+        .getByRole("region", { name: "Alerts on this task" })
+        .filter({ visible: true })
+        .locator(`[data-alert="${id}"]`),
+    ).toBeVisible();
+    await expect(
+      worker
+        .getByRole("navigation", { name: "Main", exact: true })
+        .getByRole("link", { name: "Tasks", exact: true }),
+    ).toHaveAccessibleDescription(/waiting for you/);
 
     // 3. From the badge of the task. The Team Lead has it open too, by link.
     await lead.goto(`/tasks?alert=${id}`);

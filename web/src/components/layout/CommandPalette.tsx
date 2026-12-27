@@ -4,7 +4,11 @@ import { Dialog } from "@base-ui/react/dialog";
 import {
   Briefcase,
   CornerDownLeft,
+  Inbox,
+  Keyboard,
   type LucideIcon,
+  MessageSquare,
+  NotebookPen,
   Search,
   SquareCheckBig,
   Target,
@@ -20,9 +24,11 @@ import {
   useRef,
   useState,
 } from "react";
+import { writesDailyUpdates } from "@/app/(app)/updates/_lib/access";
 import { StatusChip } from "@/components/data/StatusChip";
 import { type AppRole, isEnumValue, roleLabel } from "@/lib/enums";
 import type { NavLink } from "@/lib/nav";
+import { remarksButton } from "@/lib/shortcuts";
 import { isTop } from "@/lib/top";
 import { cn } from "@/lib/utils";
 import { NAV_ICONS } from "./nav-icons";
@@ -36,6 +42,7 @@ import {
   type SearchResponse,
   type SearchResult,
 } from "./search-results";
+import { filesTasks, NEW_TASK, openRemarks } from "./Shortcuts";
 
 /** Wait this long after the last key before asking the server. */
 export const SEARCH_DEBOUNCE_MS = 200;
@@ -43,7 +50,9 @@ export const SEARCH_DEBOUNCE_MS = 200;
 interface Option {
   key: string;
   group: string;
-  href: string;
+  /** The page it opens; without one, `run` does it here. */
+  href?: string;
+  run?: () => void;
   label: string;
   /** A short code shown before the label (task key, lead code). */
   code?: string;
@@ -117,18 +126,71 @@ function pageOptions(pages: readonly NavLink[], needle: string): Option[] {
     }));
 }
 
-/** Things to do from the palette, by role (P1-T21 QA L-4: HR, the Business Head and the Founder start a new joiner). */
+/**
+ * Things to do from the palette, by role (docs/09 §3): a page to open, or
+ * something that happens on the page the person is on. `offered` leaves an
+ * action out where it could do nothing.
+ */
 export interface PaletteAction {
   id: string;
   label: string;
-  href: string;
+  icon: LucideIcon;
+  href?: string;
+  run?: () => void;
+  offered?: () => boolean;
 }
 export function paletteActions(
   role: AppRole | null | undefined,
+  listShortcuts: () => void,
 ): PaletteAction[] {
-  return role && (role === "hr" || isTop(role))
-    ? [{ id: "new_joiner", label: "New joiner", href: "/people?joiner=new" }]
-    : [];
+  if (!role) return [];
+  return [
+    ...(filesTasks(role)
+      ? [
+          {
+            id: "new_task",
+            label: "New task",
+            icon: SquareCheckBig,
+            href: NEW_TASK,
+          },
+        ]
+      : []),
+    // The Founder and the Business Head owe none, so nothing offers it to them.
+    ...(writesDailyUpdates(role) && !isTop(role)
+      ? [
+          {
+            id: "daily_update",
+            label: "Write daily update",
+            icon: NotebookPen,
+            href: "/updates?view=mine",
+          },
+        ]
+      : []),
+    {
+      id: "new_remark",
+      label: "New remark on this page",
+      icon: MessageSquare,
+      run: () => void openRemarks(null),
+      offered: () => remarksButton(null) !== null,
+    },
+    { id: "inbox", label: "Go to inbox", icon: Inbox, href: "/inbox" },
+    ...(role === "hr" || isTop(role)
+      ? [
+          {
+            id: "new_joiner",
+            label: "New joiner",
+            icon: UserPlus,
+            href: "/people?joiner=new",
+          },
+        ]
+      : []),
+    {
+      id: "shortcuts",
+      label: "Keyboard shortcuts",
+      icon: Keyboard,
+      run: listShortcuts,
+    },
+  ];
 }
 
 function actionOptions(
@@ -138,15 +200,17 @@ function actionOptions(
   return actions
     .filter(
       (action) =>
-        needle === "" ||
-        action.label.toLowerCase().includes(needle.toLowerCase()),
+        (needle === "" ||
+          action.label.toLowerCase().includes(needle.toLowerCase())) &&
+        (action.offered?.() ?? true),
     )
     .map((action) => ({
       key: `action:${action.id}`,
       group: "Actions",
       href: action.href,
+      run: action.run,
       label: action.label,
-      icon: UserPlus,
+      icon: action.icon,
     }));
 }
 
@@ -235,7 +299,7 @@ export function CommandPalette({
   const results = answered?.status === "ok" ? answered.results : [];
 
   const options: Option[] = [
-    ...actionOptions(actions, needle),
+    ...(open ? actionOptions(actions, needle) : []),
     ...pageOptions(pages, needle),
     ...SEARCH_KINDS.flatMap((kind) =>
       results.filter((result) => result.kind === kind).map(recordOption),
@@ -257,7 +321,9 @@ export function CommandPalette({
     if (!option) return;
     onOpenChange(false);
     reset();
-    router.push(option.href);
+    if (option.href) router.push(option.href);
+    // After the search window has closed, so the next one gets the focus.
+    else if (option.run) window.setTimeout(option.run, 0);
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {

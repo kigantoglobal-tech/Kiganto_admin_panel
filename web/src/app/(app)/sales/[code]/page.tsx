@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { RecordAlerts } from "@/components/alerts/RecordAlerts";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
 import { StatusChip } from "@/components/data/StatusChip";
@@ -173,6 +174,15 @@ export default async function DealPageView({
         </div>
       </div>
 
+      {alerts.has(deal.id) ? (
+        <RecordAlerts
+          recordType="opportunity"
+          recordId={deal.id}
+          what="deal"
+          path={`/sales/${encodeURIComponent(deal.code)}`}
+          pageKey="sales"
+        />
+      ) : null}
       {deal.stage === "lost" ? (
         <p
           role="status"

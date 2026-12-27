@@ -2699,7 +2699,7 @@ Saved filters per page (my brands, red alerts, this week's calls).
 
 - **Updated:** Any time
 - **Who can see it (RLS):** Owner; department when shared.
-- **Unique:** (person_id, page_key, name)
+- **Unique where removed_at is null:** (person_id, page_key, name)
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
@@ -2708,6 +2708,7 @@ Saved filters per page (my brands, red alerts, this week's calls).
 | `name` | text | required | Employee | View name |
 | `filters` | jsonb | required | Employee | Filter state |
 | `shared` | boolean | default `false` | Team Lead (department head) | Shared with the department |
+| `removed_at` | timestamptz |  | Employee | When its owner took the view away (kept, never deleted); it shows to nobody after that |
 
 ### audit_log
 

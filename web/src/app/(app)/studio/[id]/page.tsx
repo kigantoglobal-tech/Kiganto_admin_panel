@@ -4,6 +4,7 @@ import { dayText, istToday, UUID } from "@/app/(app)/decisions/_lib/registers";
 import { brandText } from "@/app/(app)/tasks/_lib/access";
 import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
 import { loadAlertBadges } from "@/app/(app)/tasks/_shared/alert-badges";
+import { RecordAlerts } from "@/components/alerts/RecordAlerts";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
 import { StatusChip } from "@/components/data/StatusChip";
@@ -221,6 +222,15 @@ export default async function StudioItemPage({
         </dl>
       </div>
 
+      {alerts.has(item.id) ? (
+        <RecordAlerts
+          recordType="studio_item"
+          recordId={item.id}
+          what="item"
+          path={`/studio/${item.id}`}
+          pageKey="studio"
+        />
+      ) : null}
       {loadedRights === null ? (
         <ErrorState description="What you may do with this item could not be loaded, so no forms are shown. Reload the page to try again." />
       ) : !rights.write &&

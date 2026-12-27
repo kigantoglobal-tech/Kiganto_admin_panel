@@ -10,6 +10,7 @@ import {
   type AppRole,
   type NavEntry,
   activeHref,
+  breadcrumbs,
   flattenNav,
   isNavGroup,
   navForRole,
@@ -401,5 +402,33 @@ describe("activeHref", () => {
   it("does not match a different page that shares a prefix", () => {
     expect(activeHref("/brandsx", entries)).toBeNull();
     expect(activeHref("/settings", entries)).toBeNull();
+  });
+});
+
+describe("breadcrumbs (docs/09 §2)", () => {
+  const entries = navForRole("team_lead", { department: "seo" });
+  const way = (path: string) =>
+    breadcrumbs(path, entries).map((c) => (c.href ? `${c.label} > ` : c.label));
+  it.each([
+    ["/tasks", "Tasks"],
+    ["/tasks/KG-1091", "Tasks > KG-1091"],
+    ["/tasks/new", "Tasks > New"],
+    ["/kpis/AM-08/person/a0000000-0000-4000-8000-000000000001", "KPIs > AM-08"],
+    ["/agency/seo/sites/a0000000-0000-4000-8000-000000000001", "SEO > Site"],
+    ["/people/holidays", "People > Holidays"],
+    ["/people/a0000000-0000-4000-8000-000000000001", "People > Details"],
+    ["/home/tasks_overdue", "Home > Details"],
+    // Outside the menu: before, all of these were called "Kiganto OS".
+    ["/settings", "Settings"],
+    ["/settings/profile", "Settings > My profile"],
+    ["/handoffs", "Handoffs"],
+    ["/blockers/new", "Blockers > New"],
+    ["/somewhere", "Kiganto OS"],
+  ])("%s", (path, want) => {
+    expect(way(path).join("")).toBe(want);
+  });
+
+  it("the way back from a list behind a number is the home itself", () => {
+    expect(breadcrumbs("/home/x", entries)[0].href).toBe("/");
   });
 });

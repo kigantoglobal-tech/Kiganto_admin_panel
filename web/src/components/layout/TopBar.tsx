@@ -1,18 +1,18 @@
 "use client";
 
-import { Search } from "lucide-react";
+import { ChevronRight, Search } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { RemarksButton } from "@/components/threads/RemarksList";
-import { activeHref, flattenNav, type NavEntry } from "@/lib/nav";
+import { breadcrumbs, type NavEntry } from "@/lib/nav";
 import { ShortcutHint } from "./CommandPalette";
 import type { ShellPerson } from "./shell-types";
 import { ThemeToggle } from "./ThemeToggle";
 import { UserMenu } from "./UserMenu";
 
 /**
- * The top bar (docs/09 §2): where the person is, the ⌘K search, the theme
+ * The top bar (docs/09 §2): the page title with its breadcrumbs, the ⌘K search, the theme
  * switch and the account menu. The remarks list and the notification bell
  * join it with their own tasks (P1-T1x).
  */
@@ -28,11 +28,7 @@ export function TopBar({
   /** The Remarks list button (P1-T10); needs the remarks layer above. */
   remarks?: boolean;
 }) {
-  const pathname = usePathname();
-  const current = activeHref(pathname, entries);
-  const title =
-    flattenNav(entries).find((link) => link.href === current)?.label ??
-    "Kiganto OS";
+  const crumbs = breadcrumbs(usePathname(), entries);
 
   return (
     <header className="bg-background/95 supports-backdrop-filter:bg-background/80 sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b px-4 backdrop-blur md:px-6">
@@ -44,7 +40,43 @@ export function TopBar({
       >
         K<span className="sr-only">, Kiganto OS home</span>
       </Link>
-      <p className="min-w-0 flex-1 truncate text-sm font-medium">{title}</p>
+      {crumbs.length === 1 ? (
+        <p className="min-w-0 flex-1 truncate text-sm font-medium">
+          {crumbs[0].label}
+        </p>
+      ) : (
+        <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
+          <ol className="flex min-w-0 items-center gap-1.5 text-sm">
+            {crumbs.map((crumb) =>
+              crumb.href ? (
+                <li
+                  key={crumb.label}
+                  className="text-muted-foreground flex min-w-0 items-center gap-1.5"
+                >
+                  <Link
+                    href={crumb.href}
+                    className="truncate underline-offset-4 hover:underline"
+                  >
+                    {crumb.label}
+                  </Link>
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="size-3.5 shrink-0"
+                  />
+                </li>
+              ) : (
+                <li
+                  key={crumb.label}
+                  aria-current="page"
+                  className="truncate font-medium"
+                >
+                  {crumb.label}
+                </li>
+              ),
+            )}
+          </ol>
+        </nav>
+      )}
       {/* Named by its own text, "Search", which stays for screen readers when
           only the icon shows; the shortcut hint is aria-hidden and
           aria-keyshortcuts carries it (WCAG 2.5.3). */}

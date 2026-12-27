@@ -1,10 +1,10 @@
 import { ErrorState } from "@/components/data/ErrorState";
 import { StatusChip } from "@/components/data/StatusChip";
-import { AlertLink } from "@/components/alerts/AlertLink";
+import { AlertStrip } from "@/components/alerts/AlertStrip";
 import { alertHref } from "@/components/home/model";
 import { keyId } from "@/components/threads/model";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { isInternal } from "../_lib/brand";
 import type {
   BrandAlert,
@@ -107,59 +107,20 @@ export function BrandAlerts({
     return (
       <ErrorState description="The alerts on this brand could not be loaded. Try again in a moment." />
     );
-  if (alerts.length === 0) return null;
   const kept = Object.entries(view).filter((entry): entry is [string, string] =>
     Boolean(entry[1]),
   );
   return (
-    <section aria-label="Alerts on this brand">
-      <ul className="bg-card divide-y rounded-xl border">
-        {alerts.map((alert) => {
-          const href = alertHref(
-            `/brands/${encodeURIComponent(slug)}`,
-            new URLSearchParams([...kept, ["alert", alert.id]]).toString(),
-          );
-          return (
-            <li
-              key={alert.id}
-              data-alert={alert.id}
-              data-remark-anchor={keyId({
-                recordType: "alert",
-                recordId: alert.id,
-                pageKey: null,
-                anchor: null,
-              })}
-              className="group/badge flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm"
-            >
-              <StatusChip enumName="severity" value={alert.severity} />
-              <AlertLink
-                alertId={alert.id}
-                href={href}
-                className="min-w-0 flex-1 basis-56 underline-offset-4 hover:underline"
-              >
-                <span className="font-medium">{alert.title}</span>
-                <span className="text-muted-foreground block text-xs">
-                  {alert.detail}
-                </span>
-              </AlertLink>
-              {alert.state !== "open" ? (
-                <StatusChip enumName="alert_state" value={alert.state} />
-              ) : null}
-              <span className="text-muted-foreground text-xs">
-                Raised {formatDateTime(alert.first_seen_at)}
-              </span>
-              <ThreadBadge
-                recordType="alert"
-                recordId={alert.id}
-                label={`Alert: ${alert.title}`}
-                startPageKey="brands"
-                goTo={href}
-                place="Alerts"
-              />
-            </li>
-          );
-        })}
-      </ul>
-    </section>
+    <AlertStrip
+      label="Alerts on this brand"
+      alerts={alerts}
+      hrefOf={(id) =>
+        alertHref(
+          `/brands/${encodeURIComponent(slug)}`,
+          new URLSearchParams([...kept, ["alert", id]]).toString(),
+        )
+      }
+      pageKey="brands"
+    />
   );
 }

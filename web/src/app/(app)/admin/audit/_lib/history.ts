@@ -33,11 +33,9 @@ export async function loadHistory(
   const me = await requireMe();
   if (!readsAudit(me.role)) return null;
   const supabase = await createClient();
-  // Not in the generated types until the coordinator regenerates them (P4-T11 round 2).
-  const { data, error } = await supabase.rpc(
-    "config_changes" as never,
-    { p_table: table } as never,
-  );
+  const { data, error } = await supabase.rpc("config_changes", {
+    p_table: table,
+  });
   const rows = z.array(rowSchema).safeParse(data);
   if (error || !rows.success) {
     console.warn(`[audit] history ${table}: ${error?.code || "shape"}`);

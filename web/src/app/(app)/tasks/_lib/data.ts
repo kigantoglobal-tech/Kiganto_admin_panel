@@ -384,11 +384,8 @@ export async function loadTaskEdit(task: {
   await requireMe();
   const supabase = await createClient();
   const [rights, lacks, person] = await Promise.all([
-    supabase.rpc("task_edit_rights" as never, { p_task_id: task.id } as never),
-    supabase.rpc(
-      "task_assignee_lacks_client" as never,
-      { p_task_id: task.id } as never,
-    ),
+    supabase.rpc("task_edit_rights", { p_task_id: task.id }),
+    supabase.rpc("task_assignee_lacks_client", { p_task_id: task.id }),
     supabase
       .from("people")
       .select("employment_status")

@@ -56,10 +56,11 @@ export async function saveRoleProfile(
     return { ok: false, message: "Your role cannot change role profiles." };
 
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc(
-    "save_role_profile" as never,
-    { p_role: parsed.data.role, p_seen: seen, p_new: update } as never,
-  );
+  const { data, error } = await supabase.rpc("save_role_profile", {
+    p_role: parsed.data.role,
+    p_seen: seen,
+    p_new: update,
+  });
   if (error) {
     console.warn(`[role-profiles] save: ${error.code || "no code"}`);
     if (error.code === "42501")

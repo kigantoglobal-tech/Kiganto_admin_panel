@@ -161,7 +161,7 @@ async function insert(
   const supabase = await createClient();
   const { data, error } = await supabase
     .from(table as "projects")
-    .insert(row as never)
+    .insert(row)
     .select("id")
     .single();
   if (error || !data) return { error: techErrorMessage(error) };

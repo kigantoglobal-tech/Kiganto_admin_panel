@@ -37,7 +37,7 @@ async function add(
   const supabase = await createClient();
   const { data, error } = await supabase
     .from(table as "seo_issues")
-    .insert(form.data as never)
+    .insert(form.data)
     .select("id")
     .single();
   if (error || !data)

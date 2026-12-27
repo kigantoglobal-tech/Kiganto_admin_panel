@@ -463,14 +463,14 @@ isOneToOne: false
                   ]
                 },"attachments": {
                   Row: {
-                    "checked_mime": string | null,"created_at": string,"created_by": string | null,"id": string,"mime": string | null,"name": string,"record_id": string,"record_type": string,"size_bytes": number | null,"storage_path": string,"updated_at": string,"updated_by": string | null
+                    "checked_mime": string | null,"created_at": string,"created_by": string | null,"id": string,"mime": string | null,"name": string,"record_id": string,"record_type": string,"removed_at": string | null,"size_bytes": number | null,"storage_path": string,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "checked_mime"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"mime"?: string | null,"name": string,"record_id": string,"record_type": string,"size_bytes"?: number | null,"storage_path": string,"updated_at"?: string,"updated_by"?: string | null
+                    "checked_mime"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"mime"?: string | null,"name": string,"record_id": string,"record_type": string,"removed_at"?: string | null,"size_bytes"?: number | null,"storage_path": string,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "checked_mime"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"mime"?: string | null,"name"?: string,"record_id"?: string,"record_type"?: string,"size_bytes"?: number | null,"storage_path"?: string,"updated_at"?: string,"updated_by"?: string | null
+                    "checked_mime"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"mime"?: string | null,"name"?: string,"record_id"?: string,"record_type"?: string,"removed_at"?: string | null,"size_bytes"?: number | null,"storage_path"?: string,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -1483,14 +1483,14 @@ isOneToOne: false
                   ]
                 },"daily_update_items": {
                   Row: {
-                    "brand_id": string | null,"created_at": string,"created_by": string | null,"daily_update_id": string,"hours": number | null,"id": string,"task_id": string | null,"updated_at": string,"updated_by": string | null
+                    "brand_id": string | null,"created_at": string,"created_by": string | null,"daily_update_id": string,"hours": number | null,"id": string,"removed_at": string | null,"task_id": string | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"daily_update_id": string,"hours"?: number | null,"id"?: string,"task_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                    "brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"daily_update_id": string,"hours"?: number | null,"id"?: string,"removed_at"?: string | null,"task_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"daily_update_id"?: string,"hours"?: number | null,"id"?: string,"task_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                    "brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"daily_update_id"?: string,"hours"?: number | null,"id"?: string,"removed_at"?: string | null,"task_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -2625,14 +2625,14 @@ isOneToOne: false
                   ]
                 },"message_reactions": {
                   Row: {
-                    "emoji": string,"message_id": string,"person_id": string
+                    "emoji": string,"message_id": string,"person_id": string,"thread_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "emoji": string,"message_id": string,"person_id": string
+                    "emoji": string,"message_id": string,"person_id": string,"thread_id"?: string | null
                   }
                   Update: {
-                    "emoji"?: string,"message_id"?: string,"person_id"?: string
+                    "emoji"?: string,"message_id"?: string,"person_id"?: string,"thread_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -2646,6 +2646,12 @@ isOneToOne: false
       columns: ["person_id"]
 isOneToOne: false
       referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "message_reactions_thread_id_fkey"
+      columns: ["thread_id"]
+isOneToOne: false
+      referencedRelation: "threads"
       referencedColumns: ["id"]
     }
                   ]
@@ -3745,14 +3751,14 @@ isOneToOne: false
                   ]
                 },"saved_views": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"filters": NonNullable<Json>,"id": string,"name": string,"page_key": string,"person_id": string,"shared": boolean | null,"updated_at": string,"updated_by": string | null
+                    "created_at": string,"created_by": string | null,"filters": NonNullable<Json>,"id": string,"name": string,"page_key": string,"person_id": string,"removed_at": string | null,"shared": boolean | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"filters": NonNullable<Json>,"id"?: string,"name": string,"page_key": string,"person_id": string,"shared"?: boolean | null,"updated_at"?: string,"updated_by"?: string | null
+                    "created_at"?: string,"created_by"?: string | null,"filters": NonNullable<Json>,"id"?: string,"name": string,"page_key": string,"person_id": string,"removed_at"?: string | null,"shared"?: boolean | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"filters"?: NonNullable<Json>,"id"?: string,"name"?: string,"page_key"?: string,"person_id"?: string,"shared"?: boolean | null,"updated_at"?: string,"updated_by"?: string | null
+                    "created_at"?: string,"created_by"?: string | null,"filters"?: NonNullable<Json>,"id"?: string,"name"?: string,"page_key"?: string,"person_id"?: string,"removed_at"?: string | null,"shared"?: boolean | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -4443,17 +4449,23 @@ isOneToOne: false
                   ]
                 },"task_templates": {
                   Row: {
-                    "active": boolean | null,"created_at": string,"created_by": string | null,"department_id": string | null,"id": string,"items": NonNullable<Json>,"name": string,"recurrence": string | null,"service_id": string | null,"updated_at": string,"updated_by": string | null
+                    "active": boolean | null,"brand_id": string | null,"created_at": string,"created_by": string | null,"department_id": string | null,"due_time": string | null,"id": string,"instructions": string | null,"items": NonNullable<Json>,"name": string,"recurrence": string | null,"service_id": string | null,"starts_on": string | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "active"?: boolean | null,"created_at"?: string,"created_by"?: string | null,"department_id"?: string | null,"id"?: string,"items": NonNullable<Json>,"name": string,"recurrence"?: string | null,"service_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                    "active"?: boolean | null,"brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"department_id"?: string | null,"due_time"?: string | null,"id"?: string,"instructions"?: string | null,"items": NonNullable<Json>,"name": string,"recurrence"?: string | null,"service_id"?: string | null,"starts_on"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "active"?: boolean | null,"created_at"?: string,"created_by"?: string | null,"department_id"?: string | null,"id"?: string,"items"?: NonNullable<Json>,"name"?: string,"recurrence"?: string | null,"service_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                    "active"?: boolean | null,"brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"department_id"?: string | null,"due_time"?: string | null,"id"?: string,"instructions"?: string | null,"items"?: NonNullable<Json>,"name"?: string,"recurrence"?: string | null,"service_id"?: string | null,"starts_on"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
+      foreignKeyName: "task_templates_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "task_templates_created_by_fkey"
       columns: ["created_by"]
 isOneToOne: false
@@ -5527,9 +5539,14 @@ isOneToOne: false
                 }
           }
           Functions: {
-            "access_requests_overview":
+            "accept_handoff":
+{ Args: { "p_assignee_id": string,"p_description"?: string,"p_due_at": string,"p_handoff_id": string,"p_title"?: string }; Returns: {
+              "created": boolean,"task_id": string,"task_key": string
+            }[]
+                           },
+"access_requests_overview":
 { Args: Record<PropertyKey, never>; Returns: {
-              "approver_name": string,"can_decide": boolean,"can_revoke": boolean,"created_at": string,"decided_at": string,"decider_name": string,"decision_note": string,"grant_ends_at": string,"grant_id": string,"grant_until": string,"id": string,"mine": boolean,"on_behalf_of_name": string,"person_id": string,"person_name": string,"reason": string,"routed_to_me": boolean,"scope_id": string,"scope_label": string,"scope_path": string,"scope_type": Database["public"]['Enums']["scope_type"],"shown_status": string,"status": Database["public"]['Enums']["access_status"]
+              "approver_name": string,"can_decide": boolean,"can_revoke": boolean,"created_at": string,"decided_at": string,"decider_name": string,"decision_note": string,"grant_ends_at": string,"grant_id": string,"grant_until": string,"id": string,"mine": boolean,"on_behalf_of_name": string,"person_id": string,"person_name": string,"reason": string,"routed_to_me": boolean,"scope_id": string,"scope_label": string,"scope_path": string,"scope_type": Database["public"]['Enums']["scope_type"],"shown_status": string,"status": Database["public"]['Enums']["access_status"],"why_not": string
             }[]
                            },
 "access_scope_exists":
@@ -5810,6 +5827,9 @@ isOneToOne: false
 { Args: { "p_owner_department_id": string,"p_service_id": string,"p_sow_id": string }; Returns: boolean
                            },
 "can_edit_task":
+{ Args: { "p_task_id": string }; Returns: boolean
+                           },
+"can_hand_on_task":
 { Args: { "p_task_id": string }; Returns: boolean
                            },
 "can_join_person_topic":
@@ -6166,6 +6186,9 @@ isOneToOne: false
 "create_joiner":
 { Args: { "p_private"?: Json,"p_setup_id": string }; Returns: string
                            },
+"create_project":
+{ Args: { "p_project": Json,"p_steps"?: Json }; Returns: string
+                           },
 "current_person_id":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
@@ -6229,6 +6252,9 @@ isOneToOne: false
                            },
 "dispatch_report":
 { Args: { "p_job"?: string,"p_results": Json }; Returns: number
+                           },
+"draft_sow_line":
+{ Args: { "p_line": Json,"p_line_id": string,"p_version": string }; Returns: string
                            },
 "drop_interview_request":
 { Args: { "p_interview_id": string }; Returns: undefined
@@ -6394,7 +6420,7 @@ isOneToOne: false
                            },
 "leave_facts":
 { Args: { "p_ids": (string)[] }; Returns: {
-              "can_decide": boolean,"id": string,"working_days": number
+              "can_decide": boolean,"decides": string,"id": string,"working_days": number
             }[]
                            },
 "link_deal_brand":
@@ -6416,6 +6442,11 @@ isOneToOne: false
                            },
 "meeting_respond":
 { Args: { "p_meeting_id": string,"p_response": Database["public"]['Enums']["rsvp"] }; Returns: undefined
+                           },
+"menu_counts":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "open_count": number,"place": string
+            }[]
                            },
 "meta_leads_to_fetch":
 { Args: Record<PropertyKey, never>; Returns: string[]
@@ -6442,6 +6473,9 @@ isOneToOne: false
               "detail": string,"first_seen_at": string,"id": string,"owner_id": string,"owner_name": string,"severity": Database["public"]['Enums']["severity"],"snoozed_until": string,"state": Database["public"]['Enums']["alert_state"],"title": string,"why": string
             }[]
                            },
+"my_daily_update":
+{ Args: { "p_day": string }; Returns: Json
+                           },
 "my_department_ids":
 { Args: Record<PropertyKey, never>; Returns: (string)[]
                            },
@@ -6450,6 +6484,16 @@ isOneToOne: false
                            },
 "my_unit_ids":
 { Args: Record<PropertyKey, never>; Returns: (string)[]
+                           },
+"new_project_brands":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "brand_id": string,"brand_name": string
+            }[]
+                           },
+"new_project_departments":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "department_code": string,"department_id": string,"department_name": string,"is_tech": boolean,"needs_brand": boolean
+            }[]
                            },
 "onboarding_checklist":
 { Args: { "p_opportunity_id": string }; Returns: {
@@ -6500,6 +6544,11 @@ isOneToOne: false
 "receive_website_lead":
 { Args: { "p_body_hash": string,"p_delivery_id": string,"p_lead": Json }; Returns: string
                            },
+"recurring_stops":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "last_day": string,"reason": string,"template_id": string
+            }[]
+                           },
 "refresh_client_report":
 { Args: { "p_report_id": string }; Returns: undefined
                            },
@@ -6531,6 +6580,9 @@ isOneToOne: false
               "key": string,"label": string,"place": number
             }[]
                            },
+"save_call":
+{ Args: { "p_call": Json,"p_call_id": string,"p_conflict_reason"?: string,"p_seen"?: Json,"p_version"?: string }; Returns: Json
+                           },
 "save_candidate":
 { Args: { "p_id": string,"p_new": Json,"p_was": Json }; Returns: undefined
                            },
@@ -6539,6 +6591,9 @@ isOneToOne: false
                            },
 "save_competitor_snapshot":
 { Args: { "p_active_ads_google": number,"p_active_ads_meta": number,"p_channels": (string)[],"p_competitor_id": string,"p_differentiators": string,"p_main_formats": (string)[],"p_posts_per_week": number,"p_seen": string,"p_week": string }; Returns: string
+                           },
+"save_daily_update":
+{ Args: { "p_content": Json,"p_day": string,"p_lines": Json,"p_seen"?: string,"p_submit": boolean }; Returns: Json
                            },
 "save_joiner_private":
 { Args: { "p_private": Json,"p_setup_id": string }; Returns: string
@@ -6551,6 +6606,9 @@ isOneToOne: false
                            },
 "save_person_private":
 { Args: { "p_details": Json,"p_documents_complete": boolean,"p_person_id": string,"p_version": string }; Returns: string
+                           },
+"save_role_profile":
+{ Args: { "p_new": Json,"p_role": Database["public"]['Enums']["app_role"],"p_seen": Json }; Returns: Json
                            },
 "search_records":
 { Args: { "p_limit"?: number,"p_query": string }; Returns: {
@@ -6675,6 +6733,12 @@ isOneToOne: false
                            },
 "sync_start":
 { Args: { "p_connection_id": string,"p_job": string,"p_lease_seconds"?: number }; Returns: Json
+                           },
+"task_assignee_lacks_client":
+{ Args: { "p_task_id": string }; Returns: boolean
+                           },
+"task_edit_rights":
+{ Args: { "p_task_id": string }; Returns: string
                            },
 "task_move":
 { Args: { "p_needed_from"?: string,"p_note"?: string,"p_score"?: number,"p_status": Database["public"]['Enums']["task_status"],"p_task_id": string }; Returns: {

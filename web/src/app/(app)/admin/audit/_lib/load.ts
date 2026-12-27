@@ -243,11 +243,9 @@ export async function loadEntries(
   if (heads.length === 0) return { entries: [], more: false };
 
   // What the entries held, from the function that hides in old entries what is hidden today.
-  // Not in the generated types until the coordinator regenerates them (P4-T11 round 2).
-  const held = await supabase.rpc(
-    "audit_images" as never,
-    { p_ids: heads.map((head) => head.id) } as never,
-  );
+  const held = await supabase.rpc("audit_images", {
+    p_ids: heads.map((head) => head.id),
+  });
   const images = z.array(imagesSchema).safeParse(held.data);
   if (held.error || !images.success) {
     warn("images", held.error);

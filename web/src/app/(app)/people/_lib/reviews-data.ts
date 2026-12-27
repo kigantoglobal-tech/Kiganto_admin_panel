@@ -41,7 +41,7 @@ export async function reviewRpc<T>(
   error: { code?: string; message?: string } | null;
 }> {
   await requireMe();
-  const { data, error } = await supabase.rpc(name as never, args as never);
+  const { data, error } = await supabase.rpc(name, args);
   return { data: data as T | null, error };
 }
 

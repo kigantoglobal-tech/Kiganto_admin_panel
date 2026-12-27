@@ -142,16 +142,13 @@ export async function makeHandoffTask(
   }
   const { id, assignee_id, due, title, description } = parsed.data;
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc(
-    "accept_handoff" as never,
-    {
-      p_handoff_id: id,
-      p_assignee_id: assignee_id,
-      p_due_at: istLocalToIso(due),
-      p_title: title,
-      p_description: description,
-    } as never,
-  );
+  const { data, error } = await supabase.rpc("accept_handoff", {
+    p_handoff_id: id,
+    p_assignee_id: assignee_id,
+    p_due_at: istLocalToIso(due),
+    p_title: title,
+    p_description: description,
+  });
   if (error) return { error: registerErrorMessage(error, "handoff"), values };
   const made = (data as unknown as { created: boolean }[] | null)?.[0];
   revalidatePath("/handoffs");

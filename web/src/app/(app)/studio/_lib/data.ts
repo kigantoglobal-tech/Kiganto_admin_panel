@@ -148,11 +148,7 @@ export async function loadRights(item: {
       p_record_type: "studio_item",
       p_record_id: item.id,
     }),
-    // Newer than the generated types (20261225180000).
-    supabase.rpc(
-      "can_record_client_answer" as "my_role",
-      { p_studio_item_id: item.id } as never,
-    ),
+    supabase.rpc("can_record_client_answer", { p_studio_item_id: item.id }),
   ]);
   if (write.error || review.error || client.error) return null;
   return {
@@ -166,11 +162,9 @@ export async function loadRights(item: {
 export async function loadReviewers(id: string): Promise<string[] | null> {
   await requireMe();
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc(
-    // Newer than the generated types (20261225180000).
-    "studio_item_reviewers" as "my_role",
-    { p_studio_item_id: id } as never,
-  );
+  const { data, error } = await supabase.rpc("studio_item_reviewers", {
+    p_studio_item_id: id,
+  });
   const rows = data as unknown;
   if (error || !Array.isArray(rows)) return null;
   return (rows as { name: string }[]).map((row) => row.name);
@@ -238,8 +232,7 @@ export async function loadItemHandoffs(
     .select(
       "id, status, due_on, to_department_id, to_department:departments!handoffs_to_department_id_fkey(name)",
     )
-    // A column newer than the generated types (20261225180000).
-    .eq("studio_item_id" as "id", id)
+    .eq("studio_item_id", id)
     .order("created_at", { ascending: false })
     .limit(50);
   if (error || !data) return null;

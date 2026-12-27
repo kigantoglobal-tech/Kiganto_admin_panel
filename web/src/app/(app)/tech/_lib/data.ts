@@ -35,8 +35,7 @@ type Client = Awaited<ReturnType<typeof createClient>>;
 
 /**
  * The functions of 20261226080000_30_tech.sql and 20261227130000_46_projects_for_all.sql,
- * newer than the generated types.
- * TODO: call supabase.rpc directly once database.ts is regenerated.
+ * with the type of their answer.
  */
 export async function techRpc<T>(
   supabase: Client,
@@ -54,7 +53,7 @@ export async function techRpc<T>(
   error: { code?: string; message?: string } | null;
 }> {
   await requireMe();
-  const { data, error } = await supabase.rpc(name as never, args as never);
+  const { data, error } = await supabase.rpc(name, args);
   return { data: data as T | null, error };
 }
 
@@ -318,10 +317,7 @@ export async function loadLatestEvaluations(
   await requireMe();
   const supabase = await createClient();
   const { data, error } = await supabase
-    .rpc(
-      "tech_latest_evaluations" as never,
-      { p_project_id: projectId } as never,
-    )
+    .rpc("tech_latest_evaluations", { p_project_id: projectId })
     .select(COLUMNS.evaluations);
   return error || !data ? null : (data as unknown as Evaluation[]);
 }

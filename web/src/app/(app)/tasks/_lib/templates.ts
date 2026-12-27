@@ -102,7 +102,7 @@ export async function loadRecurringWork(): Promise<RecurringWorkData | null> {
       .gte("day", istToday())
       .order("day")
       .limit(500),
-    supabase.rpc("recurring_stops" as never),
+    supabase.rpc("recurring_stops"),
   ]);
   if (templates.error || departments.error || holidays.error || stops.error)
     return null;

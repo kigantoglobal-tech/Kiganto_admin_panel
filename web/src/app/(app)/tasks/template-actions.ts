@@ -96,7 +96,7 @@ export async function saveTemplate(
         recurrence: rule(value, null),
         items: itemsToStore(value.tasks, null),
         active: true,
-      } as never)
+      })
       .select("id");
     if (error || !data?.[0]) return refusal(error);
     revalidatePath("/tasks");
@@ -127,7 +127,7 @@ export async function saveTemplate(
         ...row,
         recurrence: rule(value, now.recurrence),
         items: itemsToStore(value.tasks, now.items),
-      } as never)
+      })
       .eq("id", value.id)
       .eq("updated_at", now.updated_at)
       .select(COLUMNS);

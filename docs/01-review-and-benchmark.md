@@ -59,7 +59,7 @@ Severity: **H** would cause wrong numbers, missed work or a security problem. **
 | P9 | No search across the panel. | M | Cmd+K command palette: jump to brand, person, task, lead, or run an action. (09 §3) |
 | P10 | No saved filters. | L | `saved_views`, optionally shared with the department. (09 §3) |
 | P11 | The prototype has a "switch user" control. That must never exist in production. | H | Removed. Portal Admin can use **view as** (read-only, audited, banner on screen) only in staging. (04 §5) |
-| P12 | Adding a new person needed several manual steps (access, KPIs, checklists), and nothing guided the person after their first sign-in. | M | HR fills one New joiner side panel (a joiner sheet in 8 steps, saved as a draft). On Create the system sets up access, forms, a Google Sheet with columns for their role, KPIs, the joiner checklist, get-started steps and notifications by role (`role_profiles`), and re-runs on a role change. (02 F27) |
+| P12 | Adding a new person needed several manual steps (access, KPIs, checklists), and nothing guided the person after their first sign-in. | M | HR fills one New joiner side panel (a joiner sheet in 7 steps, saved as a draft). On Create the system sets up access, forms, KPIs, the joiner checklist, get-started steps and notifications by role (`role_profiles`), and re-runs on a role change. (02 F27) Panel only (user decision 2026-12-24): daily work is entered in the panel; no per-person Google Sheets; the P1-T22 design is parked on branch p1-t22. |
 
 ### Security and operations
 

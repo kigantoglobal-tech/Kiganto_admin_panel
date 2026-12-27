@@ -1,0 +1,6 @@
+{
+  "body": {
+    "db_schema": "public, graphql_public",
+    "max_rows": 1000
+  }
+}

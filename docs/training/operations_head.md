@@ -1,0 +1,41 @@
+# Operations Head
+
+Read [For everyone](everyone.md) first. You make sure that work flows between departments. You see the work of all four units: Agency, Studio, AI Studio and Tech, with every department and the brands they work for. Nobody has to open them for you. The step **See which units you oversee** in **Get started** opens **My access**, which lists them.
+
+**Your Home:** **Delivery by department** (overdue, waiting for review, handoffs, alerts), **Blockers by age**, **Waiting for my decision**, **Weekly summaries**, **This month's deliverables**, **Client issues**, **Waiting for quality control**, **Team work**, updates, then your own tasks, alerts and KPIs.
+
+## Every day
+
+**1. Blockers.** Click "8 days or more" first. Open each one, **Manage the blocker**: owner, next action, **Next review**.
+
+**2. Handoffs.** **Handoffs**, **Not accepted**: older than one working day? Write to the receiving Team Lead.
+
+**3. Overdue work.** Click the number of a department. Who has too much? Talk to the Team Lead; move the date or the person.
+
+## Every week
+
+**4. Weekly summaries**, Monday noon: who has not sent one, and what decisions do they need? **Raise decision** for what is above you.
+
+**5. Delivery.** **This month** on the brands; **Studio**, **Late only**; **AI and Tech**, projects that are amber or red.
+
+**6. Quality.** **Waiting for quality control**: what stands there for days needs a second Team Lead.
+
+## Now and then
+
+- **Projects**, **New project**: for every department that works for clients. For an AI or Tech project with a proposal: **AI and Tech**, **New project**.
+- **KPIs**: your scorecard and those of your departments: handoffs, age of blockers, overdue work, updates.
+- **Handover** when somebody leaves; **Add a person** to a brand, for people of a unit you are the head of.
+
+## What you cannot do, and who can
+
+|                                     | Ask                                                                              |
+| ----------------------------------- | -------------------------------------------------------------------------------- |
+| Open Management or Shared functions | the Founder or the Business Head: **People and roles**, **Give more to oversee** |
+| See prices, deals, invoices         | the Business Head                                                                |
+| Write performance reviews           | HR names the reviewer; it is not part of this role                               |
+| Decide what a Team Lead decides     | write a remark; an **Escalation** if it is urgent                                |
+| Leave or access when a Team Lead is away | the Business Head or HR                                                       |
+
+## Alerts you may get
+
+**Handoff not accepted**, **Blocker without owner or review date**: the Team Lead did not act; name an owner. **Studio item late**, after 3 days: a new date, or more hands. **SOW deliverables behind**: people, a blocker, or the client? **Weekly summary missing**: ask for it. **Person overloaded**: move work, or support a requisition.

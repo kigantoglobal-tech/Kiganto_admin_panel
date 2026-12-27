@@ -90,6 +90,15 @@
   "text": "An alert was escalated to you"
  },
  {
+  "kind": "alert_auto_resolved",
+  "priority": "normal",
+  "push": true,
+  "email": "if_unread",
+  "whatsapp": false,
+  "can_mute": true,
+  "text": "A high or critical alert you own cleared itself"
+ },
+ {
   "kind": "task_assigned",
   "priority": "normal",
   "push": true,
@@ -133,6 +142,15 @@
   "whatsapp": false,
   "can_mute": true,
   "text": "Your work was approved"
+ },
+ {
+  "kind": "issue_assigned",
+  "priority": "high",
+  "push": true,
+  "email": "if_unread",
+  "whatsapp": false,
+  "can_mute": false,
+  "text": "A client issue was assigned to you"
  },
  {
   "kind": "access_requested",
@@ -225,6 +243,15 @@
   "text": "Your role or department changed; new steps are waiting"
  },
  {
+  "kind": "deal_amount",
+  "priority": "normal",
+  "push": true,
+  "email": "if_unread",
+  "whatsapp": false,
+  "can_mute": false,
+  "text": "A deal has an amount, or its amount changed"
+ },
+ {
   "kind": "setup_request",
   "priority": "high",
   "push": true,
@@ -232,15 +259,6 @@
   "whatsapp": false,
   "can_mute": false,
   "text": "HR asked you to approve access or a role for a new joiner"
- },
- {
-  "kind": "sheet_ready",
-  "priority": "normal",
-  "push": true,
-  "email": "none",
-  "whatsapp": false,
-  "can_mute": true,
-  "text": "Your Google Sheet is ready, or HR added a column to it"
  },
  {
   "kind": "digest",

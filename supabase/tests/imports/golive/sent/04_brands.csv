@@ -1,0 +1,28 @@
+slug;name;legal_name;kind;status;health;health_reason;sector_code;industry;city;website;gstin;account_manager_work_email;client_since;drive_folder_url;review_cadence_months;notes
+anvi-naturals;Anvi Naturals;Anvi Naturals Pvt Ltd;client;active;green;;beauty;Skincare;Mumbai;https://anvinaturals.example;;zoya.khan@kigantoglobal.test;2022-03-01;;3;"Big launch in spring; ask for ""Anvi"", not the office"
+BluePeak Fitness;BluePeak Fitness;BluePeak Fitness LLP;client;active;green;;fitness_sports;Gyms;Pune;https://bluepeakfitness.example;;zoya.khan@kigantoglobal.test;2023-06-15;;3;
+chai-junction;Chai Junction;Chai Junction Foods Pvt Ltd;client;active;yellow;Two posts were late;food;Cafes;Mumbai;https://chaijunction.example;;zoya.khan@kigantoglobal.test;2024-01-10;;3;
+desi-threads;Desi Threads;Desi Threads Pvt Ltd;client;active;green;;fashion;Clothing;Jaipur;https://desithreads.example;;zoya.khan@kigantoglobal.test;2021-08-20;;3;
+ekaya-homes;Ekaya Homes;Ekaya Homes Pvt Ltd;client;active;green;;home_decor;Furniture;Bengaluru;https://ekayahomes.example;;zoya.khan@KIGANTOGLOBAL.TEST;2024-05-06;;3;
+fresco-kitchen;Fresco Kitchen;Fresco Kitchen Pvt Ltd;client;active;green;;food;Cloud kitchen;Mumbai;https://frescokitchen.example;;zoya.khan@kigantoglobal.test;2025-02-01;;3;
+gyaan-academy;ज्ञान Academy;Gyaan Academy Pvt Ltd;client;active;green;;education;Coaching;Indore;N/A;;ishaan.verma@kigantoglobal.test;2023-04-03;;3;
+healio-clinics;Healio Clinics;Healio Clinics LLP;client;active;red;The client asked for another contact;health;Clinics;Hyderabad;https://healioclinics.example;;ishaan.verma@kigantoglobal.test;12/10/2022;;3;
+inkwell-press;Inkwell Press;Inkwell Press;client;active;green;;lifestyle;Stationery;Kolkata;https://inkwellpress.example;;ishaan.verma@kigantoglobal.test;2025-07-01;;3;
+jetsetgo-travel;JetSetGo Travel;JetSetGo Travel Pvt Ltd;Client;active;green;;travel;Tours;Delhi;https://jetsetgotravel.example;;ishaan.verma@kigantoglobal.test;2024-09-16;;3;
+kite-finserv;Kite Finserv;Kite Finserv Pvt Ltd;client;active;green;;finance;Loans;Mumbai;https://kitefinserv.example;;;2023-12-04;;3;
+lumina-tech;Lumina Tech;Lumina Tech Pvt Ltd;client;active;green;;tech_gadgets;Audio;Bengaluru;https://luminatech.example;;ishaan.verma@kigantoglobal.test;2026-10-01;;3;
+moderne-cafe;Moderné Café;Moderne Cafe Pvt Ltd;client;active;green;;Food;Cafes;Goa;https://modernecafe.example;;renee.dsouza@kigantoglobal.test;2020-11-23;;3;
+nestling-baby;Nestling Baby;Nestling Baby Care Pvt Ltd;client;active;green;;baby;Baby care;Chennai;https://nestlingbaby.example;;renee.dsouza@kigantoglobal.test;2024-02-26;;3;
+orbit-motors;Orbit Motors;Orbit Motors Pvt Ltd;client;active;green;;automotive;Dealers;Nagpur;https://orbitmotors.example;;renee.dsouza@kigantoglobal.test;2022-07-18;;3;
+pixel-arcade;Pixel Arcade;Pixel Arcade Pvt Ltd;client;active;green;;gaming;Games;Pune;https://pixelarcade.example;;renee.dsouza@kigantoglobal.test;2025-11-03;;3;
+orbit-motors;Quietwoods Resort;Quietwoods Resort LLP;client;active;green;;travel;Hotels;Coorg;https://quietwoodsresort.example;;renee.dsouza@kigantoglobal.test;2023-08-28;;3;
+raga-music;Raga Music;Raga Music Pvt Ltd;client;on hold;green;;music;Streaming;Mumbai;https://ragamusic.example;;renee.dsouza@kigantoglobal.test;2023-01-30;;3;
+sundar-wellness;Sundar Wellness;Sundar Wellness LLP;client;paused;amber;Paused until the new product is ready;wellness;Supplements;Surat;https://sundarwellness.example;;zoya.khan@kigantoglobal.test;2024-06-10;;3 months;
+tarang-events;Tarang Events;Tarang Events;client;notice;amber;Leaves at the end of the contract;lifestyle;Events;Delhi;https://tarangevents.example;;ishaan.verma@kigantoglobal.test;2022-01-17;;3;
+udaan-coaching;Udaan Coaching;Udaan Coaching Pvt Ltd;client;churned;red;Left;education;Coaching;Patna;https://udaancoaching.example;;ishaan.verma@kigantoglobal.test;2021-05-24;;3;
+vastra-studio;Vastra Studio;Vastra Studio Pvt Ltd;client;onboarding;green;;fashion;Clothing;Ahmedabad;https://vastrastudio.example;;renee.dsouza@kigantoglobal.test;;;3;
+wander-tales;Wander Tales;Wander Tales Pvt Ltd;client;onboarding;green;;travel;Blog;Shimla;https://wandertales.example;;zoya.khan@kigantoglobal.test;;;3;
+kiganto-global;Kiganto Global;Kiganto Global;internal;active;green;;;Agency;Mumbai;https://kigantoglobal.example;;renee.dsouza@kigantoglobal.test;2018-01-01;;3;
+creator-school;Creator School;Kiganto Global;internal;active;green;;education;Courses;Mumbai;https://creatorschool.example;;renee.dsouza@kigantoglobal.test;2025-04-01;;3;
+;;;;;;;;;;;;;;;;
+;;;;;;;;;;;;;;;;

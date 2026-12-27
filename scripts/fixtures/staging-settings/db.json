@@ -1,0 +1,19 @@
+{
+  "body": [
+    {
+      "r": {
+        "app_environment": "staging",
+        "jwt_secret_set": false,
+        "vault_functions_url_ok": true,
+        "vault_cron_secret_long": true,
+        "vault_cron_secret_sha256": "bfa0dfbc564f03c11953bd4599e7808b9d95fbdfef9dc8ae766731232cebc218",
+        "cron_jobs": 6,
+        "owner_reads_auth": true,
+        "hooks_callable": true,
+        "reference_loaded": true,
+        "test_domain_allowed": true,
+        "linked_people": 1
+      }
+    }
+  ]
+}

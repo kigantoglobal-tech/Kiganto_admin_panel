@@ -34,8 +34,9 @@ yarn-error.log*
 .env*
 !.env.example
 
-# vercel
+# hosts: local CLI state and build output (never committed)
 .vercel
+.netlify
 
 # typescript
 *.tsbuildinfo

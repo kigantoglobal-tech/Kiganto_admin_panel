@@ -1,0 +1,4 @@
+brand_slug,name,designation,email,phone,is_primary,is_decision_maker,is_billing,is_approver,receives_daily_report,whatsapp_opt_in
+anvi-naturals,Anvi Deshpande,Founder,anvi@anvinaturals.example,9.19333E+11,true,true,,true,,
+desi-threads,मोहन लाल,Marketing,mohan at desithreads,+91 93333 00002,true,,,,,
+moderne-cafe,Zoé Pinto,Owner,zoe@modernecafe.example,,x,,true,,,

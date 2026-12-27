@@ -2,27 +2,27 @@
 
 # Alert rules
 
-45 rules. Each runs in the database on its schedule, opens one alert per episode (deduplicated), names an owner, escalates on time and clears itself when the condition is gone. Thresholds live in `alert_rules.params` and can be changed by the Founder or Business Head without a release.
+46 rules. Each runs in the database on its schedule, opens one alert per episode (deduplicated), names an owner, escalates on time and clears itself when the condition is gone. Thresholds live in `alert_rules.params` and can be changed by the Founder or Business Head without a release.
 
 | Code | Alert | Raised when | First to | Escalates to | Severity | Runs | Clears when |
 |---|---|---|---|---|---|---|---|
 | `task_overdue` | Task overdue | due_at passed and status not in approved, closed, cancelled. | Assignee | Team Lead after 3 days; Business Head and Founder after 7. | medium; high after 3 days | Every 15 min | Task approved, closed or cancelled, or due date moved (audited). |
 | `task_blocked` | Task blocked too long | status = blocked for more than 3 days. | Assignee and Team Lead | Business Head | high | Every 15 min | Status leaves blocked. |
 | `task_review_waiting` | Review waiting | Submitted and not reviewed within the review SLA. | Reviewer | Team Lead after 2 working days. | medium | Every 15 min | A review decision is recorded. |
-| `daily_update_missing` | Daily update missing | No daily update by the cut-off on a working day for someone who must submit. | Person (reminder 18:00) | Team Lead next morning 09:30. | low | 18:00 reminder, 19:00 mark | Update submitted. |
+| `daily_update_missing` | Daily update missing | No daily update by the cut-off on a working day for someone who must submit. | Person (reminder 12:30) | Team Lead next morning 09:30. | low | 12:30 reminder, 18:30 mark | Update submitted. |
 | `weekly_summary_missing` | Weekly summary missing | Team Lead has not submitted the weekly department summary by Monday 11:00. | Team Lead | Operations Head or Digital Marketing Head, then Business Head. | medium | Monday 11:00 | Summary submitted. |
 | `blocker_unowned` | Blocker without owner or review date | Open blocker missing owner, next action or review date for 24 hours. | Team Lead | Operations Head | medium | Hourly | Fields filled or blocker resolved. |
 | `handoff_not_accepted` | Handoff not accepted | Handoff requested and not accepted within 1 working day, or past due_on. | Receiving Team Lead | Operations Head | medium | Hourly | Accepted, declined or done. |
 | `remark_overdue` | Remark not answered | Thread with an assignee past due_at with status open or reopened. | Assignee | Their manager after 24 hours; the raiser sees it as overdue. | medium; high for escalation type | Every 15 min | Assignee replies, marks done, or the raiser resolves. |
-| `decision_overdue` | Decision overdue | Open decision past required_by. | Decider | Founder (if the decider is the Business Head). | high | Daily 09:00 | Decided, deferred with a new date, or cancelled. |
+| `decision_overdue` | Decision overdue | Open decision past required_by, or a deferred one past its new day. | Decider | Founder (if the decider is the Business Head). | high | Daily 09:00 | Decided, deferred with a new date, or cancelled. |
 | `call_unclaimed` | Call with no owner | C1, C2 or growth-plan call within 24 hours with no owner. | Head of Sales | Business Head after 4 hours. | high | Hourly | Someone claims it. |
 | `call_notes_missing` | Call notes missing | Call held and notes not complete by the end of that day. | Call owner | Head of Sales next morning. | medium | 20:00 daily | notes_complete true. |
 | `deal_stuck` | Deal stuck in a stage | More than 7 days in the same stage (stages lead to sow). | Lead owner or Account Manager | Head of Sales | medium | Daily 09:00 | Stage changes. |
 | `growth_plan_missing` | Growth plan not recorded | In growth_plan stage for 3 days without a growth plan record. | Account Manager | Head of Sales | medium | Daily 09:00 | Growth plan recorded. |
 | `proposal_followup_due` | Proposal not followed up | Proposal sent and follow_up_due_on passed with no follow-up logged. | Proposal owner (daily) | Head of Sales after 7 days. | medium | Daily 09:00 | A follow-up is logged or the proposal is decided. |
-| `proposal_approval_waiting` | Proposal waiting for approval | Proposal or AI/Tech project waiting more than 3 days for internal approval. | Approver | Business Head | medium | Daily 09:00 | Approved or returned. |
-| `below_billing_rule` | Below billing rule | Deal under the per-category monthly minimum or the per-deed minimum. | Lead owner | Business Head | medium | On save | Values raised or an approval is recorded. |
-| `sow_not_signed` | SOW not signed | Payment received and SOW not written or not signed within 3 days. | Account Manager | Head of Sales | medium; high after 3 days | Daily 09:00 | SOW marked signed. |
+| `proposal_approval_waiting` | Project waiting for approval | AI/Tech project waiting more than 3 days for internal approval. | Approver | Business Head | medium | Daily 09:00 | Approved or returned. |
+| `sow_approval_waiting` | SOW waiting for approval | SOW sent for approval more than 3 days ago and not approved. | Business Head | Founder | medium | Daily 09:00 | Approved, changed or withdrawn. |
+| `sow_not_signed` | SOW not signed | Payment received and SOW not written or not signed within 3 days. | Account Manager | Head of Sales | medium; high after 3 days | Daily 09:00 | The latest SOW version is approved and signed. |
 | `onboarding_incomplete` | Onboarding incomplete | Onboarding open more than 7 days, or kickoff within 2 days with items pending. | Account Manager | Head of Sales and the delivery Team Lead. | medium | Daily 09:00 | All items done or not applicable. |
 | `invoice_not_sent` | Invoice not sent | This month's invoice not sent by the 5th for an active client. | Account Manager | Head of Sales, Business Head | high | 5th 10:00, then daily | Marked sent or synced as sent. |
 | `invoice_unpaid` | Invoice unpaid | Sent invoice past due_on and not paid. | Account Manager | Business Head after 7 days; Founder after 30. | high | Daily 10:00 | Paid or voided. |
@@ -33,15 +33,16 @@
 | `roas_below_floor` | ROAS below floor | Yesterday's ROAS under roas_floor on a sales-objective account with spend over 2,000 rupees. | Ads owner | Digital Marketing Head after 2 days in a row. | medium | Daily 08:00 | ROAS back above the floor. |
 | `budget_pacing_off` | Budget pacing off | Month-to-date spend outside 80-110% of pace after day 5. | Ads owner | Digital Marketing Head | medium | Daily 08:00 | Back inside the band. |
 | `ad_account_disconnected` | Ad account disconnected | connection_status is token_expired, access_removed, payment_issue or disconnected. | Ads owner and Portal Admin | Digital Marketing Head | high | On sync | Status back to connected. |
-| `creative_fatigue` | Creative fatigued | Frequency above 3.5 in 7 days and CTR down more than 30% week on week. | Ads owner | Studio Team Lead (replacement brief). | low | Daily 08:00 | Ad paused or replaced. |
+| `creative_fatigue` | Creative fatigued | Frequency above 3.5 in 7 days and CTR down more than 30% week on week. | Ads owner | Performance Ads Team Lead. Studio gets the replacement brief as a handoff. | low | Daily 08:00 | Ad paused or replaced. |
+| `tracking_check_due` | Tracking check due | An account with a priority campaign that is running has had no tracking check for 7 days. | Ads owner | Performance Ads Team Lead | medium | Daily 08:00 | A tracking check is recorded, or no priority campaign is running. |
 | `integration_stale` | Data out of date | Hourly sources older than 3 hours, daily sources older than 30 hours. | Portal Admin | Digital Marketing Head for ads data. | high | Every 15 min | A successful sync. |
-| `posts_behind_plan` | Posts behind plan | Published to date below planned to date for the month by 2 or more. | Social owner | Social Team Lead, then Digital Marketing Head. | medium | Daily 10:00 | Back on plan. |
-| `qc_skipped` | Published without QC | A content item reached scheduled or published without qc_passed_at. | Social Team Lead | Digital Marketing Head | high | On change | QC recorded after the fact with a reason. |
+| `posts_behind_plan` | Posts behind plan | Per account and month: posts that went out below those planned until yesterday by 2 or more. Planned: the calendar, or the monthly plan since the account was entered if that is higher. The month before counts for 7 more days. | Social owner | Social Team Lead after 1 day; Digital Marketing Head after 3. | medium | Daily 10:00 | Back on plan. |
+| `qc_skipped` | Published without QC | A post is live, scheduled or published without a passed QC. | Social Team Lead | Digital Marketing Head after 1 day | high | On change | QC recorded after the fact with a reason. |
 | `client_report_not_sent` | Client report not sent | Daily report not sent 15 minutes after due_at, or monthly report past due. | Account Manager | Digital Marketing Head | high | Every 15 min | Sent. |
 | `studio_item_late` | Studio item late | Past due_on and not delivered. | Studio owner | Studio Team Lead after 1 day; Operations Head after 3. | medium | Daily 09:00 | Delivered or date moved. |
-| `deliverables_behind` | SOW deliverables behind | delivered_qty below the month's pro-rated planned_qty by more than 20% after the 15th. | Owning Team Lead | Account Manager and Operations Head. | medium | Daily 10:00 | Back within 20%. |
+| `deliverables_behind` | SOW deliverables behind | delivered_qty below the month's pro-rated planned_qty by more than 20% after the 15th. | Owning Team Lead | Account Manager, then Digital Marketing Head or Operations Head. | medium | Daily 10:00 | Back within 20%. |
 | `meeting_conflict` | Meeting conflict | A person is a required participant in two overlapping meetings. | The person and both organisers | Head of Sales for client calls. | high | On create or change | One meeting moves or the person declines. |
-| `access_request_pending` | Access request waiting | Access request pending more than 24 hours. | Team Lead (or delegate) | Business Head | low | Hourly | Decided. |
+| `access_request_pending` | Access request waiting | Access request pending more than 24 hours. | Team Lead (or delegate); the Business Head and HR while the Team Lead is away and nobody stands in | Business Head | low | Hourly | Decided. |
 | `joining_documents_due` | Joining documents due | New joiner's documents not complete 48 hours after joining. | HR | Business Head | medium | Daily 10:00 | documents_complete true. |
 | `joiner_not_signed_in` | New joiner has not signed in | 2 working days after joined_on, an onboarding or active person has never signed in (often a missing Google account). | HR | The person's manager | medium | Daily 10:00 | The person signs in. |
 | `setup_incomplete` | Get-started steps not done | Required get-started steps still open 3 working days after first sign-in or role change. | The person | Their manager after 2 more working days. | low | Daily 10:00 | Every required step done. |
@@ -68,11 +69,13 @@ In-app (bell, inbox, toast) is always on. `if_unread` sends email only if the it
 | `remark_overdue` | high | yes | now | no | no | A remark is past its reply-by time |
 | `alert_raised` | by_severity | yes | by_severity | critical only, opt-in | no | A rule raised an alert you own |
 | `alert_escalated` | high | yes | now | critical only, opt-in | no | An alert was escalated to you |
+| `alert_auto_resolved` | normal | yes | if_unread | no | yes | A high or critical alert you own cleared itself |
 | `task_assigned` | normal | yes | if_unread | no | yes | A task was assigned to you |
 | `task_due_soon` | normal | yes | none | no | yes | A task is due in 24 hours |
 | `task_submitted` | normal | yes | if_unread | no | yes | Work is waiting for your review |
 | `task_returned` | high | yes | if_unread | no | no | Your work came back with changes |
 | `task_approved` | low | no | none | no | yes | Your work was approved |
+| `issue_assigned` | high | yes | if_unread | no | no | A client issue was assigned to you |
 | `access_requested` | normal | yes | if_unread | no | yes | Someone asked for access |
 | `access_decided` | normal | yes | if_unread | no | yes | Your access request was decided |
 | `meeting_invite` | normal | yes | none | no | yes | You were added to a meeting |
@@ -83,6 +86,6 @@ In-app (bell, inbox, toast) is always on. `if_unread` sends email only if the it
 | `welcome` | normal | no | now | no | no | Welcome email: sign-in link and first steps |
 | `new_joiner` | normal | yes | if_unread | no | yes | Someone joins your team; set their first tasks |
 | `role_changed` | high | yes | now | no | no | Your role or department changed; new steps are waiting |
+| `deal_amount` | normal | yes | if_unread | no | no | A deal has an amount, or its amount changed |
 | `setup_request` | high | yes | if_unread | no | no | HR asked you to approve access or a role for a new joiner |
-| `sheet_ready` | normal | yes | none | no | yes | Your Google Sheet is ready, or HR added a column to it |
 | `digest` | low | no | now | no | yes | Morning digest of open items |

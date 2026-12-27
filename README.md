@@ -10,7 +10,7 @@ Kiganto OS is the internal admin panel for Kiganto Global Pvt. Ltd. (Kiganto Age
 - role KPIs computed from records;
 - light people processes.
 
-**Stack:** Supabase (Postgres with RLS, Auth, Realtime, Edge Functions, Cron, Storage, Vault), plus Next.js on Vercel. The details are in `docs/07-architecture.md`.
+**Stack:** Supabase (Postgres with RLS, Auth, Realtime, Edge Functions, Cron, Storage, Vault), plus Next.js (staging on Netlify's free plan; the production host is chosen before go-live). The details are in `docs/07-architecture.md`.
 
 This folder is the complete design, plus everything the build agents need to build the panel file by file. No application code has been written yet.
 

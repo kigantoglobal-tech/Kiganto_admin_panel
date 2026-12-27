@@ -1,0 +1,6 @@
+{
+  "body": {
+    "private_only": true,
+    "max_concurrent_users": 200
+  }
+}

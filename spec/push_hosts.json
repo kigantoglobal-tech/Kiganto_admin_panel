@@ -1,0 +1,10 @@
+{
+ "hosts": [
+  "fcm.googleapis.com",
+  "android.googleapis.com",
+  "push.services.mozilla.com",
+  "push.apple.com",
+  "notify.windows.com"
+ ],
+ "max_length": 1000
+}

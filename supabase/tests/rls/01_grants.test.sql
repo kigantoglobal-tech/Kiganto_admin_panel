@@ -81,9 +81,11 @@ select is(
         has_table_privilege('authenticated', 'public.attachments', 'INSERT')]
   || array(select has_column_privilege('authenticated', 'public.attachments', a.attname, 'INSERT')
            from pg_attribute a where a.attrelid = 'public.attachments'::regclass and a.attnum > 0
-             and not a.attisdropped and a.attname <> 'checked_mime' order by a.attnum),
-  array[false, false, false, true, true, true, true, true, true, true, true, true, true, true],
-  'attachments.checked_mime: no INSERT or UPDATE for authenticated (security L-1); every other column is insertable (the panel''s upload)');
+             and not a.attisdropped and a.attname not in ('checked_mime', 'removed_at') order by a.attnum)
+  || has_any_column_privilege('authenticated', 'public.attachments', 'UPDATE')
+  || has_column_privilege('authenticated', 'public.attachments', 'removed_at', 'INSERT'),
+  array[false, false, false, true, true, true, true, true, true, true, true, true, true, true, false, false],
+  'attachments.checked_mime and removed_at (P5): no INSERT or UPDATE for authenticated (security L-1); every other column is insertable (the panel''s upload)');
 
 -- ---- default privileges for objects created later (by postgres, in public) ---------------------------
 select is_empty(

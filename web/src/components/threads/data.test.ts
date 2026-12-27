@@ -86,6 +86,7 @@ function serve({ threads, messages, participants }: ReturnType<typeof chat>) {
   rest = fakeRest({
     threads,
     thread_messages: messages,
+    message_reactions: [],
     thread_participants: participants,
     people: [{ id: ME, display_name: "Asha T.", full_name: "", role: "hr" }],
   });

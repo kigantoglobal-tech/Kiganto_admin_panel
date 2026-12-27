@@ -141,10 +141,13 @@ export interface MessageRow {
   removed_at: string | null;
   /** Tells which of the messages on the screen were edited or removed since. */
   updated_at?: string;
+  /** When it was corrected last, and what it said first (docs/03 §1). */
+  edited_at?: string | null;
+  original_body?: string | null;
 }
 
 export const MESSAGE_COLUMNS =
-  "id, thread_id, author_id, body, kind, mentions, attachments, created_at, removed_at, updated_at";
+  "id, thread_id, author_id, body, kind, mentions, attachments, created_at, removed_at, updated_at, edited_at, original_body";
 
 /**
  * Participants as the chat needs them: who and in what role. Read receipts
@@ -770,6 +773,145 @@ export function actionsFor(
     cancel: rights.can_cancel,
     watch: rights.can_watch,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Correcting and removing a message, reactions (docs/03 §1, §2)
+// ---------------------------------------------------------------------------
+
+type MessageItem = Extract<TimelineItem, { kind: "message" }>;
+
+/**
+ * May the person correct this message of theirs? "yes", "no" (not theirs,
+ * removed, or the remark is closed: no button), or the reason why its wording
+ * stays. The database decides (private.guard_message_edit).
+ */
+export function editRule(
+  item: Pick<MessageItem, "message" | "thread" | "own" | "opening">,
+  messages: readonly MessageRow[],
+): "yes" | "no" | { why: string } {
+  const { message, thread, own, opening } = item;
+  if (!own || message.removed_at || !OPEN_STATUSES.includes(thread.status))
+    return "no";
+  const others = messages.filter((m) => m.thread_id === thread.id);
+  if (
+    opening &&
+    thread.type !== "note" &&
+    (thread.status !== "open" ||
+      others.some((m) =>
+        m.kind === "message"
+          ? m.author_id !== message.author_id && !m.removed_at
+          : false,
+      ))
+  )
+    return {
+      why: "Somebody has already answered this, so its wording stays. Write a new message instead.",
+    };
+  if (others.some((m) => m.kind === "system" && madeFrom(m) === message.id))
+    return {
+      why: "A task or decision was made from this message, so its wording stays. Write a new message instead.",
+    };
+  return "yes";
+}
+
+/** The message a "made task KG-12 from a message" line is about. */
+function madeFrom(line: MessageRow): string | null {
+  const first: unknown = Array.isArray(line.attachments)
+    ? line.attachments[0]
+    : null;
+  if (!first || typeof first !== "object") return null;
+  const { message_id } = first as Record<string, unknown>;
+  return typeof message_id === "string" ? message_id : null;
+}
+
+/** What an open remark asks for is not taken away: the remark is cancelled or resolved first. */
+export function removeRule(
+  item: Pick<MessageItem, "message" | "thread" | "own" | "opening">,
+): "yes" | "no" | { why: string } {
+  const { message, thread, own, opening } = item;
+  if (!own || message.removed_at) return "no";
+  if (
+    opening &&
+    thread.type !== "note" &&
+    OPEN_STATUSES.includes(thread.status)
+  )
+    return {
+      why: "This message is what the remark asks for. Cancel or resolve the remark first, then remove it.",
+    };
+  return "yes";
+}
+
+export type Reaction = "ack" | "thumbs_up" | "eyes";
+
+/** The fixed set (spec message_reactions.emoji), in the order it is offered. */
+export const REACTIONS: readonly { id: Reaction; label: string }[] = [
+  { id: "ack", label: "Acknowledged" },
+  { id: "thumbs_up", label: "Thumbs up" },
+  { id: "eyes", label: "Looking" },
+];
+
+export interface ReactionRow {
+  message_id: string;
+  person_id: string;
+  emoji: string;
+}
+
+export interface ReactionGroup {
+  id: Reaction;
+  label: string;
+  mine: boolean;
+  /** Who reacted so, "You" first. */
+  names: string[];
+}
+
+/** The reactions on each message, by kind, with the names of the people. */
+export function reactionsByMessage(
+  rows: readonly ReactionRow[],
+  people: ReadonlyMap<string, PersonInfo>,
+  meId: string,
+): Map<string, ReactionGroup[]> {
+  const out = new Map<string, ReactionGroup[]>();
+  for (const { id, label } of REACTIONS) {
+    for (const row of rows) {
+      if (row.emoji !== id) continue;
+      const groups = out.get(row.message_id) ?? [];
+      if (groups.length === 0) out.set(row.message_id, groups);
+      let group = groups.find((g) => g.id === id);
+      if (!group) groups.push((group = { id, label, mine: false, names: [] }));
+      if (row.person_id === meId) {
+        group.mine = true;
+        group.names.unshift("You");
+      } else group.names.push(people.get(row.person_id)?.name ?? "Someone");
+    }
+  }
+  return out;
+}
+
+/** The same rows after the person's own choice; null takes it back. One reaction for each person. */
+export function withReaction(
+  rows: readonly ReactionRow[],
+  messageId: string,
+  personId: string,
+  reaction: Reaction | null,
+): ReactionRow[] {
+  const rest = rows.filter(
+    (r) => r.message_id !== messageId || r.person_id !== personId,
+  );
+  return reaction
+    ? [...rest, { message_id: messageId, person_id: personId, emoji: reaction }]
+    : rest;
+}
+
+/** Is Mute offered? Notes tell nobody, and who is not in the remark hears nothing. */
+export function canMute(
+  thread: Pick<ThreadRow, "type" | "status">,
+  rights: DbRights | null,
+): boolean {
+  return (
+    thread.type !== "note" &&
+    OPEN_STATUSES.includes(thread.status) &&
+    rights?.is_participant === true
+  );
 }
 
 // ---------------------------------------------------------------------------

@@ -81,10 +81,10 @@ select is(
      and not has_function_privilege('public', p.oid, 'EXECUTE') and not has_function_privilege('anon', p.oid, 'EXECUTE')
      and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
      and not has_function_privilege('service_role', p.oid, 'EXECUTE')),
-  24, 'schema threads: 24 functions, search_path set, executable only by the owner (notify, auto_resolve, workers; the draft''s content seam is gone)');
+  25, 'schema threads: 25 functions, search_path set, executable only by the owner (notify, auto_resolve, workers; the draft''s content seam is gone)');
 select is(
   (select count(*)::int from pg_proc p where p.pronamespace = 'threads'::regnamespace),
-  24, 'schema threads: no other function (threads.spot is P4-T04''s, auto_resolve_days P5''s)');
+  25, 'schema threads: no other function (threads.spot is P4-T04''s, auto_resolve_days and fill_reaction P5''s)');
 select is(
   (select count(*)::int from pg_proc p
    where p.pronamespace = 'private'::regnamespace
@@ -111,6 +111,7 @@ select results_eq(
   $$ values ('attachments.attachments_20_guard -> private.guard_attachment_insert'),
             ('thread_messages.thread_messages_20_guard -> private.guard_message_write'),
             ('thread_messages.thread_messages_21_attachment -> private.guard_message_attachments_checked'),
+            ('thread_messages.thread_messages_22_edit -> private.guard_message_edit'),
             ('thread_messages.thread_messages_30_after_insert -> threads.after_message_insert'),
             ('thread_messages.thread_messages_31_after_update -> threads.after_message_update'),
             ('threads.threads_10_fill_insert -> threads.fill_thread_insert'),
@@ -118,7 +119,7 @@ select results_eq(
             ('threads.threads_20_guard -> private.guard_thread_write'),
             ('threads.threads_30_after_insert -> threads.after_thread_insert'),
             ('threads.threads_31_after_update -> threads.after_thread_update') $$,
-  'triggers: workers fill (10, 11) before the guard checks (20) and the attachment check (21, P1-T07); after-triggers (30, 31) add participants and notify');
+  'triggers: workers fill (10, 11) before the guard checks (20) and the attachment check (21, P1-T07), and the rules for a correction (22, P5); after-triggers (30, 31) add participants and notify');
 
 -- ---- column grants ----------------------------------------------------------------------------------
 select results_eq(
@@ -126,7 +127,7 @@ select results_eq(
      where grantee = 'authenticated' and privilege_type = 'UPDATE' and table_schema = 'public'
        and table_name in ('threads', 'thread_messages', 'thread_participants', 'message_reactions')
      order by 1 $$,
-  $$ values ('message_reactions.emoji'), ('thread_messages.body'), ('thread_messages.removed_at'),
+  $$ values ('message_reactions.emoji'), ('thread_messages.body'), ('thread_messages.mentions'), ('thread_messages.removed_at'),
             ('thread_participants.last_read_at'), ('thread_participants.muted'), ('threads.assignee_id'),
             ('threads.due_at'), ('threads.priority'), ('threads.status') $$,
   'authenticated updates only these columns of the thread tables');

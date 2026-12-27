@@ -76,8 +76,26 @@ Rules:
 - **Overdue** is computed: `due_at < now()` and status is `open` or `reopened`. Replying moves it to `answered`, which stops the overdue clock. It is not resolved.
 - **Who can resolve:** the raiser, or the record's owner's manager. ClickUp only lets the commenter or assignee resolve, and users report getting stuck with nobody able to close. We add the manager.
 - **Auto-resolve:** `done_check` with no response from the raiser for `settings.remark_auto_resolve_working_days` (1 to 30, default 3) resolves, with a system message saying so and after how long.
-- **Nothing is deleted.** An edit keeps `original_body`. Removing a message leaves "message removed" and the audit log keeps the text.
+- **Nothing is deleted.** An edit keeps `original_body`. Removing a message leaves "message removed" and the audit log keeps the text. What that means for the rest is under "Correcting and removing a message" below.
 - **Note threads** never go overdue and never notify except on @mention.
+
+### Correcting and removing a message
+
+Under each of the person's own messages are **Edit** and **Remove**. Nobody changes somebody else's message, not even the Founder, and nobody changes a system line. There is no time limit, because a correction is never hidden.
+
+| | Edit | Remove |
+|---|---|---|
+| What the others see | The new wording and **Edited**, live; a click on it shows what the message said first. The versions in between are in the audit log | "Message removed", live. Text, first wording and files are gone from the chat |
+| Until when | While the remark is open. Once it is resolved or cancelled its messages stand as they were | At any time |
+| The first message of a remark with an owner (what was asked) | Until somebody else has answered, or it was marked done. After that its wording stays: write a new message. If the owner had read it, a line in the chat says that the wording changed, and the remark is unread for them again | Only when the remark is cancelled or resolved, so nobody has a reply-by for nothing |
+| A message a task or a decision was made from | Its wording stays: the task or decision carries it | Possible. The task or decision stays as it is |
+| An answer | The remark stays answered | An answer that was taken back is no answer: the remark is open again, with its reply-by, unless the owner wrote another one. KPI EMP-06 does not count it either if it was gone before the reply-by. Closing by itself goes on when the raiser takes their objection back |
+| Mentions | Somebody newly named is told, once, if they were not told of this message already, and only if they can see the record. Who is taken out keeps the notice they have | – |
+| Files | Stay | Nobody else can open them any more, nor read their names, unless another message carries the same file |
+| Notices, push and email | Those in the inbox, and those not sent yet, say the new wording. Nobody is told that a message was edited | Those in the inbox are over (no preview, not unread). What was not sent yet is not sent, and it is not in the digest. What went out by email before cannot be taken back |
+| Unread counts and search | A correction is no new message. Search finds the new wording only | Not counted, not found |
+
+What is typed in an open edit stays when new messages come in, the connection is lost, the save fails or the chat is closed (a draft, as in §2). An edit that was opened before another correction of the same message does not write over it: the form shows both.
 
 ### Who is in a thread (participants)
 
@@ -167,7 +185,7 @@ A remark opens as a **chat in the middle of the screen**, over a light backdrop.
 | Accessibility | A `dialog` with the record's name as its label. Focus starts in the composer, and every bubble's Reply is a button. Contrast meets AA in day and night themes |
 
 - **Short messages.** Plain text, @mentions, links and up to 3 attachments (link or upload, 25 MB). No rich text. A counter appears from 500 characters, with a soft limit of 1,000.
-- **Reactions:** 👍 acknowledged, 👀 looking, ✅ done. A reaction counts as "seen" for the raiser but does **not** count as a reply for the overdue clock.
+- **Reactions:** acknowledged, thumbs up, looking, on somebody else's message. One for each person: another choice replaces it, a second click takes it back. The names of who reacted stand under the message. A reaction counts as "seen" for the raiser but does **not** count as a reply for the overdue clock, and tells nobody. "Done" is no reaction: **Mark done** says it, and the raiser is asked to check.
 - **Keyboard:** `C` opens the remarks of the row in focus, or of the page. `Esc` closes. `Enter` sends and `Shift+Enter` adds a new line. `Ctrl+Enter` sends and marks done. `P` pins the chat, when nobody is typing in it. `C` and `P` can be switched off (docs/09 §3).
 - **Drafts** are kept per thread in local storage until sent.
 - **Optimistic send.** The message appears at once and greys out if it fails, with a Retry button.
@@ -459,7 +477,7 @@ The table is generated in [`03a-alert-rules.generated.md`](03a-alert-rules.gener
 - **Quiet hours** default to 21:00-08:00 IST, set per person. Push and email are held until the end of quiet hours, except critical items.
 - **Digest at 09:00.** One email listing open assigned remarks, overdue items, alerts I own, reviews waiting, and replies I have not read (one line for each remark; each reply is listed in one digest only). It is skipped when there is nothing. It names only what its reader can open when it is made: a message about a record they lost is left out, and an alert about one is named by its rule only.
 - **Before the first sign-in** there is no bell and no push. The reminder of the daily update, which has no email otherwise, then goes by email at once, on the first five working days only: the Google account may not exist, and then each one bounces (`delivery.plan`, `private.send_update_reminders`; user decision, 2026-12-27).
-- **Muting:** a person can mute replies on a thread, or a notification kind. Kinds marked "cannot mute" (assigned, mention, escalation, overdue, decision needed, meeting conflict) can only move between channels; in-app stays on.
+- **Muting:** a person can mute replies on a thread (**Mute** under the composer, for whoever is in a remark with an owner; an email that still waits is not sent then), or a notification kind. Kinds marked "cannot mute" (assigned, mention, escalation, overdue, decision needed, meeting conflict) can only move between channels; in-app stays on.
 - **Email** is sent from the address chosen in Q-03, with a one-click link to the deep link. Replying by email is not supported in phase 1 (the email says so).
 - **WhatsApp** uses the WhatsApp Cloud API with approved utility templates, only for critical items and only for people who opted in with their work phone. The client daily report also goes over WhatsApp to client contacts with `whatsapp_opt_in = true` (F15).
 

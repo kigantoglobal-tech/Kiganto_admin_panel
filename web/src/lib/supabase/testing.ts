@@ -140,6 +140,13 @@ export function fakeRest(
         const wanted = new Set(list);
         return keep((row) => wanted.has(row[c]));
       },
+      filter: (c: string, operator: string, v: string) => {
+        if (operator !== "in") throw new Error(`testing: filter ${operator}`);
+        const list = v.slice(1, -1).split(",");
+        ids = Math.max(ids, list.length);
+        const wanted = new Set(list);
+        return keep((row) => wanted.has(row[c] as string));
+      },
       or: (filter: string) => keep(either(filter)),
       order: (
         column: string,

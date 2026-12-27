@@ -1584,7 +1584,7 @@ attachments: jsonb @emp -- [{name, url}] links or storage paths
 kind: enum:message_kind def:'message' @sys -- message or system (status changes)
 system_event: text @sys -- assigned, done_check, resolved, reopened, escalated
 edited_at: timestamptz @sys -- Last edit
-original_body: text @sys -- Body before the first edit
+original_body: text @sys -- Body before the first edit; everyone in the chat can look at it
 removed_at: timestamptz @sys -- Soft removal
 """, when="Any time", rls="Same as the thread.")
 
@@ -1596,10 +1596,11 @@ last_read_at: timestamptz @sys -- Unread counts
 muted: boolean def:false @emp -- Mute non-critical updates
 """, bare=True, when="Automatic", rls="Same as the thread.")
 
-T("message_reactions", "Collaboration", "Quick reactions: acknowledged, thumbs up, looking.", """
+T("message_reactions", "Collaboration", "Quick reactions: acknowledged, thumbs up, looking. One for each person on a message.", """
 message_id: uuid req fk:thread_messages @emp -- Message
 person_id: uuid req fk:people @sys -- Who
-emoji: text req @emp -- One of: ack, thumbs_up, eyes
+emoji: text req @emp -- One of: ack, thumbs_up, eyes; none when it was taken back
+thread_id: uuid fk:threads @sys -- The remark of the message: an open chat listens by it
 """, bare=True, when="Any time", rls="Same as the thread.")
 
 T("notifications", "Collaboration", "One row per person per event. The in-app inbox, bell and toasts read this; email, push and WhatsApp are sent from it.", """
@@ -1745,6 +1746,7 @@ name: text req @emp -- File name
 mime: text @sys -- Type
 size_bytes: bigint @sys -- Size (max 25 MB)
 checked_mime: text @sys -- Type read from the file's first bytes by the attachment-check function (P1-T07); null until checked
+removed_at: timestamptz @sys -- When the message that carried the file was removed: nobody opens it any more
 """, when="On upload", rls="Same as the record.")
 
 T("integration_connections", "Platform", "Company-level connections. Secrets live in Supabase Vault; only the reference is here.", """
@@ -1827,7 +1829,7 @@ ip: inet @sys -- Address
 # --------------------------------------------------------------------------------------
 UNIQUES = {
     "thread_participants": [("pk", "thread_id person_id")],
-    "message_reactions": [("pk", "message_id person_id emoji")],
+    "message_reactions": [("pk", "message_id person_id emoji"), ("unique", "message_id person_id")],
     "notification_preferences": [("pk", "person_id kind")],
     "notifications": [("where kind = 'digest'", "recipient_id group_key")],
     "ad_metrics_daily": [("unique", "ad_account_id date campaign_id")],

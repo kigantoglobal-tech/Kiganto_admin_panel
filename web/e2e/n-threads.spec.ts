@@ -1029,6 +1029,115 @@ test.describe("remarks (P1-T10)", () => {
     await context.close();
   });
 
+  test("P5 S-14: a sent message is corrected and removed, and reacted to, live for the other person; an open correction survives what comes in", async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    const first = "S-14 the shoot is on Thursday";
+    const second = "S-14 the shoot is on Friday";
+    const thread = startThread(BHARAT, {
+      recordType: "brand",
+      recordId: BRAND.mockMotors.id,
+      pageKey: "brands",
+      type: "note",
+      body: first,
+    });
+    const mine = localSql(
+      `select id from public.thread_messages where thread_id = :'t'::uuid and kind = 'message' order by created_at limit 1;`,
+      { t: thread },
+    );
+    const writer = await as(browser, BHARAT);
+    const reader = await as(browser, ESHA);
+    for (const { page } of [writer, reader])
+      await page.goto(`/brands/${BRAND.mockMotors.slug}?thread=${thread}`);
+    const chat = chatWindow(writer.page, BRAND.mockMotors.name);
+    const other = chatWindow(reader.page, BRAND.mockMotors.name);
+    const bubble = (scope: Locator) =>
+      scope.locator(`[data-message-id="${mine}"]`);
+    await expect(bubble(chat).getByText(first)).toBeVisible();
+    await expect(bubble(other).getByText(first)).toBeVisible();
+    // Nobody is offered to change what somebody else wrote.
+    await expect(
+      bubble(other).getByRole("button", { name: "Edit your message" }),
+    ).toHaveCount(0);
+    // Give the private channels a moment to join.
+    await writer.page.waitForTimeout(2_000);
+
+    // A reaction, by name for who wrote it.
+    await bubble(other)
+      .getByRole("button", { name: "React to Bharat T.'s message" })
+      .click();
+    await bubble(other).getByRole("button", { name: "Looking" }).click();
+    await expect(
+      bubble(chat).getByRole("list", { name: "Reactions" }),
+    ).toContainText("Esha T.", { timeout: 15_000 });
+
+    await bubble(chat)
+      .getByRole("button", { name: "Edit your message" })
+      .press("Enter");
+    const field = chat.getByRole("textbox", { name: "Your message" });
+    await expect(field).toBeFocused();
+    await field.fill(second);
+    const answer = reply(ESHA, thread, "S-14 which day?");
+    await expect(chat.locator(`[data-message-id="${answer}"]`)).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(field).toHaveValue(second);
+
+    // No connection: it says so and keeps the text.
+    await writer.context.setOffline(true);
+    await field.press("Enter");
+    await expect(
+      chat.getByRole("alert").filter({ hasText: "did not answer" }),
+    ).toBeVisible();
+    await expect(field).toHaveValue(second);
+    await writer.context.setOffline(false);
+    await field.press("Enter");
+    await expect(field).toBeHidden();
+    await expect(bubble(chat).getByText(second)).toBeVisible();
+
+    await expect(bubble(other).getByText(second)).toBeVisible({
+      timeout: 15_000,
+    });
+    await bubble(other)
+      .getByRole("button", { name: "Edited, show what it said first" })
+      .click();
+    await expect(
+      bubble(other).getByText(`It said first: ${first}`),
+    ).toBeVisible();
+
+    // On a phone: nothing sticks out, by day.
+    await writer.page.setViewportSize({ width: 375, height: 812 });
+    await bubble(chat)
+      .getByRole("button", { name: "Edit your message" })
+      .click();
+    await settle(writer.page);
+    expect(
+      await chat
+        .getByRole("log")
+        .evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(0);
+    await screenshot(writer.page, "s14-edit-375");
+    await field.press("Escape");
+    await expect(chat).toBeVisible();
+
+    await bubble(chat)
+      .getByRole("button", { name: "Remove your message" })
+      .click();
+    await bubble(chat).getByRole("button", { name: "Remove message" }).click();
+    for (const scope of [chat, other])
+      await expect(bubble(scope).getByText("Message removed")).toBeVisible({
+        timeout: 15_000,
+      });
+    await expect(bubble(other).getByText(first)).toHaveCount(0);
+    localSql(
+      `delete from public.message_reactions where thread_id = :'t'::uuid;`,
+      { t: thread },
+    );
+    await writer.context.close();
+    await reader.context.close();
+  });
+
   test.describe("accessibility", () => {
     test.use({ bypassCSP: true });
 

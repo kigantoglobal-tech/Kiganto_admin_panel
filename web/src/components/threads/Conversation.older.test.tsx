@@ -93,6 +93,7 @@ function serve(count: number, lines: number) {
   rest = fakeRest({
     threads: list,
     thread_messages: messages,
+    message_reactions: [],
     thread_participants: list.map((t) => ({
       thread_id: t.id,
       person_id: OTHER,

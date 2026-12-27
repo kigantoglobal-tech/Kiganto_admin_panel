@@ -132,11 +132,12 @@ values ('thread', pg_temp.id('person'), 'thread/' || pg_temp.id('person') || '/0
 select is(array[
     pg_temp.act('a0000000-0000-4000-8000-000000000011', format($q$ update public.thread_messages set body = 'R2-PERSON-SECRET edited' where id = %L $q$, pg_temp.id('m_person'))),
     pg_temp.act('a0000000-0000-4000-8000-000000000011', format($q$ insert into public.message_reactions (message_id, person_id, emoji) values (%L, public.current_person_id(), 'ack') $q$, pg_temp.id('m_person'))),
-    pg_temp.act('a0000000-0000-4000-8000-000000000011', format($q$ update public.thread_messages set removed_at = now() where id = %L $q$, pg_temp.id('m_person'))),
     pg_temp.act('a0000000-0000-4000-8000-000000000009', format($q$ update public.thread_messages set body = 'R2-TASK-TEXT edited' where id = %L $q$, pg_temp.id('m_task'))),
     pg_temp.act('a0000000-0000-4000-8000-000000000010', format($q$ insert into public.message_reactions (message_id, person_id, emoji) values (%L, public.current_person_id(), 'eyes') $q$, pg_temp.id('m_task')))],
-  array['ok', 'ok', 'ok', 'ok', 'ok'],
-  'fixture: HR edits, reacts to and removes the person remark''s message; the TL edits and the Employee reacts on the task remark');
+  array['ok', 'ok', 'ok', 'ok'],
+  'fixture: HR edits and reacts to the person remark''s message; the TL edits and the Employee reacts on the task remark');
+-- Removed as the owner: HR removes what an open remark asks for only once it is closed (P5, 14_message_changes).
+update public.thread_messages set removed_at = now(), body = '', original_body = null where id = pg_temp.id('m_person');
 select is(array[
     pg_temp.got('select string_agg(distinct t, '','' order by t) from ('
                 || replace(pg_temp.audit_of('person'), 'select 1 from', 'select a.table_name as t from') || ') x'),
@@ -298,7 +299,7 @@ select is(array[
 -- I-5: no edits once a remark is closed
 -- =====================================================================================================
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009', format($q$ update public.thread_messages set body = 'edited while reopened' where id = %L $q$, pg_temp.id('m_r'))),
-  '1', 'control: the author edits their message while the remark is reopened');
+  '42501', 'the opening message of a reopened remark keeps its wording (P5); a reply is edited while it is open, below');
 select is(array[
     pg_temp.act('a0000000-0000-4000-8000-000000000009', format($q$ update public.threads set status = 'resolved' where id = %L $q$, pg_temp.id('r'))),
     pg_temp.got(format($q$ select status::text from public.threads where id = %L $q$, pg_temp.id('r'))),
@@ -368,6 +369,7 @@ select is(array[
     pg_temp.val('a0000000-0000-4000-8000-000000000010', format('select public.mark_threads_read(array[%L::uuid])::text', pg_temp.id('c4'))),
     pg_temp.got(format($q$ select (read_at is not null and seen_at is not null)::text from public.notifications where id = %L $q$, pg_temp.id('n')))],
   array['1', 'true'], 'control: mark_threads_read still marks the remark''s notifications read');
+update public.thread_messages set created_at = now() - interval '1 minute' where thread_id = '0c100000-0000-4000-8000-000000000003';
 -- The removed-message preview blanking (round 1 I-3's other half): the worker still clears it.
 select is(array[
     pg_temp.act('a0000000-0000-4000-8000-000000000009', $q$ insert into public.thread_messages (thread_id, author_id, body)

@@ -6237,7 +6237,7 @@ isOneToOne: false
 { Args: { "p_delegation_id": string }; Returns: undefined
                            },
 "end_loaded_sow":
-{ Args: { "p_id": string,"p_last_day": string,"p_seen": string }; Returns: string
+{ Args: { "p_id": string,"p_last_day": string,"p_move": string,"p_seen": string }; Returns: string
                            },
 "grant_remit":
 { Args: { "p_person_id": string,"p_reason": string,"p_scope_id": string,"p_scope_type": Database["public"]['Enums']["scope_type"] }; Returns: string
@@ -6362,7 +6362,7 @@ isOneToOne: false
                            },
 "lead_choices":
 { Args: { "p_id": string,"p_scope": string }; Returns: {
-              "leaves_on": string,"name": string,"person_id": string,"role": Database["public"]['Enums']["app_role"]
+              "hint": string,"leaves_on": string,"name": string,"person_id": string,"role": Database["public"]['Enums']["app_role"]
             }[]
                            },
 "lead_duplicates":
@@ -6377,7 +6377,7 @@ isOneToOne: false
                            },
 "lead_posts":
 { Args: Record<PropertyKey, never>; Returns: {
-              "changed_at": string,"changed_by": string,"id": string,"leaves_on": string,"name": string,"people": number,"person_id": string,"person_name": string,"person_role": Database["public"]['Enums']["app_role"],"problem": string,"scope": string,"unit_name": string
+              "changed_at": string,"changed_by": string,"hint": string,"id": string,"leaves_on": string,"name": string,"people": number,"person_id": string,"person_name": string,"person_role": Database["public"]['Enums']["app_role"],"problem": string,"scope": string,"unit_name": string
             }[]
                            },
 "leave_facts":

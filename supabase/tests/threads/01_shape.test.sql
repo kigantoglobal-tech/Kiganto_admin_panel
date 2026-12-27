@@ -25,15 +25,15 @@ select results_eq(
                                                                            '(can_[a-z_]+)', 'g') m order by 1), ',') collate "default"
      from pg_policies p where p.schemaname = 'public' and p.tablename in (select t from t09_tables)
      order by 1, 2 $$,
-  $$ values ('message_reactions', 'INSERT', 'can_react_to'), ('message_reactions', 'SELECT', 'can_see_message'),
+  $$ values ('message_reactions', 'INSERT', 'can_react_to'), ('message_reactions', 'SELECT', ''),
             ('message_reactions', 'UPDATE', 'can_react_to'),
-            ('thread_messages', 'INSERT', 'can_see_thread'), ('thread_messages', 'SELECT', 'can_see_thread'),
+            ('thread_messages', 'INSERT', 'can_see_thread'), ('thread_messages', 'SELECT', ''),
             ('thread_messages', 'UPDATE', 'can_see_thread'),
-            ('thread_participants', 'INSERT', 'can_see_thread'), ('thread_participants', 'SELECT', 'can_see_thread'),
+            ('thread_participants', 'INSERT', 'can_see_thread'), ('thread_participants', 'SELECT', ''),
             ('thread_participants', 'UPDATE', 'can_see_thread'),
             ('threads', 'INSERT', 'can_see_thread_record,can_start_remark'), ('threads', 'SELECT', 'can_see_thread_record'),
             ('threads', 'UPDATE', 'can_see_thread_record') $$,
-  'thread policies: every one decides through the content-level dispatcher (can_see_thread_record or its lookup forms)');
+  'thread policies: every one decides through the content-level dispatcher (can_see_thread_record or its lookup forms); the child tables read through the select policy of threads (P5 speed)');
 select is_empty(
   $$ select p.tablename || ' ' || p.cmd from pg_policies p
      where p.schemaname = 'public' and p.tablename in (select t from t09_tables)

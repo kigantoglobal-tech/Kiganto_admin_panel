@@ -162,8 +162,10 @@ select is((select array[p.prosecdef::text, p.provolatile::text, array_to_string(
            from pg_proc p where p.oid = 'public.can_see_alert_reached(text,uuid,uuid,int)'::regprocedure),
           array['true', 's', 'search_path=public, pg_temp', 'true', 'false'],
           'can_see_alert_reached: definer, stable, search_path set; signed-in users, never anon');
-select is((select qual from pg_policies where schemaname = 'public' and tablename = 'alerts' and policyname = 'alerts_select'),
-          '(( SELECT can_see_alert_for(alerts.owner_id, alerts.rule_code) AS can_see_alert_for) OR ( SELECT can_see_record(alerts.record_type, alerts.record_id) AS can_see_record) OR ((escalation_level > 0) AND ( SELECT can_see_alert_reached(alerts.rule_code, COALESCE(alerts.rule_owner_id, alerts.owner_id), alerts.department_id, alerts.escalation_level) AS can_see_alert_reached)))',
+-- P5 speed: the policy says the same with sets; rls/91_read_speed holds it to can_see_alert_for, can_see_record and
+-- can_see_alert_reached, row by row. A change of its text is pinned here: change that test with it.
+select is((select md5(regexp_replace(qual, '\s+', ' ', 'g')) from pg_policies where schemaname = 'public' and tablename = 'alerts' and policyname = 'alerts_select'),
+          '515e1ab9c0bebb5b3143a1db82c65793',
           'alerts_select: the owner''s line and top, the record''s readers, and (above level 0, round 3 L-4) the people its escalation reached for the rule''s owner (M-1)');
 select is((select qual || ' / ' || with_check from pg_policies where schemaname = 'public' and tablename = 'alerts' and policyname = 'alerts_update'),
           '(( SELECT can_see_alert_for(alerts.owner_id, alerts.rule_code) AS can_see_alert_for) OR (( SELECT delegated_to_me(alerts.owner_id, ''alerts''::text) AS delegated_to_me) AND (( SELECT my_role() AS my_role) IS DISTINCT FROM ''portal_admin''::app_role) AND ( SELECT can_see_record(alerts.record_type, alerts.record_id) AS can_see_record))) / (( SELECT can_see_alert_for(alerts.owner_id, alerts.rule_code) AS can_see_alert_for) OR (( SELECT delegated_to_me(alerts.owner_id, ''alerts''::text) AS delegated_to_me) AND (( SELECT my_role() AS my_role) IS DISTINCT FROM ''portal_admin''::app_role) AND ( SELECT can_see_record(alerts.record_type, alerts.record_id) AS can_see_record)))',

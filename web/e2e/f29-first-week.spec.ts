@@ -177,12 +177,18 @@ async function signIn(
 /** Checks a file of the chosen sheet and applies it. */
 async function loadFile(page: Page, sheet: string, text: string, rows: string) {
   await page.goto("/admin/imports");
-  await page.getByLabel("Sheet", { exact: true }).selectOption(sheet);
-  await page.getByLabel("CSV file").setInputFiles({
-    name: `${sheet}.csv`,
-    mimeType: "text/csv",
-    buffer: Buffer.from(text, "utf8"),
-  });
+  await page
+    .getByLabel("Sheet", { exact: true })
+    .filter({ visible: true })
+    .selectOption(sheet);
+  await page
+    .getByLabel("CSV file")
+    .filter({ visible: true })
+    .setInputFiles({
+      name: `${sheet}.csv`,
+      mimeType: "text/csv",
+      buffer: Buffer.from(text, "utf8"),
+    });
   await page.getByRole("button", { name: "Check file" }).click();
   await expect(
     page.getByRole("heading", {
@@ -293,7 +299,10 @@ test.describe("the first week with real people", () => {
     );
     await page.goto("/admin/imports");
     await expect(
-      page.getByLabel("Sheet", { exact: true }).locator("option"),
+      page
+        .getByLabel("Sheet", { exact: true })
+        .filter({ visible: true })
+        .locator("option"),
     ).toHaveText([
       "Business units (business_units.csv)",
       "Departments (departments.csv)",
@@ -359,12 +368,18 @@ test.describe("the first week with real people", () => {
       page.getByText("E2E88-UTR-1").filter({ visible: true }).first(),
     ).toBeVisible();
     await page.goto("/admin/imports");
-    await page.getByLabel("Sheet", { exact: true }).selectOption("payments");
-    await page.getByLabel("CSV file").setInputFiles({
-      name: "again.csv",
-      mimeType: "text/csv",
-      buffer: Buffer.from(file, "utf8"),
-    });
+    await page
+      .getByLabel("Sheet", { exact: true })
+      .filter({ visible: true })
+      .selectOption("payments");
+    await page
+      .getByLabel("CSV file")
+      .filter({ visible: true })
+      .setInputFiles({
+        name: "again.csv",
+        mimeType: "text/csv",
+        buffer: Buffer.from(file, "utf8"),
+      });
     await page.getByRole("button", { name: "Check file" }).click();
     await expect(
       page.getByText(/this payment is recorded already/).first(),

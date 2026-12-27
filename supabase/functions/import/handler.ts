@@ -26,7 +26,7 @@
 // Pure module: no Deno globals and no network, so the tests drive it with fakes (mock mode). index.ts
 // wires the real Supabase clients.
 
-import { type CsvRecord, isBlank, parseCsv } from "./csv.ts";
+import { type CsvRecord, isBlank, parseCsv, separatorOf } from "./csv.ts";
 import { TEMPLATES } from "./templates.ts";
 
 export const MAX_ROWS = 2000;
@@ -352,7 +352,10 @@ type FileRead =
 
 /** Parses the CSV and checks its header against the sheet's template; the database checks the rest. */
 export function readFile(sheet: string, csv: string): FileRead {
-  const parsed = parseCsv(csv);
+  const damaged = notReadable(csv);
+  if (damaged) return { ok: false, rows_total: 0, problems: [damaged] };
+  const template = TEMPLATES[sheet];
+  const parsed = parseCsv(csv, separatorOf(csv, (name) => template.columns.includes(columnName(name))));
   if (!parsed.ok) {
     return { ok: false, rows_total: 0, problems: [{ row: parsed.row, column: null, message: parsed.message }] };
   }
@@ -360,13 +363,18 @@ export function readFile(sheet: string, csv: string): FileRead {
   if (!head || isBlank(head)) {
     return { ok: false, rows_total: 0, problems: [{ row: 1, column: null, message: "The file has no header row." }] };
   }
-  const template = TEMPLATES[sheet];
-  const headers = head.values.map((h) => h.trim());
+  const rows: CsvRow[] = rest.filter((r: CsvRecord) => !isBlank(r)).map((r) => ({ row: r.row, values: r.values.map(cleanCell) }));
+  const headers = head.values.map((h, index) => {
+    const name = columnName(h);
+    return template.columns.includes(name) ? name : cleanCell(h);
+  });
+  dropEmptyColumns(headers, rows);
   const problems: Problem[] = [];
   const seen = new Set<string>();
   headers.forEach((h, index) => {
     if (h === "") {
-      problems.push({ row: 1, column: null, message: `Column ${index + 1} of the header has no name.` });
+      const row = rows.find((r) => (r.values[index] ?? "") !== "")!.row;
+      problems.push({ row: 1, column: null, message: `Column ${index + 1} of the header has no name, and row ${row} has a value in it.` });
     } else if (seen.has(h)) {
       problems.push({ row: 1, column: h, message: "Appears twice in the header." });
     } else if (!template.columns.includes(h)) {
@@ -376,12 +384,11 @@ export function readFile(sheet: string, csv: string): FileRead {
         // Rupees and paise are 100 apart, so a money column says which it holds.
         message: template.columns.includes(`${h}_inr`)
           ? `Holds money: name the column ${h}_inr and give rupees, e.g. 35000.50.`
-          : `Is not a column of the ${sheet} template.`,
+          : `Is not a column of the ${sheet} template. Take the first row of the template as it is.`,
       });
     }
     seen.add(h);
   });
-  const rows: CsvRow[] = rest.filter((r: CsvRecord) => !isBlank(r)).map((r) => ({ row: r.row, values: r.values }));
   if (problems.length === 0 && rows.length === 0) {
     problems.push({ row: null, column: null, message: "The file has no rows." });
   }
@@ -394,6 +401,40 @@ export function readFile(sheet: string, csv: string): FileRead {
     });
   }
   return problems.length > 0 ? { ok: false, rows_total: rows.length, problems } : { ok: true, headers, rows };
+}
+
+/** What a spreadsheet saves as something else than a CSV file in UTF-8: said once, not once for every cell. */
+function notReadable(csv: string): Problem | null {
+  if (/^PK\u0003\u0004/.test(csv)) {
+    return whole("This is an Excel workbook, not a CSV file. In the spreadsheet choose File, Save as (in Google Sheets: Download), CSV UTF-8, and upload that file.");
+  }
+  // The browser puts U+FFFD for bytes that are no UTF-8: Excel's plain "CSV (Comma delimited)" with an accent in it.
+  if (/[\uFFFD\u0000]/.test(csv)) {
+    return whole('The file is not saved in UTF-8, so letters such as "é" or Hindi are lost. In Excel choose File, Save as, "CSV UTF-8 (Comma delimited)", and upload that file.');
+  }
+  return null;
+}
+
+/** A column name as a person types it: "Work Email" is work_email. */
+function columnName(name: string): string {
+  return cleanCell(name).toLowerCase().replace(/[\s_-]+/g, "_");
+}
+
+/** A value without what nobody sees: spaces around it, no-break and zero-width spaces; and accents written one way. */
+function cleanCell(value: string): string {
+  return value.normalize("NFC").replace(/[\u200B\u2060\uFEFF]/g, "").replace(/[\u00A0\u2007\u202F]/g, " ").trim();
+}
+
+/** Takes out the columns without a name and without a value, and the empty ends of the rows (spreadsheets add both). */
+function dropEmptyColumns(headers: string[], rows: CsvRow[]): void {
+  for (let i = headers.length - 1; i >= 0; i--) {
+    if (headers[i] !== "" || rows.some((r) => (r.values[i] ?? "") !== "")) continue;
+    headers.splice(i, 1);
+    for (const r of rows) r.values.splice(i, 1);
+  }
+  for (const r of rows) {
+    while (r.values.length > headers.length && r.values.at(-1) === "") r.values.pop();
+  }
 }
 
 // ---- outcomes ------------------------------------------------------------------------------------------

@@ -60,6 +60,8 @@ values (pg_temp.x(1), 'home.adslead@kigantoglobal.test', 'Home Adslead', 'team_l
        (pg_temp.x(2), 'home.new@kigantoglobal.test', 'Home New', 'employee', pg_temp.unit('agency'), pg_temp.dept('performance_ads'), pg_temp.x(1), 'onboarding', pg_temp.d(-2), null, pg_temp.d(20), true, null, null, now() - interval '3 days'),
        (pg_temp.x(3), 'home.left@kigantoglobal.test', 'Home Left', 'employee', pg_temp.unit('studio'), pg_temp.dept('studio'), pg_temp.u('oh'), 'exited', pg_temp.d(-300), pg_temp.d(-3), null, true, 20, now(), now() - interval '200 days'),
        (pg_temp.x(4), 'home.away@kigantoglobal.test', 'Home Away', 'employee', pg_temp.unit('studio'), null, pg_temp.u('tl'), 'on_leave', pg_temp.d(-300), pg_temp.d(9), null, true, 10, now(), now() - interval '200 days');
+-- Whoever signed in here did so long ago: nothing is owed before that day (43_first_days).
+update public.people set first_sign_in_at = '2020-01-01' where first_sign_in_at is not null;
 update public.departments set lead_person_id = pg_temp.x(1) where code = 'performance_ads';
 -- Everybody works on whatever day this runs.
 update public.people set working_days = '{1,2,3,4,5,6,7}';

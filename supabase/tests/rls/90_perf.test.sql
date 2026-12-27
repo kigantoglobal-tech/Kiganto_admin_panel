@@ -26,7 +26,11 @@
 --   8. (P1-T04q round 2) drift pins: the hand-written inverses of the reach rules (readers_of, the
 --      *_holders, readable_record_ids) and the rules and policies they copy are pinned by md5, so a change
 --      to either side fails here until both are reviewed (security L-2); no definer function or view
---      calls private.visible_* (security I-2).
+--      calls private.visible_* (security I-2);
+--   9. (P5 speed, 20261227010000) every read policy: no function per row before a set, but for the tables named there with
+--      the reason; the calls of a read do not grow with the rows of the tables that grow (remarks, alerts, posts, Studio
+--      items, handoffs, blockers, updates, meetings, ads, hiring); the inbox walks its index. The same rows as before:
+--      91_read_speed.
 -- The 200 hidden brands and tasks are inserted after section 2, so the row-by-row parity reads only the
 -- fixtures (P1-T04q).
 -- The wall-clock bounds (every role's search under 1 s and the 50-row tasks list under 500 ms with
@@ -35,7 +39,7 @@
 -- scripts/perf.sh.
 -- Fixtures are fictional and inserted as postgres in this rolled-back transaction.
 begin;
-select plan(53);
+select plan(59);
 set local statement_timeout = 0;
 set local track_functions = 'all';
 
@@ -125,8 +129,8 @@ select is_empty(
 select is(
   (select array_agg(tablename::text order by tablename) from pg_policies
    where schemaname = 'public' and cmd = 'SELECT' and qual ~ 'private\.reach_'),
-  '{audit_log,brands,projects,tasks}'::text[],
-  'the reach sets are used by the select policies of brands, projects and tasks, and (private.reach_audit_tables, P1-T04q round 2) audit_log');
+  '{ad_accounts,alerts,audit_log,blockers,brands,content_items,contract_services,contracts,creators,daily_update_items,daily_updates,department_summaries,employee_onboarding_items,handoffs,influencer_campaigns,invoices,kpi_measurements,kpi_targets,leave_requests,meetings,performance_reviews,person_setup_steps,projects,requisitions,seo_sites,setup_requests,social_accounts,sows,studio_items,task_templates,tasks,threads,work_sheet_columns,work_sheet_rows,work_sheets}'::text[],
+  'the reach sets are used by the select policies of brands, projects and tasks (02c), audit_log (P1-T04q round 2), and of the tables of P5 speed');
 select is(
   (select coalesce(array_agg(p.proname::text order by p.proname), '{}') from pg_proc p
    where p.pronamespace = 'private'::regnamespace and p.proname like 'reach\_%'
@@ -135,13 +139,20 @@ select is(
      and has_function_privilege('authenticated', p.oid, 'EXECUTE')
      and not has_function_privilege('anon', p.oid, 'EXECUTE')
      and not has_function_privilege('public', p.oid, 'EXECUTE')),
-  '{reach_brands,reach_delivery_brands,reach_line_people,reach_project_teams,reach_projects,reach_work_departments,reach_work_units}'::text[],
-  'the 7 reach sets: no arguments, setof uuid, definer, stable, search_path = public, pg_temp; authenticated may run them, anon and PUBLIC may not');
+  '{reach_alerts_for_remarks,reach_brands,reach_campaign_creators,reach_delivery_brands,reach_home_departments,reach_line_meetings,reach_line_people,reach_managed_brands,reach_project_teams,reach_projects,reach_service_contracts,reach_sows_by_line,reach_work_departments,reach_work_units}'::text[],
+  'the 14 reach sets of ids (7 of 02c, 7 of P5 speed): no arguments, setof uuid, definer, stable, search_path = public, pg_temp; authenticated may run them, anon and PUBLIC may not');
 select is(
   (select count(*)::int from private.reach_line_people()) + (select count(*)::int from private.reach_work_departments())
   + (select count(*)::int from private.reach_work_units()) + (select count(*)::int from private.reach_brands())
   + (select count(*)::int from private.reach_delivery_brands()) + (select count(*)::int from private.reach_project_teams())
-  + (select count(*)::int from private.reach_projects()),
+  + (select count(*)::int from private.reach_projects())
+  + (select count(*)::int from private.reach_alert_posts()) + (select count(*)::int from private.covered_by_me('approvals')) + (select count(*)::int from private.reach_campaign_creators())
+  + (select count(*)::int from private.reach_home_departments()) + (select count(*)::int from private.reach_line_meetings())
+  + (select count(*)::int from private.reach_managed_brands()) + (select count(*)::int from private.reach_alerts_for_remarks())
+  + (select count(*)::int from private.reach_service_contracts()) + (select count(*)::int from private.reach_sows_by_line())
+  + (select count(*)::int from private.reach_scorecards()) + (select count(*)::int from private.reach_no_money_kpis())
+  + (select count(*)::int from private.reach_pages()) + (select count(*)::int from private.reach_alert_rules())
+  + (select count(*)::int from private.reach_alert_steps()) + (select count(*)::int from private.contract_service_facts()),
   0, 'signed out (no request.jwt.claims): every reach set is empty');
 
 -- =====================================================================================================
@@ -390,14 +401,14 @@ select is(
      and has_function_privilege('authenticated', p.oid, 'EXECUTE')
      and not has_function_privilege('anon', p.oid, 'EXECUTE')
      and not has_function_privilege('public', p.oid, 'EXECUTE')),
-  '{visible_brands,visible_opportunities,visible_projects,visible_seo_sites,visible_tasks}'::text[],
-  'the 5 visible-id sets: invoker (the parent''s own select policy applies), stable, search_path set; authenticated only');
+  '{visible_ad_accounts,visible_brands,visible_competitors,visible_influencer_campaigns,visible_opportunities,visible_projects,visible_requisitions,visible_seo_sites,visible_social_accounts,visible_tasks}'::text[],
+  'the 10 visible-id sets: invoker (the parent''s own select policy applies), stable, search_path set; authenticated only');
 select is(
   (select array_agg(tablename::text order by tablename) from pg_policies
    where schemaname = 'public' and cmd = 'SELECT' and qual ~ 'private\.visible_'
      and qual !~ '(can_see_brand|can_see_task|can_see_project|can_see_opportunity)\('),
-  '{brand_contacts,brand_links,brand_members,budget_plans,calls,client_issues,client_report_deliveries,client_reports,competitors,defects,evaluations,growth_plans,incidents,milestones,monthly_deliverables,onboarding_items,opportunity_stage_history,platform_access,project_members,proposals,recommendations,releases,seo_issues,seo_keywords,seo_metrics_daily,task_events}'::text[],
-  'the 26 child tables of brands, tasks, projects, opportunities and SEO sites (P3-T06) read the parent''s visible ids and call no per-row lookup');
+  '{ad_campaigns,ad_change_log,ad_creatives,ad_metrics_daily,ad_spend_intraday,alerts,blockers,brand_contacts,brand_links,brand_members,budget_plans,calls,campaign_creators,candidates,client_issues,client_report_deliveries,client_reports,competitor_snapshots,competitors,contracts,defects,evaluations,growth_plans,incidents,invoices,milestones,monthly_deliverables,onboarding_items,opportunity_stage_history,platform_access,project_members,proposals,recommendations,releases,requisition_events,seo_issues,seo_keywords,seo_metrics_daily,social_metrics_daily,sows,task_events,threads,tracking_checks}'::text[],
+  'the 43 tables that hang on brands, tasks, projects, opportunities, SEO sites (P3-T06), ad and social accounts, campaigns, competitors and requisitions (P5 speed) read the parent''s visible ids and call no per-row lookup');
 -- Child rows (fictional) under every fixture parent and 5 of the hidden brands and tasks.
 create temp table t90_brands on commit drop as
 select id from public.brands where slug not like 'zzh-%' or slug in ('zzh-1', 'zzh-2', 'zzh-3', 'zzh-4', 'zzh-5');
@@ -914,16 +925,105 @@ select is_empty(
 -- none.
 select is_empty(
   $$ select 'definer function ' || p.oid::regprocedure::text from pg_proc p
-     where p.prosecdef and p.prosrc ~ 'visible_(brands|tasks|projects|opportunities)'
+     where p.prosecdef and p.prosrc ~ 'private\.visible_(?!text)'
        and p.oid::regprocedure::text <> all ('{}'::text[])
      union all
      select 'view ' || v.schemaname || '.' || v.viewname from pg_views v
-     where v.definition ~ 'visible_(brands|tasks|projects|opportunities)'
+     where v.definition ~ 'private\.visible_(?!text)'
      union all
      select 'forced RLS ' || c.relname from pg_class c
      where c.relnamespace = 'public'::regnamespace and c.relforcerowsecurity
        and c.relname in (select tablename from pg_policies where schemaname = 'public' and qual ~ 'private\.visible_') $$,
   'private.visible_* are called by no definer function and no view, and no table whose policy uses them forces RLS');
+
+-- =====================================================================================================
+-- 9. The tables that grow (P5 speed)
+-- =====================================================================================================
+-- A call that takes a column of the row stands in a policy as "( SELECT fn(<table>.<column> ...". It is asked for every row the
+-- filters leave, and most filters come after the policy. So it may stand only behind a branch that a set decides, for the
+-- rows no set can say. A new table that starts with one fails here: write it as docs/04 section 4 says, or name it with the reason.
+create temp table by_row on commit drop as
+select p.tablename::text as t, regexp_instr(p.qual, '\( SELECT [a-z_.]+\([^()]*(\([^()]*\))?[^()]*\m' || p.tablename || '\.') as call_at,
+       regexp_instr(p.qual, '( IN \( SELECT private\.|EXISTS \( SELECT 1|SELECT my_role\(\)|SELECT is_top\(\))') as set_at
+from pg_policies p where p.schemaname = 'public' and p.cmd = 'SELECT';
+select is(
+  (select array_agg(b.t order by b.t) from by_row b where b.call_at > 0 and (b.set_at = 0 or b.set_at > b.call_at)),
+  array['access_requests',   -- some hundred rows in years; the page reads access_requests_overview()
+        'attachments',       -- the record is of any kind; read by record or by path, a few at a time
+        'handovers',         -- one row for each person who leaves
+        'reviews',           -- the record is of any kind; read by record
+        'saved_views'],      -- no page reads it
+  'read policies that start with a function per row: only the tables named here, each for its reason');
+select is(
+  (select array_agg(b.t order by b.t) from by_row b where b.call_at > 0 and b.set_at > 0 and b.set_at < b.call_at),
+  '{alerts,audit_log,threads}'::text[],
+  'and those that end with one, for the rows no set can say: alerts (a place above the owner), audit_log (remark rows), threads (a kind without a line)');
+
+-- A set is worked out from what stood there when the statement began. If it read the policy's own table, a new row would not
+-- find itself, and insert .. returning would be refused (as in 02_policy_shape, for functions of the row's id).
+select is_empty(
+  $$ select p.tablename || ': ' || f.proname from pg_policies p
+     join pg_proc f on f.pronamespace = 'private'::regnamespace and (f.proname like 'reach\_%' or f.proname like 'visible\_%') and p.qual ~ ('private\.' || f.proname || '\(')
+     where p.schemaname = 'public' and p.cmd = 'SELECT' and f.prosrc ~ ('public\.' || p.tablename || '\M') $$,
+  'no set in a read policy reads the table of that policy (insert .. returning works)');
+
+-- The calls of a read, with some rows and with 1,200 more of each. A set may be worked out in one plan and not needed in another,
+-- which moves the number by some hundred; a function per row, with what it calls, adds several for each of the 1,200.
+create function pg_temp.all_calls(p uuid, q text) returns bigint language sql as $$
+  select coalesce(sum(c.value::bigint), 0)::bigint from jsonb_each_text(pg_temp.calls(p, q)) c $$;
+create function pg_temp.grow(p_from int, p_to int) returns void language plpgsql as $$
+declare v_brand uuid := md5('t90-brand-1')::uuid; f uuid := 'a0000000-0000-4000-8000-000000000001'; v_dept uuid := (select id from public.departments where code = 'management');
+begin
+  set local session_replication_role = replica;
+  insert into public.social_accounts (id, brand_id, platform, handle) select md5('t90-sa' || g)::uuid, v_brand, 'instagram', 't90' || g from generate_series(p_from, p_to) g;
+  insert into public.studio_items (id, brand_id, type, title, owner_id, due_on) select md5('t90-si' || g)::uuid, v_brand, 'video', 'T90', f, '2026-01-01' from generate_series(p_from, p_to) g;
+  insert into public.content_items (id, brand_id, format, title, planned_publish_at, owner_id, studio_item_id)
+  select md5('t90-ci' || g)::uuid, v_brand, 'post', 'T90', now(), f, md5('t90-si' || g)::uuid from generate_series(p_from, p_to) g;
+  insert into public.handoffs (id, from_department_id, to_department_id, requested_by, due_on) select md5('t90-h' || g)::uuid, v_dept, v_dept, f, '2026-01-01' from generate_series(p_from, p_to) g;
+  insert into public.blockers (id, task_id, raised_by) select md5('t90-bl' || g)::uuid, md5('t90-task-' || g)::uuid, f from generate_series(p_from, p_to) g;
+  insert into public.daily_updates (id, person_id, work_date) select md5('t90-du' || g)::uuid, f, date '2020-01-01' + g from generate_series(p_from, p_to) g;
+  insert into public.meetings (id, kind, title, starts_at, ends_at, organizer_id) select md5('t90-me' || g)::uuid, 'internal', 'T90', now(), now(), f from generate_series(p_from, p_to) g;
+  insert into public.meeting_participants (id, meeting_id, person_id) select md5('t90-mp' || g)::uuid, md5('t90-me' || g)::uuid, f from generate_series(p_from, p_to) g;
+  insert into public.candidates (id, requisition_id, name) select md5('t90-ca' || g)::uuid, md5('t90-rq')::uuid, 'T90' from generate_series(p_from, p_to) g;
+  insert into public.threads (id, record_type, record_id, page_key, record_label, last_message_at)
+  select md5('t90-th' || g)::uuid, k.t, case k.t when 'task' then md5('t90-task-' || g)::uuid when 'brand' then v_brand else md5('t90-' || k.p || g)::uuid end, 'tasks', 'T90', now()
+  from generate_series(p_from, p_to) g join (values (0, 'task', ''), (1, 'brand', ''), (2, 'content_item', 'ci'), (3, 'studio_item', 'si'), (4, 'meeting', 'me'), (5, 'daily_update', 'du')) k(n, t, p) on k.n = g % 6;
+  insert into public.thread_messages (id, thread_id, author_id, body) select md5('t90-m' || g)::uuid, md5('t90-th' || g)::uuid, f, 'T90' from generate_series(p_from, p_to) g;
+  insert into public.thread_participants (thread_id, person_id, role) select md5('t90-th' || g)::uuid, f, 'raiser' from generate_series(p_from, p_to) g;
+  insert into public.alerts (id, rule_code, dedupe_key, record_type, record_id, owner_id, severity, title, detail, link_path, escalation_level)
+  select md5('t90-a' || g)::uuid, 'task_overdue', 't90:' || g, k.t, case k.t when 'task' then md5('t90-task-' || g)::uuid else md5('t90-' || k.p || g)::uuid end, f, 'low', 'T90', 'T90', '/', g % 4
+  from generate_series(p_from, p_to) g join (values (0, 'task', ''), (1, 'thread', 'th'), (2, 'blocker', 'bl'), (3, 'handoff', 'h'), (4, 'studio_item', 'si')) k(n, t, p) on k.n = g % 5;
+  set local session_replication_role = origin;
+end $$;
+insert into public.requisitions (id, department_id, role_title) select md5('t90-rq')::uuid, d.id, 'T90' from public.departments d where d.code = 'management';
+do $$ begin perform pg_temp.grow(1, 12); end $$;
+create temp table reads_of (what text primary key, q text) on commit drop;
+insert into reads_of
+select t, format('select count(*) from public.%I', t)
+from unnest('{threads,thread_messages,thread_participants,alerts,content_items,studio_items,social_accounts,handoffs,blockers,daily_updates,meetings,meeting_participants,candidates}'::text[]) t
+union all values ('the updates board', 'select count(*) from public.daily_update_board(current_date - 6, current_date)'),
+                 ('the contract lines', 'select count(*) from public.contract_services_public'),
+                 ('the inbox', 'select count(*) from (select id from public.threads order by last_message_at desc nulls last limit 300) x');
+create temp table cost9 on commit drop as
+select u.n, u.who, u.id, r.what, r.q, pg_temp.all_calls(u.id, r.q) as calls from pg_temp.users u cross join reads_of r where u.n <= 14;
+do $$ begin perform pg_temp.grow(13, 1212); end $$;
+select is_empty(
+  $$ select x.who || ', ' || x.what || ': ' || x.calls || ' -> ' || x.now
+     from (select c.*, pg_temp.all_calls(c.id, c.q) as now from cost9 c) x where x.now > x.calls + 1200 order by x.n $$,
+  'the calls of a read do not grow with 1,200 more rows in each table that grows, for all 14 users');
+select ok((select max(c.calls) < 3000 from cost9 c), 'and they are few: no read of these makes 3,000 calls');
+create function pg_temp.plan_of(q text) returns text language plpgsql as $$
+declare v text := ''; l text;
+begin
+  for l in execute 'explain (costs off) ' || q loop v := v || l || E'\n'; end loop;
+  return v;
+end $$;
+set local enable_seqscan = off;
+set local enable_sort = off;
+select matches(pg_temp.plan_of('select id from public.threads order by last_message_at desc nulls last limit 300'), 'threads_last_message_idx',
+  'the inbox order (the newest first, remarks without a message last) can walk the index threads_last_message_idx');
+set local enable_seqscan = on;
+set local enable_sort = on;
 
 select * from finish();
 rollback;

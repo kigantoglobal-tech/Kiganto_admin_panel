@@ -89,6 +89,8 @@ delete from public.holidays;
 insert into public.people (id, work_email, full_name, role, unit_id, department_id, employment_status, joined_on, created_at)
 values (pg_temp.i('tl2'), 'p4t01.tl2@kigantoglobal.test', 'Kpi Lead Two', 'team_lead', pg_temp.unit('agency'), pg_temp.dept('performance_ads'), 'active', '2024-01-01', pg_temp.at('01-01 09:00')),
        (pg_temp.i('tl3'), 'p4t01.tl3@kigantoglobal.test', 'Kpi Lead Three', 'team_lead', pg_temp.unit('studio'), pg_temp.dept('studio'), 'active', '2024-01-01', pg_temp.at('01-01 09:00'));
+-- Everybody here has used the panel from the start: nothing is owed before a person first signed in (43_first_days).
+update public.people set first_sign_in_at = created_at where first_sign_in_at is null;
 update public.departments set lead_person_id = pg_temp.i('tl2') where code in ('performance_ads', 'seo');
 update public.departments set lead_person_id = pg_temp.i('tl3') where code = 'studio';
 

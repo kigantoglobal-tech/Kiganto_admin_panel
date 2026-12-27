@@ -5,7 +5,7 @@ Kiganto OS runs in the browser, on a computer or a phone. You need nothing but y
 ## Sign in
 
 1. Open the panel's address and click **Sign in with Google**. Choose your **company** account.
-2. The first time, **Home** shows **Get started**: a few steps, each with a day. Do one, then **Mark done**. Some tick themselves.
+2. The first time, **Home** shows **Get started**: a few steps, each with a day. Do one, then **Mark done**. Some tick themselves. Finish them in the first two days: three working days after you signed in, at 10:00, an alert comes for whatever is open, "Get-started steps not done".
 
 "This account cannot sign in to Kiganto OS": wrong Google account, or HR has not added you yet. Ask HR. To leave: the button with your initials, top right, **Sign out**.
 
@@ -45,7 +45,7 @@ An alert means: something is late or wrong, and you can fix it. It opens in a wi
 
 ## Your daily update
 
-Everyone but the Founder, the Business Head and the Portal Admin, on each working day, before **7:00 pm** (reminder at 6:00 pm).
+Everyone but the Founder, the Business Head and the Portal Admin, on each working day, before **7:00 pm** (reminder at 6:00 pm). It begins on the day you first sign in; nothing is missing from before.
 
 **Updates**, or **Write today's update** on Home. Fill **Completed**, **In progress**, **Pending** and **Tomorrow**; tick **No blocker** or say what blocks you. **Submit update**. **Keep as draft** does not count as submitted. Your managers read it; HR sees only whether it came. On leave and on holidays nothing is due.
 

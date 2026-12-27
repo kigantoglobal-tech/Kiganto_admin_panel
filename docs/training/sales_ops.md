@@ -12,6 +12,8 @@ Read [For everyone](everyone.md) first. You make sure no lead gets lost and the 
 
 **3. Leads by phone or email.** **New lead**: company, contact, **Source**, city, services.
 
+At the start the Business Head may load all open deals from a file. They all come in at the first stage: move each one to where it really is.
+
 **4. Leads from Meta that did not arrive.** The page says how many wait. Add them by hand from Meta's Leads Centre, then **They are all added**.
 
 ## Every week

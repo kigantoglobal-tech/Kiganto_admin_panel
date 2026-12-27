@@ -26,7 +26,7 @@ Read [For everyone](everyone.md) first. You see every deal and every brand with 
 
 **8. Reviews.** **People**, **Reviews**, **Reviews to write**, for the people who report to you.
 
-Contracts from before the panel are loaded once: **Imports**, `contracts.csv`, then `contract_services.csv`. What those clients have signed is loaded by the Business Head or the Founder.
+Contracts from before the panel are loaded once: **Imports**, `contracts.csv`, then `contract_services.csv`. Dates as 2026-12-31, amounts without commas; how to save a sheet, and what the check says: [docs/12](../12-production-setup.md), part 10. What those clients have signed is loaded by the Business Head or the Founder.
 
 ## What you cannot do, and who can
 

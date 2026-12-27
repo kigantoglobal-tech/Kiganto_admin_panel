@@ -209,8 +209,9 @@ select is_empty(
        -- is the reader's role, as in sync_runs_select.
        -- P4-T05: performance_reviews hides only kpi_snapshot. Whoever reads the row reads the numbers through
        -- performance_review_kpis, which holds back money from HR; no hidden column decides who reads the review.
-       and c.relname not in ('projects', 'sync_runs', 'performance_reviews') $$,
-  'H-2: no record table that hides columns is checked by its row alone (projects: value only, not in its rule; sync_runs: by role only; performance_reviews: the KPI numbers only)');
+       -- P5 go-live: imports hides only the hash of the file, from everyone; the check is the uploader and the reader's role.
+       and c.relname not in ('projects', 'sync_runs', 'performance_reviews', 'imports') $$,
+  'H-2: no record table that hides columns is checked by its row alone (projects: value only, not in its rule; sync_runs: by role only; performance_reviews: the KPI numbers only; imports: the hash only)');
 select is(
   array(select c.relname::text from pg_class c, pg_proc f
         where f.oid = 'private.can_read_record_content(text, uuid)'::regprocedure
@@ -259,8 +260,13 @@ select is_empty(
 -- writing is in one's own name only. No delete policy.
 -- (pg_policies gives tablename as name and qual as text in collation "C"; both sides are compared in the
 -- default collation.)
+-- P5 speed: the select policies ask the parent (a message its remark, under the remark's own policy), and that of threads
+-- says can_see_thread_record with sets. rls/91_read_speed holds each to its function, row by row; the long text of threads is
+-- pinned by its md5: change that test with it.
 select results_eq(
-  $$ select p.tablename::text collate "default", p.cmd::text, coalesce(p.qual, '-') collate "default",
+  $$ select p.tablename::text collate "default", p.cmd::text,
+            case when p.cmd = 'SELECT' then regexp_replace(case when p.tablename = 'threads' then 'md5 ' || md5(regexp_replace(p.qual, '\s+', ' ', 'g')) else p.qual end, '\s+', ' ', 'g')
+                 else coalesce(p.qual, '-') end collate "default",
             coalesce(p.with_check, '-') collate "default"
      from pg_policies p
      where p.schemaname = 'public' and p.tablename in ('threads', 'thread_messages', 'thread_participants', 'message_reactions')
@@ -269,7 +275,7 @@ select results_eq(
              '-',
              '((person_id = ( SELECT current_person_id() AS current_person_id)) AND (emoji = ANY (ARRAY[''ack''::text, ''thumbs_up''::text, ''eyes''::text])) AND ( SELECT can_react_to(message_reactions.message_id) AS can_react_to))'),
             ('message_reactions', 'SELECT',
-             '( SELECT can_see_message(message_reactions.message_id) AS can_see_message)',
+             '(EXISTS ( SELECT 1 FROM thread_messages m WHERE (m.id = message_reactions.message_id)))',
              '-'),
             ('message_reactions', 'UPDATE',
              '(person_id = ( SELECT current_person_id() AS current_person_id))',
@@ -278,7 +284,7 @@ select results_eq(
              '-',
              '((author_id = ( SELECT current_person_id() AS current_person_id)) AND (kind = ''message''::message_kind) AND (system_event IS NULL) AND ( SELECT can_see_thread(thread_messages.thread_id) AS can_see_thread))'),
             ('thread_messages', 'SELECT',
-             '( SELECT can_see_thread(thread_messages.thread_id) AS can_see_thread)',
+             '(EXISTS ( SELECT 1 FROM threads t WHERE (t.id = thread_messages.thread_id)))',
              '-'),
             ('thread_messages', 'UPDATE',
              '((author_id = ( SELECT current_person_id() AS current_person_id)) AND (kind = ''message''::message_kind) AND ( SELECT can_see_thread(thread_messages.thread_id) AS can_see_thread))',
@@ -287,7 +293,7 @@ select results_eq(
              '-',
              '((person_id = ( SELECT current_person_id() AS current_person_id)) AND (role = ''watcher''::participant_role) AND ( SELECT can_see_thread(thread_participants.thread_id) AS can_see_thread))'),
             ('thread_participants', 'SELECT',
-             '( SELECT can_see_thread(thread_participants.thread_id) AS can_see_thread)',
+             '(EXISTS ( SELECT 1 FROM threads t WHERE (t.id = thread_participants.thread_id)))',
              '-'),
             ('thread_participants', 'UPDATE',
              '((person_id = ( SELECT current_person_id() AS current_person_id)) AND ( SELECT can_see_thread(thread_participants.thread_id) AS can_see_thread))',
@@ -300,11 +306,7 @@ select results_eq(
             ELSE threads.page_key
         END) AS can_see_thread_record) AND ( SELECT can_start_remark(threads.type) AS can_start_remark))'),
             ('threads', 'SELECT',
-             '( SELECT can_see_thread_record(threads.record_type, threads.record_id,
-        CASE
-            WHEN (threads.record_type = ''kpi''::text) THEN threads.anchor
-            ELSE threads.page_key
-        END) AS can_see_thread_record)',
+             'md5 1f7d60e96189d5d71167e7c0edd659d4',
              '-'),
             ('threads', 'UPDATE',
              '( SELECT can_see_thread_record(threads.record_type, threads.record_id,
@@ -333,7 +335,7 @@ select is(
         'contract_services.one_time_fee', 'contracts.monthly_fee', 'contracts.one_time_fee', 'contracts.performance_terms',
         'creators.contact_email', 'creators.contact_phone', 'daily_updates.blocker', 'daily_updates.completed',
         'daily_updates.dept_fields', 'daily_updates.in_progress', 'daily_updates.next_step', 'daily_updates.no_blocker',
-        'daily_updates.pending', 'hr_requests.summary', 'interview_feedback.notes',
+        'daily_updates.pending', 'hr_requests.summary', 'imports.file_sha256', 'interview_feedback.notes',
         'interview_feedback.recommendation', 'joiner_setups.draft', 'kpi_measurements.source_record_ids',
         'leave_requests.reason', 'meeting_participants.external_email', 'opportunities.contact_email',
         'opportunities.contact_phone',
@@ -341,7 +343,7 @@ select is(
         'people_private.documents_due_on', 'people_private.emergency_contact', 'people_private.personal_email',
         'people_private.personal_phone', 'performance_reviews.kpi_snapshot', 'projects.value', 'proposals.below_billing_rule', 'proposals.monthly_value',
         'proposals.value', 'sync_runs.resume', 'sync_runs.secret_ref', 'work_sheets.google_file_id', 'work_sheets.url'],
-  'hidden columns: exactly these 45 are not selectable by authenticated (what an audit entry held by P5-T01, projects.value added by P1-T14 round 2, kpi_measurements.source_record_ids by P4-T01, sync_runs by P3-T01 round 2, the hiring texts by P4-T07, performance_reviews.kpi_snapshot by P4-T05)');
+  'hidden columns: exactly these 46 are not selectable by authenticated (what an audit entry held by P5-T01, projects.value added by P1-T14 round 2, kpi_measurements.source_record_ids by P4-T01, sync_runs by P3-T01 round 2, the hiring texts by P4-T07, performance_reviews.kpi_snapshot by P4-T05, the hash of an imported file by P5 go-live)');
 select is_empty(
   $$ select c.relname || '.' || a.attname
      from pg_attribute a join pg_class c on c.oid = a.attrelid
@@ -406,13 +408,15 @@ select is_empty(
      join pg_class c on c.relname = t and c.relnamespace = 'public'::regnamespace
      join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
      left join pg_description d on d.objoid = c.oid and d.classoid = 'pg_class'::regclass and d.objsubid = a.attnum
-     where not has_column_privilege('authenticated', c.oid, a.attnum, 'SELECT')
+     where (not has_column_privilege('authenticated', c.oid, a.attnum, 'SELECT')
+            -- P5 go-live: the hash of an imported file, masked in the trail for every reader (audit.secret_columns).
+            and (c.relname, a.attname) <> ('imports', 'file_sha256'))
         or coalesce(d.description, '') like '%[restricted personal data]%' $$,
   'none of the Portal Admin''s audit tables has a hidden or personal-data column');
 select is(
   array(select s.table_name || '.' || s.column_name from audit.secret_columns() s order by 1),
-  '{candidates.name,candidates.source,integration_connections.secret_ref,joiner_setups.draft,people.auth_user_id,people_private.documents_complete,people_private.documents_due_on,performance_reviews.correction_reason,performance_reviews.goals,performance_reviews.improvements,performance_reviews.kpi_snapshot,performance_reviews.person_comment,performance_reviews.score,performance_reviews.strengths,push_subscriptions.auth,push_subscriptions.p256dh}'::text[],
-  'audit.secret_columns: the P1-T05 four plus people.auth_user_id, people_private.documents_complete (P5-T01) and documents_due_on, candidates.name and candidates.source (P4-T07, Q-30), and what a performance review says (P4-T05)');
+  '{candidates.name,candidates.source,imports.file_sha256,integration_connections.secret_ref,joiner_setups.draft,people.auth_user_id,people_private.documents_complete,people_private.documents_due_on,performance_reviews.correction_reason,performance_reviews.goals,performance_reviews.improvements,performance_reviews.kpi_snapshot,performance_reviews.person_comment,performance_reviews.score,performance_reviews.strengths,push_subscriptions.auth,push_subscriptions.p256dh}'::text[],
+  'audit.secret_columns: the P1-T05 four plus imports.file_sha256 (P5 go-live), people.auth_user_id, people_private.documents_complete (P5-T01) and documents_due_on, candidates.name and candidates.source (P4-T07, Q-30), and what a performance review says (P4-T05)');
 -- Every hidden column of an audited table is masked in the trail (pii comment or secret_columns), or is
 -- on this allowlist of hidden columns the Founder (the one reader of every audit row) may read on the
 -- table. A new hidden column fails this test until it is masked or allowlisted after review.

@@ -103,6 +103,8 @@ select pg_temp.i(c), 'p4t02.' || c || '@kigantoglobal.test', 'Kpi ' || c, r::pub
 from (values ('am1', 'account_manager', 'account_management'), ('am2', 'account_manager', 'account_management'), ('ex1', 'sales_exec', 'sales'),
              ('ex2', 'sales_exec', 'sales'), ('ops', 'sales_ops', 'sales_ops'), ('lead', 'team_lead', 'sales_ops')) v(c, r, x)
 join public.departments d on d.code = v.x;
+-- Everybody here has used the panel from the start: nothing is owed before a person first signed in (43_first_days).
+update public.people set first_sign_in_at = created_at where first_sign_in_at is null;
 update public.departments set created_at = pg_temp.at('01-01 09:00');
 update public.departments set lead_person_id = pg_temp.i('lead') where code = 'sales_ops';
 insert into public.department_summaries (id, department_id, week_start, submitted_by, submitted_at, is_late, created_at)

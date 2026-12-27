@@ -3,6 +3,7 @@ import {
   CircleCheck,
   Clock,
   Hourglass,
+  Minus,
   type LucideIcon,
   NotebookText,
 } from "lucide-react";
@@ -39,7 +40,7 @@ function one(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
-type WeekStatus = "submitted" | "late" | "missing" | "due";
+type WeekStatus = "submitted" | "late" | "missing" | "due" | "not_due";
 
 const STATUS: Readonly<
   Record<WeekStatus, { words: string; icon: LucideIcon; tone: string }>
@@ -52,12 +53,15 @@ const STATUS: Readonly<
     tone: "text-status-critical",
   },
   due: { words: "Not due yet", icon: Hourglass, tone: "text-status-info" },
+  // A week before the Team Lead first opened the panel (work.in_panel_on).
+  not_due: { words: "Not due", icon: Minus, tone: "text-muted-foreground" },
 };
 
 function statusOf(row: WeeklyRow): WeekStatus {
   return row.status === "submitted" ||
     row.status === "late" ||
-    row.status === "due"
+    row.status === "due" ||
+    row.status === "not_due"
     ? row.status
     : "missing";
 }

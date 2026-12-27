@@ -345,7 +345,8 @@ In the panel first: **Admin**, **Alert rules** shows for each rule whether it ru
 2. **Silent:** `last_checked` is older than an hour: the jobs `kiganto-alerts-15m`, `-hourly` or `-daily` do not run: Background jobs. By hand, safe to repeat: `select alerts.run('15m');` (also `'hourly'`, `'daily'`).
 3. **One rule silent:** does the page say **Off** or **Not running yet**? Is its source out of date? Rules on ads data wait for fresh numbers. Does the person who should get it lead the department? Alerts go to the lead set in the panel, and to the next one up when there is none.
 4. **Too many:** the Founder or the Business Head decides. Most of the time the dates are wrong, not the rule. **Admin**, **Alert rules**, the rule: change its limit, its severity or who is told later, or take off **Switched on**. It counts from the next time the rule runs, and the page keeps the earlier values. Times such as the cut-off of the daily update are under **Settings**.
-5. **One alert that nobody can solve now:** open it, **Snooze** (7 days in all for low and medium, 24 hours for high and critical) or **Hand over**. An alert clears itself when its cause is gone. Only a rule marked "A person must close it" shows **Resolve**.
+5. **In the first weeks** these are normal: "Get-started steps not done" for everybody with open steps, on the third working day after signing in; "Invoice unpaid" for the old invoices that were loaded. **Not there by design:** a daily update or a weekly summary is owed only from the day somebody first signed in. So a person who never signs in is never "missing"; the Portal Admin's Home names them under **People to set up**.
+6. **One alert that nobody can solve now:** open it, **Snooze** (7 days in all for low and medium, 24 hours for high and critical) or **Hand over**. An alert clears itself when its cause is gone. Only a rule marked "A person must close it" shows **Resolve**.
 
 ## Client reports
 
@@ -368,6 +369,8 @@ The daily report goes out by itself at the time in **Settings** (7:30), about th
 
 The order of a first load (holidays, people, brands, contracts, their services, what the clients signed, invoices, payments) is in docs/12 part 10. A file in the wrong order is refused, not half loaded.
 
+**The check refuses a file:** nothing was written, so nothing is to repair. What each message means and how to save a sheet: docs/12 part 10. "Too many uploads. Try again in … seconds.": each person has 12 checks in 10 minutes, so wait. **Loaded twice by mistake:** the check says "This same file was loaded on … already." and refuses the rows; nothing is there twice.
+
 An import writes all its rows or none. There is no "undo" button, because people may already have worked on the rows. One exception: what a client signed (`sows.csv`), see 3.
 
 1. Look: which one was it?
@@ -386,7 +389,7 @@ An import writes all its rows or none. There is no "undo" button, because people
    where a.actor_id = i.created_by and a.at between i.applied_at - interval '1 minute' and i.applied_at order by a.id;
    ```
 
-3. **A few rows:** correct them in the panel. Nothing is deleted there; use the way each page offers: invoice **Void**, payment **Cancel payment**, brand member **Last day**, contact or link **Archive**, deal **Lost**, a person who never existed: Someone leaves today. **A holiday:** **Remove from the list**, a passed one for 7 days after it was added. **A contract from before the panel:** on the brand's **Billing** tab, **Contracts without a deal**: the Business Head and the Head of Sales correct number, dates and fees, Finance number, GST and days to pay. A contract that should not be there: **End contract**. **What a client signed** (`sows.csv`, `sow_items.csv`): the Business Head or the Founder, on the client's page, **This month**, **End it or take it back**, tick **It was loaded wrongly: take it back**. That works for 30 days and only while nothing was delivered on it; then load the right file. Later: give it a **Last day** there.
+3. **A few rows:** correct them in the panel. Nothing is deleted there; use the way each page offers: invoice **Void** (an invoice loaded with the wrong day of issue counts as sent on that day, and alerts follow its due day), payment **Cancel payment**, brand member **Last day**, contact or link **Archive**, deal **Lost**, a person who never existed: Someone leaves today. **A holiday:** **Remove from the list**, a passed one for 7 days after it was added. **A contract from before the panel:** on the brand's **Billing** tab, **Contracts without a deal**: the Business Head and the Head of Sales correct number, dates and fees, Finance number, GST and days to pay. A contract that should not be there: **End contract**. **What a client signed** (`sows.csv`, `sow_items.csv`): the Business Head or the Founder, on the client's page, **This month**, **End it or take it back**, tick **It was loaded wrongly: take it back**. That works for 30 days and only while nothing was delivered on it; then load the right file. Later: give it a **Last day** there.
 4. **Many rows, noticed at once, before anyone worked on them:** talk to the coordinator, who writes the correction as a reviewed script. **Cannot be undone:** the Founder says yes; make a backup first.
 5. **Everything is wrong and nothing else happened since:** Restore, to the last backup before the import. All work since that backup is lost for everyone, so this is only for the days before go-live.
 
@@ -674,6 +677,8 @@ Not faults: this is how the panel works today (27 December 2026).
 - Recurring tasks go to the lead of the department, without a brand, a brief or a reviewer. A department that the Founder leads gets none.
 - A department without a lead gets no weekly summary, no recurring work, and its handoffs reach nobody who can answer. **Admin**, **People and roles**, **Who leads what** names each one.
 - A department may be led by somebody who is not a Team Lead, such as HR for HR. The weekly summary is asked of Team Leads only.
+- Somebody who worked here before the panel and never signs in gets no alert and never counts as "missing". Only **People to set up** on the Portal Admin's Home names them.
+- HR, Finance and Account Managers cannot be anybody's manager. Their people report to the Business Head or a Team Lead in the panel.
 - The person who waits to become HR gets no message while they wait. **People and roles** says so.
 - A request about the Business Head can be opened by the Founder only, in every list, search and number of the panel. Two limits: whoever holds the database itself (IT in Supabase, or whoever opens a backup) could still read it, so nobody opens the table of HR requests there without the Founder's yes. And it needs a Founder who can sign in; if requests to HR are switched off under **Settings**, this one cannot be sent in the panel either.
 - No message is sent for performance reviews: not when one starts, not when one is due, not when one is shared.
@@ -684,6 +689,7 @@ Not faults: this is how the panel works today (27 December 2026).
 **Clients and money**
 
 - What a client signed before the panel counts from the day it was loaded. Earlier months stay empty. It ends with its contract and rests while that is paused; what was signed on a deal in the panel does neither: it follows the client's own status.
+- A client from before the panel gets no monthly report for the time before the load. A contract loaded up to the 15th: the first report is about that month. Loaded later: about the next month.
 - Ending or pausing a contract tells nobody. It shows on the brand's **Billing** tab only. A pause cannot be planned ahead.
 - The invoice for the month of a contract's last day is asked for in full, also when the client has left by then. A contract that ended during a pause owes none.
 - **A client who leaves: end the contracts first**, then set the client's **Status**. A client set to paused or churned while a contract runs without an agreed end is asked for no more invoices.
@@ -701,6 +707,7 @@ Not faults: this is how the panel works today (27 December 2026).
 **Behind the scenes**
 
 - Uploaded files are in no backup.
+- **The database's memory.** The panel is quick because each connection remembers how to answer; that takes about 120 MB for each busy one. When pages fail for a minute at the busiest time and come back by themselves, look at the memory in Supabase, **Observability**, **Database**. Above 80%: take the next size of the server (docs/12, What it costs).
 - Expired access and expired cover stop working by their date, but their rows stay.
 - Every deploy to **staging** puts the role profiles back to the repository's version. Production keeps them.
 

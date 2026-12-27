@@ -62,7 +62,7 @@ select is(
 -- columns the audit readers may not read (people.auth_user_id, people_private.documents_due_on), and people_private.documents_complete (P5-T01).
 select is(
   array(select s.table_name || '.' || s.column_name from audit.secret_columns() s order by 1),
-  array['candidates.name', 'candidates.source', 'integration_connections.secret_ref', 'joiner_setups.draft', 'people.auth_user_id',
+  array['candidates.name', 'candidates.source', 'imports.file_sha256', 'integration_connections.secret_ref', 'joiner_setups.draft', 'people.auth_user_id',
         'people_private.documents_complete', 'people_private.documents_due_on', 'performance_reviews.correction_reason', 'performance_reviews.goals',
         'performance_reviews.improvements', 'performance_reviews.kpi_snapshot', 'performance_reviews.person_comment',
         'performance_reviews.score', 'performance_reviews.strengths', 'push_subscriptions.auth', 'push_subscriptions.p256dh'],

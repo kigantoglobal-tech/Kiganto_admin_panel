@@ -180,7 +180,8 @@ jobs:
   local:
     name: Local Supabase, ${{ matrix.part }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The database tests took 23 minutes on a slow machine (2026-12-27); 9 on a quick one.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -235,6 +236,11 @@ jobs:
         if: matrix.part == 'database tests'
         with:
           node-version: ${{ env.NODE_VERSION }}
+      - name: Load a whole fictional company as docs/12 part 10 has it, and look at its first days
+        # One transaction that is rolled back: it leaves the database as it was (supabase/tests/imports/golive).
+        if: matrix.part == 'database tests'
+        timeout-minutes: 3
+        run: node supabase/tests/imports/golive/rehearsal.mjs
       - name: Rehearse the first install, a restore and production
         # Last in this part, because it empties the database: the first deploy to staging, a backup of it loaded into an
         # empty database, and the first deploy to production, with the SQL of the guides (scripts/rehearse-install.sh).

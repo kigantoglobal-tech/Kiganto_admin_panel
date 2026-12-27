@@ -232,15 +232,50 @@ Deno.test("validate: one bad row: its row and column come back, status failed", 
 
 Deno.test("validate: header problems are row 1 and the database is not asked", async () => {
   const f = fakes();
-  const res = await handle(validateReq("work_email,work_email,password,\nx,y,z,\n"), f.deps);
+  const res = await handle(validateReq("work_email,work_email,password,\nx,y,z,\n\nx,y,z,w\n"), f.deps);
   const imp = (await body(res)).import;
   assertEquals(imp.status, "failed");
   assertEquals(imp.errors, [
     { row: 1, column: "work_email", message: "Appears twice in the header." },
-    { row: 1, column: "password", message: "Is not a column of the people template." },
-    { row: 1, column: null, message: "Column 4 of the header has no name." },
+    { row: 1, column: "password", message: "Is not a column of the people template. Take the first row of the template as it is." },
+    { row: 1, column: null, message: "Column 4 of the header has no name, and row 4 has a value in it." },
   ]);
   assertEquals(f.calls.some((c) => c.fn === "runRows"), false);
+});
+
+Deno.test("validate: a file as a spreadsheet really saves it (P5 go-live)", async () => {
+  // A byte-order mark, names in capitals and with spaces, empty columns at the end and inside, empty lines, no-break spaces
+  // and accents written in two parts: the database gets the plain table, with the rows of the spreadsheet.
+  const table = [["Work Email", "FULL NAME", "", "Role", "unit-code", ""], ["\u00a0a@kigantoglobal.test ", "Rene\u0301e\u00a0Roy", "", " employee", "agency", ""], ["", "", "", "", "", ""], [
+    "b@kigantoglobal.test", "आशा रावत", "", "employee", "agency\u200b", "",
+  ]];
+  const want = [
+    { row: 2, values: ["a@kigantoglobal.test", "Renée Roy", "employee", "agency"] },
+    { row: 4, values: ["b@kigantoglobal.test", "आशा रावत", "employee", "agency"] },
+  ];
+  for (const by of [",", ";", "\t"]) {
+    const f = fakes();
+    await handle(validateReq("\uFEFF" + table.map((r) => r.join(by)).join("\r\n") + "\r\n\r\n"), f.deps);
+    const run = f.calls.find((c) => c.fn === "runRows")!;
+    assertEquals([run.headers, run.rows], [["work_email", "full_name", "role", "unit_code"], want]);
+  }
+  // Semicolons separate, so a list and a comma inside a value stay whole.
+  const f = fakes();
+  await handle(validateReq('work_email;full_name;role;working_days\na@kigantoglobal.test;"Roy, Asha";employee;"1;2;3"\n'), f.deps);
+  assertEquals(f.calls.find((c) => c.fn === "runRows")!.rows, [{ row: 2, values: ["a@kigantoglobal.test", "Roy, Asha", "employee", "1;2;3"] }]);
+});
+
+Deno.test("validate: a workbook, or letters that were lost, is said once and in words (P5 go-live)", async () => {
+  for (const [csv, says] of [
+    ["PK\u0003\u0004\u0014\u0000", "Excel workbook"],
+    [`${HEADER}\na@kigantoglobal.test,Ren\uFFFDe,employee,agency\n`, "UTF-8"],
+    ["\uFFFD\uFFFDw\u0000o\u0000r\u0000k\u0000", "UTF-8"], // "Unicode text" of Excel: UTF-16
+  ]) {
+    const f = fakes();
+    const imp = (await body(await handle(validateReq(csv), f.deps))).import;
+    assertEquals([imp.status, imp.errors.length, imp.errors[0].message.includes(says)], ["failed", 1, true]);
+    assertEquals(f.calls.some((c) => c.fn === "runRows"), false);
+  }
 });
 
 Deno.test("validate: damaged CSV, empty file, no rows, too many rows", async () => {

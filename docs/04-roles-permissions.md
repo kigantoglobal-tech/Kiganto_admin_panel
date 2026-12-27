@@ -164,15 +164,25 @@ All are `security definer` with `search_path = public` and `stable`. They live i
 Each table gets `select`, `insert`, `update` policies. There is **no `delete` policy anywhere**: cancelling is an update, and only `service_role` (migrations, jobs) can delete.
 
 ```sql
--- example: tasks
+-- example: tasks (shortened)
 create policy tasks_select on public.tasks for select to authenticated
-  using ( public.can_see_task(id) );
+  using ( (select public.my_role()) in ('founder', 'business_head')
+          or assignee_id in (select private.reach_line_people())
+          or brand_id in (select private.reach_delivery_brands()) );
 create policy tasks_insert on public.tasks for insert to authenticated
   with check ( public.can_assign_in(department_id, brand_id) or assignee_id = public.current_person_id() );
 create policy tasks_update on public.tasks for update to authenticated
   using ( public.can_see_task(id) )
   with check ( public.task_update_allowed(id) );  -- assignee: status/progress fields only; TL/AM: all
 ```
+
+**A read policy never starts with a function of the row.** Postgres asks the policy before most filters, so `can_see_x(row)` runs for every row of the table: at 14,000 daily updates or 7,000 remarks a page passes the 8 seconds of the hosted database. In this order:
+
+1. What the caller reaches, worked out once per statement: `(select public.my_role()) in (..)`, `x_id in (select private.reach_..())`.
+2. A record that hangs on another asks the parent under the parent's own policy: `x_id in (select private.visible_..())` for parents of a few hundred rows, `exists (select 1 from public.parent p where p.id = child.x_id)` for parents that grow. The child can then not say something else than the parent. Two policies cannot ask each other: one side needs a definer set (`private.reach_line_meetings()`, `private.reach_alerts_for_remarks()`).
+3. A function of the row last, for the rows no set can say.
+
+The functions per row stay: write rules and `can_see_record` use them. `rls/90_perf` refuses a policy that starts with one, unless the table is named there with the reason. `rls/91_read_speed` holds each policy to its function, for every role and the odd cases: change both together. Measure with `supabase/perf/93_volume.sql` and `94_page_statements.sql` (goal 300 ms a statement).
 
 Column-level limits (for example an assignee may change `status` and `deliverable_url` but not `due_at`) are enforced in a `before update` trigger that compares OLD and NEW against the caller's role. The trigger raises `insufficient_privilege` with a readable message that the UI shows.
 

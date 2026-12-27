@@ -177,6 +177,7 @@ Business logic in TypeScript is limited to formatting, forms and integration map
 | Remark delivered to an open bell | under 2 s |
 | Alert raised after the condition becomes true | under 15 min (under 1 h for ads) |
 | Badges per page | 1 RPC call |
+| Each statement of a page, for each role, after some months of data (`supabase/perf/93_volume.sql`) | under 300 ms, none over 1 s |
 | KPI compute nightly | under 10 min |
 
 ## 11. Expected running costs

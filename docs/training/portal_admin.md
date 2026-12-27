@@ -8,7 +8,7 @@ Read [For everyone](everyone.md) first. You keep the panel running: connections,
 
 **1. The morning look.** **Integration health** says "All working"? **Sync runs** says "None failed in the last 24 hours"? If not: the runbook, Data is out of date.
 
-**2. People to set up.** Somebody never signed in: is the address in **People** exactly the one in Google?
+**2. People to set up.** Somebody never signed in: is the address in **People** exactly the one in Google? Look here every day in the first weeks: somebody who worked here before the panel gets no alert and never counts as "missing", so this box is the only one that names them. Tell HR.
 
 ## When it comes
 

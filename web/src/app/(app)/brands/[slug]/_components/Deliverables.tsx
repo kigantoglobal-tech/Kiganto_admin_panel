@@ -103,7 +103,10 @@ function Months({
   const isNewest = (row: DeliverableRow) =>
     all.find((other) => other.sow_item_id === row.sow_item_id) === row;
   const list = (rows: DeliverableRow[], month: string) => (
-    <ul aria-label={`Deliverables, ${monthName(month)}`} className="grid gap-3">
+    <ul
+      aria-label={`Deliverables, ${monthName(month)}`}
+      className="grid grid-cols-1 gap-3"
+    >
       {rows.map((row) => (
         <Line
           key={row.id}

@@ -30,6 +30,7 @@ const load = vi.hoisted(() => ({
   loadDays: vi.fn(),
   loadCampaigns: vi.fn(),
   loadAds: vi.fn(),
+  loadStudioItems: vi.fn(),
   loadChanges: vi.fn(),
   loadChecks: vi.fn(),
   loadOwners: vi.fn(),
@@ -62,6 +63,7 @@ vi.mock("./actions", () => ({
   saveLimits: act,
   setAccountArchived: act,
   saveCampaign: act,
+  saveStudioLink: act,
   addChange: act,
   saveChange: act,
   addCheck: act,
@@ -99,6 +101,7 @@ import AdsPage from "./page";
 // Fictional (G-13).
 const ID = "54000000-0000-4000-8000-000000000001";
 const BRAND = "b0000000-0000-4000-8000-000000000001";
+const ITEM = "e0000000-0000-4000-8000-000000000001";
 const STUDIO = "d0000000-0000-4000-8000-000000000001";
 const account = (over: Partial<Account> = {}): Account => ({
   id: ID,
@@ -252,6 +255,8 @@ beforeEach(() => {
         frequency_7d: 3.6,
         ctr_change_pct: -41.4,
         fatigued: true,
+        studio_item_id: null,
+        studio_item: null,
       },
     ],
     cut: false,
@@ -269,6 +274,9 @@ beforeEach(() => {
     },
   ]);
   load.loadStudioId.mockResolvedValue(STUDIO);
+  load.loadStudioItems.mockResolvedValue([
+    { id: ITEM, label: "Soup reel edit, due Mon 14 Dec" },
+  ]);
   load.loadOwners.mockResolvedValue([{ id: "p1", label: "Vik F." }]);
   load.loadBrands.mockResolvedValue([{ id: BRAND, label: "Demo Foods" }]);
   load.loadBrandRights.mockResolvedValue({ writes: true, limits: true });
@@ -477,8 +485,85 @@ describe("/agency/ads/[id]", () => {
     ).toEqual([
       "Launch plan: <img src=x onerror=alert(1)>",
       `Launch plan: ${LONG}`,
+      "Studio item: Soup reel",
       "Change this entry: change of Tue 22 Dec",
     ]);
+  });
+
+  it("an ad is linked to the Studio item it was made from", async () => {
+    await one();
+    expect(load.loadStudioItems).toHaveBeenCalledWith(BRAND);
+    const table = within(
+      screen.getByRole("region", { name: "Ads", hidden: true }),
+    );
+    expect(table.getByText("Not linked to a Studio item")).toBeInTheDocument();
+    const form = within(
+      table.getByRole("form", {
+        name: "Studio item of Soup reel",
+        hidden: true,
+      }),
+    );
+    expect(form.getByLabelText("Made from")).toHaveValue("");
+    expect(
+      form.getByRole("option", { name: /^Soup reel edit/, hidden: true }),
+    ).toHaveValue(ITEM);
+    cleanup();
+
+    const ad = (await load.loadAds()).rows[0];
+    load.loadAds.mockResolvedValue({
+      rows: [
+        {
+          ...ad,
+          studio_item_id: ITEM,
+          studio_item: { id: ITEM, title: "Soup reel edit" },
+        },
+        { ...ad, id: "d2", name: "Rice reel", studio_item_id: STUDIO },
+      ],
+      cut: false,
+    });
+    await one();
+    expect(
+      screen.getByRole("link", { name: "Soup reel edit" }),
+    ).toHaveAttribute("href", `/studio/${ITEM}`);
+    // One the person may not read is said to be hidden, and stays chosen.
+    expect(
+      screen.getByText("Made from a Studio item hidden from you"),
+    ).toBeInTheDocument();
+    const hidden = within(
+      screen.getByRole("form", {
+        name: "Studio item of Rice reel",
+        hidden: true,
+      }),
+    );
+    expect(hidden.getByLabelText("Made from")).toHaveValue(STUDIO);
+  });
+
+  it("who may not write reads the link and gets no form", async () => {
+    const loaded = await load.loadAccount();
+    load.loadAccount.mockResolvedValue({
+      ...loaded,
+      writes: false,
+      limits: false,
+    });
+    await one();
+    expect(screen.getByText("Not linked to a Studio item")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("form", { name: /^Studio item of/, hidden: true }),
+    ).toBeNull();
+    expect(load.loadStudioItems).not.toHaveBeenCalled();
+  });
+
+  it("Google Ads: says which account to choose there", async () => {
+    const loaded = await load.loadAccount();
+    load.loadAccount.mockResolvedValue({
+      ...loaded,
+      account: account({ platform: "google", external_id: "1234567890" }),
+    });
+    await one();
+    expect(
+      screen.getByRole("link", { name: /^Open Google Ads/ }),
+    ).toHaveAttribute("href", "https://ads.google.com/");
+    expect(screen.getByText(/Choose 123-456-7890 there/)).toBeInTheDocument();
   });
 
   it("a tired ad leads to a handoff to Studio for this brand", async () => {

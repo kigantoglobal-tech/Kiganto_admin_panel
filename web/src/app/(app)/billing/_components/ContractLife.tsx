@@ -199,13 +199,15 @@ function Effects({
         <p className="font-medium">When a contract ends</p>
         <ul className="flex list-disc flex-col gap-1 pl-5">
           <li>
-            The invoice for the month of the last day is still asked for, unless
-            the contract was paused. After that month none is. Invoices that are
-            added, sent or paid stay as they are.
+            The invoice for the month of the last day is still asked for,
+            whatever the client&apos;s own status is, unless the contract was
+            paused. After that month none is. Invoices that are added, sent or
+            paid stay as they are.
           </li>
           <li>
             Its monthly fees count on the home until the last day. Its services
             stop with it. No renewal is asked for once an end is planned.
+            Another end date typed on a form takes a planned end back.
           </li>
           <li>
             Team Leads and heads who open this client only because of its

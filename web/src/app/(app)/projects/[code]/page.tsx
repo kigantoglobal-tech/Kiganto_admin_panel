@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { StatusChip } from "@/components/data/StatusChip";
 import { buttonVariants } from "@/components/ui/button";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
@@ -144,7 +145,7 @@ export default async function ProjectPage({ params }: { params: Params }) {
         <h2 id="project-facts" className="mb-3 text-base font-semibold">
           Details
         </h2>
-        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Fact label="Kind">{enumLabel("project_kind", project.kind)}</Fact>
           <Fact label="Health">
             {project.health ? (
@@ -225,7 +226,10 @@ export default async function ProjectPage({ params }: { params: Params }) {
             planning.
           </p>
         ) : (
-          <div className="relative overflow-x-auto rounded-xl border">
+          <ScrollRegion
+            label="Milestones, earliest first"
+            className="rounded-xl border"
+          >
             <table
               className="w-full text-[13px]"
               aria-label="Milestones, earliest first"
@@ -292,7 +296,7 @@ export default async function ProjectPage({ params }: { params: Params }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollRegion>
         )}
         {rights?.can_edit ? <AddMilestone projectId={project.id} /> : null}
       </section>

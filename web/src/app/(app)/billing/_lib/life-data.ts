@@ -12,7 +12,7 @@ export async function loadContractLife(
     supabase
       .from("contracts")
       .select(
-        "id, number, status, end_on, paused_on, status_reason, end_decided_at, ended_at, updated_at",
+        "id, number, status, end_on, paused_on, status_reason, end_decided_at, end_reason, ended_at, updated_at",
       )
       .eq("brand_id", brandId)
       .in("status", ["active", "paused", "ended"])

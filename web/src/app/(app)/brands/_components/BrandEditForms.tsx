@@ -219,7 +219,7 @@ function EditBrandFields({
       <Field
         id="brand-edit-status"
         label="Status"
-        hint="On notice: deliverables stop after the last day of the contracts. Paused or churned: no deliverables are asked for from today on. Contracts are ended or paused on the Billing tab."
+        hint="On notice: invoices and reports go on, deliverables stop after the last day of the contracts. Paused or churned: from today no deliverables and no daily report, and no more invoices of contracts that run without an agreed end; churned also stops the monthly report. When the client leaves, end the contracts on the Billing tab first: then every invoice up to the last day is still asked for."
         error={state.fields?.status}
       >
         <FormSelect

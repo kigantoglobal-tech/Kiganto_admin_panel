@@ -14,6 +14,8 @@ export interface LooseContract {
   one_time_fee: number | null;
   gst_rate: number | null;
   payment_terms_days: number | null;
+  end_decided_at: string | null;
+  ended_at: string | null;
   updated_at: string;
   lines: LooseLine[];
 }
@@ -38,7 +40,7 @@ export async function loadLooseContracts(
   const contracts = await supabase
     .from("contracts_public")
     .select(
-      "id, number, status, start_on, end_on, term_months, monthly_fee, one_time_fee, gst_rate, payment_terms_days, updated_at",
+      "id, number, status, start_on, end_on, term_months, monthly_fee, one_time_fee, gst_rate, payment_terms_days, end_decided_at, ended_at, updated_at",
     )
     .eq("brand_id", brandId)
     .is("opportunity_id", null)

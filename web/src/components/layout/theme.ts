@@ -6,9 +6,9 @@
  * Both are applied before the first paint by THEME_SCRIPT, which the root
  * layout puts in <head>. It is one constant string: it reads only
  * localStorage and matchMedia, interpolates nothing, and catches every error,
- * so P5-T01 can allow it in the Content Security Policy by its sha256 hash.
- * Changing a single character changes that hash: keep it in step with the CSP.
- * theme.test.ts runs it in jsdom.
+ * so a Content Security Policy can allow it by its sha256 hash. Today's policy
+ * cannot use hashes yet (lib/security-headers.ts says why); theme.test.ts
+ * keeps the hash of this text for the day it can, and runs it in jsdom.
  */
 
 export const THEME_STORAGE_KEY = "kos-theme";

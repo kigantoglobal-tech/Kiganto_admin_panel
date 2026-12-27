@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { dayText } from "@/app/(app)/decisions/_lib/registers";
 import { NoAccess } from "@/components/data/NoAccess";
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { StatusChip } from "@/components/data/StatusChip";
 import { enumLabel } from "@/lib/enums";
 import { formatDate, formatDateTime } from "@/lib/format";
@@ -109,7 +110,7 @@ export function CapacityGaps({ gaps }: { gaps: CapacityGap[] }) {
 export function RequisitionTable({ rows }: { rows: Requisition[] }) {
   return (
     // relative: the screen-reader text inside must not widen the page.
-    <div className="relative overflow-x-auto rounded-xl border">
+    <ScrollRegion label="Requisitions" className="rounded-xl border">
       <table className="w-full text-[13px]" aria-label="Requisitions">
         <thead className="bg-muted/40 text-muted-foreground text-left">
           <tr>
@@ -156,7 +157,7 @@ export function RequisitionTable({ rows }: { rows: Requisition[] }) {
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollRegion>
   );
 }
 
@@ -225,12 +226,7 @@ export function CandidateBoard({
   now: Date;
 }) {
   return (
-    <div
-      role="region"
-      aria-label="Candidate board"
-      tabIndex={0}
-      className="relative flex gap-3 overflow-x-auto pb-2"
-    >
+    <ScrollRegion label="Candidate board" className="flex gap-3 pb-2">
       {STEPS.map((stage: Stage) => {
         const cards = rows.filter((r) => r.stage === stage);
         const label = enumLabel("candidate_stage", stage);
@@ -256,7 +252,7 @@ export function CandidateBoard({
           </section>
         );
       })}
-    </div>
+    </ScrollRegion>
   );
 }
 
@@ -271,7 +267,7 @@ export function CandidateTable({
   role?: boolean;
 }) {
   return (
-    <div className="relative overflow-x-auto rounded-xl border">
+    <ScrollRegion label="Candidates" className="rounded-xl border">
       <table className="w-full text-[13px]" aria-label="Candidates">
         <thead className="bg-muted/40 text-muted-foreground text-left">
           <tr>
@@ -320,7 +316,7 @@ export function CandidateTable({
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollRegion>
   );
 }
 
@@ -365,7 +361,7 @@ export function When({ interview: i }: { interview: Interview }) {
 
 export function InterviewTable({ rows }: { rows: Interview[] }) {
   return (
-    <div className="relative overflow-x-auto rounded-xl border">
+    <ScrollRegion label="Interviews" className="rounded-xl border">
       <table className="w-full text-[13px]" aria-label="Interviews">
         <thead className="bg-muted/40 text-muted-foreground text-left">
           <tr>
@@ -408,7 +404,7 @@ export function InterviewTable({ rows }: { rows: Interview[] }) {
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollRegion>
   );
 }
 

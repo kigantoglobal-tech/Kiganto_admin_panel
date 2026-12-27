@@ -26,6 +26,7 @@ import {
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import type { Me } from "@/lib/auth/me";
 import { requireMe } from "@/lib/auth/require-me";
 import {
@@ -196,7 +197,7 @@ async function List({
   asked,
 }: {
   me: Me;
-  asked: Record<keyof DirectoryFilters, string>;
+  asked: Record<Exclude<keyof DirectoryFilters, "unit">, string>;
 }) {
   const [directory, posts] = await Promise.all([
     loadDirectory(),
@@ -243,7 +244,7 @@ async function List({
           .
         </EmptyState>
       ) : (
-        <div className="relative overflow-x-auto rounded-xl border">
+        <ScrollRegion label="People and roles" className="rounded-xl border">
           <table className="w-full text-[13px]" aria-label="People and roles">
             <thead className="bg-muted/40 text-muted-foreground text-left">
               <tr>
@@ -289,7 +290,7 @@ async function List({
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollRegion>
       )}
     </>
   );
@@ -471,7 +472,7 @@ async function Access({ person, me }: { person: PersonDetail; me: Me }) {
                   key={g.id}
                   className="flex flex-wrap items-center gap-3 py-2 text-sm"
                 >
-                  <span className="min-w-0 flex-1 break-words">
+                  <span className="min-w-0 flex-1 basis-56 break-words">
                     {g.name ?? `A ${g.scope} you cannot open`}
                     <span className="text-muted-foreground block text-xs">
                       {`${enumLabel("scope_type", g.scope)}, ${g.expires_at ? `until ${formatDate(g.expires_at)}` : "no end"}`}

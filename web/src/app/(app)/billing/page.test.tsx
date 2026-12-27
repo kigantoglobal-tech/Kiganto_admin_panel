@@ -11,6 +11,7 @@ import { meFor } from "@/components/layout/testing";
 import type { AppRole } from "@/lib/enums";
 import { BrandBilling } from "./_components/BrandBilling";
 import { InvoiceTable } from "./_components/InvoiceTable";
+import { RenewalTable } from "./_components/RenewalTable";
 import { ToSend } from "./_components/ToSend";
 import type { InvoiceRow } from "./_lib/model";
 import InvoicePage from "./[id]/page";
@@ -417,6 +418,117 @@ describe("/billing/new", () => {
   });
 });
 
+describe("/billing/new for a contract that has ended", () => {
+  const running = "c0000000-0000-4000-8000-000000000001";
+  const left = "c0000000-0000-4000-8000-000000000002";
+  const row = (id: string, number: string, status: string) => ({
+    id,
+    number,
+    pricing_model: "retainer",
+    status,
+    start_on: "2026-01-01",
+    renewal_on: null,
+    payment_terms_days: 30,
+    gst_rate: 18,
+    brand: BRAND,
+  });
+  beforeEach(() => {
+    as("finance");
+    data.loadContracts.mockImplementation(async (_brand, ids?: string[]) =>
+      ids
+        ? ids.map((id) => row(id, "C-2", "ended"))
+        : [row(running, "C-1", "active")],
+    );
+    data.loadMonthlyFees.mockResolvedValue(new Map([[left, 10000000]]));
+  });
+  const options = () =>
+    [...document.querySelectorAll('optgroup[label="Contracts"] option')].map(
+      (option) => option.textContent,
+    );
+
+  it("the link of To send chooses it, with its fee and GST", async () => {
+    render(await NewInvoicePage(params({ contract: left, month: "2026-11" })));
+    expect((screen.getByLabelText(/Bill to/) as HTMLSelectElement).value).toBe(
+      `contract:${left}`,
+    );
+    expect(
+      (screen.getByLabelText(/Amount before GST/) as HTMLInputElement).value,
+    ).toMatch(/^100000(\.00)?$/);
+    expect(options()).toEqual([
+      "Demo Foods · C-1 · Retainer",
+      "Demo Foods · C-2 · Retainer · Ended",
+    ]);
+  });
+
+  it("is offered without a link too, while its last invoice is still to be sent", async () => {
+    render(await NewInvoicePage(params({})));
+    expect(options()).toHaveLength(1);
+    cleanup();
+    data.loadDueInvoices.mockResolvedValue([
+      {
+        contract_id: left,
+        brand_id: BRAND.id,
+        month: "2026-11-01",
+        due_by: "2026-11-05",
+        invoice_id: null,
+      },
+    ]);
+    render(await NewInvoicePage(params({})));
+    expect(options()).toHaveLength(2);
+    // This month and the one before it: an alert can still be open for that.
+    expect(
+      new Set(data.loadDueInvoices.mock.calls.map(([month]) => month)).size,
+    ).toBe(2);
+  });
+
+  it("asks for nothing that is not an id, and says when the list could not be read", async () => {
+    render(await NewInvoicePage(params({ contract: "x" })));
+    expect(data.loadContracts).toHaveBeenCalledTimes(1);
+    cleanup();
+    data.loadDueInvoices.mockResolvedValue(null);
+    render(await NewInvoicePage(params({})));
+    expect(screen.queryByRole("form")).toBeNull();
+    expect(screen.getByText(/The form could not be loaded/)).toBeTruthy();
+  });
+});
+
+describe("RenewalTable", () => {
+  it("a planned end is an end, not a renewal", () => {
+    const row = (change: object) => ({
+      id: ID,
+      number: "C-1",
+      pricing_model: "retainer" as const,
+      status: "active" as const,
+      start_on: "2026-01-01",
+      renewal_on: "2026-11-30",
+      payment_terms_days: 7,
+      gst_rate: 18,
+      end_decided_at: null,
+      brand: BRAND,
+      ...change,
+    });
+    const show = (change: object) => {
+      cleanup();
+      render(
+        <RenewalTable
+          rows={[row(change)]}
+          fees={null}
+          reviews={null}
+          alerts={new Map()}
+          today="2026-12-05"
+          caption="Contracts"
+        />,
+      );
+      return screen.getAllByRole("cell")[4].textContent;
+    };
+    expect(show({})).toMatch(/^\s*Mon 30 Nov 2026 · date passed$/);
+    expect(show({ end_decided_at: "2026-11-01T05:00:00Z" })).toMatch(
+      /^Ends\s+Mon 30 Nov 2026$/,
+    );
+    expect(show({ status: "ended" })).toMatch(/^Ended\s+Mon 30 Nov 2026$/);
+  });
+});
+
 describe("BrandBilling", () => {
   it("shows unpaid and overdue sums and the brand's invoices", async () => {
     as("founder");
@@ -447,6 +559,8 @@ describe("BrandBilling", () => {
     one_time_fee: null,
     gst_rate: 18,
     payment_terms_days: 30,
+    end_decided_at: null as string | null,
+    ended_at: null as string | null,
     updated_at: "v1",
     lines: [
       {
@@ -559,6 +673,36 @@ describe("BrandBilling", () => {
         .queryAllByRole("button", { name: /contract KG-9$/ })
         .map((button) => button.textContent),
     ).toEqual(may ? ["End contract KG-9", "Pause contract KG-9"] : []);
+  });
+
+  it("the form says what another end date does to a planned end, and an ended contract keeps its last day", async () => {
+    as("sales_head");
+    data.loadInvoices.mockResolvedValue([]);
+    const open = async (change: object) => {
+      cleanup();
+      loadLooseContracts.mockResolvedValue([{ ...LOOSE, ...change }]);
+      render(
+        await BrandBilling({
+          brand: { ...BRAND, kind: "client", status: "active" },
+        }),
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Correct contract KG-9" }),
+      );
+      return screen.getByRole("form", { name: "Correct contract KG-9" });
+    };
+    expect(await open({})).toHaveTextContent("Empty means it keeps running.");
+    expect(
+      await open({ end_on: "2027-03-31", end_decided_at: "2027-01-01T00:00Z" }),
+    ).toHaveTextContent(
+      /is to end on Wed 31 Mar 2027\. Another date, or none, takes that end back/,
+    );
+    const ended = await open({
+      status: "ended",
+      end_on: "2027-03-31",
+      ended_at: "2027-04-01T00:00Z",
+    });
+    expect(within(ended).queryByLabelText("End date")).toBeNull();
   });
 
   it("says when the contracts without a deal could not be read", async () => {

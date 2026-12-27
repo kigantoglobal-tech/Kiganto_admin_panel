@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { humanizeEnumValue } from "@/lib/enums";
 import { formatDate, formatDateTime } from "@/lib/format";
 import {
@@ -24,11 +25,9 @@ export function KpiInputs({ code, name }: { code: string; name: string }) {
   return (
     <div className="flex flex-col gap-2">
       <h3 className="text-sm font-semibold">What it reads, and who fills it</h3>
-      <div
-        role="region"
-        aria-label={`Entries ${name} reads`}
-        tabIndex={0}
-        className="focus-visible:ring-ring/50 relative overflow-x-auto rounded-xl border outline-none focus-visible:ring-3"
+      <ScrollRegion
+        label={`Entries ${name} reads`}
+        className="rounded-xl border"
       >
         <table
           className="w-full text-[13px]"
@@ -65,7 +64,7 @@ export function KpiInputs({ code, name }: { code: string; name: string }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollRegion>
     </div>
   );
 }

@@ -6,8 +6,8 @@ import type { AxeResults, Result, RunOptions } from "axe-core";
 // used (4.14.1); its script is injected into the page under test. The axe
 // self-check, axe.spec.ts, proves the check finds known violations.
 //
-// The script goes in as an inline <script>: once P5-T01 adds a CSP, tests
-// that run axe need `test.use({ bypassCSP: true })`, as shell.spec.ts has.
+// The script goes in as an inline <script>, which the content security policy
+// allows (src/lib/security-headers.ts, P5-T01), so no test has to bypass it.
 
 const AXE_SCRIPT = require.resolve("axe-core/axe.min.js");
 

@@ -5102,6 +5102,20 @@
      "pii": false
     },
     {
+     "name": "end_reason",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Why it is to end, kept through a pause until it has ended",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "ended_at",
      "type": "timestamptz",
      "sql": "timestamptz",

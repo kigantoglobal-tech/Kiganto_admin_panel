@@ -107,6 +107,13 @@ export default async function PeoplePage({
             role: one(params.role) ?? "",
             status: one(params.status) ?? "",
           }}
+          view={
+            one(params.view) === "my-team"
+              ? "my-team"
+              : one(params.unit) === me.unit.code
+                ? "unit-leads"
+                : null
+          }
         />
       )}
       {requestId ? (

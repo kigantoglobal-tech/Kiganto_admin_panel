@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
 import type { AlertBadgeCount } from "@/app/(app)/tasks/_shared/alert-badges";
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { keyId } from "@/components/threads/model";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { formatDateTime } from "@/lib/format";
@@ -91,12 +92,7 @@ export function ReportTable({
   showBrand?: boolean;
 }) {
   return (
-    <div
-      role="region"
-      aria-label={caption}
-      tabIndex={0}
-      className="focus-visible:ring-ring/50 relative overflow-x-auto rounded-xl border outline-none focus-visible:ring-3"
-    >
+    <ScrollRegion label={caption} className="rounded-xl border">
       <table className="w-full text-[13px]">
         <caption className="sr-only">{caption}</caption>
         <thead className="bg-muted/40 text-muted-foreground text-left">
@@ -182,7 +178,7 @@ export function ReportTable({
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollRegion>
   );
 }
 

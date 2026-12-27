@@ -7,6 +7,7 @@ import {
 import type { Option } from "@/app/(app)/tasks/_components/BlockerForms";
 import { requireMe } from "@/lib/auth/require-me";
 import type { EnumValue } from "@/lib/enums";
+import { formatDate } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import {
   type Account,
@@ -202,6 +203,10 @@ export interface Ad {
   frequency_7d: number | null;
   ctr_change_pct: number | null;
   fatigued: boolean | null;
+  /** The Studio item it was made from. */
+  studio_item_id: string | null;
+  /** null while studio_item_id is set: this person may not read the item (G-10). */
+  studio_item: { id: string; title: string } | null;
 }
 
 export const AD_LIMIT = 100;
@@ -215,7 +220,8 @@ export async function loadAds(
   const { data, error } = await supabase
     .from("ad_creatives")
     .select(
-      "id, external_ad_id, name, format, status, spend_28d, results_28d, ctr_28d, frequency_7d, ctr_change_pct, fatigued",
+      "id, external_ad_id, name, format, status, spend_28d, results_28d, ctr_28d, frequency_7d, ctr_change_pct, fatigued, " +
+        "studio_item_id, studio_item:studio_items(id, title)",
     )
     .eq("ad_account_id", id)
     .or("status.is.null,status.not.in.(archived,deleted,removed)")
@@ -223,7 +229,7 @@ export async function loadAds(
     .order("spend_28d", { ascending: false, nullsFirst: false })
     .limit(AD_LIMIT + 1);
   if (error) return null;
-  const rows = (data ?? []) as Ad[];
+  const rows = (data ?? []) as unknown as Ad[];
   return { rows: rows.slice(0, AD_LIMIT), cut: rows.length > AD_LIMIT };
 }
 
@@ -332,6 +338,29 @@ export async function loadOwners(brandId: string): Promise<Option[]> {
   return [...people]
     .map(([id, label]) => ({ id, label }))
     .sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/** Studio items of the brand an ad can come from, the newest first: the database takes no other brand's. */
+export async function loadStudioItems(
+  brandId: string,
+): Promise<Option[] | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("studio_items")
+    .select("id, title, due_on")
+    .eq("brand_id", brandId)
+    .neq("stage", "cancelled")
+    .order("due_on", { ascending: false })
+    .limit(200);
+  return error
+    ? null
+    : ((data ?? []) as { id: string; title: string; due_on: string }[]).map(
+        (item) => ({
+          id: item.id,
+          label: `${item.title}, due ${formatDate(item.due_on)}`,
+        }),
+      );
 }
 
 /** Studio's department, which gets the replacement of a tired ad as a handoff (docs/02 F9). */

@@ -4,6 +4,7 @@ import { brandText } from "@/app/(app)/tasks/_lib/access";
 import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
 import type { AlertBadgeCount } from "@/app/(app)/tasks/_shared/alert-badges";
 import { NoAccess } from "@/components/data/NoAccess";
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { StatusChip } from "@/components/data/StatusChip";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { enumLabel } from "@/lib/enums";
@@ -122,7 +123,10 @@ export function CalendarGrid({
     days.slice(i * 7, i * 7 + 7),
   );
   return (
-    <div className="relative hidden overflow-x-auto rounded-xl border md:block">
+    <ScrollRegion
+      label={range.view === "week" ? "Posts this week" : "Posts this month"}
+      className="hidden rounded-xl border md:block"
+    >
       <table
         className="w-full table-fixed text-[13px]"
         aria-label={
@@ -195,7 +199,7 @@ export function CalendarGrid({
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollRegion>
   );
 }
 

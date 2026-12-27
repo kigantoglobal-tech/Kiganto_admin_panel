@@ -8,6 +8,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
 import { cn } from "@/lib/utils";
 import { NewTaskShortcut } from "./_components/NewTaskShortcut";
+import { RecurringWork } from "./_components/RecurringWork";
 import { TaskBoard, TaskTable } from "./_components/TaskList";
 import { tasksAccess } from "./_lib/access";
 import { loadTaskList, type TaskView } from "./_lib/data";
@@ -75,6 +76,9 @@ export default async function TasksPage({
   const params = await searchParams;
   // Get started "Review handoffs and blockers waiting" (spec ROLE_STEPS): they have pages of their own.
   if (one(params.view) === "blockers") redirect("/blockers");
+  // Get started "Set up your department's recurring tasks".
+  if (access !== "own" && one(params.tab) === "templates")
+    return <RecurringWork open={one(params.open)} added={one(params.added)} />;
   const view: TaskView = views.some((item) => item.id === one(params.view))
     ? (one(params.view) as TaskView)
     : "mine";
@@ -137,6 +141,14 @@ export default async function TasksPage({
             {item.label}
           </Link>
         ))}
+        {access === "own" ? null : (
+          <Link
+            href="/tasks?tab=templates"
+            className="hover:bg-muted h-8 rounded-full border px-3 text-sm leading-8"
+          >
+            Recurring work
+          </Link>
+        )}
         <span aria-hidden="true" className="bg-border mx-1 h-5 w-px" />
         <Link
           href={href(view, layout === "board" ? "table" : "board", finished)}

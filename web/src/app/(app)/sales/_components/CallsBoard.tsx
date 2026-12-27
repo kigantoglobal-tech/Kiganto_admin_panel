@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ErrorState } from "@/components/data/ErrorState";
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { enumLabel } from "@/lib/enums";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -65,7 +66,7 @@ export function CallsBoard({
           No planned calls here. Plan a call from its deal.
         </p>
       ) : (
-        <div className="relative overflow-x-auto rounded-xl border">
+        <ScrollRegion label="Planned calls" className="rounded-xl border">
           <table className="w-full text-[13px]" aria-label="Planned calls">
             <thead className="bg-muted/40 text-muted-foreground text-left">
               <tr>
@@ -132,7 +133,7 @@ export function CallsBoard({
               })}
             </tbody>
           </table>
-        </div>
+        </ScrollRegion>
       )}
     </section>
   );

@@ -33,6 +33,7 @@ const row = (change: Partial<LifeContract> = {}): LifeContract => ({
   paused_on: null,
   status_reason: null,
   end_decided_at: null,
+  end_reason: null,
   ended_at: null,
   updated_at: "v1",
   ...change,
@@ -40,7 +41,9 @@ const row = (change: Partial<LifeContract> = {}): LifeContract => ({
 const PLANNED = row({
   end_on: "2027-04-30",
   end_decided_at: "2027-03-01T05:00:00Z",
-  status_reason: "Not renewed",
+  end_reason: "Not renewed",
+  // A pause and its end since then have a reason of their own.
+  status_reason: "Shop open again",
 });
 const PAUSED = row({
   status: "paused",

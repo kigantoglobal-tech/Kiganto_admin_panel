@@ -47,8 +47,10 @@ const PIPELINE_COLUMNS =
 
 export async function loadPipeline(
   show: Show,
+  /** Only the deals this person owns or manages. */
+  mine = false,
 ): Promise<{ rows: PipelineRow[]; names: Names; cut: boolean } | null> {
-  await requireMe();
+  const me = await requireMe();
   const stages = SHOWS.find((item) => item.id === show)?.stages ?? [];
   const db = await createClient();
   let query = db
@@ -57,6 +59,10 @@ export async function loadPipeline(
     .in("stage", [...stages]);
   // A marked duplicate (P2-T09) is not an open deal; it stays under All.
   if (show === "open") query = query.is("duplicate_of", null);
+  if (mine)
+    query = query.or(
+      `owner_id.eq.${me.person.id},account_manager_id.eq.${me.person.id}`,
+    );
   const { data, error } = await query
     .order("stage_entered_at", { ascending: true })
     .order("code", { ascending: true })
@@ -272,6 +278,7 @@ export interface Contract {
   signed_on: string | null;
   signed_deed_url: string | null;
   below_billing_rule: boolean | null;
+  end_decided_at: string | null;
   updated_at: string;
 }
 
@@ -414,7 +421,7 @@ export async function loadDeal(code: string): Promise<DealLoad> {
           .from("contracts_public")
           .select(
             "id, number, pricing_model, status, start_on, end_on, term_months, monthly_fee, one_time_fee, performance_terms, renewal_on, " +
-              "signed_on, signed_deed_url, below_billing_rule, updated_at",
+              "signed_on, signed_deed_url, below_billing_rule, end_decided_at, updated_at",
           )
           .eq("opportunity_id", deal.id)
           .order("start_on", { ascending: false })

@@ -131,3 +131,73 @@ Smallest fix: decide it when the act happens. After a change by somebody in HR, 
 - Joining, tests: 24 files, 4,407 tests, 0 failed (access/01, 02, 06, 07, 08; helpers/03; delivery/03, 08_digest_failed, 09; rls/01, 02, 03, 27, 40, 90, 91; triggers/people, person_setup, daily_update_roles; alerts/04; kpis/06; handover/01; imports/golive; schema/00). The full suite and `perf/93`, `94` were not run again.
 
 FAIL
+
+---
+
+# Third look (28 December 2026)
+
+Head `f22bdfbf`, worktree `wt/p5-look-e`, a new `kdb-rva` with 179 migrations. Only N-1 and N-2. No code changed.
+
+**N-1 is fixed. N-2 is fixed. One new Low is left (L-5).**
+
+## The four histories
+
+| | Now |
+|---|---|
+| 11 once moved 10 from team 16 to team 9; today 9 is on leave of their own | 11 may decide, nothing is kept |
+| The same with only the manager changed | 11 may decide, nothing is kept |
+| 15 set 9 on leave, 11 set them back, 11 sets them on leave again | 11 refused, 15 may |
+| 11 placed 10 into the team, later takes the department off and names a head | 11 refused, 15 may |
+
+In the last one Team Lead 9 now reads "Hr Two in HR decided an access request you were asked about", without the person or the client, and what they were asked is closed.
+
+## Trying to break it
+
+- **HR alone, at random.** 30 people, 6 Team Leads, everybody led at the start. 840 acts by 11 in random order: status, last day, manager, department, lead of a department, covers written and ended, leave filed, approved and cancelled, dates in the past and the future. 271 of the states after an act left somebody without a lead. **11 was held back in every one.** No trigger failed.
+- **Everybody at random.** 252 acts by 11, 15, the Business Head, the Team Leads and the system, with odd rows (leave and last days without end, covers without a list, no lead). After each: the list (`access.hr_people`) and the rule per person (`private.hr_covers_access_of`) gave the same people for 11 and 15; a Team Lead who is here was never passed over; nothing was kept for a day on which it was back; no trigger failed.
+- **Steps and time.** Moving 10 to another team and back: held again. Moving 10 to a lead whose own leave starts tomorrow: held from tomorrow until that leave ends. A last day in two days: held from the day after. A cover ended before the leave is approved: held; free again when 9 writes a new one.
+- **After the place is filled.** 11 sets 9 on leave and back, then 9 takes leave of their own: 11 may decide.
+- **Leave the Team Lead "asks for".** HR moves its start to today: the added days count against HR. If 9 then changes the end day themself, the new dates count as asked by 9. 9 has seen the form with the new start then, so I leave that.
+- **Other paths.** `change_person_place`, `set_person_exit` and `end_delegation` as 11 are kept like a direct change. `hand_over` as 11 moved the manager; nothing was kept, rightly, because the department's lead was still there. Imports I did not run.
+- **The table:** nobody of 16 signed-in people reads it.
+- **N-2:** a joiner sheet opens for 01, 02 and both in HR; the failed "Approve a new joiner" is in the digest of 02.
+
+## Speed
+
+300 people under one Team Lead with 20 leaves ahead, one statement each:
+
+| Change | Time |
+|---|---|
+| HR moves all 300 away | 1,621 ms |
+| The Business Head moves them back | 1,094 ms |
+| HR sets the Team Lead on leave, and back | 160 and 112 ms |
+| HR approves their leave | 121 ms |
+| 300 names changed | 200 ms |
+| Leave filed, a cover written, another lead for the department | 3 to 7 ms |
+
+Far below the limit of 8 seconds. The question to the audit log uses an index on table and record.
+
+## L-5 (Low): an act that changes nothing on the day it is made is not kept
+
+Where two reasons overlap, the second is not noted. When the first one goes, HR's own act alone keeps the place empty, and HR decides.
+
+| Steps | Result |
+|---|---|
+| 9 has approved leave of their own, today to day 5. 11 also sets the status to "on leave". 11 cancels the leave: 9 is back | 11 **approves** on those days; held only from day 6 |
+| 11 sets 9 on leave, then adds a new Employee under 9 | 11 may decide for the new person, not for the others |
+| 11 sets 9 on leave, then the Business Head moves 10 into that team | 11 may decide for 10 |
+| 9 and 16 are on leave by status; 11 moves 10 from 9 to 16; 9 comes back | 11 may decide for 10 |
+
+Why Low: for people already in a team, HR cannot start this alone: the Team Lead must have asked for leave, or somebody else must take a step. Only the case of the new person needs nobody but HR, and it reaches only people added while the lead is set on leave. And it is no longer silent: in the first case, which I ran to the end, 9 was told that the leave was cancelled, and 9 and the Business Head were told who approved the request.
+
+Smallest fix, if wanted: when the only thing that keeps a Team Lead away is the status or a last day, ask the audit log who set it, and keep that HR person for everybody the Team Lead leads; ask the same when a person is added or moved in. It can wait.
+
+## The two cases the builder calls stricter than needed
+
+They do not matter: in both, HR did take the lead away, and the Business Head or another HR person decides. One everyday case is worth a sentence in the HR guide: a Team Lead phones in sick, and HR sets them on leave or files the leave for them. That HR person then does not decide for the team; with only one person in HR, the Business Head does ("The Business Head" is what the Employee reads). If the Team Lead files the leave themself, HR may decide.
+
+## Tests
+
+21 files, 4,331 tests, 0 failed: access/01, 02, 06, 07, 08; delivery/03, 08_digest_failed, 09; rls/01, 02, 40, 90, 91; triggers/people, person_setup, daily_update_roles; handover/01, 02; kpis/06; imports/golive; schema/00. The full suite and `perf/93`, `94` were not run.
+
+PASS

@@ -201,6 +201,8 @@ export async function loadJoinerReview(input: unknown): Promise<ReviewResult> {
 
 const decideSchema = z.strictObject({
   id,
+  /** When the sheet that was read had been sent: a newer one is read first. */
+  sent: z.string().nullable(),
   approve: z.boolean(),
   note: z.string().trim().max(500).optional(),
 });
@@ -215,6 +217,18 @@ export async function decideJoinerSetup(
     return { ok: false, message: "Add a note to decline" };
   }
   const supabase = await createClient();
+  const now = await supabase.rpc("joiner_sheet_review", {
+    p_setup_id: parsed.data.id,
+  });
+  if (now.error)
+    return { ok: false, message: joinerMessage("approve", now.error) };
+  const sheet = now.data ? await parseReview(now.data) : null;
+  if (sheet?.status === "submitted" && sheet.submittedAt !== parsed.data.sent)
+    return {
+      ok: false,
+      message:
+        "HR sent this sheet again after you opened it. Close it, open it again and read it before you decide.",
+    };
   const { data, error } = await supabase.rpc("decide_joiner_setup", {
     p_setup_id: parsed.data.id,
     p_approve: parsed.data.approve,

@@ -102,7 +102,11 @@ describe("JoinerApprovalCard (H-1, approval first)", () => {
         screen.getByRole("button", { name: "Approve and create" }),
       );
     });
-    expect(decideJoinerSetup).toHaveBeenCalledWith({ id: ID, approve: true });
+    expect(decideJoinerSetup).toHaveBeenCalledWith({
+      id: ID,
+      sent: REVIEW.submittedAt,
+      approve: true,
+    });
     expect(onDecided).toHaveBeenCalledWith("created");
     expect(screen.getByRole("status").textContent).toMatch(
       /^Approved: New Lead is in Kiganto OS/,
@@ -123,6 +127,7 @@ describe("JoinerApprovalCard (H-1, approval first)", () => {
     });
     expect(decideJoinerSetup).toHaveBeenCalledWith({
       id: ID,
+      sent: REVIEW.submittedAt,
       approve: false,
       note: "Check the joining date",
     });

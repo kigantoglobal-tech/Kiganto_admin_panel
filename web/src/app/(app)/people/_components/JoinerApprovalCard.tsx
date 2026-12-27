@@ -139,6 +139,7 @@ export function JoinerApprovalCard({
     const result = await answerOr(
       decideJoinerSetup({
         id: r.id,
+        sent: r.submittedAt,
         approve,
         ...(approve ? {} : { note }),
       }),

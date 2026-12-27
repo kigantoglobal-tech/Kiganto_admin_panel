@@ -81,3 +81,48 @@ The first press arrived; the second says "Somebody else changed the same thing".
 - Not run: browser tests, build, the full suite, mutants. F-1 and F-2 were not seen in a real browser; the line ends were checked with Node's own encoder.
 
 FAIL
+
+---
+
+## Second look (2026-12-28, head 25f51a49)
+
+**Result: F-1 to F-10 hold. One committed database test fails, so the head is red (L-1). Three Low notes.**
+
+### L-1 Medium. `notifications/04_message_fixes.test.sql` fails, number 43
+"nobody but the database asks": have 4, want 0. Commit a57f5599 gave `work.page_day` and `work.page_time` to authenticated and service_role, as every helper of `work`, and did not change the test that pins the opposite. The migration is right: the two only write a date as text. The four private functions are closed. Nothing is wrong for a user, but CI stops on it.
+**Fix:** take the two `work.` functions out of that list.
+
+### The old cases again
+| | Now |
+|---|---|
+| F-1 | After no answer, a refusal, a save and again no answer, the form sends `founder` every time, and radio, button and hint agree. When no Founder can sign in any more, it still says "Send to the Founder" and sends no ticked radio, which `askHrSchema` refuses: it never turns into HR. Back to HR works. |
+| F-2 | Two lines of text, three presses: one row. Blanks at an end are no change either. |
+| F-3 | Same title for another client or another person: not saved yet, names KG-1 and asks; the next press is let through (by reading). Everything the form sends is compared. |
+| F-4 | 19:30, also in the e2e test. |
+| F-5 | The job is as it was; the page now says until when a contact ticked today can get a report the same day. |
+| F-6 | Paused, back, paused again: told each time. Back with the last day near: told once, not again on the next nights or when the contract ends. Contract made longer, then near its end again: told once. |
+| F-7 | Reviewer taken off by somebody else: the lead is told; by the lead: nobody. A deferred decision handed on, opened again, or both in one step: one message, right words. Lead without a login: whoever gave the task. |
+| F-8 | A draft given out 20 hours before: one message. Moved five days later: "due soon" comes for the new time. |
+| F-9, F-10 | By reading, and `kept-choices.test.tsx`, which presses each form three times. The payment's tick was tried (below). |
+
+### Trying to break the fixes
+- **Payment.** Lost, press, tick, press, press: one payment. Tick, lost, press, press: one new payment, and the tick stays. Ticked for 5,000 and then 7,000 typed, with a payment of 7,000 already there: asked again, tick empty.
+- **Planned call.** Form: clash, reason, saved but lost, three more presses: one record. The clash answer itself lost: asked again, then one record. Database: two presses with one id at the same moment: one call, one meeting, the other rolled back whole; a later press is refused. A clash with a reason, sent twice: one call, one meeting. Account reviews use the same function and id.
+- **What the text says there:** after no answer "it is not saved twice", which is true; after that "already saved the first time". Right in every case tried.
+
+### The "harmless" labels not read before: all right
+- **Joiner:** the first draft save now carries its own id and goes on in the same sheet after a lost answer. Create needs a draft, deciding needs a sheet that waits, both under a lock: a second press is refused and tells nobody twice. Private details, ticks and cancelling write the same again.
+- **Setup requests:** only a waiting one is decided.
+- **Connections:** one row for each source (unique key); the rest are plain edits.
+
+### Low, no need to hold the merge
+- **L-2:** after "already saved", a planned call still shows "Someone is busy at this time" with the reason field. Changing the reason is not a change, so the same answer comes again. Safe, only puzzling. Fix: hide the box on that answer.
+- **L-3:** Decline on a joiner sheet names no version. If the first Decline arrived, its answer was lost, and HR has sent the sheet again meanwhile, a second press declines the new sheet unread.
+- **L-4:** 300 tasks handed in by one statement in a department without a lead took 6.7 s here: who can approve is asked for each task. No page does that today.
+
+### Runs
+- kdb: 6 files, 268 tests, 1 failed (L-1): notifications/02, 03, 04; calendar/03; delivery/08_recurring_details; triggers/tasks_handoffs_p5. The container is removed.
+- vitest: 79 files, 1570 tests, all passed (lib, the guard, forms, tasks, billing, sales, people, brand forms, handoffs), and my own cases with a mocked server.
+- Not run: browser tests, build, the full suite, mutants.
+
+FAIL

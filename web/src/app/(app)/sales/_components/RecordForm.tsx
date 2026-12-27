@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { formatTime } from "@/lib/format";
 import { answerOr, asError } from "@/lib/keep-typed";
-import { nextOnceId, ONCE, SENT, sentText } from "@/lib/once";
+import { nextOnceId, ONCE, SAVED_BEFORE, SENT, sentText } from "@/lib/once";
 import {
   CLASH_REASON,
   CLASH_SEEN,
@@ -282,6 +282,7 @@ export function RecordForm({
         setErrors(result.fields ?? {});
         setRefusal(result);
         if (result.clashes) setClash(result.clashes);
+        else if (result.error === SAVED_BEFORE) setClash(null);
         return;
       }
       setClash(null);

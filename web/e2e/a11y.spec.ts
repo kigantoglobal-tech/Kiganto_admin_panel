@@ -185,7 +185,7 @@ const settled = (page: Page) =>
     ).then(() => window.scrollTo(0, 0)),
   );
 
-/** Opens one page and says what is wrong with it, at both widths. */
+/** Opens one page and says what is wrong with it, at both widths and by night. */
 async function lookAt(
   page: Page,
   visit: Visit & { path: string },
@@ -221,6 +221,18 @@ async function lookAt(
       if (wide.length > 0)
         faults.push(`scrolls sideways at ${size.width} px: ${wide.join("; ")}`);
     }
+    // The same page by night: other colours, the same rules.
+    await page.setViewportSize(WIDE);
+    await page.evaluate(
+      (theme) => document.documentElement.classList.add(theme),
+      "dark",
+    );
+    await settled(page);
+    faults.push(
+      ...(await axeViolations(page)).map(
+        (f) => `by night, ${axeLine(f, WIDE.width)}`,
+      ),
+    );
     const seen = await page.evaluate(() => {
       const shown = (selector: string) =>
         [...document.querySelectorAll<HTMLElement>(selector)].filter((e) =>

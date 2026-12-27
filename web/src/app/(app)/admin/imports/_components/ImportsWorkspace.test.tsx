@@ -137,8 +137,26 @@ describe("checking a file", () => {
     expect(screen.queryByText(/monthly_cost_inr is/)).toBeNull();
   });
 
-  it("says contracts come first for the scoped brand member loaders (P1-T24 round 2, QA D3)", () => {
+  it("says contracts come first for the scoped brand member loaders (P1-T24 round 2, QA D3), and nobody else reads it", () => {
     renderWorkspace();
+    expect(screen.queryByText(/add people only to brands/)).toBeNull();
+    cleanup();
+    render(
+      <ImportsWorkspace
+        access="upload"
+        sheets={[
+          {
+            sheet: "brand_members",
+            order: 14,
+            columns: ["brand_slug"],
+            may_upload: true,
+          },
+        ]}
+        history={[]}
+        meId={ME}
+        now={NOW}
+      />,
+    );
     expect(
       screen.getByText(
         /add people only to brands that already have a contract/,

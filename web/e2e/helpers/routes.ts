@@ -65,7 +65,10 @@ export const VISITS: Readonly<Record<string, readonly Visit[]>> = {
   "/admin/audit": [{ as: "founder" }],
   "/admin/imports": [{ as: "portal_admin" }],
   "/admin/integrations": [{ as: "portal_admin" }],
-  "/admin/people-roles": [{ as: "business_head" }],
+  "/admin/people-roles": [
+    { as: "business_head" },
+    { as: "business_head", path: "/admin/people-roles?view=leads" },
+  ],
   "/admin/role-profiles": [{ as: "business_head" }],
   "/admin/settings": [{ as: "business_head" }],
   "/admin/sync-runs": [{ as: "portal_admin" }],

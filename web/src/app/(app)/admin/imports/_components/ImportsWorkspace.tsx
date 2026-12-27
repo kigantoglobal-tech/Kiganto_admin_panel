@@ -130,6 +130,7 @@ export function ImportsWorkspace({
   const working =
     current?.phase === "checking" || current?.phase === "applying";
   const template = sheets?.find((item) => item.sheet === sheet) ?? null;
+  const offered = (name: string) => sheets?.some((s) => s.sheet === name);
 
   useEffect(() => {
     if (current?.phase === "done") resultHeading.current?.focus();
@@ -306,7 +307,8 @@ export function ImportsWorkspace({
           <InfoBox>
             Your role can see the import history but not load files. HR loads
             people and their private details, Finance loads invoices and
-            payments, and the Portal Admin loads every sheet.
+            payments, and the Portal Admin loads the basic lists: units,
+            departments, sectors, services and sign-in domains.
           </InfoBox>
         ) : sheets === null ? (
           <ErrorState
@@ -418,37 +420,64 @@ export function ImportsWorkspace({
                 <li>
                   Columns ending in _email, _slug or _code refer to another
                   record: a person by work email, a brand by slug, a unit or
-                  department by code. contract_number names a contract by its
-                  number.
+                  department by code. contract_number and invoice_number name a
+                  contract or an invoice by its number.
                 </li>
                 <li>
                   At most {rowsText(2_000)} ({rowsText(150)} for people) and
                   2,000,000 characters per file. Load sheets in the order of the
                   list: later sheets refer to earlier ones.
                 </li>
-                <li>
-                  Brands and brand members: only the Founder, the Business Head
-                  and the Head of Sales add brands. The Digital Marketing Head,
-                  the Operations Head and the Team Lead add people only to
-                  brands that already have a contract with a service of their
-                  unit or department, so until contracts are entered the
-                  Business Head loads brand_members.csv.
-                </li>
-                <li>
-                  Contracts of clients from before the panel: load
-                  contracts.csv, then contract_services.csv. Each contract needs
-                  its number and the status it has now. If it is active or
-                  paused, give the end it has now, or leave the end and the term
-                  empty when it runs on. GST and payment terms are taken as the
-                  file has them; left out, they are 18 percent and 7 days.
-                  Clients whose contract came from a deal in the panel are
-                  refused. Nobody gets a message. A mistake is corrected on the
-                  brand&apos;s Billing tab.
-                </li>
-                <li>
-                  Holidays: one row for each day. A day that is on the list
-                  already is refused, so leave it out.
-                </li>
+                {offered("brand_members") ? (
+                  <li>
+                    Brands and brand members: only the Founder, the Business
+                    Head and the Head of Sales add brands. The Digital Marketing
+                    Head, the Operations Head and the Team Lead add people only
+                    to brands that already have a contract with a service of
+                    their unit or department, so until contracts are entered the
+                    Business Head loads brand_members.csv.
+                  </li>
+                ) : null}
+                {offered("contracts") ? (
+                  <li>
+                    Contracts of clients from before the panel: load
+                    contracts.csv, then contract_services.csv. Each contract
+                    needs its number and the status it has now. If it is active
+                    or paused, give the end it has now, or leave the end and the
+                    term empty when it runs on. GST and payment terms are taken
+                    as the file has them; left out, they are 18 percent and 7
+                    days. Clients whose contract came from a deal in the panel
+                    are refused. Nobody gets a message. A mistake is corrected
+                    on the brand&apos;s Billing tab.
+                  </li>
+                ) : null}
+                {offered("sows") ? (
+                  <li>
+                    What those clients have signed: load sows.csv with one row
+                    for each contract, then sow_items.csv with one row for each
+                    thing you deliver and how many a month. Only for contracts
+                    that were loaded from a file, and only what was signed
+                    before that day. It counts from the day you load it: earlier
+                    months are not opened. Until something is delivered on it, a
+                    mistake can be taken back for 30 days, on the brand&apos;s
+                    page under This month.
+                  </li>
+                ) : null}
+                {offered("payments") ? (
+                  <li>
+                    Payments: name the invoice by its number, with the client
+                    beside it. A payment with the same invoice, amount, date and
+                    reference as one that is there is refused. Read what the
+                    check asks before you apply: it cannot tell two payments
+                    apart when one has no reference.
+                  </li>
+                ) : null}
+                {offered("holidays") ? (
+                  <li>
+                    Holidays: one row for each day. A day that is on the list
+                    already is refused, so leave it out.
+                  </li>
+                ) : null}
                 <li>
                   Never put passwords, bank, card, PAN or Aadhaar numbers in any
                   file.

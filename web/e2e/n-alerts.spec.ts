@@ -361,6 +361,8 @@ test.describe("N alerts: the alert window", () => {
       await expectNoAxeViolations(lead, `the alert window at ${width}`);
       for (const kind of ["Change the snooze", "Hand over", "Resolve"]) {
         await theirs.getByRole("button", { name: kind, exact: true }).click();
+        // "Hand over" waits for the list of people; axe must not see the button while it comes to life.
+        await expect(theirs.locator('button[type="submit"]')).toBeEnabled();
         await expectNoAxeViolations(
           lead,
           `the alert window, ${kind}, ${width}`,

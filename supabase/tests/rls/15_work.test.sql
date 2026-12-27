@@ -440,7 +440,7 @@ select is(pg_temp.matrix('select 1 from public.daily_update_status'),
   pg_temp.want('4 4 2 0 2 1 0 0 2 1 4 0 0 0'), 'daily_update_status: who submitted; rows as the table');
 select is(pg_temp.matrix($q$ insert into public.daily_updates (person_id, work_date, completed)
     values (public.current_person_id(), '2026-12-22', 'x') returning id $q$),
-  pg_temp.everyone('1'), 'daily_updates insert: everyone writes their own');
+  replace(pg_temp.everyone('1'), 'admin 1', 'admin 42501'), 'daily_updates insert: everyone writes their own but the Portal Admin, who has none (docs/04 §3)');
 select is(pg_temp.matrix($q$ insert into public.daily_updates (person_id, work_date, completed)
     values ('a0000000-0000-4000-8000-000000000010', '2026-12-22', 'x') returning id $q$),
   pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501 42501'),

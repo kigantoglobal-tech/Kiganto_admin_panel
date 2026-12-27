@@ -7,6 +7,7 @@ import type { PeopleFormState } from "@/app/(app)/people/actions";
 import { revokeGrant } from "@/components/access/actions";
 import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
+import { leadSchema, leadWas } from "./_lib/leads";
 import {
   exitSchema,
   exitWas,
@@ -189,6 +190,36 @@ export async function giveRemit(
   if (error || !data) return refused(error, values);
   refresh();
   return { saved: true, message: "Given. They are told." };
+}
+
+/** Who leads a department or heads a unit; empty for nobody. */
+export async function saveLead(
+  _previous: PeopleFormState,
+  formData: FormData,
+): Promise<PeopleFormState> {
+  await requireMe();
+  const values = typed(formData);
+  const form = read(leadSchema, leadWas, values);
+  if ("state" in form) return form.state;
+  const { scope, id, person_id } = form.data;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("set_lead", {
+    p_scope: scope,
+    p_id: id,
+    p_person: person_id,
+    p_was: form.was.person_id,
+  });
+  if (error || !data) return refused(error, values);
+  refresh();
+  return {
+    saved: true,
+    message: !(data as { changed: boolean }).changed
+      ? "Nothing to change."
+      : person_id
+        ? "Saved. They are told."
+        : "Saved. Nobody holds it now.",
+    stored: { person_id },
+  };
 }
 
 /** Ends one access grant now (P1-T17's own function and rules). */

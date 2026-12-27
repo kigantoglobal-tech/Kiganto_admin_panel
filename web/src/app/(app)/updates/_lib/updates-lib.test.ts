@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { pickView, updatesViews, weeklyAccess } from "./access";
+import { APP_ROLES } from "@/lib/enums";
+import {
+  pickView,
+  updatesViews,
+  weeklyAccess,
+  writesDailyUpdates,
+} from "./access";
 import {
   type BoardRow,
   cellName,
@@ -132,6 +138,17 @@ describe("board", () => {
 });
 
 describe("access", () => {
+  // The same list as supabase/tests/triggers/daily_update_roles.test.sql: owes, writes, reminded and reported agree.
+  it("every role that may owe an update opens its own; only the Portal Admin neither owes nor writes one", () => {
+    for (const role of APP_ROLES)
+      expect(updatesViews(role, true).includes("mine"), role).toBe(
+        writesDailyUpdates(role),
+      );
+    expect(APP_ROLES.filter((role) => !writesDailyUpdates(role))).toEqual([
+      "portal_admin",
+    ]);
+  });
+
   it("gives HR the status view, the line the team view, Portal Admin nothing", () => {
     expect(updatesViews("hr", false)).toEqual(["mine", "status"]);
     expect(updatesViews("team_lead", false)).toEqual(["mine", "team"]);

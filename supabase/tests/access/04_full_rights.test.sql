@@ -3,7 +3,7 @@
 -- freeze rules bind them too, their own work is theirs to approve, their own leave and review are not, and HR's
 -- private record, the audit log and the system's values stay closed. Fictional rows only (G-13), rolled back.
 begin;
-select plan(236);
+select plan(256);
 
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -404,6 +404,44 @@ select matches(pg_temp.act(n, format('update public.contracts set end_on = %L wh
 select is(pg_temp.val(1, format('select string_agg(h.what || '' '' || h.who, '', '' order by h.at, h.what) from public.contract_history(%L) h', pg_temp.f(251))), 'ended Asha T., paused Asha T., resumed Bharat T.', 'and who did what is read on the brand');
 select is(pg_temp.move(15, 'reopen', null) || pg_temp.move(16, 'reopen', null), 'done 0done 0', 'who covers for them does not find the contract');
 select is(pg_temp.move(2, 'reopen', null), 'done 1', 'the Business Head reopens it');
+
+-- ==== who leads what, and what clients from before the panel have signed (P5 loose ends C) ================
+select is((select string_agg(pg_temp.val(n, format('select public.set_lead(''department'', %L, %L, d.lead_person_id) ->> ''changed'' from public.departments d where d.id = %L', pg_temp.dept('social_media'), w, pg_temp.dept('social_media'))), ' ' order by k)
+           from (values (1, 1, null::uuid), (2, 2, pg_temp.p(9))) v(k, n, w)), 'true true', 'the Founder leaves a department without a lead, the Business Head sets one');
+select matches(pg_temp.val(n, format('select public.set_lead(''department'', %L, %L, %L)::text', pg_temp.dept('social_media'), pg_temp.p(10), pg_temp.p(9))), '^22023: .*Make them the Team Lead first', 'an employee leads nothing, whoever says so: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+-- A file as that person, checked and applied.
+create function pg_temp.load(p int, sheet text, headers text[], line text[]) returns text language plpgsql as $$
+declare
+  v_id uuid;
+  j jsonb;
+  q text;
+begin
+  insert into public.imports (sheet, file_name, created_by) values (sheet, sheet || '.csv', pg_temp.p(p)) returning id into v_id;
+  q := format('select public.import_rows(%L::uuid, %L::text[], %L::jsonb, %%s)::text', v_id, headers, jsonb_build_array(jsonb_build_object('row', 2, 'values', to_jsonb(line))));
+  j := pg_temp.val(p, format(q, 'false'))::jsonb;
+  if j ->> 'status' = 'ready' then
+    j := pg_temp.val(p, format(q, 'true'))::jsonb;
+  end if;
+  return coalesce(j ->> 'status', j ->> 'reason') || coalesce(': ' || (j #>> '{errors,0,message}'), '');
+end $$;
+insert into public.brands (id, name, slug, status, account_manager_id) select pg_temp.f(300 + n), 'T211 Before ' || n, 't211-before-' || n, 'active', pg_temp.p(8) from generate_series(1, 2) n;
+select is(pg_temp.load(n, 'contracts', '{brand_slug,number,pricing_model,status,start_on,gst_rate}', array['t211-before-' || n, 'T211-B' || n, 'retainer', 'active', '2024-04-01', '12'])
+          || ' ' || pg_temp.load(n, 'contract_services', '{contract_number,service_code}', array['T211-B' || n, 'social_media'])
+          || ' ' || pg_temp.load(n, 'sows', '{contract_number,start_on,signed_on}', array['T211-B' || n, '2024-04-01', '2024-03-20'])
+          || ' ' || pg_temp.load(n, 'sow_items', '{sow_contract_number,service_code,deliverable,quantity_per_month}', array['T211-B' || n, 'social_media', 'Posts', '12']),
+  'applied applied applied applied', 'loads a contract, its services, what was signed and its lines: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+select is((select string_agg(right(s.created_by::text, 2) || ' ' || s.status || ' ' || (s.approved_by is null), ', ' order by s.brand_id) from public.sows s where s.brand_id in (pg_temp.f(301), pg_temp.f(302))), '01 signed true, 02 signed true', 'signed, and with no approval that nobody gave');
+select matches(pg_temp.load(n, 'sows', '{contract_number,start_on,signed_on}', array['T211-B' || n, '2024-04-01', '2024-03-20']), '^failed: this contract has a scope that is not over', 'a second one is refused to them too: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+select matches(pg_temp.act(n, format('update public.sows set end_on = ''2031-01-01'' where brand_id = %L', pg_temp.f(300 + n))), '^P0001: This SOW is signed', 'and a signed one is not changed by hand: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+select matches(pg_temp.act(n, format('insert into public.sow_items (sow_id, service_id, deliverable) select s.id, i.service_id, ''X'' from public.sows s join public.sow_items i on i.sow_id = s.id where s.brand_id = %L', pg_temp.f(300 + n))), '^P0001: This SOW is signed', 'nor its lines: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+create function pg_temp.scope(p int, n int, move text, day date) returns text language sql volatile as $$
+  select pg_temp.act(p, format('select public.end_loaded_sow(%L, %L, %L, %L)', s.id, move, day, s.updated_at)) from public.sows s where s.brand_id = pg_temp.f(300 + n) and s.status = 'signed' $$;
+select is(left(pg_temp.scope(5, 1, 'back', null), 5) || ' ' || left(pg_temp.scope(15, 1, 'back', null), 5) || ' ' || left(pg_temp.scope(16, 1, 'back', null), 5), '42501 42501 42501', 'not the Head of Sales, nor who covers for one of the two');
+select is(pg_temp.scope(1, 2, 'end', pg_temp.today() + 9) || ', ' || pg_temp.scope(2, 2, 'keep', null) || ', ' || pg_temp.scope(1, 1, 'back', null), 'done 1, done 1, done 1', 'they give it a last day, take that off again, and take one back');
+insert into public.invoices (id, brand_id, kind, number, issued_on, amount, gst, total, status, sent_on) select pg_temp.f(310 + n), pg_temp.f(300 + n), 'tax_invoice', 'T211-BI' || n, '2026-01-02', 1000000, 180000, 1180000, 'sent', '2026-01-02' from generate_series(1, 2) n;
+select is(pg_temp.load(n, 'payments', '{brand_slug,invoice_number,amount_inr,received_on,reference}', array['t211-before-' || n, 'T211-BI' || n, '11800', '2026-01-10', 'T211-U' || n]), 'applied', 'loads a payment by its invoice number: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+select matches(pg_temp.load(n, 'payments', '{brand_slug,invoice_number,amount_inr,received_on,reference}', array['t211-before-' || (3 - n), 'T211-BI' || n, '5', '2026-01-10', 'T211-V' || n]), '^failed: this invoice belongs to another client', 'never on another client''s: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+select matches(pg_temp.load(n, 'payments', '{brand_slug,invoice_number,amount_inr,received_on,reference}', array['t211-before-' || n, 'T211-BI' || n, '11800', '2026-01-10', 't211 u' || n]), '^failed: this payment is recorded already', 'nor twice: ' || pg_temp.who(n)) from generate_series(1, 2) n;
 
 -- ==== leave of their own that has started (review round 2, a mutant only triggers/people caught) ==========
 insert into public.leave_requests (id, person_id, from_date, to_date, kind, status) select pg_temp.f(260 + n), pg_temp.p(n), pg_temp.today() - 1, pg_temp.today() + 2, 'earned', 'approved' from generate_series(1, 2) n;

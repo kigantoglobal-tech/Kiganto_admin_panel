@@ -12,6 +12,7 @@ import {
   formatRupees,
   istDateKey,
 } from "@/lib/format";
+import { DealScopes } from "../../brands/[slug]/_components/Scopes";
 import { AlertBadge } from "../../tasks/_shared/AlertBadge";
 import { loadAlertBadges } from "../../tasks/_shared/alert-badges";
 import { dealFields, dealValues } from "../_components/fields";
@@ -309,6 +310,10 @@ export default async function DealPageView({
       <Invoices page={load} access={access} now={now} />
       <Contracts page={load} dealRef={dealRef} access={access} now={now} />
       <Sow page={load} dealRef={dealRef} access={access} now={now} />
+
+      {deal.brand_id && !["lost", "nurture"].includes(deal.stage) ? (
+        <DealScopes brandId={deal.brand_id} />
+      ) : null}
 
       <Onboarding load={onboarding} page={load} now={now} />
 

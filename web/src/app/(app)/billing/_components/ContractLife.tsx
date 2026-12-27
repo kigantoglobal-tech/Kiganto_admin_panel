@@ -215,6 +215,10 @@ function Effects({
           </li>
           <li>{deliverablesText(brandStatus)}</li>
           <li>
+            What the client signed before the panel, loaded from a file with
+            this contract, ends on the contract&apos;s last day.
+          </li>
+          <li>
             The client&apos;s own status does not change. That is a decision of
             its own:{" "}
             <Link
@@ -242,7 +246,8 @@ function Effects({
           <li>
             Everyone who opens the client still does. Deliverables and client
             reports go on: they follow the signed SOW and the client&apos;s own
-            status, not the pause.
+            status, not the pause. Only what the client signed before the panel,
+            loaded from a file with this contract, rests meanwhile.
           </li>
           <li>
             When it is resumed, this month&apos;s invoice is asked for again, at

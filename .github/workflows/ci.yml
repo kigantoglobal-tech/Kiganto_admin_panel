@@ -169,10 +169,16 @@ jobs:
           deno check index.ts handler.ts handler.test.ts ../_shared/sniff.ts
           deno test --allow-read=. handler.test.ts
 
+  # Four machines side by side, each with a database of its own: the pgTAP files, and the browser tests in three parts
+  # (scripts/e2e-part.mjs). One after the other they took over 20 minutes.
   local:
-    name: Database tests and e2e against local Supabase
+    name: Local Supabase, ${{ matrix.part }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [database tests, e2e 1/3, e2e 2/3, e2e 3/3]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -210,6 +216,7 @@ jobs:
           echo "E2E_TEST_PASSWORD=$password" >> "$GITHUB_ENV"
           echo "KIGANTO_TEST_SIGN_IN=on" >> "$GITHUB_ENV"
       - name: supabase test db
+        if: matrix.part == 'database tests'
         # The generated schema test expects every spec table, so it runs from the
         # first migration (P1-T01) on (BUILD_PLAN rule 7).
         run: |
@@ -219,26 +226,37 @@ jobs:
             echo "::notice::No migrations yet: supabase test db starts with P1-T01 (BUILD_PLAN rule 7)."
           fi
       - uses: pnpm/action-setup@v4
+        if: startsWith(matrix.part, 'e2e')
         with:
           package_json_file: web/package.json
       - uses: actions/setup-node@v5
+        if: startsWith(matrix.part, 'e2e')
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - name: Install web dependencies
+        if: startsWith(matrix.part, 'e2e')
         working-directory: web
         run: pnpm install --frozen-lockfile
       - name: Install Playwright Chromium
+        if: startsWith(matrix.part, 'e2e')
         working-directory: web
         run: pnpm exec playwright install --with-deps chromium
       - name: End-to-end tests (production build)
+        if: startsWith(matrix.part, 'e2e')
         working-directory: web
-        run: pnpm e2e
+        env:
+          PART: ${{ matrix.part }}
+        # A failing split must not run everything or nothing: the list is made first, on its own line.
+        run: |
+          files=$(cd .. && node scripts/e2e-part.mjs "${PART#e2e }")
+          [ -n "$files" ]
+          pnpm e2e $files
       - name: Keep the Playwright report when e2e fails
-        if: failure()
+        if: failure() && startsWith(matrix.part, 'e2e')
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
+          name: playwright-report-${{ strategy.job-index }}
           path: web/playwright-report
           retention-days: 7

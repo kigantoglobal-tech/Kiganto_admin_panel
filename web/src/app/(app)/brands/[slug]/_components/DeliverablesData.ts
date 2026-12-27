@@ -5,7 +5,14 @@ import {
   loadAlertBadges,
 } from "../../../tasks/_shared/alert-badges";
 import { istToday } from "../../../updates/_lib/dates";
-import type { DeliverableRow, SowPeriod } from "./DeliverablesModel";
+import {
+  type DeliverableRow,
+  type LoadedScope,
+  loadedScopes,
+  SCOPE_COLUMNS,
+  type ScopeRow,
+  type SowPeriod,
+} from "./DeliverablesModel";
 
 /**
  * Reads for the "This month" strip (P2-T04), as the signed-in person (G-04):
@@ -24,6 +31,8 @@ export type DeliverablesLoad =
       /** Newest first; only months that have lines. */
       earlier: { month: string; rows: DeliverableRow[] }[];
       sows: SowPeriod[];
+      /** Signed scopes from a file that are not over. */
+      loaded: LoadedScope[];
       alerts: Map<string, AlertBadgeCount>;
     }
   | { state: "no_access" }
@@ -41,7 +50,7 @@ export async function loadDeliverables(
     }),
     supabase
       .from("sows")
-      .select("status, start_on, end_on, signed_on")
+      .select(`${SCOPE_COLUMNS}, opportunity_id`)
       .eq("brand_id", brandId)
       .order("version", { ascending: false })
       .limit(50),
@@ -66,6 +75,7 @@ export async function loadDeliverables(
       .reverse()
       .map((m) => ({ month: m, rows: rows.filter((r) => r.month === m) })),
     sows: (sows.data ?? []) as SowPeriod[],
+    loaded: loadedScopes((sows.data ?? []) as unknown as ScopeRow[], today),
     alerts: await loadAlertBadges(
       "monthly_deliverable",
       current.map((row) => row.id),

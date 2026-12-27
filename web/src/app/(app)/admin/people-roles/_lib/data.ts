@@ -2,6 +2,7 @@ import { requireMe } from "@/lib/auth/require-me";
 import type { AppRole } from "@/lib/enums";
 import { istDateKey } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
+import type { LeadChoice, LeadPost, LeadScope } from "./leads";
 import type { Unit } from "./model";
 
 /** Reads for /admin/people-roles, as the signed-in person. Null means the read failed. */
@@ -89,6 +90,28 @@ export async function loadGrants(personId: string): Promise<Grant[] | null> {
     reason: g.reason,
     expires_at: g.expires_at,
   }));
+}
+
+/** Every department and unit in use, who leads it and what is wrong. */
+export async function loadLeadPosts(): Promise<LeadPost[] | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("lead_posts");
+  return error || !data ? null : (data as LeadPost[]);
+}
+
+/** Who can lead this one, Team Leads first. */
+export async function loadLeadChoices(
+  scope: LeadScope,
+  id: string,
+): Promise<LeadChoice[] | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("lead_choices", {
+    p_scope: scope,
+    p_id: id,
+  });
+  return error || !data ? null : (data as LeadChoice[]);
 }
 
 export interface PersonChange {

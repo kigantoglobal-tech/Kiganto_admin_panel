@@ -7,6 +7,7 @@ import type { PeopleFormState } from "@/app/(app)/people/actions";
 import { requireMe } from "@/lib/auth/require-me";
 import { REPEAT } from "@/lib/once";
 import { createClient } from "@/lib/supabase/server";
+import type { Database } from "@/types/database";
 import { taskErrorMessage } from "./_lib/errors";
 import {
   EDIT_FIELDS,
@@ -16,6 +17,7 @@ import {
   istLocalToIso,
   moveSchema,
   newTaskSchema,
+  NOT_THESE,
   plainText,
   sowLineSchema,
   type MoveInput,
@@ -46,6 +48,38 @@ function fieldErrors(issues: { path: PropertyKey[]; message: string }[]) {
 
 /** How long a task counts as the one of a press that got no answer. */
 const REPEAT_WINDOW_MS = 60 * 60 * 1000;
+const SENT_WITH_A_TASK =
+  "title, description, department_id, assignee_id, reviewer_id, brand_id, project_id, sow_item_id, priority, effort, due_at, source, source_ref";
+
+type SentTask = Pick<
+  Database["public"]["Tables"]["tasks"]["Row"],
+  | "title"
+  | "description"
+  | "department_id"
+  | "assignee_id"
+  | "reviewer_id"
+  | "brand_id"
+  | "project_id"
+  | "sow_item_id"
+  | "priority"
+  | "effort"
+  | "due_at"
+  | "source"
+  | "source_ref"
+>;
+
+/** Whether two tasks are the same in everything the New task form sends. */
+function sameTask(a: SentTask, b: SentTask): boolean {
+  const { title, description, due_at, ...rest } = b;
+  return (
+    plainText(a.title) === plainText(title) &&
+    plainText(a.description) === plainText(description) &&
+    Date.parse(a.due_at) === Date.parse(due_at) &&
+    (Object.keys(rest) as (keyof typeof rest)[]).every(
+      (name) => a[name] === rest[name],
+    )
+  );
+}
 
 /** New task (docs/02 F8 "assign"): filed in my name; the database gives it its key. */
 export async function createTask(
@@ -74,60 +108,68 @@ export async function createTask(
       values,
     };
   }
-  // The press before got no answer: the task of that press is the one asked for.
-  // The database gives a task its own id, so it is known by its title (once.ts).
+  const task = {
+    title: input.title,
+    description: input.description,
+    department_id: input.department_id,
+    assignee_id: input.assignee_id,
+    reviewer_id: input.reviewer_id,
+    brand_id: input.brand_id,
+    project_id: input.project_id,
+    // Without a brand there is no SOW, whatever the form still held.
+    sow_item_id: input.brand_id ? input.sow_item_id : null,
+    priority: input.priority,
+    effort: input.effort,
+    due_at: istLocalToIso(input.due) ?? "",
+    // guard_tasks: a person names these two sources only, and never later.
+    source: input.decision_id
+      ? ("decision" as const)
+      : input.improvement
+        ? ("improvement" as const)
+        : ("manual" as const),
+    source_ref: input.decision_id,
+  };
+  // The press before got no answer, so its task may be there. The database
+  // gives a task its own id (once.ts): it is known by all that was sent.
   if (values[REPEAT]) {
     const { data: made, error: unknown } = await supabase
       .from("tasks")
-      .select("key, description, assignee_id, priority, effort, due_at")
+      .select(`key, ${SENT_WITH_A_TASK}`)
       .eq("assigned_by", me.person.id)
-      .eq("title", input.title)
+      .eq("title", task.title)
       .gte("created_at", new Date(Date.now() - REPEAT_WINDOW_MS).toISOString())
       .order("created_at", { ascending: false })
-      .limit(1);
-    if (unknown) return { error: taskErrorMessage(unknown), values };
-    const task = made?.[0];
-    if (task) {
-      revalidatePath("/tasks");
-      const same =
-        (task.description ?? "") === (input.description ?? "") &&
-        task.assignee_id === input.assignee_id &&
-        task.priority === input.priority &&
-        task.effort === input.effort &&
-        Date.parse(task.due_at) === Date.parse(istLocalToIso(input.due) ?? "");
-      if (same) redirect(`/tasks/${encodeURIComponent(task.key)}`);
+      .limit(20);
+    if (unknown || !made)
       return {
-        error: `This task was already saved the first time you pressed, as ${task.key}, without what you changed since then. Open it to change it. For a second task, give this one another title.`,
+        error: "The task could not be saved. Try again in a moment.",
         values,
       };
+    const same = made.find((other) => sameTask(other, task));
+    if (same) {
+      revalidatePath("/tasks");
+      redirect(`/tasks/${encodeURIComponent(same.key)}`);
     }
+    // Only the title is the same. The person says which it is, once for each.
+    const told = (values[NOT_THESE] ?? "").split(" ");
+    const others = made.map(({ key }) => key);
+    if (others.some((key) => !told.includes(key)))
+      return {
+        error: `Not saved yet. In the last hour you filed ${others.length === 1 ? "another task" : "other tasks"} with this title: ${others.join(", ")}. Look in a new tab whether ${others.length === 1 ? "it is" : "one of them is"} the task you mean here. If not, press Create task again and this one is saved too.`,
+        values: { ...values, [NOT_THESE]: others.join(" ") },
+      };
   }
+  const { source, source_ref, ...sent } = task;
   const { data, error } = await supabase
     .from("tasks")
     .insert({
       // The database writes the key (06_triggers_work); an empty key asks for one.
       key: "",
-      title: input.title,
-      description: input.description,
-      department_id: input.department_id,
+      ...sent,
+      ...(source === "manual" ? {} : { source, source_ref }),
       unit_id: department.unit_id,
       assigned_by: me.person.id,
-      assignee_id: input.assignee_id,
-      reviewer_id: input.reviewer_id,
-      brand_id: input.brand_id,
-      project_id: input.project_id,
-      // Without a brand there is no SOW, whatever the form still held.
-      sow_item_id: input.brand_id ? input.sow_item_id : null,
-      priority: input.priority,
-      effort: input.effort,
-      due_at: istLocalToIso(input.due) ?? "",
       status: "assigned",
-      // guard_tasks: a person names these two sources only, and never later.
-      ...(input.decision_id
-        ? { source: "decision" as const, source_ref: input.decision_id }
-        : input.improvement
-          ? { source: "improvement" as const }
-          : {}),
     })
     .select("key")
     .single();
@@ -191,7 +233,13 @@ export async function editTask(
       values,
     };
   const now = editFieldsOf(row);
-  if (changed.some((name) => now[name] !== seen[name]))
+  // What is stored as typed needs no save, whoever did it: after a lost answer
+  // it was this person's own first press.
+  const left = changed.filter((name) => now[name] !== typed[name]);
+  const stored = (from: EditFields) =>
+    Object.fromEntries(changed.map((name) => [name, from[name]]));
+  if (left.length === 0) return { saved: true, stored: stored(now) };
+  if (left.some((name) => now[name] !== seen[name]))
     return {
       error:
         "Somebody else changed the same thing after you opened this. Nothing was saved over it.",
@@ -205,7 +253,7 @@ export async function editTask(
     };
   if (
     ["submitted", "under_review"].includes(row.status) &&
-    changed.some((name) => name === "assignee_id" || name === "due")
+    left.some((name) => name === "assignee_id" || name === "due")
   )
     return {
       error:
@@ -214,7 +262,7 @@ export async function editTask(
     };
 
   const task = parsed.data;
-  const has = (name: keyof EditFields) => changed.includes(name);
+  const has = (name: keyof EditFields) => left.includes(name);
   const { data, error } = await supabase
     .from("tasks")
     .update({
@@ -256,11 +304,7 @@ export async function editTask(
     };
   revalidatePath("/tasks", "layout");
   // Only what this save wrote: anything else that is new was somebody else's, and the form does not show it.
-  const stored = editFieldsOf(data[0]);
-  return {
-    saved: true,
-    stored: Object.fromEntries(changed.map((name) => [name, stored[name]])),
-  };
+  return { saved: true, stored: stored(editFieldsOf(data[0])) };
 }
 
 /** What the form was filled with, as it sent it. */

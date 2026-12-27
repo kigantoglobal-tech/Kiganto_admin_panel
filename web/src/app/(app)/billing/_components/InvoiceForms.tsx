@@ -1,6 +1,6 @@
 "use client";
 
-import { type ComponentProps, useActionState } from "react";
+import { type ComponentProps, useActionState, useState } from "react";
 import type { RegisterFormState } from "@/app/(app)/blockers/actions";
 import {
   Field,
@@ -274,6 +274,12 @@ function PaymentFields({
   v: Record<string, string>;
   f: Record<string, string>;
 }) {
+  // The question a tick answered stays with the tick when no answer came.
+  const [last, setLast] = useState(f.confirm_duplicate);
+  if (f.confirm_duplicate && f.confirm_duplicate !== last)
+    setLast(f.confirm_duplicate);
+  const question =
+    f.confirm_duplicate ?? (v.confirm_duplicate === "yes" ? last : undefined);
   return (
     <>
       <Field
@@ -350,20 +356,21 @@ function PaymentFields({
           className={INPUT}
         />
       </Field>
-      {f.confirm_duplicate ? (
+      {question ? (
         <div className="flex flex-col gap-1">
           <p
             id={`${prefix}-duplicate`}
             role="alert"
             className="text-status-critical text-sm"
           >
-            {f.confirm_duplicate}
+            {question}
           </p>
           <label className="flex items-start gap-2 text-sm">
             <input
               type="checkbox"
               name="confirm_duplicate"
               value="yes"
+              defaultChecked={v.confirm_duplicate === "yes"}
               className="mt-0.5"
               aria-describedby={`${prefix}-duplicate`}
             />
@@ -478,7 +485,7 @@ export function CancelPaymentForm({ id }: { id: string }) {
 }
 
 export function VoidInvoiceForm({ id }: { id: string }) {
-  const { state, submit, pending, f } = useBillingForm(voidInvoice);
+  const { state, submit, pending, v, f } = useBillingForm(voidInvoice);
   return (
     <form action={submit} className={FORM} aria-label="Void the invoice">
       <input type="hidden" name="id" value={id} />
@@ -488,6 +495,7 @@ export function VoidInvoiceForm({ id }: { id: string }) {
             type="checkbox"
             name="confirm"
             value="yes"
+            defaultChecked={v.confirm === "yes"}
             className="mt-0.5"
             aria-describedby={f.confirm ? "void-error" : undefined}
             aria-invalid={f.confirm ? true : undefined}

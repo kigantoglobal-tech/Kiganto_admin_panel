@@ -143,6 +143,13 @@ describe("editTask", () => {
     expect(calls[0].row).toEqual({ title: "New words" });
   });
 
+  it("says saved when the first press had arrived (P5, F-9)", async () => {
+    row = { ...ROW, title: "New title" };
+    const state = await send({ title: "New title " });
+    expect(state).toEqual({ saved: true, stored: { title: "New title" } });
+    expect(calls).toEqual([]);
+  });
+
   it("another client takes the SOW line off, another project the milestone", async () => {
     await send({ brand_id: "", project_id: "" });
     expect(calls[0].row).toEqual({

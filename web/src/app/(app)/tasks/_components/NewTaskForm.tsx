@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { enumLabel, ENUM_VALUES } from "@/lib/enums";
 import { keepTyped } from "@/lib/keep-typed";
 import type { FormOptions, SowLineOption } from "../_lib/data";
+import { NOT_THESE } from "../_lib/schema";
 import { createTask, type FormState } from "../actions";
 import type { ProjectOption } from "../_lib/data";
 
@@ -92,6 +93,7 @@ export function NewTaskForm({
 
   return (
     <form action={action} className="flex max-w-2xl flex-col gap-4" noValidate>
+      <input type="hidden" name={NOT_THESE} value={values[NOT_THESE] ?? ""} />
       {decision ? (
         <>
           <input type="hidden" name="decision_id" value={decision.id} />

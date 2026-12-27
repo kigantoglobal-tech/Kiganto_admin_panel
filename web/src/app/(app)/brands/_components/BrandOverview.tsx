@@ -93,7 +93,7 @@ export async function BrandOverview({
           </Disclosure>
         )}
       </Panel>
-      <Panel id="brand-contacts" title="Client contacts" announces={mayEdit}>
+      <Panel id="brand-contacts" title="Client contacts" announces>
         {contacts === null ? (
           <ErrorState description="The client contacts could not be loaded. Try again in a moment." />
         ) : (

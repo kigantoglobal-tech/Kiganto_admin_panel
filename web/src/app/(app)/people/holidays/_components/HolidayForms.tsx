@@ -12,6 +12,7 @@ import { Field } from "@/app/(app)/tasks/_components/BlockerForms";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/format";
 import { keepTyped } from "@/lib/keep-typed";
+import { useKeptNotice } from "@/lib/kept-notice";
 import type { PeopleFormState } from "../../actions";
 import {
   FilledNotice,
@@ -98,10 +99,10 @@ export function HolidayList({
   now: number;
   canChange: boolean;
 }) {
-  const [said, setSaid] = useState("");
+  const [{ text: said }, say] = useKeptNotice("holidays");
   const line = useRef<HTMLParagraphElement>(null);
   const removed = (row: Holiday) => {
-    setSaid(`Removed ${row.name}. It counts as a working day again.`);
+    say(`Removed ${row.name}. It counts as a working day again.`);
     line.current?.focus();
   };
   return (

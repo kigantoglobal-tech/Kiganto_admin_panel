@@ -81,7 +81,11 @@ export function Panel({
 }: {
   id: string;
   title: string;
-  /** Has forms that go with their row (archive, bring back): their result is said here. */
+  /**
+   * May have forms that go with their row (archive, bring back): their result
+   * is said here. Never by the rights of the reader: when that check fails after
+   * a save, the confirmation would go too.
+   */
   announces?: boolean;
   children: ReactNode;
 }) {

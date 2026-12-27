@@ -7,9 +7,9 @@ import {
   useContext,
   useEffect,
   useRef,
-  useState,
 } from "react";
 import { answerOr, asError } from "@/lib/keep-typed";
+import { useKeptNotice } from "@/lib/kept-notice";
 import { FilledNotice, useFilled } from "../../brands/_components/Filled";
 import type { Option } from "../_lib/data";
 import type { Saved, Values } from "../_lib/errors";
@@ -30,13 +30,13 @@ const Notice = createContext<((text: string) => void) | null>(null);
  * its forms along, so this is said, and gets the keyboard focus, above the list.
  */
 export function LeadNotices({ children }: { children: ReactNode }) {
-  const [notice, setNotice] = useState({ text: "" });
+  const [notice, say] = useKeptNotice("leads");
   const place = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (notice.text) place.current?.focus();
   }, [notice]);
   return (
-    <Notice value={(text) => setNotice({ text })}>
+    <Notice value={say}>
       <p
         ref={place}
         role="status"

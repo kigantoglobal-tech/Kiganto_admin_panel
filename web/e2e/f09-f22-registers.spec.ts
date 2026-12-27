@@ -695,6 +695,6 @@ test.describe("P1-T16 handoffs, blockers and decisions", () => {
          from public.handoffs h join public.tasks t on t.id = h.task_id where h.id = :'id';`,
         { id: second, studio: STUDIO_LEAD.person },
       ),
-    ).toBe("accepted true true 18:30 true");
+    ).toBe("accepted true true 19:30 true");
   });
 });

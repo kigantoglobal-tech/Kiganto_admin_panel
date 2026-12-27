@@ -81,7 +81,7 @@ function Competitors({ brand, load }: { brand: Brand; load: CompetitorsLoad }) {
     />
   );
   return (
-    <Panel id="brand-competitors" title="Competitors" announces={load.mayEdit}>
+    <Panel id="brand-competitors" title="Competitors" announces>
       <p className="text-muted-foreground max-w-2xl text-sm">
         What each competitor runs in the week of {formatDate(load.monday)}. Open
         its ads in the two public libraries, count the active ones and note them
@@ -348,11 +348,7 @@ function Recommendations({
     />
   );
   return (
-    <Panel
-      id="brand-recommendations"
-      title="Recommendations"
-      announces={mayEdit}
-    >
+    <Panel id="brand-recommendations" title="Recommendations" announces>
       {recommendations === null ? (
         <ErrorState description="The recommendations could not be loaded. Try again in a moment." />
       ) : (

@@ -262,6 +262,17 @@ test.describe("F30: what only the Founder decides and reads", () => {
     await expect(ask).toContainText("Only the Founder reads this.");
     await expectNoAxeViolations(worker, "the form with who reads it");
     await ask.getByLabel("What do you need?").fill(TEXT);
+    // A press without a connection first: the choice stays, and the next press
+    // sends what the button says (P5, F-1: it went to HR).
+    await worker.context().setOffline(true);
+    await ask.getByRole("button", { name: "Send to the Founder" }).click();
+    await expect(ask.getByRole("alert")).toContainText(
+      "Nothing you typed is lost.",
+    );
+    await expect(
+      ask.getByRole("radio", { name: /Only the Founder will read it/ }),
+    ).toBeChecked();
+    await worker.context().setOffline(false);
     await ask.getByRole("button", { name: "Send to the Founder" }).click();
     await expect(
       ask.getByText("Sent to the Founder, and to nobody else."),

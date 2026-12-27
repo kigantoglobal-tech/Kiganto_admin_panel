@@ -3,7 +3,7 @@ import {
   unstable_rethrow,
 } from "next/navigation";
 import { checkSession } from "./connection";
-import { nextOnceId, ONCE, REPEAT } from "./once";
+import { nextOnceId, ONCE, REPEAT, SENT, sentText } from "./once";
 
 /**
  * Every call of a Server Action goes through keepTyped (forms with
@@ -93,12 +93,13 @@ export function keepTyped<S extends FormAnswer>(
   again: Again = "look",
 ): (previous: S, data: FormData) => Promise<S> {
   return async (previous, data) => {
-    const before = previous.values ?? {};
+    const { [SENT]: _, ...typed } = previous.values ?? {};
+    const sent = again === "once" ? sentText(data) : "";
     if (again === "once")
-      data.set(ONCE, nextOnceId(before, valuesOf(data), previous.error));
-    if (before[REPEAT]) data.set(REPEAT, before[REPEAT]);
-    return answerOr(
-      action(previous, data),
+      data.set(ONCE, nextOnceId(previous.values ?? {}, sent, previous.error));
+    if (typed[REPEAT]) data.set(REPEAT, typed[REPEAT]);
+    const next = await answerOr(
+      action(previous.values ? { ...previous, values: typed } : previous, data),
       // Every other part of a form state is optional.
       (error) =>
         ({
@@ -107,5 +108,10 @@ export function keepTyped<S extends FormAnswer>(
         }) satisfies FormAnswer as FormAnswer as S,
       again,
     );
+    // Compared with the next press here, not with what the server gives back:
+    // that has other line ends and one value of each name.
+    return again === "once" && next.values
+      ? { ...next, values: { ...next.values, [SENT]: sent } }
+      : next;
   };
 }

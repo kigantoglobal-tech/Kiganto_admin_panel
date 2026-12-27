@@ -28,6 +28,7 @@ import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
 import { ScrollRegion } from "@/components/data/ScrollRegion";
+import { SaidArea } from "@/components/forms/SaidArea";
 import type { Me } from "@/lib/auth/me";
 import { requireMe } from "@/lib/auth/require-me";
 import {
@@ -332,7 +333,9 @@ async function OnePerson({ id, me }: { id: string; me: Me }) {
           </Link>
         </p>
       </div>
-      <HrRoleWaits person={person} />
+      <SaidArea place="hr-role">
+        <HrRoleWaits person={person} />
+      </SaidArea>
       {refusal ? (
         <Card id="person-now" title="Role and place">
           <Facts person={person} />
@@ -459,65 +462,68 @@ async function Access({ person, me }: { person: PersonDetail; me: Me }) {
   ]);
   return (
     <Card id="person-access" title="Access beyond the role">
-      {grants === null || units === null ? (
-        <p role="status" className="text-sm">
-          The access could not be loaded. Try again in a moment.
-        </p>
-      ) : (
-        <>
-          {grants.length === 0 ? (
-            <p className="text-muted-foreground text-sm">
-              Only what the role, the department and the teams they are on give.
-            </p>
-          ) : (
-            <ul className="divide-y">
-              {grants.map((g) => (
-                <li
-                  key={g.id}
-                  className="flex flex-wrap items-center gap-3 py-2 text-sm"
-                >
-                  <span className="min-w-0 flex-1 basis-56 break-words">
-                    {g.name ?? `A ${g.scope} you cannot open`}
-                    <span className="text-muted-foreground block text-xs">
-                      {`${enumLabel("scope_type", g.scope)}, ${g.expires_at ? `until ${formatDate(g.expires_at)}` : "no end"}`}
-                      {g.reason ? `. ${g.reason}` : ""}
-                    </span>
-                  </span>
-                  {top ? (
-                    <EndGrantButton
-                      id={g.id}
-                      what={g.name ?? `this ${g.scope}`}
-                    />
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          )}
-          {oversees ? (
-            <>
-              <p className="max-w-prose text-sm">
-                By role, an Operations Head oversees every unit but Management
-                and Shared functions. Nothing has to be added for that, and
-                ending one of those units here takes nothing away.
+      <SaidArea place="grants">
+        {grants === null || units === null ? (
+          <p role="status" className="text-sm">
+            The access could not be loaded. Try again in a moment.
+          </p>
+        ) : (
+          <>
+            {grants.length === 0 ? (
+              <p className="text-muted-foreground text-sm">
+                Only what the role, the department and the teams they are on
+                give.
               </p>
-              <RemitForm
-                id={person.id}
-                units={units.filter((unit) => !worksForClients(unit.code))}
-              />
-            </>
-          ) : null}
-          {top ? (
-            <p className="text-muted-foreground max-w-prose text-xs">
-              Brands and projects are given through a request, on{" "}
-              <Link href="/access-requests" className={LINK}>
-                Access requests
-              </Link>
-              . Management and Shared functions can be opened for an Operations
-              Head only, and end when the role does.
-            </p>
-          ) : null}
-        </>
-      )}
+            ) : (
+              <ul className="divide-y">
+                {grants.map((g) => (
+                  <li
+                    key={g.id}
+                    className="flex flex-wrap items-center gap-3 py-2 text-sm"
+                  >
+                    <span className="min-w-0 flex-1 basis-56 break-words">
+                      {g.name ?? `A ${g.scope} you cannot open`}
+                      <span className="text-muted-foreground block text-xs">
+                        {`${enumLabel("scope_type", g.scope)}, ${g.expires_at ? `until ${formatDate(g.expires_at)}` : "no end"}`}
+                        {g.reason ? `. ${g.reason}` : ""}
+                      </span>
+                    </span>
+                    {top ? (
+                      <EndGrantButton
+                        id={g.id}
+                        what={g.name ?? `this ${g.scope}`}
+                      />
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {oversees ? (
+              <>
+                <p className="max-w-prose text-sm">
+                  By role, an Operations Head oversees every unit but Management
+                  and Shared functions. Nothing has to be added for that, and
+                  ending one of those units here takes nothing away.
+                </p>
+                <RemitForm
+                  id={person.id}
+                  units={units.filter((unit) => !worksForClients(unit.code))}
+                />
+              </>
+            ) : null}
+            {top ? (
+              <p className="text-muted-foreground max-w-prose text-xs">
+                Brands and projects are given through a request, on{" "}
+                <Link href="/access-requests" className={LINK}>
+                  Access requests
+                </Link>
+                . Management and Shared functions can be opened for an
+                Operations Head only, and end when the role does.
+              </p>
+            ) : null}
+          </>
+        )}
+      </SaidArea>
     </Card>
   );
 }

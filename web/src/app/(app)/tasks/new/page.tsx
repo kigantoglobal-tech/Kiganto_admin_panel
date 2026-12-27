@@ -17,14 +17,14 @@ import {
   loadProjectOptions,
   loadSowLines,
 } from "../_lib/data";
-import { isoToIstLocal } from "../_lib/schema";
+import { isoToIstLocal, OFFICE_CLOSES } from "../_lib/schema";
 
 export const metadata: Metadata = { title: "New task · Kiganto OS" };
 
-/** The next day at 7:30 pm IST, when the office closes (settings.working_hours, Q-12). */
+/** The next day, when the office closes (IST). */
 function defaultDue(now: Date): string {
   const tomorrow = isoToIstLocal(new Date(now.getTime() + 24 * 60 * 60 * 1000));
-  return `${tomorrow.slice(0, 10)}T19:30`;
+  return `${tomorrow.slice(0, 10)}T${OFFICE_CLOSES}`;
 }
 
 /**

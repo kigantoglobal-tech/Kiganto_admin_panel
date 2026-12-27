@@ -24,6 +24,9 @@ const optionalText = (max: number, message: string) =>
 /** "YYYY-MM-DDTHH:MM", a wall-clock time in India (an <input type="datetime-local">). */
 export const IST_LOCAL = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
 
+/** When the office closes (settings.working_hours, Q-12): what a due time starts with. */
+export const OFFICE_CLOSES = "19:30";
+
 /** An IST wall-clock time "YYYY-MM-DDTHH:MM" as a UTC ISO string; null when it is not a real time. */
 export function istLocalToIso(value: string): string | null {
   const match = IST_LOCAL.exec(value);
@@ -96,6 +99,9 @@ export const newTaskSchema = z
       .transform((value) => value === "on"),
   })
   .refine(reviewedByAnother, OWN_REVIEWER);
+
+/** The form field with the tasks of the same title the person was told about: this is none of them. */
+export const NOT_THESE = "not_these";
 
 export type NewTaskInput = z.input<typeof newTaskSchema>;
 export type NewTask = z.output<typeof newTaskSchema>;

@@ -7,6 +7,7 @@ import {
 import { requireMe } from "@/lib/auth/require-me";
 import type { EnumValue } from "@/lib/enums";
 import { createClient } from "@/lib/supabase/server";
+import { OFFICE_CLOSES } from "../_lib/schema";
 
 /**
  * Handoff reads for /handoffs (docs/02 F9, P1-T16), as the signed-in person:
@@ -171,7 +172,7 @@ export async function loadHandoffTaskStart(
         200,
       ),
     brief: (remark.data?.[0]?.body ?? "").slice(0, 2000),
-    due: `${row.due_on}T18:30`,
+    due: `${row.due_on}T${OFFICE_CLOSES}`,
   };
 }
 

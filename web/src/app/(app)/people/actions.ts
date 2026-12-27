@@ -124,6 +124,10 @@ export async function askHr(
 ): Promise<PeopleFormState> {
   const me = await requireMe();
   const values = typed(formData);
+  // Two answers to "who reads it" are none.
+  if (formData.getAll("readers").length !== 1) delete values.readers;
+  if (formData.getAll("readers_shown").length !== 1)
+    delete values.readers_shown;
   const form = read(askHrSchema, values, values);
   if ("state" in form) return form.state;
   const supabase = await createClient();

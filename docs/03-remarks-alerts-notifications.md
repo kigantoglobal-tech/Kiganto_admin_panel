@@ -92,7 +92,8 @@ Under each of the person's own messages are **Edit** and **Remove**. Nobody chan
 | An answer | The remark stays answered | An answer that was taken back is no answer: the remark is open again, with its reply-by, unless the owner wrote another one. KPI EMP-06 does not count it either if it was gone before the reply-by. Closing by itself goes on when the raiser takes their objection back |
 | Mentions | Somebody newly named is told, once, if they were not told of this message already, and only if they can see the record. Who is taken out keeps the notice they have | – |
 | Files | Stay | Nobody else can open them any more, nor read their names, unless another message carries the same file |
-| Notices, push and email | Those in the inbox, and those not sent yet, say the new wording. Nobody is told that a message was edited | Those in the inbox are over (no preview, not unread). What was not sent yet is not sent, and it is not in the digest. What went out by email before cannot be taken back |
+| Notices, push and email | Notices in the inbox say the new wording, but only for who still reads the record: whoever lost it since keeps the words they were sent. Nobody is told that a message was edited | Notices in the inbox are over for everybody (no preview, not unread), also for who lost the record. What was not sent yet is not sent, and it is not in the digest. What went out before cannot be called back. Emails and pushes never hold the message, only who wrote on which record, and the link |
+| Reactions | Those on a remark's first message are taken off: they were for the other wording | Not shown |
 | Unread counts and search | A correction is no new message. Search finds the new wording only | Not counted, not found |
 
 What is typed in an open edit stays when new messages come in, the connection is lost, the save fails or the chat is closed (a draft, as in §2). An edit that was opened before another correction of the same message does not write over it: the form shows both.
@@ -316,7 +317,7 @@ The Inbox is a messenger, not a page of tables. Conversations are listed on the 
 - `J`/`K` move between conversations, and `Enter` opens one.
 - `/` goes to search; `Esc` goes back to the list on a phone.
 - `U` marks a conversation unread.
-- In Updates: `E` marks an update done, and `H` snoozes it (1 hour, tomorrow 9:00, next Monday, custom).
+- In Updates: `E` marks an update done, and `H` snoozes it (1 hour, tomorrow 9:00, next Monday, custom). `G` then `H` goes home from here too: a key that follows `G` is not the Inbox's.
 
 **Grouping:** repeated updates are grouped by `group_key`, so "Ravi and 2 others replied on Urban Threads · ROAS (5)" is one line.
 
@@ -330,7 +331,7 @@ The sidebar, and the list of pages on a phone, show the unread count beside Inbo
 - remarks "Waiting for me", as in the Inbox: I have to answer, or I raised it and its owner says it is done;
 - alerts of the Alerts tab that are still open: mine, escalated to me, or of someone I cover.
 
-A remark counts where it was written (`page_key`), an alert on the page it opens. One call answers the whole menu (`public.menu_counts()`, which runs as the person, so nothing is counted that they cannot open). It is read again whenever the unread count is. Nothing waiting, or not known, shows no number, never 0.
+A remark counts where it was written (`page_key`), an alert on the page it opens. One call answers the whole menu (`public.menu_counts()`, which runs as the person, so nothing is counted that they cannot open). It is read again at once when the unread count changes, on news of a remark or an alert, when the tab comes back and after the person's own action; else every 5 minutes. Nothing waiting, or not known, shows no number, never 0.
 
 ---
 
@@ -418,7 +419,7 @@ The full rule list (46 rules) with owner, escalation, schedule and auto-clear co
 `notify(kind, record, actor, recipients[], reason)` is one Postgres function. It is called by triggers (assignment, message insert, review decision, access request) and by the alert engine. It:
 
 1. drops the actor (you are never notified about your own action);
-2. drops recipients who cannot see the record (for an alert notification: who cannot see the alert itself, so the people an escalation reached are told even when its record is restricted; they get the alert's own generic text and a link that opens the alert, `/inbox?alert=<id>`, never the record);
+2. drops recipients who cannot see the record (one who loses it while an email or push about a remark still waits does not get that either) (for an alert notification: who cannot see the alert itself, so the people an escalation reached are told even when its record is restricted; they get the alert's own generic text and a link that opens the alert, `/inbox?alert=<id>`, never the record);
 3. applies `group_key` so repeats collapse (same thread, within 10 minutes);
 4. inserts one `notifications` row per recipient, with `link_path`, `link_query` and the reason;
 5. sends the change through Realtime, which updates the bell, toasts and badges. Nothing else is needed for in-app delivery.

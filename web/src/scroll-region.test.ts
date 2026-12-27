@@ -48,7 +48,8 @@ describe("places that scroll sideways", () => {
         ),
       );
     expect(bare).toEqual([]);
-  });
+    // Reads every file of src: more than 5 seconds on a busy PC.
+  }, 60_000);
 
   it.each([
     ['<div className="overflow-x-auto rounded-xl border">', 1],

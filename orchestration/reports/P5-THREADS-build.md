@@ -29,7 +29,7 @@ Branch p5-threads, 2026-12-28. Findings S-14 (audit-screens.md) and the reaction
 3. It is removed only when the remark is cancelled or resolved. The raiser can always do one of the two.
 4. A message a task or decision was made from keeps its wording; it can be removed, the task stays.
 5. An answer that was taken back is no answer: the remark is open again, with its reply-by.
-6. A removed message's notices are over; what was not sent stays unsent. An earlier reply that waited behind it goes out itself.
+6. A removed message's notices are over; what was not sent stays unsent (emails and pushes hold no wording). An earlier reply that waited behind it goes out itself.
 7. Somebody named in a correction is told if they were not told of that message before. Who is taken out keeps the notice they have.
 8. Reactions are the three of the spec (acknowledged, thumbs up, looking). docs/03 had "done" as the third; it is out, because **Mark done** is a different thing. One's own message has no React button.
 9. Mute is offered to whoever is in an open remark with an owner. A note tells nobody, so there is nothing to mute.
@@ -93,42 +93,74 @@ Web: typecheck, `prettier --check .` and eslint clean; `clientserver.py` found 0
 - Files are closed, not deleted from storage (G-02); the uploader can still read their own while the remark is open.
 - Not in this brief, still open from A-12: keys `C` and `P`, the alert strip on other pages, counts beside other modules.
 
-## git status --short
+## Fix round (2026-12-28, P5-round2-last-review.md and the browser run 52159107628)
+
+Built on the joined head of p5-round2. New migration `20261227185000_07i_message_changes_fixes.sql`; nothing merged was edited.
+
+- **F-1.** A correction goes only into the notices of people who still read the record; whoever lost it keeps the words they were sent. A removal still empties every notice, theirs too. **Emails and pushes hold no wording** (`delivery.claim` gives the title and the link; docs/03 and my first report said otherwise, corrected). One about a remark that still waits when its reader loses the record is now skipped (`no_access`), as the digest already leaves it out; alerts keep their own rule.
+  - Speed: all readers are asked for at once (`private.readers_of`) for tasks, brands, projects, pages and people; `threads.person_sees` one by one only for the other kinds. Measured with 214 people told: 21 ms on a task, 425 ms on a KPI.
+  - `threads/01_shape` names `after_message_update` as a caller of `person_sees`, with the reason.
+- **F-2.** "Has somebody answered" is asked again after the remark is locked, and refused there. The test switches the first check off, so the second one alone decides; two real sessions were not run.
+- **F-3.** A new wording of a remark's first message takes its reactions off (also on a note). Reactions on other messages stay.
+- **F-4.** The draft keeps the version it was begun on. After a newer correction the form shows both wordings, and Save is refused until one is chosen.
+- **F-5.** `lib/shortcuts.ts` holds the "G was pressed" mark; the Inbox leaves the next key alone.
+- **F-6.** The menu is read at once when the Inbox count changes, on news of a remark or alert, when the tab comes back and after an own action; else every 5 minutes. A read that failed is asked again with the next minute. `my_alerts` is as it was.
+- **Browser test, line 1104: the test's name was wrong, the panel was right.** The page of the failed run has the other person's chat with "S-14 the shoot is on Friday" and `button "Edited , show what it said first"`: the edit came live and the button was there. The hidden words are a box of their own, so the browser puts a space before the comma; jsdom does not. The name is now "Edited (show what it said first)", the same in both. The rest of that test, after line 1104, has not run on GitHub yet.
+- **The unstable web test** is `layout/theme-contrast.test.ts` ("keep the destructive Button variant unused"): it reads every file of `src` and ran into the 5 seconds in my first run (7.1 s). It has 60 seconds now, as `keep-typed.test.ts` has; the same for the two others that read the tree inside a test (`long-lists`, `scroll-region`). That it is the one the reviewer saw is likely, not proven.
+
+`delivery/04_caps_and_providers` sent escalations about a person's record to somebody who cannot open it; its fixture now has a remark that they read.
+
+pgTAP, 46 affected files on a fresh `up` of all 176 migrations (threads, notifications, delivery, schema; rls 01, 02, 03, 22; alerts 06, 12; access 01, 07; triggers/qa_p1t16_r2; handover 02; kpis 20):
+
+```
+FAIL delivery/04_caps_and_providers.test.sql plan=39 ok=36 not_ok=3 errors=0
+kdb summary: files=46 tests=4675 failed_files=1
+```
+after its fixture was corrected:
+```
+ok delivery/04_caps_and_providers.test.sql plan=39 ok=39 not_ok=0 errors=0
+ok threads/14_message_changes.test.sql plan=83 ok=83 not_ok=0 errors=0
+```
+
+Without the fixes (one taken out at a time):
+
+```
+F-1 everybody gets the new words        not ok 70 - a correction does not follow them; who still reads it gets it (and 79)
+F-1 the waiting email goes out          not ok 76 - an email that waited until then is not sent
+F-2 no second look                      not ok 83 - refused by the second look, with the remark locked
+F-3 reactions stay                      not ok 80 - the acknowledgement does not stand under it
+```
+
+Web: 106 files (threads, layout, views, alerts, notifications, lib, projects, tech, tasks, brands), 5 times in a row with `--maxWorkers=2`: 1543 passed (1543) each time. typecheck, format and lint: no errors. The full suites were not run. Without the fixes:
+
+```
+FAIL menu-counts.test.tsx > without news every 5 minutes, not every minute
+FAIL menu-counts.test.tsx > a read that failed is asked again with the next minute
+FAIL inbox-keys.test.tsx > G then H goes home from the Updates tab
+FAIL message-changes.test.tsx > a kept draft does not write over a newer correction either: the form shows both
+```
+
+## git status --short (fix round)
 
 ```
  M docs/03-remarks-alerts-notifications.md
- M docs/04-roles-permissions.md
- M docs/05-data-model.generated.md
- M docs/06-role-data-sheets-and-kpis.generated.md
- M docs/09-ui-ux-spec.md
- M docs/training/everyone.md
- M spec/schema.json
- M spec/schema.sql
- M spec/spec.py
- M supabase/tests/kpis/30_delivery_kpis.test.sql
- M supabase/tests/notifications/01_person_channel.test.sql
- M supabase/tests/rls/01_grants.test.sql
- M supabase/tests/rls/03_policy_shape_t04.test.sql
- M supabase/tests/rls/22_collab.test.sql
- M supabase/tests/schema/00_spec_columns.test.sql
+ M orchestration/reports/P5-THREADS-build.md
+ M supabase/tests/delivery/04_caps_and_providers.test.sql
  M supabase/tests/threads/01_shape.test.sql
- M supabase/tests/threads/03_policies.test.sql
- M supabase/tests/threads/10_security_r2.test.sql
- M supabase/tests/threads/12_attachment_check.test.sql
+ M supabase/tests/threads/14_message_changes.test.sql
  M web/e2e/n-threads.spec.ts
- M web/src/components/threads/Composer.tsx
- M web/src/components/threads/Conversation.older.test.tsx
+ M web/src/app/(app)/long-lists.test.ts
+ M web/src/components/layout/MenuCounts.tsx
+ M web/src/components/layout/Shortcuts.tsx
+ M web/src/components/layout/menu-counts.test.tsx
+ M web/src/components/layout/theme-contrast.test.ts
+ M web/src/components/notifications/InboxLayout.tsx
  M web/src/components/threads/Conversation.tsx
- M web/src/components/threads/data.test.ts
- M web/src/components/threads/data.ts
- M web/src/components/threads/model.test.ts
- M web/src/components/threads/model.ts
- M web/src/components/threads/realtime.ts
- M web/src/lib/supabase/testing.ts
-?? orchestration/reports/P5-THREADS-build.md
-?? supabase/migrations/20261227150000_07h_message_changes.sql
-?? supabase/tests/threads/14_message_changes.test.sql
-?? web/src/components/threads/MessageTools.tsx
-?? web/src/components/threads/mention-picker.tsx
-?? web/src/components/threads/message-changes.test.tsx
+ M web/src/components/threads/MessageTools.tsx
+ M web/src/components/threads/drafts.ts
+ M web/src/components/threads/message-changes.test.tsx
+ M web/src/lib/shortcuts.ts
+ M web/src/scroll-region.test.ts
+?? supabase/migrations/20261227185000_07i_message_changes_fixes.sql
+?? web/src/components/notifications/inbox-keys.test.tsx
 ```

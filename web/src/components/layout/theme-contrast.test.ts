@@ -237,5 +237,6 @@ describe("theme contrast (WCAG 2.2 AA)", () => {
     };
     walk(srcDir);
     expect(users).toEqual([]);
-  });
+    // Reads every file of src: more than 5 seconds on a busy PC.
+  }, 60_000);
 });

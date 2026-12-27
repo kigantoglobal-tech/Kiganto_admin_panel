@@ -114,23 +114,26 @@ select is((select count(*)::int from public.notifications where actor_id = pg_te
 insert into public.threads (id, record_type, record_id, page_key, record_label, type, assignee_id, status)
 values ('b6100000-0000-4000-8000-000000000001', 'person', pg_temp.p('01'), 'people', 'Cap 01', 'instruction',
         pg_temp.p('10'), 'open');
+-- And one that 09 reads: nothing is sent about a remark on a record its reader cannot open (P5, 20261227185000).
+insert into public.threads (id, record_type, page_key, record_label, type, status)
+values ('b6100000-0000-4000-8000-000000000002', 'page', 'content', 'Cap 09', 'instruction', 'open');
 -- From actor 14: system critical items (no actor) are never rate-limited, not even per group (round 3).
-select pg_temp.mk('09', 'remark_escalation', 'critical', '2027-01-05 15:00', 1, pg_temp.p('14'), 'b6100000-0000-4000-8000-000000000001');
-select pg_temp.mk('09', 'remark_mention', 'high', '2027-01-05 15:00', 1, pg_temp.p('14'), 'b6100000-0000-4000-8000-000000000001');
+select pg_temp.mk('09', 'remark_escalation', 'critical', '2027-01-05 15:00', 1, pg_temp.p('14'), 'b6100000-0000-4000-8000-000000000002');
+select pg_temp.mk('09', 'remark_mention', 'high', '2027-01-05 15:00', 1, pg_temp.p('14'), 'b6100000-0000-4000-8000-000000000002');
 select is(array(select coalesce(group_key, '-') from public.notifications where recipient_id = pg_temp.p('09') order by kind),
-          array['escalation:b6100000-0000-4000-8000-000000000001', '-'],
+          array['escalation:b6100000-0000-4000-8000-000000000002', '-'],
   'an escalation gets group_key escalation:<thread>; other kinds keep theirs');
 update public.notifications set read_at = pg_temp.ist('2027-01-05 15:00') where recipient_id = pg_temp.p('09') and kind = 'remark_mention';
-select pg_temp.mk('09', 'remark_escalation', 'critical', '2027-01-05 15:00:30', 1, pg_temp.p('14'), 'b6100000-0000-4000-8000-000000000001');
+select pg_temp.mk('09', 'remark_escalation', 'critical', '2027-01-05 15:00:30', 1, pg_temp.p('14'), 'b6100000-0000-4000-8000-000000000002');
 select is(pg_temp.run('2027-01-05 15:01', array['push', 'email']), '09:email:1 09:push:1',
   'two escalations on one thread: one goes out (the newest)');
 select is((select string_agg(coalesce(push_detail, '-'), ' ' order by created_at) from public.notifications
            where recipient_id = pg_temp.p('09') and kind = 'remark_escalation'),
           'grouped mock', 'the older one is grouped into it');
-select pg_temp.mk('09', 'remark_escalation', 'critical', '2027-01-05 15:20', 1, pg_temp.p('14'), 'b6100000-0000-4000-8000-000000000001');
+select pg_temp.mk('09', 'remark_escalation', 'critical', '2027-01-05 15:20', 1, pg_temp.p('14'), 'b6100000-0000-4000-8000-000000000002');
 select is(pg_temp.run('2027-01-05 15:21', array['push', 'email']), '-',
   'another escalation on the thread 20 minutes later: grouped (one per thread per channel per hour)');
-select pg_temp.mk('09', 'remark_escalation', 'critical', '2027-01-05 16:05', 1, pg_temp.p('14'), 'b6100000-0000-4000-8000-000000000001');
+select pg_temp.mk('09', 'remark_escalation', 'critical', '2027-01-05 16:05', 1, pg_temp.p('14'), 'b6100000-0000-4000-8000-000000000002');
 select is(pg_temp.run('2027-01-05 16:06', array['push', 'email']), '09:email:1 09:push:1', 'after the hour: one goes out again');
 
 -- ---- provider off (QA D1) -----------------------------------------------------------------------------

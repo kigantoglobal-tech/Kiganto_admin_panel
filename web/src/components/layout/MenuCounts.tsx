@@ -6,10 +6,14 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { useAlertsOptional } from "@/components/alerts/AlertsProvider";
-import { useNotificationsOptional } from "@/components/notifications/NotificationsProvider";
+import {
+  useNotificationsOptional,
+  useUnreadCount,
+} from "@/components/notifications/NotificationsProvider";
 import { useThreadsOptional } from "@/components/threads/PopoverProvider";
 import type { NavEntry } from "@/lib/nav";
 import { createClient } from "@/lib/supabase/browser";
@@ -24,6 +28,8 @@ export function useMenuCounts(): ReadonlyMap<string, number> {
 }
 
 const DEBOUNCE_MS = 400;
+/** Without news the numbers are read at every fifth minute (a little less: the minutes are not exact). */
+const QUIET_MS = 4.5 * 60_000;
 
 async function loadMenuCounts(): Promise<PlaceCount[]> {
   const db = createClient() as unknown as {
@@ -38,9 +44,11 @@ async function loadMenuCounts(): Promise<PlaceCount[]> {
 
 /**
  * The numbers beside the menu entries (docs/03 §4): one call for the whole
- * menu, read again when the Inbox count is (the person's channel, the tab
- * coming back, every minute) and after the person's own remark or alert
- * action. The sidebar and the phone's list of pages share it.
+ * menu. Read again at once when the Inbox count changes, on news of a remark
+ * or an alert (the person's channel), when the tab comes back and after the
+ * person's own action; else every 5 minutes, although the notifications are
+ * read every minute: the counts cost the database far more. The sidebar and
+ * the phone's list of pages share it.
  */
 export function MenuCountsProvider({
   entries,
@@ -52,19 +60,28 @@ export function MenuCountsProvider({
   const news = useNotificationsOptional()?.version ?? 0;
   const acted = useAlertsOptional()?.version ?? 0;
   const said = useThreadsOptional()?.version ?? 0;
+  const inbox = useUnreadCount();
+  /** What the last read was for, and when; null: a read is due. */
+  const read = useRef<{ what: string; at: number } | null>(null);
   const [rows, setRows] = useState<readonly PlaceCount[] | null>(null);
 
   useEffect(() => {
     // The notifications are read first; a hidden tab waits until it is looked at.
     if (news === 0 || document.visibilityState === "hidden") return;
+    const what = `${acted} ${said} ${inbox}`;
+    if (read.current?.what === what && Date.now() - read.current.at < QUIET_MS)
+      return;
     let live = true;
     const timer = setTimeout(() => {
       loadMenuCounts().then(
         (next) => {
-          if (live) setRows(next);
+          if (!live) return;
+          read.current = { what, at: Date.now() };
+          setRows(next);
         },
         () => {
-          // The last numbers stay; before the first there are none.
+          // The last numbers stay; before the first there are none. Asked
+          // again with the next minute.
         },
       );
     }, DEBOUNCE_MS);
@@ -72,7 +89,7 @@ export function MenuCountsProvider({
       live = false;
       clearTimeout(timer);
     };
-  }, [news, acted, said]);
+  }, [news, acted, said, inbox]);
 
   const counts = useMemo(
     () => (rows ? countByEntry(rows, entries) : NONE),

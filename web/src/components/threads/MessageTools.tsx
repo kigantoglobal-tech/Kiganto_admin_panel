@@ -10,7 +10,7 @@ import {
   removeMessage,
   ThreadsError,
 } from "./data";
-import { clearDraft, readDraft, writeDraft } from "./drafts";
+import { readEdit, writeEdit } from "./drafts";
 import { MentionList, useMentionPicker } from "./mention-picker";
 import {
   cannotSeeLine,
@@ -31,9 +31,6 @@ import type { ChatTarget, Viewer } from "./PopoverProvider";
 
 const BUTTON = "h-8 rounded-full px-3 text-xs font-medium disabled:opacity-50";
 const FAILED = "That did not work. Nothing was changed. Try again.";
-
-/** The draft of a correction, beside the drafts of new messages. */
-const draftId = (messageId: string) => `edit:${messageId}`;
 
 /**
  * Correcting a message in its place. What is typed is kept as a draft until it
@@ -60,11 +57,13 @@ export function EditForm({
   onClose: () => void;
 }) {
   const id = useId();
-  const [text, setText] = useState(
-    () => readDraft(viewer.personId, draftId(message.id)) || message.body,
+  const [draft] = useState(() => readEdit(viewer.personId, message.id));
+  const [text, setText] = useState(draft?.text ?? message.body);
+  // The version this text was begun on, also when it waited as a draft;
+  // changed only by the person's choice.
+  const [seen, setSeen] = useState(
+    draft ? draft.seen : (message.edited_at ?? null),
   );
-  // The correction this text was begun on; changed only by the person's choice.
-  const [seen, setSeen] = useState(message.edited_at ?? null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const textarea = useRef<HTMLTextAreaElement>(null);
@@ -89,12 +88,12 @@ export function EditForm({
   const changedElsewhere = (message.edited_at ?? null) !== seen;
 
   useEffect(() => {
-    writeDraft(
+    writeEdit(
       viewer.personId,
-      draftId(message.id),
-      text === message.body ? "" : text,
+      message.id,
+      text === message.body ? null : { text, seen },
     );
-  }, [viewer.personId, message.id, message.body, text]);
+  }, [viewer.personId, message.id, message.body, text, seen]);
 
   useEffect(() => {
     const el = textarea.current;
@@ -104,7 +103,7 @@ export function EditForm({
   }, []);
 
   const giveUp = () => {
-    clearDraft(viewer.personId, draftId(message.id));
+    writeEdit(viewer.personId, message.id, null);
     onClose();
   };
 
@@ -147,7 +146,7 @@ export function EditForm({
         ].filter((pid, i, all) => all.indexOf(pid) === i),
         seen,
       });
-      clearDraft(viewer.personId, draftId(message.id));
+      writeEdit(viewer.personId, message.id, null);
       onSaved(row);
     } catch (e) {
       setError(e instanceof ThreadsError ? e.message : FAILED);

@@ -2,7 +2,7 @@
 -- each person. Fictional fixtures, rolled back. The Team Lead (9) asks the Employee (10) on a task; the Account Manager (8)
 -- and the Business Head (2) read it, HR (11) does not.
 begin;
-select plan(66);
+select plan(83);
 
 create function pg_temp.p(n int) returns uuid language sql immutable as $$
   select ('a0000000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid $$;
@@ -81,7 +81,7 @@ select is(pg_temp.ask(20, 21, 9, 'Pause set A'), '1 1', 'the Team Lead gives an 
 select is(pg_temp.told(10, 21), 'remark_assigned Pause set A', 'the owner is told');
 select is(pg_temp.edit(9, 21, '  Pause set B '), '1', 'nobody has answered: its author corrects it');
 select is((select body || '|' || original_body || '|' || (edited_at is not null) from public.thread_messages where id = pg_temp.x(21)), 'Pause set B|Pause set A|true', 'the first wording is kept, and that it was edited');
-select is(pg_temp.told(10, 21), 'remark_assigned Pause set B', 'the notice, and an email not sent yet, say the new wording; no second notice');
+select is(pg_temp.told(10, 21), 'remark_assigned Pause set B', 'the notice says the new wording; no second notice');
 select is(pg_temp.edit(9, 21, 'Pause set C') || pg_temp.first_wording(21), '1Pause set A', 'again: the first wording stays the first');
 select is(pg_temp.val(8, format('select original_body from public.thread_messages where id = %L', pg_temp.x(21))), 'Pause set A', 'whoever reads the remark can look at it');
 select is((select count(*)::int from public.thread_messages where thread_id = pg_temp.x(20) and system_event = 'edited'), 0, 'the owner has not read it yet: no line in the chat');
@@ -190,6 +190,48 @@ update public.thread_messages set created_at = now() - interval '61 days' where 
 update public.thread_messages set created_at = now() - interval '60 days' where thread_id = pg_temp.x(30) and system_event = 'done_check';
 select is(pg_temp.say(32, 30, 2, 'Not yet') || (threads.auto_resolve() * 0)::text || pg_temp.status(30) || pg_temp.take_back(2, 32) || (threads.auto_resolve() * 0)::text || pg_temp.status(30),
   '10done_check10resolved', 'a message of who raised it stops the closing, one that was taken back does not');
+
+-- ======== fix round: who lost the record since (F-1) ========
+-- The Account Manager is told of a note on the task (told by set), and of a question on their KPI (asked one by one).
+insert into public.tasks (id, key, title, brand_id, department_id, unit_id, assigned_by, assignee_id, status, due_at)
+select pg_temp.x(2), 'MC-2', 'MC task 2', 'b0000000-0000-4000-8000-000000000001', d.id, d.unit_id, pg_temp.p(9), pg_temp.p(10), 'assigned', now() + interval '9 days'
+from public.departments d where d.code = 'social_media';
+select is(pg_temp.act(9, format('insert into public.threads (id, record_type, record_id, page_key, type) values (%L, ''task'', %L, ''tasks'', ''note'')', pg_temp.x(60), pg_temp.x(2)))
+  || pg_temp.say(61, 60, 9, 'Old words', array[pg_temp.p(8), pg_temp.p(2)]) || pg_temp.say(62, 60, 9, 'Other old words', array[pg_temp.p(8)]), '111', 'the Account Manager and the Business Head are told');
+select is(pg_temp.told(8, 61) || ' | ' || pg_temp.told(2, 61), 'remark_mention Old words | remark_mention Old words', 'with the words of then');
+update public.tasks set brand_id = null where id = pg_temp.x(2);
+select is(pg_temp.val(8, format('select count(*)::text from public.thread_messages where thread_id = %L', pg_temp.x(60))), '0', 'the task is no longer about their client: the Account Manager loses it, and the chat with it');
+select is(pg_temp.edit(9, 61, 'New secret', array[pg_temp.p(8), pg_temp.p(2)]) || pg_temp.told(8, 61) || ' | ' || pg_temp.told(2, 61),
+  '1remark_mention Old words | remark_mention New secret', 'a correction does not follow them; who still reads it gets it');
+select is(pg_temp.take_back(9, 62) || pg_temp.told(8, 62), '1remark_mention - over', 'what is taken back is gone for them too');
+select is(pg_temp.take_back(9, 61) || pg_temp.told(8, 61), '1remark_mention - over', 'also when it was corrected in between');
+
+-- ======== the same where each person is asked about: a remark on a KPI ========
+select is(pg_temp.act(2, format('insert into public.threads (id, record_type, record_id, page_key, anchor, type, assignee_id) values (%L, ''kpi'', %L, ''performance'', ''kpi:EMP-01'', ''question'', %L)', pg_temp.x(63), pg_temp.p(10), pg_temp.p(10)))
+  || pg_temp.say(64, 63, 2, 'Why the dip', array[pg_temp.p(9)]), '11', 'the Business Head asks on a KPI of the Employee and names their Team Lead');
+select is(pg_temp.told(9, 64) || ' | ' || pg_temp.told(10, 64), 'remark_mention Why the dip | remark_assigned Why the dip', 'both are told');
+update public.people set manager_id = pg_temp.p(2), department_id = (select id from public.departments where code = 'seo') where id = pg_temp.p(10);
+select is(pg_temp.val(9, format('select count(*)::text from public.thread_messages where thread_id = %L', pg_temp.x(63))), '0', 'the Employee changes team: the Team Lead reads it no more');
+-- What becomes of the email: the first answer that is not "wait", quiet hours and all.
+create function pg_temp.fate(who int, n int) returns text language sql as $$
+  select a.what from generate_series(0, 48) h, public.notifications n
+  cross join lateral (select p.o_action || coalesce(' ' || p.o_detail, '') as what from delivery.plan(n, 'email', now() + h * interval '30 minutes') p) a
+  where n.recipient_id = pg_temp.p(who) and n.link_query like '%msg=' || pg_temp.x($2) and a.what not like 'hold%' order by h limit 1 $$;
+select is(pg_temp.fate(9, 64), 'skip no_access', 'an email that waited until then is not sent');
+select is(pg_temp.fate(10, 64), 'send', 'the one to the owner is');
+
+-- ======== a reaction is for the wording it was given to (F-3) ========
+select is(pg_temp.react(10, 64, 'ack'), '1', 'the owner acknowledges the question');
+select is(pg_temp.edit(2, 64, 'Why the rise') || pg_temp.told(9, 64) || ' | ' || pg_temp.told(10, 64), '1remark_mention Why the dip | remark_assigned Why the rise', 'which is then another question: only the owner gets the new words');
+select is((select emoji from public.message_reactions where message_id = pg_temp.x(64)), 'none', 'the acknowledgement does not stand under it');
+select is(pg_temp.act(10, format('update public.message_reactions set emoji = ''eyes'' where message_id = %L', pg_temp.x(64))), '1', 'they may react again');
+
+-- ======== an answer saved while the question is corrected (F-2) ========
+-- The guard has looked before the answer came: here it is switched off, so the second look alone decides.
+select is(pg_temp.say(65, 63, 10, 'It was a holiday'), '1', 'an answer');
+alter table public.thread_messages disable trigger thread_messages_22_edit;
+select is(pg_temp.edit(2, 64, 'Why the fall'), '42501: Somebody has already answered this, so its wording stays. Write a new message instead (docs/03 §1)', 'refused by the second look, with the remark locked');
+alter table public.thread_messages enable trigger thread_messages_22_edit;
 
 select * from finish();
 rollback;

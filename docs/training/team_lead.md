@@ -6,7 +6,7 @@ Read [For everyone](everyone.md) first. You run a department: its people, its wo
 
 ## Every day
 
-**1. Decide what waits.** The first box on Home holds work to review, handoffs, leave, access requests. In **Tasks**, **Review queue**: **Start review**, then **Approve** or **Request changes** with a note that says what.
+**1. Decide what waits.** The first box on Home holds work to review, handoffs, leave, access requests. In **Tasks**, **Review queue**: **Start review**, then **Approve** or **Request changes** with a note that says what. Your bell tells you when work is handed in; they are told what you decide.
 
 **2. Ten minutes for the team.** **Updates**, **Team**: who submitted, who is blocked? **Blockers**: each open one needs an owner, a next action and a review date (**Manage the blocker**).
 
@@ -22,7 +22,7 @@ Read [For everyone](everyone.md) first. You run a department: its people, its wo
 
 **7. Quality.** You do QC on posts (**Pass QC**) and the internal review of Studio items, but never on what you worked on yourself.
 
-**8. Work that comes back.** **Tasks**, **Recurring work**, **Add recurring work**: a monthly report, a weekly check. Give it the client, the instructions and a due time if you like, and a first day if it starts later. Every night the tasks of the next 7 days are made. They come to you, and you hand them on. If the client is paused or leaves, no tasks are made, and you are told.
+**8. Work that comes back.** **Tasks**, **Recurring work**, **Add recurring work**: a monthly report, a weekly check. Give it the client, the instructions and a due time if you like, and a first day if it starts later. Every night the tasks of the next 7 days are made. They come to you without a message, and you hand them on. If the client is paused or leaves, no tasks are made, and you are told.
 
 ## Now and then
 

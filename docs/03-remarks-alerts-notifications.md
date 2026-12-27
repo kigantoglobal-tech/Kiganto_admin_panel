@@ -377,7 +377,7 @@ The full rule list (46 rules) with owner, escalation, schedule and auto-clear co
   2. touches the ones still present;
   3. auto-resolves the ones gone;
   4. applies escalation;
-  5. calls `notify()` for each new or escalated alert.
+  5. calls `notify()` for each new or escalated alert. The first message has the kind `alert_raised`, but for three rules that have one of their own: `remark_overdue`, `meeting_conflict` and `call_unclaimed` (`call_claim_needed`). These are emailed at once. If such an alert is critical it is `alert_raised`, which goes by WhatsApp too.
 - **Each rule runs by itself.** One that fails changes nothing, its alerts stay as they are, and the other rules go on. An alert a rule returns without a record, severity, title or detail is left out. Both are written to the database log as a warning that names the rule and the error code, and returned under `failed`.
 - **Rules that depend on synced data** (ads, social, SEO) run after the sync job that feeds them, so an alert is never raised on stale data. If the job a rule reads from is stale, the rule is skipped and `integration_stale` fires instead. Skipped means that nothing new is raised; an alert that is open already stays while the last figures that were read still say so, because "not read" is not "back to normal".
 - **The ads rules** (P3-T04) look at accounts that were read at least once, are not archived, and whose brand has not left; the rules about money only at accounts in rupees.
@@ -402,6 +402,21 @@ The full rule list (46 rules) with owner, escalation, schedule and auto-clear co
 5. sends the change through Realtime, which updates the bell, toasts and badges. Nothing else is needed for in-app delivery.
 
 The **dispatch** edge function runs every minute (pg_cron calling `pg_net`). It picks up notifications that need push, email or WhatsApp, applies preferences, quiet hours and delays, sends them, and stamps `push_sent_at`, `email_sent_at` or `whatsapp_sent_at`. It is idempotent: a stamped row is never sent twice.
+
+### Tasks and decisions
+
+| Kind | Who is told | When |
+|---|---|---|
+| `task_assigned` | the new assignee | a task is filed for them, handed to them, or leaves draft |
+| `task_submitted` | the reviewer, else the department's lead (else the assignee's manager, as for `task_review_waiting`) | work is handed in, or a new reviewer is named while it waits |
+| `task_returned` | the assignee, with the note | changes are asked for |
+| `task_approved` | the assignee | the work is approved |
+| `task_due_soon` | the assignee | 24 hours before the due time, once; again when the due time moves or the task changes hands. Not when the task was given less than 24 hours before: that message named the due time |
+| `decision_needed` | the decider | a decision is raised for them or handed to them |
+
+- **One message for many.** What one step does to several tasks is one message per person and kind ("gave you 12 tasks"), which names none of them and opens the list.
+- **No message** for new recurring tasks (they are filed a week ahead; `task_due_soon` tells the day before), for an import, for whatever a job does, and for a hand-over, which sends one message of its own (F24).
+- A message that cannot be written never stops the task or the decision. It is a warning in the database log.
 
 ### Deal amounts and SOWs
 
@@ -431,7 +446,7 @@ The table is generated in [`03a-alert-rules.generated.md`](03a-alert-rules.gener
 | critical | yes | yes, ignores quiet hours | at once | yes, if the person opted in |
 
 - **Quiet hours** default to 21:00-08:00 IST, set per person. Push and email are held until the end of quiet hours, except critical items.
-- **Digest at 09:00.** One email listing open assigned remarks, overdue items, alerts I own, and reviews waiting. It is skipped when there is nothing.
+- **Digest at 09:00.** One email listing open assigned remarks, overdue items, alerts I own, reviews waiting, and replies I have not read (one line for each remark; each reply is listed in one digest only). It is skipped when there is nothing.
 - **Muting:** a person can mute replies on a thread, or a notification kind. Kinds marked "cannot mute" (assigned, mention, escalation, overdue, decision needed, meeting conflict) can only move between channels; in-app stays on.
 - **Email** is sent from the address chosen in Q-03, with a one-click link to the deep link. Replying by email is not supported in phase 1 (the email says so).
 - **WhatsApp** uses the WhatsApp Cloud API with approved utility templates, only for critical items and only for people who opted in with their work phone. The client daily report also goes over WhatsApp to client contacts with `whatsapp_opt_in = true` (F15).

@@ -27,7 +27,7 @@ Kiganto OS runs in the browser, on a computer or a phone. You need nothing but y
 
 ## Bell and Inbox
 
-The bell, top right, shows what is new. **Inbox** has three tabs: **Chats** (your remarks), **Updates** (approvals, invitations, new joiners) and **Alerts**. **Waiting for me** shows who waits for you.
+The bell, top right, shows what is new. **Inbox** has three tabs: **Chats** (your remarks), **Updates** (your tasks, approvals, invitations, new joiners) and **Alerts**. **Waiting for me** shows who waits for you.
 
 ## Alerts
 

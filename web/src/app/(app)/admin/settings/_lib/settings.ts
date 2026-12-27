@@ -186,6 +186,8 @@ interface KeyWords {
   label: string;
   meaning: string;
   affects: string;
+  /** Nothing reads this key: what holds instead. It is shown, not changed. */
+  fixed?: string;
 }
 
 /** A key that is not here shows under Other, with the description the database has. */
@@ -353,15 +355,18 @@ export const KEYS: Readonly<Record<string, KeyWords>> = {
     subject: "Money",
     label: "Own brands in revenue",
     meaning: "Whether the company's own brands count in revenue.",
-    affects: "Revenue totals.",
+    affects: "",
+    fixed:
+      "They never count in revenue, whatever is stored here. It cannot be changed on this page.",
   },
   meta_attribution: {
     subject: "Advertising",
     label: "Meta attribution",
     meaning:
       "How many days after a click or a view of an ad a purchase still counts for it.",
-    affects:
-      "Purchases, revenue and ROAS read from Meta after the change. Older days keep their numbers.",
+    affects: "",
+    fixed:
+      "Every account is read with 7 days after a click and 1 day after a view, whatever is stored here. It cannot be changed on this page.",
   },
   sheet_sync_minutes: {
     subject: "Google Sheets",

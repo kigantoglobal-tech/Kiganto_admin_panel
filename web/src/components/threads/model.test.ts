@@ -23,6 +23,7 @@ import {
   outlineTargets,
   type ParticipantRow,
   passesFilter,
+  type RecordRef,
   replyRecipients,
   type ThreadRow,
   toldLine,
@@ -117,6 +118,69 @@ describe("conversation keys", () => {
     expect(goToHref({ ...project, anchor: "blocker:x" }, "Store")).toBe(
       "/projects",
     );
+  });
+
+  it("leads Go to to the exact record, not to its list (audit S-7)", () => {
+    const at = (
+      recordType: string,
+      anchor: string | null,
+      ref: RecordRef = {},
+    ) =>
+      goToHref(
+        { recordType, recordId: BRAND, pageKey: null, anchor },
+        "X",
+        ref,
+      );
+    const brand = { slug: "demo-foods" };
+    for (const [got, href] of [
+      [at("opportunity", null, { code: "OPP-1" }), "/sales/OPP-1"],
+      [
+        at("opportunity", `sow_item:${ME}`, { code: "OPP-1" }),
+        "/sales/OPP-1#sow",
+      ],
+      [
+        at("opportunity", `onboarding_item:${ME}`, { code: "OPP-1" }),
+        "/sales/OPP-1#onboarding",
+      ],
+      // A deal whose code cannot be read: the list, as before.
+      [at("opportunity", null), "/sales"],
+      [at("project", null, { code: "PRJ-1" }), "/projects/PRJ-1"],
+      [at("project", `milestone:${ME}`, { code: "PRJ-1" }), "/projects/PRJ-1"],
+      [at("meeting", null), `/calendar/${BRAND}`],
+      [at("brand", `sow_item:${ME}`, brand), `/brands/demo-foods?line=${ME}`],
+      [
+        at("brand", `client_issue:${ME}`, brand),
+        `/brands/demo-foods?issue=${ME}`,
+      ],
+      [at("brand", `seo_site:${ME}`, brand), `/agency/seo/sites/${ME}`],
+      [at("brand", `seo_issue:${ME}`, brand), `/agency/seo/issues/${ME}`],
+      [at("brand", `seo_keyword:${ME}`, brand), `/agency/seo/keywords/${ME}`],
+      [
+        at("brand", `influencer_campaign:${ME}`, brand),
+        `/agency/influencers/campaigns/${ME}`,
+      ],
+      [
+        at("brand", `campaign_creator:${ME}`, { ...brand, campaign: OTHER }),
+        `/agency/influencers/campaigns/${OTHER}/creators/${ME}`,
+      ],
+      [at("brand", `campaign_creator:${ME}`, brand), "/brands/demo-foods"],
+      [at("task", `handoff:${ME}`), `/handoffs/${ME}`],
+      [at("task", `blocker:${ME}`), `/blockers/${ME}`],
+      [at("brand", `decision:${ME}`, brand), `/decisions/${ME}`],
+      [
+        goToHref(
+          {
+            recordType: "page",
+            recordId: null,
+            pageKey: "creators",
+            anchor: `creator:${ME}`,
+          },
+          "Creators",
+        ),
+        `/agency/influencers/creators/${ME}`,
+      ],
+    ])
+      expect(got).toBe(href);
   });
 
   it("leads Go to to the record's page", () => {

@@ -290,18 +290,57 @@ export function placeOf(key: ConversationKey, label: string): string {
   }
 }
 
+/** What the address of a record needs besides its id (data.ts recordRef). */
+export interface RecordRef {
+  /** A brand's slug. */
+  slug?: string | null;
+  /** A deal's or a project's code. */
+  code?: string | null;
+  /** The campaign of a creator in a campaign. */
+  campaign?: string | null;
+}
+
+/** Rows that are no remark record type but have a page of their own: by the kind in the anchor. */
+const ROW_PAGES: Readonly<Record<string, (id: string) => string>> = {
+  handoff: (id) => `/handoffs/${id}`,
+  blocker: (id) => `/blockers/${id}`,
+  decision: (id) => `/decisions/${id}`,
+  seo_site: (id) => `/agency/seo/sites/${id}`,
+  seo_issue: (id) => `/agency/seo/issues/${id}`,
+  seo_keyword: (id) => `/agency/seo/keywords/${id}`,
+  influencer_campaign: (id) => `/agency/influencers/campaigns/${id}`,
+  creator: (id) => `/agency/influencers/creators/${id}`,
+};
+
+/** An anchor "<kind>:<id>" in its two parts. */
+function rowOf(anchor: string | null): { kind: string; id: string } | null {
+  const row = /^([a-z_]+):([0-9a-f-]{36})$/i.exec(anchor ?? "");
+  return row ? { kind: row[1], id: row[2] } : null;
+}
+
 /**
- * Where Go to leads, from what the remark row holds. `slug` is the brand's
- * slug (brands are addressed by slug); a task's key is the first part of its
- * label ("KG-1001 · Title").
+ * Where Go to leads, from what the remark row holds: the page of the row the
+ * remark is anchored to, else of its record. A task's key is the first part of
+ * its label ("KG-1001 · Title"); brands, deals and projects are addressed by
+ * what `ref` holds.
  */
 export function goToHref(
   key: ConversationKey,
   label: string,
-  extra: { slug?: string | null } = {},
+  ref: RecordRef = {},
 ): string {
+  const at = rowOf(key.anchor);
+  const page = at && ROW_PAGES[at.kind];
+  if (page) return page(at.id);
   switch (key.recordType) {
     case "brand": {
+      if (at?.kind === "campaign_creator" && ref.campaign)
+        return `/agency/influencers/campaigns/${ref.campaign}/creators/${at.id}`;
+      const slug = ref.slug;
+      if (slug && at?.kind === "sow_item")
+        return `/brands/${encodeURIComponent(slug)}?line=${at.id}`;
+      if (slug && at?.kind === "client_issue")
+        return `/brands/${encodeURIComponent(slug)}?issue=${at.id}`;
       // P3-T10: rows of a brand that are on a tab of their own.
       const row = /^(competitor|recommendation|budget_plan):/.exec(
         key.anchor ?? "",
@@ -309,9 +348,7 @@ export function goToHref(
       const tab = row
         ? `?tab=${row[1] === "budget_plan" ? "budget" : "competitors"}`
         : "";
-      return extra.slug
-        ? `/brands/${encodeURIComponent(extra.slug)}${tab}`
-        : "/brands";
+      return slug ? `/brands/${encodeURIComponent(slug)}${tab}` : "/brands";
     }
     case "task": {
       const taskKey = label.split(" · ")[0];
@@ -323,8 +360,16 @@ export function goToHref(
       return PAGES[key.pageKey ?? ""]?.href ?? "/";
     case "person":
       return key.recordId ? `/people/${key.recordId}` : "/people";
-    case "opportunity":
-      return "/sales";
+    case "opportunity": {
+      if (!ref.code) return "/sales";
+      const part =
+        at?.kind === "sow_item"
+          ? "#sow"
+          : at?.kind === "onboarding_item"
+            ? "#onboarding"
+            : "";
+      return `/sales/${encodeURIComponent(ref.code)}${part}`;
+    }
     case "invoice":
       return key.recordId ? `/billing/${key.recordId}` : "/billing";
     // P3-T04: its page also has its campaigns and change log entries (row:<id>).
@@ -345,10 +390,13 @@ export function goToHref(
         /^(defect|release|incident|evaluation):([0-9a-f-]{36})$/i.exec(
           key.anchor ?? "",
         );
-      return row ? `/tech/${row[1]}s/${row[2]}` : "/projects";
+      if (row) return `/tech/${row[1]}s/${row[2]}`;
+      return ref.code
+        ? `/projects/${encodeURIComponent(ref.code)}`
+        : "/projects";
     }
     case "meeting":
-      return "/calendar";
+      return key.recordId ? `/calendar/${key.recordId}` : "/calendar";
     // An alert opens over the page the person is on; from a remark on it, over the Inbox.
     case "alert":
       return key.recordId ? `/inbox?alert=${key.recordId}` : "/inbox";

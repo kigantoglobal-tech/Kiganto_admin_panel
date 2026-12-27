@@ -6,6 +6,10 @@ import { PopoverProvider, useThreads } from "./PopoverProvider";
 
 const teardownRealtime = vi.fn(async () => {});
 const loadThread = vi.fn();
+const recordRef = vi.fn(async (thread: unknown) => {
+  void thread;
+  return { slug: "demo-foods" };
+});
 type LoadOptions = { link?: { messageId: string | null } };
 const loadConversation = vi.fn(async (key: unknown, options?: LoadOptions) => ({
   threads: [],
@@ -51,7 +55,7 @@ vi.mock("./realtime", () => ({
 vi.mock("./data", () => ({
   fetchBadges: async () => new Map(),
   loadThread: (id: string) => loadThread(id),
-  brandSlug: async () => "demo-foods",
+  recordRef: (thread: unknown) => recordRef(thread),
   loadConversation: (key: unknown, options?: LoadOptions) =>
     loadConversation(key, options),
   loadRights: async () => new Map(),
@@ -92,6 +96,28 @@ function GoTo() {
   return (
     <button type="button" onClick={() => goTo(MOTORS)}>
       Go to brand
+    </button>
+  );
+}
+
+const LINE = "33333333-3333-4333-8333-333333333333";
+function GoToLine() {
+  const { goTo } = useThreads();
+  return (
+    <button
+      type="button"
+      onClick={() =>
+        goTo(MOTORS, {
+          id: "t1",
+          record_type: "brand",
+          record_id: "b4",
+          page_key: "brands",
+          anchor: `sow_item:${LINE}`,
+          record_label: "Mock Motors",
+        } as Parameters<typeof goTo>[1])
+      }
+    >
+      Go to the line
     </button>
   );
 }
@@ -296,6 +322,32 @@ describe("PopoverProvider", () => {
       sessionStorage.getItem(`kiganto.remarks.dock.${viewer.personId}`),
     ).toBeNull();
     expect(teardownRealtime).toHaveBeenCalled();
+  });
+
+  it("Go to from the chat of a brand leads to the SOW line a remark is on (audit S-7)", async () => {
+    const page = () => (
+      <PopoverProvider viewer={viewer}>
+        <GoToLine />
+      </PopoverProvider>
+    );
+    const { unmount } = render(page());
+    const click = () =>
+      act(async () =>
+        screen.getByRole("button", { name: "Go to the line" }).click(),
+      );
+    await click();
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith(`/brands/demo-foods?line=${LINE}`),
+    );
+    unmount();
+    push.mockClear();
+    // The address cannot be read (no connection): the record itself.
+    recordRef.mockRejectedValueOnce(new Error("offline"));
+    render(page());
+    await click();
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith("/brands/mock-motors"),
+    );
   });
 
   it("Go to outlines the record on the destination page, never the row on the page being left (review D-1)", async () => {

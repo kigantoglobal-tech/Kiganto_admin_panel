@@ -15,7 +15,7 @@ import {
 import { parseDeepLink } from "@/lib/deeplink";
 import { SIGNOUT_PATH } from "@/lib/supabase/routes";
 import { BadgeProvider, useBadges } from "./BadgeProvider";
-import { brandSlug, loadThread } from "./data";
+import { loadThread, recordRef } from "./data";
 import { DeepLinkOpener } from "./DeepLinkOpener";
 import { clearAllDrafts, keepOnlyDraftsOf } from "./drafts";
 import { MiniWindowDock } from "./MiniWindowDock";
@@ -171,16 +171,14 @@ function readDock(personId: string): DockItem[] {
 /** Derives what the window shows from a remark row (deep links and the Remarks list). */
 export async function chatForThread(thread: ThreadRow): Promise<ChatTarget> {
   const key = conversationOf(thread);
-  const slug =
-    key.recordType === "brand" && key.recordId
-      ? await brandSlug(key.recordId)
-      : null;
+  // The conversation is the record's; Go to leads to the row this remark is on.
+  const place = { ...key, anchor: thread.anchor };
   return {
     key,
     meta: {
       label: thread.record_label,
       place: placeOf(key, thread.record_label),
-      goToHref: goToHref(key, thread.record_label, { slug }),
+      goToHref: goToHref(place, thread.record_label, await recordRef(thread)),
       goToLabel: goToLabel(key.recordType),
       pageKey: thread.page_key,
     },
@@ -516,10 +514,14 @@ function ThreadsLayer({
           : result.items;
       });
       setActive(null);
-      visit(
-        chat.meta.goToHref,
-        thread ? outlineTargets(thread) : [keyId(chat.key)],
-      );
+      const targets = thread ? outlineTargets(thread) : [keyId(chat.key)];
+      // The chat of a whole record holds remarks on its rows too: Go to leads to the row of this one.
+      if (thread?.anchor && !chat.key.anchor)
+        void chatForThread(thread).then(
+          (own) => visit(own.meta.goToHref, targets),
+          () => visit(chat.meta.goToHref, targets),
+        );
+      else visit(chat.meta.goToHref, targets);
     },
     [visit],
   );

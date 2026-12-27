@@ -50,7 +50,7 @@ select pg_temp.run('call_unclaimed', pg_temp.t('25 hours'));
 select is(pg_temp.a('call_unclaimed:76130000-0000-4000-8000-000000000001'), '1 1 05 high C1 call with no owner: OPP-T1', '... raised once at 24 hours, to the Head of Sales');
 select is(pg_temp.a('call_unclaimed:76130000-0000-4000-8000-000000000002'), '0 0', '... a sales call is not one of its kinds');
 select pg_temp.run('call_unclaimed', pg_temp.t('28 hours'));
-select is(pg_temp.told('call_unclaimed:76130000-0000-4000-8000-000000000001'), '02 alert_escalated, 05 alert_raised', '... the Business Head after 4 hours');
+select is(pg_temp.told('call_unclaimed:76130000-0000-4000-8000-000000000001'), '02 alert_escalated, 05 call_claim_needed', '... the Business Head after 4 hours');
 update public.calls set owner_id = pg_temp.p(8) where id = '76130000-0000-4000-8000-000000000001';
 select pg_temp.run('call_unclaimed', pg_temp.t('29 hours'));
 select is(pg_temp.a('call_unclaimed:76130000-0000-4000-8000-000000000001'), '0 1', '... cleared when someone takes it');

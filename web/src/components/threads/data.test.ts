@@ -8,6 +8,7 @@ import {
   loadRemarksList,
   markRead,
   MESSAGE_PAGE,
+  recordRef,
   unreadRemarkCount,
 } from "./data";
 import type { ConversationKey } from "./model";
@@ -494,5 +495,35 @@ describe("readAll", () => {
           : { data: null, error: { code: "57014" } };
       }),
     ).toBeNull();
+  });
+});
+
+describe("what the address of a record needs (audit S-7)", () => {
+  const ID = "a0000000-0000-4000-8000-000000000002";
+  it("reads the brand's slug, the deal's and the project's code, and the campaign of a creator in it", async () => {
+    rest = fakeRest({
+      brands: [{ id: "b1", slug: "demo-foods" }],
+      opportunities_public: [{ id: "o1", code: "OPP-1" }],
+      projects: [{ id: "p1", code: "PRJ-1" }],
+      campaign_creators: [{ id: ID, campaign_id: "c1" }],
+    });
+    const ref = (
+      record_type: string,
+      record_id: string | null,
+      anchor: string | null = null,
+    ) => recordRef({ record_type, record_id, anchor });
+    expect(await ref("brand", "b1")).toEqual({
+      slug: "demo-foods",
+      campaign: null,
+    });
+    expect(await ref("brand", "b1", `campaign_creator:${ID}`)).toEqual({
+      slug: "demo-foods",
+      campaign: "c1",
+    });
+    expect(await ref("opportunity", "o1")).toEqual({ code: "OPP-1" });
+    expect(await ref("project", "p1")).toEqual({ code: "PRJ-1" });
+    expect(await ref("project", "none")).toEqual({ code: null });
+    expect(await ref("meeting", "m1")).toEqual({});
+    expect(await ref("page", null)).toEqual({});
   });
 });

@@ -131,7 +131,12 @@ function SettingCard({
         <h3 className="font-semibold break-words">{words.label}</h3>
         <p className="max-w-3xl text-sm break-words">{words.meaning}</p>
       </div>
-      {row.can_edit ? (
+      {words.fixed ? (
+        <p className="max-w-3xl text-sm break-words" data-fixed="">
+          <span className="font-medium">Fixed: </span>
+          {words.fixed}
+        </p>
+      ) : row.can_edit ? (
         <SettingForm
           settingKey={row.key}
           label={words.label}
@@ -151,7 +156,7 @@ function SettingCard({
             <dd className="inline">{words.affects}</dd>
           </div>
         ) : null}
-        {row.in_use ? null : (
+        {row.in_use || words.fixed ? null : (
           <div>
             <dt className="text-foreground inline font-medium">
               Not used yet:{" "}
@@ -176,7 +181,7 @@ function SettingCard({
               : "never changed since it was set up"}
           </dd>
         </div>
-        {row.can_edit ? null : (
+        {row.can_edit || words.fixed ? null : (
           <div>
             <dt className="text-foreground inline font-medium">
               Who changes it:{" "}

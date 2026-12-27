@@ -163,6 +163,7 @@ function removeTaskData() {
      delete from public.reviews where record_type = 'task' and record_id in (select id from e2e14_tasks);
      delete from public.task_events where task_id in (select id from e2e14_tasks);
      delete from public.tasks where id in (select id from e2e14_tasks);
+     delete from public.notifications where recipient_id in (:'lead', :'worker') or actor_id in (:'lead', :'worker');
      create temp table e2e14_templates as select id from public.task_templates where name like 'E2E14%';
      delete from public.task_events where task_id in (
        select id from public.tasks where template_id in (select id from e2e14_templates));
@@ -341,7 +342,21 @@ test.describe("F8 tasks", () => {
       ),
     ).toBe(`${LEAD.person} ${WORKER.person} assigned`);
 
-    // 2. The assignee finds it in My tasks and works it through to submitted.
+    // 2. The assignee's bell says so (docs/03 §6), and they find it in My tasks and work it through to submitted.
+    await worker.goto("/tasks");
+    await expect(
+      worker.locator("[data-notification-bell][data-live]"),
+    ).toHaveCount(1, { timeout: 15_000 });
+    await worker.locator("[data-notification-bell]").click();
+    const bell = worker.locator("[data-bell-window]");
+    await bell
+      .getByRole("button", {
+        name: new RegExp(`${LEAD.display} gave you a task: ${key} · ${TITLE}`),
+      })
+      .first()
+      .click();
+    await bell.getByRole("link", { name: "Go to", exact: true }).click();
+    await expect(worker).toHaveURL(new RegExp(`/tasks/${key}$`));
     await worker.goto("/tasks");
     const row = worker.locator(`tr[data-task-key="${key}"]`);
     await expect(row).toContainText(TITLE);
@@ -450,6 +465,17 @@ test.describe("F8 tasks", () => {
       ),
     ).toBe(
       "acknowledged,in_progress,submitted,changes_requested,in_progress,submitted,approved",
+    );
+
+    // Each step told the one who had to act next, and nobody about their own (docs/03 §6).
+    expect(
+      localSql(
+        `select string_agg(case n.recipient_id when :'lead'::uuid then 'lead' else 'worker' end || ' ' || n.kind, ', ' order by n.created_at)
+         from public.notifications n where n.record_type = 'task' and n.record_id = :'id';`,
+        { id: taskId, lead: LEAD.person },
+      ),
+    ).toBe(
+      "worker task_assigned, lead task_submitted, worker task_returned, lead task_submitted, worker task_approved",
     );
 
     // 7. A task approved at its first review gets first_pass true (same rules, through task_move).

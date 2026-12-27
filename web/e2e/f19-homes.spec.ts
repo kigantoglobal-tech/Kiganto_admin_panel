@@ -172,6 +172,19 @@ function unlink(who: Person) {
   }
 }
 
+/**
+ * The seeded people have used the panel for two weeks, or have never signed in:
+ * nobody owes an update from before the first sign-in (work.in_panel_on).
+ */
+function seededInPanel(since: "two weeks" | "never") {
+  localSql(
+    `update public.people
+     set first_sign_in_at = case when :'since' = 'two weeks' then now() - interval '14 days' end
+     where id::text like 'a0000000-%' and auth_user_id is null;`,
+    { since },
+  );
+}
+
 /** One query as the linked person (role authenticated, their JWT subject): RLS decides, as on the page. */
 function sqlAs(who: Person, query: string): string {
   const out = localSql(
@@ -350,6 +363,7 @@ test.describe("P1-T19 role homes", () => {
     request,
   }) => {
     const hr = byRole("hr");
+    seededInPanel("two weeks");
     const page = await openHome(browser, request, hr);
     try {
       expect(await shown(page, "my-overdue")).toBe(
@@ -381,6 +395,7 @@ test.describe("P1-T19 role homes", () => {
     } finally {
       await page.context().close();
       unlink(hr);
+      seededInPanel("never");
     }
   });
 });

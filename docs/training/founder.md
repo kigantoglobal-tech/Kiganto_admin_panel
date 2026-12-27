@@ -30,7 +30,7 @@ You get a message whenever the amount of a deal changes or is below our minimum.
 
 ## Two things only you can do
 
-**9. Approve a new HR person.** HR reads everyone's private details, so when the Business Head makes somebody HR, it waits for you: **Waiting for my decision**, **Approve** or **Decline** with a reason. Until then the person keeps the role they had. Nobody can approve in your place, not even whoever covers for you. If you give the role yourself, it holds at once.
+**9. Approve a new HR person.** HR reads everyone's private details, so when the Business Head makes somebody HR, it waits for you: **Waiting for my decision**, **Approve** or **Decline** with a reason. Until then the person keeps the role they had. Nobody can approve in your place, not even whoever covers for you. If you give the role yourself, it holds at once. So you load the file of people at the start: without the four who are in the panel already, managers above their people, and nobody under HR, Finance or an Account Manager ([docs/12](../12-production-setup.md), part 10).
 
 **10. Requests about the Business Head.** People can write to you alone: **People**, **HR requests**. The message in your bell names nobody and says nothing of the content. Answer it with **Start** and **Mark answered**. **Give it to HR** only when HR has to act: from then on HR and the Business Head read all of it, it cannot be taken back, and the person is told.
 

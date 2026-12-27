@@ -5,7 +5,7 @@
 -- 14 admin. 15 covers for the Founder, 16 for the Business Head, 17 for HR, in everything; and the Business Head covers for
 -- the Founder. Fictional rows only (G-13), rolled back.
 begin;
-select plan(113);
+select plan(126);
 
 create function pg_temp.p(n int) returns uuid language sql immutable as $$ select ('a0000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
 create function pg_temp.f(n int) returns uuid language sql immutable as $$ select ('75000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
@@ -20,6 +20,16 @@ begin
   execute 'set local role authenticated';
   begin execute q; get diagnostics c = row_count; res := 'done ' || c;
   exception when others then res := sqlstate || ': ' || sqlerrm; end;
+  execute 'reset role'; perform set_config('request.jwt.claims', '', true);
+  return res;
+end $$;
+-- as_f: the first value a person of this file reads.
+create function pg_temp.as_f(n int, q text) returns text language plpgsql as $$
+declare res text;
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', ('75000000-0000-4000-8000-' || lpad(n::text, 12, '0')), 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  begin execute q into res; exception when others then res := sqlstate || ': ' || sqlerrm; end;
   execute 'reset role'; perform set_config('request.jwt.claims', '', true);
   return res;
 end $$;
@@ -225,10 +235,50 @@ select is(pg_temp.val(2, format('select count(*) from public.audit_log where rec
 select is(pg_temp.kpi(), (select k from was), 'and KPI HR-05 does not count what HR got late');
 select matches(pg_temp.act(1, format('select public.give_request_to_hr(%L, now())', pg_temp.f(70))), '^42501', 'there is no second time, and no way back');
 
+-- =====================================================================================================
+-- C. The day does not move (P5-T01, M-1): the Business Head may change the time zone, and nobody comes back by it
+-- =====================================================================================================
+-- 240 is written as HR after their last day; 241 is HR and their last day was yesterday; 242 is an employee of the same kind;
+-- 243 leaves today. 244 had a cover from the Founder, a place in a brand's team and a grant, all until yesterday.
+select is(pg_temp.act(2, format('insert into public.people (id, work_email, full_name, role, unit_id, department_id, manager_id, joined_on, exit_on, employment_status) values (%L, ''t215.p240@kigantoglobal.test'', ''T215 P240'', ''hr'', %L, %L, %L, %L, %L, ''active'')',
+  pg_temp.f(240), pg_temp.unit('shared'), pg_temp.dept('finance'), pg_temp.p(2), pg_temp.today() - 90, pg_temp.today() - 1)), 'done 1', 'the Business Head adds somebody as HR after their last day');
+select is(pg_temp.is_now(pg_temp.f(240)), 'employee active nothing waits', 'they are an Employee');
+insert into public.people (id, work_email, full_name, role, unit_id, department_id, manager_id, joined_on, exit_on, employment_status)
+select pg_temp.f(n), 't215.p' || n || '@kigantoglobal.test', 'T215 P' || n, r::public.app_role, pg_temp.unit('shared'), pg_temp.dept('finance'), pg_temp.p(2), pg_temp.today() - 400, pg_temp.today() + d, 'notice'
+from (values (241, 'hr', -1), (242, 'employee', -1), (243, 'employee', 0), (244, 'employee', null)) v(n, r, d);
+update public.people set auth_user_id = id where id in (select pg_temp.f(n) from generate_series(240, 244) n);
+insert into public.brands (id, slug, name, kind, status, account_manager_id) values (pg_temp.f(245), 't215-brand', 'T215 Brand', 'client', 'active', pg_temp.p(8)), (pg_temp.f(246), 't215-brand-2', 'T215 Brand 2', 'client', 'active', pg_temp.p(8));
+insert into public.brand_members (brand_id, person_id, role_on_brand, from_date, to_date) values (pg_temp.f(245), pg_temp.f(244), 'executor', pg_temp.today() - 9, pg_temp.today() - 1);
+insert into public.access_grants (person_id, scope_type, scope_id, reason, granted_by, expires_at) values (pg_temp.f(244), 'brand', pg_temp.f(246), 'T215', pg_temp.p(1), (pg_temp.today())::timestamp at time zone 'Asia/Kolkata');
+insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on, covers) values (pg_temp.p(1), pg_temp.f(244), pg_temp.today() - 9, pg_temp.today() - 1, '{approvals,alerts,remarks}');
+-- What each of them can do, in the zone as it is.
+create function pg_temp.reach() returns text language sql as $$
+  select string_agg(coalesce(pg_temp.as_f(n, 'select public.my_role()'), 'nobody') || ' ' || pg_temp.as_f(n, 'select count(*) from public.people_private_public'), ', ' order by n)
+         || ' | brands ' || pg_temp.as_f(244, format('select count(*) from public.brands where id in (%L, %L)', pg_temp.f(245), pg_temp.f(246)))
+         || ' cover ' || pg_temp.as_f(244, format('select public.delegated_to_me(%L, ''approvals'')', pg_temp.p(1)))
+         || ' told ' || (pg_temp.f(244) = any (access.delegates_of(pg_temp.p(1), 'approvals')))
+  from generate_series(240, 243) n;
+$$;
+select is(pg_temp.reach(), 'nobody 0, nobody 0, nobody 0, employee 0 | brands 0 cover false told false', 'yesterday is over for all of them, and who leaves today still works');
+select is(pg_temp.act(2, format('update public.settings set value = %L where key = ''timezone''', to_json(z)::text)) || ' ' || pg_temp.reach(), 'done 1 nobody 0, nobody 0, nobody 0, employee 0 | brands 0 cover false told false', 'the same after the Business Head sets the time zone to ' || z)
+from unnest(array['Pacific/Honolulu', 'Pacific/Pago_Pago', 'Pacific/Kiritimati']) z;
+select is(pg_temp.act(2, format('update public.people set exit_on = null, employment_status = ''active'' where id = %L', pg_temp.f(n))), 'done 1', 'brought back in another zone: ' || n) from unnest(array[240, 241]) n;
+select is(pg_temp.is_now(pg_temp.f(240)) || ', ' || pg_temp.is_now(pg_temp.f(241)), 'employee active nothing waits, employee active pending by 02', 'neither is HR: who was HR waits for the Founder');
+update public.settings set value = '"Asia/Kolkata"' where key = 'timezone';
+
 -- Nobody to read it.
 update public.people set exit_on = pg_temp.today() - 1 where id = pg_temp.p(1);
 select is(pg_temp.but('select public.founder_can_answer()', 'false'), null, 'without a Founder who can sign in the form does not offer it');
 select matches(pg_temp.act(10, format('insert into public.hr_requests (person_id, summary, founder_only) values (%L, ''x'', true)', pg_temp.p(10))), '^P0001: hr_requests: no Founder can sign in now', 'and it is not sent to nobody');
+
+-- A Founder whose sign-in is blocked cannot answer either: for a request, and for who becomes HR (P5-T01, L-8).
+update public.people set exit_on = null where id = pg_temp.p(1);
+insert into auth.users (id, email) values (pg_temp.p(1), 't215.founder@kigantoglobal.test') on conflict (id) do nothing;
+select is(pg_temp.but('select public.founder_can_answer()', 'true'), '1=false', 'back again: the form offers it to the others');
+update auth.users set banned_until = now() + interval '1 day' where id = pg_temp.p(1);
+select is(pg_temp.but('select public.founder_can_answer()', 'false'), null, 'a Founder who is banned cannot sign in: the form does not offer it');
+select matches(pg_temp.act(10, format('insert into public.hr_requests (person_id, summary, founder_only) values (%L, ''x'', true)', pg_temp.p(10))), '^P0001: hr_requests: no Founder can sign in now', 'nor is it sent');
+select matches(pg_temp.act(2, format('select public.set_person_role(%L, ''hr'')', pg_temp.f(240))), '^22023: The Founder approves whoever becomes HR, and no Founder can sign in now', 'and nobody is made HR');
 
 select * from finish();
 rollback;

@@ -3,7 +3,7 @@
 --       held-back marker included; public.digest_claim(p_email_live) is service_role only.
 --   D4  null and malformed values in the claim's live list and in report entries never count as live or sent.
 --   M2  the round 2 starvation probes (S1, S2, S2b, S3) again; the ceiling for email; criticals with an actor
---       stay under the ceiling; system criticals skip the group rule too.
+--       leave the ceiling and keep their own allowance (P5-T01, M-2); system criticals skip the group rule too.
 --   L6  the daily actor caps at their boundaries (push 599/600, WhatsApp 29/30).
 --   L7  the 30-minute wait for critical email and WhatsApp, its exact end; one sync_runs row per channel,
 --       job and hour; the digest with email off (null counts as off).
@@ -220,14 +220,14 @@ select pg_temp.mk('09', 'remark_overdue', 'high', '2027-03-03 16:00', 20, pg_tem
 select is(pg_temp.run('2027-03-03 16:00'), '09:email:40 09:push:40', 'two actors, 20 emails each: 40');
 select pg_temp.mk('09', 'remark_overdue', 'high', '2027-03-03 16:05', 1, pg_temp.p('10'));
 select is(pg_temp.run('2027-03-03 16:05'), '09:push:1', 'the email ceiling (40): a third actor''s email is rate_limited, its push goes');
--- A critical from an actor stays under the ceiling (push 60): 07 and 08 send 30 pushes each to 10.
+-- A critical from an actor goes out over the ceiling (push 60), since P5-T01: 07 and 08 send 30 pushes each to 10.
 select pg_temp.mk('10', 'meeting_invite', 'normal', '2027-03-03 17:00', 30, pg_temp.p('07'));
 select pg_temp.mk('10', 'meeting_invite', 'normal', '2027-03-03 17:00', 30, pg_temp.p('08'));
 select is(pg_temp.run('2027-03-03 17:00'), '10:push:60', 'fixture: 60 pushes to 10');
 select pg_temp.mk('10', 'remark_escalation', 'critical', '2027-03-03 17:05', 1, pg_temp.p('11'));
 select pg_temp.mk('10', 'alert_raised', 'critical', '2027-03-03 17:05');
-select is(pg_temp.run('2027-03-03 17:05'), '10:email:2 10:push:1',
-  'at the push ceiling: the system critical push goes, a user''s critical push is rate_limited (both emails go)');
+select is(pg_temp.run('2027-03-03 17:05'), '10:email:2 10:push:2',
+  'at the push ceiling: the system critical push goes, and a user''s critical one (its own allowance)');
 
 -- ======== L6. daily actor caps at the boundary (Thursday 4 Mar 12:00) ========
 -- 13 caused 599 pushes 2 to 22 hours ago (none in the last hour).

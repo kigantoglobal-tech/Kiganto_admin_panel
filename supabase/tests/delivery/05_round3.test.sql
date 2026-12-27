@@ -5,13 +5,14 @@
 --        burst reaches Monday's digest of a Mon-Fri person, and the Tuesday digest after a Monday holiday;
 --        a digest that was not sent lists them again; at most 10 are listed and marked, the rest follow.
 --   M-2  caps per (recipient, actor); the recipient's hourly ceiling (push 60, email 40); items with no
---        actor count only toward the ceiling; system critical items are never rate-limited.
+--        actor have a ceiling of their own, those of priority high again their own (P5-T01, M-2); system
+--        critical items are never rate-limited.
 --   L-6  a daily per-actor cap (push 600, email 300, WhatsApp 30 in a rolling 24 hours).
 --   L-7  provider off: a sync_runs row (failed) per channel and job per hour, critical items wait 30
 --        minutes for a provider set late, the digest with email off records provider_off.
 -- delivery.* driven with fixed IST times as the owner. Fictional fixtures, all rolled back; no network.
 begin;
-select plan(59);
+select plan(68);
 
 create function pg_temp.ist(t text) returns timestamptz language sql immutable as $$
   select (t::timestamp at time zone 'Asia/Kolkata') $$;
@@ -171,8 +172,12 @@ select pg_temp.mk('05', 'meeting_invite', 'normal', '2027-02-02 13:00', 30, pg_t
 select is(pg_temp.run('2027-02-02 13:00'), '05:push:60', 'two actors, 30 each: 60 pushes to 05');
 select pg_temp.mk('05', 'meeting_invite', 'normal', '2027-02-02 13:10', 12, pg_temp.p('09'));
 select pg_temp.mk('05', 'meeting_invite', 'normal', '2027-02-02 13:10');
-select is(pg_temp.run('2027-02-02 13:10'), '-', 'the recipient ceiling (60 an hour): a third actor''s and a system push are skipped');
-select is(pg_temp.states('05', 'push'), 'sent/mock:60 skipped/rate_limited:13', '13 rate_limited');
+select is(pg_temp.run('2027-02-02 13:10'), '05:push:1', 'the recipient ceiling (60 an hour): a third actor''s pushes are skipped, the system''s goes');
+select is(pg_temp.states('05', 'push'), 'sent/mock:61 skipped/rate_limited:12', '12 rate_limited');
+-- P5-T01, M-2: what people write never uses up what the system needs, nor another person's critical item.
+select pg_temp.mk('05', 'alert_escalated', 'high', '2027-02-02 13:12');
+select pg_temp.mk('05', 'remark_escalation', 'critical', '2027-02-02 13:12', 1, pg_temp.p('09'));
+select is(pg_temp.run('2027-02-02 13:12'), '05:email:2 05:push:2', 'over the ceiling, a system alert of level high goes out, and a third person''s escalation');
 select pg_temp.mk('05', 'alert_raised', 'critical', '2027-02-02 13:15');
 select is(pg_temp.run('2027-02-02 13:15'), '05:email:1 05:push:1', 'a system critical alert still goes out over the ceiling');
 -- Items with no actor are not counted per actor: 35 system pushes to 06 all go (under the ceiling).
@@ -202,10 +207,10 @@ select is(pg_temp.run('2027-02-04 08:01'), '12:email:1 12:push:1', 'once the old
 
 -- ======== D5: held back until a sent digest lists it, whatever its age ========
 -- At most 10 listed and marked; the rest follow in the next sent digest. 05 has 13 capped (above).
-select is(pg_temp.digest('05', '2027-02-03 09:00'), '13/10', 'Wednesday 3 Feb: 05''s 13 held back, 10 listed');
+select is(pg_temp.digest('05', '2027-02-03 09:00'), '12/10', 'Wednesday 3 Feb: 05''s 12 held back, 10 listed');
 select is((select count(*)::int from public.notifications where recipient_id = pg_temp.p('05') and held_back_digest_id is not null),
           10, 'the 10 listed are the 10 marked');
-select is(pg_temp.digest('05', '2027-02-04 09:00'), '3/3', 'Thursday: the other 3');
+select is(pg_temp.digest('05', '2027-02-04 09:00'), '2/2', 'Thursday: the other 2');
 update public.notifications set read_at = pg_temp.ist('2027-02-04 20:00')
 where recipient_id = pg_temp.p('05') and push_detail = 'rate_limited';
 select is(pg_temp.held('05', '2027-02-05 09:00'), 'none', 'read: never listed again');
@@ -280,6 +285,27 @@ select ok((select rows_in from public.sync_runs where job = 'digest' and error l
   'a failed sync_runs row for the digest (rows_in counts the digests not sent)');
 select is((select count(*)::int from delivery.digest_claim(pg_temp.ist('2027-02-18 09:15'), 200) where recipient_id = pg_temp.p('06')), 0,
   'email on again at 09:15: that day''s digest is not sent late');
+
+-- A bad day: 70 system items of priority normal stop at the ceiling; those of priority high have 60 of their own.
+select pg_temp.mk('02', 'meeting_invite', 'normal', '2027-02-17 14:00', 70);
+select is(pg_temp.run('2027-02-17 14:00'), '02:push:60', 'the system too stops at 60 in the hour');
+select pg_temp.mk('02', 'alert_raised', 'high', '2027-02-17 14:05', 70);
+select is(pg_temp.run('2027-02-17 14:05'), '02:push:60', 'and its high ones at 60, whatever the normal ones used');
+select is(pg_temp.run('2027-02-17 14:40'), '02:email:40', 'their emails, half an hour later, at 40');
+-- 100 escalations of one rule and 2 of another, in one hour: one push and one email for each rule.
+insert into public.alerts (id, rule_code, dedupe_key, record_type, owner_id, severity, title, detail, link_path)
+select ('b8a00000-0000-4000-8000-' || lpad(g::text, 12, '0'))::uuid, case when g <= 100 then 'task_blocked' else 'invoice_unpaid' end, 'r3-' || g, 'task', pg_temp.p('08'), 'high', 'R3 alert ' || g, 'x', '/tasks'
+from generate_series(1, 102) g;
+insert into public.notifications (recipient_id, kind, reason, title, link_path, priority, alert_id, group_key, created_at)
+select pg_temp.p(w), 'alert_escalated', 'escalated', 'R3 alert ' || g, '/tasks', 'high', ('b8a00000-0000-4000-8000-' || lpad(g::text, 12, '0'))::uuid, 'alert:' || g, pg_temp.ist('2027-02-17 15:00') - make_interval(secs => g / 1000.0)
+from generate_series(1, 102) g, unnest(array['08', '11']) w;
+select is(pg_temp.run('2027-02-17 15:00'), '08:email:2 08:push:2 11:email:2 11:push:2', '102 escalations of two rules: one push and one email for each rule and recipient');
+select is((select string_agg(title, ', ' order by title) from public.notifications where recipient_id = pg_temp.p('08') and push_state = 'sent' and alert_id is not null), 'R3 alert 1, R3 alert 101', 'the newest of each rule is the one that goes');
+insert into public.notifications (recipient_id, kind, reason, title, link_path, priority, alert_id, created_at)
+select pg_temp.p('08'), 'alert_escalated', 'escalated', 'R3 later', '/tasks', 'high', 'b8a00000-0000-4000-8000-000000000002', pg_temp.ist(t) from unnest(array['2027-02-17 15:30', '2027-02-17 16:10']) t;
+select is(pg_temp.run('2027-02-17 15:30'), '-', 'another one within the hour waits in the inbox');
+select is(pg_temp.run('2027-02-17 16:10'), '08:email:1 08:push:1', 'an hour later the next one goes out');
+select is((select count(distinct group_key)::int from public.notifications where recipient_id = pg_temp.p('08') and alert_id is not null), 102, 'in the inbox each alert keeps its own line');
 
 select * from finish();
 rollback;

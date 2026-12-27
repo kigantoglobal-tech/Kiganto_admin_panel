@@ -170,7 +170,7 @@ select matches(pg_temp.act(n, format('insert into public.performance_reviews (pe
 insert into public.performance_reviews (id, person_id, cycle, reviewer_id, due_on, score, strengths)
 select pg_temp.f(180 + n), pg_temp.p(n), '2025-Q2', pg_temp.p(3 - n), pg_temp.today() + 9, 2.5, 'T211-DRAFT-TEXT' from generate_series(1, 2) n;
 create function pg_temp.log_of(p int, n int) returns text language sql as $$
-  select pg_temp.val(p, format('select count(*) || '' '' || count(*) filter (where concat_ws('' '', before::text, after::text) ~ ''T211-DRAFT-TEXT'') from public.audit_log where record_id = %L', pg_temp.f(n)));
+  select pg_temp.val(p, format('select count(*) || '' '' || count(*) filter (where concat_ws('' '', before::text, after::text) ~ ''T211-DRAFT-TEXT'') from (select l.id, l.table_name, l.record_id, l.at, i.before, i.after from public.audit_log l cross join lateral public.audit_images(array[l.id]) i) a where record_id = %L', pg_temp.f(n)));
 $$;
 select is(pg_temp.log_of(n, 180 + n) || ' / ' || pg_temp.log_of(3 - n, 180 + n), '0 0 / 1 0', 'an unfinished review about them is not in the log of ' || pg_temp.who(n) || '; the other one reads that there is one') from generate_series(1, 2) n;
 select is(pg_temp.val(n, format('select public.can_read_audit_content(%s)', (select max(id) from public.audit_log where record_id = pg_temp.f(180 + n)))), 'false', 'nor by its number to ' || pg_temp.who(n)) from generate_series(1, 2) n;

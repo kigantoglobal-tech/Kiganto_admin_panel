@@ -854,7 +854,8 @@ select is_empty(
      from (values
   -- the rules (department_ids, unit_ids, can_see_brand_row and reach_brands as P1-T07's 20261224203000_07_write_grants
   -- leaves them: no reach for the Portal Admin)
-  ('auth_hooks.person_has_access(uuid)', 'a51e037d46cc608bc339152c3cb51dbe'),
+  ('auth_hooks.person_has_access(uuid)', 'ed7d3a4d74fab8cdb0b7292e08b9f214'),  -- P5-T01: India's day, whatever settings.timezone says
+  ('private.today()', '2b8fe29272b5d474aa2c03e8531b7a16'),
   ('public.can_see_brand_row(uuid, uuid)', 'f515c8749b102414d6aca92212e7c67c'),
   ('public.can_see_page(text)', '41617912e3267650b1ceeb01ec825161'),
   ('public.can_see_project_row(uuid, uuid, uuid, uuid, uuid)', 'c89f25a9ba3d5a0486f274f963e6942c'),

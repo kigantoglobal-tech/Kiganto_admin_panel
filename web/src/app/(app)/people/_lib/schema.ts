@@ -215,6 +215,10 @@ const KNOWN: readonly [RegExp, string][] = [
     /no Founder can sign in now/,
     "It was not sent: no Founder can sign in now, so nobody would read it.",
   ],
+  [
+    /20 requests of one person/,
+    "You have 20 requests that still wait. Withdraw one, or wait for an answer.",
+  ],
   [/HR requests are raised in HRMS/, "Requests to HR are raised in HRMS now."],
   [
     /PAN or Aadhaar number/,

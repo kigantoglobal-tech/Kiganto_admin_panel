@@ -5662,6 +5662,9 @@ isOneToOne: false
               "column_name": string,"kind": string,"table_name": string
             }[]
                            },
+"audit_config_entries":
+{ Args: { "p_key": string,"p_table": string }; Returns: (number)[]
+                           },
 "audit_images":
 { Args: { "p_ids": (number)[] }; Returns: {
               "after": Json,"before": Json,"id": number

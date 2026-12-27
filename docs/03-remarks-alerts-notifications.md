@@ -443,9 +443,10 @@ The table is generated in [`03a-alert-rules.generated.md`](03a-alert-rules.gener
 - **Send caps** limit what goes out by push, email and WhatsApp. An item over a cap is not sent later; it stays in-app and is listed in the person's next digest ("held back").
   - Per recipient and actor, in a rolling hour: push 30, email 20, WhatsApp 5. One person's burst therefore never blocks what others send to the same recipient.
   - Critical items from a person use their own allowance instead: 5 an hour per recipient and actor.
-  - Per recipient, from everyone together, in a rolling hour: push 60, email 40, WhatsApp 10. This is a safety ceiling.
+  - Per recipient, from everyone together, in a rolling hour: push 60, email 40, WhatsApp 10. This is a safety ceiling for what people write. Critical items from a person are not held back by it.
   - Per actor, across all recipients: push 120, email 60, WhatsApp 10 an hour, and push 600, email 300, WhatsApp 30 in a rolling 24 hours.
-  - Items with no actor (system kinds, the alert engine) count only toward the ceiling. System critical items are never rate-limited.
+  - Items with no actor (system kinds, the alert engine) have the same ceiling for themselves: what people write never uses it up, and items of priority high count only one another. System critical items are never rate-limited.
+  - Escalations of one alert rule (and severity) send once per recipient, channel and hour, the newest for all of them. In the inbox each alert keeps its own line.
   - Repeats in one group (one escalation thread, a run of replies) send once per channel per hour.
 - **Held back in the digest.** A held-back item stays in the digest until a sent digest has listed it or the person reads it, however old it is. A Friday burst therefore reaches Monday's digest, or the first digest after a holiday or leave.
 - **Provider off.** A send that falls due while its channel has no live provider is recorded as `provider_off` and never sent later. A critical item first waits 30 minutes for the provider. Each run that meets this writes a failed `sync_runs` row (one per channel per hour) and logs a warning.

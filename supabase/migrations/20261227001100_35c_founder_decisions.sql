@@ -45,7 +45,7 @@ create function private.hr_waits_for_the_founder() returns trigger
   language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   me uuid := public.current_person_id();
-  v_today date := work.local_date(now());
+  v_today date := private.today();
   v_here boolean := new.employment_status is distinct from 'exited' and coalesce(new.exit_on >= v_today, true);
   v_back boolean := false;
   v_post text;
@@ -85,7 +85,9 @@ begin
                          coalesce(new.display_name, new.full_name), v_post);
     end if;
   elsif not v_here then
-    return new;   -- somebody who has left already
+    -- Somebody added after they have left is an Employee, so that no later day makes them HR. Asked for when they are back.
+    new.role := 'employee';
+    return new;
   end if;
   if not exists (select 1 from private.founders() f where f <> new.id) then
     raise exception using errcode = '22023', message = 'The Founder approves whoever becomes HR, and no Founder can sign in now';

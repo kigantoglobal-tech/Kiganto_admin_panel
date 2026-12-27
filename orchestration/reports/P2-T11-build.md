@@ -506,3 +506,31 @@ Changed pins: `access/04` (HR became Portal Admin where the notice is tested), `
 - The person who waits to become HR gets no notice.
 - When requests to HR are switched off in Settings (HRMS), a request about the Business Head cannot be sent in the panel either.
 - When several Founders can sign in, each of them reads such requests and may approve HR.
+
+## P5-T01 fixes
+
+The database half of the P5-T01 review (`P5-T01-security-db.md`). One new migration, `20261227002000_40_security_fixes.sql`, and two lines in `20261227001100_35c_founder_decisions.sql`, which was not merged yet.
+
+- **M-1, the day of access.** `private.today()` is now India's day from the clock alone, whatever `settings.timezone` says. `person_has_access`, covers and places in a team use it, and the 15 functions that write or compare such days (`end_delegation`, `set_person_exit`, `guard_return` and so on). The review proposed the later of the setting's day and India's. That closes the way west only: a zone further east still ends access early. One fixed day cannot be moved either way, and nothing changes while the setting is Asia/Kolkata. Due times, reports and KPIs still follow the setting.
+- **M-1, whoever is added as HR after their last day** is saved as an Employee.
+- **Other settings.** All readers of `settings` were listed. Only `timezone` moved a border of access. `page_owners` decides who answers a page's remarks, not who reads them.
+- **M-2, push and email.** The ceiling (60 and 40 an hour) counts what people write against people only. System items count system items, and those of priority high only one another. Critical items of a person keep their own limit of 5. Escalations of one rule and severity go out once per recipient, channel and hour, the newest for all. This is decided in `delivery.plan` and not by `group_key`, because the inbox makes one line of a group and would hide the other alerts.
+- **L-1, audit log.** `before` and `after` are no longer granted to signed-in people. `config_changes` is a definer function with `can_see_audit_row`, `can_read_audit_content` and today's masks. The audit page filtered on `after->>key` for one setting or alert rule, which would have broken; it now asks the new `audit_config_entries` (the newest 500). `person_changes`, `brand_changes`, `contract_history`, `kpi_changes` and `lead_posts` were definer functions already, with their own checks.
+- **L-2:** `people_private.documents_complete` is masked in the log, in old entries too.
+- **L-3:** no planner statistics are kept of `founder_only`. The estimate of all rows of the table stays, as for every table: HR could compare it with what they see and guess a rough number. Accepted, in docs/04.
+- **L-5:** 20 requests of one person can wait at a time, also in one statement and when one is reopened. A meeting has at most 50 people and 50 guests on every way a signed-in person has.
+- **L-7:** `decide_joiner_setup` refuses when a sheet has no approver. **L-8:** a banned Founder is in `access/05`.
+- **Left as it is:** who is on notice or on leave can be read from `people` (TODO(user question, 2026-12-27), docs/04 §6).
+
+### Numbers
+
+- Database: all 183 test files were run on 153 migrations, 182 pass; `auth/session_check` 10 is the known gap of the private database. After the last change of a test the 120 files of access/, delivery/, alerts/, threads/, handover/, rls/, auth/, calendar/, schema/ and the people, joiner and audit triggers were run again.
+- `access/05` 126 tests (13 more: both ways of M-1; the zones Honolulu, Pago Pago and Kiritimati with leavers, a cover, a place in a team and a grant that ended yesterday; a banned Founder). `access/06_security_fixes` is new, 27 tests. `delivery/05_round3` 68 (9 more).
+- Web: 3,566 tests in 225 files; typecheck, lint, format:check, `clientconst` and `clientserver` pass.
+- Mutants, four, on the database only. Caught: the day follows the setting again (2 tests), a banned Founder counts (3), one ceiling for everything (6). Not caught: `config_changes` without `can_read_audit_content`, because `can_see_audit_row` in the same function refuses the same people.
+- Changed pins: reads of `before` and `after` as a signed-in person go through `audit_images` (`access/04`, `rls/23`, `rls/27`, `threads/10`); `auth_hook` (India's day), `rls/02` (`private.today` may be called by signed-in people, it is only a date), `rls/03` (45 hidden columns), `rls/90` (the checksum of `person_has_access`), `triggers/audit` and `qa_p1t05` (the masked mark), `delivery/qa_p1t12_r3` (a person's critical item goes over the ceiling).
+
+### Not done
+
+- `web/src/types/database.ts` has `audit_config_entries` by hand; regenerate it.
+- The browser tests were not run. PostgREST itself was not asked for an estimate.

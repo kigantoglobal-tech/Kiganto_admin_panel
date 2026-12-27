@@ -1,7 +1,7 @@
--- P5 sales, fix round (20261227180000_47_sales_fixes, P5-round2-sales-review F-1, F-2, F-3, F-6, F-8). Fictional rows in a
+-- P5 sales, fix round (20261227180000_47_sales_fixes, P5-round2-sales-review F-1, F-2, F-3, F-6, F-8; 20261228001000_48_organiser_back, S-3). Fictional rows in a
 -- rolled-back transaction. People (seed): 02 bh, 05 hos, 06 exec, 07 ops, 08 am, 09 tl, 10 emp. 42: a second Sales executive.
 begin;
-select plan(41);
+select plan(47);
 create function pg_temp.p(n int) returns uuid language sql immutable as $$ select ('a0000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
 create function pg_temp.i(p text) returns uuid language sql immutable as $$ select md5('p5salesfix:' || p)::uuid $$;
 create function pg_temp.at(h numeric) returns timestamptz language sql stable as $$
@@ -144,6 +144,32 @@ select is((select gcal_error from public.meetings where id = pg_temp.meeting('h'
 select is(pg_temp.act(10, format('select private.leaver_meeting(%L)', pg_temp.i('k')), true), null, 'who may not change the call learns nothing of its meeting');
 select is(pg_temp.act(10, format('select private.drop_leaver_meeting(%L)', pg_temp.i('k'))), '42501 You cannot plan this call.', 'and cancels nothing');
 select is(pg_temp.act(8, format('select private.drop_leaver_meeting(%L)', pg_temp.i('h'))), '42501 You cannot plan this call.', 'nor does anybody a meeting whose organiser is here');
+
+-- ---- S-3: the organiser has access again ----
+create function pg_temp.marks() returns text language sql volatile as $$
+  select string_agg(x.p || ' ' || coalesce(g.gcal_error, '-'), ', ' order by x.p) from m x join public.meetings g on g.id = x.id where x.p in ('h', 'k', 'n') $$;
+create temp table run (j jsonb);
+create function pg_temp.sync() returns void language sql volatile as $$ delete from run; insert into run select public.calendar_work(true) $$;
+create function pg_temp.sent(x text) returns text language sql volatile as $$
+  select coalesce((select concat_ws(' ', case when (e ->> 'cancelled')::boolean then 'cancelled' else 'planned' end, e ->> 'event_id' = 'ev' || g.id, (e ->> 'starts_at')::timestamptz = g.starts_at,
+                                    (select count(*) from jsonb_array_elements(e -> 'attendees')))
+                   from run, jsonb_array_elements(j -> 'push') e where e ->> 'meeting_id' = g.id::text), 'not sent')
+  from m x join public.meetings g on g.id = x.id where x.p = $1 $$;
+update public.people set employment_status = 'active', exit_on = null, auth_user_id = null where id = pg_temp.p(6);
+select pg_temp.sync() as _ \g /dev/null
+select is(pg_temp.marks() || ' | ' || pg_temp.sent('k'), 'h organiser_left, k organiser_left, n organiser_left | not sent', 'S-3: back, but not signed in yet: Google cannot be told, and the meetings still say so');
+update public.people set auth_user_id = id where id = pg_temp.p(6);
+update public.meetings set starts_at = now() - interval '2 hours', ends_at = now() - interval '1 hour', gcal_error = 'organiser_left' where id = (select id from m where p = 'n');
+update public.meetings set gcal_error = 'organiser_left' where id = (select id from m where p = 'n');
+update public.meetings set gcal_error = 'http_404' where id = pg_temp.meeting('a');
+select pg_temp.sync() as _ \g /dev/null
+select is(pg_temp.marks(), 'h -, k -, n organiser_left', 'S-3: signed in: the mark is gone; one that is over keeps it');
+select is(pg_temp.sent('k'), 'planned t t 2', 'S-3: the same run sends the meeting as it stands now, to its event, with the people of today');
+select is(pg_temp.sent('h'), 'cancelled t t 4', 'S-3: and the one that was replaced is cancelled in Google too');
+select is((select gcal_error from public.meetings where id = pg_temp.meeting('a')), 'http_404', 'S-3: what Google itself refused is not tried again');
+update public.people set employment_status = 'exited' where id = pg_temp.p(6);
+select pg_temp.sync() as _ \g /dev/null
+select is(pg_temp.marks() || ' | ' || pg_temp.sent('k'), 'h organiser_left, k organiser_left, n organiser_left | not sent', 'S-3: gone again before Google answered: marked again');
 
 -- ---- F-8: a call with a meeting stays on its deal ----
 select is(split_part(pg_temp.act(5, format('update public.calls set opportunity_id = %L where id = %L', pg_temp.i('E'), pg_temp.i('a'))), ',', 1), 'P0001 This call has a meeting in the calendar', 'F-8: not to another deal');

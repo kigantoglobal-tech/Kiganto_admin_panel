@@ -63,7 +63,8 @@ comment on function private.could_change_call(uuid, uuid) is
   'P5 sales: may this person, signed in, change this call? False without a login or access.';
 
 -- Who has to book it again: whoever has the call, else the deal's owner, and the Account Manager; only people who can change
--- the call, never whoever took the meeting away. Nobody of them: the Head of Sales.
+-- the call, never whoever took the meeting away. Nobody of them: the Head of Sales, or the
+-- Business Head when a message would not reach them.
 create function private.tell_call_without_meeting(p_call uuid, p_was public.meetings, p_now public.meetings, p_by uuid) returns void
   language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
@@ -82,7 +83,8 @@ begin
   v_manager := coalesce(o.account_manager_id, b.account_manager_id);
   v_people := array_remove(array[v_first, case when v_manager is distinct from p_by and private.could_change_call(v_manager, c.id) then v_manager end], null);
   if cardinality(v_people) = 0 then
-    v_people := array[alerts.sales_owner('{}')];
+    v_first := alerts.sales_owner('{}');
+    v_people := array[case when private.can_be_told(v_first) then v_first else setup.holder('business_head') end];
   end if;
   perform threads.notify('meeting_invite', 'assigned', v_people, p_by,
     'A call needs a new meeting: ' || p_was.title,

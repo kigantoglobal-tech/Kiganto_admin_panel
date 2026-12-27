@@ -99,3 +99,60 @@ ok triggers/sales.test.sql plan=163 ok=163 not_ok=0 errors=0
 F-1 and F-2 have to be settled.
 
 FAIL
+
+---
+
+# Second look (28 Dec 2026)
+
+Tree: `wt/p5-look-c`, f7651393 (joined). Migration `20261227180000_47_sales_fixes.sql` and its pages; the builder's "Fix round" was read only after my own cases. Database: kdb `rvc`, 177 migrations (removed). Same limits as before: the web part from the code only; no build, web tests, browser tests or real Google.
+
+## F-1 to F-8, repeated
+
+| Finding | Now |
+|---|---|
+| F-1 | Fixed. No show, then only "Taken by": the new person is on the meeting, also after the new time |
+| F-2 | Fixed. The one who lost the deal cancels: the call stays planned without a meeting; the deal's new owner and the Account Manager are told, with a link they can open |
+| F-3 | Fixed, from the panel and from Google. Moved to a time that is over: stays no show |
+| F-4 | Fixed. 2,000 tasks without a lead: handed in 2.7 s, reviewer taken off 2.9 s (were 33 and 38). Setting a reviewer on 2,000 waiting tasks took 8.3 s; no page does that |
+| F-5 | Fixed. 10.125 and 0.001 refused; 10.12 and 10.120 accepted |
+| F-6 | Fixed on the form. New meeting, same people, the mover is the organiser; the old one is cancelled and marked `organiser_left` |
+| F-7 | Fixed. With two connections, the approval first: the draft waited, saved nothing, the SOW stayed approved |
+| F-8 | Fixed. Another deal or brand on a call with a meeting is refused |
+
+## Trying to break the fixes
+
+| Tried | Result |
+|---|---|
+| An untied call planned again by two people at once | One saved, the other `{"saved": false}`; one meeting. A second save makes no second one |
+| One person moves the call while the one who lost the deal cancels the meeting | Both go through; the call keeps its new time and is untied |
+| The message to the wrong person | Not found. It goes only to people who can change the call, never to whoever took the meeting away. On a brand whose Account Manager changed: the new one, who can open the brand and the call |
+| `could_change_call` | Only the database owner may run it. `call_change` through `can_see_thread_record` answers a signed-in person about themselves: true for the six roles that may change the call, false for the other eight |
+| A remark on `call_change` or `task_approval` | Refused by `start_thread` (Business Head, Head of Sales) and by a direct insert (Business Head) |
+| Grouping of the reviewer question | 600 mixed tasks (departments, givers, assignees, brands; some worked on by the giver or a head), against the old function asked for each task: handed in 460 messages, reviewers set 204, reviewer off and department changed 195. No difference. From the code: everything `can_write_task` and `can_see_task` read of a task is in the group, and who worked on it is asked for each |
+| The organiser left, and the new time clashes | Nothing saved, nobody told, the old meeting as it was. With a reason: saved, reason kept. The clash shows no title and no id |
+| Google: the same change twice, an old cancellation late, a change to an untied or a dropped meeting | Ignored, or only the meeting changes; the call is right and nobody is asked twice for a new meeting |
+| `draft_sow_line` | Founder, Business Head and Account Manager only. Extra columns (archive, SOW) are not written |
+
+## What is left, all Low
+
+- **S-1. One test of the joined tree fails, so CI will be red.** `notifications/04_message_fixes` #47 expects that nobody signed in can run `work.page_day` and `work.page_time`. Commit a57f5599 opened them on purpose. They only write dates, so that is no risk. Fix: take these two out of the list in #47.
+- **S-2. Nobody is told when the Head of Sales has no login** and neither the call's person, the deal's owner nor the Account Manager can act. The probe wrote no message. `alerts.sales_owner` asks for access, not for a login, and the Business Head is not tried. The deal page still says "Not in the calendar". Fix: take the first of Head of Sales and Business Head for whom `could_change_call` is true.
+- **S-3. `organiser_left` stays when that person gets access back.** The meeting is not sent to Google until somebody changes it. Fix: in `calendar_work`, clear this error once the organiser has access again.
+
+Notes, no change needed:
+- An untied call that is saved without a change invites the person it still belongs to, also when that is who lost the deal or has left. The message could add "and check who takes it".
+- docs/02 F16 says that somebody who lost the deal "can still move or cancel" the meeting. In the panel only cancelling works; moving is refused (42501). In Google both work.
+- The builder writes that nobody signed in can ask `call_change` about somebody else. Whoever may change the call can, through `thread_mention_check` (up to 50 people). As with `task_approval`, that is no secret.
+
+## Test files run
+
+`calendar/01 to 04`, `triggers/performance_terms, sow_line_draft, sales, client_reviews`, `notifications/02, 04`, `threads/01, 08`, `rls/01, 02, 27`.
+
+```
+FAIL notifications/04_message_fixes.test.sql plan=47 ok=46 not_ok=1 errors=0      (#47, S-1)
+kdb summary: files=15 tests=707 failed_files=1
+```
+
+No High or Medium is left. S-1 has to be changed before the merge, or CI stops it.
+
+PASS

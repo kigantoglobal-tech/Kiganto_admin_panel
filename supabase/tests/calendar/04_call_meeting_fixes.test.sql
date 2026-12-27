@@ -1,7 +1,7 @@
 -- P5 sales, fix round (20261227180000_47_sales_fixes, P5-round2-sales-review F-1, F-2, F-3, F-6, F-8). Fictional rows in a
 -- rolled-back transaction. People (seed): 02 bh, 05 hos, 06 exec, 07 ops, 08 am, 09 tl, 10 emp. 42: a second Sales executive.
 begin;
-select plan(40);
+select plan(41);
 create function pg_temp.p(n int) returns uuid language sql immutable as $$ select ('a0000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
 create function pg_temp.i(p text) returns uuid language sql immutable as $$ select md5('p5salesfix:' || p)::uuid $$;
 create function pg_temp.at(h numeric) returns timestamptz language sql stable as $$
@@ -97,6 +97,10 @@ select pg_temp.told() as _ \g /dev/null
 select is(pg_temp.cancel(6, 'd') || ' ' || pg_temp.both('d') || ' ' || pg_temp.told(), 'ok 1 scheduled 24.0 | no meeting 08 A call needs a new meeting: C1 call: SF Foods, 08 Cancelled: C1 call: SF Foods',
   'whoever has the call and may change it is the one who is told');
 select is(pg_temp.cancel(6, 'e') || ' ' || pg_temp.both('e') || ' ' || pg_temp.told(), 'ok 1 scheduled 26.0 | no meeting 05 A call needs a new meeting: C1 call: SF Other', 'a deal with nobody: the Head of Sales');
+update public.people set auth_user_id = null where id = pg_temp.p(5);
+select private.tell_call_without_meeting(pg_temp.i('e'), x, x, pg_temp.p(6)) as _ from public.meetings x where x.id = (select id from m where p = 'e') \g /dev/null
+select is(pg_temp.told(), '02 A call needs a new meeting: C1 call: SF Other', 'the Head of Sales has no login: the Business Head');
+update public.people set auth_user_id = id where id = pg_temp.p(5);
 -- From Google Calendar nobody is signed in: the organiser decides.
 create function pg_temp.google(x text, p_what text) returns text language plpgsql as $$
 begin

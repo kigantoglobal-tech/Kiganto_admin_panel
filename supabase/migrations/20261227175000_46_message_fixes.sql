@@ -36,7 +36,8 @@ create function work.page_time(p_at timestamptz) returns text
 $$;
 comment on function work.page_time(timestamptz) is
   'A time as the pages write it: "Fri 5 Mar, 6:30 pm", with the year when it is not this year.';
-revoke all on function work.page_day(date), work.page_time(timestamptz) from public, anon, authenticated, service_role;
+revoke all on function work.page_day(date), work.page_time(timestamptz) from public, anon;
+grant execute on function work.page_day(date), work.page_time(timestamptz) to authenticated, service_role;  -- as every helper of work
 
 select pg_temp.patch_notify_fixes('private.tell_about_tasks(text, uuid, uuid[], uuid, text)',
   'to_char(t.due_at at time zone work.time_zone(), ''FMDy FMDD Mon, HH24:MI'')', 'work.page_time(t.due_at)');

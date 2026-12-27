@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { RecordIcon } from "./Conversation";
 import {
   fetchBadges,
+  LIST_LIMIT,
   type ListData,
   loadRemarksList,
   unreadRemarkCount,
@@ -239,8 +240,19 @@ export function RemarksList({
             })}
           </ul>
         )}
+        {data?.cut ? <CutNote /> : null}
       </div>
     </div>
+  );
+}
+
+/** The list ends at LIST_LIMIT remarks: it says so, whatever the filter shows (G-10). */
+export function CutNote() {
+  return (
+    <p className="text-muted-foreground px-3 py-2 text-xs">
+      Only the {LIST_LIMIT} remarks with the newest activity are looked at here.
+      Older ones are on their record.
+    </p>
   );
 }
 

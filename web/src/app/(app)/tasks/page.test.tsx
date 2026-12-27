@@ -8,6 +8,7 @@ const requireMe = vi.fn();
 vi.mock("@/lib/auth/require-me", () => ({ requireMe: () => requireMe() }));
 const loadTaskList = vi.fn();
 vi.mock("./_lib/data", () => ({
+  LIST_LIMIT: 3,
   loadTaskList: (...args: unknown[]) => loadTaskList(...args),
 }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
@@ -108,6 +109,29 @@ describe("/tasks", () => {
     render(await TasksPage(params({ view: "team" })));
     expect(screen.getByRole("link", { name: "KG-1001" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "New task" })).toBeInTheDocument();
+  });
+
+  it("says so when there are more tasks than it shows (P5-T01 M-1)", async () => {
+    requireMe.mockResolvedValue(meFor("team_lead", "social_media"));
+    const many = [1, 2, 3].map((n) => ({
+      ...ROW,
+      id: `d0000000-0000-4000-8000-00000000001${n}`,
+      key: `KG-101${n}`,
+    }));
+    loadTaskList.mockResolvedValue(many);
+    render(await TasksPage(params({ view: "team" })));
+    expect(
+      screen.getByText("Only the 3 tasks due first are shown."),
+    ).toBeInTheDocument();
+    cleanup();
+    render(await TasksPage(params({ view: "team", finished: "1" })));
+    expect(
+      screen.getByText("Only the 3 tasks due last are shown."),
+    ).toBeInTheDocument();
+    cleanup();
+    loadTaskList.mockResolvedValue(many.slice(1));
+    render(await TasksPage(params({ view: "team" })));
+    expect(screen.queryByText(/^Only the/)).toBeNull();
   });
 
   it("shows a brand the viewer cannot read as Brand hidden, no brand as Internal (G-10)", async () => {

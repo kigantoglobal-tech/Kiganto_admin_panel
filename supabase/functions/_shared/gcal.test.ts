@@ -72,6 +72,8 @@ function google(events: Answer[], tokens: Answer[] = [{ status: 200 }]) {
   let e = 0;
   const fn = (url: string, init: RequestInit): Promise<Response> => {
     calls.push({ url: new URL(url), method: init.method ?? "GET", init });
+    // Every call carries a secret or a token: a redirect would take it to another address (P5-T01 L-5).
+    assertEquals(init.redirect, "error");
     const isToken = url === GOOGLE_TOKEN_URL;
     if (!isToken && !url.startsWith(GCAL_EVENTS_URL)) return Promise.reject(new Error("unexpected URL"));
     const a = isToken ? tokens[Math.min(t++, tokens.length - 1)] : events[Math.min(e++, events.length - 1)];

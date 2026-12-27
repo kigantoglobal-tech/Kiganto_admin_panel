@@ -7,6 +7,7 @@ import {
 import type { Option } from "@/app/(app)/tasks/_components/BlockerForms";
 import { requireMe } from "@/lib/auth/require-me";
 import type { EnumValue } from "@/lib/enums";
+import { readAll } from "@/lib/supabase/read-all";
 import { createClient } from "@/lib/supabase/server";
 import { isTop, TOP_ROLES } from "@/lib/top";
 import {
@@ -431,14 +432,16 @@ const ENTRY =
 export async function loadEntries(campaignId: string): Promise<Entry[] | null> {
   await requireMe();
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("campaign_creators")
-    .select(ENTRY)
-    .eq("campaign_id", campaignId)
-    .order("created_at")
-    .limit(500);
-  if (error || !data) return null;
-  return data as unknown as Entry[];
+  const found = await readAll((from, to) =>
+    supabase
+      .from("campaign_creators")
+      .select(ENTRY)
+      .eq("campaign_id", campaignId)
+      .order("created_at")
+      .order("id")
+      .range(from, to),
+  );
+  return found && (found.rows as unknown as Entry[]);
 }
 
 export async function loadEntry(

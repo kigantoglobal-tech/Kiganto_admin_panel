@@ -1,4 +1,5 @@
 import type { AppRole } from "@/lib/enums";
+import { readAll } from "@/lib/supabase/read-all";
 import type { createClient } from "@/lib/supabase/server";
 import {
   formFromRow,
@@ -84,7 +85,14 @@ export async function loadPanelOptions(
         .order("full_name"),
       supabase.rpc("joiner_scope_options"),
       supabase.from("settings").select("value").eq("key", "joiner_tools"),
-      supabase.from("policy_acknowledgements").select("policy").limit(500),
+      // One row per person and policy: every one, or a policy would be missing.
+      readAll((from, to) =>
+        supabase
+          .from("policy_acknowledgements")
+          .select("policy")
+          .order("id")
+          .range(from, to),
+      ),
       supabase
         .from("role_profiles")
         .select("role, capacity_points_per_week, daily_update_required"),
@@ -133,7 +141,7 @@ export async function loadPanelOptions(
         : [];
     }),
     policies: [
-      ...new Set((policies.data ?? []).map((p) => p.policy).filter(Boolean)),
+      ...new Set((policies?.rows ?? []).map((p) => p.policy).filter(Boolean)),
     ].sort(),
     roleProfiles: (profiles.error ? [] : (profiles.data ?? [])).map((p) => ({
       role: p.role,

@@ -108,6 +108,32 @@ describe("JoinersTable", () => {
     expect(document.querySelectorAll("[data-badge]").length).toBe(1);
   });
 
+  it("says how many finished joiners are left out (P5-T01 L-6)", () => {
+    const table = (rows: JoinerRow[], finished: number) => {
+      cleanup();
+      render(
+        <JoinersTable
+          rows={rows}
+          finished={finished}
+          departments={[]}
+          today="2026-12-24"
+          selectedId={null}
+        />,
+      );
+    };
+    table([DRAFT], 2);
+    expect(
+      screen.getByText(
+        "2 joiners have finished everything and started over 30 days ago: they are in the Directory.",
+      ),
+    ).toBeTruthy();
+    table([DRAFT], 0);
+    expect(screen.queryByText(/finished everything/)).toBeNull();
+    table([], 1);
+    expect(screen.getByText("No open joiners")).toBeTruthy();
+    expect(screen.getByText(/1 joiner has finished everything/)).toBeTruthy();
+  });
+
   it("says so when there are no joiners", () => {
     render(
       <JoinersTable

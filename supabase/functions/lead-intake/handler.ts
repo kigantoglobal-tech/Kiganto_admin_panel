@@ -14,6 +14,7 @@
 // A secret that is missing or shorter than 32 characters turns its route off (fail closed).
 
 import { json, MIN_SECRET_LENGTH, sameSecret } from "../_shared/auth.ts";
+import { readBody } from "../_shared/http.ts";
 import type { MetaLeads } from "./meta.ts";
 import { type Lead, oneLine, paragraphs, readable } from "./text.ts";
 
@@ -68,31 +69,6 @@ export function signedBytes(t: number, body: Uint8Array): Uint8Array<ArrayBuffer
   const out = new Uint8Array(head.length + body.length);
   out.set(head);
   out.set(body, head.length);
-  return out;
-}
-
-/** The body, or null as soon as it is larger than `limit`, whatever Content-Length says. */
-export async function readBody(req: Request, limit: number): Promise<Uint8Array<ArrayBuffer> | null> {
-  if (Number(req.headers.get("content-length") ?? "0") > limit) return null;
-  const parts: Uint8Array[] = [];
-  let size = 0;
-  const reader = req.body?.getReader();
-  while (reader) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.length;
-    if (size > limit) {
-      await reader.cancel().catch(() => {});
-      return null;
-    }
-    parts.push(value);
-  }
-  const out = new Uint8Array(size);
-  let at = 0;
-  for (const part of parts) {
-    out.set(part, at);
-    at += part.length;
-  }
   return out;
 }
 

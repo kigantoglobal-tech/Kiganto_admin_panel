@@ -35,7 +35,6 @@ export const GOOGLE_OFF_MESSAGE =
 export const AUTH_UNREACHABLE_MESSAGE =
   "Could not reach the sign-in service. Check your connection and try again.";
 
-/** The provider's own error, shown as it is. */
-export function signInStartFailedMessage(detail: string): string {
-  return `Google sign-in could not start: ${detail}`;
-}
+/** Never the provider's own words: they are for developers, and could name what is set up here. */
+export const SIGN_IN_START_FAILED_MESSAGE =
+  "Google sign-in could not start. Try again. If it keeps failing, contact IT.";

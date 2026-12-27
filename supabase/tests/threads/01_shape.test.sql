@@ -189,15 +189,16 @@ select results_eq(
 -- this migration computed. These are its only call sites, and the two N13 checks reach it only through
 -- threads.record_readers (everyone with access), never with the people they were asked about.
 -- P5 notify fixes: private.could_approve_task asks it about people the task trigger worked out (private.review_goes_to:
--- lead, giver, managers); nobody signed in may call either.
+-- lead, giver, managers); nobody signed in may call either. P5 sales fixes: private.could_change_call, about the organiser of
+-- a call's meeting and the people who have the call or its deal; the same.
 select results_eq(
   $$ select n.nspname::text collate "default" || '.' || p.proname::text collate "default"
      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname in ('public', 'private', 'threads', 'auth_hooks', 'work') and p.prokind = 'f'
        and p.prosrc ~ 'person_sees\(' and p.proname <> 'person_sees'
      order by 1 $$,
-  $$ values ('private.could_approve_task'), ('threads.after_thread_insert'), ('threads.default_owner'), ('threads.notify'), ('threads.record_readers') $$,
-  'threads.person_sees is called only by notify (computed recipients), default_owner, the escalation manager, record_readers and who may approve a task');
+  $$ values ('private.could_approve_task'), ('private.could_change_call'), ('threads.after_thread_insert'), ('threads.default_owner'), ('threads.notify'), ('threads.record_readers') $$,
+  'threads.person_sees is called only by notify (computed recipients), default_owner, the escalation manager, record_readers, who may approve a task and who may change a call');
 select is(
   (select count(*)::int from pg_proc p
    where p.oid in ('public.thread_mention_check(text, uuid, text, uuid[])'::regprocedure,

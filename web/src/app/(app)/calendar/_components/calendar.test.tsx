@@ -139,6 +139,16 @@ describe("WeekAgenda", () => {
 describe("meetNote", () => {
   it.each([
     [{ gcal_error: "http_400" }, ON, /did not accept/],
+    [
+      { gcal_error: "organiser_left", meet_url: LINK },
+      ON,
+      /was not changed: the organiser has left/,
+    ],
+    [
+      { gcal_error: "organiser_left", status: "cancelled" as const },
+      ON,
+      /^Still in Google Calendar/,
+    ],
     [{}, ON, /Waiting/],
     [{ gcal_synced_at: "2027-01-01T00:00:00Z" }, ON, /has not made/],
     [{}, null, /^No Meet link$/],

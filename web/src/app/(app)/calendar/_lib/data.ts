@@ -263,11 +263,19 @@ export async function loadOpportunityOptions(): Promise<
   }));
 }
 
+/** meetings.gcal_error when the organiser can no longer sign in (public.calendar_work). */
+export const ORGANISER_LEFT = "organiser_left";
+
 /** What to say about a meeting's Meet link. Never suggests a link that Google has not given. */
 export function meetNote(
   m: Pick<MeetingRow, "status" | "meet_url" | "gcal_synced_at" | "gcal_error">,
   status: CalendarStatus | null,
 ): string | null {
+  // The event stands in the calendar of somebody who left: nobody can change it from here.
+  if (m.gcal_error === ORGANISER_LEFT)
+    return m.status === "cancelled"
+      ? "Still in Google Calendar: the organiser has left, so everyone on it deletes it there"
+      : "Google Calendar was not changed: the organiser has left. Book a new meeting and delete the old one there";
   if (m.status !== "scheduled" || m.meet_url) return null;
   if (m.gcal_error === "http_404" || m.gcal_error === "http_410")
     return "No Meet link: the event is no longer in Google Calendar";

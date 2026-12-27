@@ -168,6 +168,17 @@ export function Calls({
                     )}
                   </p>
                 ) : null}
+                {needsMeeting(call, now) ? (
+                  <p
+                    data-no-meeting=""
+                    className="text-status-attention text-sm"
+                  >
+                    Not in the calendar.
+                    {canEdit
+                      ? " Open the form and save the call to book its meeting."
+                      : ""}
+                  </p>
+                ) : null}
                 <p
                   className={
                     empty.length === 0
@@ -262,6 +273,15 @@ export function Calls({
         />
       ) : null}
     </Section>
+  );
+}
+
+/** Still to come, and without a meeting that goes on (docs/02 F16). */
+function needsMeeting(call: Call, now: Date): boolean {
+  return (
+    ["scheduled", "rescheduled"].includes(call.status) &&
+    Date.parse(call.scheduled_at) > now.getTime() &&
+    (!call.meeting_id || call.meeting?.status === "cancelled")
   );
 }
 

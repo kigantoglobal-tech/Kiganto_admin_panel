@@ -8,6 +8,7 @@ import {
   createSow,
   draftCall,
   draftSow,
+  draftSowLine,
   moveDeal,
   planCall,
   saveCall,
@@ -209,6 +210,32 @@ describe("calls", () => {
     });
     expect(revalidatePath).toHaveBeenCalledWith("/calendar");
   });
+  it("says what is left to do by hand when the organiser of the meeting has left", async () => {
+    answers = [
+      { data: { kind: "c1", notes: {} } },
+      { data: [] },
+      {
+        data: {
+          saved: true,
+          id: "k",
+          updated_at: "u2",
+          organiser_left: { in_google: true, guests: true },
+        },
+      },
+    ];
+    const result = await saveCall(
+      REF,
+      "k",
+      { status: "scheduled", scheduled_at: "2099-01-05T10:30" },
+      "u1",
+    );
+    expect(result).toMatchObject({
+      ok: true,
+      message: expect.stringMatching(
+        /^Call saved\. .*a new meeting is booked.*Google Calendar still shows the old one.*Add the guests again/,
+      ),
+    });
+  });
   it("says who is busy, saves nothing, and sends the reason with what was shown", async () => {
     const clash = {
       person_id: "a1",
@@ -384,6 +411,43 @@ describe("the draft of a SOW (docs/09 §6)", () => {
       expect(calls).toHaveLength(1);
     },
   );
+});
+
+describe("the draft of a SOW line", () => {
+  const values = {
+    service_id: "c9000000-0000-4000-8000-000000000001",
+    deliverable: "Reels",
+  };
+  it("is one step in the database, so no approval can come between", async () => {
+    answers = [{ data: "u2" }];
+    expect(await draftSowLine(REF, "sow", "line", values, "u1")).toMatchObject({
+      ok: true,
+      base: "u2",
+    });
+    expect(calls.map((call) => call.on)).toEqual(["rpc:draft_sow_line"]);
+    expect(step(0, "args")?.[0]).toMatchObject({
+      p_line_id: "line",
+      p_line: { deliverable: "Reels" },
+      p_version: "u1",
+    });
+  });
+  it("says why nothing was saved", async () => {
+    answers = [
+      { data: null },
+      { data: { status: "approved", approved_at: "2027-01-01" } },
+    ];
+    expect(await draftSowLine(REF, "sow", "line", values, "u1")).toMatchObject({
+      error: expect.stringContaining("press Save"),
+    });
+    answers = [
+      { data: null },
+      { data: { status: "draft", approved_at: null } },
+      { data: { updated_at: "u9" } },
+    ];
+    expect(await draftSowLine(REF, "sow", "line", values, "u1")).toMatchObject({
+      error: expect.stringContaining("Someone changed this"),
+    });
+  });
 });
 
 describe("the performance terms of a contract", () => {

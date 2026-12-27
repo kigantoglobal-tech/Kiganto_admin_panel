@@ -169,3 +169,61 @@ The one: `require-me.test.ts`, "data loaders start with requireMe()", for the ne
 ?? web/src/app/(app)/sales/_lib/performance.ts
 ?? web/src/app/(app)/sales/_lib/save-call.ts
 ```
+
+## Fix round (P5-round2-sales-review, F-1 to F-8; on 25091ca7)
+
+New migration `20261227180000_47_sales_fixes.sql`. No new column, no spec change, no wider right. Nothing committed.
+
+| Finding | Now |
+|---|---|
+| F-1 | A no-show call that is handed over changes the people on its meeting |
+| F-2 | Whoever may not change the call cancels or moves only the meeting. The call stays planned, `meeting_id` is empty, and "A call needs a new meeting" goes to whoever has the call, else the deal's owner, and to the Account Manager. From Google nobody is signed in, so the organiser decides. The call says "Not in the calendar" and the next save books a meeting. This replaces the third point under "Left or uncertain" above |
+| F-3 | The meeting of a no-show call gets a time still to come: the call is planned again |
+| F-4 | `private.reviews_go_to` answers once for tasks of the same department, assignee, giver, brand, project, milestone, unit and reviewer; only "did this person work on it" is asked for each task. `review_goes_to` is the same rule for one task |
+| F-5 | More than two decimals are refused in the table and in the import, as on the form |
+| F-6 | A call saved with another time or person, whose organiser has left: the old meeting is cancelled and a new one booked with the same people, by whoever saves. The answer says that Google still shows the old one and whether guests have to be added again. On every other way (one press, handover, cancelled) the sync writes `gcal_error = organiser_left`, and the call, the calendar and the meeting say so |
+| F-7 | `public.draft_sow_line` (invoker) locks the SOW as `approve_sow` does, and saves only while it is a draft |
+| F-8 | A call with a meeting keeps its deal, brand and type |
+
+**Choices inside F-2.** "Whoever has the call" counts only if they can change it: in the review's own case the call still belonged to the person who cancelled. When none of these people can change the call, the Head of Sales is told. An organiser without a login or access counts as somebody who may not change the call, so an event that vanishes with a closed Google account does not cancel the call.
+
+**F-6, what stays.** Guests are not carried over; only people are. `organiser_left` is written when the sync runs with Google connected, so with the sync off nothing is marked (and nothing is in Google).
+
+Functions of others patched in place: `private.work_tasks_tell`, `private.review_goes_to`, `public.can_see_thread_record` (type `call_change`, which nobody signed in can ask about somebody else), `public.calendar_work`. `threads/01_shape` pins who calls `threads.person_sees`: `private.could_change_call` added.
+
+### Tests
+
+New: `calendar/04_call_meeting_fixes` (40), `triggers/sow_line_draft` (9); more in `notifications/04_message_fixes` (43 to 47), `triggers/performance_terms`, and the web tests of sales and calendar.
+
+On a database without the new migration they fail:
+
+```
+FAIL calendar/04_call_meeting_fixes.test.sql plan=40 ok=17 not_ok=23 errors=0
+FAIL triggers/performance_terms.test.sql plan=9 ok=7 not_ok=2 errors=0
+FAIL triggers/sow_line_draft.test.sql plan=9 ok=1 not_ok=6 errors=3
+FAIL notifications/04_message_fixes.test.sql plan=47 ok=22 not_ok=1 errors=50
+# 2,000 tasks: quiet 2035 ms, handed in 33381 ms, reviewer off 30079 ms
+```
+
+With it, the same 2,000 tasks (no lead, on this busy PC): quiet 1611 ms, handed in 2482 ms, reviewer off 2253 ms.
+
+F-7 with two connections: the approval was open for 8 seconds; the draft waited 4 seconds for it, saved nothing, and the SOW stayed approved.
+
+The affected files on a fresh database with the final tree:
+
+```
+kdb summary: files=31 tests=1428 failed_files=0
+```
+
+They are access/06, alerts/09_meeting_conflict and 09_sales_rules, calendar/01 to 04, handover/02 and 03, helpers/00, imports/contracts_holidays and golive, notifications/01 to 04, rls/01, 02, 03, 13, 15, 27, 28, threads/01 and 08, triggers/client_reviews, contract_life, performance_terms, sales, sow_line_draft and tasks_handoffs_p5. The full suite was not run, as asked.
+
+### Web
+
+```
+typecheck 2   src/app/(app)/projects/page.test.tsx(28,7) and (40,9): 'params' does not exist in type '{ searchParams: SearchParams; }'
+lint 0        (0 errors, 4 warnings, none in a file of this branch)
+format:check  All matched files use Prettier code style!
+vitest (sales, reviews, calendar, the source checks):  Test Files 25 passed (25)   Tests 364 passed (364)
+```
+
+The two type errors are not from this round: the file and the page are as they came with the joined p5-round2 (p5-projects' test, p5-shell's page). Left alone and reported. **Not run:** the full web and database suites, the build, any browser test, Google itself.

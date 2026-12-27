@@ -206,3 +206,39 @@ rehearse-install.sh with a fake docker and supabase: runs through; stops for a b
 ```
 
 **Not run by me:** any SQL, `rehearse-install.sh` on a real stack, the new CI step, its real time.
+
+# Part five (2026-12-27): what the go-live rehearsal taught
+
+On e2bf18e1. Documents only, nothing committed. Source: P5-golive-build.md, the migrations 18d and 43, the import function and `golive/messages.txt`.
+
+## Changed
+
+| Subject | Where |
+|---|---|
+| How to fill and save a sheet; what each message means, word for word; 12 checks in 10 minutes; the same file twice | docs/12 part 10, three new headings; short in the README, runbook, business_head, finance, hr, sales_head |
+| Leave out the four people entered by SQL; who can be a manager; addresses of the company | docs/12 parts 9 and 10; README; founder, hr; runbook, Known limits |
+| The day an invoice was issued | docs/12 part 10; README; finance, account_manager; runbook |
+| Two brands with one name are asked about; contacts and deals can come from a file, deals at the first stage | docs/12 part 10; business_head, sales_ops |
+| The check at the end of part 10: a removed holiday no longer counts, and only a file that was checked and never applied does | docs/12 part 10. The rehearsal reads this query out of the page |
+| Alerts of the first days: few and true on day one, the wave of "Get-started steps not done" three working days after signing in | docs/12 parts 12 and 13; start-here, everyone; runbook, Alerts |
+| Who counts as "missing": only from the day of the first sign-in. Who never signs in is named only on the Portal Admin's Home | docs/12 part 13; everyone, hr, portal_admin, team_lead, start-here; runbook, Known limits |
+| The first monthly report and the first invoices to send | docs/12 part 13; account_manager; runbook |
+
+`templates/import/README.md` is written by `spec/spec.py`, so its text was changed there and the file made anew. Nothing else it writes changed.
+
+## To know
+
+- **Not in the rehearsal's report:** a row in contacts, links or deals with one changed cell is a new row for the check (`private.import_row_there` compares every filled cell). So a corrected file after a load gives doubles there. The pages say: correct in the panel.
+- `golive/rehearsal.mjs` still takes "import that failed or waits" out of the answer of the check. The line has another name now and should be 0, so that line does nothing any more. Not changed: not my file, and I run no database.
+- The three questions of the go-live report (never signed in, first report, managers in HR and Finance) are written as the panel does it today.
+
+## Checks
+
+```
+node --test scripts/       tests 103, pass 102, fail 0, skipped 1 (bash -n, on Windows)
+prettier --check           docs/12, runbook, training: clean
+python spec/spec.py        run twice, no further change
+quoted messages            every one found in messages.txt or in the code
+```
+
+**Not run:** `golive/rehearsal.mjs` with the changed query of docs/12 (needs a database). CI runs it.

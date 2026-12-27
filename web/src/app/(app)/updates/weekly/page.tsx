@@ -202,15 +202,15 @@ async function WriteSection({
         <form
           method="get"
           action="/updates/weekly"
-          className="flex flex-wrap items-end gap-2"
+          className="flex max-w-full min-w-0 flex-wrap items-end gap-2"
         >
           {departments.length > 1 ? (
-            <label className="flex flex-col gap-1 text-sm font-medium">
+            <label className="flex max-w-full min-w-0 flex-col gap-1 text-sm font-medium">
               Department
               <select
                 name="dept"
                 defaultValue={dept}
-                className="bg-background h-8 rounded-lg border px-2 text-sm"
+                className="bg-background h-8 max-w-full rounded-lg border px-2 text-sm"
               >
                 {departments.map(([id, label]) => (
                   <option key={id} value={id}>
@@ -222,12 +222,12 @@ async function WriteSection({
           ) : (
             <input type="hidden" name="dept" value={dept} />
           )}
-          <label className="flex flex-col gap-1 text-sm font-medium">
+          <label className="flex max-w-full min-w-0 flex-col gap-1 text-sm font-medium">
             Week
             <select
               name="week"
               defaultValue={week}
-              className="bg-background h-8 rounded-lg border px-2 text-sm"
+              className="bg-background h-8 max-w-full rounded-lg border px-2 text-sm"
             >
               {weeks.map((w) => (
                 <option key={w.week_start} value={w.week_start}>

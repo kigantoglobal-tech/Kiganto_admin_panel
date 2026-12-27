@@ -10915,6 +10915,62 @@
      "pii": false
     },
     {
+     "name": "brand_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "brands",
+     "default": null,
+     "by": [
+      "tl"
+     ],
+     "desc": "Client the tasks are for; one the writer may use",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "instructions",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "tl"
+     ],
+     "desc": "What to do; every task it makes gets a copy",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "due_time",
+     "type": "time",
+     "sql": "time",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "tl"
+     ],
+     "desc": "Time of day the tasks are due, in India; empty is the end of the working day",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "starts_on",
+     "type": "date",
+     "sql": "date",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "tl"
+     ],
+     "desc": "First day; nothing is made for a day before it",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "active",
      "type": "boolean",
      "sql": "boolean",

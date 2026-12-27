@@ -214,6 +214,7 @@ select is(
         'sow_items.guard_sow_items -> guard_sow_items 21',
         'sows.guard_sows -> guard_sows 23',
         'studio_items.guard_studio_items -> guard_studio_items 23',
+        'task_templates.guard_task_templates -> guard_task_templates 23',
         'tasks.guard_tasks -> guard_tasks 23'],
   'the guard triggers (BEFORE ROW; 7 insert, 19 update, 23 insert or update): the list in the 05c header (round 3: alerts out; billing, deliverables, role profiles, synced tables and the stamping guards in; P2-T02: the sales guards, contract_services and sow_items after the row, 21)');
 select is(

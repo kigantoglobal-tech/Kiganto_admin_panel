@@ -967,6 +967,10 @@ Reusable checklists and recurring work (monthly SEO report, onboarding, campaign
 | `service_id` | uuid | imp, → `services` | Team Lead (department head) | Service |
 | `items` | jsonb | required, imp | Team Lead (department head) | [{title, effort, offset_days, reviewer_role}] |
 | `recurrence` | text | imp | Team Lead (department head) | RRULE, e.g. FREQ=MONTHLY;BYMONTHDAY=25 |
+| `brand_id` | uuid | → `brands` | Team Lead (department head) | Client the tasks are for; one the writer may use |
+| `instructions` | text |  | Team Lead (department head) | What to do; every task it makes gets a copy |
+| `due_time` | time |  | Team Lead (department head) | Time of day the tasks are due, in India; empty is the end of the working day |
+| `starts_on` | date |  | Team Lead (department head) | First day; nothing is made for a day before it |
 | `active` | boolean | default `true` | Team Lead (department head) | On or off |
 
 ### blockers

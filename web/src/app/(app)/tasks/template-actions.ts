@@ -11,6 +11,7 @@ import {
   fieldErrors,
   itemsToStore,
   startOf,
+  type Stored,
   type TemplateInput,
   templateSchema,
   type TemplateValues,
@@ -22,7 +23,8 @@ import {
  * policies decide who (G-04). Nothing here makes a task; the nightly job does.
  */
 
-const COLUMNS = "id, name, department_id, service_id, recurrence, items";
+const COLUMNS =
+  "id, name, department_id, service_id, recurrence, items, brand_id, instructions, due_time, starts_on";
 const LIST = "/tasks?tab=templates";
 const REFUSED =
   "You cannot set up recurring work for this department. Its Team Lead or the Business Head does.";
@@ -30,13 +32,26 @@ const FAILED = "This could not be saved. Try again in a moment.";
 const STALE =
   "Nothing was changed. Someone else changed this after the form was filled in, or you can no longer change it. What you typed is still here.";
 
-type DbError = { code?: string } | null;
+type DbError = { code?: string; details?: string; message?: string } | null;
 const words = (error: DbError) =>
   error?.code === "42501"
     ? REFUSED
     : ["23502", "23503", "23514", "22023"].includes(error?.code ?? "")
       ? "Some details are missing or not valid. Check the form and try again."
       : FAILED;
+
+/** The fields guard_task_templates speaks about; its words are plain ones. */
+const GUARDED: Record<string, string> = { brand_id: "brand", due_time: "time" };
+
+function refusal(error: DbError): BrandFormState {
+  const field = error?.code === "22023" && GUARDED[error.details ?? ""];
+  return field && error?.message
+    ? {
+        fields: { [field]: `${error.message}.` },
+        error: "Nothing was saved. Check the marked fields.",
+      }
+    : { error: words(error) };
+}
 
 /** The rule to store; "kept" leaves the stored one, whatever it says. */
 function rule(value: TemplateValues, stored: string | null): string | null {
@@ -67,6 +82,10 @@ export async function saveTemplate(
     name: value.name,
     department_id: value.department,
     service_id: value.service,
+    brand_id: value.brand,
+    instructions: value.instructions,
+    due_time: value.time,
+    starts_on: value.start,
   };
   const supabase = await createClient();
   if (value.id === null) {
@@ -75,11 +94,11 @@ export async function saveTemplate(
       .insert({
         ...row,
         recurrence: rule(value, null),
-        items: itemsToStore(value.tasks, null) as never,
+        items: itemsToStore(value.tasks, null),
         active: true,
-      })
+      } as never)
       .select("id");
-    if (error || !data?.[0]) return { error: words(error) };
+    if (error || !data?.[0]) return refusal(error);
     revalidatePath("/tasks");
     // Away from the empty form, so the same one is not sent twice.
     redirect(`${LIST}&added=${data[0].id}`);
@@ -95,7 +114,8 @@ export async function saveTemplate(
       .eq("id", value.id)
       .maybeSingle();
     if (found.error) return { error: words(found.error) };
-    const now = found.data;
+    const now = found.data as unknown as
+      (Stored & { updated_at: string }) | null;
     if (!now || versionOf(now) !== value.seen)
       return { error: STALE, stale: true };
     // The same row as a moment ago, and still not written: a policy says no.
@@ -106,15 +126,16 @@ export async function saveTemplate(
       .update({
         ...row,
         recurrence: rule(value, now.recurrence),
-        items: itemsToStore(value.tasks, now.items) as never,
-      })
+        items: itemsToStore(value.tasks, now.items),
+      } as never)
       .eq("id", value.id)
       .eq("updated_at", now.updated_at)
       .select(COLUMNS);
-    if (error) return { error: words(error) };
-    if (data?.[0]) {
+    if (error) return refusal(error);
+    const stored = (data as unknown as Stored[] | null)?.[0];
+    if (stored) {
       revalidatePath("/tasks");
-      return { saved: true, stored: { ...startOf(data[0]) } };
+      return { saved: true, stored: { ...startOf(stored) } };
     }
   }
   return { error: FAILED };

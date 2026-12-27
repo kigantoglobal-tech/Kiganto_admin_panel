@@ -3,7 +3,7 @@
 -- HR decided; nobody covers for HR's part; and the sets of the select policy say what the single questions say.
 -- People as in 07_lead_cover: 11 and 15 are HR, 9 the Team Lead of 10, 16 another Team Lead, 17 has no Team Lead.
 begin;
-select plan(50);
+select plan(75);
 create function pg_temp.p(n int) returns uuid language sql immutable as $$ select ('a0000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
 create function pg_temp.i(n int) returns uuid language sql immutable as $$ select ('44800000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
 update public.people set auth_user_id = id where id between pg_temp.p(1) and pg_temp.p(14);
@@ -68,6 +68,21 @@ $$;
 create function pg_temp.hr() returns text language sql as $$
   select coalesce(nullif(array_to_string(array(select x from unnest(string_to_array(pg_temp.decides(1), ' ')) x where x in ('11', '15')), ' '), ''), 'nobody in HR')
 $$;
+create function pg_temp.moved(who int, dept text, boss int) returns text language sql as $$
+  select pg_temp.act(who, format('update public.people set department_id = (select id from public.departments where code = %L), manager_id = %L where id = %L', dept, pg_temp.p(boss), pg_temp.p(10)));
+$$;
+create function pg_temp.status(who int, whose int, st text) returns text language sql as $$
+  select pg_temp.act(who, format('update public.people set employment_status = %L where id = %L', st, pg_temp.p(whose)));
+$$;
+-- Who in HR would be held back for 10 on that day from today.
+create function pg_temp.held(d int) returns text language sql as $$
+  select coalesce(string_agg(distinct right(e.by_person::text, 2), ' '), 'nobody') from private.place_emptied e where e.person_id = pg_temp.p(10) and e.days @> private.today() + d;
+$$;
+-- 9 asked for this leave and the Business Head approved it.
+create function pg_temp.own_leave() returns void language sql as $$
+  insert into public.leave_requests (id, person_id, from_date, to_date, kind, status, created_by, decided_by)
+  values (pg_temp.i(90), pg_temp.p(9), private.today(), private.today() + 2, 'casual', 'approved', pg_temp.p(9), pg_temp.p(2));
+$$;
 select is(pg_temp.ask(1, 10), 'ok', 'the Employee asks; the Team Lead is here');
 select is(pg_temp.hr(), 'nobody in HR', 'HR does not decide');
 
@@ -94,7 +109,9 @@ select is(pg_temp.hr(), '15', 'way 2: 15 decides, not 11');
 rollback to a;
 select is(pg_temp.act(11, format('update public.people set department_id = (select id from public.departments where code = ''ai''), manager_id = %L where id = %L', pg_temp.p(4), pg_temp.p(10))), 'ok', 'way 2: or moves them to a department that nobody leads');
 select is(pg_temp.act(11, format('update public.people set department_id = (select id from public.departments where code = ''tech'') where id = %L', pg_temp.p(10))) || ' ' || pg_temp.hr(), 'ok 15', 'way 2: and on to another one');
-select is(pg_temp.act(2, format('update public.people set department_id = (select id from public.departments where code = ''ai''), manager_id = %L where id = %L', pg_temp.p(3), pg_temp.p(10))) || ' ' || pg_temp.hr(), 'ok 11 15', 'once the Business Head has chosen another department and manager it is not the act of 11 any more');
+select is(pg_temp.act(2, format('update public.people set department_id = (select id from public.departments where code = ''social_media''), manager_id = %L where id = %L', pg_temp.p(9), pg_temp.p(10))) || ' ' ||
+          pg_temp.act(2, format('update public.people set department_id = (select id from public.departments where code = ''ai''), manager_id = %L where id = %L', pg_temp.p(3), pg_temp.p(10))) || ' ' || pg_temp.hr(), 'ok ok 11 15',
+  'the Business Head gives them a team again and takes it away: that is not the act of 11');
 rollback to a;
 
 insert into public.leave_requests (id, person_id, from_date, to_date, kind, status, created_by, decided_by)
@@ -109,6 +126,64 @@ select is(pg_temp.act(11, format('update public.people set employment_status = '
 rollback to b;
 select is(pg_temp.act(11, format('insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on, covers) values (%L, %L, private.today(), private.today(), ''{remarks}'')', pg_temp.p(10), pg_temp.p(7))) || ' ' || pg_temp.hr(), 'ok 15',
   'or writes a cover from the Employee to the stand-in, who then may not decide');
+rollback to a;
+
+-- ================================================================ 1b. The four histories of the second look (N-1)
+update public.people set department_id = (select id from public.departments where code = 'seo'), manager_id = pg_temp.p(16) where id = pg_temp.p(10);
+select is(pg_temp.moved(11, 'social_media', 9), 'ok', 'history 1: long ago 11 moved the Employee from one Team Lead to another');
+do $$ begin perform pg_temp.own_leave(); end $$;
+select is(pg_temp.hr(), '11 15', 'history 1: today the new one is on leave they asked for: 11 decides');
+rollback to a;
+update public.people set manager_id = pg_temp.p(16) where id = pg_temp.p(10);
+select is(pg_temp.moved(11, 'social_media', 9), 'ok', 'history 2: long ago 11 changed only the manager');
+do $$ begin perform pg_temp.own_leave(); end $$;
+select is(pg_temp.hr(), '11 15', 'history 2: 11 decides');
+rollback to a;
+select is(pg_temp.status(15, 9, 'on_leave') || ' ' || pg_temp.status(11, 9, 'active') || ' ' || pg_temp.hr(), 'ok ok nobody in HR', 'history 3: 15 had set the Team Lead on leave, 11 took it back');
+select is(pg_temp.status(11, 9, 'on_leave') || ' ' || pg_temp.hr(), 'ok 15', 'history 3: then 11 sets them on leave again: not 11');
+rollback to a;
+update public.people set department_id = null, manager_id = pg_temp.p(4) where id = pg_temp.p(10);
+select is(pg_temp.moved(11, 'social_media', 9) || ' ' || pg_temp.hr(), 'ok nobody in HR', 'history 4: 11 placed a new person');
+select is(access.ask_waiting(), 0, 'history 4: the Team Lead was asked already');
+select is(pg_temp.act(11, format('update public.people set department_id = null, manager_id = %L where id = %L', pg_temp.p(4), pg_temp.p(10))) || ' ' || pg_temp.hr(), 'ok 15', 'history 4: then 11 takes the department off again: not 11');
+select is(pg_temp.act(15, format('select status from public.decide_access_request(%L, true)', pg_temp.i(1))), 'approved', 'history 4: 15 approves');
+select is(pg_temp.told(pg_temp.i(1), 'access_requested'), '9 done', 'history 4: the Team Lead cannot open it any more, so what they were asked is closed');
+select is((select title || ' / ' || (body ~ '^You were asked on .*\. The person is not in your team any more, so you cannot open it\.$') || ' ' || (record_id is null) || ' ' || link_path from public.notifications where recipient_id = pg_temp.p(9) and kind = 'access_decided'),
+  'Hema C. in HR decided an access request you were asked about / true true /access-requests', 'history 4: and they are told, without the person or the client');
+rollback to a;
+
+-- What takes effect on a later day.
+insert into public.leave_requests (id, person_id, from_date, to_date, kind, status, created_by) values (pg_temp.i(93), pg_temp.p(9), private.today() + 1, private.today() + 3, 'casual', 'pending', pg_temp.p(11));
+select is(pg_temp.act(15, format('update public.leave_requests set status = ''approved'' where id = %L', pg_temp.i(93))), 'ok', '11 filed leave for the Team Lead from tomorrow, 15 approves it');
+select is(pg_temp.held(0) || ', ' || pg_temp.held(1) || ', ' || pg_temp.held(3) || ', ' || pg_temp.held(4), 'nobody, 11 15, 11 15, nobody', 'both count, on the days of that leave');
+rollback to a;
+select is(pg_temp.act(11, format('update public.people set exit_on = private.today() + 2 where id = %L', pg_temp.p(9))), 'ok', '11 writes a last day');
+select is(pg_temp.held(2) || ', ' || pg_temp.held(3) || ', ' || pg_temp.held(300), 'nobody, 11, 11', 'it counts from the day after');
+select is(pg_temp.act(2, format('update public.people set exit_on = null where id = %L', pg_temp.p(9))) || ' ' || pg_temp.held(3), 'ok nobody', 'and no more when the Business Head takes it back');
+rollback to a;
+select is(pg_temp.act(9, format('insert into public.leave_requests (id, person_id, from_date, to_date, kind) values (%L, %L, private.today() + 5, private.today() + 12, ''casual'')', pg_temp.i(92), pg_temp.p(9))) || ' ' ||
+          pg_temp.act(11, format('update public.leave_requests set from_date = private.today() + 1 where id = %L', pg_temp.i(92))) || ' ' ||
+          pg_temp.act(15, format('update public.leave_requests set status = ''approved'' where id = %L', pg_temp.i(92))), 'ok ok ok', 'the Team Lead asks for next week, 11 lets it begin tomorrow, 15 approves');
+select is(pg_temp.held(2) || ', ' || pg_temp.held(5), '11 15, nobody', 'the days they had asked for are nobody''s act in HR');
+rollback to a;
+insert into public.delegations (id, from_person_id, to_person_id, starts_on, ends_on, covers) values (pg_temp.i(81), pg_temp.p(9), pg_temp.p(7), private.today(), private.today() + 3, '{approvals}');
+insert into public.leave_requests (id, person_id, from_date, to_date, kind, status, created_by) values (pg_temp.i(93), pg_temp.p(9), private.today(), private.today() + 3, 'casual', 'pending', pg_temp.p(9));
+select is(pg_temp.act(11, format('select public.end_delegation(%L)', pg_temp.i(81))) || pg_temp.act(11, format('update public.leave_requests set status = ''approved'' where id = %L', pg_temp.i(93))) || ' ' || pg_temp.hr(), 'ok 15',
+  '11 ends the cover first and then approves the leave the Team Lead asked for: not 11');
+rollback to a;
+
+-- One after the other.
+select is(pg_temp.status(2, 9, 'on_leave') || ' ' || pg_temp.moved(11, 'ai', 4) || ' ' || pg_temp.status(2, 9, 'active') || ' ' || pg_temp.hr(), 'ok ok ok 15', 'the Team Lead is away, 11 takes the team off meanwhile: not 11 when the Team Lead is back');
+rollback to a;
+select is(pg_temp.status(15, 9, 'on_leave') || ' ' || pg_temp.moved(11, 'ai', 4) || ' ' || pg_temp.hr(), 'ok ok nobody in HR', 'two in HR, each a part of it: neither');
+rollback to a;
+select is(pg_temp.status(11, 9, 'on_leave') || ' ' || pg_temp.status(2, 9, 'active') || ' ' || pg_temp.status(2, 9, 'on_leave') || ' ' || pg_temp.hr(), 'ok ok ok 11 15', 'filled in between, then emptied by the Business Head: both');
+rollback to a;
+-- One statement for many people.
+insert into public.people (id, work_email, full_name, role, unit_id, department_id, manager_id, employment_status, joined_on)
+select md5('t448' || g)::uuid, 't448m' || g || '@kigantoglobal.test', 'Many ' || g, 'employee', p.unit_id, p.department_id, pg_temp.p(9), 'active', current_date - 10 from generate_series(1, 40) g, public.people p where p.id = pg_temp.p(9);
+select is(pg_temp.act(11, format('update public.people set department_id = null, manager_id = %L where full_name like ''Many %%''', pg_temp.p(4))), 'ok', '11 moves 40 people away from their Team Lead at once');
+select is((select count(distinct person_id)::int from private.place_emptied where by_person = pg_temp.p(11) and days @> private.today()), 40, 'each of them is kept');
 rollback to a;
 
 -- ================================================================ 2. Leave: who asked for it
@@ -202,7 +277,7 @@ end $$;
 select is_empty($$ select a.n, a.id, a.one, a.page, p.can_decide from asked a full join page p using (n, id) where a.one is distinct from (p.id is not null) or a.page is distinct from coalesce(p.can_decide, false) $$,
   'and the page: the same rows, and the button for exactly those who may');
 select ok((select count(*) from seen where n = 11) between 3 and 30 and (select count(*) from asked where page) > 40, 'with something to compare');
-select is_empty($$ select r from unnest('{anon,authenticated,service_role}'::text[]) r where has_table_privilege(r, 'private.place_acts', 'select') or has_table_privilege(r, 'private.place_acts', 'insert')
+select is_empty($$ select r from unnest('{anon,authenticated,service_role}'::text[]) r where has_table_privilege(r, 'private.place_emptied', 'select') or has_table_privilege(r, 'private.place_emptied', 'insert')
   or has_function_privilege(r, 'access.hr_people()', 'execute') $$, 'nobody signed in reads who did what');
 select * from finish();
 rollback;

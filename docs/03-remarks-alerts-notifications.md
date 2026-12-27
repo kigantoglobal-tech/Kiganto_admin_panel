@@ -451,7 +451,7 @@ The **dispatch** edge function runs every minute (pg_cron calling `pg_net`). It 
 ### Leave and access requests
 
 - `access_requested` and `decision_needed` go to whoever decides ([02 F17](02-system-design-flows.md)): the Team Lead (for leave the manager); while a Team Lead is away and nobody stands in, the Business Head and everybody in HR (user decision, 2026-12-27, Q-19). The first decision marks the message of the others done.
-- When HR decided an access request in a Team Lead's place, `access_decided` also goes to the Team Lead and every Business Head, with who decided and until when, and the Team Lead's own message stays open.
+- When HR decided an access request in a Team Lead's place, `access_decided` also goes to the Team Lead and every Business Head, with who decided and until when, and the Team Lead's own message stays open. If the person is not in their team any more, they read only that HR decided a request they were asked about, and their message is closed.
 - Nobody without a login is told anything. Whoever decides is asked in the hour after they first sign in, if the request still waits; if nobody in HR and no Business Head has a login, the Founder is asked too.
 - `access_request_pending` has one owner, the Business Head in that time, and HR hears of it with them.
 - No message names the client or project, or the kind of leave and its reason.

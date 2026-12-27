@@ -32,7 +32,16 @@ begin
     -- Materialized: else the rule is asked for every row of the list and not once for each record.
     return query
       with x as materialized (select distinct u.t, u.i from unnest(p_types, p_ids) u(t, i) where u.t not in ('person', 'department'))
-      select x.t, x.i from x where public.current_person_id() = p_person and public.can_see_record(x.t, x.i);
+      select x.t, x.i from x where public.current_person_id() = p_person and
+        -- can_see_record answers who reads the content of a record: its remarks and files, a candidate's email. These four are
+        -- opened by more people than that, by their own rules.
+        case x.t
+          when 'thread' then public.can_see_thread(x.i)
+          when 'candidate' then exists (select 1 from public.candidates c where c.id = x.i and public.can_see_candidates_of(c.requisition_id))
+          when 'joiner_setup' then exists (select 1 from public.joiner_setups j where j.id = x.i and public.can_see_joiner_setup_row(j.status, j.manager_id))
+                                   or public.joiner_sheet_review(x.i) is not null  -- who covers for the approver
+          when 'setup_request' then public.can_see_record(x.t, x.i) or public.setup_request_card(x.i) is not null
+          else public.can_see_record(x.t, x.i) end;
   exception when others then
     perform set_config('request.jwt.claims', coalesce(v_claims, ''), true);
     perform set_config('request.jwt.claim.sub', coalesce(v_sub, ''), true);
@@ -42,7 +51,7 @@ begin
   perform set_config('request.jwt.claim.sub', coalesce(v_sub, ''), true);
 end $$;
 comment on function delivery.open_records(uuid, text[], uuid[]) is
-  'Which of these records that person can open now (public.can_see_record as them); a person or a department always. For the digest. Owner only.';
+  'Which of these records that person can open now (public.can_see_record as them; remarks, candidates, joiner sheets and setup requests by their own rules); a person or a department always. For the digest. Owner only.';
 revoke all on function delivery.open_records(uuid, text[], uuid[]) from public, anon, authenticated, service_role;
 
 -- As 20261227040000 left it, with the question about the record.

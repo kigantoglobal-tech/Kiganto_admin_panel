@@ -25,6 +25,7 @@ begin
 end $$;
 -- told: what was written since the last look: person kind reason title | body | link, in order.
 create temp table seen (id uuid primary key);
+-- A year after a day is left out here: it is there or not, by the year of the run (04_message_fixes has it).
 create function pg_temp.told() returns text language plpgsql as $$
 declare v text;
 begin
@@ -32,7 +33,7 @@ begin
            || n.link_path || coalesce('?' || n.link_query, '')), E'\n' order by n.recipient_id, n.kind), '-') into v
   from public.notifications n where n.id not in (select s.id from seen s);
   insert into seen select n.id from public.notifications n on conflict do nothing;
-  return v;
+  return regexp_replace(v, '( [A-Z][a-z]{2}) 20\d\d(?=[,.])', '\1', 'g');
 end $$;
 create function pg_temp.new_task(n int, who int, to_ int, due text default '2027-03-05 18:30', reviewer int default null, st text default 'assigned')
   returns text language sql as $$
@@ -53,18 +54,18 @@ insert into seen select id from public.notifications;
 
 -- ======== the way of a task ========
 select is(pg_temp.new_task(1, 9, 10), 'ok 1', 'the Team Lead files a task');
-select is(pg_temp.told(), format('10 task_assigned assigned Isha T. gave you a task: %1$s · NT task 1 | Due Fri 5 Mar, 18:30. | /tasks/%1$s', pg_temp.key(1)),
+select is(pg_temp.told(), format('10 task_assigned assigned Isha T. gave you a task: %1$s · NT task 1 | Due Fri 5 Mar, 6:30 pm. | /tasks/%1$s', pg_temp.key(1)),
   'the assignee is told, nobody else');
 select is(pg_temp.move(1, 10, 'acknowledged') || pg_temp.move(1, 10, 'in_progress') || pg_temp.told(), 'ok 1ok 1-', 'acknowledged and started: no message');
 select is(pg_temp.move(1, 10, 'submitted'), 'ok 1', 'handed in, no reviewer named');
-select is(pg_temp.told(), format('09 task_submitted review Ready for your review: %1$s · NT task 1 | From Jai T., due Fri 5 Mar, 18:30. | /tasks/%1$s', pg_temp.key(1)),
+select is(pg_temp.told(), format('09 task_submitted review Ready for your review: %1$s · NT task 1 | From Jai T., due Fri 5 Mar, 6:30 pm. | /tasks/%1$s', pg_temp.key(1)),
   'the department''s lead is told');
 select is(pg_temp.move(1, 9, 'changes_requested', 'Use the new logo'), 'ok 1', 'sent back');
 select is(pg_temp.told(), format('10 task_returned review Isha T. asked for changes: %1$s · NT task 1 | Use the new logo | /tasks/%1$s', pg_temp.key(1)),
   'the assignee is told what to change');
 select is((select priority::text from public.notifications where kind = 'task_returned' and recipient_id = pg_temp.p(10) and record_id = pg_temp.id(1)), 'high', 'at the priority of docs/03a');
 select is(pg_temp.move(1, 10, 'in_progress') || pg_temp.move(1, 10, 'submitted') || pg_temp.move(1, 9, 'approved'), 'ok 1ok 1ok 1', 'done again, and approved');
-select is(pg_temp.told(), format('09 task_submitted review Ready for your review: %1$s · NT task 1 | From Jai T., due Fri 5 Mar, 18:30. | /tasks/%1$s
+select is(pg_temp.told(), format('09 task_submitted review Ready for your review: %1$s · NT task 1 | From Jai T., due Fri 5 Mar, 6:30 pm. | /tasks/%1$s
 10 task_approved review Isha T. approved %1$s · NT task 1 | - | /tasks/%1$s', pg_temp.key(1)), 'the lead, then the assignee');
 
 -- ======== a reviewer, a change of hands, the edit form ========
@@ -78,7 +79,7 @@ select is(pg_temp.new_task(3, 9, 10), 'ok 1', 'a third task');
 select pg_temp.told() as _ \g /dev/null
 select is(pg_temp.act(9, format($q$ update public.tasks set assignee_id = %L, due_at = '2027-03-08 18:30+05:30', title = 'NT task 3' where id = %L $q$, pg_temp.p(41), pg_temp.id(3))),
   'ok 1', 'a form that changes the assignee and the due date together');
-select is(pg_temp.told(), format('41 task_assigned assigned Isha T. gave you a task: %1$s · NT task 3 | Due Mon 8 Mar, 18:30. | /tasks/%1$s', pg_temp.key(3)),
+select is(pg_temp.told(), format('41 task_assigned assigned Isha T. gave you a task: %1$s · NT task 3 | Due Mon 8 Mar, 6:30 pm. | /tasks/%1$s', pg_temp.key(3)),
   'one message, to the new assignee, with the new date');
 select is(pg_temp.act(9, format($q$ update public.tasks set due_at = '2027-03-09 18:30+05:30', priority = 'high' where id = %L $q$, pg_temp.id(3))) || pg_temp.told(), 'ok 1-',
   'another date or priority: no message of its own');
@@ -113,8 +114,8 @@ select pg_temp.told() as _ \g /dev/null
 select is(pg_temp.act(9, format($q$ insert into public.tasks (title, department_id, unit_id, assigned_by, assignee_id, status, due_at)
   select 'NT batch ' || g, d.id, d.unit_id, %L, case when g %% 2 = 0 then %L else %L end::uuid, 'assigned', '2027-03-05 18:30+05:30'::timestamptz + g * interval '1 day'
   from public.departments d, generate_series(1, 5) g where d.code = 'social_media' $q$, pg_temp.p(9), pg_temp.p(10), pg_temp.p(41))), 'ok 5', 'five tasks in one statement');
-select is(pg_temp.told(), '10 task_assigned assigned Isha T. gave you 2 tasks | The first is due Sun 7 Mar, 18:30. | /tasks?view=mine
-41 task_assigned assigned Isha T. gave you 3 tasks | The first is due Sat 6 Mar, 18:30. | /tasks?view=mine', 'one message a person, naming none of them');
+select is(pg_temp.told(), '10 task_assigned assigned Isha T. gave you 2 tasks | The first is due Sun 7 Mar, 6:30 pm. | /tasks?view=mine
+41 task_assigned assigned Isha T. gave you 3 tasks | The first is due Sat 6 Mar, 6:30 pm. | /tasks?view=mine', 'one message a person, naming none of them');
 create temp table took (what text, ms numeric);
 do $$
 declare t timestamptz;
@@ -135,7 +136,7 @@ begin
   perform set_config('request.jwt.claims', '', true);
 end $$;
 select diag('2,000 tasks: ' || string_agg(what || ' ' || round(ms) || ' ms', ', ')) from took;
-select is(pg_temp.told(), '10 task_assigned assigned Isha T. gave you 2000 tasks | The first is due Sat 20 Mar, 18:30. | /tasks?view=mine', '2,000 tasks: one message');
+select is(pg_temp.told(), '10 task_assigned assigned Isha T. gave you 2000 tasks | The first is due Sat 20 Mar, 6:30 pm. | /tasks?view=mine', '2,000 tasks: one message');
 select cmp_ok((select ms from took where what = 'with'), '<', (select ms * 1.5 + 500 from took where what = 'without'), 'and hardly any time');
 
 -- ======== who cannot open it, who covers, who cannot be told ========
@@ -170,8 +171,8 @@ insert into public.tasks (title, department_id, unit_id, assigned_by, assignee_i
     (5, 9, 'assigned', '2028-06-08 09:30+05:30', '2028-06-01 10:00+05:30', 'manual'),
     (6, 8, 'assigned', '2028-06-07 18:30+05:30', '2028-06-07 09:00+05:30', 'manual')) v(n, who, st, due, made, src) where d.code = 'social_media';
 select is(private.tell_tasks_due_soon('2028-06-06 18:30+05:30'), 2, 'two people have work due in the next 24 hours');
-select is(pg_temp.told(), (select format('10 task_due_soon owner 2 of your tasks are due in the next 24 hours | The first is due Wed 7 Jun, 17:00. | /tasks?view=mine
-41 task_due_soon owner Due soon: %1$s · NT soon 3 | Due Wed 7 Jun, 18:30. | /tasks/%1$s', key) from public.tasks where title = 'NT soon 3'),
+select is(pg_temp.told(), (select format('10 task_due_soon owner 2 of your tasks are due in the next 24 hours | The first is due Wed 7 Jun, 5:00 pm. | /tasks?view=mine
+41 task_due_soon owner Due soon: %1$s · NT soon 3 | Due Wed 7 Jun, 6:30 pm. | /tasks/%1$s', key) from public.tasks where title = 'NT soon 3'),
   'one message each: not what was handed in, not earlier, not what was given less than a day before');
 select is(private.tell_tasks_due_soon('2028-06-06 18:30+05:30')::text || pg_temp.told(), '0-', 'once');
 update public.tasks set due_at = '2028-06-08 18:30+05:30' where title = 'NT soon 3';

@@ -408,14 +408,15 @@ The **dispatch** edge function runs every minute (pg_cron calling `pg_net`). It 
 | Kind | Who is told | When |
 |---|---|---|
 | `task_assigned` | the new assignee | a task is filed for them, handed to them, or leaves draft |
-| `task_submitted` | the reviewer, else the department's lead (else the assignee's manager, as for `task_review_waiting`) | work is handed in, or a new reviewer is named while it waits |
+| `task_submitted` | the reviewer, else the department's lead, else whoever gave the task, else upwards as `task_review_waiting` goes, then the head of the unit and the Business Head. Only somebody with a login; from whoever gave the task on, only somebody who can approve it; never the person who handed it in | work is handed in; or somebody else has to review it while it waits (another reviewer, none any more, another department) |
 | `task_returned` | the assignee, with the note | changes are asked for |
 | `task_approved` | the assignee | the work is approved |
-| `task_due_soon` | the assignee | 24 hours before the due time, once; again when the due time moves or the task changes hands. Not when the task was given less than 24 hours before: that message named the due time |
-| `decision_needed` | the decider | a decision is raised for them or handed to them |
+| `task_due_soon` | the assignee | 24 hours before the due time, once; again when the due time moves or the task changes hands. Not when the task was given, or left draft, less than 24 hours before: that message named the due time |
+| `decision_needed` | the decider | a decision is raised for them, handed to them (also a deferred one), or opened again |
 
 - **One message for many.** What one step does to several tasks is one message per person and kind ("gave you 12 tasks"), which names none of them and opens the list.
 - **No message** for new recurring tasks (they are filed a week ahead; `task_due_soon` tells the day before), for an import, for whatever a job does, and for a hand-over, which sends one message of its own (F24).
+- **Days and times** are written as on the pages: "Fri 5 Mar, 6:30 pm", with the year when it is another one.
 - A message that cannot be written never stops the task or the decision. It is a warning in the database log.
 
 ### Deal amounts and SOWs

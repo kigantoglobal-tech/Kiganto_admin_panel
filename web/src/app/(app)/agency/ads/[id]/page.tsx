@@ -26,6 +26,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
 import { enumLabel } from "@/lib/enums";
 import { formatDate, formatDateTime, formatRupees } from "@/lib/format";
+import { isTop } from "@/lib/top";
 import {
   ArchiveForm,
   CampaignForm,
@@ -369,7 +370,9 @@ export default async function AdAccountPage({
                             label: c.name ?? c.external_id,
                             version: versionOf({ ...c }, PLAN),
                           }}
-                          setsPriority={me.role === "team_lead"}
+                          setsPriority={
+                            isTop(me.role) || me.role === "team_lead"
+                          }
                         />
                       </Disclosure>
                     )

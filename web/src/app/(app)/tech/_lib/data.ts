@@ -477,6 +477,7 @@ export async function loadNewProjectOptions(): Promise<{
       .from("people")
       .select(PERSON_EMBED)
       .in("role", [
+        "founder",
         "business_head",
         "digital_marketing_head",
         "operations_head",

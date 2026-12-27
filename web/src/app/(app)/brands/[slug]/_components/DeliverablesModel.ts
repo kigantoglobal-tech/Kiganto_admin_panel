@@ -61,11 +61,11 @@ export interface LoadedScope extends SowPeriod {
 }
 
 /**
- * Who loads such a scope also ends it: who approves a SOW, the Founder once
- * P2-T11 is in (private.loads_sows). UI only: the database decides.
+ * Who loads such a scope also ends it: who approves a SOW, the Business Head and
+ * the Founder (private.loads_sows). UI only: the database decides.
  */
 export function endsScopes(role: AppRole | undefined): boolean {
-  return role === "business_head";
+  return role === "founder" || role === "business_head";
 }
 
 /** The rows of `sows` that are such scopes and not over. */
@@ -204,7 +204,7 @@ export function noPlanText(
         }
       : {
           title: "No signed SOW yet",
-          text: "What is planned and delivered each month shows here once the client has signed the SOW. For a client from before the panel, the Business Head loads what was signed, under Imports.",
+          text: "What is planned and delivered each month shows here once the client has signed the SOW. For a client from before the panel, the Business Head or the Founder loads what was signed, under Imports.",
         };
   const title = "Nothing is planned this month";
   if (brand.status === "paused" || brand.status === "churned")
@@ -232,7 +232,7 @@ export function noPlanText(
   if (running.every((s) => s.imported_on))
     return {
       title: "Its lines are not loaded yet",
-      text: "What the client signed came from a file, without what is delivered each month. The Business Head loads that with sow_items.csv, under Imports.",
+      text: "What the client signed came from a file, without what is delivered each month. The Business Head or the Founder loads that with sow_items.csv, under Imports.",
     };
   return {
     title: "This month is not open yet",

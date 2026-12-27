@@ -364,6 +364,7 @@ describe("JoinerSetupPanel", () => {
         sheet={null}
         progress={null}
         canEdit
+        privateDetails
         closeHref="/people"
       />,
     );
@@ -415,6 +416,7 @@ describe("JoinerSetupPanel", () => {
         sheet={sheetWith(1, "employee")}
         progress={null}
         canEdit
+        privateDetails
         closeHref="/people"
       />,
     );
@@ -444,6 +446,7 @@ describe("JoinerSetupPanel", () => {
         sheet={sheet}
         progress={null}
         canEdit
+        privateDetails
         closeHref="/people"
       />,
     );
@@ -487,6 +490,7 @@ describe("JoinerSetupPanel", () => {
         sheet={sheetWith(0)}
         progress={null}
         canEdit={false}
+        privateDetails={false}
         closeHref="/people"
       />,
     );
@@ -505,6 +509,7 @@ describe("JoinerSetupPanel", () => {
         }}
         progress={null}
         canEdit
+        privateDetails
         closeHref="/people"
       />,
     );
@@ -523,6 +528,7 @@ describe("JoinerSetupPanel", () => {
         sheet={null}
         progress={null}
         canEdit
+        privateDetails
         closeHref="/people"
       />,
     );
@@ -560,6 +566,7 @@ describe("JoinerSetupPanel", () => {
         sheet={sheet}
         progress={null}
         canEdit
+        privateDetails
         closeHref="/people"
       />,
     );
@@ -599,6 +606,48 @@ describe("JoinerSetupPanel", () => {
     });
   });
 
+  it("lets the Business Head create any role at once, without a field for the private details (P2-T11)", async () => {
+    vi.useFakeTimers();
+    const sheet = sheetWith(0, "team_lead");
+    saveJoinerDraft.mockResolvedValue({
+      ok: true,
+      id: SHEET_ID,
+      checks: sheet.checks,
+      savedAt: "2026-12-24T05:01:00Z",
+    });
+    createJoiner.mockResolvedValue({ ok: true, personId: "p9", sent: false });
+    render(
+      <JoinerSetupPanel
+        options={OPTIONS}
+        sheet={sheet}
+        progress={null}
+        canEdit
+        privateDetails={false}
+        closeHref="/people"
+      />,
+    );
+    expect(screen.queryByText(/to approve/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^2 Private/ }));
+    expect(screen.getByText(/HR adds the private details after/)).toBeTruthy();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^7 Review/ }));
+    await act(async () => {
+      vi.advanceTimersByTime(AUTOSAVE_MS + 10);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    });
+    expect(createJoiner).toHaveBeenCalledWith({
+      id: SHEET_ID,
+      private: {
+        personal_email: "",
+        personal_phone: "",
+        date_of_birth: "",
+        emergency_contact: "",
+      },
+    });
+  });
+
   it("shows a sheet waiting for approval as frozen, with its approver", () => {
     render(
       <JoinerSetupPanel
@@ -623,6 +672,7 @@ describe("JoinerSetupPanel", () => {
         }}
         progress={null}
         canEdit
+        privateDetails
         closeHref="/people"
       />,
     );
@@ -640,6 +690,7 @@ describe("JoinerSetupPanel", () => {
         sheet={{ ...sheetWith(0), decisionNote: "Check the joining date" }}
         progress={null}
         canEdit
+        privateDetails
         closeHref="/people"
       />,
     );
@@ -653,6 +704,7 @@ describe("JoinerSetupPanel", () => {
         sheet={sheetWith(0, "employee")}
         progress={null}
         canEdit
+        privateDetails
         closeHref="/people"
       />,
     );
@@ -676,6 +728,7 @@ describe("JoinerSetupPanel", () => {
         sheet={sheetWith(0, "employee")}
         progress={null}
         canEdit
+        privateDetails
         closeHref="/people"
       />,
     );
@@ -710,6 +763,7 @@ describe("JoinerSetupPanel", () => {
         }}
         progress={null}
         canEdit
+        privateDetails
         closeHref="/people"
       />,
     );

@@ -118,6 +118,7 @@ beforeEach(() => {
   data.loadClientBrands.mockResolvedValue([]);
   data.loadSeesBilling.mockResolvedValue(true);
   loadContractLife.mockResolvedValue({ contracts: [], events: [] });
+  loadLooseContracts.mockReset().mockResolvedValue([]);
 });
 
 describe("/billing", () => {
@@ -312,10 +313,25 @@ describe("/billing/[id]", () => {
     view.unmount();
     view = await open("account_manager");
     expect(forms()).toEqual([]); // due in 2020: only Finance undoes it (R-2)
-    expect(screen.getByText(/only Finance can undo this/)).toBeTruthy();
+    expect(
+      screen.getByText(
+        /only Finance, the Business Head or the Founder can undo/,
+      ),
+    ).toBeTruthy();
     view.unmount();
-    await open("founder");
+    view = await open("sales_head");
     expect(forms()).toEqual([]);
+    view.unmount();
+    for (const role of ["business_head", "founder"] as const) {
+      view = await open(role); // as Finance (P2-T11)
+      expect(forms()).toEqual([
+        "Edit the invoice",
+        "Record a payment",
+        "Undo mark sent",
+        "Void the invoice",
+      ]);
+      view.unmount();
+    }
   });
 
   it.each([
@@ -531,7 +547,7 @@ describe("RenewalTable", () => {
 
 describe("BrandBilling", () => {
   it("shows unpaid and overdue sums and the brand's invoices", async () => {
-    as("founder");
+    as("sales_head");
     data.loadInvoices.mockResolvedValue([
       invoice(),
       invoice({ id: ID.replace(/1$/, "2"), status: "paid" }),
@@ -583,7 +599,7 @@ describe("BrandBilling", () => {
     ],
     ["sales_head", ["Correct contract KG-9", "Correct SEO in contract KG-9"]],
     ["finance", ["Correct contract KG-9"]],
-    ["founder", []],
+    ["founder", ["Correct contract KG-9", "Correct SEO in contract KG-9"]],
     ["account_manager", []],
   ] as const)(
     "%s corrects a contract without a deal: %j",
@@ -631,6 +647,12 @@ describe("BrandBilling", () => {
               "Committed months",
               "Monthly fee (rupees)",
               "One-time fee (rupees)",
+              ...(role === "sales_head"
+                ? []
+                : [
+                    "GST (percent) (required)",
+                    "Days to pay after the invoice (required)",
+                  ]),
             ],
       );
     },
@@ -640,7 +662,7 @@ describe("BrandBilling", () => {
     ["business_head", true],
     ["sales_head", true],
     ["finance", false],
-    ["founder", false],
+    ["founder", true],
     ["account_manager", false],
   ] as const)("%s ends and pauses a contract: %s", async (role, may) => {
     as(role);

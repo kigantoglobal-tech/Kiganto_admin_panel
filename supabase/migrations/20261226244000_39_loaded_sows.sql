@@ -6,7 +6,7 @@
 --   sow_items.csv   its lines: the contract's number, the service, what, how many a month
 --
 --   Who          only who approves a SOW (Q-15), because a loaded one counts without another approval: the Business Head
---                (private.import_may_load), and the Founder once P2-T11 is in. The Head of Sales loads the contracts and
+--                (private.import_may_load), and the Founder, whom 20261227000000_35_full_rights lets send the file. The Head of Sales loads the contracts and
 --                reads the scopes. TODO(user question, 2026-12-27), the coordinator's decision.
 --   What         only a scope that was signed by the day its contract was loaded. A later one is a decision of today, so
 --                it goes through a deal and its approval. None while the client has a deal between SOW and active, or a

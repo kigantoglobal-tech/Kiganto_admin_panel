@@ -9,6 +9,7 @@ import { type AppRole, roleLabel } from "@/lib/enums";
 import { saveRoleProfile } from "../actions";
 import {
   editsKpis,
+  editsHome,
   editsSetup,
   HOME_PAGES,
   JOINER_CATEGORIES,
@@ -143,9 +144,9 @@ export function RoleProfileEditor({
             <select
               id={ids.home}
               value={homePage}
-              disabled={access !== "home_page"}
+              disabled={!editsHome(access)}
               aria-describedby={
-                access !== "home_page" ? `${ids.home}-hint` : undefined
+                !editsHome(access) ? `${ids.home}-hint` : undefined
               }
               onChange={(event) => setHomePage(event.target.value)}
               className={field}
@@ -161,7 +162,7 @@ export function RoleProfileEditor({
                 </option>
               ))}
             </select>
-            {access !== "home_page" ? (
+            {!editsHome(access) ? (
               <span
                 id={`${ids.home}-hint`}
                 className="text-muted-foreground text-xs"

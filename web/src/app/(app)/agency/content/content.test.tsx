@@ -332,6 +332,18 @@ describe("a post", () => {
     screen.getByText(/You worked on this post, so another Team Lead/);
   });
 
+  it.each(["business_head", "founder"] as const)(
+    "%s: does what a Team Lead does, QC of a post of their own included (note 15)",
+    async (role) => {
+      as(role);
+      rights(true, true);
+      await page({ worker_ids: [meFor(role).person.id] });
+      screen.getByRole("form", { name: "QC checklist" });
+      screen.getByRole("form", { name: "Ask for changes" });
+      screen.getByRole("heading", { name: "Owner and designer" });
+    },
+  );
+
   it("starts the checklist again when its questions change under the open form", async () => {
     const open = async () => PostPage({ params: Promise.resolve({ id: ID }) });
     const { rerender } = render(await open());
@@ -531,6 +543,10 @@ describe("the other pages", () => {
     ).toBe("2026-12-30T18:00");
     screen.getByLabelText("Owner");
     cleanup();
+    as("founder");
+    await open();
+    screen.getByLabelText("Owner");
+    cleanup();
     as("employee");
     await open();
     expect(screen.queryByLabelText("Owner")).toBeNull();
@@ -566,10 +582,14 @@ describe("the other pages", () => {
     screen.getByRole("form", { name: /^Edit instagram/ });
     screen.getByRole("form", { name: "New social account" });
     cleanup();
+    as("business_head");
+    await open();
+    screen.getByRole("form", { name: "New social account" });
+    cleanup();
     as("employee");
     await open();
     expect(screen.queryByRole("form")).toBeNull();
-    expect(data.loadOptions).toHaveBeenCalledTimes(1);
+    expect(data.loadOptions).toHaveBeenCalledTimes(2);
   });
 
   it("shows the checklists to all and lets Team Leads change them", async () => {
@@ -577,8 +597,12 @@ describe("the other pages", () => {
       TEMPLATE,
       { ...TEMPLATE, id: "t2", name: "Reels", active: false },
     ]);
-    render(await ChecklistsPage());
-    screen.getByRole("form", { name: "Use Reels" });
+    for (const role of ["business_head", "founder", "team_lead"] as const) {
+      cleanup();
+      as(role);
+      render(await ChecklistsPage());
+      screen.getByRole("form", { name: "Use Reels" });
+    }
     expect(
       screen.queryByRole("form", { name: "Use General post checklist" }),
     ).toBeNull();

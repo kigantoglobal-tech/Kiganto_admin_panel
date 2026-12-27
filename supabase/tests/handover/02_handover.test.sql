@@ -189,13 +189,13 @@ select is((select string_agg(t.n || ' ' || t.kind || ': ' || t.single || ' but '
 select is((select string_agg(distinct t.bulk, '; ') from tried t where t.n not in (1, 2, 3, 4, 11)),
   '42501: You cannot hand over this person''s work', 'rights: the other nine roles move nothing here, whatever they may do elsewhere');
 select is((select string_agg(t.n || ':' || t.kinds, ' ' order by t.n) from (select n, string_agg(kind, ',' order by pos) as kinds from tried where bulk = kind || ' 1' group by n) t),
-  '1:department,unit,brand_member,issue,onboarding,decision,remark,alert '
-  '2:department,unit,brand_member,project,project_approval,project_member,deal,call,issue,onboarding,defect,task,task_review,blocker,unblock_task,unblock_blocker,decision,candidate,remark,alert '
+  '1:department,unit,brand_member,project,project_approval,project_member,deal,call,issue,onboarding,sow_item,studio,campaign,content,content_design,ad_account,social_account,seo_site,seo_issue,defect,task,task_review,blocker,unblock_task,unblock_blocker,decision,performance_review,joiner_item,candidate,remark,alert '
+  '2:department,unit,brand_member,project,project_approval,project_member,deal,call,issue,onboarding,sow_item,studio,campaign,content,content_design,ad_account,social_account,seo_site,seo_issue,defect,task,task_review,blocker,unblock_task,unblock_blocker,decision,performance_review,joiner_item,candidate,remark,alert '
   '3:campaign,ad_account,social_account,seo_site,seo_issue,remark '
   '4:project,project_approval,project_member,defect,task,task_review,blocker,unblock_task,unblock_blocker '
   '11:performance_review,joiner_item'
   || case when to_regclass('public.interviews') is null then ',candidate' else '' end,   -- Talent's and the Business Head's since P4-T07
-  'rights: who moves what, so that a change of a policy shows here (docs/04 §3: the Founder reads tasks, the Business Head does not run delivery pages, HR neither)');
+  'rights: who moves what, so that a change of a policy shows here (docs/04 §3: the Founder and the Business Head move every kind (note 15); HR does not run delivery pages)');
 select is((select count(*)::int from tried t where t.bulk ~* 'row-level|policy|docs/|violates|public\.'), 0, 'rights: no answer names a table, a policy or a document');
 select is((select string_agg(distinct regexp_replace(t.bulk, '^\w+ ', ''), '; ') from tried t where t.n = 11 and t.kind in ('task', 'brand_member', 'deal', 'project')),
   '0 (You cannot open this record)', 'rights: HR is told no more about a record it cannot open');
@@ -207,11 +207,11 @@ select is(pg_temp.go(pg_temp.p(2), pg_temp.h(1), jsonb_build_array(pg_temp.mv('t
 update public.people set exit_on = null where id = pg_temp.h(7);
 select is(pg_temp.go(pg_temp.p(2), pg_temp.h(1), jsonb_build_array(pg_temp.mv('task', pg_temp.h(340), pg_temp.h(1))), true), 'task 0 (It is already with T409 Leaver)', 'receive: not the person themself');
 select is(pg_temp.go(pg_temp.p(2), pg_temp.h(1), jsonb_build_array(pg_temp.mv('task', pg_temp.h(340), null)), true), 'task 0 (Choose who takes it)', 'receive: somebody');
-select is(pg_temp.go(pg_temp.p(2), pg_temp.h(1), jsonb_build_array(pg_temp.mv('task', pg_temp.h(340), pg_temp.p(1))), true) ~ 'Founder reads tasks only', true, 'receive: a task never goes to the Founder, in the task''s own words');
+select is(pg_temp.go(pg_temp.p(2), pg_temp.h(1), jsonb_build_array(pg_temp.mv('task', pg_temp.h(340), pg_temp.p(1))), true), 'task 1', 'receive: a task may go to the Founder too (note 15)');
 select is(pg_temp.go(pg_temp.p(2), pg_temp.h(3), jsonb_build_array(pg_temp.mv('task', pg_temp.h(350), pg_temp.h(1))), true) ~ 'reviews this task. Nobody reviews their own work', true, 'receive: the reviewer of a task does not take it over');
-select is(pg_temp.go(pg_temp.p(2), pg_temp.h(1), jsonb_build_array(pg_temp.mv('task_review', pg_temp.h(350), pg_temp.h(3))), true) ~ 'This goes to: Business Head', true, 'receive: nor does an employee review');
+select is(pg_temp.go(pg_temp.p(2), pg_temp.h(1), jsonb_build_array(pg_temp.mv('task_review', pg_temp.h(350), pg_temp.h(3))), true) ~ 'This goes to: Founder, Business Head', true, 'receive: nor does an employee review');
 select is(pg_temp.go(pg_temp.p(2), pg_temp.h(1), jsonb_build_array(pg_temp.mv('task_review', pg_temp.h(350), pg_temp.p(9))), true) ~ 'Isha T. cannot review it', true, 'receive: nor a Team Lead who is not above the person who does the task');
-select is(pg_temp.go(pg_temp.p(2), pg_temp.h(1), jsonb_build_array(pg_temp.mv('project_approval', pg_temp.h(170), pg_temp.p(3))), true) ~ '^project_approval 0 \(Choose the Business Head, a head or a Team Lead who can open the project', true, 'receive: a proposal''s approver is someone the project itself would accept');
+select is(pg_temp.go(pg_temp.p(2), pg_temp.h(1), jsonb_build_array(pg_temp.mv('project_approval', pg_temp.h(170), pg_temp.p(3))), true) ~ '^project_approval 0 \(Choose the Business Head, the Founder, a head or a Team Lead who can open the project', true, 'receive: a proposal''s approver is someone the project itself would accept');
 update public.projects set owner_id = pg_temp.h(2) where id = pg_temp.h(170);
 update public.projects set owner_id = pg_temp.h(3) where id = pg_temp.h(170);
 select is(pg_temp.go(pg_temp.p(2), pg_temp.h(1), jsonb_build_array(pg_temp.mv('project_approval', pg_temp.h(170), pg_temp.h(2))), true) ~ '^project_approval 0', true, 'receive: whoever owned the project does not become its approver');

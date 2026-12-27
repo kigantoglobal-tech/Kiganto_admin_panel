@@ -8,6 +8,7 @@ import type { Option } from "@/app/(app)/tasks/_components/BlockerForms";
 import { requireMe } from "@/lib/auth/require-me";
 import type { EnumValue } from "@/lib/enums";
 import { createClient } from "@/lib/supabase/server";
+import { isTop, TOP_ROLES } from "@/lib/top";
 import { filesStudioItems, type StudioStage, type StudioType } from "./model";
 
 /**
@@ -175,26 +176,10 @@ export async function loadReviewers(id: string): Promise<string[] | null> {
   return (rows as { name: string }[]).map((row) => row.name);
 }
 
-/**
- * Who sees New item: the roles of docs/04 §3, and the Business Head and the
- * Founder as soon as the database lets them write Studio work (P2-T11).
- */
+/** Who sees New item (docs/04 §3). */
 export async function canFile(): Promise<boolean> {
   const me = await requireMe();
-  if (filesStudioItems(me.role)) return true;
-  if (me.role !== "business_head" && me.role !== "founder") return false;
-  const supabase = await createClient();
-  const brand = await supabase
-    .from("brands")
-    .select("id")
-    .limit(1)
-    .maybeSingle();
-  if (!brand.data) return false;
-  const { data } = await supabase.rpc("can_edit_brand_work", {
-    p_brand_id: brand.data.id,
-    p_department_code: "studio",
-  });
-  return data === true;
+  return filesStudioItems(me.role);
 }
 
 export interface StudioReview {
@@ -280,9 +265,10 @@ export async function loadCategories(): Promise<StudioCategory[] | null> {
   return data as unknown as StudioCategory[];
 }
 
-/** The Studio Team Lead edits the category list (studio_categories policies). */
+/** The Studio Team Lead, the Business Head and the Founder edit the category list (studio_categories policies). */
 export async function editsCategories(): Promise<boolean> {
   const me = await requireMe();
+  if (isTop(me.role)) return true;
   if (me.role !== "team_lead") return false;
   const supabase = await createClient();
   const [mine, studio] = await Promise.all([
@@ -317,6 +303,7 @@ export async function loadOptions(): Promise<StudioOptions | null> {
       .from("people")
       .select(PERSON_EMBED)
       .in("role", [
+        ...TOP_ROLES,
         "digital_marketing_head",
         "operations_head",
         "team_lead",

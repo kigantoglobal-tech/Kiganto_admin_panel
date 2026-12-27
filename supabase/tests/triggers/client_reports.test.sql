@@ -263,9 +263,9 @@ select is((select jsonb_agg(r ->> 'text') from jsonb_array_elements((pg_temp.rep
 create temp table m as select (pg_temp.report(1, 'monthly')).id as id;
 grant select on m to authenticated;
 -- Direct writes: the row is for the summary only.
-select is(pg_temp.each('update public.client_reports set summary = ''Text'' where id = (select id from m)'), '0 y 0 0 0 0 0 y y 0 0 0 0 0', 'the summary, by hand: the Business Head, the Account Manager, the Team Lead of the brand');
-select is(pg_temp.each('update public.client_reports set sent_at = now() where id = (select id from m)'), '0 42501 0 0 0 0 0 42501 42501 0 0 0 0 0', 'nobody writes "sent" by hand');
-select is(pg_temp.each('update public.client_reports set data = ''{}'' where id = (select id from m)'), '0 42501 0 0 0 0 0 42501 42501 0 0 0 0 0', 'or a number');
+select is(pg_temp.each('update public.client_reports set summary = ''Text'' where id = (select id from m)'), 'y y 0 0 0 0 0 y y 0 0 0 0 0', 'the summary, by hand: the Business Head, the Account Manager, the Team Lead of the brand (P2-T11: the Founder and the Business Head too)');
+select is(pg_temp.each('update public.client_reports set sent_at = now() where id = (select id from m)'), '42501 42501 0 0 0 0 0 42501 42501 0 0 0 0 0', 'nobody writes "sent" by hand (P2-T11: the Founder and the Business Head too)');
+select is(pg_temp.each('update public.client_reports set data = ''{}'' where id = (select id from m)'), '42501 42501 0 0 0 0 0 42501 42501 0 0 0 0 0', 'or a number (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.each('insert into public.client_report_deliveries (report_id, brand_id, contact_id, channel) select id, pg_temp.b(1), pg_temp.x(1), ''email'' from m'),
   '42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501', 'nobody queues a message by hand');
 select is(pg_temp.each('select 1 from public.client_report_deliveries where brand_id = pg_temp.b(1)'), 'y y 0 0 y 0 y y y y 0 0 y 0', 'who got it is read by whoever can open the brand');

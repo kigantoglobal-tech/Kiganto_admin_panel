@@ -5,6 +5,7 @@ import {
 } from "@/app/(app)/decisions/_lib/registers";
 import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
+import { TOP_ROLES } from "@/lib/top";
 import {
   type Candidate,
   type CandidateRow,
@@ -283,7 +284,7 @@ export async function loadRecruiters(): Promise<Place[] | null> {
   const { data, error } = await supabase
     .from("people")
     .select(PERSON_EMBED)
-    .in("role", ["talent", "business_head"])
+    .in("role", ["talent", ...TOP_ROLES])
     .neq("employment_status", "exited")
     .order("full_name")
     .limit(200);

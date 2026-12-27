@@ -16,6 +16,7 @@
  * - routes are the `web/src/app/(app)/` folders in FILE_STRUCTURE.md.
  */
 
+import { TOP_ROLES } from "@/lib/top";
 import { APP_ROLES, type AppRole } from "./enums";
 
 // The roles come from the generated types through enums.ts (P1-T08).
@@ -109,7 +110,7 @@ interface GroupSpec {
 }
 
 const ALL = APP_ROLES;
-const TOP = ["founder", "business_head"] as const;
+const TOP = TOP_ROLES;
 /** docs/04 §3 "Tasks and projects": everyone with reach there. */
 const WORK_ROLES = [
   ...TOP,
@@ -446,7 +447,7 @@ const NAV: readonly (LinkSpec | GroupSpec)[] = [
         label: "Audit log",
         href: "/admin/audit",
         icon: "ScrollText",
-        roles: ["founder", "portal_admin"],
+        roles: ADMIN_PAGES,
       },
     ],
   },

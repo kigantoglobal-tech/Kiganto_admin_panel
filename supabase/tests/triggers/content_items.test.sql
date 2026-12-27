@@ -135,11 +135,11 @@ select matches(pg_temp.act(9, format($$insert into public.content_items (brand_i
 -- ---- THE GATE, by every route -------------------------------------------------------------------------------
 select pg_temp.put(2, 'internal_review');
 select is(pg_temp.all14(format('update public.content_items set status = ''scheduled'' where id = %L', pg_temp.c(2))),
-  '0 0 22023 0 0 0 0 42501 22023 22023 0 0 0 0', 'no QC: none of the 14 roles schedules it');
+  '22023 22023 22023 0 0 0 0 42501 22023 22023 0 0 0 0', 'no QC: none of the 14 roles schedules it (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.all14(format('update public.content_items set status = ''published'', published_at = now() where id = %L', pg_temp.c(2))),
-  '0 0 22023 0 0 0 0 42501 22023 22023 0 0 0 0', 'nor marks it published');
+  '22023 22023 22023 0 0 0 0 42501 22023 22023 0 0 0 0', 'nor marks it published (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.all14(format('update public.content_items set status = ''scheduled'', qc_passed_at = now() where id = %L', pg_temp.c(2))),
-  '0 0 42501 0 0 0 0 42501 42501 42501 0 0 0 0', 'nor with a QC time they typed');
+  '42501 42501 42501 0 0 0 0 42501 42501 42501 0 0 0 0', 'nor with a QC time they typed (P2-T11: the Founder and the Business Head too)');
 select matches(pg_temp.job(format('update public.content_items set status = ''scheduled'' where id = %L', pg_temp.c(2))),
   '^22023: content_items: nothing is scheduled or published before QC', 'nor a job with the service role');
 select matches(pg_temp.job(format('update public.content_items set status = ''published'', published_at = now(), qc_passed_at = now() where id = %L', pg_temp.c(2))),
@@ -158,10 +158,10 @@ select is(pg_temp.st(3), 'scheduled qc', 'and nothing of all that stayed');
 
 -- ---- who passes QC ------------------------------------------------------------------------------------------
 select is(pg_temp.all14(format('update public.content_items set qc_passed_by = public.current_person_id(), qc_checklist = %L where id = %L', pg_temp.answers(2), pg_temp.c(2))),
-  '0 0 42501 0 0 0 0 42501 1 42501 0 0 0 0', 'QC: of the 14 roles only the Team Lead');
+  '1 1 42501 0 0 0 0 42501 1 42501 0 0 0 0', 'QC: of the 14 roles only the Team Lead (P2-T11: the Founder and the Business Head too)');
 select is((select array_agg(n order by n) from (select generate_series(1, 14) as n union all values (95), (96), (97)) x
            where pg_temp.try(n, format('update public.content_items set qc_passed_by = public.current_person_id(), qc_checklist = %L where id = %L', pg_temp.answers(2), pg_temp.c(2))) = '1'),
-  '{9,95}'::int[], 'of everyone with a login: the two Social Team Leads');
+  '{1,2,9,95}'::int[], 'of everyone with a login: the two Social Team Leads (P2-T11: the Founder and the Business Head too)');
 create function pg_temp.names(p int, n int) returns text language plpgsql as $$
 declare
   r text;
@@ -173,13 +173,13 @@ begin
   perform set_config('request.jwt.claims', '', true);
   return r;
 end $$;
-select is(pg_temp.names(10, 2), '09 95', 'and the page names the same two');
+select is(pg_temp.names(10, 2), '01 02 09 95', 'and the page names the same two (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.names(11, 2), null, 'HR does not read the post and is told no names');
 select matches(pg_temp.upd(9, 2, format('qc_passed_by = %L, qc_checklist = %L', pg_temp.p(95), pg_temp.answers(2))), '^42501: content_items: QC is passed in your own name', 'not in somebody else''s name');
 -- The maker.
 select is(pg_temp.upd(9, 2, 'caption = ''Words of the lead'''), 'done 1', 'the Team Lead rewrites the caption');
 select matches(pg_temp.pass(9, 2), '^42501: content_items: someone who did not work on the post', 'and so does not pass its QC');
-select is(pg_temp.names(10, 2), '95', 'the page names only the other one');
+select is(pg_temp.names(10, 2), '01 02 95', 'the page names only the other one (P2-T11: the Founder and the Business Head too)');
 select pg_temp.put(4, 'internal_review', 9);
 select matches(pg_temp.pass(9, 4), '^42501: content_items: someone who did not work', 'nor the owner');
 select is(pg_temp.upd(9, 4, format('owner_id = %L', pg_temp.p(10))), 'done 1', 'who hands it on');
@@ -229,11 +229,11 @@ $$;
 select pg_temp.film(40, 810);
 select matches(pg_temp.pass(9, 40), '^42501: content_items: someone who did not work on the post', 'M-2: the owner of the Studio item does not pass the post''s QC');
 select matches(pg_temp.review(9, 40, 'changes_requested', 'x'), '^42501: reviews: someone who did not work on the post', 'M-2: nor reviews it');
-select is(pg_temp.names(10, 40), '95', 'M-2: and is not named');
+select is(pg_temp.names(10, 40), '01 02 95', 'M-2: and is not named (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.pass(95, 40), 'done 1', 'the other lead does');
 select pg_temp.film(41, 811);
 select matches(pg_temp.pass(95, 41), '^42501: content_items: someone who did not work on the post', 'M-2: nor does whoever put in its files');
-select is(pg_temp.names(10, 41), '09', 'M-2: the names agree');
+select is(pg_temp.names(10, 41), '01 02 09', 'M-2: the names agree (P2-T11: the Founder and the Business Head too)');
 select pg_temp.film(42, 812, null);
 select matches(pg_temp.pass(95, 42), '^22023: content_items: there is no caption and no creative', 'L-1: a Studio item without files is nothing to check');
 select pg_temp.film(43, 813, null);
@@ -344,7 +344,7 @@ select matches(pg_temp.review(95, 31, 'changes_requested', 'x'), '^22023: review
 -- Who answers for the client.
 select pg_temp.put(33, 'client_review');
 select is(pg_temp.all14(format('insert into public.reviews (record_type, record_id, reviewer_id, decision, content_version) values (''content_item'', %L, public.current_person_id(), ''approved'', 1)', pg_temp.c(33))),
-  '42501 1 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501 42501', 'the client''s answer: the Account Manager and the Business Head (the Founder with P2-T11)');
+  '1 1 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501 42501', 'the client''s answer: the Account Manager and the Business Head (the Founder with P2-T11) (P2-T11: the Founder and the Business Head too)');
 insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on, covers)
 values (pg_temp.p(8), pg_temp.p(95), work.local_date(now()) - 1, work.local_date(now()) + 1, '{approvals}');
 select is(pg_temp.try(95, format('insert into public.reviews (record_type, record_id, reviewer_id, decision, content_version) values (''content_item'', %L, public.current_person_id(), ''approved'', 1)', pg_temp.c(33))), '1', 'and whoever covers the Account Manager''s approvals');
@@ -437,7 +437,7 @@ select matches(pg_temp.items('[{"code": "a", "question": "x", "required": true},
 select matches(pg_temp.act(9, 'insert into public.qc_templates (name, applies_to, items) values (''x'', ''content_item'', ''[{"code": "a", "question": "x", "required": true}]'')'), '^23505', 'a second one in use is refused');
 select is(pg_temp.act(9, format('select 1 where public.use_qc_template(%L)', (select id from public.qc_templates where name = 'Reels'))), 'done 1', 'another one is taken into use');
 select is((select string_agg(name, ',') from public.qc_templates where applies_to = 'content_item' and active), 'Reels', 'and the first goes out in the same step');
-select is(pg_temp.all14(format('select 1 where public.use_qc_template(%L)', (select id from public.qc_templates where name = 'General post checklist'))), '0 0 0 0 0 0 0 0 1 0 0 0 0 0', 'Team Leads only');
+select is(pg_temp.all14(format('select 1 where public.use_qc_template(%L)', (select id from public.qc_templates where name = 'General post checklist'))), '1 1 0 0 0 0 0 0 1 0 0 0 0 0', 'Team Leads only (P2-T11: the Founder and the Business Head too)');
 select matches(pg_temp.act(9, 'update public.qc_templates set applies_to = ''studio_item'' where name = ''Reels'''), '^42501: qc_templates: what a checklist is for', 'what it is for stays');
 select matches(pg_temp.act(9, 'update public.qc_templates set active = false where name = ''Reels'''), '^42501: qc_templates: without a checklist in use', 'L-9: the one in use is not simply taken out');
 

@@ -522,14 +522,17 @@ Deno.test("a money column named without _inr is refused in every template, and t
   assertEquals(money, 19);
 });
 
-Deno.test("SHEETS_BY_ROLE mirrors private.import_may_load: P1-T24 brand sheets for the Founder, Business Head and the leads and heads", () => {
+Deno.test("SHEETS_BY_ROLE mirrors private.import_may_load: P1-T24 brand sheets for the leads and heads, all but people_private for the Founder and the Business Head (P2-T11)", () => {
   const brand = ["brands", "brand_members"];
-  assertEquals(JSON.parse(JSON.stringify(SHEETS_BY_ROLE)), {
+  const { founder, business_head, ...rest } = SHEETS_BY_ROLE;
+  assertEquals(founder.length, 40);
+  assertEquals(founder.includes("people_private"), false);
+  assertEquals(founder.includes("invoices"), true);
+  assertEquals(business_head, founder);
+  assertEquals(JSON.parse(JSON.stringify(rest)), {
     portal_admin: "all",
     finance: ["invoices", "payments", "people_costs"],
     hr: ["people", "people_private", "people_costs", "holidays"],
-    founder: brand,
-    business_head: [...brand, "contracts", "contract_services", "sows", "sow_items"],
     digital_marketing_head: brand,
     operations_head: brand,
     sales_head: [...brand, "contracts", "contract_services"],
@@ -543,9 +546,9 @@ Deno.test("offers: nobody is offered a sheet whose rows are always refused for t
   const offered = (role: string) => Object.keys(TEMPLATES).filter((sheet) => offers(role, sheet)).sort();
   assertEquals(offered("portal_admin"), ["allowed_email_domains", "business_units", "departments", "sectors", "services"]);
   for (const role of ["account_manager", "digital_marketing_head", "operations_head", "team_lead"]) assertEquals(offered(role), ["brand_members"]);
-  assertEquals(offered("founder"), ["brand_members", "brands"]);
+  assertEquals(offered("founder"), Object.keys(TEMPLATES).filter((s) => s !== "people_private").sort());
   assertEquals(offered("sales_head"), ["brand_members", "brands", "contract_services", "contracts"]);
-  assertEquals(offered("business_head"), ["brand_members", "brands", "contract_services", "contracts", "sow_items", "sows"]);
+  assertEquals(offered("business_head"), offered("founder"));
   assertEquals(offered("finance"), ["invoices", "payments", "people_costs"]);
   assertEquals(offered("employee"), []);
   assertEquals(offers(null, "brands"), false);

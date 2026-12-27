@@ -163,24 +163,24 @@ select is(pg_temp.matrix('select 1 from public.studio_items'),
   pg_temp.want('4 4 1 4 4 0 0 4 3 2 0 0 0 0'), 'studio_items: reads (brand studio readers; the OH everywhere; delivery owners)');
 select is(pg_temp.matrix($q$ insert into public.studio_items (brand_id, type, title, owner_id, due_on)
     values ('b0000000-0000-4000-8000-000000000001', 'photo', 'New', public.current_person_id(), '2027-01-10') returning id $q$),
-  pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 1 1 42501 42501 42501 42501'),
-  'studio_items insert (b1): the TL and the Employee (b1 readers who write delivery work)');
+  pg_temp.want('1 1 42501 42501 42501 42501 42501 42501 1 1 42501 42501 42501 42501'),
+  'studio_items insert (b1): the TL and the Employee (b1 readers who write delivery work) (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ insert into public.studio_items (brand_id, type, title, owner_id, due_on, sow_item_id)
     values ('b0000000-0000-4000-8000-000000000002', 'photo', 'On SOW', public.current_person_id(), '2027-01-10',
             '17110000-0000-4000-8000-000000000001') returning id $q$),
-  pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 1 1 42501 42501 42501 42501'),
-  'studio_items insert (b2, on a b2 SOW line): the TL and the Employee');
+  pg_temp.want('1 1 42501 42501 42501 42501 42501 42501 1 1 42501 42501 42501 42501'),
+  'studio_items insert (b2, on a b2 SOW line): the TL and the Employee (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ insert into public.studio_items (brand_id, type, title, owner_id, due_on, sow_item_id)
     values ('b0000000-0000-4000-8000-000000000001', 'photo', 'Wrong SOW', public.current_person_id(), '2027-01-10',
             '17110000-0000-4000-8000-000000000001') returning id $q$),
   pg_temp.everyone('42501'), 'R2: a b1 studio item on a line of a b2 SOW: refused to all');
 select is(pg_temp.matrix($q$ update public.studio_items set stage = 'scheduled' where id = '17000000-0000-4000-8000-000000000004' $q$),
-  pg_temp.want('0 0 1 0 0 0 0 0 1 1 0 0 0 0'), 'studio_items update (ST4, b6): DMH, TL, Employee (b6 members)');
+  pg_temp.want('1 1 1 0 0 0 0 0 1 1 0 0 0 0'), 'studio_items update (ST4, b6): DMH, TL, Employee (b6 members) (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.studio_items set stage = 'scheduled' where id = '17000000-0000-4000-8000-000000000003' $q$),
-  pg_temp.everyone('0'), 'studio_items update (ST3, b3): nobody; the owner TL reads it but b3 is not in their write scope');
+  'founder 1 | bh 1 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0', 'studio_items update (ST3, b3): nobody; the owner TL reads it but b3 is not in their write scope (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.studio_items set brand_id = 'b0000000-0000-4000-8000-000000000005'
                              where id = '17000000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 42501 42501 0 0 0 0'), 'R2: moving ST1 to b5: refused to its writers');
+  pg_temp.want('42501 42501 0 0 0 0 0 0 42501 42501 0 0 0 0'), 'R2: moving ST1 to b5: refused to its writers (P2-T11: the Founder and the Business Head reach the row now, and the guard refuses them)');
 
 -- exit_on (P1-T06 round 2): access ends at the IST midnight after the last working day, whatever the
 -- status. With exit_on today the OH reads exactly what they read without it; with exit_on yesterday

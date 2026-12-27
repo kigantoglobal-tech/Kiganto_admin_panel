@@ -1,4 +1,5 @@
 import type { AppRole, EnumValue } from "@/lib/enums";
+import { isTop } from "@/lib/top";
 
 /**
  * Which status moves the task page offers (docs/02 F8, docs/04 §4). UI only:
@@ -43,6 +44,7 @@ export interface MoveContext {
 
 /** Roles that may approve or cancel tasks in their scope (docs/04 §3 "Tasks and projects" W). */
 const APPROVER_ROLES: readonly AppRole[] = [
+  "founder",
   "business_head",
   "digital_marketing_head",
   "operations_head",
@@ -162,7 +164,18 @@ function approverMoves(ctx: MoveContext): Move[] {
 
 /** The moves to offer the signed-in person on this task, primary first. */
 export function availableMoves(ctx: MoveContext): Move[] {
-  if (ctx.isAssignee) return assigneeMoves(ctx);
+  if (ctx.isAssignee) {
+    // The Business Head and the Founder also decide on a task of their own
+    // (docs/04 §3 note 15): the step of the work first, then the decisions.
+    if (!isTop(ctx.role)) return assigneeMoves(ctx);
+    const work = assigneeMoves(ctx);
+    return [
+      ...work,
+      ...approverMoves(ctx).filter(
+        (move) => !work.some((step) => step.to === move.to),
+      ),
+    ];
+  }
   if (ctx.isReviewer || APPROVER_ROLES.includes(ctx.role)) {
     return approverMoves(ctx);
   }

@@ -141,7 +141,47 @@ describe("correcting a contract without a deal", () => {
     });
   });
 
-  it.each(["founder", "account_manager", "employee"] as const)(
+  it.each(["business_head", "founder"] as const)(
+    "%s changes both parts, with the limits of both (note 15)",
+    async (role) => {
+      as(role);
+      await correctContract("a", ID, FIELDS, "v1");
+      expect(sent("update")).toEqual([
+        [
+          "update",
+          {
+            number: "KG-9",
+            start_on: "2024-04-01",
+            end_on: null,
+            term_months: 12,
+            monthly_fee: 4500050,
+            one_time_fee: null,
+            gst_rate: 5,
+            payment_terms_days: 30,
+          },
+        ],
+      ]);
+      calls.length = 0;
+      expect(
+        await correctContract(
+          "a",
+          ID,
+          { ...FIELDS, end_on: "2024-03-01", gst_rate: "41" },
+          "v1",
+        ),
+      ).toMatchObject({
+        ok: false,
+        fields: { gst_rate: "Enter a GST rate from 0 to 40." },
+      });
+      expect(calls).toEqual([]);
+      expect(
+        (await correctContractService("a", ID, LINE, FIELDS, "v1")).ok,
+      ).not.toBe(undefined);
+      expect(sent("from").length).toBeGreaterThan(0);
+    },
+  );
+
+  it.each(["account_manager", "employee"] as const)(
     "%s changes nothing",
     async (role) => {
       as(role);

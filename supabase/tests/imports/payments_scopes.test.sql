@@ -82,7 +82,7 @@ select is(pg_temp.load(14, 'payments', '{brand_slug,invoice_number,amount_inr,re
 -- =====================================================================================================
 create function pg_temp.may(sheet text) returns text language sql as $$
   select string_agg(n::text, ' ' order by n) from generate_series(1, 14) n where pg_temp.act(n, format('select private.import_may_load(%L)::text', sheet)) = 'true' $$;
-select is(array[pg_temp.may('sows'), pg_temp.may('sow_items'), pg_temp.may('contracts')], '{2 14,2 14,2 5 14}', 'the Head of Sales sends contracts, and not what was signed: that takes who approves a SOW');
+select is(array[pg_temp.may('sows'), pg_temp.may('sow_items'), pg_temp.may('contracts')], '{1 2 14,1 2 14,1 2 5 14}', 'the Head of Sales sends contracts, and not what was signed: that takes who approves a SOW');
 select is(pg_temp.load(5, 'contracts', '{brand_slug,number,pricing_model,status,start_on,end_on,monthly_fee_inr}',
   array['lc-one,LC-C1,retainer,active,2024-04-01,,50000', 'lc-one,LC-C2,retainer,active,2024-04-01,,60000', 'lc-two,LC-C3,retainer,ended,2023-04-01,2024-03-31,50000', 'lc-two,LC-C4,retainer,active,2024-04-01,,1']), 'applied 4', 'the contracts of before the panel');
 select is(pg_temp.load(5, 'contract_services', '{contract_number,service_code,monthly_fee_inr}', array['LC-C1,performance_marketing,50000', 'LC-C2,seo_ai_search,60000']), 'applied 2',  'with their services');
@@ -153,8 +153,8 @@ create function pg_temp.span(a int, b int) returns text language sql stable as $
 create function pg_temp.plan(line text) returns text language sql volatile as $$
   select string_agg(m.planned_qty::text, ' ' order by m.planned_qty) from public.monthly_deliverables m join public.sow_items i on i.id = m.sow_item_id
   where m.brand_id = pg_temp.h(1) and m.month = (select month from v) and i.deliverable = line $$;
-select is((select string_agg(left(pg_temp.done(n, 'LC-C1', 'end', (select today from v)), 5), ' ' order by n) from generate_series(1, 14) n where n <> 2),
-  (select string_agg('42501', ' ') from generate_series(1, 13)), 'only who approves a SOW ends a loaded scope: not the Head of Sales');
+select is((select string_agg(left(pg_temp.done(n, 'LC-C1', 'end', (select today from v)), 5), ' ' order by n) from generate_series(1, 14) n where n > 2),
+  (select string_agg('42501', ' ') from generate_series(1, 12)), 'only who approves a SOW ends a loaded scope, the Business Head and the Founder: not the Head of Sales');
 select is(pg_temp.done(2, 'LC-C1', 'end', (select today + 40 from v), now() - interval '1 day') ~ '^P0001: Someone changed this scope', true, 'an old page changes nothing');
 select is(pg_temp.done(2, 'LC-C1', 'end', (select today - 1 from v)) ~ '^P0001: That is before the first day that counts', true, 'a last day before the load is a mistake to take back');
 select is(pg_temp.done(2, 'LC-C1', 'keep') || ' ' || pg_temp.done(2, 'LC-C1', 'end') || ' ' || pg_temp.done(2, 'LC-C1', 'stop'),

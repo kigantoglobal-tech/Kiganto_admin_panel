@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { isoToIstLocal } from "@/app/(app)/calendar/_lib/schema";
 import { dayText, UUID } from "@/app/(app)/decisions/_lib/registers";
 import { Card } from "@/app/(app)/people/_components/PeopleParts";
+import { keepsRecords } from "@/app/(app)/people/_lib/model";
 import { ErrorState } from "@/components/data/ErrorState";
 import { StatusChip } from "@/components/data/StatusChip";
 import type { Me } from "@/lib/auth/me";
@@ -192,7 +193,7 @@ function NextStep({
     <Card id="candidate-next" title="Next step">
       {c.stage === "accepted" ? (
         <p className="text-sm">
-          {me.role === "hr" ? (
+          {keepsRecords(me.role) ? (
             <>
               They accepted.{" "}
               <Link href="/people?joiner=new" className={TEXT_LINK}>

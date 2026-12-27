@@ -191,7 +191,8 @@ export default async function InvoicePage({
             <MarkNotSentForm id={row.id} />
           ) : (
             <p className="text-muted-foreground text-sm">
-              The due date has passed, so only Finance can undo this.
+              The due date has passed, so only Finance, the Business Head or the
+              Founder can undo this.
             </p>
           )}
         </Card>

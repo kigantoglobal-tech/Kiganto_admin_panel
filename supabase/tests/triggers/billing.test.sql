@@ -215,7 +215,7 @@ insert into public.invoices (id, brand_id, contract_id, kind, period_month, issu
 
 -- M-1: what the Account Manager may write on an own-brand invoice
 select is((select string_agg(right(u.n::text, 2), ' ' order by u.n) from generate_series(1, 14) u(n)
-           where pg_temp.val(pg_temp.p(u.n), 'select private.writes_billing()::text') = 'true'), '13', 'M-1: Finance is the only role that writes billing in full');
+           where pg_temp.val(pg_temp.p(u.n), 'select private.writes_billing()::text') = 'true'), '1 2 13', 'M-1: Finance is the only role that writes billing in full (P2-T11)');
 select is(pg_temp.am($q$insert into public.invoices (brand_id, kind, amount) values ('b0000000-0000-4000-8000-000000000001', 'tax_invoice', 1)$q$),
   '42501 new row violates row-level security policy for table "invoices"', 'M-1: the Account Manager adds no invoice');
 select is(array[pg_temp.am(format('update public.invoices set status = ''void'' where id = %L', pg_temp.i(11))),

@@ -24,6 +24,16 @@ const BRAND_UPLOADERS = [
   "team_lead",
 ] as const;
 
+/** The Founder and the Business Head (P2-T11). */
+const ALL_BUT_PRIVATE = [
+  "business_units",
+  "people",
+  "brands",
+  "brand_members",
+  "invoices",
+  "payments",
+];
+
 /** GET /import/templates as the function answers it for each role: what its rows may be (handler.ts `offers`). */
 function templatesFor(role: AppRole) {
   const allowed: Record<string, string[]> = {
@@ -31,8 +41,8 @@ function templatesFor(role: AppRole) {
     finance: ["invoices", "payments"],
     portal_admin: ["business_units"],
     ...Object.fromEntries(BRAND_UPLOADERS.map((r) => [r, ["brand_members"]])),
-    founder: ["brands", "brand_members"],
-    business_head: ["brands", "brand_members"],
+    founder: ALL_BUT_PRIVATE,
+    business_head: ALL_BUT_PRIVATE,
     sales_head: ["brands", "brand_members"],
   };
   return [
@@ -125,12 +135,15 @@ describe("/admin/imports", () => {
   });
 
   it.each(BRAND_UPLOADERS)(
-    "a %s can pick the brand sheets whose rows it may write (P1-T24)",
+    "a %s can pick the sheets whose rows it may write (P1-T24, P2-T11)",
     async (role) => {
       await renderAs(role);
-      const adds = ["founder", "business_head", "sales_head"].includes(role);
       expect(sheetOptions()).toEqual(
-        adds ? ["brands", "brand_members"] : ["brand_members"],
+        ["founder", "business_head"].includes(role)
+          ? ALL_BUT_PRIVATE
+          : role === "sales_head"
+            ? ["brands", "brand_members"]
+            : ["brand_members"],
       );
       expect(loadTemplates).toHaveBeenCalledTimes(1);
       expect(loadHistory).toHaveBeenCalledTimes(1);

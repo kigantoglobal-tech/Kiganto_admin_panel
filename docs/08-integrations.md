@@ -391,7 +391,7 @@ What the runner does for every connector:
 4. **CI:** a step for the new function in `.github/workflows/ci.yml`.
 5. **Alert rules on the data:** raise nothing new while the account (site, profile) itself was not read; go by `alerts.source_stale('<job>', p_now)`, with the job the rule reads from (a provider's name asks for all its jobs, so a late social job would silence a rule on ads), only when a row does not say when it was read, because one broken account makes the whole source late. Go on returning a hit whose alert is open (`alerts.is_open(key)`), or the engine clears it as solved. Name the rule in the connector's `alertRules`, so that it runs when the sync ends.
 
-### How to connect a provider (Portal Admin)
+### How to connect a provider (Portal Admin, Founder or Business Head)
 
 1. Supabase, **Integrations**, **Vault**, **Add new secret**: name `integ_<provider>`, for example `integ_meta`, or `integ_<provider>_<something>`; secret: the token. A connection can only name a token of its own provider.
 2. In the panel, **Integrations**, **Set up**: the account id, that Vault name, and the expiry date if the token has one. The panel has no field for the token itself.

@@ -101,12 +101,12 @@ describe("This month of a client from before the panel", () => {
   });
 
   it("only who approves a SOW gets the form", async () => {
-    expect(APP_ROLES.filter(endsScopes)).toEqual(["business_head"]);
-    for (const role of ["sales_head", "business_head"]) {
+    expect(APP_ROLES.filter(endsScopes)).toEqual(["founder", "business_head"]);
+    for (const role of ["sales_head", "founder", "business_head"]) {
       mocks.requireMe.mockResolvedValue({ role });
       const { container } = render(await DeliverablesSection({ brand: BRAND }));
       expect(container.querySelectorAll("form")).toHaveLength(
-        role === "business_head" ? 1 : 0,
+        role === "sales_head" ? 0 : 1,
       );
       cleanup();
     }
@@ -121,7 +121,7 @@ describe("This month of a client from before the panel", () => {
   it("without any SOW it names the way in for such a client", () => {
     expect(
       noPlanText({ kind: "client", status: "active" }, [], "2026-12-27").text,
-    ).toMatch(/from before the panel, the Business Head loads/);
+    ).toMatch(/from before the panel, the Business Head or the Founder loads/);
   });
 
   it("can be taken back for 30 days, the day of the load included", () => {
@@ -155,7 +155,7 @@ describe("beside the SOW of a deal", () => {
     mocks.load.mockResolvedValue({ ...load, sows: [scope, deal] });
     const { container } = render(await DeliverablesSection({ brand: BRAND }));
     expect(container.querySelector("[data-both]")).toHaveTextContent(
-      /both are planned.* The Business Head does that\.$/,
+      /both are planned.* The Business Head or the Founder does that\.$/,
     );
     cleanup();
     mocks.load.mockResolvedValue({

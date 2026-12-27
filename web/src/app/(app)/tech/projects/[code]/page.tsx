@@ -13,6 +13,7 @@ import { StatusChip } from "@/components/data/StatusChip";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
+import { isTop } from "@/lib/top";
 import { enumLabel, ENUM_VALUES } from "@/lib/enums";
 import { formatDateTime } from "@/lib/format";
 import {
@@ -426,7 +427,7 @@ export default async function TechProjectPage({ params }: { params: Params }) {
               const next = milestoneSteps(
                 m.status,
                 rights,
-                me.role !== "business_head" &&
+                !isTop(me.role) &&
                   (m.accept_barred_ids ?? []).includes(me.person.id),
               );
               return (

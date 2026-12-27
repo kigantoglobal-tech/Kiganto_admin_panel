@@ -53,7 +53,8 @@ export async function RecurringWork({
         </div>
       ) : (
         <p className="text-muted-foreground text-sm">
-          The Team Lead of the department and the Business Head set this up.
+          The Team Lead of the department, the Business Head and the Founder set
+          this up.
         </p>
       )}
       {added && work.rows.some((row) => row.start.id === added) ? (

@@ -119,7 +119,7 @@ select is(pg_temp.act(pg_temp.p(91), $q$update public.studio_categories set acti
 select is(pg_temp.act(pg_temp.p(92), $q$update public.studio_categories set active = false where code = 'reel'$q$),
   'done 0', 'a Studio employee does not');
 select is(pg_temp.act(pg_temp.p(2), $q$update public.studio_categories set active = false where code = 'reel'$q$),
-  'done 0', 'nor the Business Head (docs/04 §3 R; P2-T11 is a separate task)');
+  'done 1', 'the Business Head does (P2-T11)');
 
 -- ---- filing ---------------------------------------------------------------------------------------------
 select is(pg_temp.add(91, 1, 92), 'done 1', 'the Studio Team Lead files an item for their employee');
@@ -132,7 +132,7 @@ select matches(pg_temp.add(91, 3, 92, ', stage', $q$, 'edit'$q$), '^22023: studi
 select matches(pg_temp.add(91, 3, 92, ', category_id', format(', %L', (select id from public.studio_categories where code = 'ad_film'))),
   '^22023: studio_items: choose a category from the current list', 'nor with a category that is switched off');
 select matches(pg_temp.add(8, 3, 92), '^42501: new row violates row-level security', 'the Account Manager files none (docs/04 §3 S)');
-select matches(pg_temp.add(2, 3, 92), '^42501: new row violates row-level security', 'nor the Business Head');
+select is(pg_temp.add(2, 3, 92), 'done 1', 'the Business Head does (P2-T11)');
 
 -- ---- the brief gate -------------------------------------------------------------------------------------
 select is(private.studio_brief_missing('shoot', null, null, null, ' '), '{category,shot_list,shoot_date,location}'::text[], 'a shoot needs four things');
@@ -263,7 +263,7 @@ select matches(pg_temp.upd(92, 14, $$stage = 'client_review'$$), '^22023: studio
 select matches(pg_temp.upd(91, 14, $$stage = 'delivered'$$), '^22023: studio_items: these files need an internal approval', 'M-1: nor delivered, by the lead either');
 select pg_temp.put(15, 91, 'internal_review');
 select matches(pg_temp.review(91, 15, 'approved'), '^42501', 'M-1: a Team Lead does not review their own item');
-select is(array(select r.name from pg_temp.reviewers(91, 15) r), '{"Bharat T.","Isha T."}'::text[], 'the page names who can: the other Team Lead on the brand, and the Business Head above');
+select is(array(select r.name from pg_temp.reviewers(91, 15) r), '{"Asha T.","Bharat T.","Isha T."}'::text[], 'the page names who can: the other Team Lead on the brand, and the Business Head above (P2-T11)');
 select is(array(select r.name from pg_temp.reviewers(91, 15) r), pg_temp.approvers(15), 'exactly the people whose approval is taken, on the lead''s item');
 select is(array(select r.name from pg_temp.reviewers(92, 14) r), pg_temp.approvers(14), 'and on the employee''s item');
 select is(array(select r.name from pg_temp.reviewers(11, 15) r), '{}'::text[], 'nobody is named to a person who does not read the item');
@@ -303,7 +303,7 @@ select matches(pg_temp.review(9, 20, 'approved'), '^42501: reviews: the client''
 select is(pg_temp.review(9, 18, 'approved'), 'done 1', 'who may on an item they did not work on');
 select pg_temp.put(19, 92, 'client_review', 91);
 select is(pg_temp.review(2, 19, 'approved'), 'done 1', 'and the Business Head may');
-select matches(pg_temp.review(1, 19, 'approved'), '^42501', 'the Founder not before P2-T11 opens reviews to them (can_review)');
+select is(pg_temp.review(1, 19, 'approved'), 'done 1', 'and the Founder (P2-T11)');
 
 -- L-3 and L-4: the kind is stored by the database; a score is 1 to 5.
 select is(array(select kind || ' ' || decision from public.reviews where record_id = pg_temp.it(1) order by round),

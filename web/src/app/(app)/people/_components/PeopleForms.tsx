@@ -93,7 +93,7 @@ export function AskLeaveForm() {
         id="leave-reason"
         label="Reason (optional)"
         error={f.reason}
-        hint="Your managers and HR read it. Your team sees only that you are away."
+        hint="Your managers, HR, the Business Head and the Founder read it. Your team sees only that you are away."
       >
         <textarea
           id="leave-reason"
@@ -199,7 +199,7 @@ export function AskHrForm() {
         id="hr-summary"
         label="What do you need?"
         error={state.fields?.summary}
-        hint="Only HR reads this. Never write salary, bank, PAN or Aadhaar details."
+        hint="HR, the Business Head and the Founder read this. Never write salary, bank, PAN or Aadhaar details."
       >
         <textarea
           id="hr-summary"

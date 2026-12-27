@@ -657,6 +657,20 @@ describe("/agency/ads/[id]", () => {
     expect(
       document.querySelector('form[aria-label="Record a change"]'),
     ).not.toBeNull();
+    for (const role of ["business_head", "founder"] as const) {
+      cleanup();
+      me(role);
+      load.loadAccount.mockResolvedValue({ ...loaded, limits: true });
+      await one();
+      expect(
+        document.querySelector('[name="sets_priority"]'),
+        role,
+      ).not.toBeNull();
+      expect(
+        document.querySelector('form[aria-label="Archive the account"]'),
+        role,
+      ).not.toBeNull();
+    }
   });
 
   it("an archived account can only be brought back", async () => {
@@ -818,6 +832,10 @@ describe("entering an account, and the brand's Ads tab", () => {
     expect((screen.getByLabelText("Brand") as HTMLSelectElement).value).toBe(
       BRAND,
     );
+    expect(screen.getByLabelText("Daily cap (₹)")).toBeInTheDocument();
+    cleanup();
+    me("founder");
+    render(await NewAdAccountPage(query()));
     expect(screen.getByLabelText("Daily cap (₹)")).toBeInTheDocument();
     cleanup();
     me("employee");

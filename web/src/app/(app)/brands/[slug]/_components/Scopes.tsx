@@ -48,7 +48,9 @@ export function LoadedScopes({
               <p className="max-w-2xl font-medium" data-both="">
                 It still runs beside the SOW of a deal, so both are planned. If
                 the deal replaces it, give it a last day.
-                {endsScopes(role) ? "" : " The Business Head does that."}
+                {endsScopes(role)
+                  ? ""
+                  : " The Business Head or the Founder does that."}
               </p>
             ) : null}
             {endsScopes(role) ? (

@@ -131,7 +131,7 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/kpis` | Scorecards (me, my team, unit, company): `?person=`, `?department=`, `?unit=`, `?company=1`; `?period=finished`; **Targets and weights** tab (`?tab=targets`) | all, scoped; targets: Founder, BH, TL |
 | `/kpis/[code]/[person, department, unit]/[id]`, `/kpis/[code]/company` | One KPI on one scorecard, for the latest or the last finished period (`?period=finished`): formula, inputs and who fills them, split, trend with its table, records counted, who set what. Without the scorecard it is one's own | scoped |
 | `/people`, `/people/[id]` | Directory; profile; HR tabs; **Reviews** tab (what I have to write, my own, how far everyone is; one review opens on the person's profile with `?tab=reviews&review=<id>`); **Joiners** tab and the New joiner side panel (`?joiner=<id>`, §8) | all; HR |
-| `/people/holidays` | Holidays by year (`?year=`) and what a holiday changes; HR adds, changes and removes, a passed one for 7 days after adding it | all; HR |
+| `/people/holidays` | Holidays by year (`?year=`) and what a holiday changes; HR, BH and Founder add, change and remove, a passed one for 7 days after adding it | all; HR, BH, Founder |
 | `/hiring` | Requisitions, candidates | Talent, TL, HR |
 | `/decisions` | Decision register | TL and above |
 | `/handover`, `/handover?person=` | People whose work can be handed over; everything one person holds, bulk reassignment with a check (F24) | whoever manages people, HR, Founder, BH |
@@ -142,7 +142,7 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/admin/people-roles?view=leads` | Who leads what: every unit and department in use, who leads it, the last change, and what is wrong in words (nobody, left, does not fit). `&department=<id>` or `&unit=<id>` opens one: who could lead it, what follows the new lead and what stays with the former one | Founder, BH change; HR, Admin read |
 | `/admin/settings` | Every key of `settings` by subject, read from the database: meaning, a field that fits, limits, what it affects, the last change and earlier ones. A key without words of its own shows under Other, with its description and fields made from its value | Admin, Founder, BH |
 | `/admin/alert-rules` | Every rule: what it watches, whether it runs, on or off, severity, thresholds, a sentence saying who is told and when, open alerts, changes. `?rule=<code>` opens one | Admin, Founder, BH |
-| `/admin/audit` | Read only: who, what, from, to, newest first, 50 on a page. The search (`record`, `person`, `table`, `action`, `from`, `to`, days in India) is in the URL | Admin, Founder |
+| `/admin/audit` | Read only: who, what, from, to, newest first, 50 on a page. The search (`record`, `person`, `table`, `action`, `from`, `to`, days in India) is in the URL | Admin, Founder, BH |
 | `/no-access` | Request access panel (F17) | all |
 
 ## 5. Key components

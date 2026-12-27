@@ -161,7 +161,20 @@ const item = (id: number) =>
   within(document.querySelector(`[data-entry="${id}"]`) as HTMLElement);
 
 describe("/admin/audit", () => {
-  it.each(["team_lead", "business_head", "hr"] as const)(
+  it.each(["business_head", "portal_admin"] as const)(
+    "%s: reads it (docs/04 note 15)",
+    async (role) => {
+      await renderAs(role);
+      expect(
+        screen.getByRole("heading", { level: 1, name: "Audit log" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(/You see the changes of the platform/) !== null,
+      ).toBe(role === "portal_admin");
+    },
+  );
+
+  it.each(["team_lead", "digital_marketing_head", "hr"] as const)(
     "%s: no access, and nothing is read",
     async (role) => {
       await renderAs(role);

@@ -16,10 +16,10 @@ describe("promoteKinds (UI only; the database decides)", () => {
     expect(promoteKinds("portal_admin", "decision")).toEqual([]);
   });
   it("offers no task to the roles the database always refuses (QA D3)", () => {
-    for (const role of ["founder", "hr", "talent", "finance"] as const) {
+    for (const role of ["hr", "talent", "finance"] as const) {
       expect(promoteKinds(role, "note"), role).toEqual([]);
     }
-    expect(promoteKinds("founder", "decision")).toEqual(["decision"]);
+    expect(promoteKinds("founder", "decision")).toEqual(["task", "decision"]);
     expect(promoteKinds("business_head", "note")).toEqual(["task"]);
   });
 });

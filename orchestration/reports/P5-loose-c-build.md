@@ -186,3 +186,31 @@ clientserver.py 0, clientconst.py 0, linkscan.py 17 as before
 `private.payment_notes` got one condition (a cancelled payment is not asked about) after the fresh build; the same text was put into that database before the tests ran.
 
 Not checked: nothing in a browser by me; the e2e file waits for CI. The head comment of `20261226236000_38_contract_life.sql` (loose ends A) says that deliverables do not follow a contract; for a scope from a file they do now. I did not edit that file.
+
+# Joined with P2-T11 (full rights)
+
+The merge of p1-foundation into b1a26ba6 is still open: the nine files are resolved and not staged, nothing is committed.
+
+- **The Founder holds what the Business Head holds:** loads what clients from before the panel have signed, its lines, a last day, taking it back, who leads what. `private.loads_sows` needed no line: it asks `is_top()` and `import_may_load`. `endsScopes` names both, and the words on the pages, in docs/02, docs/04 and the README say so. The Head of Sales and the Portal Admin are as before.
+- **`handler.ts`:** the two have `ALL_BUT_PRIVATE`, which holds `sows` and `sow_items`. The constant `SCOPE_SHEETS` had no use left and is gone; its reason stands at `ALL_BUT_PRIVATE`. `OFFERED_BY_ROLE` and `offers` stay. The test that compares the page with the README now covers the Founder and the Business Head too.
+- **docs/04 matrix:** the leads and heads import brand members only (note ³), the rest is P2-T11's; notes ²¹ and ²² carry both parts.
+- **P2-T11's migration runs after mine and finds every line it looks for:** a fresh build of 150 migrations is through. It replaces none of my policies.
+- **The query of its part one:** 324 rows, 149 `false`. Of what I brought these are `false`, and right: `lead_misfit` (who can hold a post, not who sets it), `writes_daily_updates` (names the Portal Admin only), `home_deliverables` (leaves out Sales Ops), `handover_refusal` (asks about the receiver), `import_may_load` (the two have lines of their own).
+- **`access/03`:** 12 lines more (the lead of a department and the head of a unit, by the page and by hand, the choices, the list; a last day and taking back for a scope from a file, changing one by hand; four sheets), and the Portal Admin taken out of "daily updates add one of their own". **`access/04`:** 20 tests more: both load a contract, services, scope, lines and payments; the refusals bind them too; who covers for them has nothing of it.
+
+```
+kdb loosec (150 migrations; removed)
+  access/03 453 ok, access/04 254 ok, imports/payments_scopes 83 ok (three pins: the Founder holds it too)
+  imports, access/01-02, handover, delivery, schema, alerts/09_deliverables, kpis/06_home, rls/qa_p1t04b
+      kdb summary: files=27 tests=4051 failed_files=1   (those three pins; corrected, 83 of 83)
+  triggers (14 files), rls/02 14 15 16 26 27 28 qa_p1t04b
+      kdb summary: files=23 tests=1826 failed_files=1   (qa_p1t04b: a deadlock with a second run of mine on the
+                                                         same database; alone it passes, in the run above)
+import function (Node)  34, 5, 4   scripts 52 of 52
+typecheck, lint, prettier clean    vitest 225 files, 3556 tests    clientserver 0, clientconst 0
+python spec/spec.py: no difference    git diff --check: clean
+```
+
+I started two database runs side by side once while only 2.3 GB were free, against the limit of 3. I stopped one of them; that caused the deadlock above.
+
+**Left:** recurring work still skips a department that the Founder leads (P2-T11's report knows it, and the page says so). The counts in `rls/03`, `triggers/audit` and `audit_hardening` are the coordinator's, not run.

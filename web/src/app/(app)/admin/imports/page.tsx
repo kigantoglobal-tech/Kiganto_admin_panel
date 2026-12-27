@@ -20,7 +20,8 @@ export const metadata: Metadata = { title: "Imports · Kiganto OS" };
  * - The sheets offered are the ones GET /import/templates marks may_upload
  *   for this person: those whose rows it may write (docs/04 §3 notes ² and
  *   ³), so the Portal Admin gets the basic lists and no business sheet, and
- *   the Account Manager and the leads get brand_members and not brands. Who
+ *   the Account Manager and the leads get brand_members and not brands;
+ *   the Founder and the Business Head get all but people_private. Who
  *   loads what is in templates/import/README.md, "Loaded by". Every row is
  *   written as the person.
  * - The history is read as the person (RLS): their own imports, and every
@@ -42,10 +43,10 @@ export default async function ImportsPage() {
           }
         >
           Imports are for HR (people and staff costs), Finance (invoices,
-          payments and staff costs), the Founder, the Business Head and the
-          leads and heads (brands and brand members), and the Portal Admin
-          (units, departments, sectors, services and sign-in domains). Ask them
-          if you need records loaded.
+          payments and staff costs), the leads and heads (brands and brand
+          members), the Founder and the Business Head (all but private details),
+          and the Portal Admin (units, departments, sectors, services and
+          sign-in domains). Ask them if you need records loaded.
         </NoAccess>
       </div>
     );

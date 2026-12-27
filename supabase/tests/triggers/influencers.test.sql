@@ -100,17 +100,17 @@ create function pg_temp.new_creator(handle text, more_cols text default '', more
                 more_cols, handle, more_vals);
 $$;
 select is(pg_temp.matrix(pg_temp.new_creator('@inf_new')),
-  pg_temp.want('42501 42501 1 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 1'), 'creators insert: the DMH and the Influencer department');
+  pg_temp.want('1 1 1 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 1'), 'creators insert: the DMH and the Influencer department (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix(format('update public.creators set status = ''do_not_use'' where id = %L', pg_temp.id(1, 1))),
-  pg_temp.want('0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 42501'), 'do not use: the DMH and the Influencer Team Lead, not the Employee');
+  pg_temp.want('1 1 1 0 0 0 0 0 0 0 0 0 0 0 1 42501'), 'do not use: the DMH and the Influencer Team Lead, not the Employee (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix(format('update public.creators set internal_score = 4.5 where id = %L', pg_temp.id(1, 1))),
-  pg_temp.want('0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 42501'), 'the score: the DMH and the Influencer Team Lead, not the Employee');
+  pg_temp.want('1 1 1 0 0 0 0 0 0 0 0 0 0 0 1 42501'), 'the score: the DMH and the Influencer Team Lead, not the Employee (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix(format('update public.creators set city = ''Pune'', contact_phone = ''0000071002'' where id = %L', pg_temp.id(1, 1))),
-  pg_temp.want('0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 1'), 'control: the pool''s writers change the rest');
+  pg_temp.want('1 1 1 0 0 0 0 0 0 0 0 0 0 0 1 1'), 'control: the pool''s writers change the rest (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix(format('update public.creators set last_outreach_at = now() where id = %L', pg_temp.id(1, 1))),
-  pg_temp.want('0 0 42501 0 0 0 0 0 0 0 0 0 0 0 42501 42501'), 'last_outreach_at: nobody types it');
+  pg_temp.want('42501 42501 42501 0 0 0 0 0 0 0 0 0 0 0 42501 42501'), 'last_outreach_at: nobody types it (P2-T11: the Founder and the Business Head reach the row now, and the guard refuses them)');
 select is(pg_temp.matrix(format('update public.creators set id = gen_random_uuid() where id = %L', pg_temp.id(1, 3))),
-  pg_temp.want('0 0 42501 0 0 0 0 0 0 0 0 0 0 0 42501 42501'), 'the id never changes');
+  pg_temp.want('42501 42501 42501 0 0 0 0 0 0 0 0 0 0 0 42501 42501'), 'the id never changes (P2-T11: the Founder and the Business Head reach the row now, and the guard refuses them)');
 select is(pg_temp.act(pg_temp.p(72), pg_temp.new_creator('@inf_x', ', internal_score', ', 5')), '42501: creators: the Team Lead scores a creator and marks one do not use (spec @tl)', 'the Employee does not file a scored creator');
 select is(pg_temp.act(pg_temp.p(71), pg_temp.new_creator('@inf_x', ', last_outreach_at', ', now()')), '42501: creators.last_outreach_at: written from the outreach log (spec @sys)', 'nor does anyone file one with an outreach day');
 
@@ -153,9 +153,9 @@ from (values ($$profile_url = 'http://insta.example/a'$$, '23514 creators_profil
 -- =====================================================================================================
 select is(pg_temp.matrix('select 1 from public.creator_outreach'), pg_temp.want('1 1 1 0 1 0 0 0 0 0 0 0 0 0 1 1'), 'the outreach log: the creator database''s readers');
 select is(pg_temp.matrix(format('insert into public.creator_outreach (creator_id, by_id, channel, follow_up_on) values (%L, public.current_person_id(), ''email'', current_date + 3)', pg_temp.id(1, 1))),
-  pg_temp.want('42501 42501 1 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 1'), 'outreach insert, with a follow-up day: the DMH and the Influencer department');
+  pg_temp.want('1 1 1 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 1'), 'outreach insert, with a follow-up day: the DMH and the Influencer department (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix(format('update public.creator_outreach set follow_up_on = current_date + 5 where id = %L', pg_temp.id(4, 1))),
-  pg_temp.want('0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 1'), 'a follow-up day is set by the same people');
+  pg_temp.want('1 1 1 0 0 0 0 0 0 0 0 0 0 0 1 1'), 'a follow-up day is set by the same people (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.act(pg_temp.p(72), format('insert into public.creator_outreach (creator_id, by_id, channel, at) values (%L, %L, ''email'', now() - interval ''9 days'')', pg_temp.id(1, 2), pg_temp.p(72))), 'done 1', 'the Employee logs a contact');
 select is((select (o.at = now())::text || ' ' || (c.last_outreach_at = now())::text || ' ' || o.responded::text from public.creator_outreach o join public.creators c on c.id = o.creator_id where o.creator_id = pg_temp.id(1, 2)),
   'true true false', 'the time is now, whatever was sent, and the creator shows it as the latest outreach');
@@ -179,7 +179,7 @@ select ok((select responded_at is null from public.creator_outreach where id = p
 -- 5. Campaigns
 -- =====================================================================================================
 select is(pg_temp.matrix($q$ insert into public.influencer_campaigns (brand_id, name, budget) values ('b0000000-0000-4000-8000-000000000001', 'Spring', 5000000) $q$),
-  pg_temp.want('42501 42501 1 42501 42501 42501 42501 42501 1 1 42501 42501 42501 42501 1 1'), 'campaign insert on b1: DMH, and Team Leads and Employees in scope');
+  pg_temp.want('1 1 1 42501 42501 42501 42501 42501 1 1 42501 42501 42501 42501 1 1'), 'campaign insert on b1: DMH, and Team Leads and Employees in scope (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.act(pg_temp.p(71), format('update public.influencer_campaigns set brand_id = ''b0000000-0000-4000-8000-000000000003'' where id = %L', pg_temp.id(2, 1))),
   '42501: influencer_campaigns: a campaign stays on its brand; cancel it and file it on the other one', 'a campaign stays on its brand, even for a lead who reaches both');
 select is(pg_temp.set1('influencer_campaigns', v.s, pg_temp.id(2, 1)), v.w, 'influencer_campaigns: ' || v.s)
@@ -193,7 +193,7 @@ from (values ($$start_on = '2027-02-01', end_on = '2027-01-31'$$, '23514 influen
 create function pg_temp.join1(c int, cr int, more_cols text default '', more_vals text default '') returns text language sql as $$
   select format('insert into public.campaign_creators (campaign_id, creator_id%s) values (%L, %L%s)', more_cols, pg_temp.id(2, c), pg_temp.id(1, cr), more_vals);
 $$;
-select is(pg_temp.matrix(pg_temp.join1(2, 1)), pg_temp.want('42501 42501 1 42501 42501 42501 42501 42501 1 1 42501 42501 42501 42501 1 1'), 'adding a creator: the campaign''s writers, never the AM');
+select is(pg_temp.matrix(pg_temp.join1(2, 1)), pg_temp.want('1 1 1 42501 42501 42501 42501 42501 1 1 42501 42501 42501 42501 1 1'), 'adding a creator: the campaign''s writers, never the AM (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.act(pg_temp.p(71), pg_temp.join1(2, 1, ', status', ', ''live''')), '22023: campaign_creators: a creator joins a campaign on the shortlist', 'nobody joins halfway');
 select is(left(pg_temp.act(pg_temp.p(71), pg_temp.join1(1, 1)), 5), '23505', 'a creator is in a campaign once');
 update public.creators set status = 'do_not_use' where id = pg_temp.id(1, 3);
@@ -210,13 +210,13 @@ $$;
 create function pg_temp.ccm(sets text) returns text language sql as $$
   select pg_temp.matrix(format('update public.campaign_creators set %s where id = %L', sets, pg_temp.id(3, 1)));
 $$;
-select is(pg_temp.ccm('status = ''submitted'''), pg_temp.want('0 0 1 0 0 0 0 42501 1 1 0 0 0 0 1 1'), 'shortlist to submitted: the campaign''s writers; the AM does not send');
+select is(pg_temp.ccm('status = ''submitted'''), pg_temp.want('1 1 1 0 0 0 0 42501 1 1 0 0 0 0 1 1'), 'shortlist to submitted: the campaign''s writers; the AM does not send (P2-T11: the Founder and the Business Head too)');
 update public.campaign_creators set status = 'submitted' where id = pg_temp.id(3, 1);
-select is(pg_temp.ccm('status = ''accepted'''), pg_temp.want('0 0 1 0 0 0 0 1 1 1 0 0 0 0 1 1'), 'the client''s answer: the brand''s AM and the campaign''s writers (spec status @emp/tl/am)');
-select is(pg_temp.ccm('status = ''accepted'', deliverables = ''x'''), pg_temp.want('0 0 1 0 0 0 0 42501 1 1 0 0 0 0 1 1'), 'the AM''s answer carries no other change');
+select is(pg_temp.ccm('status = ''accepted'''), pg_temp.want('1 1 1 0 0 0 0 1 1 1 0 0 0 0 1 1'), 'the client''s answer: the brand''s AM and the campaign''s writers (spec status @emp/tl/am) (P2-T11: the Founder and the Business Head too)');
+select is(pg_temp.ccm('status = ''accepted'', deliverables = ''x'''), pg_temp.want('1 1 1 0 0 0 0 42501 1 1 0 0 0 0 1 1'), 'the AM''s answer carries no other change (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.cc(8, 'status = ''cancelled'''), '42501: campaign_creators: the Account Manager records only the client''s answer, accepted or rejected', 'the AM does not cancel');
 select is(pg_temp.cc(8, 'status = ''accepted''') || ' ' || pg_temp.cc(8, 'status = ''submitted''') || ' ' || pg_temp.cc(8, 'status = ''accepted'''), 'done 1 done 1 done 1', 'the AM accepts, takes it back, accepts');
-select is(pg_temp.ccm('fee = 1500000'), pg_temp.want('0 0 42501 0 0 0 0 42501 1 42501 0 0 0 0 1 42501'), 'the fee: Team Leads in scope only');
+select is(pg_temp.ccm('fee = 1500000'), pg_temp.want('1 1 42501 0 0 0 0 42501 1 42501 0 0 0 0 1 42501'), 'the fee: Team Leads in scope only (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.cc(72, 'status = ''contracted'''), '22023: campaign_creators.fee: the agreed fee comes first, 0 when nothing is paid', 'no contract without a fee');
 select is(pg_temp.cc(71, 'fee = 1500000') || ' ' || pg_temp.cc(72, 'status = ''contracted'''), 'done 1 done 1', 'the Team Lead agrees the fee and the Employee moves it on');
 select is(pg_temp.cc(72, 'status = ''live'''), '22023: campaign_creators.status: this is not the next step (docs/02 F13)', 'no step is skipped');
@@ -226,7 +226,7 @@ select is((select received_on from public.campaign_creators where id = pg_temp.i
 select is(left(pg_temp.cc(72, 'received_on = current_date - 9'), 5) || ' ' || left(pg_temp.cc(72, 'due_on = current_date + 30'), 5) || ' ' || pg_temp.cc(71, 'received_on = work.local_date(now()) - 1'),
   '42501 42501 done 1', 'afterwards only the lead corrects the two days that say on time or late');
 select is(pg_temp.cc(72, 'status = ''approved'''), '22023: campaign_creators.approved: the Team Lead approves the content first', 'the Employee does not pass the approval');
-select is(pg_temp.ccm('approved = true'), pg_temp.want('0 0 42501 0 0 0 0 42501 1 42501 0 0 0 0 1 42501'), 'the approval: Team Leads in scope only');
+select is(pg_temp.ccm('approved = true'), pg_temp.want('1 1 42501 0 0 0 0 42501 1 42501 0 0 0 0 1 42501'), 'the approval: Team Leads in scope only (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.cc(71, 'approved = true, status = ''approved''') || ' ' || pg_temp.cc(72, 'status = ''content_received'''), 'done 1 done 1', 'approved, then the content goes back');
 select ok((select approved is null from public.campaign_creators where id = pg_temp.id(3, 1)), 'and the approval falls with it');
 select is(pg_temp.cc(71, 'approved = true, status = ''approved''') || ' ' || pg_temp.cc(72, 'status = ''live'''), 'done 1 22023: campaign_creators.live_url: add the link to the live post', 'live needs the link');

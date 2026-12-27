@@ -35,8 +35,9 @@ Deno.test("the sheets the page offers are the ones the README says a role loads"
   const readme = await Deno.readTextFile(new URL("README.md", TEMPLATE_DIR));
   const rows = readme.split(/\r?\n/).map((line) => line.split("|").map((c) => c.trim())).filter((c) => /^`[a-z_]+\.csv`$/.test(c[2] ?? ""));
   assertEquals(rows.length, 41);
-  // The Founder and the Business Head load more than the table says once P2-T11 is in (README, "Who loads a sheet").
   const roles = {
+    founder: "Founder",
+    business_head: "Business Head",
     portal_admin: "Portal Admin",
     hr: "HR",
     finance: "Finance / accounts",

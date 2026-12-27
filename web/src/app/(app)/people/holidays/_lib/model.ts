@@ -6,8 +6,9 @@ import {
   peopleErrorMessage,
 } from "@/app/(app)/people/_lib/schema";
 import type { AppRole } from "@/lib/enums";
+import { isTop } from "@/lib/top";
 
-/** /people/holidays (docs/05 holidays: everyone reads, HR writes). */
+/** /people/holidays (docs/04 §3: everyone reads; HR, the Business Head and the Founder write). */
 export interface Holiday {
   id: string;
   /** YYYY-MM-DD. */
@@ -20,7 +21,7 @@ export interface Holiday {
 
 /** UI only (G-04): the policies and private.writes_holidays() decide. */
 export function keepsHolidays(role: AppRole): boolean {
-  return role === "hr";
+  return role === "hr" || isTop(role);
 }
 
 /** This year, the next one and every year with a holiday, oldest first. */
@@ -61,7 +62,7 @@ const OWN: readonly RegExp[] = [
   /^This day is more than ten years ahead\. Check the year\.$/,
   /^Give the holiday a name of at most 100 characters\.$/,
   /^A holiday on this day was taken off the list before\. Add that day, and remove this one\.$/,
-  /^Only HR changes the holidays\.$/,
+  /^Only HR, the Business Head or the Founder changes the holidays\.$/,
 ];
 export const CHANGED = /changed or removed after you opened the page/;
 

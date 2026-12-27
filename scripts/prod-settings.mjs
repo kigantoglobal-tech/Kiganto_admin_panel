@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // Production settings, pinned in code and checked at every production deploy (P5-T06). The production
 // counterpart of staging-settings.mjs: the same Management API client, the same shape of output, and the
-// opposite guard: every mode that writes refuses unless the target says app.environment = 'production'.
+// opposite guard: every mode that writes refuses unless the target is marked 'production'
+// (kiganto_environment.mark; the database setting app.environment does not count).
 //
 //   node scripts/prod-settings.mjs plan        what apply would change; no token, no network
-//   node scripts/prod-settings.mjs preflight   before anything else: app.environment must be 'production'
+//   node scripts/prod-settings.mjs preflight   before anything else: the environment mark must be 'production'
 //   node scripts/prod-settings.mjs apply       set the pinned Auth and Realtime settings, read them back
 //   node scripts/prod-settings.mjs check       read everything and compare; exit 1 on any FAIL
 //   --fixture <dir>   answer every request from recorded JSON files instead of the network (tests)
@@ -25,7 +26,6 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
-  DB_QUERY,
   PINNED_REALTIME,
   PREFLIGHT_QUERY,
   PROVIDERS_ON,
@@ -35,6 +35,7 @@ import {
   managementApi,
   parseOrigin,
   pinnedAuth,
+  readDatabase,
 } from "./staging-settings.mjs";
 
 export const GUIDE = "docs/12-production-setup.md";
@@ -150,8 +151,8 @@ export function checkProdDatabase(db) {
   };
   rule(
     db.app_environment === "production",
-    "db app.environment = production",
-    `db app.environment is ${JSON.stringify(db.app_environment)}, want "production" (${GUIDE} part 2, The production database)`,
+    "db the environment mark says production",
+    `db the environment mark is ${JSON.stringify(db.app_environment)}, want "production" (${GUIDE} part 2, The production database)`,
   );
   rule(
     db.test_domain_allowed === false,
@@ -161,7 +162,7 @@ export function checkProdDatabase(db) {
   rule(
     db.jwt_secret_set === false,
     "db app.settings.jwt_secret is not set at database level",
-    "db app.settings.jwt_secret is set at database level: any SQL role can read it; run alter database postgres reset app.settings.jwt_secret;",
+    "db app.settings.jwt_secret is set at database level: any SQL role can read it; stop and tell the coordinator",
   );
   rule(
     db.owner_reads_auth === true,
@@ -306,14 +307,12 @@ export async function runPreflight(api) {
   return env === "production"
     ? {
         ok: true,
-        lines: [
-          "ok   preflight: the target database says app.environment = production",
-        ],
+        lines: ["ok   preflight: the target database is marked production"],
       }
     : {
         ok: false,
         lines: [
-          `FAIL preflight: the target database says app.environment = ${JSON.stringify(env)}; nothing is changed unless it is "production" (${GUIDE} part 2, The production database)`,
+          `FAIL preflight: the target database is marked ${JSON.stringify(env)}; nothing is changed unless it is "production" (${GUIDE} part 2, The production database)`,
         ],
       };
 }
@@ -379,8 +378,8 @@ export async function runCheck(api, origin, ref, now = Date.now()) {
     checkRealtime,
   );
   await read("/postgrest", "reading the API settings", checkPostgrest);
-  const q = await api.query(DB_QUERY, { parameters: [ref] });
-  const db = q.ok ? firstRow(q.data) : {};
+  const q = await readDatabase(api, ref);
+  const db = q.ok ? q.db : {};
   q.ok ? add(checkProdDatabase(db)) : failed("the database check query", q);
   await read("/secrets", "listing the Edge Function secrets", (d) =>
     checkProdSecrets(origin, d, db),

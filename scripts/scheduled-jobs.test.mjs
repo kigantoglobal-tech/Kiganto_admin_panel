@@ -3,89 +3,8 @@
 // and was scheduled nowhere, so recurring work was never made). Reads files only; what a job does and that scheduling
 // it twice changes nothing is pgTAP's (supabase/tests/delivery and beside each module).
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
-
-const root = new URL("../", import.meta.url);
-const migrations = () => {
-  const dir = new URL("supabase/migrations/", root);
-  return readdirSync(dir)
-    .filter((f) => f.endsWith(".sql"))
-    .sort()
-    .map((f) => readFileSync(new URL(f, dir), "utf8"));
-};
-const doc = () => readFileSync(new URL("docs/02-system-design-flows.md", root), "utf8");
-
-/** SQL without its line comments, so a schedule that stands only in a comment does not count. */
-const code = (sql) => sql.replace(/^\s*--.*$/gm, "").replace(/\s--\s.*$/gm, "");
-
-/**
- * [{ name, cron, command }] of what the migrations schedule at the end. A function is what its last definition says, and
- * it counts only when a migration also calls it; edits of a function where it stands (a do block) are not followed.
- * A job scheduled outside any function counts too, and cron.unschedule('name') takes away what stood before it.
- */
-export function scheduled(files) {
-  const FN = /create (?:or replace )?function private\.(schedule_\w+|sync_registry_\w+)\s*\([\s\S]*?\bas \$\$([\s\S]*?)\$\$;/g;
-  const last = new Map();
-  const jobs = new Map();
-  // The jobs of one body, in the order of the text.
-  const run = (body) => {
-    for (const m of body.matchAll(/cron\.(?:schedule\('([^']+)',\s*'([^']+)',\s*(?:\$j\$([\s\S]*?)\$j\$|\$\$([\s\S]*?)\$\$|'((?:[^']|'')*)')|unschedule\('([^']+)')/g))
-      if (m[6]) jobs.delete(m[6]);
-      else jobs.set(m[1], { name: m[1], cron: m[2], command: m[3] ?? m[4] ?? m[5].replaceAll("''", "'") });
-  };
-  const registries = () => {
-    for (const [name, body] of last)
-      // (job, edge function, provider, cadence, cron or null, token)
-      if (name.startsWith("sync_registry_"))
-        for (const m of body.matchAll(/\('([^']+)',\s*'([^']+)',\s*'[^']+',\s*'[^']+',\s*'([^']+)',\s*'[^']+'\)/g))
-          jobs.set(`kiganto-${m[1].replaceAll(".", "-")}`, { name: `kiganto-${m[1].replaceAll(".", "-")}`, cron: m[3], command: m[2] });
-  };
-  // Which function gave which job: a later version of it without the job takes the job away.
-  const gave = new Map();
-  for (const file of files.map(code)) {
-    for (const m of file.matchAll(FN)) last.set(m[1], m[2]);
-    const rest = file.replace(FN, (all, name) => `\n--defined ${name}\n`);
-    for (const line of rest.matchAll(/--defined (\w+)|(?:select|perform) private\.(schedule_\w+)\(|cron\.(?:un)?schedule\([\s\S]*?\)\s*;/g)) {
-      if (line[1] || line[2]) {
-        const name = line[1] ?? line[2];
-        if (line[1] && !gave.has(name)) continue;
-        for (const job of gave.get(name) ?? []) jobs.delete(job);
-        const before = new Set(jobs.keys());
-        if (name === "schedule_sync_jobs") registries();
-        else run(last.get(name) ?? "");
-        gave.set(name, [...jobs.keys()].filter((job) => !before.has(job)));
-      } else run(line[0]);
-    }
-  }
-  return [...jobs.values()];
-}
-
-/** [{ jobs: ["alerts.run('15m')"], when, built }] of the table in docs/02. */
-export function documented(markdown) {
-  const section = markdown.split(/^## Scheduled jobs$/m)[1] ?? "";
-  return section
-    .split(/\r?\n/)
-    .filter((line) => /^\|\s*`/.test(line))
-    .map((line) => {
-      const [first, when] = line.split("|").slice(1).map((cell) => cell.trim());
-      return { jobs: [...first.matchAll(/`([^`]+)`/g)].map((m) => m[1]), when, built: !when.startsWith("—") };
-    });
-}
-
-/** Does this job start what the table names: a function, or the edge function of that name? */
-const starts = (job, named) =>
-  named.includes("(")
-    ? job.command.includes(named.replace(/\)$/, ""))
-    : job.command === named || job.command.includes(`call_edge_function('${named}')`);
-
-/** "30 18 * * *" (UTC) as India time, for a job that runs once a day or once a week; else null. */
-export function indiaTime(cron) {
-  const m = /^(\d+) (\d+) \* \* (?:\*|\d)$/.exec(cron);
-  if (!m) return null;
-  const minutes = (Number(m[2]) * 60 + Number(m[1]) + 330) % 1440;
-  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
-}
+import { doc, documented, indiaTime, migrations, missing, scheduled, starts, unnamed } from "./scheduled-jobs.mjs";
 
 const jobs = scheduled(migrations());
 const rows = documented(doc());
@@ -97,21 +16,11 @@ test("the table and the migrations were read", () => {
 });
 
 test("every job docs/02 names is scheduled by a migration", () => {
-  const missing = rows
-    .filter((row) => row.built)
-    .flatMap((row) => row.jobs)
-    // Named beside the job that calls it, not started by the clock itself.
-    .filter((named) => named !== "daily-client-report")
-    .filter((named) => !jobs.some((job) => starts(job, named)));
-  assert.deepEqual(missing, []);
+  assert.deepEqual(missing(rows, jobs), []);
 });
 
 test("every scheduled job is named in docs/02, and none that the page calls not built", () => {
-  const built = rows.filter((row) => row.built).flatMap((row) => row.jobs);
-  assert.deepEqual(
-    jobs.filter((job) => !built.some((named) => starts(job, named))).map((job) => job.name),
-    [],
-  );
+  assert.deepEqual(unnamed(rows, jobs), []);
 });
 
 test("a job that runs once a day runs at the time the page gives", () => {

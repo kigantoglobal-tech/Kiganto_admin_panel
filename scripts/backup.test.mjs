@@ -14,6 +14,7 @@ import {
   DATA_SCHEMAS,
   MUST_EXIST,
   NEVER_EMPTY,
+  NOT_COPIED,
   checkDump,
   compare,
   readData,
@@ -131,7 +132,39 @@ test("a table in a schema nobody listed fails, so a new schema cannot be forgott
   );
 });
 
-test("DATA_SCHEMAS holds every schema whose tables the migrations create, and the restore script the same", () => {
+test("the environment mark is left out on purpose: its table may be in the copy, its row never", async () => {
+  const mark = "kiganto_environment.mark";
+  const r = await check({ "schema.sql": schema([...TABLES, mark]) });
+  assert.deepEqual(r.problems, []);
+  assert.deepEqual(r.leftOut, [mark]);
+  assert.ok(!(mark in r.manifest.tables));
+  const copied = await check({
+    "schema.sql": schema([...TABLES, mark]),
+    "data.sql": data([...TABLES, mark]),
+  });
+  assert.equal(copied.ok, false);
+  assert.match(
+    copied.problems.join("\n"),
+    /kiganto_environment\.mark must never be copied: a copy of production/,
+  );
+});
+
+test("every schema that is not copied has a reason, is not dumped, and the runbook names it", () => {
+  const holds = readFileSync(
+    new URL("../docs/runbook.md", import.meta.url),
+    "utf8",
+  )
+    .split("### What the nightly copy holds")[1]
+    .split("\n## ")[0];
+  assert.deepEqual(Object.keys(NOT_COPIED), ["kiganto_environment"]);
+  for (const [name, reason] of Object.entries(NOT_COPIED)) {
+    assert.ok(reason.length > 20, name);
+    assert.ok(!DATA_SCHEMAS.includes(name), name);
+    assert.ok(holds.includes(name), `the runbook does not name ${name}`);
+  }
+});
+
+test("every schema with tables is copied or left out with a reason, and the restore script empties the copied ones", () => {
   const dir = new URL("../supabase/migrations/", import.meta.url);
   const found = new Set();
   for (const file of readdirSync(dir)) {
@@ -141,7 +174,7 @@ test("DATA_SCHEMAS holds every schema whose tables the migrations create, and th
       found.add(m[1].toLowerCase());
   }
   assert.deepEqual(
-    [...found].filter((s) => !DATA_SCHEMAS.includes(s)),
+    [...found].filter((s) => !DATA_SCHEMAS.includes(s) && !(s in NOT_COPIED)),
     [],
   );
   const restore = readFileSync(

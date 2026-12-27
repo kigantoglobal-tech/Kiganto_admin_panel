@@ -5,7 +5,7 @@ name: Deploy production
 #   1. gate: stops unless a person really has to approve (scripts/approval-check.mjs) and every value that is
 #      not secret is there and well formed;
 #   2. deploy: waits for the approval (Q-06: the Founder, or the Business Head as backup), then in this order
-#        a. refuses unless the target database says app.environment = 'production';
+#        a. refuses unless the target database is marked 'production' (kiganto_environment.mark);
 #        b. migrations: supabase db push, never with seed data;
 #        c. reference data only: psql with supabase/seed/reference.sql;
 #        d. edge functions, then the pinned Auth and Realtime settings, then the full settings check;
@@ -15,7 +15,7 @@ name: Deploy production
 # done: fix the cause and use "Re-run failed jobs"; never undo the database (docs/runbook.md, A deploy went wrong).
 #
 # Never add seed data, a database reset or `config push` here: scripts/workflows.test.mjs fails CI if one
-# appears. supabase/seed.sql also refuses by itself where app.environment is 'production'.
+# appears. supabase/seed.sql also refuses by itself on a database marked 'production'.
 #
 # Secrets are in the `production` environment, which only `main` may use and which asks for the approval. They
 # are referred to by name, given only to the steps that need them, and never printed. The database steps run
@@ -142,7 +142,7 @@ jobs:
           fi
 
       # a. The right database, before any change. Fails closed: staging, not set or no answer stops here.
-      - name: The target database must say app.environment = production
+      - name: The target database must be marked production
         env:
           PROD_SUPABASE_ACCESS_TOKEN: ${{ secrets.PROD_SUPABASE_ACCESS_TOKEN }}
         run: node scripts/prod-settings.mjs preflight

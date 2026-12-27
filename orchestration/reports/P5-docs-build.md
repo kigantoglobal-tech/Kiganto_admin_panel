@@ -169,3 +169,40 @@ The check at the end of part 10 has three lines more: running loaded contracts w
 node --test scripts/                     tests 72, pass 72, fail 0
 prettier --check                         docs/12, runbook, training: clean
 ```
+
+# Part four (2026-12-27): the environment mark, and the first install rehearsed in CI
+
+On eeed43fc, nothing committed. `alter database postgres set app.environment` is refused for the role postgres, so the first deploy would have stopped at its first step. The mark is now the row in `kiganto_environment.mark` (migration 42).
+
+## Changed
+
+| What | Where |
+|---|---|
+| The preflight, the settings check, the reference load and the backup read the row itself. The old setting counts nowhere, not even through `private.environment()`, which still falls back to it for tests | `staging-settings.mjs`, `prod-settings.mjs`, `prod/reference-before.sql`, `backup.yml`; words in both deploy workflows, README, `seed.sql` (comment only), FILE_STRUCTURE |
+| The preflight answers '' without the table and with an empty table | `PREFLIGHT_QUERY`. `query_to_xml` runs with tableforest = false, not true as in the brief: with true an empty table gives an empty text, which `xpath` may refuse |
+| Vault facts are a query of their own, not sent as read-only | `VAULT_QUERY`. See "The same kind of trap" |
+| `NOT_COPIED` with a reason: the table may be in schema.sql, a row in data.sql fails, a schema nobody listed still fails | `backup-check.mjs`, its tests, runbook |
+| SQL to copy, what one sees, typing mistakes, never change a production mark | docs/11 step 5, docs/12 part 2, docs/07 section 5, runbook |
+| In a restore the mark is written after the rows are loaded, no longer before: no job runs on half a database | runbook, Way B steps 2 and 7 |
+| The rehearsal: staging, restore (Way B), production | `rehearse-install.sh`, `rehearse.mjs`, a step in `ci.yml` after the pgTAP run. The SQL of the mark is taken out of the guides, so a mistake there turns CI red |
+| The parser of docs/02's job table moved out of its test, so the rehearsal can use it | `scheduled-jobs.mjs` |
+
+## The same kind of trap (rights of postgres)
+
+- **Vault in the settings check.** Read in Supabase's public sources: the function that decrypts is taken from everyone and given back to postgres and service_role only; `/database/query/read-only` runs as `supabase_read_only_user`. The check sent `read_only: true`. If that uses the same role, the first production deploy would have stopped at "Check every setting". Not proven for `read_only: true`; the new form works either way.
+- **`alter database postgres reset app.settings.jwt_secret`** was the advice of both scripts and needs the same right that is missing. It now says: stop and tell the coordinator.
+- **`set session_replication_role = replica`**: allowed, seen in the coordinator's drill.
+- The other statements of the guides are in `rights.sql` in the scratch folder, for the coordinator to run on the local stack.
+
+## Checks
+
+```
+node --test scripts/       (Node 26, as CI)   tests 103, pass 102, fail 0, skipped 1 (bash -n, skipped on Windows)
+bash -n scripts/rehearse-install.sh           clean
+prettier --check                              clean on the files of this task
+5 mutants                                     all caught
+rehearse-install.sh with a fake docker and supabase: runs through; stops for a broken migration, a failed load,
+                           made-up data in production, a KPI warning, an accepted seed.sql and a differing table
+```
+
+**Not run by me:** any SQL, `rehearse-install.sh` on a real stack, the new CI step, its real time.

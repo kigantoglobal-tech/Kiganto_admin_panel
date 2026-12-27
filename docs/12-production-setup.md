@@ -86,19 +86,28 @@ It worked when: the seven answers are written down, and somebody owns each of th
    - Never invite the staging CI user (docs/11 step 3) to it.
 2. **The project.** **New project**: name `kiganto-os-prod`, region **South Asia (Mumbai)**.
    - For the database password click **Generate a password**. If it holds anything but letters and digits, generate again: signs like `@` and `/` cause trouble later. Save it in the password manager as `PROD_DB_PASSWORD`.
-3. **Mark it as production.** Do this now, before anything else touches the database: every deploy and every backup looks at this mark first, and refuses without it. **SQL Editor**, **New query**, run:
+3. **Mark it as production.** Do this now, before anything else touches the database: every deploy and every backup looks at this mark first, and refuses without it. The mark is one row in the database. **SQL Editor**, **New query**. Look at the project's name at the top once more, then run:
 
    ```sql
-   alter database postgres set app.environment = 'production';
+   create schema if not exists kiganto_environment;
+   create table if not exists kiganto_environment.mark (
+     only_one boolean primary key default true check (only_one),
+     name text not null check (name in ('staging', 'production')));
+   insert into kiganto_environment.mark (name) values ('production');
    ```
 
-   Open a **new** query tab and check. Expected: `production` and `0`.
+   It worked when it says "Success. No rows returned". If Supabase first warns that the new table has no row level security, run it anyway: the first deploy turns that on, and until then the table holds only this one word. Now check. Expected: `production` and `0`.
 
    ```sql
-   select current_setting('app.environment', true) as environment, (select count(*) from auth.users) as accounts;
+   select (select name from kiganto_environment.mark) as environment, (select count(*) from auth.users) as accounts;
    ```
 
-   If the first line says "permission denied", stop and tell the coordinator.
+   If something else came:
+   - **"violates check constraint"**: a typing mistake. Only the words `staging` and `production` are accepted, in small letters. Correct the word and run the whole block again.
+   - **"duplicate key value"**: the mark is there already. Run the check.
+   - **The check shows `staging`**: the wrong one of the two words. Only now, before the first deploy: `update kiganto_environment.mark set name = 'production';`
+
+   **After the first deploy nobody ever changes or deletes this row.** It keeps the made-up people out, keeps the test sign-in shut, and lets the background jobs, the deploy and the backup run.
 
 4. **Close the other way in.** **Authentication**, **Sign In / Providers**: turn **Email** off and save. A new project accepts sign-ups by email until you do this. Google stays off too until part 9.
 5. **Note four values.** They are not secrets, but each has its place:

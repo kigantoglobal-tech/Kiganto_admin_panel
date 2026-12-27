@@ -8,8 +8,8 @@
 // Environment for check: BACKUP_TARGET (production or staging), BACKUP_COMMIT, BACKUP_LAST_MIGRATION.
 //
 // It fails when a file is empty or cut off, a row does not have as many values as its table has columns, an
-// important table is missing, or a table exists whose schema is not in DATA_SCHEMAS (a later migration made a
-// new schema and nobody added it here). The output and the manifest hold table names and numbers of rows,
+// important table is missing, or a table exists whose schema is neither in DATA_SCHEMAS nor in NOT_COPIED (a
+// later migration made a new schema and nobody decided about it here). The output and the manifest hold table names and numbers of rows,
 // never a value from a row. The restore drill (docs/runbook.md) compares the restored database with the
 // manifest. No dependencies.
 
@@ -22,6 +22,12 @@ import { pathToFileURL } from "node:url";
 /** Every schema of our own that holds tables. Supabase's own (auth, storage, vault, cron, ...) are left out
  *  on purpose: see docs/runbook.md, "What the nightly copy holds". */
 export const DATA_SCHEMAS = ["public", "private", "kpi", "deliverables"];
+/** Schemas of our own whose rows are never copied, each with its reason. The empty table is in schema.sql. */
+export const NOT_COPIED = {
+  kiganto_environment: "a copy of production must not call a drill production",
+};
+const schemaOf = (table) => table.split(".")[0];
+const isLeftOut = (table) => Object.hasOwn(NOT_COPIED, schemaOf(table));
 /** Tables that must be in every dump, and those that are never empty once the first deploy is done. */
 export const MUST_EXIST = [
   "public.people",
@@ -92,15 +98,20 @@ export async function readSchema(lines) {
 export function compare(schemaTables, { tables, problems }) {
   const out = [...problems];
   const outside = schemaTables.filter(
-    (t) => !DATA_SCHEMAS.includes(t.split(".")[0]),
+    (t) => !DATA_SCHEMAS.includes(schemaOf(t)) && !isLeftOut(t),
   );
   if (outside.length > 0)
     out.push(
-      `tables outside the dumped schemas: ${outside.join(", ")} (add the schema to DATA_SCHEMAS in scripts/backup-check.mjs)`,
+      `tables outside the dumped schemas: ${outside.join(", ")} (add the schema to DATA_SCHEMAS, or with a reason to NOT_COPIED, in scripts/backup-check.mjs)`,
     );
   const missing = schemaTables.filter(
-    (t) => !outside.includes(t) && !(t in tables),
+    (t) => !outside.includes(t) && !isLeftOut(t) && !(t in tables),
   );
+  const copied = Object.keys(tables).filter(isLeftOut);
+  if (copied.length > 0)
+    out.push(
+      `${copied.join(", ")} must never be copied: ${NOT_COPIED[schemaOf(copied[0])]}`,
+    );
   if (missing.length > 0)
     out.push(`no rows section for: ${missing.join(", ")}`);
   if (schemaTables.length === 0) out.push("schema.sql creates no table");
@@ -159,7 +170,12 @@ export async function checkDump(
     total_rows: rows,
     tables: data.tables,
   };
-  return { ok: problems.length === 0, problems, manifest };
+  return {
+    ok: problems.length === 0,
+    problems,
+    manifest,
+    leftOut: schemaTables.filter(isLeftOut),
+  };
 }
 
 const isMain =
@@ -189,6 +205,8 @@ if (isMain) {
       `ok   the dump reads from start to end: ${Object.keys(r.manifest.tables).length} tables, ${r.manifest.total_rows} rows, newest migration ${r.manifest.last_migration}`,
     );
   }
+  for (const t of r.leftOut ?? [])
+    console.log(`ok   ${t} is left out on purpose: ${NOT_COPIED[schemaOf(t)]}`);
   for (const p of r.problems) console.log(`FAIL ${p}`);
   console.log(`backup-check: ${r.ok ? "PASS" : "FAIL"}`);
   process.exit(r.ok ? 0 : 1);

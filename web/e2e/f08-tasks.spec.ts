@@ -286,6 +286,10 @@ test.describe("F8 tasks", () => {
       .getByLabel("Assignee (required)")
       .selectOption({ label: WORKER.display });
     await lead.getByLabel("Priority (required)").selectOption("high");
+    // The seeded lead of the department has no login, so the reviewer is named.
+    await lead
+      .getByLabel("Reviewer", { exact: true })
+      .selectOption({ label: LEAD.display });
     // Without a connection the form stays as it is (P5, S-1).
     const create = lead.getByRole("button", { name: "Create task" });
     const refusal = lead

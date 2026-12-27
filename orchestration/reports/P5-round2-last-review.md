@@ -131,3 +131,53 @@ Measured per call, average by role, on this PC:
 - Not run: the full suites, mutants, a build, a browser. Storage and realtime are stand-ins in kdb, so realtime payloads were judged by the publication and the policies.
 
 FAIL
+
+## Second look
+
+Head `84ac5a6f`, worktree `wt/p5-look-d`, private `kdb-rvd` with all 179 migrations. The `FAIL` above is the verdict of the first look.
+
+**F-1 to F-7 are fixed. Two Low points are left, none of them High or Medium.**
+
+### My own cases again
+
+| | Now |
+|---|---|
+| F-1 | The Account Manager who lost the brand keeps "Hello @Am old text"; the new wording is in no row of theirs |
+| F-2 | Two real sessions: the edit waits, then is refused, "Somebody has already answered this". The same when the owner marks it done meanwhile. The other way round (edit first) the answer comes after the new wording, as it should |
+| F-3 | The reaction on the first message is `none` after the edit |
+| F-4 | The form shows both wordings, and a plain Save is refused (the builder's new test is my case; it passes) |
+| F-5 | `H` after `G` is left to the shell (`inbox-keys.test.tsx`, and by reading) |
+| F-6 | Without news the menu asks about every 5 minutes. The cost of one call is as it was; the second step (open ids first in `my_alerts()`) is still open and can wait |
+| F-7 | Refused, straight and with the move |
+
+The table of the 14 roles gives the same answers as before.
+
+### Left
+
+**L-1 Low, older than this round: a changed proposal goes to work without a new approval.**
+- **Repeat:** a Tech project whose proposal was approved and not sent yet. As the Account Manager change the scope: the approval is gone, as it should be. Then `proposal_drafting`, `on_hold`, `build`. Or `cancelled`, then `planning`.
+- **Happens:** all accepted; it ends as `build`, `needs_approval` false, not approved. The page offers these steps too (`projectSteps`, by reading). By the same rule a second proposal that the approver sent back can take this way.
+- **Why:** `needs_approval` is false for good after the first approval (`tech_projects_track`). docs/02 F26 says "a change after the approval asks for it again", but closes hold and cancel only for one that was "never approved". Sending the proposal stays refused without an approval.
+- **Smallest fix:** set `needs_approval` to true again whenever the approval is taken away or the project goes back to drafting. `tech_detour` pins "proposal_drafting false not approved" and changes with it. If the first approval is meant to be enough, say so in F26.
+
+**L-2 Low: an edit racing "make a task of this message".**
+- **Repeat:** two sessions: `promote_thread` not committed yet, the author edits the message, both commit.
+- **Happens:** the message says "CHANGED", the task says "Do D". The window is milliseconds, and the first wording can be looked at.
+- **Smallest fix:** the new check after the lock (F-2) asks for `promoted_task` and `promoted_decision` too, for any message.
+
+### Tried to break, held
+
+- **Copies of the new wording,** for somebody who lost the record: named again in the correction, a second correction that names somebody else, taken out and named again (refused), digest, search, reactions, messages, audit log: nothing. The person newly named gets it. A removal still empties the old notice.
+- **Waiting emails:** 9 hours on, `send` for who reads the record, `skip / no_access` for who lost it. They carry title and link only. Pushes go through the same check in `delivery.plan`; I had no device in the test, so that is by reading. Quiet hours and waiting are unchanged.
+- **Realtime:** the row of who lost the record is not updated, so nothing is sent for it. By reading; kdb has a stand-in.
+- **KPI remark with 200 people told,** half of whom may read it: 100 have the new wording, 100 the old one. The edit took 235 ms, one that names somebody 449 ms.
+- **Projects:** never approved, then cancelled and to planning; `needs_approval` typed by hand; no department; no brand; a department of another unit; out to Management, active there, and back: all refused, or no change. Imports are not bound, as the migration says.
+- **Casts (`9e954610`):** each one that went stood only for a missing type. No argument or column changed, and `pnpm typecheck` is clean. The three helpers that take `Record<string, unknown>` (tech, KPIs, reviews) still do not check the names of arguments, as before.
+
+### Runs
+
+- pgTAP, 18 files: 15 passed at once. `threads/03`, `threads/14` and `notifications/03` failed only because the rows of my two-session test were still in the database. On a fresh one: `files=3 tests=151 failed_files=0`.
+- vitest, 89 files (threads, layout, notifications, shortcuts, and the pages the cast commit touched): 1139 passed, 0 failed. The unstable test of the first look did not show.
+- `pnpm typecheck`: clean. Not run: full suites, build, browser.
+
+PASS

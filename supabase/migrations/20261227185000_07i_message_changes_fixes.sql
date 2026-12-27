@@ -41,6 +41,14 @@ begin
     raise exception using errcode = ''42501'',
       message = ''Somebody has already answered this, so its wording stays. Write a new message instead (docs/03 §1)'';
   end if;
+  -- The same for a task or decision that was made from it meanwhile (last review, L-2).
+  if public.current_person_id() is not distinct from new.author_id and exists (
+       select 1 from public.thread_messages m
+       where m.thread_id = t.id and m.kind = ''system'' and m.system_event in (''promoted_task'', ''promoted_decision'')
+         and m.attachments @> jsonb_build_array(jsonb_build_object(''message_id'', new.id))) then
+    raise exception using errcode = ''42501'',
+      message = ''A task or decision was made from this message, so its wording stays. Write a new message instead (docs/03 §1)'';
+  end if;
   -- F-1: only for who still reads the record. All readers at once where that is known (task, brand, project, page, person);
   -- else each person who was told is asked about.
   v_told := array(select distinct n.recipient_id from public.notifications n where n.thread_id = t.id and n.link_query = v_query);

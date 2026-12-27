@@ -2,7 +2,7 @@
 -- each person. Fictional fixtures, rolled back. The Team Lead (9) asks the Employee (10) on a task; the Account Manager (8)
 -- and the Business Head (2) read it, HR (11) does not.
 begin;
-select plan(83);
+select plan(84);
 
 create function pg_temp.p(n int) returns uuid language sql immutable as $$
   select ('a0000000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid $$;
@@ -231,6 +231,9 @@ select is(pg_temp.act(10, format('update public.message_reactions set emoji = ''
 select is(pg_temp.say(65, 63, 10, 'It was a holiday'), '1', 'an answer');
 alter table public.thread_messages disable trigger thread_messages_22_edit;
 select is(pg_temp.edit(2, 64, 'Why the fall'), '42501: Somebody has already answered this, so its wording stays. Write a new message instead (docs/03 §1)', 'refused by the second look, with the remark locked');
+insert into public.thread_messages (thread_id, author_id, body, kind, system_event, attachments)
+values (pg_temp.x(63), pg_temp.p(2), 'made a task', 'system', 'promoted_task', jsonb_build_array(jsonb_build_object('message_id', pg_temp.x(65))));
+select is(pg_temp.edit(10, 65, 'It was no holiday'), '42501: A task or decision was made from this message, so its wording stays. Write a new message instead (docs/03 §1)', 'nor when a task was made of it meanwhile');
 alter table public.thread_messages enable trigger thread_messages_22_edit;
 
 select * from finish();

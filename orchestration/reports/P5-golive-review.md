@@ -104,4 +104,67 @@ One more filled cell gets the first three through; for the fourth there is no wa
 - 2,000 people with an unknown manager take 13.5 s to check, 2,000 contacts 4.8 s; the limit is 60 s.
 - Tests run: `imports/golive` 42, `imports/payments_scopes` 83, both pass. The rehearsal script, the full suite and the browser tests were not run.
 
-FAIL
+(First look: FAIL.)
+
+# Second look
+
+Head bb06eca5 against e8c3a636, 27 December 2026. 156 migrations on a fresh private database, removed afterwards. "30" and "31" are the same two migrations, changed where they stand.
+
+**Result: PASS.** G-1 to G-7 are closed. One new Low point, S-1, which does not hold anything up.
+
+## S-1 (Low): two people load the same file at the same moment
+
+30:220 `private.import_twice` sees only what is committed, and the lock in `import_rows` (`20261223100000_18_imports.sql:579`) is per person. Run: the Founder and the Business Head checked the same two contacts and applied them half a second apart, in two sessions. Both files were applied, and both contacts are there twice. One person alone is refused as busy. It was so before. **Fix, not tried:** when a file is applied, also take a transaction lock on the name of the sheet.
+
+## 1. The first findings again
+
+| # | Result |
+|---|---|
+| G-1 | Closed. Typed in January, another loaded on 20 April: March, April and May are there. The same for one typed only and for two loaded |
+| G-2 | Closed. All rows of the first look, and wide rows with nearly every column for 12 sheets: only payments without a reference come in again, and they ask |
+| G-3 | Closed. `#1042`, `#A12/25`, `#998877`, `#DIWALI`, `#OOTD`, `#SALE!` are taken |
+| G-4 | Closed. A contact with only a name is taken, with a note. A new deal of a lost company and the past time of a present member are taken. An archived contact: seen in the builder's test, because my own step failed on a mistake in the probe |
+| G-5 | Closed. Both sheets load for the Founder and the Business Head |
+| G-6 | Closed, see 4 |
+| G-7 | Closed. Seen in the builder's test, which sets the audit log back in time; my database has no older entries. With today's entries only, the weeks before a lead was named say "Not due", before and after a change |
+
+## 2. The trigger `import_twice`
+
+- **Outside an import: nothing.** Two equal links as the Business Head, two equal tasks as a Team Lead, and an equal link in the same transaction right after an import were all added. It asks for the sheet that is being loaded and for its own table. The setting belongs to one transaction, so another import or a job does not see it.
+- **What it tells.** It runs after the policy of the table let the row in, so the Portal Admin gets the refusal and not the answer. Those who load these sheets read them whole. An Account Manager, who loads brand members, gets as far as the question only for a client they can open.
+- **Two equal rows in one file:** the second is refused with its row number.
+- **2,000 rows, one check:** contacts 3.8 s, tasks 6.1 s, deals 6.0 s, invoices 6.4 s, posts 18.4 s. An unknown manager in 2,000 rows of people: 11.4 s. The limit is 60 s. Tables that already hold many thousand rows were not tried.
+
+## 3. Who gives the task
+
+- The uploader is filled in only inside `import_rows`, for these two sheets, after the import row was found to be the caller's own and of that sheet.
+- `assigned_by` as a column of the file is refused ("is set by the system"); `assigned_by_work_email` and `requested_by_work_email` are no columns.
+- Nine other roles cannot start a file of tasks. A Team Lead and an employee with an import row made for them by hand are refused. The Portal Admin may start one, and every row is refused by the policy.
+
+## 4. The hash
+
+- **Reading, filtering and `select` of the whole row** on `imports`: refused for the Founder, the Business Head, the Portal Admin, HR and Finance. The other columns answer.
+- **Audit log:** new entries are masked when written. An entry from before, put in by hand, comes out masked through `audit_images`, the only way to it for signed-in people.
+- **Being told:** `import_seen_before` speaks of one's own files, and to the Founder and the Business Head of everyone's but `people_private`. `import_is_file` answers only for one's own import. Neither is in the API.
+- **Loading still works,** checked and applied: the Founder, the Business Head, HR, Finance, the Head of Sales, an Account Manager and the Portal Admin. The page and the import function name their columns and do not ask for the hash (read, not run).
+
+## 5. The changed pins
+
+| Pin | Change |
+|---|---|
+| Hidden columns (45 to 46), masked columns, column matrix of `imports` | tighter: the hash is hidden and masked, and nobody can even address it |
+| Portal Admin's audit tables | equal: lets through this one column by name, which is masked |
+| Record tables that hide a column | `imports` is let through as a table, as three others are; the pin of the 46 hidden columns still catches a new one |
+| Definer list of the import | equal: `import_row_there` is gone; the two that compare the hash and the trigger function came. The trigger function can be called by nobody |
+| Triggers of `brand_members` | one more, after insert, which only refuses |
+| `work_updates` | only its data: the lead has led for years |
+
+None is looser in a way that lets something through.
+
+## Tests
+
+12 files, 691 tests, all pass: the five of `imports/`, `rls/01`, `rls/03`, `rls/qa_p1t04b_probes`, `triggers/audit`, `triggers/qa_p1t05_probes`, `triggers/work_updates`, `alerts/11_client_report_rule`. No mutants. The rehearsal script, the full suite and the browser tests were not run.
+
+PASS
+
+**S-1 fixed by the coordinator (27 December 2026):** whoever applies a sheet holds a transaction lock on its name. Tried with the Founder and the Business Head in two sessions, one second apart: the second waited, was refused with "is there already", and the contact is there once. Pinned in imports/golive.test.sql.

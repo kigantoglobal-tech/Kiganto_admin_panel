@@ -410,4 +410,10 @@ begin
   perform pg_temp.patch_golive_import('public.import_rows(uuid,text[],jsonb,boolean)', '    v_applied := p_apply and v_bad = 0;',
     '    v_errors := private.import_seen_before(p_import_id, v_sheet, v_sha) || v_errors;
     v_applied := p_apply and v_bad = 0;');
+  -- Two people who load the same sheet at the same moment: private.import_twice sees only what is there, so the second waits.
+  perform pg_temp.patch_golive_import('public.import_rows(uuid,text[],jsonb,boolean)', '  if jsonb_typeof(p_rows) is distinct from ''array'' or p_headers is null then',
+    '  if p_apply then
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(''kiganto.import_apply:'' || v_sheet, 0));
+  end if;
+  if jsonb_typeof(p_rows) is distinct from ''array'' or p_headers is null then');
 end $$;

@@ -135,7 +135,7 @@ export async function DirectoryTab({
   );
 }
 
-/** docs/02 F21: a person asks, their manager or HR decides. No balances: HRMS has them (Q-09). */
+/** docs/02 F21: a person asks, their manager or HR decides (Q-19: the Business Head or HR while a Team Lead is away). No balances: HRMS has them (Q-09). */
 export async function LeaveTab() {
   const me = await requireMe();
   const cancels = keepsRecords(me.role);
@@ -178,7 +178,8 @@ export async function LeaveTab() {
         {on.leave ? (
           <>
             <p className="text-muted-foreground max-w-prose text-sm">
-              Your manager decides. While you are away someone can cover for
+              Your manager decides. If that is a Team Lead who is away, the
+              Business Head or HR does. While you are away someone can cover for
               you:{" "}
               <Link
                 href="/settings/delegation"

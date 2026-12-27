@@ -6,7 +6,7 @@ Read [For everyone](everyone.md) first. You look after people: joining, details,
 
 ## Every day
 
-**1. Requests.** **People**, **HR requests**: **Start**, then **Mark answered**. The Business Head and the Founder can read them too. A request about the Business Head goes to the Founder only; you see it only if the Founder gives it to you. **People**, **Leave**: the manager decides; you step in when nobody else can. Balances are in HRMS.
+**1. Requests.** **People**, **HR requests**: **Start**, then **Mark answered**. The Business Head and the Founder can read them too. A request about the Business Head goes to the Founder only; you see it only if the Founder gives it to you. **People**, **Leave**: the manager decides. While a Team Lead is away, you or the Business Head decide their team's leave and, if nobody covers for them, its **Access requests**: whoever is first. You see who asks, for which client and why; the client itself stays closed to you. Never for somebody in HR. Balances are in HRMS.
 
 **2. Joiners.** **People**, **Joiners**: who has not signed in, whose papers are missing. People who worked here before the panel are not joiners: if one of them never signs in, you get no alert, but their daily updates count as missing. The Portal Admin's Home lists them. As soon as you add somebody with a role, their updates count from the next working day (not before the joining date).
 

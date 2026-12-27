@@ -125,6 +125,8 @@ export interface LeaveRow {
   /** The person's own working days in it; null when it could not be worked out. */
   working_days: number | null;
   can_decide: boolean;
+  /** While it waits: who is asked to decide, in words ("The Business Head or HR"). */
+  decides: string | null;
 }
 
 /** The checklist item that follows "documents complete" (setup.role_profiles, 28_people). */

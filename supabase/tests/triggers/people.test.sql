@@ -128,7 +128,8 @@ select is((select count(*)::int from public.notifications where record_type in (
            and concat_ws(' ', title, body) ~* 'family|wedding|casual|sick|earned|unpaid'), 0, 'bell: never the reason or the kind of leave');
 update public.people set employment_status = 'exited' where id = pg_temp.p(9);
 select is(pg_temp.act(10, pg_temp.leave(7, 10, '2055-05-03', '2055-05-03')), 'ok', 'leave: asked while the manager has left');
-select is(pg_temp.told(pg_temp.i(7)) ~ '^11 decision_needed', true, 'bell: HR is asked instead');
+select is((select string_agg(right(recipient_id::text, 2) || ' ' || kind, ', ' order by recipient_id) from public.notifications where record_id = pg_temp.i(7)),
+  '02 decision_needed, 11 decision_needed', 'bell: the Business Head and HR are asked instead (Q-19)');
 update public.people set employment_status = 'active' where id = pg_temp.p(9);
 
 -- ================================================================ H. who is away

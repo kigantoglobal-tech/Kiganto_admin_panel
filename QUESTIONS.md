@@ -30,7 +30,7 @@ Answer under **Answer:** for each question. A short line is enough. Where a ques
 | Q-16 | The 28 influencer sectors | 🟠 P3 | P3-T07 |
 | Q-17 | The 28 Studio categories | 🟠 P3 | P3-T08 |
 | Q-18 | KPI weights, targets, which KPIs are live at launch | 🟠 P4 | P4-T04 |
-| Q-19 | Who covers approvals when a Team Lead is away | 🟠 P1 | P1-T17 |
+| Q-19 | Who covers approvals when a Team Lead is away | ✅ answered 27 Dec 2026 (leave and access requests) | — |
 | Q-20 | Google Calendar connection method | 🟠 P2 | P2-T08 |
 | Q-21 | QC checklist and editing SOP documents | 🟠 P3 | P3-T05 |
 | Q-22 | Brand assets: logo, colours, font | 🟠 P1 | P1-T08 |
@@ -306,7 +306,9 @@ Name one person and a backup.
 
 **Default:** their manager (Operations Head or Digital Marketing Head), then the Business Head.
 
-**Answer:**
+**Answer:** The Business Head or HR (user, 2026-12-27, to the question "A Team Lead is away and chose no stand-in. Who approves their team's leave and access requests?"). Either of them decides, both are told, and the first decision counts. The Team Lead's own manager no longer does it. HR can so give access to a client or project, without getting it. docs/02 F17 and F21, docs/04 §7.
+
+The answer is about leave and access requests. Performance reviews and remarks for an absent Team Lead were not asked about and stay as they were.
 
 ### Q-20 Google Calendar connection
 

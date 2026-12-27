@@ -227,6 +227,25 @@ describe("AccessRequestList", () => {
     );
   });
 
+  it("while a Team Lead is away, the person who asked reads who decides (Q-19)", () => {
+    render(
+      <AccessRequestList
+        rows={[
+          row({
+            mine: true,
+            can_decide: false,
+            routed_to_me: false,
+            approver_name: "The Business Head or HR",
+          }),
+        ]}
+        section="mine"
+      />,
+    );
+    expect(
+      screen.getByText(/· The Business Head or HR decides$/),
+    ).toBeInTheDocument();
+  });
+
   it("approves for the picked length with the note", async () => {
     decideRequest.mockResolvedValue({ ok: true });
     render(<AccessRequestList rows={[row({})]} section="decide" />);

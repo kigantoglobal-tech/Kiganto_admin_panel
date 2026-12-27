@@ -344,14 +344,20 @@ describe("leave, HR requests and policies", () => {
     as("team_lead", JAI);
     tables.leave_requests_public = [LEAVE];
     db.rpc.mockResolvedValue({
-      data: [{ id: "l1", working_days: 2, can_decide: true }],
+      data: [
+        {
+          id: "l1",
+          working_days: 2,
+          can_decide: true,
+          decides: "The Business Head or HR",
+        },
+      ],
       error: null,
     });
     await people({ tab: "leave" });
     expect(screen.queryByRole("button", { name: /^Approve/ })).toBeNull();
-    expect(
-      screen.queryByText("HR or another manager decides this one."),
-    ).toBeNull();
+    // Q-19: the person who asked reads who decides.
+    expect(screen.getByText("The Business Head or HR decides.")).toBeVisible();
     expect(screen.getByRole("button", { name: /^Withdraw/ })).toBeVisible();
     expect(
       screen.queryByRole("heading", { name: "Waiting for a decision" }),
@@ -362,14 +368,27 @@ describe("leave, HR requests and policies", () => {
     as("team_lead", ISHA);
     tables.leave_requests_public = [LEAVE];
     db.rpc.mockResolvedValue({
-      data: [{ id: "l1", working_days: 2, can_decide: false }],
+      data: [
+        {
+          id: "l1",
+          working_days: 2,
+          can_decide: false,
+          decides: "The Business Head or HR",
+        },
+      ],
       error: null,
     });
     await people({ tab: "leave" });
     expect(screen.queryByRole("button", { name: /^Approve/ })).toBeNull();
-    expect(
-      screen.getByText("HR or another manager decides this one."),
-    ).toBeVisible();
+    expect(screen.getByText("The Business Head or HR decides.")).toBeVisible();
+    cleanup();
+    // Not known: no name is made up.
+    db.rpc.mockResolvedValue({
+      data: [{ id: "l1", working_days: 2, can_decide: false }],
+      error: null,
+    });
+    await people({ tab: "leave" });
+    expect(screen.getByText("Somebody else decides this one.")).toBeVisible();
   });
 
   it("leave that has started: the person asks HR, HR cancels it (Q-5)", async () => {

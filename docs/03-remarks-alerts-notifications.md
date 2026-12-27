@@ -424,6 +424,12 @@ The **dispatch** edge function runs every minute (pg_cron calling `pg_net`). It 
 - `decision_needed` goes to the Business Head and the Founder at once when a SOW is sent for approval, but not to the one who sent it. Its text holds no amount.
 - `sow_approval_waiting` (an alert, 3 days after the SOW was sent for approval) goes to the Business Head, then the Founder. Its text holds no amount.
 
+### Leave and access requests
+
+- `access_requested` and `decision_needed` go to whoever decides ([02 F17](02-system-design-flows.md)): the Team Lead (for leave the manager); while a Team Lead is away and nobody stands in, the Business Head and everybody in HR (user decision, 2026-12-27, Q-19). The first decision marks the message of the others done.
+- `access_request_pending` has one owner, the Business Head in that time, and HR hears of it with them.
+- No message names the client or project, or the kind of leave and its reason.
+
 ### What waits for the Founder alone
 
 - `decision_needed` (high, cannot be muted) goes to the Founder when the Business Head makes somebody HR (Q-44), with a link to the request. The Business Head gets `access_decided` with the answer.

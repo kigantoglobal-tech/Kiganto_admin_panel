@@ -34,6 +34,7 @@ Read [For everyone](everyone.md) first. You make sure that work flows between de
 | See prices, deals, invoices         | the Business Head                                                                |
 | Write performance reviews           | HR names the reviewer; it is not part of this role                               |
 | Decide what a Team Lead decides     | write a remark; an **Escalation** if it is urgent                                |
+| Leave or access when a Team Lead is away | the Business Head or HR                                                       |
 
 ## Alerts you may get
 

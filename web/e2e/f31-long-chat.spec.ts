@@ -76,8 +76,8 @@ function addRecords() {
      on conflict (id) do update set employment_status = 'active', exit_on = null, auth_user_id = null;
      insert into public.brands (id, slug, name, kind, status, account_manager_id)
      values (:'brand', 'e2e90-brand', 'E2E90 Brand', 'client', 'active', :'reader');
-     insert into public.threads (id, record_type, record_id, brand_id, type, status, raised_by, created_at, last_message_at)
-     values (:'thread', 'brand', :'brand', :'brand', 'fyi', 'open', :'writer', now() - interval '3 days', now());
+     insert into public.threads (id, record_type, record_id, page_key, record_label, brand_id, type, status, created_by, created_at, last_message_at)
+     values (:'thread', 'brand', :'brand', 'brand:e2e90-brand', 'E2E90 Brand', :'brand', 'note', 'open', :'writer', now() - interval '3 days', now());
      insert into public.thread_messages (id, thread_id, author_id, body, created_at)
      select ('e2e90000-0000-4000-9000-' || lpad(n::text, 12, '0'))::uuid, :'thread', :'writer', 'E2E90 message ' || n || '.',
             now() - make_interval(mins => :'count'::int - n + 1)

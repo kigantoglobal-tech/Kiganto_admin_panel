@@ -33,6 +33,16 @@ comment on function work.in_panel_on(uuid, date) is
 revoke all on function work.in_panel_on(uuid, date) from public, anon;
 grant execute on function work.in_panel_on(uuid, date) to authenticated, service_role;
 
+-- Who led this department then, from the audit log, as KPI FND-07 asks it (kpi.row_at): a new Team Lead does not make the
+-- weeks their predecessor missed look as if nobody had owed them.
+create function work.lead_on(p_department uuid, p_at timestamptz) returns uuid
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select (kpi.row_at('departments', d.id, p_at, to_jsonb(d)) ->> 'lead_person_id')::uuid from public.departments d where d.id = p_department;
+$$;
+comment on function work.lead_on(uuid, timestamptz) is 'P5 go-live: who led a department at that moment, by the audit log; null when nobody did.';
+revoke all on function work.lead_on(uuid, timestamptz) from public, anon;
+grant execute on function work.lead_on(uuid, timestamptz) to authenticated, service_role;
+
 do $$
 begin
   -- ---- daily updates ----
@@ -53,7 +63,7 @@ begin
     and work.in_panel_on(d.lead_person_id, x.week - 7)
 ');
   perform pg_temp.patch_golive_days('public.weekly_summary_board(int)'::regprocedure, '           when now() < work.weekly_summary_due(w.week) then ''due''',
-    '           when not work.in_panel_on(d.lead_person_id, w.week - 7) then ''not_due''
+    '           when not work.in_panel_on(work.lead_on(d.id, work.weekly_summary_due(w.week)), w.week - 7) then ''not_due''
            when now() < work.weekly_summary_due(w.week) then ''due''');
   perform pg_temp.patch_golive_days('kpi.summaries_due(date,date)'::regprocedure, '    and ((l.id is not null and coalesce(',
     '    and ((l.id is not null and (s.submitted_at is not null or work.in_panel_on(l.id, w.week - 7)) and coalesce(');
@@ -62,8 +72,9 @@ begin
   -- ---- monthly reports ----
   perform pg_temp.patch_golive_days('private.monthly_reports_tick(timestamptz)'::regprocedure, '      and coalesce(b.client_since, work.local_date(b.created_at)) < v_this
 ', '      and coalesce(b.client_since, work.local_date(b.created_at)) < v_this
-      -- A client from before the panel: from the month in which its first contract was there by the 15th.
-      and coalesce((select min(c.imported_on) from public.contracts c where c.brand_id = b.id), v_month) <= v_month + 14
+      -- A client from before the panel: from the month in which its first contract was there by the 15th. A contract that
+      -- was typed in the panel has no such day: then the client was here already.
+      and coalesce((select min(coalesce(c.imported_on, v_month)) from public.contracts c where c.brand_id = b.id), v_month) <= v_month + 14
 ');
   -- ---- invoices ----
   perform pg_temp.patch_golive_days('private.guard_invoices()'::regprocedure, '  if (tg_op = ''INSERT'' and (new.source is distinct from',

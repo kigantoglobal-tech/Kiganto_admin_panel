@@ -1,16 +1,20 @@
 -- P5 go-live load: what the import check says about the sheets people really send. A whole fictional company was loaded in
 -- the order of docs/12 part 10 (supabase/tests/imports/golive): most messages were clear, some spoke of tables and rules,
--- and some mistakes were taken without a word. Only the import framework changes; rights and rows stay as they are.
+-- and some mistakes were taken without a word. Nobody gets a right; one is taken away: nobody signed in reads the hash of a
+-- file any more (imports.file_sha256).
 --
 --   taken before, refused now      "N/A" and #REF! as a text; a phone number the spreadsheet cut to 9.19E+11; letters
 --                                  that became question marks; "mohan at firm" as an email address; a person with an
 --                                  address nobody may sign in with; the same row twice in a sheet without a key of its own
---                                  (contacts, links, deals, tasks and so on), which a second upload doubled
+--                                  (contacts, links, deals, tasks and so on), which a second upload doubled; compared as
+--                                  it is stored
 --   refused before, taken now      a choice or a code in capitals or with spaces: "Team Lead", "Social Media"
 --   said in words now              an unknown unit, department, service or sector names the codes there are; an unknown
 --                                  person who stands in the same file is named with the row; the rules of the database
 --                                  (invoices_total_adds_up) and the guards (without "people.manager_id:" and "docs/04 §7")
---   said beside the check          this same file was loaded before, on which day; two brands with one name
+--   said beside the check          this same file was loaded before, on which day; two brands with one name, two
+--                                  contacts of a client with one name
+--   loads now                      tasks.csv and requisitions.csv, which nobody could load: the uploader is who gives them
 create function pg_temp.patch_golive_import(p_fn regprocedure, p_old text, p_new text) returns void language plpgsql as $$
 declare
   v_def text := pg_get_functiondef(p_fn);
@@ -32,7 +36,7 @@ declare
   v_message text;
   v_json jsonb;
 begin
-  if upper(p_text) in ('N/A', 'NA', '-', '--') or p_text ~ '^#[A-Z0-9/]{2,12}[!?]?$' then
+  if upper(p_text) in ('N/A', 'NA', '-', '--') or upper(p_text) in ('#N/A', '#REF!', '#NAME?', '#VALUE!', '#DIV/0!', '#NUM!', '#NULL!', '#SPILL!', '#CALC!', '#ERROR!') then
     v_message := 'leave the cell empty when there is nothing to fill in';
   elsif p_type in ('text'::regtype, 'extensions.citext'::regtype) then
     if p_text ~ '^[0-9]([.,][0-9]+)?[eE]\+?[0-9]{1,3}$' then
@@ -189,10 +193,10 @@ grant execute on function private.import_rule(text) to authenticated, service_ro
 -- The guards name their column and their rule for developers: "people.manager_id: ... (docs/04 §7)". The column stands beside
 -- the message already.
 create function private.import_say(p_message text) returns text
-  language sql immutable set search_path = public, pg_temp as $$
+  language sql stable set search_path = public, pg_temp as $$
   select case when p_message ~ 'hold a managing post'
     then 'the manager must work here and be the Founder, the Business Head, a head (Digital Marketing, Operations, Sales) or a Team Lead, and not somebody who reports to this person'
-    else replace(regexp_replace(regexp_replace(p_message, '^[a-z_]+\.[a-z_*]+(, ?[a-z_]+)*( [a-z_]+)?: ', ''),
+    else replace(regexp_replace(regexp_replace(p_message, '^([a-z_]+\.[a-z_*]+(, ?[a-z_]+)*( [a-z_]+)?|' || array_to_string(public.import_sheets(), '|') || '): ', ''),
                                 ' ?\((docs/|spec|BUILD_PLAN|P[0-9]-)[^)]*\)', '', 'g'),
                  'date is not in the future', 'date must not be in the future') end;
 $$;
@@ -204,30 +208,67 @@ grant execute on function private.import_say(text) to authenticated, service_rol
 -- =====================================================================================================
 -- D. One row as a whole, before it is written
 -- =====================================================================================================
--- Sheets whose rows have no key of their own: a second upload would double them. As its owner, because some columns are not
--- readable (a contact's phone number), and without them two contacts would look like one. So only for whoever reads and
--- writes all of it: the Founder and the Business Head, who alone load these sheets, and Finance for invoices.
-create function private.import_row_there(p_sheet text, p_rec jsonb) returns boolean
-  language plpgsql stable security definer set search_path = public, pg_temp as $$
+-- Is this row there already? Asked after the row was written, about what was STORED: a guard that sorts a list, cuts a date
+-- to its month or trims a name has done so by then, whichever it is. The trigger raises inside the savepoint of that row, so
+-- the row is gone again. Only while a file of that very sheet is loaded, and only for a row its uploader was allowed to add.
+--   filled cells        the same as stored
+--   empty cells         empty there too, so "Mohan" without a number is not the Mohan with one; what the panel fills in by
+--                       itself (a status, today's date) is not compared
+--   not "there already" what was archived, lost, cancelled or made void
+-- Sheets with a key of their own are not in the list below: their unique index or their guard says it (golive.test.sql loads
+-- every sheet twice). Payments ask instead (private.payment_notes).
+create function private.import_twice() returns trigger
+  language plpgsql security definer set search_path = public, pg_temp as $$
 declare
+  v_new jsonb := to_jsonb(new);
+  v_cells jsonb := nullif(pg_catalog.current_setting('kiganto.import_cells', true), '')::jsonb;
+  v_cols text[] := array(select jsonb_array_elements_text(v_cells -> 'header'));
+  v_filled text[] := array(select jsonb_array_elements_text(v_cells -> 'filled'));
+  v_has text[] := array(select a.attname::text from pg_catalog.pg_attribute a where a.attrelid = tg_relid and a.attnum > 0 and not a.attisdropped);
+  v_where text;
   v_there boolean;
 begin
-  if p_rec = '{}' or not coalesce(case
-       when p_sheet = 'invoices' then private.writes_billing() and p_rec ->> 'number' is null
-       else public.is_top() and p_sheet in ('brand_contacts', 'brand_links', 'opportunities', 'calls', 'growth_plans', 'proposals', 'projects',
-              'milestones', 'tasks', 'task_templates', 'studio_items', 'competitors', 'requisitions', 'qc_templates', 'client_issues',
-              'content_items', 'delegations') end, false) then
-    return false;
+  if private.importing_sheet() is distinct from tg_table_name or cardinality(v_filled) = 0
+     or (tg_table_name = 'invoices' and v_new ->> 'number' is not null) then
+    return null;
   end if;
-  execute format('select exists (select 1 from public.%1$I t, jsonb_populate_record(null::public.%1$I, $1) n where %2$s)', p_sheet,
-                 (select string_agg(format('t.%1$I is not distinct from n.%1$I', k.key), ' and ') from jsonb_object_keys(p_rec) k(key)))
-    into v_there using p_rec;
-  return v_there;
+  if tg_table_name = 'brand_members' then
+    if v_new ->> 'to_date' is null and v_new ->> 'department_id' is null and exists (  -- with a department the unique index says it
+         select 1 from public.brand_members m
+         where m.id <> new.id and m.brand_id = (v_new ->> 'brand_id')::uuid and m.person_id = (v_new ->> 'person_id')::uuid
+           and m.department_id is null and m.to_date is null) then
+      raise exception using errcode = 'P0001', message = 'this person is on the brand already, without a department';
+    end if;
+    -- The same time on the same brand, whatever the role is now.
+    v_cols := '{brand_id,person_id,department_id,from_date,to_date}';
+    v_filled := array(select f from unnest(v_filled) f where f = any (v_cols));
+  elsif tg_table_name = 'brand_contacts' then
+    v_cols := v_cols || '{designation,email,phone}'::text[];  -- also when the file has no such column
+  end if;
+  select string_agg(distinct case when c = any (v_filled) then format('t.%1$I is not distinct from n.%1$I', c)
+                                  else format('t.%I is null', c) end, ' and ')
+    into v_where from unnest(v_cols) c where c = any (v_filled) or v_new ->> c is null;
+  v_where := v_where || case when 'archived_at' = any (v_has) then ' and t.archived_at is null' else '' end
+                     || case when 'stage' = any (v_has) then ' and t.stage::text <> ''lost''' else '' end
+                     || case when 'status' = any (v_has) then ' and t.status::text not in (''cancelled'', ''void'')' else '' end;
+  execute format('select exists (select 1 from %1$s t, jsonb_populate_record(null::%1$s, $1) n where t.id <> n.id and %2$s)', tg_relid::regclass, v_where)
+    into v_there using v_new;
+  if v_there then
+    raise exception using errcode = 'P0001', message = 'is there already, in the panel or twice in this file: another row has the same in every filled cell';
+  end if;
+  return null;
 end $$;
-comment on function private.import_row_there(text, jsonb) is
-  'P5 go-live: is there a row that has every filled cell of this one? Only for sheets without a key of their own, asked by whoever loads them.';
-revoke all on function private.import_row_there(text, jsonb) from public, anon;
-grant execute on function private.import_row_there(text, jsonb) to authenticated, service_role;
+comment on function private.import_twice() is
+  'P5 go-live: refuses a row of a file that is there already, compared as it was stored. Does nothing outside an import of that sheet.';
+revoke all on function private.import_twice() from public, anon, authenticated, service_role;
+do $$
+declare
+  t text;
+begin
+  foreach t in array '{brand_contacts,brand_links,brand_members,opportunities,calls,growth_plans,proposals,projects,milestones,tasks,task_templates,studio_items,competitors,requisitions,qc_templates,client_issues,content_items,delegations,invoices}'::text[] loop
+    execute format('create trigger import_twice after insert on public.%I for each row when (pg_catalog.current_setting(''kiganto.import_sheet'', true) = %L) execute function private.import_twice()', t, t);
+  end loop;
+end $$;
 
 -- Only the Portal Admin reads the list of domains, so this answers as its owner: null when the address may sign in, else what
 -- to say.
@@ -254,14 +295,6 @@ begin
         and exists (select 1 from public.contracts c where c.id = (p_rec ->> ''contract_id'')::uuid and c.brand_id <> (p_rec ->> ''brand_id'')::uuid) then
     v_column := ''contract_number'';
     v_message := ''this contract belongs to another client; check the number and the client'';
-  -- With a department the unique index says it.
-  elsif p_sheet = ''brand_members'' and p_rec ->> ''department_id'' is null and exists (
-          select 1 from public.brand_members m
-          where m.brand_id = (p_rec ->> ''brand_id'')::uuid and m.person_id = (p_rec ->> ''person_id'')::uuid
-            and m.department_id is null and m.to_date is null) then
-    v_message := ''this person is on the brand already, without a department'';
-  elsif private.import_row_there(p_sheet, p_rec) then
-    v_message := ''is there already, in the panel or twice in this file: another row has the same in every filled cell'';
   end if;
   return case when v_message is null');
   perform pg_temp.patch_golive_import('public.import_rows(uuid,text[],jsonb,boolean)', '          begin
@@ -272,6 +305,19 @@ begin
   perform pg_temp.patch_golive_import('public.import_rows(uuid,text[],jsonb,boolean)', '''column'', a_header[i], ''message'', sqlerrm);',
     '''column'', a_header[i], ''message'',
               case when a_kind[i] = ''ref'' and a_rtab[i] = v_table then private.import_same_file(p_headers, p_rows, v_rowno, a_rkey[i], v_text, sqlerrm) else sqlerrm end);');
+  -- What private.import_twice compares; and the uploader as who gives the task or asks for the hire, as the forms do. Whether
+  -- they may add the row is asked as before (tasks_insert, requisitions_insert).
+  perform pg_temp.patch_golive_import('public.import_rows(uuid,text[],jsonb,boolean)', '        begin
+          execute format(''insert into',
+    '        begin
+          perform pg_catalog.set_config(''kiganto.import_cells'',
+            jsonb_build_object(''header'', to_jsonb(array_remove(a_col, null)), ''filled'', to_jsonb(v_cols))::text, true);
+          if v_sheet in (''tasks'', ''requisitions'') then
+            v_text := case v_sheet when ''tasks'' then ''assigned_by'' else ''requested_by'' end;
+            v_rec := v_rec || jsonb_build_object(v_text, v_me);
+            v_cols := v_cols || v_text;
+          end if;
+          execute format(''insert into');
   perform pg_temp.patch_golive_import('public.import_rows(uuid,text[],jsonb,boolean)', 'format(''breaks the rule %s'', v_cons)', 'private.import_rule(v_cons)');
   perform pg_temp.patch_golive_import('public.import_rows(uuid,text[],jsonb,boolean)', '            else v_msg
 ', '            else private.import_say(v_msg)
@@ -281,13 +327,35 @@ end $$;
 -- =====================================================================================================
 -- E. Beside the check: nothing is refused for it
 -- =====================================================================================================
--- Read as the uploader: their own imports, or everyone's for the Founder, the Business Head and the Portal Admin.
+-- The hash of a file is a fingerprint of what is in it: of a small file with one date of birth it says the date to whoever
+-- tries them all. So nobody signed in reads it, not in imports and not in the audit log; it is only compared, here.
+revoke select on public.imports from authenticated;
+grant select (id, sheet, file_name, status, rows_total, rows_ok, rows_error, errors, applied_at, created_at, created_by, updated_at, updated_by)
+  on public.imports to authenticated;
+do $$
+begin
+  perform pg_temp.patch_golive_import('audit.secret_columns()', '         (''integration_connections'', ''secret_ref''),',
+    '         (''integration_connections'', ''secret_ref''),
+         (''imports'', ''file_sha256''),');
+  perform audit.attach('public.imports'::regclass);
+end $$;
+
+create function private.import_is_file(p_import_id uuid, p_sha text) returns boolean
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select exists (select 1 from public.imports i where i.id = p_import_id and i.created_by = public.current_person_id() and i.file_sha256 = p_sha);
+$$;
+comment on function private.import_is_file(uuid, text) is 'P5 go-live: is this the file that was checked? Only for the uploader''s own import.';
+revoke all on function private.import_is_file(uuid, text) from public, anon;
+grant execute on function private.import_is_file(uuid, text) to authenticated, service_role;
+
+-- Of one's own imports; of everyone's for the Founder and the Business Head, but for people_private.
 create function private.import_seen_before(p_import_id uuid, p_sheet text, p_sha text) returns jsonb
-  language sql stable security invoker set search_path = public, pg_temp as $$
+  language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce(jsonb_agg(jsonb_build_object('row', null, 'column', null, 'message',
            format('This same file was loaded on %s already.', to_char(work.local_date(x.applied_at), 'YYYY-MM-DD')))), '[]')
   from (select max(i.applied_at) as applied_at from public.imports i
-        where i.sheet = p_sheet and i.file_sha256 = p_sha and i.status = 'applied' and i.id <> p_import_id) x
+        where i.sheet = p_sheet and i.file_sha256 = p_sha and i.status = 'applied' and i.id <> p_import_id
+          and (i.created_by = public.current_person_id() or (public.is_top() and i.sheet <> 'people_private'))) x
   where x.applied_at is not null;
 $$;
 comment on function private.import_seen_before(uuid, text, text) is
@@ -295,12 +363,35 @@ comment on function private.import_seen_before(uuid, text, text) is
 revoke all on function private.import_seen_before(uuid, text, text) from public, anon;
 grant execute on function private.import_seen_before(uuid, text, text) to authenticated, service_role;
 
+-- A contact with only a name is taken when another one of that name has a phone number. Without the name: the Portal Admin
+-- reads the messages too.
+create function private.contact_notes(p_sheet text) returns jsonb
+  language sql stable security invoker set search_path = public, pg_temp as $$
+  -- Each name is worked out once: compared pair by pair, 2,000 contacts of one client took a minute.
+  with c as materialized (
+    select x.id, x.brand_id, x.created_at = now() as loaded, private.brand_name_key(x.name) as key
+    from public.brand_contacts x
+    where p_sheet = 'brand_contacts' and x.archived_at is null
+      and x.brand_id in (select y.brand_id from public.brand_contacts y where y.created_at = now())
+  ), same as (
+    select c.brand_id from c group by c.brand_id, c.key having count(*) > 1 and bool_or(c.loaded)
+  )
+  select coalesce(jsonb_agg(distinct jsonb_build_object('row', null, 'column', null, 'message',
+           format('%s: a contact has the same name as another one of this client. If it is one person, correct the one that is there and take the row out of the file.', b.slug))), '[]')
+  from public.brands b where b.id in (select s.brand_id from same s);
+$$;
+comment on function private.contact_notes(text) is 'P5 go-live: what public.import_rows asks about a sheet of contacts whose rows all passed: two of one client with one name.';
+revoke all on function private.contact_notes(text) from public, anon;
+grant execute on function private.contact_notes(text) to authenticated, service_role;
+
 create function private.brand_notes(p_sheet text) returns jsonb
   language sql stable security invoker set search_path = public, pg_temp as $$
+  with k as materialized (
+    select x.id, x.slug, x.created_at = now() as loaded, private.brand_name_key(x.name) as key from public.brands x where p_sheet = 'brands'
+  )
   select coalesce(jsonb_agg(distinct jsonb_build_object('row', null, 'column', null, 'message',
            format('Two brands have the same name: %s and %s. If they are one client, take one of them out of the file.', least(b.slug, o.slug), greatest(b.slug, o.slug)))), '[]')
-  from public.brands b join public.brands o on o.id <> b.id and private.brand_name_key(o.name) = private.brand_name_key(b.name)
-  where p_sheet = 'brands' and b.created_at = now();
+  from k b join k o on o.key = b.key and o.id <> b.id where b.loaded;
 $$;
 comment on function private.brand_notes(text) is 'P5 go-live: what public.import_rows asks about a sheet of brands whose rows all passed: two with one name.';
 revoke all on function private.brand_notes(text) from public, anon;
@@ -309,7 +400,13 @@ grant execute on function private.brand_notes(text) to authenticated, service_ro
 do $$
 begin
   perform pg_temp.patch_golive_import('public.import_rows(uuid,text[],jsonb,boolean)', '|| private.payment_notes(v_sheet);',
-    '|| private.payment_notes(v_sheet) || private.brand_notes(v_sheet);');
+    '|| private.payment_notes(v_sheet) || private.brand_notes(v_sheet) || private.contact_notes(v_sheet);');
+  perform pg_temp.patch_golive_import('public.import_rows(uuid,text[],jsonb,boolean)', 'returning sheet, status, rows_total, file_sha256 into v_sheet, v_status, v_checked, v_file_sha;',
+    'returning sheet, status, rows_total into v_sheet, v_status, v_checked;');
+  perform pg_temp.patch_golive_import('public.import_rows(uuid,text[],jsonb,boolean)', 'if p_apply and v_file_sha is distinct from v_sha then',
+    'if p_apply and not private.import_is_file(p_import_id, v_sha) then');
+  perform pg_temp.patch_golive_import('public.import_rows(uuid,text[],jsonb,boolean)', '  v_file_sha text;
+', '');
   perform pg_temp.patch_golive_import('public.import_rows(uuid,text[],jsonb,boolean)', '    v_applied := p_apply and v_bad = 0;',
     '    v_errors := private.import_seen_before(p_import_id, v_sheet, v_sha) || v_errors;
     v_applied := p_apply and v_bad = 0;');

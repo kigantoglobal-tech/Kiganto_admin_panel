@@ -374,6 +374,10 @@ select is(pg_temp.run_as(pg_temp.p(10), format($q$ insert into public.department
   'weekly: the Employee cannot write the summary (RLS)');
 
 -- wboard
+-- The seed names the Team Lead only now; here they have led for years (work.lead_on asks the audit log).
+set local session_replication_role = replica;
+update public.audit_log set at = '2020-01-01' where table_name = 'departments' and action = 'update';
+set local session_replication_role = origin;
 select is(pg_temp.val_as(pg_temp.p(9), format($q$ select string_agg(status || ':' || can_write, ',' order by week_start desc)
     from public.weekly_summary_board(3) where department_id = %L $q$, pg_temp.dept('social_media'))),
   (select case when s.is_late then 'late' else 'submitted' end from public.department_summaries s

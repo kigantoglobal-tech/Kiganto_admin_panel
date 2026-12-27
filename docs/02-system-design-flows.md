@@ -230,7 +230,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - People with `daily_update_required = false` (Founder and others decided in Q-12) are exempt.
   - The Portal Admin delivers no work and writes none (04 §3): the role never owes one, is not reminded and raises no alert (`private.writes_daily_updates`).
   - Holidays and the person's non-working days are skipped.
-  - Nothing is owed before the day a person first signed in (`work.in_panel_on`): not by the alert, the board, the home page or a KPI. The same holds for a Team Lead's weekly summary, from the first whole week. TODO(user question, 2026-12-27): so somebody who works here and never signs in has no missing update; IT sees them on Home under "Not signed in".
+  - Nothing is owed before the day a person first signed in (`work.in_panel_on`): not by the alert, the board, the home page or a KPI. The same holds for a Team Lead's weekly summary, from the first whole week. A week is judged by who led the department when it was due (audit log), so a new Team Lead does not turn the missed weeks of the former one into "Not due". TODO(user question, 2026-12-27): so somebody who works here and never signs in has no missing update; IT sees them on Home under "Not signed in".
 - **Weekly summary:** each Team Lead submits one by Monday 11:00, covering milestones, deliverables, client issues, blockers, next priorities and decisions needed.
 - **Visibility:**
   - the author, their Team Lead and managers up the line, the Founder and the Business Head;
@@ -343,7 +343,7 @@ As built (P3-T09):
 - **Once only:** one report per brand and day, one message per address. When it is not known whether a message went out (no answer from the service, or a gateway's 502 or 504), it is not repeated by itself; the page says so and a person decides.
 - **Sending switched off** (`LIVE_CALLS` not set): nothing leaves. The report is "Not sent: sending is switched off", and its page shows what would have been sent and to whom.
 - **Monthly:** a draft per client brand opens on the 1st to the 5th at 06:11, due on the 5th at the end of the working day. The numbers are read again every morning until the 10th. The Account Manager, a Team Lead of the brand, the Digital Marketing Head, the Business Head and the Founder write the summary. It saves by itself within 5 seconds; an old page never writes over newer text. All of these except the Team Lead **approve** (numbers and text are fixed then), **send** and **correct**. A corrected report goes out marked as corrected; the first time it was sent stays, for the KPIs.
-  - A client from before the panel gets its first draft for the month in which its first loaded contract was there by the 15th (TODO(user question, 2026-12-27): the builder's default). The panel knows nothing about the months before.
+  - A client from before the panel gets its first draft for the month in which its first loaded contract was there by the 15th; with a contract typed in the panel it was here already (TODO(user question, 2026-12-27): the builder's default). The panel knows nothing about the months before.
 - **Who gets the monthly report** (TODO(user question, 2026-12-26)): by email, the day-to-day contact, whoever signs off scope and spend, and the contacts of the daily report.
 - **WhatsApp** only to a contact whose agreement is recorded with its date. A STOP belongs to the number: it switches WhatsApp off on every brand, also for a contact with that number that is typed in later, and each of them shows "Said STOP on WhatsApp on ...". It holds until the same person writes START, or a new agreement dated after it is recorded on a contact (then for that contact). Any short reply that begins with "stop" counts. When a contact's number changes, the agreement has to be given again.
 
@@ -488,8 +488,10 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 - **What the check takes and what it does not** (go-live rehearsal, `supabase/tests/imports/golive`):
   - taken: commas, semicolons or tabs between the columns; empty columns and lines; column names, choices and codes in capitals or with spaces ("Team Lead" is `team_lead`);
   - refused with a sentence: a file that is not UTF-8, an Excel workbook, "N/A" or an error of the spreadsheet in a cell, a number cut to 9.19E+11, an address nobody can sign in with, another date than YYYY-MM-DD, amounts with commas or signs;
-  - a second time: the check says on which day this same file was loaded, and no row comes in twice, also in the sheets without a key of their own (contacts, links, deals, tasks);
-  - two brands with one name are asked about, not refused.
+  - a second time: the check says on which day this same file was loaded, and no row comes in twice, also in the sheets without a key of their own (contacts, links, deals, tasks). The row is compared as it is stored (`private.import_twice`), without what was archived, lost, cancelled or made void. A record that was changed in the panel is another one: its old row comes in as new;
+  - two brands with one name are asked about, not refused; so are two contacts of one client with one name, and a payment without a reference;
+  - whoever loads `tasks.csv` or `requisitions.csv` is who gives the task or asks for the hire. Loading sends no message; the tasks stand on the Home of who has them;
+  - the hash by which a file is known again (`imports.file_sha256`) is read by nobody who is signed in, and is masked in the audit log.
 - **The list of sheets** shows each person only the ones whose rows they may write (04 §3, notes ² and ³).
 
 ### F26. AI and Tech delivery

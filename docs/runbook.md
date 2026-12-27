@@ -707,6 +707,7 @@ Not faults: this is how the panel works today (27 December 2026).
 **Behind the scenes**
 
 - Uploaded files are in no backup.
+- **The database's memory.** The panel is quick because each connection remembers how to answer; that takes about 120 MB for each busy one. When pages fail for a minute at the busiest time and come back by themselves, look at the memory in Supabase, **Observability**, **Database**. Above 80%: take the next size of the server (docs/12, What it costs).
 - Expired access and expired cover stop working by their date, but their rows stay.
 - Every deploy to **staging** puts the role profiles back to the repository's version. Production keeps them.
 

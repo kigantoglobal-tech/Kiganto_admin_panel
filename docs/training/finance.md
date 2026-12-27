@@ -22,7 +22,7 @@ Read [For everyone](everyone.md) first. You keep invoices and payments right.
 
 **6. A contract from before the panel** has a wrong GST rate or payment terms: on the brand's **Billing** tab, **Contracts without a deal**, you correct number, GST and days to pay.
 
-**7. Many invoices at once.** **Imports**, `invoices.csv`: the contract is named by its number. **Check file** first; nothing is written until every row is right. Then `payments.csv`: the client and the invoice's number. A payment that is there already is refused. When the check asks something, such as "more than is due", look before **Apply**. Also `people_costs.csv`.
+**7. Many invoices at once.** **Imports**, `invoices.csv`: the contract is named by its number. **Check file** first; nothing is written until every row is right. **In a file amounts have no commas:** 125000, not 1,25,000. **Give each invoice the day it was issued:** then it counts as sent on that day and is followed up when it is overdue. Leave the day empty only for one the client does not have yet. Then `payments.csv`: the client and the invoice's number, the UTR as text. A payment that is there already is refused. When the check asks something, such as "more than is due", look before **Apply**. Also `people_costs.csv`. You have 12 checks in 10 minutes. How to save a sheet, and what the check says: [docs/12](../12-production-setup.md), part 10.
 
 **Never enter** card numbers, bank account numbers or PAN. A UTR is fine.
 

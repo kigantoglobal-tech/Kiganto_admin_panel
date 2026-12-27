@@ -8,7 +8,7 @@ Read [For everyone](everyone.md) first. You look after people: joining, details,
 
 **1. Requests.** **People**, **HR requests**: **Start**, then **Mark answered**. The Business Head and the Founder can read them too. A request about the Business Head goes to the Founder only; you see it only if the Founder gives it to you. **People**, **Leave**: the manager decides; you step in when nobody else can. Balances are in HRMS.
 
-**2. Joiners.** **People**, **Joiners**: who has not signed in, whose papers are missing.
+**2. Joiners.** **People**, **Joiners**: who has not signed in, whose papers are missing. People who worked here before the panel are not joiners: if one of them never signs in, no alert comes. Ask the Portal Admin, whose Home lists them.
 
 ## When it comes
 
@@ -18,13 +18,15 @@ Read [For everyone](everyone.md) first. You look after people: joining, details,
 
 **5. Somebody leaves.** **Handover** first: tick, choose who takes it, **Check**, **Hand over**. Then **People and roles**, **Set the last working day**: access ends that night. Already gone: **They have already left: end their access now**. Tell IT to close the Google account. They come back: **They work here again**. **Who leads what** shows departments without a lead; the Business Head or the Founder sets it.
 
+**6. Files.** `people_private.csv` is loaded by HR only. Set phone numbers to text before you type, dates as 2026-12-31, save as "CSV UTF-8". How to, and what the check says: [docs/12](../12-production-setup.md), part 10. HR cannot be anybody's manager in the panel: a second person in HR reports to the Business Head.
+
 ## Every quarter and year
 
-**6. Reviews.** **People**, **Reviews**, **Start reviews**: the quarter, the day, everyone or one person. The panel names the nearest manager as reviewer and tells you who was left out. **No reminder is sent**, so look at **Appraisals** on Home and ask. You can change the reviewer.
+**7. Reviews.** **People**, **Reviews**, **Start reviews**: the quarter, the day, everyone or one person. The panel names the nearest manager as reviewer and tells you who was left out. **No reminder is sent**, so look at **Appraisals** on Home and ask. You can change the reviewer.
 
-**7. Holidays.** **People**, **Holidays**, **Add a holiday**, or the whole year with `holidays.csv` in **Imports**. Do this before the year begins: without it, due times count those days as working days.
+**8. Holidays.** **People**, **Holidays**, **Add a holiday**, or the whole year with `holidays.csv` in **Imports**. Do this before the year begins: without it, due times count those days as working days.
 
-**8. Policies.** **People**, **Policies**, **Assign a policy**. **Who has acknowledged** shows what is missing. A new version needs a new name.
+**9. Policies.** **People**, **Policies**, **Assign a policy**. **Who has acknowledged** shows what is missing. A new version needs a new name.
 
 **Never enter** salary, bank, PAN or Aadhaar numbers. They belong in payroll.
 

@@ -15,19 +15,24 @@ What it does **not** do: it does not change anything in Ads Manager or Google Ad
 
 ## Who does what in the first week
 
-| Who                                 | Day one                                                                                                                                | During the week                                                                  |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| **Everyone**                        | sign in, **Get started** on Home, phone notifications on, first daily update (not the Founder, the Business Head and the Portal Admin) | the daily update before 7:00 pm; look at **Inbox** twice a day                   |
-| **Founder**                         | goes through the go-live list with IT (docs/12, part 12); approves who becomes HR                                                      | **Decisions**, SOWs to approve, weights and targets of the KPIs                  |
-| **Business Head**                   | checks **People and roles**: the right role, department and manager for everyone, and **Who leads what**                               | what existing clients have signed is right on their pages; decisions; red brands |
-| **HR**                              | who has not signed in? (**People**)                                                                                                    | leave requests, joiners, the holiday list                                        |
-| **Portal Admin (IT)**               | the morning look: **Sync runs**, **Integrations**, the backup                                                                          | sign-in problems, connections                                                    |
-| **Head of Sales, Sales Operations** | every lead has an owner                                                                                                                | open deals have a next step and a date                                           |
-| **Account Managers**                | contacts and links on each brand, **Review health**                                                                                    | client issues, invoices, the first monthly report                                |
-| **Team Leads**                      | who submitted? what is blocked?                                                                                                        | running tasks entered, recurring work set up, weekly summary by Monday 11:00     |
-| **Finance**                         | unpaid invoices are in                                                                                                                 | **To send** by the 5th                                                           |
+| Who                                 | Day one                                                                                                                                                | During the week                                                                                                 |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| **Everyone**                        | sign in, the steps under **Get started** on Home, phone notifications on, first daily update (not the Founder, the Business Head and the Portal Admin) | finish **Get started** by day two; the daily update before 7:00 pm; look at **Inbox** twice a day               |
+| **Founder**                         | goes through the go-live list with IT (docs/12, part 12); approves who becomes HR                                                                      | **Decisions**, SOWs to approve, weights and targets of the KPIs                                                 |
+| **Business Head**                   | checks **People and roles**: the right role, department and manager for everyone, and **Who leads what**                                               | what existing clients have signed is right on their pages; decisions; red brands                                |
+| **HR**                              | who has not signed in? Ask them: no alert does it for you                                                                                              | leave requests, joiners, the holiday list                                                                       |
+| **Portal Admin (IT)**               | **People to set up** on Home: who has never signed in; the morning look: **Sync runs**, **Integrations**, the backup                                   | sign-in problems, connections                                                                                   |
+| **Head of Sales, Sales Operations** | every lead has an owner                                                                                                                                | open deals have a next step and a date                                                                          |
+| **Account Managers**                | contacts and links on each brand, **Review health**                                                                                                    | client issues, invoices, the first monthly report                                                               |
+| **Team Leads**                      | who submitted? what is blocked?                                                                                                                        | running tasks entered, recurring work set up, the weekly summary by Monday 11:00, from your first whole week on |
+| **Finance**                         | unpaid invoices are in, each with the day it was issued                                                                                                | **To send** by the 5th                                                                                          |
 
-In the first days there will be many alerts about old dates. That is normal. Correct the date, not the rule.
+**What to expect of the alerts.**
+
+- **Day one:** few, and about something real: an unpaid invoice, a red brand, a contract that ends soon. If a date is wrong, correct the date.
+- **Three working days after signing in:** whoever has open steps under **Get started** gets "Get-started steps not done". Do the steps, and it goes. Two working days later your manager gets it.
+- **Your daily update** is owed from the day you first sign in. For the days before, nobody is "missing".
+- **The monthly report** of a client begins with the first month the panel really knows.
 
 ## Something is wrong: where to look
 

@@ -20,9 +20,9 @@ Read [For everyone](everyone.md) first. You are the bridge between a client and 
 
 ## Every month
 
-**6. The report, by the 5th.** **Client reports**: a draft opens on the 1st. Write **What this means and what comes next** (it saves by itself), **Approve the report**, **Send to the client**. A mistake: **Correct this report**. The daily report goes out by itself to every contact with **Gets the daily report**. So tick that only when the client wants it.
+**6. The report, by the 5th.** **Client reports**: a draft opens on the 1st. (A client from before the panel: the first report is about the month in which the contract was loaded, or about the next one if that was after the 15th.) Write **What this means and what comes next** (it saves by itself), **Approve the report**, **Send to the client**. A mistake: **Correct this report**. The daily report goes out by itself to every contact with **Gets the daily report**. So tick that only when the client wants it.
 
-**7. The invoice, by the 5th.** **Billing**, **To send**: when it has gone to the client, **Mark sent**. Finance adds the invoices.
+**7. The invoice, by the 5th.** **Billing**, **To send**: when it has gone to the client, **Mark sent**. Finance adds the invoices. "Invoice unpaid" in the first days is about old invoices that were loaded. If one is paid already, tell Finance.
 
 ## A new client
 

@@ -16,7 +16,7 @@ Read [For everyone](everyone.md) first. You run a department: its people, its wo
 
 ## Every week and month
 
-**5. The weekly summary, by Monday 11:00.** **Weekly summaries**, **Submit summary**.
+**5. The weekly summary, by Monday 11:00.** **Weekly summaries**, **Submit summary**. The first one is owed for the first week in which you were in the panel from its Monday on.
 
 **6. Keep the month's promise.** On a brand, **This month**: promised and delivered. The count comes from finished work; only if it is wrong, **Correct the count** with a reason.
 

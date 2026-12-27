@@ -24,7 +24,7 @@ Read [For everyone](everyone.md) first; you owe no daily update. You see and may
 
 **6. A contract ends or pauses.** On the brand's **Billing** tab: **End contract**, **Pause contract**, **Resume contract**, with a day and a reason. The client's **Status** is separate: **Edit the brand**. **When a client leaves, end the contracts first**, then change the status: only then is every invoice up to the last day still asked for.
 
-**7. Many at once.** **Admin**, **Imports**: people, brands, people on brands, contracts, their services, and what existing clients have signed (`sows.csv`, `sow_items.csv`; only you and the Founder). At the first load the Founder loads the people, so that new HR people do not wait.
+**7. Many at once.** **Admin**, **Imports**: people, brands, people on brands, contracts, their services, and what existing clients have signed (`sows.csv`, `sow_items.csv`; only you and the Founder). You can also load contacts and deals (`brand_contacts.csv`, `opportunities.csv`); every deal comes in at the first stage. At the first load the Founder loads the people, so that new HR people do not wait. You have 12 checks in 10 minutes. How to save a sheet, and what the check says: [docs/12](../12-production-setup.md), part 10. A file adds; it does not correct. Correct in the panel.
 
 **8. Targets, rules and reviews.** **KPIs**, **Targets and weights**. **Admin**, **Settings** and **Alert rules**. **People**, **Reviews**, **Reviews to write** for whoever reports to you.
 

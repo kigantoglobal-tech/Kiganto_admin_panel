@@ -2,12 +2,15 @@
 
 import { revalidatePath } from "next/cache";
 import { requireMe } from "@/lib/auth/require-me";
+import { isUuid } from "@/lib/deeplink";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/types/database";
 import { istToday } from "./_lib/dates";
-import { updateErrorMessage } from "./_lib/errors";
+import { staleMessage, updateErrorMessage } from "./_lib/errors";
+import { lineFieldFor, readLines } from "./_lib/lines";
 import {
   dailyUpdateSchema,
+  type Intent,
   parseDeptFields,
   readDeptFields,
   weeklySummarySchema,
@@ -30,6 +33,10 @@ export interface FormState {
   values?: Record<string, string>;
   /** What was done, for the status line. */
   done?: "draft" | "submitted" | "saved";
+  /** Refused because it changed after the form was filled (Filled.tsx). */
+  stale?: boolean;
+  /** The version a save left. */
+  stored?: { version: string };
 }
 
 function fieldErrors(issues: { path: PropertyKey[]; message: string }[]) {
@@ -49,7 +56,11 @@ function formValues(formData: FormData): Record<string, string> {
   return values;
 }
 
-/** My daily update for a day: keep a draft, submit it, or save changes after submitting. */
+/**
+ * My daily update for a day: keep a draft, submit it, or save changes after
+ * submitting. The text and the time lines are one step in the database
+ * (public.save_daily_update): both are saved, or nothing is.
+ */
 export async function saveDailyUpdate(
   _previous: FormState,
   formData: FormData,
@@ -69,12 +80,14 @@ export async function saveDailyUpdate(
   const deptFields = parseDeptFields(department?.daily_update_fields ?? null);
   const intent = parsed.success ? parsed.data.intent : "submit";
   const dept = readDeptFields(deptFields, values, intent);
+  const lines = readLines(values.lines);
+  const wrong = { ...dept.errors, ...lines.errors };
 
-  if (!parsed.success || Object.keys(dept.errors).length > 0) {
+  if (!parsed.success || Object.keys(wrong).length > 0) {
     return {
       fields: {
         ...(parsed.success ? {} : fieldErrors(parsed.error.issues)),
-        ...dept.errors,
+        ...wrong,
       },
       values,
     };
@@ -101,39 +114,39 @@ export async function saveDailyUpdate(
     next_step: input.next_step,
     dept_fields: dept.value as Json,
   };
-  // Asks for submission; the database keeps its own time (first submission).
-  const submit =
-    input.intent === "submit" ? { submitted_at: new Date().toISOString() } : {};
-
-  const { data: existing, error: readError } = await supabase
-    .from("daily_updates")
-    .select("id, submitted_at")
-    .eq("person_id", me.person.id)
-    .eq("work_date", input.work_date)
-    .maybeSingle();
-  if (readError) return { error: updateErrorMessage(readError), values };
-
-  const { error } = existing
-    ? await supabase
-        .from("daily_updates")
-        .update({ ...content, ...(existing.submitted_at ? {} : submit) })
-        .eq("id", existing.id)
-    : await supabase.from("daily_updates").insert({
-        person_id: me.person.id,
-        work_date: input.work_date,
-        ...content,
-        ...submit,
-      });
+  const { data, error } = await supabase.rpc("save_daily_update", {
+    p_day: input.work_date,
+    p_content: content,
+    p_submit: input.intent === "submit",
+    p_lines: lines.value,
+    ...(values.seen ? { p_seen: values.seen } : {}),
+  });
+  if (error?.code === "42501" && isUuid(error.details)) {
+    // The task or the client this person may not log time to (any more).
+    return {
+      fields: {
+        [lineFieldFor(values.lines, error.details)]:
+          "You do not work on this now, so no time can be added to it. Take this line off.",
+      },
+      values,
+    };
+  }
+  if (error?.details === "stale")
+    return { error: staleMessage("update", values), stale: true, values };
   if (error) return { error: updateErrorMessage(error), values };
 
   revalidatePath("/updates");
-  return {
-    done: existing?.submitted_at
-      ? "saved"
-      : input.intent === "submit"
-        ? "submitted"
-        : "draft",
+  const { version, submitted } = data as unknown as {
+    version: string;
+    submitted: boolean;
   };
+  return { done: doneAs(input.intent, submitted), stored: { version } };
+}
+
+/** What a save did, from what was asked and what is stored now. */
+function doneAs(intent: Intent, submitted: boolean): FormState["done"] {
+  if (!submitted) return "draft";
+  return intent === "submit" ? "submitted" : "saved";
 }
 
 /** A department's weekly summary (the Team Lead): draft, submit, or save changes. */
@@ -160,34 +173,46 @@ export async function saveWeeklySummary(
   const submit =
     input.intent === "submit" ? { submitted_at: new Date().toISOString() } : {};
 
-  const { data: existing, error: readError } = await supabase
-    .from("department_summaries")
-    .select("id, submitted_at")
-    .eq("department_id", input.department_id)
-    .eq("week_start", input.week_start)
-    .maybeSingle();
-  if (readError)
-    return { error: updateErrorMessage(readError, "summary"), values };
-
-  const { error } = existing
-    ? await supabase
-        .from("department_summaries")
-        .update({ ...content, ...(existing.submitted_at ? {} : submit) })
-        .eq("id", existing.id)
-    : await supabase.from("department_summaries").insert({
-        department_id: input.department_id,
-        week_start: input.week_start,
-        ...content,
-        ...submit,
-      });
+  const table = supabase.from("department_summaries");
+  // Only over the version the form was filled from.
+  const { data, error } = await (
+    values.seen
+      ? table
+          .update({ ...content, ...submit })
+          .eq("department_id", input.department_id)
+          .eq("week_start", input.week_start)
+          .eq("updated_at", values.seen)
+      : table.insert({
+          department_id: input.department_id,
+          week_start: input.week_start,
+          ...content,
+          ...submit,
+        })
+  ).select("updated_at, submitted_at");
+  // Somebody else began this week's summary while the form was open.
+  if (error?.code === "23505")
+    return { error: staleMessage("summary", values), stale: true, values };
   if (error) return { error: updateErrorMessage(error, "summary"), values };
+  const row = data[0];
+  if (!row) {
+    // Nothing was written: it changed, or the person may not write it (any more).
+    const { data: now } = await supabase
+      .from("department_summaries")
+      .select("updated_at")
+      .eq("department_id", input.department_id)
+      .eq("week_start", input.week_start)
+      .maybeSingle();
+    if (now && now.updated_at !== values.seen)
+      return { error: staleMessage("summary", values), stale: true, values };
+    return {
+      error: updateErrorMessage({ code: "42501" }, "summary"),
+      values,
+    };
+  }
 
   revalidatePath("/updates/weekly");
   return {
-    done: existing?.submitted_at
-      ? "saved"
-      : input.intent === "submit"
-        ? "submitted"
-        : "draft",
+    done: doneAs(input.intent, row.submitted_at !== null),
+    stored: { version: row.updated_at },
   };
 }

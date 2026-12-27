@@ -19,7 +19,8 @@ import {
 // total, and "Update not submitted" for a member's missing day; never the
 // rest of the update. Another Account Manager who is only a member of the
 // brand gets the no-access panel; an employee on the brand does not get the
-// section at all. Against local Supabase.
+// section at all, but logs the hours in their daily update (P5 M-3), on a
+// phone. Against local Supabase.
 //
 // Settings (names only), as f10-updates.spec.ts: NEXT_PUBLIC_SUPABASE_URL
 // (local only), NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, KIGANTO_TEST_SIGN_IN=on,
@@ -401,5 +402,56 @@ test.describe("P1-T26 work on this brand", () => {
     await expect(
       emp.getByRole("heading", { name: "Work on this brand" }),
     ).toHaveCount(0);
+
+    // 4. On a phone they write today's update with hours for the brand, in
+    //    one save; an older copy of the form does not overwrite it.
+    await emp.setViewportSize({ width: 375, height: 800 });
+    await emp.goto("/updates?view=mine");
+    const old = await emp.context().newPage();
+    await old.goto("/updates?view=mine");
+    const oldForm = old.getByRole("form", { name: "My daily update" });
+    await oldForm.getByLabel("In progress", { exact: true }).fill("Older tab");
+
+    const update = emp.getByRole("form", { name: "My daily update" });
+    await update.getByRole("button", { name: "Add a line" }).click();
+    await update
+      .getByLabel("Task or client of line 1")
+      .selectOption({ label: BRAND.name });
+    await update.getByLabel("Hours of line 1").fill("25");
+    await update.getByLabel("Completed (required to submit)").fill(SECRET);
+    await update.getByLabel("No blocker").check();
+    await update.getByLabel("Tomorrow (required to submit)").fill("E2E26 next");
+    await update.getByRole("button", { name: "Submit update" }).click();
+    await expect(
+      update.getByText(/^Give the hours as a number above 0/),
+    ).toBeVisible();
+    await expect(
+      update.getByLabel("Completed (required to submit)"),
+    ).toHaveValue(SECRET);
+    await update.getByLabel("Hours of line 1").fill("1.5");
+    await update.getByRole("button", { name: "Submit update" }).click();
+    await expect(update.getByRole("status")).toHaveText("Update submitted.");
+    expect(
+      await emp.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+    await emp.reload();
+    await expect(update.getByLabel("Hours of line 1")).toHaveValue("1.5");
+    await expectNoAxeViolations(emp, "/updates mine with a time line");
+
+    await oldForm.getByRole("button", { name: "Keep as draft" }).click();
+    await expect(oldForm.getByRole("alert")).toContainText("Nothing was saved");
+    await expect(
+      oldForm.getByLabel("In progress", { exact: true }),
+    ).toHaveValue("Older tab");
+
+    // The Account Manager sees that line, and nothing else of the update.
+    const today = localSql(`select work.local_date(now())::text;`);
+    await am.goto(`/brands/${BRAND.slug}?from=${today}&to=${today}`);
+    const line = worker.locator("tr[data-work-line]");
+    await expect(line).toHaveCount(1);
+    await expect(line).toContainText("1.5 h");
+    await expect(am.getByText(SECRET)).toHaveCount(0);
   });
 });

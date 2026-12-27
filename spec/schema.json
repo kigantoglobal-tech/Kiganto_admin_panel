@@ -12201,6 +12201,20 @@
      "pii": false
     },
     {
+     "name": "removed_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When the author took the line off (kept, never deleted); it counts nowhere and no page shows it",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "created_at",
      "type": "timestamptz",
      "sql": "timestamptz",
@@ -12261,7 +12275,22 @@
      "pii": false
     }
    ],
-   "keys": []
+   "keys": [
+    {
+     "kind": "where removed_at is null",
+     "columns": [
+      "daily_update_id",
+      "task_id"
+     ]
+    },
+    {
+     "kind": "where removed_at is null and task_id is null",
+     "columns": [
+      "daily_update_id",
+      "brand_id"
+     ]
+    }
+   ]
   },
   {
    "name": "department_summaries",

@@ -451,7 +451,7 @@ select is(pg_temp.matrix($q$ update public.daily_updates set completed = 'y' whe
 select is(pg_temp.matrix('select 1 from public.daily_update_items'),
   pg_temp.want('1 1 1 0 0 0 0 0 1 1 0 0 0 0'), 'daily_update_items: as the update''s content (the Employee''s line, top)');
 select is(pg_temp.matrix($q$ insert into public.daily_update_items (daily_update_id, task_id, brand_id, hours)
-    values ('15800000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', 1) returning id $q$),
+    values ('15800000-0000-4000-8000-000000000001', null, 'b0000000-0000-4000-8000-000000000001', 1) returning id $q$),
   pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501 42501'),
   'daily_update_items insert: the author');
 select is(pg_temp.matrix($q$ insert into public.daily_update_items (daily_update_id, task_id, brand_id, hours)

@@ -206,7 +206,7 @@ async function MineView({
   await requireMe();
   const from = addDays(today, -6);
   const [mine, deptFields, board] = await Promise.all([
-    loadMyUpdate(me.id, workDate),
+    loadMyUpdate(workDate),
     loadDeptFields(me.departmentId),
     loadBoard(from, today),
   ]);
@@ -215,7 +215,7 @@ async function MineView({
       <ErrorState description="Your update could not be loaded. Nothing was lost. Try again in a moment." />
     );
   }
-  const update = mine.value;
+  const { update, version, lines, choices } = mine.value;
   const myDays = groupBoard((board ?? []).filter((r) => r.person_id === me.id))
     .people[0];
   const thisDay = myDays?.cells.find((c) => c.day === workDate);
@@ -305,7 +305,10 @@ async function MineView({
           workDate={workDate}
           submitted={Boolean(update?.submitted_at)}
           deptFields={deptFields}
+          choices={choices}
           initial={{
+            version,
+            lines,
             completed: update?.completed ?? "",
             in_progress: update?.in_progress ?? "",
             pending: update?.pending ?? "",

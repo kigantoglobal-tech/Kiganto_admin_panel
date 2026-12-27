@@ -47,6 +47,7 @@ vi.mock("@/app/(app)/decisions/actions", () => ({
 }));
 vi.mock("@/app/(app)/tasks/actions", () => ({ createTask: action }));
 vi.mock("@/app/(app)/updates/actions", () => ({ saveDailyUpdate: action }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 const refuse = (values: Values) => ({ error: "Refused", values });
 const LIST = [
@@ -202,9 +203,12 @@ describe("after a refused save", () => {
             no_blocker: start,
             next_step: "",
             dept: {},
+            version: null,
+            lines: [],
           }}
           submitted={false}
           deptFields={[]}
+          choices={{ tasks: [], brands: [] }}
         />,
       );
       const box = () => screen.getByRole("checkbox", { name: "No blocker" });
@@ -248,9 +252,12 @@ describe("after a successful save", () => {
           no_blocker,
           next_step: "",
           dept: {},
+          version: null,
+          lines: [],
         }}
         submitted={false}
         deptFields={[]}
+        choices={{ tasks: [], brands: [] }}
       />
     );
     server.answer = () => ({ done: "draft" });

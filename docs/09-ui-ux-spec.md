@@ -117,7 +117,7 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/tasks` | My tasks, team tasks (TL), review queue; board and table; `?tab=templates` recurring work: the department reads, its Team Lead and the Business Head add (`&open=new`), change (`&open=<id>`), switch off and on | all |
 | `/tasks/[key]` | Task detail | scoped |
 | `/projects`, `/projects/[code]` | Projects with milestones, AI and Tech fields | scoped |
-| `/updates` | My daily update form; team view (TL): submitted, late or missing | all |
+| `/updates` | My daily update form, with optional time per task or client; team view (TL): submitted, late or missing | all |
 | `/updates/weekly` | Weekly department summary | TL and above |
 | `/calendar` | Meetings, shoots, interviews; conflicts | all |
 | `/agency/content` | Content calendar with QC: month, week, list; `/[id]` one post; `/accounts` social accounts; `/checklists` QC checklists | Social, Studio, AM |

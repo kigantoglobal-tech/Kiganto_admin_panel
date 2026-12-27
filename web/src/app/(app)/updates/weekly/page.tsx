@@ -279,6 +279,7 @@ async function WriteSection({
         weekStart={week}
         submitted={Boolean(summary?.submitted_at)}
         initial={{
+          version: summary?.updated_at ?? null,
           milestones: summary?.milestones ?? "",
           deliverables: summary?.deliverables ?? "",
           client_issues: summary?.client_issues ?? "",

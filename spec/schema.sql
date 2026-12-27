@@ -1680,6 +1680,7 @@ create table public.daily_update_items (
   task_id uuid,
   brand_id uuid,
   hours numeric(4,2),
+  removed_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -1692,10 +1693,13 @@ comment on column public.daily_update_items.daily_update_id is 'Update [filled b
 comment on column public.daily_update_items.task_id is 'Task [filled by: emp]';
 comment on column public.daily_update_items.brand_id is 'Brand [filled by: emp]';
 comment on column public.daily_update_items.hours is 'Hours on it (optional) [filled by: emp]';
+comment on column public.daily_update_items.removed_at is 'When the author took the line off (kept, never deleted); it counts nowhere and no page shows it [filled by: sys]';
 comment on column public.daily_update_items.created_at is 'Created [filled by: sys]';
 comment on column public.daily_update_items.created_by is 'Creator [filled by: sys]';
 comment on column public.daily_update_items.updated_at is 'Last change [filled by: sys]';
 comment on column public.daily_update_items.updated_by is 'Last changed by [filled by: sys]';
+create unique index on public.daily_update_items (daily_update_id, task_id) where removed_at is null;
+create unique index on public.daily_update_items (daily_update_id, brand_id) where removed_at is null and task_id is null;
 
 create table public.department_summaries (
   id uuid default gen_random_uuid() primary key,

@@ -231,6 +231,9 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 ### F10. Daily updates and weekly summaries
 
 - **Daily update:** five fields (completed, in progress, pending, blocker or "no blocker", tomorrow), plus department fields (blueprint section 7), plus optional task, brand and hours lines.
+  - A line is a task or a client, and the hours. Nobody has to add one; hours that are not given stay "not given". The form offers the tasks the person moved that day (one tap), their open tasks and the clients they work on. A line on a task counts for the client of the task. More than 0 and at most 24 hours in a line, at most 24 in a day, each task or client once.
+  - The text and the lines are saved in one step (`public.save_daily_update`): both, or nothing. A form that was open while the update changed elsewhere is refused. The lines can be corrected as long as the update can, also after the person has left the client; a line that is taken off is kept in the database and counts nowhere.
+  - Who reads the update reads its lines. The client's Account Manager reads only the lines of that client, on the brand's Work tab (04 §3, note 5). No KPI and no alert uses the hours.
   - The cut-off is 19:00 IST (Q-11) with a reminder at 18:00. Both are settings; the reminder is at least 15 minutes before the cut-off (P4-T11).
   - People with `daily_update_required = false` (Founder and others decided in Q-12) are exempt.
   - The Portal Admin delivers no work and writes none (04 §3): the role never owes one, is not reminded and raises no alert (`private.writes_daily_updates`).

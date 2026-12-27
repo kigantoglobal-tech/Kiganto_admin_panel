@@ -542,6 +542,7 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
   - The approval is for what the approver's page showed. If the name, kind, brand, value or scope changed meanwhile it is refused, and says only that the proposal changed, because not every approver may read the value (04 §6). The approver is told of a change while it waits.
   - Approving is recorded with who and when; the proposal is then marked sent as a separate step. Returning it needs what to change, which becomes a remark to the owner. A change after the approval asks for it again.
   - A project whose proposal was never approved comes back from a hold or a cancellation only to proposal drafting.
+  - Another department is no way round this. A project leaves AI and Tech with the step it has or a next one, and never from a proposal step. One that comes in from another department starts as a new one, at proposal drafting or at planning (or stays on hold or cancelled), and its documentation is confirmed again. A proposal that was never approved then goes to drafting.
 - **Milestones** follow the steps in F8.
 - **Tracking:**
   - defects by severity with an SLA: `due_on` is `reported_on` plus the severity's working hours (`settings.defect_sla_hours`: critical 10, high 20, medium 50, low 100, which is 1, 2, 5 and 10 days, a default to confirm); open, fixed, then closed by the Team Lead;

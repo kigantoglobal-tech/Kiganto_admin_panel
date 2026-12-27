@@ -109,3 +109,32 @@ $ typecheck, format:check                    clean; eslint on the changed folder
 ```
 
 `milestone_moved` failed once at first (17 of 18): the test read the KPI in the same statement as the move; it is now two statements. The full suites were not run in this round. `e2e/f08-projects.spec.ts` has a step that moves a day (linted, not run). Docs: 02 F8, training of the Team Lead.
+
+## Fix round 2 (28 Dec 2026, on `6077baa8`): F-7, and the browser test of the Account Manager
+
+**F-7 is right, and wider than its case.** `private.tech_projects_flow` looked only at the unit a project is saved in. Before the fix the new test ends as the review says: `tech active true not approved`. The same gap let a project skip steps (planning, out, active there, back as active or live) and bring a documentation tick with it that the Team Lead of Tech never gave.
+
+`supabase/migrations/20261227190000_30c_tech_detour.sql` patches that one function in place (it stops if the text is not found once). For signed-in callers, whoever they are:
+
+- **Leaving AI and Tech** is still a move of an AI and Tech project: the status stays or is a next step, a proposal step does not exist elsewhere, and one that was never approved does not start work with the move.
+- **Entering** is as filing a new project: at proposal drafting or planning, or on hold or cancelled. Planning not for one whose proposal was never approved (`needs_approval`, which the detour does not change). At drafting an old approval is cleared. The documentation is confirmed again.
+- Existing rows are not touched; imports, seeds and jobs are not bound, as before. Between Tech and AI Studio nothing changes.
+
+**Consequence:** a project moved out by mistake while it was at build comes back at planning and takes its steps again. No page offers a change of department, so this is the API only. To let it come back where it stood, the step at leaving would have to be stored; I did not add a column for that.
+
+**The same detour for the other rules, tested, nothing to fix:** brand and kind there and back clear an approval that waits to be sent; whoever handed in a milestone does not accept it after the project changed department and brand.
+
+**Browser test, `f08-projects.spec.ts:353`: the test was wrong, the page is right.** The trace of run 52159107628 holds the answer the Account Manager's browser got for `/projects/new`: Brand, required, "Choose a brand" and "E2E73 Brand". `allTextContents()` does not wait and read the page before the form was there. Now `toHaveText`, which waits. In the lines that have never run, two checks of the same kind ("is not there", true on an empty page) now wait for the page first. The request at the end was tried in the database: somebody in Tech without a Team Lead asks for a project of SEO, and it is accepted. No other use of `.resolves` in `web/e2e`. The spec is linted and still **not run** past line 353.
+
+```
+$ kdb.sh up prj     (fresh, joined state, before the new migration)
+FAIL triggers/tech_detour plan=38 ok=22 not_ok=16
+     test 5  have: tech active true not approved   want: tech awaiting_approval true not approved
+$ the new migration applied to that database as the last one (it is the last by name), then
+ok triggers/tech_detour 38 · tech 118 · tech_approval 70 · milestone_acceptance 37 · milestone_moved 20 · projects_for_all 41 · qa_p1t14_probes 77
+ok rls/15_work 78 · 18_tech 24 · 24_security_r2 115 · 27_column_guards 99 · 92_operations_head_units 22 · alerts/09_tech_rule 21
+ok access/03_full_rights_matrix 459 · 04_full_rights 256 · handover/02_handover 79 · helpers/00_search_path 9
+kdb summary: files=17 tests=1563 failed_files=0
+```
+
+The state without the fix served as the mutant. Web typecheck, eslint and prettier on the spec: clean; no web code changed. Docs: 02 F26.

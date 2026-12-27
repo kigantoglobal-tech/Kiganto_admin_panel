@@ -402,6 +402,25 @@ test.describe("P1-T16 handoffs, blockers and decisions", () => {
       chat.getByText(`made task ${newKey} from a message`),
     ).toBeVisible();
 
+    // Its assignee is told, once (docs/03 §6 task_assigned).
+    expect(
+      localSql(
+        `select count(*) || ' ' || max(n.link_path) from public.notifications n
+         where n.recipient_id = :'worker' and n.kind = 'task_assigned' and n.title like '%' || :'key' || ' ·%';`,
+        { worker: WORKER.person, key: newKey },
+      ),
+    ).toBe(`1 /tasks/${newKey}`);
+
+    // From a link on any page, Go to opens the blocker the remark is on, not its list (N16).
+    await worker.goto(
+      `/updates?thread=${localSql(`select id from public.threads where anchor = 'blocker:' || :'blocker';`, { blocker: blockerId })}`,
+    );
+    await worker
+      .getByRole("dialog")
+      .getByRole("button", { name: "Go to task" })
+      .click();
+    await expect(worker).toHaveURL(new RegExp(`/blockers/${blockerId}$`));
+
     // A second try gives the same task (one per message and kind).
     await done.getByRole("button", { name: "Close", exact: true }).click();
     await chat

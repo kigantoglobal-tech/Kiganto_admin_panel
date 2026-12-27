@@ -214,6 +214,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - **The client:** whoever saves it names a client they may file tasks for and who has not left (`guard_task_templates`). Every night `private.recurring_client` asks again, now for the lead, who gets the tasks: the work goes on when its writer leaves.
   - **When the client cannot be used** (left, paused, no contract any more, or the lead does not have this client), and for days after the client's known last day, no task is made. The page says why. The lead gets one notification per stop, and so does the Business Head or the Founder if they wrote it. It goes on by itself when the client does.
   - **A change** holds from the next night. Tasks already made, up to 7 days ahead, stay.
+- **Messages** ([03 §6](03-remarks-alerts-notifications.md)): the new assignee when a task is given to them; the reviewer (else the department's lead) when work is handed in; the assignee when changes are asked for, when it is approved, and 24 hours before it is due. New recurring tasks and imported ones come without a message.
 - **Alerts:** `task_overdue`, `task_blocked`, `task_review_waiting`, `capacity_overload`.
 - **KPIs:** TL-01 to TL-06, EMP-01 to EMP-05, and the department scorecards.
 
@@ -224,7 +225,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   1. Request with brand, due date and brief.
   2. The receiving Team Lead accepts (a task is created for their person) or declines with a reason.
   3. Done is recorded with notes, links and the next action.
-- **Alerts:** `handoff_not_accepted`.
+- **Alerts:** `handoff_not_accepted`. A department without a lead (or whose lead has left): the head of its unit gets it, else the Operations Head, else the Business Head.
 - **KPIs:** BH-03, DMH-03, OPS-02, EMP-05.
 
 ### F10. Daily updates and weekly summaries
@@ -441,6 +442,7 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 - Anyone with a Team Lead role or above can raise a decision for the Founder or Business Head. It holds context, options, a recommendation, a required-by date, and the impact if delayed.
 - A **Decision** thread can be promoted to a decision.
 - Decided items can create follow-up tasks (`source = decision`).
+- **Messages:** the decider is told at once when a decision is raised for them or handed to them (`decision_needed`).
 - **Alerts:** `decision_overdue`.
 - **KPIs:** FND-06, BH-06.
 
@@ -594,6 +596,7 @@ All times IST. The jobs run as pg_cron in Postgres, on staging and production on
 | `private.end_due_contracts()` | 00:05 every night | Contracts whose decided last day is over become `ended` |
 | `deliverables.open_month()` | 00:30 every night | Opens the month's deliverables on the 1st; the other nights it adds what was missed and recounts |
 | `tasks.create_recurring()` | 00:15 every night | Recurring tasks 7 days ahead; a missed night is made good by the next, and nothing is made twice |
+| `private.tell_tasks_due_soon()` | every 15 min | Tells each assignee once what is due in the next 24 hours (`task_due_soon`) |
 | `alerts.run('daily')` people rules | 10:00 | `joiner_not_signed_in`, `setup_incomplete`, `joining_documents_due` |
 | `private.open_competitor_snapshots()` | Monday 06:00 | An empty snapshot per competitor, for the team to count (F23) |
 | `setup.send_due_welcomes()` | 09:00 | The welcome of joiners whose first day is at most 1 working day away (F27) |

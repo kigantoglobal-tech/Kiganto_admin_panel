@@ -19,6 +19,7 @@ import {
   PARTICIPANT_COLUMNS,
   type ParticipantRow,
   type PersonInfo,
+  type RecordRef,
   THREAD_COLUMNS,
   type ThreadRow,
   type ThreadType,
@@ -564,13 +565,36 @@ export async function loadRights(
   return out;
 }
 
-export async function brandSlug(brandId: string): Promise<string | null> {
-  const { data } = await db()
-    .from("brands")
-    .select("slug")
-    .eq("id", brandId)
-    .maybeSingle();
-  return data?.slug ?? null;
+/** What the address of a remark's record needs besides its id, for goToHref. Empty when it cannot be read. */
+export async function recordRef(
+  thread: Pick<ThreadRow, "record_type" | "record_id" | "anchor">,
+): Promise<RecordRef> {
+  const { record_type: type, record_id: id, anchor } = thread;
+  if (!id) return {};
+  if (type === "opportunity" || type === "project") {
+    const { data } = await db()
+      .from(type === "project" ? "projects" : "opportunities_public")
+      .select("code")
+      .eq("id", id)
+      .maybeSingle();
+    return { code: data?.code ?? null };
+  }
+  if (type !== "brand") return {};
+  const entry = /^campaign_creator:([0-9a-f-]{36})$/i.exec(anchor ?? "");
+  const [brand, creator] = await Promise.all([
+    db().from("brands").select("slug").eq("id", id).maybeSingle(),
+    entry
+      ? db()
+          .from("campaign_creators")
+          .select("campaign_id")
+          .eq("id", entry[1])
+          .maybeSingle()
+      : null,
+  ]);
+  return {
+    slug: brand.data?.slug ?? null,
+    campaign: creator?.data?.campaign_id ?? null,
+  };
 }
 
 /** A reply in the person's own name. The database adds them as a watcher (N22). */

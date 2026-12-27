@@ -157,7 +157,7 @@ const fetchBadges = vi.fn();
 vi.mock("@/components/threads/data", () => ({
   fetchBadges: () => fetchBadges(),
   loadThread: (id: string) => loadThread(id),
-  brandSlug: async () => null,
+  recordRef: async () => ({}),
   loadConversation: async () => ({
     threads: [],
     messages: [],

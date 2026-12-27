@@ -6,7 +6,7 @@ Read [For everyone](everyone.md) first.
 
 ## Every day
 
-**1. Your tasks.** **Tasks**, **My tasks**, open one. Read **Expected outcome** and **How it will be checked**. **Acknowledge** (I have seen it), **Start work**, and when done **Submit for review** with the link to your work. It comes back approved, or with a note: then **Start the changes** and submit again.
+**1. Your tasks.** **Tasks**, **My tasks**, open one. Read **Expected outcome** and **How it will be checked**. **Acknowledge** (I have seen it), **Start work**, and when done **Submit for review** with the link to your work. It comes back approved, or with a note: then **Start the changes** and submit again. Your bell tells you when a task is given to you, when it comes back, and a day before it is due.
 
 **2. Stuck?** On the task, **Mark blocked**: why, and who can unblock it. That person is told. Later **Resume work**.
 

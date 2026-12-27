@@ -86,7 +86,7 @@ select is((select count(*)::int from hits h, public.meetings m where position(m.
 select alerts.run('15m', now(), 'meeting_conflict') as _ \g /dev/null
 select is((select count(*)::int from public.alerts where rule_code = 'meeting_conflict' and state = 'open'), 3, 'the engine opens the three');
 select is((select array_agg(distinct severity::text) from public.alerts where rule_code = 'meeting_conflict'), array['high'], 'high, as the spec says');
-select is((select array_agg(recipient_id order by recipient_id) from public.notifications where kind = 'alert_raised' and record_type = 'meeting'),
+select is((select array_agg(recipient_id order by recipient_id) from public.notifications where kind = 'meeting_conflict' and record_type = 'meeting'),
   array[pg_temp.p(8), pg_temp.p(11), pg_temp.p(12)], 'and each is told once');
 select is(pg_temp.val(pg_temp.p(8), $q$ select count(*) from public.alerts where rule_code = 'meeting_conflict' $q$), '2', 'the Account Manager sees the two alerts on their own client call');
 select is(pg_temp.val(pg_temp.p(8), $q$ select count(*) from public.alerts where rule_code = 'meeting_conflict' and record_id = '27a00000-0000-4000-8000-000000000001' $q$),

@@ -115,6 +115,18 @@ const ROWS = [
       },
     },
   ),
+  row(
+    "meta_attribution",
+    { click_days: 28, view_days: 0 },
+    { type: "group", fields: [] },
+    { in_use: false },
+  ),
+  row(
+    "internal_brands_in_revenue",
+    true,
+    { type: "yes_no" },
+    { in_use: false },
+  ),
   row("a_later_key", { at: "10:00", on: true, times: 3 }, null),
 ];
 
@@ -179,6 +191,23 @@ describe("/admin/settings", () => {
     expect(
       card("holidays").getByText(/No holiday from today on is recorded/),
     ).toBeInTheDocument();
+  });
+
+  it("what nothing reads is said to be fixed, and has no field (audit A-10)", async () => {
+    await renderAs("founder");
+    for (const [key, text] of [
+      ["meta_attribution", /7 days after a click and 1 day after a view/],
+      ["internal_brands_in_revenue", /They never count in revenue/],
+    ] as const) {
+      const own = card(key);
+      expect(own.getByText(text)).toBeInTheDocument();
+      expect(own.queryByRole("button")).toBeNull();
+      expect(own.queryByRole("textbox")).toBeNull();
+      expect(own.queryByText("Affects:")).toBeNull();
+      expect(own.queryByText("Not used yet:")).toBeNull();
+      // Not the stored value, which is not what holds.
+      expect(own.queryByText("Now:")).toBeNull();
+    }
   });
 
   it("the Business Head reads the log too, so the earlier changes are asked for (note 15)", async () => {

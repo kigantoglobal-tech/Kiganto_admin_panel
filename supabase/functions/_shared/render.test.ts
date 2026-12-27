@@ -61,6 +61,7 @@ Deno.test("digest email: sections with counts, links, overdue marks and 'and N m
           { label: "Demo Foods", link: "/brands/demo-foods?thread=t2", overdue: false },
         ],
       },
+      { key: "replies", count: 1, items: [{ label: "Jai T. replied on KG-1002 · Plan (2 replies)", link: "/tasks/KG-1002?thread=t3", overdue: false }] },
       { key: "alerts", count: 1, items: [{ label: "Data out of date · Meta", link: "/admin?alert=a1", overdue: false }] },
     ],
   });
@@ -68,6 +69,7 @@ Deno.test("digest email: sections with counts, links, overdue marks and 'and N m
   assert(mail.text.includes("Remarks waiting for you (12)"));
   assert(mail.text.includes(`- KG-1001 · Draft the January content calendar (overdue): ${APP}/tasks/KG-1001?thread=t1`));
   assert(mail.text.includes("- and 10 more"));
+  assert(mail.text.includes("Replies you have not read (1)"));
   assert(mail.text.includes("Alerts you own (1)"));
   assert(mail.html.includes("Hello,"));
   assert(mail.text.includes(`Open Kiganto OS: ${APP}/inbox`));

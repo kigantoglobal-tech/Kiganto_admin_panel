@@ -97,7 +97,7 @@ export const DIGEST_HEADINGS: Record<string, string> = {
   tasks_overdue: "Your overdue tasks",
   alerts: "Alerts you own",
   reviews_waiting: "Work waiting for your review",
-  held_back: "Notifications held back (too many in an hour)",
+  held_back: "Notifications that did not reach you by push or email",
 };
 
 /** The morning digest (docs/03 §6): one section per kind of item, each item a link. */

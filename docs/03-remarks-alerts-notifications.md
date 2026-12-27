@@ -451,6 +451,7 @@ The table is generated in [`03a-alert-rules.generated.md`](03a-alert-rules.gener
   - Escalations that still wait at the digest, or were only counted, are in the digest under "held back".
   - Repeats in one group (one escalation thread, a run of replies) send once per channel per hour.
 - **Held back in the digest.** A held-back item stays in the digest until a sent digest has listed it or the person reads it, however old it is. A Friday burst therefore reaches Monday's digest, or the first digest after a holiday or leave.
+- **Failed for good, in the digest.** A message that failed on push, email or WhatsApp and went out on none of them is in the person's next digest too, under "held back", once, by the same rules (10 a digest, the newest first; a digest that failed lists them again); after an outage at most 50 are counted at a time and the rest follow. Not listed: one that a channel can still send, one that was read or done or is still snoozed, one the person has muted, an escalation whose alert is over, and anything older than 31 days, which stays in the inbox only.
 - **Provider off.** A send that falls due while its channel has no live provider is recorded as `provider_off` and never sent later. A critical item first waits 30 minutes for the provider. Each run that meets this writes a failed `sync_runs` row (one per channel per hour) and logs a warning.
 
 ---

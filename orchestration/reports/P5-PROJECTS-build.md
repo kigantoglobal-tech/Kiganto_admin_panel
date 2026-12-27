@@ -81,6 +81,31 @@ python spec/spec.py            ok: 122 tables, 1808 columns, 74 enums, 117 KPIs,
 
 ## Left
 
-- A milestone's name and due day cannot be changed in the panel after it is added (as before, `/tech` included). With five planned days per project this will be missed: a small form would do, the database allows it to whoever may change the project.
+- (Done in the fix round below: a milestone's name and due day can be changed.)
 - A project's value has no field in any form, as before.
 - The browser tests and the pages at 375 px were not seen in a browser here.
+
+## Fix round (28 Dec 2026, on the joined state `c78e5d2e`)
+
+**A milestone's name and due day can be changed**, on `/projects/[code]` and `/tech/projects/[code]`: **Change** at each milestone, one shared form (`EditMilestone` in `ProjectForms.tsx`, action `saveMilestone`).
+
+- **Who:** whoever may change the project (`tech_project_rights.can_edit`), which is who adds milestones today. The database decides again.
+- **Not over a newer change:** the forms of these pages keep the version they were filled from (`TechForm` with `version`, the same rule as `useFilled`), and go through `keepTyped`. A refused save keeps what was typed.
+- **Accepted:** only the name; the due day is left out of the form, and the database refuses it (as before). Missed, cancelled and all other states keep both, as the database has it.
+- **No migration.** Rules, audit trigger and KPIs were there. No order column: milestones stand by due day, those of one day in the order they were added, so the five steps stay in order.
+- **History:** every move is in the audit log (who, old day, new day). The brand's History tab shows no date changes of a project, so none was added there.
+- **KPIs:** the milestone facts go through `kpi.due_records`, as tasks do. Tested as signed-in people with the triggers on: a late milestone moved to next week stays the miss of its old day, also when it is then accepted, and also when it is accepted, sent back, moved and accepted again; one moved to a day that has passed is due in its own week. The form says so in a line.
+- **Alerts:** no alert rule reads a milestone's due day. The Home list of what went wrong in the last 7 days does (`milestone_missed`), by the day it has now: a late one that is moved on leaves that list, not the KPI. I left that as it is.
+
+**`setting_rule` and `setting_problem` in the joined state** hold every patch: all stored values pass, no key is without a rule, and leave time, reply times (10 hours yes, 9 no), project steps and "two entries have the same code" answer as each branch meant. The same again with p5-answers' uncommitted `20261227165000_46_opening_day.sql` run on top in a transaction that was rolled back: it applies after `20261227130000`, and its day rule works too.
+
+```
+$ kdb.sh test prj  (fresh database of the joined state)
+ok triggers/milestone_moved 20 (new) · triggers/milestone_acceptance 37 · triggers/projects_for_all 41 · kpis/32_due_moved_back 15
+ok rls/45_admin_pages 92 · rls/23_platform 50 · triggers/tech 118
+mutant: kpi.due_that_counts answers the stored day    FAIL triggers/milestone_moved plan=20 ok=16 not_ok=4
+$ vitest run  projects, tech, keep-typed     Test Files 6 passed (6)   Tests 128 passed (128)
+$ typecheck, format:check                    clean; eslint on the changed folders clean
+```
+
+`milestone_moved` failed once at first (17 of 18): the test read the KPI in the same statement as the move; it is now two statements. The full suites were not run in this round. `e2e/f08-projects.spec.ts` has a step that moves a day (linted, not run). Docs: 02 F8, training of the Team Lead.

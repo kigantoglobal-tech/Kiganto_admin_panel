@@ -23,6 +23,7 @@ import { StepButtons } from "../../tech/_components/TechForm";
 import { AddMilestone } from "../../tech/_components/AddMilestone";
 import {
   AddMember,
+  EditMilestone,
   ProjectDetailsForm,
 } from "../../tech/_components/ProjectForms";
 import { loadPeople } from "../../tech/_lib/data";
@@ -289,7 +290,12 @@ export default async function ProjectPage({ params }: { params: Params }) {
               <tbody>
                 {milestoneRows.map((row) => (
                   <tr key={row.id} className="h-9 border-t">
-                    <td className="px-3 py-1.5">{row.name}</td>
+                    <td className="px-3 py-1.5">
+                      {row.name}
+                      {rights?.can_edit ? (
+                        <EditMilestone milestone={row} />
+                      ) : null}
+                    </td>
                     <td className="px-3 py-1.5 whitespace-nowrap">
                       {formatDate(row.due_on, { now })}
                     </td>

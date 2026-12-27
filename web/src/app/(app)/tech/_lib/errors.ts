@@ -64,6 +64,10 @@ const KNOWN: readonly [RegExp, string][] = [
     "The Team Lead or the Account Manager accepts a milestone. Not someone who handed it in or has owned the project since.",
   ],
   [
+    /due day of an accepted milestone/,
+    "This milestone was accepted meanwhile, so its due day does not change any more.",
+  ],
+  [
     /only the Team Lead cancels a milestone/,
     "Only the Team Lead cancels a milestone or marks it missed.",
   ],

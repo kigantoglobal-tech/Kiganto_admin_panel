@@ -1,17 +1,23 @@
 import { enumLabel, ENUM_VALUES } from "@/lib/enums";
 import type { PersonRef } from "@/app/(app)/decisions/_lib/registers";
 import type {
+  Milestone,
   NewProjectChoices,
   ProjectPerson,
   TechProjectDetail,
 } from "../_lib/data";
 import { rowVersion } from "../_lib/model";
-import { addMember, createProject, saveProject } from "../actions";
+import {
+  addMember,
+  createProject,
+  saveMilestone,
+  saveProject,
+} from "../actions";
 import { TechForm } from "./TechForm";
 
 /**
  * The forms of a project, for every department: /projects and /tech show the
- * same ones. Show the last two to whoever may change the project
+ * same ones. Show all but the first to whoever may change the project
  * (tech_project_rights.can_edit); the database asks again.
  */
 
@@ -172,6 +178,54 @@ export function AddMember({
               required: true,
             },
             { name: "role", label: "What they do (optional)" },
+          ]}
+        />
+      </div>
+    </details>
+  );
+}
+
+/** The name and the due day of a milestone that is there already. */
+export function EditMilestone({
+  milestone,
+}: {
+  milestone: Pick<Milestone, "id" | "name" | "due_on" | "status">;
+}) {
+  const accepted = milestone.status === "accepted";
+  return (
+    <details>
+      <summary className="text-link w-fit cursor-pointer text-sm">
+        Change<span className="sr-only"> the milestone {milestone.name}</span>
+      </summary>
+      <div className="mt-3">
+        <TechForm
+          action={saveMilestone}
+          label={`Change the milestone ${milestone.name}`}
+          hidden={{ id: milestone.id }}
+          version={rowVersion("milestones", milestone)}
+          submit="Save milestone"
+          fields={[
+            {
+              name: "name",
+              label: "Milestone",
+              value: milestone.name,
+              hint: accepted
+                ? "The due day of an accepted milestone does not change."
+                : undefined,
+              required: true,
+            },
+            ...(accepted
+              ? []
+              : [
+                  {
+                    name: "due_on",
+                    label: "Due",
+                    type: "date" as const,
+                    value: milestone.due_on,
+                    hint: "Once the due day has passed, moving it does not undo that the milestone was late.",
+                    required: true,
+                  },
+                ]),
           ]}
         />
       </div>

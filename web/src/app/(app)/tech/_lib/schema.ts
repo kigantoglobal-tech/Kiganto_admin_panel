@@ -198,6 +198,13 @@ export const milestoneSchema = z.object({
   due_on: date,
   acceptance_criteria: text(2000),
 });
+/** The form of an accepted milestone has no due day: it does not change any more. */
+export const milestoneEditSchema = z.object({
+  id,
+  seen: shown,
+  name: words(200, "Give the milestone a name."),
+  due_on: date.optional(),
+});
 export const milestoneStepSchema = z.object({
   id,
   to: z.enum(ENUM_VALUES.milestone_status, "Choose a step."),

@@ -75,7 +75,7 @@ describe("AI and Tech actions", () => {
       await expect(action({}, form({ id: ID })), name).rejects.toThrow(
         "NEXT_REDIRECT /login",
       );
-    expect(Object.keys(actions)).toHaveLength(18);
+    expect(Object.keys(actions)).toHaveLength(19);
     expect(calls).toEqual([]);
   });
 
@@ -155,6 +155,66 @@ describe("AI and Tech actions", () => {
     expect((await actions.createProject({}, form(NEW))).error).toMatch(
       /another department or brand/,
     );
+  });
+
+  describe("a milestone that is there already", () => {
+    const ROW = { name: "Beta", due_on: "2027-01-15", updated_at: "v1" };
+    const send = (values: Record<string, string>) =>
+      actions.saveMilestone(
+        {},
+        form({
+          id: ID,
+          seen: JSON.stringify({ name: "Beta", due_on: "2027-01-15" }),
+          name: "Beta",
+          ...values,
+        }),
+      );
+
+    it("gets a new day, over the row the form was filled from", async () => {
+      queue = [
+        { data: ROW, error: null },
+        { data: [{ ...ROW, due_on: "2027-01-20" }], error: null },
+      ];
+      expect(await send({ due_on: "2027-01-20" })).toEqual({
+        saved: true,
+        version: JSON.stringify({ name: "Beta", due_on: "2027-01-20" }),
+      });
+      expect(sent("update")).toEqual([{ name: "Beta", due_on: "2027-01-20" }]);
+      expect(calls).toContainEqual(["eq", "updated_at", "v1"]);
+    });
+
+    it("is not saved over somebody's newer day, and keeps what was typed", async () => {
+      queue = [{ data: { ...ROW, due_on: "2027-01-30" }, error: null }];
+      expect(await send({ due_on: "2027-01-20" })).toMatchObject({
+        stale: true,
+        values: { due_on: "2027-01-20" },
+      });
+      expect(sent("update")).toEqual([]);
+    });
+
+    it("changes only the name once it is accepted, and says why the day is refused", async () => {
+      queue = [
+        { data: ROW, error: null },
+        { data: [{ ...ROW, name: "Beta 2" }], error: null },
+      ];
+      expect((await send({ name: "Beta 2" })).saved).toBe(true);
+      expect(sent("update")).toEqual([{ name: "Beta 2" }]);
+      queue = [
+        { data: ROW, error: null },
+        {
+          data: null,
+          error: {
+            code: "42501",
+            message:
+              "milestones.due_on: the due day of an accepted milestone does not change",
+          },
+        },
+      ];
+      expect((await send({ due_on: "2027-01-20" })).error).toMatch(
+        /accepted meanwhile/,
+      );
+      expect((await send({ due_on: "" })).fields?.due_on).toBe("Pick a date.");
+    });
   });
 
   it("takes a step only from where the page showed the project", async () => {

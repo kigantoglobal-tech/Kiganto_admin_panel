@@ -31,7 +31,11 @@ import {
   ReleaseTable,
 } from "../../_components/tables";
 import { AddMilestone } from "../../_components/AddMilestone";
-import { AddMember, ProjectDetailsForm } from "../../_components/ProjectForms";
+import {
+  AddMember,
+  EditMilestone,
+  ProjectDetailsForm,
+} from "../../_components/ProjectForms";
 import { StepButtons, TechForm } from "../../_components/TechForm";
 import {
   loadDefects,
@@ -462,6 +466,7 @@ export default async function TechProjectPage({ params }: { params: Params }) {
                       }))}
                     />
                   ) : null}
+                  {rights.can_edit ? <EditMilestone milestone={m} /> : null}
                 </li>
               );
             })}

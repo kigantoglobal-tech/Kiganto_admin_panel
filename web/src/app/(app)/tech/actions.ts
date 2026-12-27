@@ -24,6 +24,7 @@ import {
   evaluationSchema,
   incidentSchema,
   memberSchema,
+  milestoneEditSchema,
   milestoneSchema,
   milestoneStepSchema,
   newDefectSchema,
@@ -276,6 +277,17 @@ export async function addMilestone(
   if ("state" in form) return form.state;
   const added = await insert("milestones", form.data);
   return "error" in added ? { ...added, values: form.values } : { saved: true };
+}
+
+export async function saveMilestone(
+  _previous: TechFormState,
+  formData: FormData,
+): Promise<TechFormState> {
+  await requireMe();
+  const form = read(milestoneEditSchema, formData);
+  if ("state" in form) return form.state;
+  const { id, seen, ...change } = form.data;
+  return save("milestones", id, change, seen, form.values);
 }
 
 export async function moveMilestone(

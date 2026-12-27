@@ -255,7 +255,7 @@ insert into twice_all (o, sheet, headers, line) values
   (34, 'creators', 'name,handle,platform,sector_code', 'Twice|@Twice.Creator|instagram|food'), (35, 'studio_items', 'brand_slug,category_code,type,title,owner_work_email,due_on', 'gl-twice|gl_cat|shoot|Twice|jai.test@kigantoglobal.test|{later}'),
   (36, 'competitors', 'brand_slug,name', 'gl-twice|Rival'), (37, 'kpi_targets', 'kpi_code,scope_type,period_type,target_value,effective_from', 'FND-07|company|week|90|{first}'),
   (38, 'requisitions', 'department_code,role_title,skills,urgency,reason', 'seo|Analyst|sql;seo|High|Growth'), (39, 'qc_templates', 'name,applies_to,items', '{qc}'),
-  (40, 'client_issues', 'brand_slug,raised_on,channel,summary,severity,owner_work_email', 'gl-twice|{today} 09:00|Email|Late|High|harish.test@kigantoglobal.test'),
+  (40, 'client_issues', 'brand_slug,raised_on,channel,summary,severity,owner_work_email', 'gl-twice|{today} 00:00|Email|Late|High|harish.test@kigantoglobal.test'),
   (41, 'content_items', 'brand_slug,format,title,planned_publish_at,owner_work_email', 'gl-twice|post|Twice|{later} 10:00|jai.test@kigantoglobal.test');
 do $$
 declare

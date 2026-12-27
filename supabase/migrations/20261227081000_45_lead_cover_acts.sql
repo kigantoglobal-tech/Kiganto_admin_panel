@@ -1,146 +1,110 @@
--- P5 cover, fix round (orchestration/reports/P5-round2-access-review.md: M-2, L-2, L-3). QUESTIONS.md Q-19, docs/04 §7.
+-- P5 cover, fix rounds (orchestration/reports/P5-round2-access-review.md: M-2, L-2, L-3, N-1). QUESTIONS.md Q-19, docs/04 §7.
 --
---   A  private.place_acts keeps who made each change that decides whether a Team Lead is there, and what was there before.
---   B  access.places answers for many people in one statement who leads each of them today, or that nobody does; and the
---      same as if one person's own acts had not happened. 20261227080000 asked for one person at a time.
---   C  An HR person whose own act left somebody without a Team Lead does not decide that person's access requests while the
---      act holds. Another HR person or the Business Head does. The page says why.
+--   A  access.places answers for many people, on one day or several, who leads each of them, or that nobody does. It can also
+--      answer as it was before some rows were changed. 20261227080000 asked for one person at a time.
+--   B  When a change by somebody in HR takes away what made a person led (a Team Lead who is here, a stand-in, any Team Lead
+--      at all), private.place_emptied keeps the person, who did it and the days on which it is missing for that reason.
+--   C  That HR person does not decide the person's access requests on those days. Another HR person or the Business Head does.
+--      The page says why.
 --   D  Whoever covers for somebody in HR decides no access request.
 --   E  When HR decides in place of a Team Lead, the Team Lead and every Business Head are told, and what the Team Lead was
 --      asked stays open for them.
 --   F  Access requests are read by sets that are worked out once per statement, not by a function per row.
 
 -- =====================================================================================================
--- A. Whose act it was
+-- A. Who leads each of them on a day
 -- =====================================================================================================
--- One row for a field that somebody changed: the last one who did, and what it held before that person's first change in a
--- row, so two steps count as one. Nobody signed in reads or writes it.
-create table private.place_acts (
-  table_name text not null,
-  row_id uuid not null,
-  field text not null,
-  before text,
-  by_person uuid references public.people (id),
-  at timestamptz not null default now(),
-  primary key (table_name, row_id, field)
-);
-create index on private.place_acts (by_person);
-alter table private.place_acts enable row level security;
-revoke all on private.place_acts from public, anon, authenticated, service_role;
-comment on table private.place_acts is
-  'P5 cover: who last changed what decides whether a person has a Team Lead today (role, department, manager, status, last day, lead of a department, dates of a cover or of leave), and what it was before. Written by triggers; read by access.places.';
-
-create function private.note_place_act() returns trigger
-  language plpgsql volatile security definer set search_path = public, pg_temp as $$
-declare
-  o jsonb := to_jsonb(old);
-  n jsonb := to_jsonb(new);
-  f text;
-begin
-  foreach f in array tg_argv loop
-    continue when o -> f is not distinct from n -> f;
-    insert into private.place_acts as a (table_name, row_id, field, before, by_person)
-    values (tg_table_name, new.id, f, o ->> f, public.current_person_id())
-    on conflict (table_name, row_id, field) do update
-      set before = case when a.by_person = excluded.by_person then a.before else excluded.before end,
-          by_person = excluded.by_person, at = now();
-  end loop;
-  return null;
-end $$;
-comment on function private.note_place_act() is 'P5 cover: writes private.place_acts for the fields named with the trigger.';
-revoke all on function private.note_place_act() from public, anon, authenticated, service_role;
-create trigger people_76_place_acts after update of role, department_id, manager_id, employment_status, exit_on on public.people
-  for each row execute function private.note_place_act('role', 'department_id', 'manager_id', 'employment_status', 'exit_on');
-create trigger departments_76_place_acts after update of lead_person_id on public.departments
-  for each row execute function private.note_place_act('lead_person_id');
-create trigger delegations_76_place_acts after update of to_person_id, starts_on, ends_on on public.delegations
-  for each row execute function private.note_place_act('to_person_id', 'starts_on', 'ends_on');
-create trigger leave_requests_76_place_acts after update of from_date, to_date on public.leave_requests
-  for each row execute function private.note_place_act('from_date', 'to_date');
-
-create function access.before_act(p_table text, p_row uuid, p_field text, p_now text, p_without uuid) returns text
-  language sql stable security definer set search_path = public, pg_temp as $$
-  select case when a.row_id is null then p_now else a.before end
-  from (select 1) one left join private.place_acts a
-    on a.table_name = p_table and a.row_id = p_row and a.field = p_field and a.by_person = p_without;
-$$;
-comment on function access.before_act(text, uuid, text, text, uuid) is
-  'P5 cover: a field as it would be if this person had not changed it last.';
-
--- =====================================================================================================
--- B. Who leads each of them today
--- =====================================================================================================
--- p_without: as if this person's own acts had not happened: their changes above, leave of a Team Lead they approved
--- although the Team Lead had not asked for it (or for these days), and covers they wrote.
-create function access.places(p_people uuid[], p_what text, p_without uuid default null)
-  returns table (person_id uuid, lead uuid, is_empty boolean)
+-- For each person and day:
+--   is_here    a Team Lead of theirs is here
+--   covered    one of them has a stand-in who may decide this person's requests, needed today or not (never for leave)
+--   has_team   one of them has access
+--   is_empty   there should be a Team Lead, and none is here or covered (or an Employee's department has nobody who leads it)
+--   lead       who decides: the first who is here or covered
+-- p_table, p_ids, p_old: as it was before these rows of that table were changed: p_old holds them, those without were not there.
+create function access.places_on(p_people uuid[], p_what text, p_days date[], p_table text default null, p_ids uuid[] default null, p_old jsonb default null)
+  returns table (person_id uuid, day date, lead uuid, is_empty boolean, is_here boolean, covered boolean, has_team boolean, leads uuid[])
   language sql stable security definer set search_path = public, pg_temp as $$
   with x as materialized (
-    select p.id,
-           case when p_without is null then p.role else access.before_act('people', p.id, 'role', p.role::text, p_without)::public.app_role end as role,
-           case when p_without is null then p.department_id else access.before_act('people', p.id, 'department_id', p.department_id::text, p_without)::uuid end as department_id,
-           case when p_without is null then p.manager_id else access.before_act('people', p.id, 'manager_id', p.manager_id::text, p_without)::uuid end as manager_id
-    from public.people p where p.id = any (p_people)
-  ), dept as materialized (
-    select d.id, case when p_without is null then d.lead_person_id
-                      else access.before_act('departments', d.id, 'lead_person_id', d.lead_person_id::text, p_without)::uuid end as lead_id
-    from public.departments d where d.id in (select x.department_id from x)
-  ), dl as materialized (  -- the covers of today
-    select d.from_person_id as from_id, d.to_id, d.covers, d.created_by
-    from (select c.*,
-                 case when p_without is null then c.to_person_id else access.before_act('delegations', c.id, 'to_person_id', c.to_person_id::text, p_without)::uuid end as to_id,
-                 case when p_without is null then c.starts_on else access.before_act('delegations', c.id, 'starts_on', c.starts_on::text, p_without)::date end as from_day,
-                 case when p_without is null then c.ends_on else access.before_act('delegations', c.id, 'ends_on', c.ends_on::text, p_without)::date end as to_day
-          from public.delegations c
-          where c.from_person_id in (select dept.lead_id from dept union all select x.manager_id from x union all select x.id from x)) d
-    where private.today() between d.from_day and d.to_day and (p_without is null or d.created_by is distinct from p_without)
-  ), st as materialized (  -- everybody who could be in the place, or stand in for it: are they here
-    select p.id, p.role,
-           case when p_without is null then auth_hooks.person_has_access(p.id)
-                else access.before_act('people', p.id, 'employment_status', p.employment_status::text, p_without) <> 'exited'
-                     and coalesce(access.before_act('people', p.id, 'exit_on', p.exit_on::text, p_without)::date >= private.today(), true) end as has_access,
-           (case when p_without is null then p.employment_status::text
-                 else access.before_act('people', p.id, 'employment_status', p.employment_status::text, p_without) end = 'on_leave'
-            or exists (select 1 from public.leave_requests l
-                       where l.person_id = p.id and l.status = 'approved' and private.today() between l.from_date and l.to_date
-                         and (p_without is null or not coalesce(
-                              (l.decided_by = p_without
-                               and (l.created_by is distinct from l.person_id
-                                    or exists (select 1 from private.place_acts a where a.table_name = 'leave_requests' and a.row_id = l.id
-                                                 and a.by_person is distinct from l.person_id)))
-                              or ((l.created_by = p_without
-                                   or exists (select 1 from private.place_acts a where a.table_name = 'leave_requests' and a.row_id = l.id
-                                                and a.by_person = p_without))
-                                  and not exists (select 1 from public.people t where t.id = l.decided_by and t.role in ('founder', 'business_head'))), false)))) as on_leave
-    from public.people p
-    where p.id in (select dept.lead_id from dept union select x.manager_id from x union select dl.to_id from dl)
-  ), cand as materialized (  -- a leave goes to the manager; an access request to the department's Team Lead, then a manager who is one
-    select x.id as person_id, 1 as n, dept.lead_id from x join dept on dept.id = x.department_id where p_what = 'access'
+    select p.id, p.role, p.department_id, p.manager_id from public.people p
+    where p.id = any (p_people) and not (p_table is not distinct from 'people' and p.id = any (p_ids))
     union all
-    select x.id, 2, x.manager_id from x
-  ), seen as (
-    select c.person_id, c.n, c.lead_id,
-           st.has_access and (not st.on_leave
-             or (p_what = 'access' and exists (
-                   select 1 from dl s join st t on t.id = s.to_id and t.has_access and t.role <> 'portal_admin'
-                   where s.from_id = c.lead_id and s.to_id <> c.lead_id and s.to_id <> c.person_id
-                     and 'approvals' = any (coalesce(s.covers, '{}'::text[]))
-                     -- not somebody the person has chosen themself (public.can_decide_request_of)
-                     and not (t.role not in ('founder', 'business_head')
-                              and exists (select 1 from dl o where o.from_id = c.person_id and o.to_id = s.to_id))))) as there
-    from cand c join st on st.id = c.lead_id and st.role = 'team_lead'
+    select o.id, o.role, o.department_id, o.manager_id
+    from jsonb_to_recordset(case when p_table = 'people' then p_old end) as o (id uuid, role public.app_role, department_id uuid, manager_id uuid)
+    where o.id = any (p_people)
+  ), dept as materialized (
+    select d.id, d.lead_person_id as lead_id from public.departments d
+    where d.id in (select x.department_id from x) and not (p_table is not distinct from 'departments' and d.id = any (p_ids))
+    union all
+    select o.id, o.lead_person_id
+    from jsonb_to_recordset(case when p_table = 'departments' then p_old end) as o (id uuid, lead_person_id uuid)
+  ), cand as materialized (  -- a leave goes to the manager; an access request to the department's Team Lead, then a manager who is one
+    select x.id as person_id, 1 as n, dept.lead_id from x join dept on dept.id = x.department_id where p_what = 'access' and dept.lead_id is not null
+    union all
+    select x.id, 2, x.manager_id from x where x.manager_id is not null
+  ), dl as materialized (
+    select c.from_person_id as from_id, c.to_person_id as to_id, c.starts_on, c.ends_on, coalesce(c.covers, '{}'::text[]) as covers
+    from public.delegations c
+    where p_what = 'access' and c.from_person_id in (select cand.lead_id from cand union all select x.id from x)
+      and not (p_table is not distinct from 'delegations' and c.id = any (p_ids))
+    union all
+    select o.from_person_id, o.to_person_id, o.starts_on, o.ends_on, coalesce(o.covers, '{}'::text[])
+    from jsonb_to_recordset(case when p_table = 'delegations' and p_what = 'access' then p_old end)
+      as o (from_person_id uuid, to_person_id uuid, starts_on date, ends_on date, covers text[])
+  ), folk as materialized (  -- everybody who could be in the place, or stand in for it
+    select f.id, f.role, f.employment_status = 'on_leave' as long_leave, case when f.employment_status = 'exited' then '-infinity'::date else coalesce(f.exit_on, 'infinity'::date) end as last_day
+    from (select p.id, p.role, p.employment_status, p.exit_on from public.people p
+          where p.id in (select cand.lead_id from cand union select dept.lead_id from dept union select dl.to_id from dl)
+            and not (p_table is not distinct from 'people' and p.id = any (p_ids))
+          union all
+          select o.id, o.role, o.employment_status, o.exit_on
+          from jsonb_to_recordset(case when p_table = 'people' then p_old end)
+            as o (id uuid, role public.app_role, employment_status public.employment_status, exit_on date)) f
+  ), off as materialized (
+    select l.person_id, l.from_date, l.to_date from public.leave_requests l
+    where l.status = 'approved' and l.person_id in (select cand.lead_id from cand)
+      and not (p_table is not distinct from 'leave_requests' and l.id = any (p_ids))
+    union all
+    select o.person_id, o.from_date, o.to_date
+    from jsonb_to_recordset(case when p_table = 'leave_requests' then p_old end) as o (person_id uuid, status text, from_date date, to_date date)
+    where o.status = 'approved'
+  ), days as (
+    select distinct u.day from unnest(p_days) u(day)
+  ), st as materialized (
+    select f.id, d.day, f.role = 'team_lead' as is_lead, f.last_day >= d.day as has_access,
+           f.long_leave or exists (select 1 from off where off.person_id = f.id and d.day between off.from_date and off.to_date) as away
+    from folk f cross join days d where f.id in (select cand.lead_id from cand union select dept.lead_id from dept)
+  ), covers as materialized (
+    select distinct s.from_id as lead_id, d.day, s.to_id, t.role in ('founder', 'business_head') as top
+    from days d join dl s on d.day between s.starts_on and s.ends_on and 'approvals' = any (s.covers) and s.to_id <> s.from_id
+    join folk t on t.id = s.to_id and t.role <> 'portal_admin' and t.last_day >= d.day
+  ), seen as materialized (
+    select c.person_id, c.n, c.lead_id, st.day, st.has_access, st.has_access and not st.away as here,
+           st.has_access and exists (
+             select 1 from covers s where s.lead_id = c.lead_id and s.day = st.day and s.to_id <> c.person_id
+               -- not somebody the person has chosen themself (public.can_decide_request_of)
+               and (s.top or not exists (select 1 from dl o where o.from_id = c.person_id and o.to_id = s.to_id and st.day between o.starts_on and o.ends_on))) as stands
+    from cand c join st on st.id = c.lead_id and st.is_lead
+  ), sums as materialized (
+    select s.person_id, s.day, bool_or(s.here) as here, bool_or(s.stands) as stands, bool_or(s.has_access) as team,
+           array_agg(s.lead_id order by s.n) as leads, (array_agg(s.lead_id order by s.n) filter (where s.here or s.stands))[1] as lead
+    from seen s group by s.person_id, s.day
   )
-  select x.id,
-         case when r.has_lead then (select s.lead_id from seen s where s.person_id = x.id and s.there order by s.n limit 1) end,
-         r.has_lead and x.role <> 'hr'
-           and not exists (select 1 from seen s where s.person_id = x.id and s.there)
-           and (exists (select 1 from seen s where s.person_id = x.id)
-                or (x.role = 'employee'
-                    and not exists (select 1 from dept join st on st.id = dept.lead_id where dept.id = x.department_id and st.has_access)))
-  from x cross join lateral (select x.role <> all (access.managing_roles()) as has_lead) r;
+  select x.id, d.day, case when r.has_lead then s.lead end,
+         r.has_lead and x.role <> 'hr' and s.lead is null
+           and (s.person_id is not null
+                or (x.role = 'employee' and not exists (select 1 from dept join st on st.id = dept.lead_id and st.day = d.day where dept.id = x.department_id and st.has_access))),
+         r.has_lead and coalesce(s.here, false), r.has_lead and coalesce(s.stands, false), r.has_lead and coalesce(s.team, false), coalesce(s.leads, '{}')
+  from x cross join days d cross join lateral (select x.role <> all (access.managing_roles()) as has_lead) r
+  left join sums s on s.person_id = x.id and s.day = d.day;
 $$;
-comment on function access.places(uuid[], text, uuid) is
-  'P5 cover (Q-19): for each of these people the Team Lead who decides their access requests or leave today (themself or through a stand-in), or is_empty when there should be one and nobody is there. With the third argument: as if that person''s own acts had not happened.';
+comment on function access.places_on(uuid[], text, date[], text, uuid[], jsonb) is
+  'P5 cover (Q-19): for each of these people and days, the Team Lead who decides their access requests or leave (themself or through a stand-in), or is_empty when there should be one and nobody is there. With the last three arguments: as it was before those rows changed.';
+
+create function access.places(p_people uuid[], p_what text) returns table (person_id uuid, lead uuid, is_empty boolean)
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select p.person_id, p.lead, p.is_empty from access.places_on(p_people, p_what, array[private.today()]) p;
+$$;
+comment on function access.places(uuid[], text) is 'P5 cover: access.places_on for today.';
 
 create or replace function access.lead_place(p_person uuid, p_what text, out lead uuid, out is_empty boolean)
   language plpgsql stable security definer set search_path = public, pg_temp as $$
@@ -153,19 +117,192 @@ begin
 end $$;
 
 -- =====================================================================================================
+-- B. Who took it away
+-- =====================================================================================================
+create table private.place_emptied (
+  person_id uuid not null references public.people (id),
+  by_person uuid not null references public.people (id),
+  what text not null check (what in ('is_here', 'covered', 'has_team', 'place')),
+  days datemultirange not null,
+  primary key (person_id, by_person, what)
+);
+create index on private.place_emptied (by_person);
+alter table private.place_emptied enable row level security;
+revoke all on private.place_emptied from public, anon, authenticated, service_role;
+comment on table private.place_emptied is
+  'P5 cover (Q-19): this HR person''s own change took away what made this person led (a Team Lead who is here, a stand-in, any Team Lead, or the place as a whole), and the days on which it is missing since. A day goes again when it is back, whoever brings it back. Written by the triggers of private.note_empty_places; nobody signed in reads it.';
+
+-- Whose idea approved leave of a Team Lead was, for each day of it: nobody in HR when the Team Lead asked for that day
+-- themself, or the Business Head or the Founder decided; else whoever in HR filed it, moved it or approved it.
+create function access.leave_ideas(p_leaves uuid[]) returns table (lead_id uuid, day_from date, day_to date, asked_from date, asked_to date, by_people uuid[])
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select l.person_id, l.from_date, l.to_date, a.asked_from, a.asked_to, h.ids
+  from public.leave_requests l
+  left join public.people dec on dec.id = l.decided_by
+  -- The dates changed by somebody else after the person last wrote them: what the first of these found there.
+  left join lateral (
+    select g.actor_id, (g.before ->> 'from_date')::date as from_date, (g.before ->> 'to_date')::date as to_date
+    from public.audit_log g
+    where g.table_name = 'leave_requests' and g.record_id = l.id and g.action = 'update' and g.actor_id is distinct from l.person_id
+      and (g.before ->> 'from_date', g.before ->> 'to_date') is distinct from (g.after ->> 'from_date', g.after ->> 'to_date')
+      and not exists (select 1 from public.audit_log t where t.table_name = 'leave_requests' and t.record_id = l.id and t.action = 'update'
+                        and t.actor_id = l.person_id and t.id > g.id
+                        and (t.before ->> 'from_date', t.before ->> 'to_date') is distinct from (t.after ->> 'from_date', t.after ->> 'to_date'))
+    order by g.id limit 1) m on true
+  cross join lateral (select case when l.created_by = l.person_id then coalesce(m.from_date, l.from_date) end as asked_from,
+                             case when l.created_by = l.person_id then coalesce(m.to_date, l.to_date) end as asked_to) a
+  cross join lateral (
+    select coalesce(array_agg(p.id), '{}') as ids from public.people p
+    where p.role = 'hr' and p.id <> l.person_id
+      and (p.id in (l.decided_by, l.created_by)
+           or exists (select 1 from public.audit_log g
+                      where g.table_name = 'leave_requests' and g.record_id = l.id and g.action = 'update' and g.actor_id = p.id
+                        and (g.before ->> 'from_date', g.before ->> 'to_date') is distinct from (g.after ->> 'from_date', g.after ->> 'to_date')))) h
+  where l.id = any (p_leaves) and l.status = 'approved' and coalesce(dec.role not in ('founder', 'business_head'), true) and cardinality(h.ids) > 0;
+$$;
+comment on function access.leave_ideas(uuid[]) is
+  'P5 cover: approved leave that is the idea of somebody in HR: the days the person had asked for themself (these are not), and who in HR filed, moved or approved it. Leave the Business Head or the Founder approved is nobody''s idea in HR.';
+
+-- The people these Team Leads lead, or could.
+create function access.led_by(p_leads uuid[]) returns setof uuid
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select p.id from public.people p
+  where p.manager_id = any (p_leads) or p.department_id in (select d.id from public.departments d where d.lead_person_id = any (p_leads));
+$$;
+
+-- After every statement that changed one of the four tables: for the people it concerns, what was there before it and is not
+-- now, today and on every later day on which something begins or ends. So what an act does tomorrow (an exit date, leave or a
+-- cover that begins or ends) is kept with the act, and a hand-over or an import is one question for everybody in it.
+create function private.note_empty_places() returns trigger
+  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  v_ids uuid[];
+  v_old jsonb := '[]';
+  v_new jsonb;
+  v_leads uuid[];
+  v_people uuid[];
+  v_days date[];
+  v_actor uuid;
+begin
+  if tg_op = 'INSERT' then
+    select array_agg(n.id), jsonb_agg(to_jsonb(n)) into v_ids, v_new from new_rows n;
+  else
+    select array_agg(n.id), jsonb_agg(to_jsonb(o)), jsonb_agg(to_jsonb(n)) into v_ids, v_old, v_new
+    from old_rows o join new_rows n on n.id = o.id
+    where exists (select 1 from unnest(tg_argv) f where to_jsonb(o) -> f is distinct from to_jsonb(n) -> f);
+  end if;
+  if v_ids is null then
+    return null;
+  end if;
+
+  if tg_table_name = 'people' then
+    v_leads := v_ids || array(select distinct d.from_person_id from public.delegations d where d.to_person_id = any (v_ids) and d.ends_on >= private.today());
+    v_people := v_ids || array(select access.led_by(v_leads));
+  elsif tg_table_name = 'departments' then
+    v_people := array(select p.id from public.people p where p.department_id = any (v_ids));
+  else
+    v_leads := array(select distinct (r ->> case tg_table_name when 'delegations' then 'from_person_id' else 'person_id' end)::uuid from jsonb_array_elements(v_old || v_new) r);
+    v_people := case when tg_table_name = 'delegations' then v_leads else '{}' end || array(select access.led_by(v_leads));
+  end if;
+  v_people := array(select distinct u from unnest(v_people) u);
+  if cardinality(v_people) = 0 then
+    return null;
+  end if;
+
+  select me.id into v_actor from private.me() me where me.role = 'hr' and tg_table_name <> 'leave_requests';
+  -- Nobody in HR had a part in it, and nothing is kept for these people that could be over now.
+  if v_actor is null and not exists (select 1 from private.place_emptied e where e.person_id = any (v_people))
+     and not (tg_table_name = 'leave_requests' and exists (select 1 from access.leave_ideas(v_ids))) then
+    return null;
+  end if;
+
+  -- The days on which something begins or ends, for their leads, those who stand in, and themselves.
+  with old_people as (
+    select o.id, o.department_id, o.manager_id, o.exit_on from jsonb_to_recordset(case when tg_table_name = 'people' then v_old end) as o (id uuid, department_id uuid, manager_id uuid, exit_on date)
+  ), l as (
+    select p.manager_id as id from public.people p where p.id = any (v_people)
+    union select d.lead_person_id from public.departments d where d.id in (select p.department_id from public.people p where p.id = any (v_people) union select o.department_id from old_people o)
+    union select o.manager_id from old_people o
+    union select (r ->> 'lead_person_id')::uuid from jsonb_array_elements(case when tg_table_name = 'departments' then v_old end) r
+  ), c as (
+    select d.to_person_id, d.starts_on, d.ends_on from public.delegations d where d.from_person_id = any (v_people) or d.from_person_id in (select l.id from l)
+    union all
+    select o.to_person_id, o.starts_on, o.ends_on from jsonb_to_recordset(case when tg_table_name = 'delegations' then v_old end) as o (to_person_id uuid, starts_on date, ends_on date)
+  ), f as (
+    select q.from_date, q.to_date from public.leave_requests q where q.status = 'approved' and q.person_id in (select l.id from l)
+    union all
+    select o.from_date, o.to_date from jsonb_to_recordset(case when tg_table_name = 'leave_requests' then v_old end) as o (from_date date, to_date date)
+  )
+  select array_agg(distinct u.day) into v_days from (
+    select private.today() as day
+    union all select c.starts_on from c union all select c.ends_on + 1 from c
+    union all select f.from_date from f union all select f.to_date + 1 from f
+    union all select i.asked_from from access.leave_ideas(case when tg_table_name = 'leave_requests' then v_ids end) i
+    union all select i.asked_to + 1 from access.leave_ideas(case when tg_table_name = 'leave_requests' then v_ids end) i
+    union all select p.exit_on + 1 from public.people p where p.id in (select l.id from l union select c.to_person_id from c)
+    union all select o.exit_on + 1 from old_people o) u
+  where u.day >= private.today() and u.day < 'infinity';
+
+  with b as materialized (
+    select * from access.places_on(v_people, 'access', v_days, tg_table_name, v_ids, v_old)
+  ), a as materialized (
+    select n.*, daterange(n.day, lead(n.day) over (partition by n.person_id order by n.day)) as span from access.places_on(v_people, 'access', v_days) n
+  ), was as materialized (  -- one row for each person, stretch of days and thing that can be missing
+    select a.person_id, a.day, a.span, a.leads, k.what,
+           case k.what when 'is_here' then a.is_here when 'covered' then a.covered when 'has_team' then a.has_team else not a.is_empty end as is_there,
+           coalesce(case k.what when 'is_here' then b.is_here when 'has_team' then b.has_team when 'place' then not b.is_empty
+                                -- Another Team Lead without a stand-in is no cover that was taken away; the place says it if it is empty.
+                                else b.covered and b.leads = a.leads end, false) as was_there
+    from a cross join (values ('is_here'), ('covered'), ('has_team'), ('place')) k(what)
+    left join b on b.person_id = a.person_id and b.day = a.day
+  ), back as (
+    select w.person_id, w.what, range_agg(w.span) as days from was w where w.is_there group by 1, 2
+  ), gone as (
+    delete from private.place_emptied e using back where e.person_id = back.person_id and e.what = back.what and e.days <@ back.days
+  ), less as (
+    update private.place_emptied e set days = e.days - back.days from back
+    where e.person_id = back.person_id and e.what = back.what and e.days && back.days and not e.days <@ back.days
+  )
+  select coalesce(jsonb_agg(to_jsonb(t)), '[]') into v_new from (
+    select w.person_id, i.by_person, w.what, range_agg(w.span) as days
+    from was w
+    cross join lateral (
+      select v_actor as by_person where v_actor is not null and v_actor <> w.person_id
+      union
+      select h from access.leave_ideas(case when tg_table_name = 'leave_requests' then v_ids end) j cross join unnest(j.by_people) h
+      where j.lead_id = any (w.leads) and w.day between j.day_from and j.day_to and coalesce(w.day not between j.asked_from and j.asked_to, true)) i
+    where w.was_there and not w.is_there and w.person_id <> i.by_person
+    group by 1, 2, 3) t;
+  insert into private.place_emptied as e (person_id, by_person, what, days)
+  select t.person_id, t.by_person, t.what, t.days from jsonb_to_recordset(v_new) as t (person_id uuid, by_person uuid, what text, days datemultirange)
+  on conflict (person_id, by_person, what) do update set days = e.days + excluded.days;
+  return null;
+end $$;
+comment on function private.note_empty_places() is
+  'P5 cover (Q-19): keeps private.place_emptied after each statement on people, departments, delegations and leave_requests; the arguments of the trigger are the fields that count.';
+revoke all on function private.note_empty_places() from public, anon, authenticated, service_role;
+create trigger people_76_places after update on public.people referencing old table as old_rows new table as new_rows
+  for each statement execute function private.note_empty_places('role', 'department_id', 'manager_id', 'employment_status', 'exit_on');
+create trigger departments_76_places after update on public.departments referencing old table as old_rows new table as new_rows
+  for each statement execute function private.note_empty_places('lead_person_id');
+create trigger delegations_76_places after update on public.delegations referencing old table as old_rows new table as new_rows
+  for each statement execute function private.note_empty_places('from_person_id', 'to_person_id', 'starts_on', 'ends_on', 'covers');
+create trigger delegations_77_places after insert on public.delegations referencing new table as new_rows
+  for each statement execute function private.note_empty_places();
+create trigger leave_requests_76_places after update on public.leave_requests referencing old table as old_rows new table as new_rows
+  for each statement execute function private.note_empty_places('status', 'from_date', 'to_date');
+create trigger leave_requests_77_places after insert on public.leave_requests referencing new table as new_rows
+  for each statement execute function private.note_empty_places();
+
+-- =====================================================================================================
 -- C. Not whoever made the place empty
 -- =====================================================================================================
 create function access.emptied_by(p_people uuid[], p_by uuid) returns setof uuid
-  language plpgsql stable security definer set search_path = public, pg_temp as $$
-declare
-  v uuid[] := array(select n.person_id from access.places(p_people, 'access') n where n.is_empty);
-begin
-  if cardinality(v) > 0 then
-    return query select w.person_id from access.places(v, 'access', p_by) w where not w.is_empty;
-  end if;
-end $$;
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select distinct e.person_id from private.place_emptied e where e.person_id = any (p_people) and e.by_person = p_by and e.days @> private.today();
+$$;
 comment on function access.emptied_by(uuid[], uuid) is
-  'P5 cover: those of these people who are without a Team Lead today only because of this person''s own acts, while they hold.';
+  'P5 cover: those of these people for whom this person''s own change took away today''s Team Lead or stand-in. It counts only while the place is empty (access.places), which whoever asks has seen first.';
 
 create or replace function private.hr_covers_access_of(p_person_id uuid) returns boolean
   language sql stable security definer set search_path = public, pg_temp as $$
@@ -316,6 +453,28 @@ create function access.hr_stood_in(p_person uuid, p_decider uuid) returns boolea
      and not exists (select 1 from public.people p where p.id = p_person and p.manager_id = p_decider);
 $$;
 comment on function access.hr_stood_in(uuid, uuid) is 'P5 cover: this decider is in HR and decides for the person because no Team Lead is there.';
+-- A Team Lead who was asked and can no longer open the request (the person went to another team): in words that name neither
+-- the person nor the client, and what they were asked is closed. Told directly, as threads.notify leaves such people out.
+create function access.tell_former_leads(p_request uuid, p_decider uuid) returns void
+  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  n record;
+begin
+  for n in
+    select x.id, x.recipient_id, x.created_at from public.notifications x
+    join public.people t on t.id = x.recipient_id and t.role = 'team_lead' and t.auth_user_id is not null and auth_hooks.person_has_access(t.id)
+    where x.record_type = 'access_request' and x.record_id = p_request and x.kind = 'access_requested' and x.on_behalf_of is null
+  loop
+    continue when threads.person_sees(n.recipient_id, 'access_request', p_request, null);
+    update public.notifications set done_at = coalesce(done_at, now()), read_at = coalesce(read_at, now()) where id = n.id;
+    insert into public.notifications (recipient_id, kind, reason, title, body, link_path, actor_id, priority)
+    select n.recipient_id, k.kind, 'access', access.name_of(p_decider) || ' in HR decided an access request you were asked about',
+           'You were asked on ' || alerts.at_text(n.created_at) || '. The person is not in your team any more, so you cannot open it.', '/access-requests', p_decider, k.priority
+    from threads.notification_kinds() k where k.kind = 'access_decided';
+  end loop;
+end $$;
+comment on function access.tell_former_leads(uuid, uuid) is
+  'P5 cover: HR decided a request in place of a Team Lead who was asked and can no longer open it: tells them so without naming it, and closes what they were asked.';
 do $do$
 declare
   v text := replace(pg_get_functiondef('access.after_request_update()'::regprocedure), chr(13), '');
@@ -345,6 +504,7 @@ begin
           || case when new.status = ''approved'' then '' Access until '' || to_char(new.grant_until at time zone work.time_zone(), ''DD Mon YYYY'') || ''.'' else '''' end
           || coalesce('' Note: '' || new.decision_note, ''''),
         ''/access-requests'', ''request='' || new.id, ''access_request'', new.id);
+      perform access.tell_former_leads(new.id, new.decider_id);
     else
       update public.notifications set done_at = now(), read_at = coalesce(read_at, now())
        where record_type = ''access_request'' and record_id = new.id and kind = ''access_requested'' and done_at is null;
@@ -352,7 +512,7 @@ begin
 ');
 end $do$;
 
--- access.ask_waiting: a person without a login is not told and so not counted; the job asks them in the hour after they
+-- access.ask_waiting: what is over in private.place_emptied goes. And a person without a login is not told and so not counted; the job asks them in the hour after they
 -- first sign in, if the request still waits.
 do $do$
 declare
@@ -360,6 +520,10 @@ declare
   l text[];
 begin
   foreach l slice 1 in array array[
+    ['begin
+  for r in', 'begin
+  delete from private.place_emptied e where upper(e.days) <= private.today();  -- all of its days are over
+  for r in'],
     ['      perform threads.notify(''access_requested''', '      n := n + threads.notify(''access_requested'''],
     ['''leave_request'', r.id);
     end if;

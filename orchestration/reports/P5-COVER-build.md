@@ -163,14 +163,7 @@ After `P5-round2-access-review.md`, on 9030101e. New migration `20261227081000_4
 
 **M-2 a, who is told.** When HR decides in a Team Lead's place, the Team Lead and every Business Head get "Kavya T. in HR approved the request of Jai T. for a brand", with the end date and the note, without the client's name. What the Team Lead was asked stays open and unread.
 
-**M-2 b, not by one's own act.** `private.place_acts`, a small table written by triggers, keeps who last changed a field that decides the place, and what it held before that person's first change in a row. I took a table and not the audit log because two steps by the same person must count as one, and one row per field is read at once. `access.places(people, what, without)` answers who leads somebody today, and the same as if one person's acts had not happened. HR is held back when the place is empty now but would not be without their acts.
-
-- Counted: the Team Lead's status or last day; leave of theirs that HR filed and approved, or moved to today; the person's department, manager or role; a stand-in's cover ended or their access ended; a cover written from the person to the stand-in; the department's lead.
-- Not counted: leave the Team Lead asked for, whoever in HR approved it. Leave HR filed and the Business Head approved.
-- If one HR person files the leave and another approves it, neither decides.
-- The act stops counting when it is taken back, or when somebody else sets the same field.
-- Another HR person or the Business Head decides. The page shows the held-back person that somebody's request waits and the reason they do not decide it, not the client nor the reason given. A direct call gets the same sentence.
-- Changes made before this migration have no row, so they hold nobody back.
+**M-2 b, not by one's own act.** Built anew in fix round 2, see there.
 
 **L-2.** Whoever covers for somebody in HR decides and reads no access request.
 
@@ -210,7 +203,7 @@ After that run I changed only `access_requests_overview` (each client asked abou
 kdb summary: files=21 tests=5206 failed_files=0
 ```
 
-Mutants, each one line, in `access/08_lead_cover_acts` (50 tests):
+Mutants, each one line, in `access/08_lead_cover_acts` (50 tests then):
 
 ```
 == no act counts (the state the review found): ok 33, not ok 17, errors 0
@@ -250,3 +243,86 @@ The role matrix of the first round is the same line for line. Web: typecheck, li
 Pins changed: `rls/90_perf` (access_requests now reads by sets, 16 reach sets, no longer in the list of tables with a function per row); `access/07` #37 (the Team Lead's message stays open).
 
 For the merge: regenerate the types (`access_requests_overview` has one more column, `why_not`).
+
+## Fix round 2 (28 December 2026)
+
+After the "Second look" (N-1, N-2), on c18ab655. `20261227081000` is rewritten and `20261227166000` corrected in place; neither is on the main branch. `private.place_acts` and its triggers are gone. Not committed.
+
+**N-1, whose act it was.** It is decided when the change is made. After each statement on people, departments, covers and leave, `access.places_on` answers for the people concerned as it was before those rows changed and as it is now. Where something that made a person led was there before and is not now, `private.place_emptied` keeps the person, the HR person and the days: a Team Lead who is here, a stand-in, any Team Lead at all, or the place as a whole. When it is back, those days go, whoever brought it back.
+
+- **An old routine move counts for nothing**, because the person was led after it. The four histories of the review are tests: 1 and 2 (an old move, an old change of manager) let HR 11 decide; 3 and 4 (the ways round) do not.
+- **Later days.** Each day on which leave, a cover or a last day begins or ends is asked about, so the act is kept for the day it reaches: leave filed for tomorrow, an exit date.
+- **Leave.** Whose idea it was comes from the request and the audit log: nobody's in HR for days the Team Lead asked for themself, or when the Business Head or the Founder approved it; else whoever in HR filed, moved and approved it. If HR moves a leave forward, only the added days count.
+- **A cover ended before the leave is approved** counts too, although the place was not empty at that moment.
+- **Several in HR, one after the other:** each is held back for what they took away. If 15 sets the Team Lead on leave and 11 then takes the team off the Employee, neither decides.
+- **Many at once:** one question for the whole statement. HR moves 300 people with a Team Lead who has 20 leaves ahead: 1,440 and 633 ms in two runs (665 and 646 ms without the trigger). A change of 300 names: 125 ms.
+- **Existing rows:** the table starts empty, so nothing done before holds anybody back.
+
+**The former Team Lead is told.** Somebody who was asked and can no longer open the request reads "Hema C. in HR decided an access request you were asked about", without the person or the client, and what they were asked is closed. A Team Lead who can still open it is told as before, and their message stays open.
+
+**N-2, the digest.** `delivery.open_records` asked `can_see_record`, which answers who reads remarks and files. I compared every record type that a message or an alert carries. Four had the fault: joiner sheets; setup requests, for whoever covers for the approver; candidates, for the hiring Team Lead ("A candidate is ready for you"); and remarks (`thread`), where the alert "Remark not answered" lost its text and link. Each now asks its own rule. 7 new tests.
+
+**Where it is stricter than needed.** HR stays held back until the thing they took away is back, also if another reason comes on top: 11 sets the Team Lead on leave, then the Team Lead gets leave they asked for. And in the case of two in HR above, 15 stays held back after taking the leave status back, until the Employee has a Team Lead again. Another HR person or the Business Head decides in both. Tried on a clean database, both as described.
+
+### Output
+
+A fresh database, the affected files:
+
+```
+kdb summary: files=36 tests=6327 failed_files=0
+```
+
+In the run before, `triggers/people` #101 and #102 failed: for leave, my new question had forgotten that a department has a lead when the person has no manager. Fixed; the run above is after it.
+
+Mutants, one line each, in `access/08_lead_cover_acts` (75 tests):
+
+```
+== no act is kept (the state of the first review): ok 53, not ok 22, errors 0
+not ok 4 - way 1: the other HR person decides, not 11
+not ok 5 - way 1: refused, with the reason
+not ok 6 - way 1: the page says why, without the client or the reason given
+not ok 7 - way 1: and 11 does not read the request itself
+== an act counts also when it takes nothing away (N-1 a): ok 67, not ok 8, errors 0
+not ok 17 - the Business Head gives them a team again and takes it away: that is not the act of 11
+not ok 24 - history 1: today the new one is on leave they asked for: 11 decides
+not ok 26 - history 2: 11 decides
+not ok 28 - history 3: then 11 sets them on leave again: not 11
+== only today counts, not the later days: ok 72, not ok 3, errors 0
+not ok 36 - both count, on the days of that leave
+not ok 38 - it counts from the day after
+not ok 41 - the days they had asked for are nobody's act in HR
+== a former Team Lead is not told: ok 73, not ok 2, errors 0
+not ok 33 - history 4: the Team Lead cannot open it any more, so what they were asked is closed
+not ok 34 - history 4: and they are told, without the person or the client
+```
+
+Two real sessions at the same moment:
+
+```
+--- access: the Business Head declines and holds the row 6 s; HR approves meanwhile
+BH: declined
+ERROR:  This request was already decided
+--- leave: HR approves and holds the row 6 s; the Business Head declines meanwhile (as the page sends it, then without its filter)
+BH: rows changed 0
+HR: approved
+ERROR:  leave_requests: a decided request is not re-opened or changed to declined (docs/02 F17, F21)
+access: declined by 02, grants 0
+leave: approved by 11
+told 10: Your request for the brand mock-motors was declined
+told 10: Your leave was approved
+```
+
+The role matrix is the same line for line. Read speed with 2,000 waiting requests of 200 people:
+
+```
+1 table 0 ms (2001), page 73 ms (200)
+2 table 0 ms (2001), page 73 ms (200)
+3 table 1 ms (1), page 10 ms (1)
+4 table 1 ms (2000), page 149 ms (200)
+9 table 2 ms (1001), page 115 ms (200)
+10 table 1 ms (1), page 5 ms (1)
+11 table 4 ms (2000), page 86 ms (200)
+13 table 1 ms (0), page 3 ms (0)
+```
+
+`node --test scripts/`: 102 passed, 0 failed. No web file changed in this round. The full suite was not run.

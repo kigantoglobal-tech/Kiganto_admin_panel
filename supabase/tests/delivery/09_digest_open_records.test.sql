@@ -1,7 +1,7 @@
 -- L-4 of the review of round 2: the morning digest names only what its reader can open when it is made
 -- (20261227166000_14m_digest_open_records.sql). As the owner, with real access rules. Fictional fixtures, rolled back.
 begin;
-select plan(17);
+select plan(24);
 create function pg_temp.p(n int) returns uuid language sql immutable as $$ select ('a0000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
 create function pg_temp.x(n int) returns uuid language sql immutable as $$ select ('d9000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
 update public.people set auth_user_id = id where id in (select pg_temp.p(n) from generate_series(1, 14) n);
@@ -63,6 +63,25 @@ update public.people set auth_user_id = null where id = pg_temp.p(1);
 select is((select string_agg(o.record_type, ',') from delivery.open_records(pg_temp.p(1), '{brand,person}', array['b0000000-0000-4000-8000-000000000001', pg_temp.p(3)]::uuid[]) o), 'person', 'who never signed in opens nothing; people stay named');
 select is((select count(*) from delivery.open_records(pg_temp.p(2), null, null)), 0::bigint, 'nothing asked, nothing answered');
 select is_empty($$ select r from unnest(array['anon', 'authenticated', 'service_role']) r where has_function_privilege(r, 'delivery.open_records(uuid,text[],uuid[])', 'execute') $$, 'only the owner asks for another person');
+-- N-2: four kinds of record are opened by more people than read their remarks and files.
+update public.people set auth_user_id = id where id = pg_temp.p(1);
+insert into public.joiner_setups (id, status, work_email, full_name, role, department_id, manager_id, joining_on, created_by, submitted_by, submitted_at, approver_id)
+select pg_temp.x(41), 'submitted', 'n2.joiner@kigantoglobal.test', 'N2 Joiner', 'employee', d.id, pg_temp.p(9), current_date + 20, pg_temp.p(11), pg_temp.p(11), now(), pg_temp.p(2) from public.departments d where d.code = 'social_media';
+select pg_temp.failed(pg_temp.x(45), 2, 'setup_request', 'Approve a new joiner: N2 Joiner', 'joiner_setup', pg_temp.x(41));
+select is(pg_temp.lists(2, 'held_back') ~ 'Approve a new joiner: N2 Joiner', true, 'N-2: a joiner sheet to approve is in the digest of the Business Head');
+create function pg_temp.opens(t text, i uuid) returns text language sql as $$
+  select coalesce(string_agg(n::text, ' ' order by n), 'nobody') from generate_series(1, 14) n where exists (select 1 from delivery.open_records(pg_temp.p(n), array[t], array[i])) $$;
+select is(pg_temp.opens('joiner_setup', pg_temp.x(41)), '1 2 11', 'opened by the Founder, the Business Head and HR');
+insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on, covers) values (pg_temp.p(2), pg_temp.p(5), current_date - 1, current_date + 2, '{approvals}');
+select is(pg_temp.opens('joiner_setup', pg_temp.x(41)), '1 2 5 11', 'and by whoever covers for its approver');
+insert into public.requisitions (id, department_id, role_title, status, requested_by) select pg_temp.x(43), d.id, 'N2 role', 'open', pg_temp.p(9) from public.departments d where d.code = 'social_media';
+insert into public.candidates (id, requisition_id, name, stage, owner_id) values (pg_temp.x(44), pg_temp.x(43), 'N2 Candidate', 'submitted', pg_temp.p(12));
+select is(pg_temp.opens('candidate', pg_temp.x(44)), '1 2 9 11 12', 'a candidate: the hiring Team Lead too');
+insert into public.setup_requests (id, person_id, kind, scope_id, approver_id, created_by) values (pg_temp.x(46), pg_temp.p(12), 'hr_role', pg_temp.p(12), pg_temp.p(1), pg_temp.p(2));
+select is(pg_temp.opens('setup_request', pg_temp.x(46)), (select string_agg(n::text, ' ' order by n) from generate_series(1, 14) n where n in (1, 2, 11)), 'a setup request: who reads it');
+insert into public.threads (id, record_type, record_id, page_key, record_label, type, status, assignee_id, due_at, last_message_at) values (pg_temp.x(47), 'brand', 'b0000000-0000-4000-8000-000000000001', 'brands', 'N2', 'question', 'open', pg_temp.p(5), now(), now());
+select is(pg_temp.opens('thread', pg_temp.x(47)) ~ '\m5\M' and pg_temp.opens('thread', pg_temp.x(47)) !~ '\m12\M', true, 'a remark: whoever may open it, nobody else');
+select is(pg_temp.opens('hr_request', gen_random_uuid()), 'nobody', 'a record that is not there: nobody');
 -- What a digest listed is marked, and what it left out is not.
 do $$ begin perform delivery.mark_held_back(pg_temp.p(8), pg_temp.x(13), now() + interval '1 minute'); end $$;
 select is(array(select right(n.id::text, 2) from public.notifications n where n.recipient_id = pg_temp.p(8) and n.held_back_digest_id is not null order by 1), '{13,14,15}', 'what was left out is not marked as listed');

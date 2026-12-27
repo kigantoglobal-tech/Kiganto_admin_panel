@@ -11,7 +11,7 @@ const LINKS = [
 export function BlockerHandoffNav({
   current,
 }: {
-  current: "/handoffs" | "/blockers";
+  current: "/tasks" | "/handoffs" | "/blockers";
 }) {
   return (
     <nav aria-label="Work registers" className="flex flex-wrap gap-2 text-sm">

@@ -308,6 +308,29 @@ test.describe("F8 tasks", () => {
       ),
     ).toBe(`${LEAD.person} ${WORKER.person} assigned`);
 
+    // The Team Lead moves the due time and the priority; the history says so.
+    await lead.getByText("Edit the task", { exact: true }).click();
+    const edit = lead.getByRole("form", { name: "Edit the task" });
+    await expect(edit.getByLabel("Assignee", { exact: true })).toHaveValue(
+      WORKER.person,
+    );
+    const later = localSql(`select (current_date + 9)::text || 'T17:45';`);
+    await edit.getByLabel("Due (IST)", { exact: true }).fill(later);
+    await edit
+      .getByLabel("Priority", { exact: true })
+      .selectOption({ label: "Normal" });
+    await expectNoAxeViolations(lead, "/tasks/[key] edit");
+    await edit.getByRole("button", { name: "Save the task" }).click();
+    await expect(edit.getByRole("status")).toHaveText("Saved.");
+    expect(
+      localSql(
+        `select to_char(t.due_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD"T"HH24:MI') || ' ' || t.priority || ' '
+                || (select string_agg(kind, ',' order by kind) from public.task_events e where e.task_id = t.id)
+         from public.tasks t where t.id = :'id';`,
+        { id: taskId },
+      ),
+    ).toBe(`${later} normal due_at,priority`);
+
     // 2. The assignee finds it in My tasks and works it through to submitted.
     await worker.goto("/tasks");
     const row = worker.locator(`tr[data-task-key="${key}"]`);
@@ -315,6 +338,9 @@ test.describe("F8 tasks", () => {
     await expectNoAxeViolations(worker, "/tasks");
     await row.getByRole("link", { name: key }).click();
     await expect(worker).toHaveURL(new RegExp(`/tasks/${key}$`));
+    await expect(
+      worker.getByText("Edit the task", { exact: true }),
+    ).toHaveCount(0);
     await move(worker, "Acknowledge");
     await expectStatus(worker, "Acknowledged");
     await move(worker, "Start work");
@@ -449,6 +475,31 @@ test.describe("F8 tasks", () => {
         id: second,
       }),
     ).toBe("t");
+
+    // 8. A recurring task that came to the lead of the department is handed on before anybody starts it.
+    const recurring = localSql(
+      `insert into public.tasks (key, title, department_id, unit_id, assigned_by, assignee_id, due_at, status, source)
+       select '', 'E2E14 recurring task', d.id, d.unit_id, :'lead', :'lead', now() + interval '2 days', 'assigned', 'recurring'
+       from public.departments d where d.code = 'social_media'
+       returning key;`,
+      { lead: LEAD.person },
+    );
+    await lead.goto(`/tasks/${recurring}`);
+    await lead
+      .getByText("Hand the task to somebody else", { exact: true })
+      .click();
+    const hand = lead.getByRole("form", { name: "Hand on the task" });
+    await hand
+      .getByLabel("Assignee", { exact: true })
+      .selectOption({ label: WORKER.display });
+    await hand.getByRole("button", { name: "Hand it on" }).click();
+    await expect
+      .poll(() =>
+        localSql(`select assignee_id from public.tasks where key = :'key';`, {
+          key: recurring,
+        }),
+      )
+      .toBe(WORKER.person);
 
     await lead.context().close();
     await worker.context().close();

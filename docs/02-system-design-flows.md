@@ -205,6 +205,13 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - **Who can assign:**
   - Team Leads, the AM on their brands, the Founder, Business Head and Operations Head;
   - employees can only create tasks for themselves or a handoff (F9).
+- **Changing a task** ("Edit the task" on its page): title, outcome, client, project, assignee, reviewer, due time, priority and effort, for the people who may assign it, until it is approved. The history shows the old and the new assignee, reviewer, due time and priority.
+  - The assignee changes none of this, unless they are the Business Head or the Founder. A reviewer from outside the department changes only the words, the due time, the priority and the effort.
+  - Once the work is handed in, the person and the due time stay until the review is decided.
+  - Another client takes the task off its SOW line, another project off its milestone.
+  - Nobody gives a task to somebody who left. If the assignee has left or cannot open the client, the page says so to whoever can change it.
+  - Two people who change different things both succeed; nobody saves over a newer value.
+- **Where a task came from** is the system's, but for two things a person says when they file it: it follows from a decision that was made (F22), or it is a **process improvement** (KPI OPS-06).
 - **Milestones** of every project follow the same steps (the ones of F26): planned, in progress, handed in, then accepted or sent back. A planned one is not accepted at once. The Team Lead side or the brand's Account Manager accepts it, never whoever handed it in or has owned the project since then (the Business Head and the Founder excepted). The database writes when and by whom; the due day of an accepted milestone does not change.
 - **Recurring work:** `task_templates` with an RRULE. A job at 00:15 creates the next tasks 7 days ahead, for example the monthly SEO report on the 25th or the weekly tracking check on Monday.
   - **Setting it up** (`/tasks?tab=templates`): every working day, every week on chosen days, or every month on one day or the last one. The form never shows an RRULE, and keeps one it cannot show.
@@ -213,6 +220,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - **First day:** no task is made for a day before it. Days that are over are never made up for, so a first day in the past changes nothing.
   - **The client:** whoever saves it names a client they may file tasks for and who has not left (`guard_task_templates`). Every night `private.recurring_client` asks again, now for the lead, who gets the tasks: the work goes on when its writer leaves.
   - **When the client cannot be used** (left, paused, no contract any more, or the lead does not have this client), and for days after the client's known last day, no task is made. The page says why. The lead gets one notification per stop, and so does the Business Head or the Founder if they wrote it. It goes on by itself when the client does.
+  - **Handing it on:** the lead gets the tasks and gives one to somebody else ("Hand the task to somebody else"), with a reviewer, until the work starts. The due time stays. If they accepted it themselves first, somebody else approves it.
   - **A change** holds from the next night. Tasks already made, up to 7 days ahead, stay.
 - **Alerts:** `task_overdue`, `task_blocked`, `task_review_waiting`, `capacity_overload`.
 - **KPIs:** TL-01 to TL-06, EMP-01 to EMP-05, and the department scorecards.
@@ -222,7 +230,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - **Trigger:** one department needs another (Ads needs creatives from Studio; Social needs a landing page from Tech).
 - **Steps:**
   1. Request with brand, due date and brief.
-  2. The receiving Team Lead accepts (a task is created for their person) or declines with a reason.
+  2. The receiving Team Lead accepts (a task is created for their person) or declines with a reason. Accepting asks for the person and the due time; the task gets the client, the receiving department and the words of the first remark, in the same step (`accept_handoff`). Without a person it is only accepted, and **Make the task** does the rest later. A handoff has one task, never two.
   3. Done is recorded with notes, links and the next action.
 - **Alerts:** `handoff_not_accepted`.
 - **KPIs:** BH-03, DMH-03, OPS-02, EMP-05.
@@ -440,7 +448,9 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 
 - Anyone with a Team Lead role or above can raise a decision for the Founder or Business Head. It holds context, options, a recommendation, a required-by date, and the impact if delayed.
 - A **Decision** thread can be promoted to a decision.
-- Decided items can create follow-up tasks (`source = decision`).
+- Decided items can create follow-up tasks (`source = decision`): **Create follow-up task** on the decision, for whoever reads it and files tasks. The task names the decision and the decision lists its tasks.
+- **Deferring** asks for the new day. When it is over, `decision_overdue` speaks again.
+- Two people who have the same decision open do not overwrite each other: the second one is told that it changed.
 - **Alerts:** `decision_overdue`.
 - **KPIs:** FND-06, BH-06.
 

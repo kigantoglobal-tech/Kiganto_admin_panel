@@ -44,13 +44,15 @@ export interface DecisionRow {
   decision: string | null;
   decided_at: string | null;
   created_at: string;
+  /** The version: a save over a newer one is refused. */
+  updated_at: string;
   brand: { id: string; slug: string; name: string } | null;
   owner: PersonRef | null;
   decider: PersonRef | null;
 }
 
 const COLUMNS =
-  "id, title, context, options, recommendation, impact_if_delayed, required_by, status, decision, decided_at, created_at, " +
+  "id, title, context, options, recommendation, impact_if_delayed, required_by, status, decision, decided_at, created_at, updated_at, " +
   "brand:brands(id, slug, name), " +
   `owner:people!decisions_owner_id_fkey(${PERSON_EMBED}), decider:people!decisions_decider_id_fkey(${PERSON_EMBED})`;
 
@@ -102,6 +104,38 @@ export async function loadDecision(
     .maybeSingle();
   if (error) return "error";
   return data ? toRow(data as unknown as Raw) : null;
+}
+
+export interface FollowUpTask {
+  id: string;
+  key: string;
+  title: string;
+  status: EnumValue<"task_status">;
+  due_at: string;
+  assignee: PersonRef | null;
+}
+
+/** The tasks filed from a decision that the person may see (docs/02 F22). Null when they could not be read. */
+export async function loadFollowUpTasks(
+  decisionId: string,
+): Promise<FollowUpTask[] | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("tasks")
+    .select(
+      `id, key, title, status, due_at, assignee:people!tasks_assignee_id_fkey(${PERSON_EMBED})`,
+    )
+    .eq("source", "decision")
+    .eq("source_ref", decisionId)
+    .order("due_at")
+    .limit(100);
+  if (error || !data) return null;
+  return (
+    data as unknown as (Omit<FollowUpTask, "assignee"> & {
+      assignee: PersonEmbed | null;
+    })[]
+  ).map((row) => ({ ...row, assignee: person(row.assignee) }));
 }
 
 /**

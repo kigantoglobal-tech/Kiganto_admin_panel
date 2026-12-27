@@ -25,6 +25,11 @@ vi.mock("next/navigation", () => ({
   },
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
 }));
+vi.mock("@/components/threads/PageRemarksBar", () => ({
+  PageRemarksBar: ({ pageKey }: { pageKey: string }) => (
+    <p>Remarks on {pageKey}</p>
+  ),
+}));
 // P1-T10's ThreadBadge needs the signed-in shell's PopoverProvider; its own
 // tests cover it. Here it is the same button with the same accessible name.
 vi.mock("@/components/threads/ThreadBadge", () => ({
@@ -101,6 +106,25 @@ describe("/tasks", () => {
       screen.getByText("Tasks assigned to you show here, nearest due first."),
     ).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "New task" })).toBeNull();
+  });
+
+  it("leads to the handoffs and blockers for who opens them, and has the page's remarks", async () => {
+    requireMe.mockResolvedValue(meFor("employee", "studio"));
+    loadTaskList.mockResolvedValue([ROW]);
+    render(await TasksPage(params()));
+    expect(screen.getByRole("link", { name: "Handoffs" })).toHaveAttribute(
+      "href",
+      "/handoffs",
+    );
+    expect(screen.getByRole("link", { name: "Blockers" })).toHaveAttribute(
+      "href",
+      "/blockers",
+    );
+    expect(screen.getByText("Remarks on tasks")).toBeInTheDocument();
+    cleanup();
+    requireMe.mockResolvedValue(meFor("hr", "hr"));
+    render(await TasksPage(params()));
+    expect(screen.queryByRole("link", { name: "Handoffs" })).toBeNull();
   });
 
   it("gives the Founder every view and a New task link (P2-T11)", async () => {

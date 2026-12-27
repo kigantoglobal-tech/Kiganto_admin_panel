@@ -193,6 +193,21 @@ const NAV: readonly (LinkSpec | GroupSpec)[] = [
         icon: "SquareCheckBig",
         roles: ALL,
       },
+      // tasks/_lib/access.ts handoffsAccess: the roles of docs/04 §3 "Tasks and projects".
+      {
+        id: "handoffs",
+        label: "Handoffs",
+        href: "/handoffs",
+        icon: "ArrowLeftRight",
+        roles: WORK_ROLES,
+      },
+      {
+        id: "blockers",
+        label: "Blockers",
+        href: "/blockers",
+        icon: "BellRing",
+        roles: WORK_ROLES,
+      },
       {
         id: "projects",
         label: "Projects",

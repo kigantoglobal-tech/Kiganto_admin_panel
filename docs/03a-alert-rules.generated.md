@@ -14,7 +14,7 @@
 | `blocker_unowned` | Blocker without owner or review date | Open blocker missing owner, next action or review date for 24 hours. | Team Lead | Operations Head | medium | Hourly | Fields filled or blocker resolved. |
 | `handoff_not_accepted` | Handoff not accepted | Handoff requested and not accepted within 1 working day, or past due_on. | Receiving Team Lead | Operations Head | medium | Hourly | Accepted, declined or done. |
 | `remark_overdue` | Remark not answered | Thread with an assignee past due_at with status open or reopened. | Assignee | Their manager after 24 hours; the raiser sees it as overdue. | medium; high for escalation type | Every 15 min | Assignee replies, marks done, or the raiser resolves. |
-| `decision_overdue` | Decision overdue | Open decision past required_by. | Decider | Founder (if the decider is the Business Head). | high | Daily 09:00 | Decided, deferred with a new date, or cancelled. |
+| `decision_overdue` | Decision overdue | Open decision past required_by, or a deferred one past its new day. | Decider | Founder (if the decider is the Business Head). | high | Daily 09:00 | Decided, deferred with a new date, or cancelled. |
 | `call_unclaimed` | Call with no owner | C1, C2 or growth-plan call within 24 hours with no owner. | Head of Sales | Business Head after 4 hours. | high | Hourly | Someone claims it. |
 | `call_notes_missing` | Call notes missing | Call held and notes not complete by the end of that day. | Call owner | Head of Sales next morning. | medium | 20:00 daily | notes_complete true. |
 | `deal_stuck` | Deal stuck in a stage | More than 7 days in the same stage (stages lead to sow). | Lead owner or Account Manager | Head of Sales | medium | Daily 09:00 | Stage changes. |

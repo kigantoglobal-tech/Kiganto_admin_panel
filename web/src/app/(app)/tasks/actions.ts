@@ -3,13 +3,19 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { BrandFormState } from "@/app/(app)/brands/actions";
+import type { PeopleFormState } from "@/app/(app)/people/actions";
 import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
 import { taskErrorMessage } from "./_lib/errors";
 import {
+  EDIT_FIELDS,
+  editFieldsOf,
+  type EditFields,
+  editTaskSchema,
   istLocalToIso,
   moveSchema,
   newTaskSchema,
+  plainText,
   sowLineSchema,
   type MoveInput,
 } from "./_lib/schema";
@@ -77,12 +83,19 @@ export async function createTask(
       assignee_id: input.assignee_id,
       reviewer_id: input.reviewer_id,
       brand_id: input.brand_id,
+      project_id: input.project_id,
       // Without a brand there is no SOW, whatever the form still held.
       sow_item_id: input.brand_id ? input.sow_item_id : null,
       priority: input.priority,
       effort: input.effort,
       due_at: istLocalToIso(input.due) ?? "",
       status: "assigned",
+      // guard_tasks: a person names these two sources only, and never later.
+      ...(input.decision_id
+        ? { source: "decision" as const, source_ref: input.decision_id }
+        : input.improvement
+          ? { source: "improvement" as const }
+          : {}),
     })
     .select("key")
     .single();
@@ -95,7 +108,143 @@ export async function createTask(
     };
   }
   revalidatePath("/tasks");
+  if (input.decision_id) revalidatePath(`/decisions/${input.decision_id}`);
   redirect(`/tasks/${encodeURIComponent(data.key)}`);
+}
+
+const EDITED =
+  "id, title, description, brand_id, project_id, assignee_id, reviewer_id, due_at, priority, effort";
+
+/**
+ * "Edit the task" (docs/02 F8). Only what the person changed is written, and
+ * only while the task still holds what their form was filled with, so two
+ * people who change different things both succeed. Who may is guard_tasks and
+ * the policies; the history is written by work_tasks_log.
+ */
+export async function editTask(
+  _previous: PeopleFormState,
+  formData: FormData,
+): Promise<PeopleFormState> {
+  await requireMe();
+  const values: Record<string, string> = {};
+  for (const [name, value] of formData.entries())
+    if (typeof value === "string" && !name.startsWith("$"))
+      values[name] = value;
+  const seen = readSeen(values.seen);
+  if (!seen || !values.task_id)
+    return { error: "Open the page again. Nothing was saved.", values };
+  const typed = { ...seen };
+  for (const name of EDIT_FIELDS)
+    if (values[name] !== undefined) typed[name] = plainText(values[name]);
+  const parsed = editTaskSchema.safeParse(typed);
+  if (!parsed.success) {
+    const fields = fieldErrors(parsed.error.issues);
+    // A field this person's form does not have has no place for its message.
+    const hidden = Object.keys(fields).find((name) => !(name in values));
+    return { fields, values, ...(hidden ? { error: fields[hidden] } : {}) };
+  }
+  const changed = EDIT_FIELDS.filter((name) => typed[name] !== seen[name]);
+  if (changed.length === 0)
+    return { saved: true, message: "Nothing was changed." };
+
+  const supabase = await createClient();
+  const { data: row, error: readError } = await supabase
+    .from("tasks")
+    .select(`${EDITED}, status, updated_at`)
+    .eq("id", values.task_id)
+    .maybeSingle();
+  if (readError || !row)
+    return {
+      error: "The task could not be saved. Try again in a moment.",
+      values,
+    };
+  const now = editFieldsOf(row);
+  if (changed.some((name) => now[name] !== seen[name]))
+    return {
+      error:
+        "Somebody else changed the same thing after you opened this. Nothing was saved over it.",
+      stale: true,
+      values,
+    };
+  if (["approved", "closed", "cancelled"].includes(row.status))
+    return {
+      error: "This task is done, so it is not changed any more.",
+      values,
+    };
+  if (
+    ["submitted", "under_review"].includes(row.status) &&
+    changed.some((name) => name === "assignee_id" || name === "due")
+  )
+    return {
+      error:
+        "The work was handed in, so the person and the due time stay until the review is decided.",
+      values,
+    };
+
+  const task = parsed.data;
+  const has = (name: keyof EditFields) => changed.includes(name);
+  const { data, error } = await supabase
+    .from("tasks")
+    .update({
+      ...(has("title") ? { title: task.title } : {}),
+      ...(has("description") ? { description: task.description } : {}),
+      // The SOW line and the milestone belong to the client and the project the task had.
+      ...(has("brand_id")
+        ? { brand_id: task.brand_id, sow_item_id: null }
+        : {}),
+      ...(has("project_id")
+        ? { project_id: task.project_id, milestone_id: null }
+        : {}),
+      ...(has("assignee_id") ? { assignee_id: task.assignee_id } : {}),
+      ...(has("reviewer_id") ? { reviewer_id: task.reviewer_id } : {}),
+      ...(has("due") ? { due_at: istLocalToIso(task.due) ?? "" } : {}),
+      ...(has("priority") ? { priority: task.priority } : {}),
+      ...(has("effort") ? { effort: task.effort } : {}),
+    })
+    .eq("id", values.task_id)
+    .eq("updated_at", row.updated_at)
+    .select(EDITED);
+  if (error)
+    return {
+      error:
+        /row-level security/.test(error.message) &&
+        (has("assignee_id") ||
+          has("reviewer_id") ||
+          has("brand_id") ||
+          has("project_id"))
+          ? "This was not saved. The reviewer is the Team Lead, somebody above the assignee or the client's Account Manager. The client and the project are ones you work with."
+          : taskErrorMessage(error),
+      values,
+    };
+  if (!data?.length)
+    return {
+      error:
+        "The task was changed at the same moment, or you can no longer change it. Save again.",
+      values,
+    };
+  revalidatePath("/tasks", "layout");
+  // Only what this save wrote: anything else that is new was somebody else's, and the form does not show it.
+  const stored = editFieldsOf(data[0]);
+  return {
+    saved: true,
+    stored: Object.fromEntries(changed.map((name) => [name, stored[name]])),
+  };
+}
+
+/** What the form was filled with, as it sent it. */
+function readSeen(text: string | undefined): EditFields | null {
+  try {
+    const value: unknown = JSON.parse(text ?? "");
+    if (typeof value !== "object" || value === null) return null;
+    const seen = value as Record<string, unknown>;
+    return EDIT_FIELDS.every((name) => typeof seen[name] === "string")
+      ? (Object.fromEntries(
+          EDIT_FIELDS.map((name) => [name, seen[name]]),
+        ) as EditFields)
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Which SOW line the task delivers (P2-T04). Saved only over the line the person saw. */

@@ -30,7 +30,11 @@ export interface HandoffRow {
   created_at: string;
   from_department: DepartmentRef | null;
   to_department: DepartmentRef | null;
+  /** Set while the brand itself is null: this person may not open it (G-10). */
+  brand_id: string | null;
   brand: { id: string; slug: string; name: string } | null;
+  /** Set while the task itself is null: it was made, and this person may not open it. */
+  task_id: string | null;
   task: { id: string; key: string; title: string } | null;
   /** The Studio item handed over (P3-T08); the item itself is null when RLS hides it. */
   studio_item_id: string | null;
@@ -48,7 +52,7 @@ const COLUMNS =
   "id, status, due_on, accepted_at, notes_complete, decline_reason, created_at, " +
   `from_department:departments!handoffs_from_department_id_fkey(id, name, lead:people!departments_lead_person_id_fkey(${PERSON_EMBED})), ` +
   `to_department:departments!handoffs_to_department_id_fkey(id, name, lead:people!departments_lead_person_id_fkey(${PERSON_EMBED})), ` +
-  "brand:brands(id, slug, name), task:tasks(id, key, title), " +
+  "brand_id, brand:brands(id, slug, name), task_id, task:tasks(id, key, title), " +
   "studio_item_id, studio_item:studio_items(id, title, stage, handover_ok), " +
   `requested_by:people!handoffs_requested_by_fkey(${PERSON_EMBED}), ` +
   `accepted_by:people!handoffs_accepted_by_fkey(${PERSON_EMBED})`;
@@ -117,6 +121,58 @@ export async function loadHandoff(
     .maybeSingle();
   if (error) return "error";
   return data ? toRow(data as unknown as Raw) : null;
+}
+
+export interface HandoffTaskStart {
+  /** The receiving department's people first, then everyone else. */
+  team: { id: string; label: string }[];
+  others: { id: string; label: string }[];
+  title: string;
+  /** The first remark on the handoff, which is where its brief is written. */
+  brief: string;
+  due: string;
+}
+
+/** What the task of a handoff starts with (docs/02 F9 step 2). Null when the people could not be read. */
+export async function loadHandoffTaskStart(
+  row: HandoffRow,
+): Promise<HandoffTaskStart | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const [people, remark] = await Promise.all([
+    supabase
+      .from("people")
+      .select("id, full_name, display_name, department_id")
+      .in("employment_status", ["active", "onboarding", "notice"])
+      .order("full_name")
+      .limit(1000),
+    supabase
+      .from("thread_messages")
+      .select("body, thread:threads!inner(anchor)")
+      .eq("thread.anchor", `handoff:${row.id}`)
+      .eq("kind", "message")
+      .is("removed_at", null)
+      .order("created_at", { ascending: true })
+      .limit(1),
+  ]);
+  if (people.error || !people.data) return null;
+  const option = (p: PersonEmbed) => ({
+    id: p.id,
+    label: p.display_name || p.full_name,
+  });
+  const home = row.to_department?.id;
+  const from = row.from_department?.name ?? "another department";
+  return {
+    team: people.data.filter((p) => p.department_id === home).map(option),
+    others: people.data.filter((p) => p.department_id !== home).map(option),
+    title:
+      `Handoff from ${from}${row.brand ? ` for ${row.brand.name}` : ""}`.slice(
+        0,
+        200,
+      ),
+    brief: (remark.data?.[0]?.body ?? "").slice(0, 2000),
+    due: `${row.due_on}T18:30`,
+  };
 }
 
 export function handoffLabel(

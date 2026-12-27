@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { enumLabel, ENUM_VALUES } from "@/lib/enums";
 import type { FormOptions, SowLineOption } from "../_lib/data";
 import { createTask, type FormState } from "../actions";
+import type { ProjectOption } from "../_lib/data";
 
 export interface NewTaskFormProps {
   options: FormOptions;
@@ -15,6 +16,15 @@ export interface NewTaskFormProps {
   /** The default due time, as an IST datetime-local value. */
   defaultDue: string;
   defaultDepartment: string | null;
+  /** The projects that still run; null: not loaded. */
+  projects?: ProjectOption[] | null;
+  /** The decision this task follows from (docs/02 F22). */
+  decision?: {
+    id: string;
+    title: string;
+    text: string;
+    brandId: string | null;
+  } | null;
 }
 
 const INPUT = "bg-background rounded-lg border px-3 py-2 text-sm";
@@ -56,15 +66,23 @@ export function NewTaskForm({
   meId,
   defaultDue,
   defaultDepartment,
+  projects = [],
+  decision = null,
 }: NewTaskFormProps) {
   const [state, action, pending] = useActionState<FormState, FormData>(
     createTask,
     {},
   );
   const values = state.values ?? {};
-  // Only which lines are offered: the form itself sends the brand.
-  const [brandId, setBrandId] = useState("");
+  // Only which lines and projects are offered: the form itself sends the brand.
+  const startBrand = options.brands.some((b) => b.id === decision?.brandId)
+    ? (decision?.brandId ?? "")
+    : "";
+  const [brandId, setBrandId] = useState(startBrand);
   const lines = (sowLines ?? []).filter((line) => line.brandId === brandId);
+  const onProjects = (projects ?? []).filter(
+    (project) => project.brandId === null || project.brandId === brandId,
+  );
   const errors = state.fields ?? {};
   const described = (name: string) =>
     errors[name]
@@ -73,6 +91,16 @@ export function NewTaskForm({
 
   return (
     <form action={action} className="flex max-w-2xl flex-col gap-4" noValidate>
+      {decision ? (
+        <>
+          <input type="hidden" name="decision_id" value={decision.id} />
+          <p className="text-sm">
+            This task follows from the decision{" "}
+            <span className="font-medium">{decision.title}</span>. What was
+            decided is copied below; everyone who sees the task reads it.
+          </p>
+        </>
+      ) : null}
       <Field name="title" label="Title (required)" error={errors.title}>
         <input
           id="task-title"
@@ -94,7 +122,7 @@ export function NewTaskForm({
           name="description"
           rows={3}
           maxLength={2000}
-          defaultValue={values.description ?? ""}
+          defaultValue={values.description ?? decision?.text ?? ""}
           className={INPUT}
           {...described("description")}
         />
@@ -125,7 +153,7 @@ export function NewTaskForm({
           <FormSelect
             id="task-brand_id"
             name="brand_id"
-            defaultValue={values.brand_id ?? ""}
+            defaultValue={values.brand_id ?? startBrand}
             onChange={(event) => setBrandId(event.target.value)}
             className={INPUT}
             {...described("brand_id")}
@@ -138,6 +166,35 @@ export function NewTaskForm({
             ))}
           </FormSelect>
         </Field>
+        {onProjects.length > 0 ? (
+          <Field name="project_id" label="Project" error={errors.project_id}>
+            <FormSelect
+              key={brandId}
+              id="task-project_id"
+              name="project_id"
+              defaultValue={
+                onProjects.some((p) => p.id === values.project_id)
+                  ? values.project_id
+                  : ""
+              }
+              className={INPUT}
+              {...described("project_id")}
+            >
+              <option value="">No project</option>
+              {onProjects.map((project) => (
+                <option key={project.id} value={project.id}>
+                  {project.label}
+                </option>
+              ))}
+            </FormSelect>
+          </Field>
+        ) : null}
+        {projects === null ? (
+          <p role="status" className="text-muted-foreground text-sm">
+            The projects could not be loaded. File the task without one; whoever
+            approves it can add the project later, on its page.
+          </p>
+        ) : null}
         {sowLines === null && brandId ? (
           <p role="status" className="text-muted-foreground text-sm">
             The SOW lines could not be loaded. File the task without one; its
@@ -256,6 +313,28 @@ export function NewTaskForm({
           />
         </Field>
       </div>
+      {decision ? null : (
+        <div className="flex flex-col gap-1">
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              name="improvement"
+              value="on"
+              defaultChecked={values.improvement === "on"}
+              aria-describedby="task-improvement-hint"
+              className="size-4"
+            />
+            Process improvement
+          </label>
+          <p
+            id="task-improvement-hint"
+            className="text-muted-foreground text-xs"
+          >
+            Tick it when the task makes the way we work better. It cannot be
+            changed later.
+          </p>
+        </div>
+      )}
       <div aria-live="polite">
         {state.error ? (
           <p role="alert" className="text-status-critical text-sm">

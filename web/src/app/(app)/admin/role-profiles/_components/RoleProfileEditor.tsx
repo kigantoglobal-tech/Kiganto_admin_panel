@@ -4,6 +4,11 @@ import { Plus, Save, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { writesDailyUpdates } from "@/app/(app)/updates/_lib/access";
+import {
+  type Filled,
+  FilledNotice,
+  useFilled,
+} from "@/app/(app)/people/_components/Filled";
 import { Button } from "@/components/ui/button";
 import { type AppRole, roleLabel } from "@/lib/enums";
 import { saveRoleProfile } from "../actions";
@@ -20,8 +25,9 @@ import {
   MAX_STEPS,
   OWNER_CODES,
   type ProfileAccess,
-  type RoleProfile,
+  type ProfileRow,
   ownerLabel,
+  profileFromRow,
   profileProblem,
   type Step,
 } from "../_lib/profile";
@@ -48,13 +54,31 @@ function toInt(value: string): number {
  */
 export function RoleProfileEditor({
   access,
-  profile,
+  row,
   kpis,
 }: {
   access: Exclude<ProfileAccess, "none">;
-  profile: RoleProfile;
+  row: ProfileRow;
   kpis: KpiOption[];
 }) {
+  const filled = useFilled(row);
+  return (
+    <Editor key={filled.round} access={access} filled={filled} kpis={kpis} />
+  );
+}
+
+function Editor({
+  access,
+  filled,
+  kpis,
+}: {
+  access: Exclude<ProfileAccess, "none">;
+  filled: Filled<ProfileRow>;
+  kpis: KpiOption[];
+}) {
+  // What the fields were filled from; a refresh or a save does not refill them.
+  const [profile] = useState(() => profileFromRow(filled.start));
+  const [stale, setStale] = useState(false);
   const router = useRouter();
   const ids = { home: useId(), daily: useId(), capacity: useId() };
   const [homePage, setHomePage] = useState(profile.home_page);
@@ -116,8 +140,10 @@ export function RoleProfileEditor({
           return;
         }
         startTransition(async () => {
-          const result = await saveRoleProfile(edit);
+          const result = await saveRoleProfile(edit, filled.start);
+          setStale(!result.ok && result.stale === true);
           if (result.ok) {
+            filled.stored(result.stored);
             setMessage({
               tone: "ok",
               text: `${roleName} profile saved. It applies to the next person who joins or moves into the role.`,
@@ -553,6 +579,7 @@ export function RoleProfileEditor({
           {message?.text ?? ""}
         </p>
       </div>
+      <FilledNotice filled={filled} state={{ stale }} />
     </form>
   );
 }

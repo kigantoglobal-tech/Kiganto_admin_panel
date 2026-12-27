@@ -144,25 +144,37 @@ describe("decisions", () => {
         "2026-12-23",
       ),
     ).toBe(false);
+    // A deferred one waits until its new day, not for ever (S-21).
+    expect(
+      decisionOverdue(
+        { status: "deferred", required_by: "2026-12-22" },
+        "2026-12-23",
+      ),
+    ).toBe(true);
   });
   it("needs the decision text to decide, never a time", () => {
     const id = "a0000000-0000-4000-8000-000000000001";
+    const seen = "v1";
     expect(
-      decideSchema.safeParse({ id, status: "decided", decision: " " }).success,
+      decideSchema.safeParse({ id, seen, status: "decided", decision: " " })
+        .success,
     ).toBe(false);
     const ok = decideSchema.safeParse({
       id,
+      seen,
       status: "decided",
       decision: "Yes",
       decided_at: "x",
     });
     expect(ok.success && ok.data).toEqual({
       id,
+      seen,
       status: "decided",
       decision: "Yes",
     });
     expect(
-      decideSchema.safeParse({ id, status: "deferred", decision: "" }).success,
+      decideSchema.safeParse({ id, seen, status: "cancelled", decision: "" })
+        .success,
     ).toBe(true);
   });
   it("raises with a decider, a date and an optional brand", () => {

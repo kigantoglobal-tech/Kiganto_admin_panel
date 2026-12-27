@@ -106,6 +106,7 @@ const IMPACT = "E2E16 the carousel waits for the client's logo files";
 const REMARK =
   "E2E16 ask the client for the logo pack\nThey promised it last week";
 const DECISION = "E2E16 move Demo Foods to a quarterly report";
+const FOLLOW_UP = "E2E16 write the one-page note";
 
 async function ensureTestAccount(request: APIRequestContext, email: string) {
   const response = await request.post(`${SUPABASE_URL}/auth/v1/signup`, {
@@ -525,6 +526,33 @@ test.describe("P1-T16 handoffs, blockers and decisions", () => {
       ),
     ).toBe("decided Quarterly report from April, monthly one-page note.");
 
+    // A follow-up task of it, linked both ways (KPI BH-06).
+    await bh.getByRole("link", { name: "Create follow-up task" }).click();
+    await expect(
+      bh.getByRole("heading", { level: 1, name: "New task" }),
+    ).toBeVisible();
+    await expect(bh.getByLabel("Expected outcome")).toHaveValue(
+      "Quarterly report from April, monthly one-page note.",
+    );
+    await bh.getByLabel("Title (required)").fill(FOLLOW_UP);
+    await bh
+      .getByLabel("Department (required)")
+      .selectOption({ label: "Social media" });
+    await expectNoAxeViolations(bh, "/tasks/new?decision");
+    await bh.getByRole("button", { name: "Create task" }).click();
+    await expect(bh).toHaveURL(/\/tasks\/KG-\d+$/);
+    await bh.getByRole("link", { name: `Decision: ${DECISION}` }).click();
+    await expect(bh).toHaveURL(new RegExp(`/decisions/${decisionId}$`));
+    await expect(
+      bh.getByRole("link", { name: new RegExp(FOLLOW_UP) }),
+    ).toBeVisible();
+    expect(
+      localSql(
+        `select source || ' ' || source_ref from public.tasks where title = :'title';`,
+        { title: FOLLOW_UP },
+      ),
+    ).toBe(`decision ${decisionId}`);
+
     // 3. The AM sees the answer.
     await am.reload();
     await expect(
@@ -612,5 +640,42 @@ test.describe("P1-T16 handoffs, blockers and decisions", () => {
     await expect(
       lead.getByText("E2E16 Studio is booked until April"),
     ).toBeVisible();
+
+    // 3. Asked again, and accepted for a person: the task is made in the same step, once.
+    const second = asPerson(
+      LEAD,
+      `insert into public.handoffs (from_department_id, to_department_id, requested_by, due_on, status)
+       select f.id, t.id, :'lead', current_date + 6, 'requested'
+       from public.departments f, public.departments t where f.code = 'social_media' and t.code = 'studio'
+       returning id`,
+      { lead: LEAD.person },
+    )
+      .split("\n")
+      .find((line) => UUID.test(line.trim()))!
+      .trim();
+    await studio.goto(`/handoffs/${second}`);
+    const accept = studio.getByRole("form", { name: "Move the handoff" });
+    await accept
+      .getByLabel("Who does it", { exact: true })
+      .selectOption({ label: STUDIO_LEAD.display });
+    await accept
+      .getByLabel("Task title", { exact: true })
+      .fill("E2E16 film the clips");
+    await expectNoAxeViolations(studio, "/handoffs/[id] accept");
+    await accept.getByRole("button", { name: "Accept", exact: true }).click();
+    await expect(
+      studio.getByRole("link", { name: /E2E16 film the clips/ }),
+    ).toBeVisible();
+    await expect(
+      studio.getByRole("form", { name: "Make the task for this handoff" }),
+    ).toHaveCount(0);
+    expect(
+      localSql(
+        `select h.status || ' ' || (t.assignee_id = :'studio') || ' ' || (t.department_id = h.to_department_id) || ' '
+                || to_char(t.due_at at time zone 'Asia/Kolkata', 'HH24:MI') || ' ' || (h.due_on = (t.due_at at time zone 'Asia/Kolkata')::date)
+         from public.handoffs h join public.tasks t on t.id = h.task_id where h.id = :'id';`,
+        { id: second, studio: STUDIO_LEAD.person },
+      ),
+    ).toBe("accepted true true 18:30 true");
   });
 });

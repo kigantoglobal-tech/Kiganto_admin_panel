@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
 import { buttonVariants } from "@/components/ui/button";
+import { PageRemarksBar } from "@/components/threads/PageRemarksBar";
 import { requireMe } from "@/lib/auth/require-me";
 import { cn } from "@/lib/utils";
 import { loadAlertBadges } from "../tasks/_shared/alert-badges";
@@ -105,6 +106,7 @@ export default async function SalesPage({
           </Link>
         ) : null}
       </div>
+      <PageRemarksBar pageKey="sales" />
 
       {me.role === "sales_ops" ? queue : null}
       <CallsBoard

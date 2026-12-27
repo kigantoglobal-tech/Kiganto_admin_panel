@@ -6,11 +6,13 @@ import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
 import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
+import { PageRemarksBar } from "@/components/threads/PageRemarksBar";
 import { cn } from "@/lib/utils";
+import { BlockerHandoffNav } from "./_components/BlockerHandoffNav";
 import { NewTaskShortcut } from "./_components/NewTaskShortcut";
 import { RecurringWork } from "./_components/RecurringWork";
 import { TaskBoard, TaskTable } from "./_components/TaskList";
-import { tasksAccess } from "./_lib/access";
+import { handoffsAccess, tasksAccess } from "./_lib/access";
 import { LIST_LIMIT, loadTaskList, type TaskView } from "./_lib/data";
 import { loadAlertBadges } from "./_shared/alert-badges";
 
@@ -117,6 +119,8 @@ export default async function TasksPage({
           </>
         ) : null}
       </div>
+      <PageRemarksBar pageKey="tasks" />
+      {handoffsAccess(me.role) ? <BlockerHandoffNav current="/tasks" /> : null}
 
       <nav
         aria-label="Task views"

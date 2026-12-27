@@ -15,7 +15,11 @@ export function decisionOverdue(
   row: Pick<DecisionRow, "status" | "required_by">,
   today: string,
 ) {
-  return row.status === "open" && row.required_by < today;
+  // A deferred one waits until its new day, as the alert decision_overdue does.
+  return (
+    (row.status === "open" || row.status === "deferred") &&
+    row.required_by < today
+  );
 }
 
 export function DecisionBadges({

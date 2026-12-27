@@ -58,6 +58,10 @@ const KNOWN: readonly [RegExp, string][] = [
     /SOW line cannot be used/,
     "Choose a line of this brand's SOW, or leave the SOW line empty.",
   ],
+  [
+    /the assignee has left|choose somebody who works here/,
+    "This person has left. Choose somebody who works here.",
+  ],
   [/tasks_deliverable_url_http/, "Add a full link, starting with https://"],
 ];
 

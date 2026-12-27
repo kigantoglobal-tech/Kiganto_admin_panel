@@ -1,6 +1,12 @@
 "use client";
 
 import { useActionState } from "react";
+import {
+  type Filled,
+  FilledNotice,
+  useFilled,
+  useFilledAction,
+} from "@/app/(app)/brands/_components/Filled";
 import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
 import type { RegisterFormState } from "@/app/(app)/blockers/actions";
@@ -107,22 +113,26 @@ export function DecisionRaiseForm({
   );
 }
 
-/** The Founder's or Business Head's answer: decided (with what), deferred or cancelled. */
-export function DecideForm({
-  id,
-  status,
-  decision,
-}: {
-  id: string;
+interface Decided {
   status: string;
   decision: string | null;
-}) {
-  const [state, action, pending] = useActionState<RegisterFormState, FormData>(
-    decideDecision,
-    {},
-  );
+  required_by: string;
+  /** The version: a save over a newer one is refused. */
+  updated_at: string;
+}
+
+/** The Founder's or Business Head's answer: decided (with what), deferred to a new day, or cancelled. */
+export function DecideForm({ id, current }: { id: string; current: Decided }) {
+  const filled = useFilled(current, "updated_at");
+  return <DecideFields key={filled.round} id={id} filled={filled} />;
+}
+
+function DecideFields({ id, filled }: { id: string; filled: Filled<Decided> }) {
+  const [state, action, pending] = useFilledAction(decideDecision, filled);
+  const { status, decision, required_by, updated_at } = filled.start;
   const v = state.values ?? {};
   const f = state.fields ?? {};
+  const off = pending || filled.loading;
   return (
     <form
       action={action}
@@ -130,6 +140,7 @@ export function DecideForm({
       aria-label="Decide"
     >
       <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="seen" value={updated_at} />
       <Field id="decide-text" label="What was decided" error={f.decision}>
         <textarea
           id="decide-text"
@@ -139,39 +150,58 @@ export function DecideForm({
           className={INPUT}
         />
       </Field>
+      {status === "open" || status === "deferred" ? (
+        <Field
+          id="decide-new-day"
+          label="New day"
+          error={f.required_by}
+          hint="Needed only when you defer: the day you will decide it by."
+        >
+          <input
+            id="decide-new-day"
+            name="required_by"
+            type="date"
+            defaultValue={
+              v.required_by ?? (status === "deferred" ? required_by : "")
+            }
+            className={INPUT}
+          />
+        </Field>
+      ) : null}
       <FormMessage state={state} />
+      <FilledNotice filled={filled} state={state} />
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" name="status" value="decided" disabled={pending}>
+        <Button type="submit" name="status" value="decided" disabled={off}>
           {status === "decided" ? "Save decision" : "Decide"}
         </Button>
+        {status === "open" || status === "deferred" ? (
+          <Button
+            type="submit"
+            name="status"
+            value="deferred"
+            variant="outline"
+            disabled={off}
+          >
+            {status === "deferred" ? "Defer again" : "Defer"}
+          </Button>
+        ) : null}
         {status === "open" ? (
-          <>
-            <Button
-              type="submit"
-              name="status"
-              value="deferred"
-              variant="outline"
-              disabled={pending}
-            >
-              Defer
-            </Button>
-            <Button
-              type="submit"
-              name="status"
-              value="cancelled"
-              variant="outline"
-              disabled={pending}
-            >
-              Cancel decision
-            </Button>
-          </>
+          <Button
+            type="submit"
+            name="status"
+            value="cancelled"
+            variant="outline"
+            disabled={off}
+          >
+            Cancel decision
+          </Button>
         ) : (
           <Button
             type="submit"
             name="status"
             value="open"
             variant="outline"
-            disabled={pending}
+            disabled={off}
           >
             Re-open
           </Button>

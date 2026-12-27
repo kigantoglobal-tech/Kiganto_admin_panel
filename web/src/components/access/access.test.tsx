@@ -247,6 +247,25 @@ describe("AccessRequestList", () => {
     ).toBeInTheDocument();
   });
 
+  it("HR whose own change left the person without a Team Lead reads why there is no button (Q-19)", () => {
+    const held = row({
+      scope_label: "a brand",
+      reason: "",
+      routed_to_me: false,
+      can_decide: false,
+      approver_name: "The Business Head",
+      why_not:
+        "You made the change that leaves Uday T. without a Team Lead today, so you do not decide this. The Business Head does.",
+    });
+    expect(sectionOf(held)).toBe("others");
+    render(<AccessRequestList rows={[held]} section="others" />);
+    expect(
+      screen.getByText(/so you do not decide this\. The Business Head does\.$/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByText(/decides$/)).toBeNull();
+  });
+
   it("approves for the picked length with the note", async () => {
     decideRequest.mockResolvedValue({ ok: true });
     render(<AccessRequestList rows={[row({})]} section="decide" />);

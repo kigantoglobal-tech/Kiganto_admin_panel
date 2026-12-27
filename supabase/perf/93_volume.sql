@@ -6,7 +6,7 @@
 --   then 94_page_statements.sql measures the statements of the pages on it.
 --
 -- 60 people, 46 brands, 30,000 tasks, 14,000 daily updates, 7,000 remarks with 28,000 messages, 96,000 notifications,
--- 12,000 alerts (600 open), 21,200 posts, 3,800 studio items, 1,800 handoffs, 1,500 blockers, and smaller numbers of
+-- 12,000 alerts (600 open), 21,200 posts, 3,800 studio items, 1,800 handoffs, 1,500 blockers, 3,000 access requests (2,000 waiting), and smaller numbers of
 -- what those pages read beside them. Ids are made from names, so two loads give the same rows. Triggers are off while it
 -- loads. scripts/perf.sh skips it without the switch: it stops here with a notice and no error.
 \set ON_ERROR_STOP 1
@@ -237,6 +237,15 @@ select pg_temp.vid('note', i), a.id, case when i % 3 = 0 then 'alert_escalated' 
        case when i % 12 <> 0 then now() end, now() - make_interval(mins => i * 4)
 from generate_series(1, 96000) i join v_all a on a.n = i % 60 join v_all c on c.n = pg_temp.rnd('nc', i, 60);
 
+-- ---- access requests: 2,000 wait, 1,000 are decided -----------------------------------------------------------------
+insert into public.access_requests (id, person_id, scope_type, scope_id, reason, status, decider_id, decided_at, created_at)
+select pg_temp.vid('access', x.i), x.person, 'brand', x.brand, 'Volume reason ' || x.i,
+       (case when x.i <= 2000 then 'pending' when x.i % 3 = 0 then 'declined' else 'approved' end)::public.access_status,
+       case when x.i > 2000 then 'a0000000-0000-4000-8000-000000000002'::uuid end, case when x.i > 2000 then now() end, now() - make_interval(mins => x.i::int * 30)
+from (select row_number() over (order by k, b.n, w.id) as i, w.id as person, b.id as brand
+      from generate_series(1, 2) k cross join v_all w cross join v_brand b) x
+where x.i <= 3000;
+
 -- ---- hiring --------------------------------------------------------------------------------------------------------
 insert into public.requisitions (id, department_id, role_title, status, requested_by)
 select pg_temp.vid('requisition', i), d.id, 'Volume role ' || i, case when i % 3 = 0 then 'open' else 'filled' end::public.requisition_status, 'a0000000-0000-4000-8000-000000000011'
@@ -252,4 +261,4 @@ union all select 'threads', count(*) from public.threads union all select 'threa
 union all select 'notifications', count(*) from public.notifications
 union all select 'alerts', count(*) from public.alerts union all select 'alerts open', count(*) from public.alerts where state = 'open'
 union all select 'content_items', count(*) from public.content_items union all select 'studio_items', count(*) from public.studio_items
-union all select 'handoffs', count(*) from public.handoffs union all select 'blockers', count(*) from public.blockers;
+union all select 'access requests', count(*) from public.access_requests union all select 'handoffs', count(*) from public.handoffs union all select 'blockers', count(*) from public.blockers;

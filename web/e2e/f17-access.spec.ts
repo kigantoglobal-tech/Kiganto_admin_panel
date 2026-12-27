@@ -605,20 +605,33 @@ test.describe("access requests and delegation (F17, P1-T17)", () => {
       expect(requestId).toMatch(UUID);
       const asked = () =>
         localSql(
-          `select string_agg(case recipient_id when :'hema'::uuid then 'HR' when :'bharat'::uuid then 'BH'
-                                               when :'tara'::uuid then 'Tara' else 'Vikram' end
+          `select string_agg(case recipient_id when :'hema'::uuid then 'HR' when :'tara'::uuid then 'Tara' else 'Vikram' end
                              || case when done_at is null then '' else ' done' end, ', ' order by recipient_id)
            from public.notifications where record_id = :'r'::uuid and kind = 'access_requested'
-             and recipient_id in (:'hema'::uuid, :'bharat'::uuid, :'tara'::uuid, :'vikram'::uuid);`,
+             and recipient_id in (:'hema'::uuid, :'tara'::uuid, :'vikram'::uuid);`,
           {
             r: requestId,
             hema: HEMA.id,
-            bharat: BHARAT_ID,
             tara: TARA.id,
             vikram: VIKRAM.id,
           },
         );
-      expect(asked()).toBe("BH, HR");
+      expect(asked()).toBe("HR");
+      // The Business Head is asked too. The seeded one has a login only while another file runs, and nobody without a
+      // login is told anything, so the message to them is supabase/tests/access/07_lead_cover's to check.
+      expect(
+        localSql(
+          `select concat_ws(' | ', :'bharat'::uuid = any (a), :'hema'::uuid = any (a), :'tara'::uuid = any (a), :'vikram'::uuid = any (a))
+           from access.asked_of(:'uday'::uuid, 'access') a;`,
+          {
+            bharat: BHARAT_ID,
+            hema: HEMA.id,
+            tara: TARA.id,
+            vikram: VIKRAM.id,
+            uday: UDAY.id,
+          },
+        ),
+      ).toBe("t | t | f | f");
 
       // 2. HR reads who asks, for which brand and why, and approves it.
       const hema = await as(browser, HEMA);
@@ -644,7 +657,17 @@ test.describe("access requests and delegation (F17, P1-T17)", () => {
           .locator(`#request-${requestId}`)
           .getByRole("heading", { name }),
       ).toBeVisible();
-      expect(asked()).toBe("BH done, HR done");
+      expect(asked()).toBe("HR done");
+      // The Team Lead reads who decided in their place.
+      expect(
+        localSql(
+          `select concat_ws(' | ', title, done_at is null) from public.notifications
+           where record_id = :'r'::uuid and kind = 'access_decided' and recipient_id = :'tara'::uuid;`,
+          { r: requestId, tara: TARA.id },
+        ),
+      ).toBe(
+        `${HEMA.name} in HR approved the request of ${UDAY.name} for a brand | t`,
+      );
 
       // 3. It opens the brand to Uday, not to HR.
       await hema.page.goto(`/brands/${BRAND.slug}`);

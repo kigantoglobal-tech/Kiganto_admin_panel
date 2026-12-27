@@ -129,7 +129,7 @@ select is_empty(
 select is(
   (select array_agg(tablename::text order by tablename) from pg_policies
    where schemaname = 'public' and cmd = 'SELECT' and qual ~ 'private\.reach_'),
-  '{ad_accounts,alerts,audit_log,blockers,brands,content_items,contract_services,contracts,creators,daily_update_items,daily_updates,department_summaries,employee_onboarding_items,handoffs,influencer_campaigns,invoices,kpi_measurements,kpi_targets,leave_requests,meetings,performance_reviews,person_setup_steps,projects,requisitions,seo_sites,setup_requests,social_accounts,sows,studio_items,task_templates,tasks,threads,work_sheet_columns,work_sheet_rows,work_sheets}'::text[],
+  '{access_requests,ad_accounts,alerts,audit_log,blockers,brands,content_items,contract_services,contracts,creators,daily_update_items,daily_updates,department_summaries,employee_onboarding_items,handoffs,influencer_campaigns,invoices,kpi_measurements,kpi_targets,leave_requests,meetings,performance_reviews,person_setup_steps,projects,requisitions,seo_sites,setup_requests,social_accounts,sows,studio_items,task_templates,tasks,threads,work_sheet_columns,work_sheet_rows,work_sheets}'::text[],
   'the reach sets are used by the select policies of brands, projects and tasks (02c), audit_log (P1-T04q round 2), and of the tables of P5 speed');
 select is(
   (select coalesce(array_agg(p.proname::text order by p.proname), '{}') from pg_proc p
@@ -139,8 +139,8 @@ select is(
      and has_function_privilege('authenticated', p.oid, 'EXECUTE')
      and not has_function_privilege('anon', p.oid, 'EXECUTE')
      and not has_function_privilege('public', p.oid, 'EXECUTE')),
-  '{reach_alerts_for_remarks,reach_brands,reach_campaign_creators,reach_delivery_brands,reach_home_departments,reach_line_meetings,reach_line_people,reach_managed_brands,reach_project_teams,reach_projects,reach_service_contracts,reach_sows_by_line,reach_work_departments,reach_work_units}'::text[],
-  'the 14 reach sets of ids (7 of 02c, 7 of P5 speed): no arguments, setof uuid, definer, stable, search_path = public, pg_temp; authenticated may run them, anon and PUBLIC may not');
+  '{reach_access_people,reach_alerts_for_remarks,reach_brands,reach_campaign_creators,reach_delivery_brands,reach_home_departments,reach_hr_access_people,reach_line_meetings,reach_line_people,reach_managed_brands,reach_project_teams,reach_projects,reach_service_contracts,reach_sows_by_line,reach_work_departments,reach_work_units}'::text[],
+  'the 16 reach sets of ids (7 of 02c, 7 of P5 speed, 2 of P5 cover): no arguments, setof uuid, definer, stable, search_path = public, pg_temp; authenticated may run them, anon and PUBLIC may not');
 select is(
   (select count(*)::int from private.reach_line_people()) + (select count(*)::int from private.reach_work_departments())
   + (select count(*)::int from private.reach_work_units()) + (select count(*)::int from private.reach_brands())
@@ -950,8 +950,7 @@ select p.tablename::text as t, regexp_instr(p.qual, '\( SELECT [a-z_.]+\([^()]*(
 from pg_policies p where p.schemaname = 'public' and p.cmd = 'SELECT';
 select is(
   (select array_agg(b.t order by b.t) from by_row b where b.call_at > 0 and (b.set_at = 0 or b.set_at > b.call_at)),
-  array['access_requests',   -- some hundred rows in years; the page reads access_requests_overview()
-        'attachments',       -- the record is of any kind; read by record or by path, a few at a time
+  array['attachments',       -- the record is of any kind; read by record or by path, a few at a time
         'handovers',         -- one row for each person who leaves
         'reviews',           -- the record is of any kind; read by record
         'saved_views'],      -- a few for each person; asked only for the shared ones of other people

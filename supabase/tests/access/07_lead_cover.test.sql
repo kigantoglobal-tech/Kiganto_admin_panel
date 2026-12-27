@@ -115,7 +115,7 @@ select is(pg_temp.act(11, format('select status from public.decide_access_reques
 select is((select right(g.granted_by::text, 2) || ' ' || g.scope_type || ' ' || (g.expires_at::date - current_date) from public.access_grants g where g.request_id = pg_temp.i(1)), '11 brand 30', 'one grant, for 30 days, by HR');
 select is(pg_temp.act(2, format('select public.decide_access_request(%L, false)', pg_temp.i(1))), '22023: This request was already decided', 'the Business Head is too late');
 select is(pg_temp.act(15, format('select public.decide_access_request(%L, false)', pg_temp.i(1))), '22023: This request was already decided', 'and the other HR person reads the same, though the request is closed to them now');
-select is(pg_temp.told(pg_temp.i(1), 'access_requested'), '2 done, 9 done, 11 done, 15 done', 'what the others were asked is done');
+select is(pg_temp.told(pg_temp.i(1), 'access_requested'), '2 done, 9, 11 done, 15 done', 'what the others were asked is done; the Team Lead''s own message stays open');
 select is(pg_temp.act(11, $q$ select count(*)::text from public.brands where id = 'b0000000-0000-4000-8000-000000000004' $q$), '0', 'deciding opens the client to the Employee, not to HR');
 select is(pg_temp.act(10, $q$ select count(*)::text from public.brands where id = 'b0000000-0000-4000-8000-000000000004' $q$), '1', 'the Employee sees it');
 select is(pg_temp.act(15, format('update public.leave_requests set status = ''approved'' where id = %L', pg_temp.i(3))), 'ok', 'HR approves the leave');

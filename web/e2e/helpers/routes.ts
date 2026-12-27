@@ -181,6 +181,7 @@ export const VISITS: Readonly<Record<string, readonly Visit[]>> = {
     { as: "hr", path: "/people?tab=leave" },
     { as: "hr", path: "/people?tab=reviews" },
   ],
+  "/people/holidays": [{ as: "hr" }, { as: "employee" }],
   "/people/me": [{ as: "employee", sendsOn: true }],
   "/people/[id]": [{ as: "hr", path: `/people/${personOf("employee").id}` }],
 

@@ -2,7 +2,8 @@
 -- M-1, whoever is added as HR after they have left, is in 20261227001100_35c_founder_decisions.
 --
 --   A  M-1   The day that access is counted in is India's, whatever the setting timezone says.
---   B  M-2   What people write never uses up the pushes and emails of system alerts; escalations of one rule go out as one.
+--   B  M-2   What people write never uses up the pushes and emails of system alerts; escalations of one rule go out as one,
+--              none is dropped (R2-1).
 --   C  L-1   The audit log: what an entry held is read through functions only.
 --   D  L-2   people_private.documents_complete is masked in the audit log.
 --   E  L-3, L-5, L-7   Row estimates, 20 open HR requests a person, 50 guests a meeting, a joiner sheet without an approver.
@@ -69,35 +70,107 @@ $$;
 comment on function delivery.system_sent_to(text, uuid, uuid, timestamptz, boolean) is
   'P5-T01 (M-2): how many system items, not critical, went to this person on this channel in the last hour; or only those of priority high.';
 
--- One rule on a bad day: the newest escalation goes out for all of them, once an hour. Not by group_key, which would make
--- one line of them in the inbox, where each opens its own alert.
-create function delivery.escalation_told(p_n public.notifications, p_channel text, p_now timestamptz) returns boolean
+-- Escalations of one rule on a bad day go out as one message an hour: the newest, which says how many more there are. Not by
+-- group_key, which would make one line of them in the inbox, where each opens its own alert. Nothing is dropped (R2-1): a
+-- message waits its turn until one that counts it was sent. An alert of severity critical is told by itself, at once.
+create function delivery.escalation_turn(p_n public.notifications, p_channel text, p_now timestamptz,
+                                         out o_cleared boolean, out o_told boolean, out o_wait timestamptz, out o_behind int)
   language sql stable security definer set search_path = public, pg_temp as $$
-  select exists (
-    select 1
-    from public.alerts mine
-    join public.alerts other on other.rule_code = mine.rule_code and other.severity = mine.severity
-    join public.notifications m on m.alert_id = other.id
-    where mine.id = p_n.alert_id and m.kind = 'alert_escalated' and m.recipient_id = p_n.recipient_id and m.id <> p_n.id
+  with mine as (
+    select a.id, a.rule_code, a.severity, a.state from public.alerts a
+    where a.id = p_n.alert_id and a.severity <> 'critical' and p_n.kind = 'alert_escalated' and p_n.actor_id is null
+  ), others as materialized (
+    select m.id, m.created_at, greatest(m.created_at, m.snoozed_until) as ready_at, c.sent_at,
+           coalesce(c.state = 'sending', false) as sending,
+           (m.created_at, m.id) > (p_n.created_at, p_n.id) as newer,
+           -- It can still go out: neither sent nor given up, not seen, its alert not over.
+           c.sent_at is null and (c.state is null or c.state = 'waiting') and m.read_at is null and m.done_at is null
+             and a.state not in ('resolved', 'auto_resolved') and (m.snoozed_until is null or m.snoozed_until <= p_now) as waiting
+    from mine
+    join public.alerts a on a.rule_code = mine.rule_code and a.severity = mine.severity
+    join public.notifications m on m.alert_id = a.id
+    cross join lateral (select case p_channel when 'push' then m.push_state when 'email' then m.email_state else m.whatsapp_state end as state,
+                               case p_channel when 'push' then m.push_sent_at when 'email' then m.email_sent_at else m.whatsapp_sent_at end as sent_at) c
+    where m.recipient_id = p_n.recipient_id and m.kind = 'alert_escalated' and m.actor_id is null and m.id <> p_n.id
       and m.created_at > p_now - interval '8 days' and m.created_at <= p_now
-      and ((m.created_at, m.id) > (p_n.created_at, p_n.id)
-           or case p_channel
-                when 'push' then m.push_state = 'sending' or m.push_sent_at > p_now - interval '1 hour'
-                when 'email' then m.email_state = 'sending' or m.email_sent_at > p_now - interval '1 hour'
-                else m.whatsapp_state = 'sending' or m.whatsapp_sent_at > p_now - interval '1 hour' end));
+  )
+  select mine.state in ('resolved', 'auto_resolved'),
+         -- A newer one was sent while this one was ready, so it counted this one.
+         exists (select 1 from others o where o.newer and o.sent_at >= greatest(p_n.created_at, p_n.snoozed_until)),
+         case when exists (select 1 from others o where o.sending) then p_now + interval '1 minute'
+              when (select max(o.sent_at) from others o) > p_now - interval '1 hour' then (select max(o.sent_at) from others o) + interval '1 hour'
+              when exists (select 1 from others o where o.newer and o.waiting) then p_now + interval '1 minute' end,
+         (select count(*)::int from others o
+          where o.waiting and not o.newer
+            and not exists (select 1 from others s where s.sent_at >= o.ready_at and (s.created_at, s.id) > (o.created_at, o.id)))
+  from mine;
 $$;
-comment on function delivery.escalation_told(public.notifications, text, timestamptz) is
-  'P5-T01 (L-4): a newer escalation of the same rule and severity waits for this person, or one went out on this channel in the last hour.';
+comment on function delivery.escalation_turn(public.notifications, text, timestamptz) is
+  'P5-T01 (L-4, R2-1): for an escalation of an alert that is not critical, on one channel: its alert is over; a newer one of the same rule and severity that was sent has counted it; until when it waits (one an hour); how many older ones it counts when it goes. No row for anything else.';
+
+create function delivery.escalation_title(p_n public.notifications, p_channel text, p_now timestamptz) returns text
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce((
+    select left(p_n.title, 140) || '. ' || t.o_behind || case when t.o_behind = 1 then ' more alert of ' else ' more alerts of ' end || coalesce(r.name, a.rule_code)
+    from delivery.escalation_turn(p_n, p_channel, p_now) t
+    join public.alerts a on a.id = p_n.alert_id
+    left join public.alert_rules r on r.code = a.rule_code
+    where t.o_behind > 0), p_n.title);
+$$;
+comment on function delivery.escalation_title(public.notifications, text, timestamptz) is
+  'P5-T01 (R2-1): the title a message goes out with: its own, and for an escalation that stands for others ". 3 more alerts of Task blocked".';
+
+-- For the digest: escalations that wait for their turn, and those that only a number in another message told of.
+create function delivery.held_escalations(p_person uuid, p_now timestamptz) returns setof uuid
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select m.id
+  from public.notifications m
+  join public.alerts a on a.id = m.alert_id and a.state not in ('resolved', 'auto_resolved')
+  where m.recipient_id = p_person and m.kind = 'alert_escalated' and m.actor_id is null
+    and m.created_at > p_now - interval '31 days' and m.created_at <= p_now
+    and m.read_at is null and m.done_at is null and m.push_sent_at is null and m.email_sent_at is null
+    and ('told_together' in (coalesce(m.push_detail, ''), coalesce(m.email_detail, ''))
+         or (m.push_state is null or m.push_state = 'waiting')
+            and exists (select 1 from delivery.escalation_turn(m, 'push', p_now) t where t.o_told or t.o_wait is not null)
+         or (m.email_state is null or m.email_state = 'waiting')
+            and exists (select 1 from delivery.escalation_turn(m, 'email', p_now) t where t.o_told or t.o_wait is not null));
+$$;
+comment on function delivery.held_escalations(uuid, timestamptz) is
+  'P5-T01 (R2-1): unread escalations of open alerts that went out on no channel by themselves: they wait for their turn, or another message counted them. delivery.held_back lists them.';
 revoke all on function delivery.system_sent_to(text, uuid, uuid, timestamptz, boolean),
-  delivery.escalation_told(public.notifications, text, timestamptz) from public, anon, authenticated, service_role;
+  delivery.escalation_turn(public.notifications, text, timestamptz), delivery.escalation_title(public.notifications, text, timestamptz),
+  delivery.held_escalations(uuid, timestamptz) from public, anon, authenticated, service_role;
+
+select pg_temp.patch_p5t01('delivery.held_back(uuid,timestamptz)',
+'    and (m.push_detail in (''rate_limited'', ''actor_limited'') or m.email_detail in (''rate_limited'', ''actor_limited'')
+         or m.whatsapp_detail in (''rate_limited'', ''actor_limited''))',
+'    and m.id in (
+      select x.id from public.notifications x
+      where x.recipient_id = p_person and x.read_at is null and x.done_at is null
+        and (x.push_detail in (''rate_limited'', ''actor_limited'') or x.email_detail in (''rate_limited'', ''actor_limited'')
+             or x.whatsapp_detail in (''rate_limited'', ''actor_limited''))
+      union
+      select h from delivery.held_escalations(p_person, p_now) h)');
+select pg_temp.patch_p5t01('delivery.claim(timestamptz,integer,text[])', 'title := n.title;',
+  'title := delivery.escalation_title(n, c, p_now);');
 
 select pg_temp.patch_p5t01('delivery.plan(public.notifications,text,timestamptz)',
+'  v_base timestamptz := p_n.created_at;', '  v_base timestamptz := p_n.created_at;
+  v_turn record;',
 '  o_action := ''skip'';
   if p_n.group_key is not null
      and delivery.recent_to(', '  o_action := ''skip'';
-  if p_n.kind = ''alert_escalated'' and p_n.actor_id is null and delivery.escalation_told(p_n, p_channel, p_now) then
-    o_detail := ''grouped'';
-    return;
+  if p_n.kind = ''alert_escalated'' then
+    select * into v_turn from delivery.escalation_turn(p_n, p_channel, p_now);
+    if v_turn.o_cleared or v_turn.o_told then
+      o_detail := case when v_turn.o_cleared then ''cleared'' else ''told_together'' end;
+      return;
+    elsif v_turn.o_wait is not null then
+      o_action := ''hold'';
+      o_detail := ''grouped'';
+      o_due := v_turn.o_wait;
+      return;
+    end if;
   end if;
   if p_n.group_key is not null
      and delivery.recent_to(',

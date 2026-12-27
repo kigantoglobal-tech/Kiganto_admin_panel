@@ -534,3 +534,15 @@ The database half of the P5-T01 review (`P5-T01-security-db.md`). One new migrat
 
 - `web/src/types/database.ts` has `audit_config_entries` by hand; regenerate it.
 - The browser tests were not run. PostgREST itself was not asked for an estimate.
+
+## P5-T01, second look: R2-1 and R2-2
+
+- **R2-1.** `delivery.escalation_told` is gone; `delivery.escalation_turn` decides for one escalation on one channel. In `20261227002000`, which was not merged.
+  - A newer escalation counts only when it was sent, or can still go out: not read, not done, not given up, its alert not over.
+  - A grouped one is held, not skipped, until an hour after the last one that was sent. Then the newest goes out for all that wait: "Escalated: ... 3 more alerts of Task blocked too long" (`delivery.escalation_title`, set in `delivery.claim`). One alone goes out as itself. When the message fails for good or is read before it goes, the next one takes its place.
+  - Those that a sent message counted are skipped as `told_together`; one whose alert is over by its turn as `cleared`.
+  - An alert of severity critical is never grouped or held. The ceilings did not change.
+  - `delivery.held_back` lists the escalations that still wait at the digest, and those that only a number told of.
+- **R2-2.** `access/06` counts the rows of `audit_config_entries` itself.
+- **Tests.** `delivery/05_round3` 84 (the review's four cases, two waiting ones as one message, a message that fails for good, an alert that is over, the digest). delivery/, alerts/, notifications/ and `access/06` run on 153 migrations: 39 files, all pass. Three mutants on the database, all caught: a newer one that was read counts (5 tests), critical alerts are grouped (1), a grouped one is skipped within the hour (10).
+- No function that can be called through the API changed, so the types stay as they are. The other test folders were not run again.

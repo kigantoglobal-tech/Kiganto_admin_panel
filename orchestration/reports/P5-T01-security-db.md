@@ -158,4 +158,103 @@ Ten test files on a fresh database: 479 tests, all pass (`access/02`, `access/05
 - The real sign-in service, PostgREST, Realtime and Storage. Grants of the hosted project should be compared once with the table above after the first deploy.
 - The full test suite: it runs in CI.
 
+(First look: FAIL.)
+
+# Second look
+
+Head c4e0d294, 27 December 2026, 153 migrations on a fresh private database, removed afterwards. Only the fixes were checked. The fixes are in `20261227002000_40_security_fixes.sql` (called "40" below) and `20261227001100_35c_founder_decisions.sql`.
+
+**Result: FAIL, for one thing, R2-1.** M-1 and everything about access and the audit log are closed. The new grouping of escalations can drop the only push, email and digest line about an alert that somebody must act on. It is a delivery fault, not an access fault. It counts as FAIL here because the check asked for exactly this, and because the fix brought it in: before it, those messages went out. My own proposal for L-4 ("one per group; the inbox keeps all") was the wrong one.
+
+| Item | Result |
+|---|---|
+| M-1, time zone | closed |
+| HR approval, leavers and stale requests | right |
+| M-2, ceilings | closed |
+| Grouping of escalations (L-4) | **R2-1, Medium, delivery** |
+| L-1, L-2 audit log | closed |
+| L-3, L-5, L-7, L-8 | closed |
+| L-6, notice and leave | open user question, marked in docs/04 |
+
+## R2-1 (Medium, delivery): a grouped escalation is dropped for good
+
+**Where.** 40:74 `delivery.escalation_told`, and 40:98 in `delivery.plan`. An escalation is skipped with `grouped` when a newer one of the same rule and severity exists, or when one went out in the last hour. A skip is final. The digest lists only what was held back as `rate_limited` or `actor_limited`, and its alerts section lists only alerts the reader owns; an escalation goes to somebody who is not the owner.
+
+**Run, with `delivery.claim` and set times:**
+
+| Case | What went out |
+|---|---|
+| Alerts 1 and 2 of one rule escalate a second apart. Alert 2 is cleared or read before the job runs | nothing for either: 1 is `grouped` behind 2, 2 is `read` |
+| Alert 3 goes out at 15:01. Alert 4, another record of the same rule, escalates at 15:10 | nothing for 4, not five hours later and not in the next digest |
+| Two at night in quiet hours, the newer one read in the inbox at 7:00 | nothing in the morning for the older one |
+| Critical spend cap of two brands ten minutes apart (`alerts.tell_ads_head` uses the same kind) | the Digital Marketing Head gets no email about the second brand |
+
+The inbox line stays in all cases. `delivery/05_round3` pins the second case as intended ("another one within the hour waits in the inbox").
+
+**Smallest fix, tried on the database:**
+
+- A newer one counts only if it still can go out or went out: on this channel it was sent, or it is waiting or being sent and is neither read nor done.
+- When one went out within the last hour, **hold** until that hour is over instead of skipping (`o_action := 'hold'`, `o_due` = last sent + 1 hour).
+
+With both, all four cases send what was missing, and seven escalations at once still make one push and one email. Not tried: the ones grouped behind a newer message should also be in the digest, because the message that goes out names one alert only. Add `grouped` of the kind `alert_escalated` to `delivery.held_back`.
+
+## 1. M-1
+
+- **My two ways, again.** With the setting's day at 26 December (Honolulu, Pago Pago), the person added as HR after their last day is an Employee without access. The HR person who left yesterday has no access and reads 0 private records.
+- **A setting that is a day ahead or a day behind.** Kiritimati is a day ahead only after 15:30 India time, so `work.local_date` itself was moved by a day each way. Nobody added under it became HR.
+- **All access, one fingerprint.** For 22 people: role, visible brands, contracts, tasks, projects, people, leave, invoices and private records, units and departments, who they cover for, which brands they may edit. With a leaver of yesterday, a last day today, and covers that ended yesterday, end today and start tomorrow. The same under all four zones. As a control, moving `private.today()` by a day changes it.
+- **By query, not from the builder's list.** No policy and no view reads the setting. Every function that compares `exit_on`, a cover's days or `brand_members.to_date` to decide access uses `private.today()`. Grants of units, departments, brands and projects end at a time (`expires_at > now()`).
+
+What still follows the setting where a right hangs on a day. None of it opens a record that was closed, except `team_away` by a day or so; accepted:
+
+| Function | What moves by a day |
+|---|---|
+| `private.guard_leave_requests` | when a person may no longer cancel their own approved leave |
+| `public.team_away` | how far back approved leave is shown (about a month) |
+| `public.remove_holiday`, `private.sow_from_file` | the limits of 7 and 30 days for taking something back |
+| `private.guard_daily_updates` | which day an update may be submitted for |
+| `private.on_brand_now` | only the onboarding checklist and its alert |
+
+## 2. The HR approval
+
+| Tried as the Business Head | Result |
+|---|---|
+| Added after the last day, then the exit day removed (directly and with `set_person_exit`) | Employee, no request; asking for HR then makes one |
+| The same, with a new exit day and HR in one write | Employee, request waits |
+| HR for somebody still away | refused: bring them back first |
+| Added with the last day today | Employee, request waits |
+| A leaver the Founder added as HR, exit day moved ahead | Employee, request waits |
+| Request waits, the last day passes, the Founder approves the stale request, then brought back | HR without access while away; back as Employee, and a new request waits |
+| Request waits, the person is marked as left, the Founder approves | refused: the request ended by itself |
+
+## 3. The ceilings
+
+- After 60 pushes written by people, a High system alert and a third person's critical escalation go out. System items stop at 60 pushes and 40 emails of their own, and High ones are not held back by normal ones (`delivery/05_round3`, 68 tests).
+- A person's critical items: 5 an hour to one recipient, as before.
+
+## 4. The audit log
+
+- `select before`, `select *`, a filter on `after`, sorting by `before` and `to_jsonb` of the row: refused for the Founder, the Business Head, the Portal Admin, HR, an employee and a leaver. The other columns answer as before.
+- `config_changes` and `audit_config_entries`: rows for the Founder, the Business Head and the Portal Admin; none for the other 11 roles and a leaver; none for another table or for null.
+- `documents_complete` reads `[masked]` or `[masked, changed]`, old entries too. Which field changed is still visible; fine.
+- 18,021 calls each as the Founder, the Business Head and the Portal Admin: no function fails on the closed columns. The audit page was read, not run.
+
+## 5. The Lows
+
+- **L-3:** the estimate for Founder-only requests is now half of all rows, whatever the truth is. The estimate of all rows stays; accepted, as docs/04 says.
+- **L-5:** the 21st waiting request is refused, in one statement and as a Founder-only one; HR can still answer at the limit. The 51st guest is refused on a direct insert, and when a person's line is turned into a guest's. Cancelling and asking again starts a new 20; accepted.
+- **L-7:** an employee gets the same refusal for a sheet without an approver, a draft and an unknown id. **L-8:** in `access/05`.
+- **R2-2 (Low, test only):** `audit_config_entries` without its check passes `access/06`, because line 32 joins `audit_log`, which hides the rows itself. Count the function's own rows instead.
+
+## Tests and mutants
+
+17 files, 1,053 tests, all pass: `access/02`, `05`, `06`; `rls/00` to `03`, `23`, `45`; `helpers/00`; `auth/auth_hook`; `delivery/04`, `05`, `qa_p1t12_r3_probes`; `calendar/01`; `handover/01`; `triggers/audit`.
+
+| Mutant | Caught |
+|---|---|
+| Somebody added as HR after their last day stays HR | yes, `access/05`, 2 tests |
+| `audit_config_entries` without `can_see_audit_row` | no (R2-2) |
+
+Not checked: the real sign-in, API and realtime services, and the full suite, as in the first look. After R2-1 only `delivery.plan` and its helper need another look.
+
 FAIL

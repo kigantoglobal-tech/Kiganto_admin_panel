@@ -29,7 +29,7 @@ select is((select string_agg(distinct pg_temp.as_p(n, q), ' ') from unnest(array
 select is(pg_temp.as_p(n, 'select (count(*) > 0)::text from public.audit_log'), 'true', 'the entries are there for ' || n) from unnest(array[1, 2, 14]) n;
 select is(pg_temp.as_p(n, 'select string_agg((after ->> ''value'') || '' '' || (before ->> ''value''), '', '' order by id desc) from public.config_changes(''settings'') where key = ''daily_update_cutoff'''), x, 'the changes of a setting, for ' || n)
 from (values (1, '19:00 19:15, 19:15 19:00'), (2, '19:00 19:15, 19:15 19:00'), (14, '19:00 19:15, 19:15 19:00'), (11, null), (10, null)) v(n, x);
-select is(pg_temp.as_p(n, 'select count(*) from public.audit_config_entries(''settings'', ''daily_update_cutoff'') e join public.audit_log l on l.id = e'), x, 'its entries by the key, the seed''s and the two changes, for ' || n)
+select is(pg_temp.as_p(n, 'select count(*) from public.audit_config_entries(''settings'', ''daily_update_cutoff'')'), x, 'its entries by the key, the seed''s and the two changes, for ' || n)
 from (values (1, '3'), (2, '3'), (14, '3'), (11, '0'), (10, '0')) v(n, x);
 select is(pg_temp.as_p(1, 'select count(*) from public.audit_config_entries(''people'', ''x'')') || pg_temp.as_p(1, 'select count(*) from public.config_changes(''people'')'), '00', 'neither function reads another table');
 

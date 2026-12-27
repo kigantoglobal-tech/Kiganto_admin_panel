@@ -84,3 +84,45 @@ Not run: Deno (`_shared/render.test.ts` has a new assertion), Playwright, a buil
 - Web, also touched by other branches: `components/threads/{model,data}.ts`, `PopoverProvider.tsx`, `admin/settings/_lib/settings.ts`.
 - e2e: steps in `f08-tasks` and `f09-f22-registers`; `f08-tasks` and `qa-p1t14-pages` also remove their notifications.
 - Docs: 02 (F8, F9, F22, job table), 03 §5 and §6, runbook, training (everyone, employee, team_lead).
+
+## Fix round (28 Dec 2026)
+
+After P5-round2-functions-review (F-6, F-7, F-8) and the browser test f08. One new migration, `20261227175000_46_message_fixes.sql`; shared functions are patched in place.
+
+| What | Now |
+|---|---|
+| F-6 | A stop is over when tasks are made for all days ahead, also with a known last day, so the next stop is told. A stop that is only "after the last day" is told once, also for monthly work with nights on which nothing falls behind that day. New: a client who is back from a pause when the last day is only days away is a new stop as well. For that `private.recurring_stops` has a column `after_last_day`. "After the last day" and then "the client has left" stay one stop |
+| F-7, reviewer | While work waits, whoever has to review it now is told when the reviewer is taken off or changed, or the department changes. Not when it is the same person as before, and not the person who made the change |
+| F-7, decision | A deferred decision that is handed on tells the new decider ("It is deferred until ..."). A decision that is opened again tells its decider |
+| F-8 | Leaving draft counts as giving the task out: no "Due soon" when that was less than 24 hours before |
+| Nobody hears of work handed in | `private.review_goes_to`: reviewer; department's lead; whoever gave the task; the owner of the alert `task_review_waiting` and the Team Lead step of its ladder; head of the unit; Business Head. The first with a login. From whoever gave the task on, only somebody who could approve it (`private.could_approve_task`, the question Home asks for "work to review", asked through `threads.person_sees`, which stays the only function that switches claims). Never the assignee or the person who hands it in |
+| Times | `work.page_time` and `work.page_day` write "Fri 5 Mar, 6:30 pm", with the year when it is another one, as `lib/format.ts`. Used in every task and decision message and in the text of the handoff alert |
+
+Decisions:
+- A reviewer who is named but has no login or has left is passed over in the same way; before, nobody heard of that either.
+- When the lead hands work in for somebody, the next one up is told. That was listed as a gap above.
+- The other alerts (`alerts.at_text`) still write 15:00. They belong to all alert rules and I left them.
+- The alert `task_review_waiting` itself is unchanged: it still goes to a lead without a login and then upwards.
+- e2e `f08-tasks` keeps its named reviewer: another spec may link the seeded lead at the same time, so the other way is tested in pgTAP only.
+
+Tests: `notifications/04_message_fixes` (43, new); `02_task_messages` has the new way of writing times. Without the fix 16 fail on what they check, and 8 more only because the new functions were empty stand-ins there. Among the 16: 7 (nobody told), 24 (reviewer taken off), 28 (deferred decision), 33 (draft) and 37 (second stop). Mutants:
+```
+1 anybody with a login is told                  not ok 11, 18
+2 a stop ends whenever nothing was left out     not ok 39, 40, 41, 42
+3 told again though the same person reviews     not ok 25
+4 back for the last days is not a new stop      not ok 42
+```
+
+Runs (kdb `ntf`, removed; one file after another):
+```
+notifications, delivery, triggers, alerts, threads, handover, schema, rls/01, kpis/06_home
+kdb summary: files=107 tests=9114 failed_files=1     threads/08_claims #2
+```
+That failure was right: my first version switched claims in a function of its own, and only `threads.person_sees` may do that. Now it is asked through it, with the type `task_approval` in `can_see_thread_record`. Then a fresh database (169 migrations):
+```
+notifications, threads, delivery/08*, triggers/work_tasks + tasks_handoffs_p5, alerts/02 05 90, rls/01, handover/02
+kdb summary: files=26 tests=933 failed_files=1       threads/01_shape #24
+```
+`threads/01_shape` #24 lists the callers of `threads.person_sees`. I added `private.could_approve_task` to that list: the people it is asked about are worked out by the task trigger, and nobody signed in may call it. **Please have the security reviewer look at this one line.** After that `threads/01_shape`, `rls/03_policy_shape_t04`, `alerts/08_round3`, `alerts/qa_r3_recheck` and `triggers/daily_update_lines` were run on the same database: `files=5 tests=265 failed_files=0`.
+The mutants above ran on the first version; mutant 1 is the same line in both.
+Web: `internal-links` and `recurrence` 31 passed; `scheduled-jobs` 7 passed. No web file changed.

@@ -221,10 +221,10 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - **What every task gets** (all optional): the client, the instructions (the task's description) and a due time in India. Without a time a task is due at the end of the working day. The time must be within the office hours when it is saved; if these change later, a time outside them moves to their start or end.
   - **First day:** no task is made for a day before it. Days that are over are never made up for, so a first day in the past changes nothing.
   - **The client:** whoever saves it names a client they may file tasks for and who has not left (`guard_task_templates`). Every night `private.recurring_client` asks again, now for the lead, who gets the tasks: the work goes on when its writer leaves.
-  - **When the client cannot be used** (left, paused, no contract any more, or the lead does not have this client), and for days after the client's known last day, no task is made. The page says why. The lead gets one notification per stop, and so does the Business Head or the Founder if they wrote it. It goes on by itself when the client does.
+  - **When the client cannot be used** (left, paused, no contract any more, or the lead does not have this client), and for days after the client's known last day, no task is made. The page says why. The lead gets one notification per stop, and so does the Business Head or the Founder if they wrote it. A client who goes on and stops again is a new stop. It goes on by itself when the client does.
   - **Handing it on:** the lead gets the tasks and gives one to somebody else ("Hand the task to somebody else"), with a reviewer, until the work starts. The due time stays. If they accepted it themselves first, somebody else approves it.
   - **A change** holds from the next night. Tasks already made, up to 7 days ahead, stay.
-- **Messages** ([03 §6](03-remarks-alerts-notifications.md)): the new assignee when a task is given to them; the reviewer (else the department's lead) when work is handed in; the assignee when changes are asked for, when it is approved, and 24 hours before it is due. New recurring tasks and imported ones come without a message.
+- **Messages** ([03 §6](03-remarks-alerts-notifications.md)): the new assignee when a task is given to them; the reviewer (else the department's lead, else whoever gave the task or the next one up who can approve it) when work is handed in; the assignee when changes are asked for, when it is approved, and 24 hours before it is due. New recurring tasks and imported ones come without a message.
 - **Alerts:** `task_overdue`, `task_blocked`, `task_review_waiting`, `capacity_overload`.
 - **KPIs:** TL-01 to TL-06, EMP-01 to EMP-05, and the department scorecards.
 
@@ -464,7 +464,7 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 - Decided items can create follow-up tasks (`source = decision`): **Create follow-up task** on the decision, for whoever reads it and files tasks. The task names the decision and the decision lists its tasks.
 - **Deferring** asks for the new day. When it is over, `decision_overdue` speaks again.
 - Two people who have the same decision open do not overwrite each other: the second one is told that it changed.
-- **Messages:** the decider is told at once when a decision is raised for them or handed to them (`decision_needed`).
+- **Messages:** the decider is told at once when a decision is raised for them, handed to them (also a deferred one) or opened again (`decision_needed`).
 - **Alerts:** `decision_overdue`.
 - **KPIs:** FND-06, BH-06.
 

@@ -171,6 +171,30 @@ export function dueDay(day: string, offset: number, works: Works): string {
   return due;
 }
 
+/** What stops recurring work, or will: public.recurring_stops, the job's own question. */
+export interface Stop {
+  /** left, paused, ended, reach or hidden; null: only the last day is known. */
+  reason: string | null;
+  /** The client's last day: nothing is made for a day after it. */
+  lastDay: string | null;
+}
+
+/** Why nothing is created for the client, after "Nothing is created: ". */
+export function stopText(reason: string, lead: string): string {
+  switch (reason) {
+    case "left":
+      return "the client has left. Choose another client, or switch it off";
+    case "paused":
+      return "the client is paused. It goes on by itself when the client does";
+    case "ended":
+      return "the client's contract is over. It goes on by itself with a new one";
+    case "reach":
+      return `${lead} does not have this client. Choose another client, or see that the department works for it`;
+    default:
+      return "the client is not active now";
+  }
+}
+
 /** The next dates of a rule, the first day included. Empty when the job makes nothing of it. */
 export function nextDates(
   rule: string | null,

@@ -77,6 +77,11 @@ const WORKER: Person = {
 const TITLE = "E2E14 write the March caption set";
 /** Recurring work of this file; every name starts so. */
 const RECURRING = "E2E14 weekly tracking check";
+/** Its client: the lead of the fixtures and the lead of the department have it. */
+const CLIENT = {
+  id: "e2e14000-0000-4000-8000-0000000000b1",
+  name: "E2E14 client",
+};
 
 async function ensureTestAccount(request: APIRequestContext, email: string) {
   const response = await request.post(`${SUPABASE_URL}/auth/v1/signup`, {
@@ -162,8 +167,10 @@ function removeTaskData() {
      delete from public.task_events where task_id in (
        select id from public.tasks where template_id in (select id from e2e14_templates));
      delete from public.tasks where template_id in (select id from e2e14_templates);
-     delete from public.task_templates where id in (select id from e2e14_templates);`,
-    { lead: LEAD.person, worker: WORKER.person },
+     delete from public.task_templates where id in (select id from e2e14_templates);
+     delete from public.brand_members where brand_id = :'client'::uuid;
+     delete from public.brands where id = :'client'::uuid;`,
+    { lead: LEAD.person, worker: WORKER.person, client: CLIENT.id },
   );
 }
 
@@ -458,6 +465,16 @@ test.describe("F8 tasks", () => {
     for (const who of [LEAD, WORKER]) unlink(who);
     addFixture(LEAD);
     addFixture(WORKER);
+    localSql(
+      `insert into public.brands (id, slug, name, kind, status, account_manager_id)
+       select :'client', 'e2e14-client', :'name', 'client', 'active', p.id
+       from public.people p where p.role = 'account_manager' order by p.id limit 1;
+       insert into public.brand_members (brand_id, person_id, role_on_brand)
+       select :'client', x.id, 'team_lead' from (
+         select :'lead'::uuid as id
+         union select d.lead_person_id from public.departments d where d.code = 'social_media') x;`,
+      { client: CLIENT.id, name: CLIENT.name, lead: LEAD.person },
+    );
     const lead = await newPage(browser);
     await signInAndLink(lead, request, LEAD);
 
@@ -474,6 +491,22 @@ test.describe("F8 tasks", () => {
     await expect(form.getByText("Choose at least one day.")).toBeVisible();
     await expect(form.getByLabel("Name (required)")).toHaveValue(RECURRING);
     await form.getByRole("checkbox", { name: "Tuesday" }).check();
+    // With its client and instructions. The database refuses a time at night.
+    await form
+      .getByLabel("Brand (optional)")
+      .selectOption({ label: CLIENT.name });
+    await form
+      .getByLabel("Instructions (optional)")
+      .fill("E2E14 open the sheet");
+    await form.getByLabel("Due time (optional)").fill("23:00");
+    await form.getByRole("button", { name: "Add recurring work" }).click();
+    await expect(
+      form.getByText(/^Choose a time in the working day/),
+    ).toBeVisible();
+    await expect(form.getByLabel("Instructions (optional)")).toHaveValue(
+      "E2E14 open the sheet",
+    );
+    await form.getByLabel("Due time (optional)").fill("15:00");
     await form.getByRole("button", { name: "Add recurring work" }).click();
     await expect(lead.getByText(/^Added[.]/)).toBeVisible();
     const id = localSql(
@@ -487,6 +520,12 @@ test.describe("F8 tasks", () => {
         { id, lead: LEAD.person },
       ),
     ).toBe("FREQ=WEEKLY;BYDAY=TU true true");
+    expect(
+      localSql(
+        `select (brand_id = :'client') || ' ' || due_time || ' ' || instructions from public.task_templates where id = :'id';`,
+        { id, client: CLIENT.id },
+      ),
+    ).toBe("true 15:00:00 E2E14 open the sheet");
 
     // 2. Changed over a newer row: refused, and what was typed stays.
     await lead.getByRole("link", { name: `Change ${RECURRING}` }).click();
@@ -521,12 +560,30 @@ test.describe("F8 tasks", () => {
        select string_agg(day, ' ' order by day) from (
          select distinct to_char(t.due_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD') as day
          from public.tasks t where t.template_id = :'id' order by 1 limit 3) d;
+       select string_agg(distinct (t.brand_id = :'client') || ' ' || t.description || ' '
+                                  || to_char(t.due_at at time zone 'Asia/Kolkata', 'HH24:MI'), ', ')
+       from public.tasks t where t.template_id = :'id';
        rollback;`,
-      { id },
+      { id, client: CLIENT.id },
     );
-    // Every working day, due the same day: the due days are the dates.
-    expect(made).toBe(`t\n${shown}`);
+    // Every working day, due the same day: the due days are the dates. Each has the client, the instructions and the time.
+    expect(made).toBe(`t\n${shown}\ntrue E2E14 open the sheet 15:00`);
     expect(shown?.split(" ")).toHaveLength(3);
+
+    // A paused client stops it, and the page says so until the client goes on.
+    const client = (status: string) =>
+      localSql(
+        `update public.brands set status = :'status'::public.brand_status where id = :'client';`,
+        { status, client: CLIENT.id },
+      );
+    client("paused");
+    await lead.reload();
+    await expect(
+      card.getByText(/^Nothing is created: the client is paused/),
+    ).toBeVisible();
+    client("active");
+    await lead.reload();
+    await expect(card.getByText(/next dates/)).toBeVisible();
 
     // 4. Off and on again.
     const active = () =>

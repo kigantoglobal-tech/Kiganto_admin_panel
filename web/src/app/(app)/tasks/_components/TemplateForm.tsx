@@ -18,7 +18,7 @@ import {
 } from "@/app/(app)/brands/_components/Filled";
 import { Button } from "@/components/ui/button";
 import { enumLabel, ENUM_VALUES, roleLabel } from "@/lib/enums";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatTime } from "@/lib/format";
 import { addDays } from "@/app/(app)/updates/_lib/dates";
 import type { Option } from "../_lib/data";
 import {
@@ -26,6 +26,8 @@ import {
   LAST_DAY,
   nextDates,
   recurrenceText,
+  type Stop,
+  stopText,
   type Weekday,
   WEEKDAYS,
 } from "../_lib/recurrence";
@@ -34,6 +36,8 @@ import {
   draftRule,
   MOST_TASKS,
   NEW_TASK,
+  NO_DAY,
+  NO_TIME,
   REVIEWER_ROLES,
   startOf,
   type TaskDraft,
@@ -42,7 +46,7 @@ import {
   type TemplateStart,
   type When,
 } from "../_lib/template-schema";
-import type { Lead } from "../_lib/templates";
+import type { BrandOption, Lead, OfficeHours } from "../_lib/templates";
 import { saveTemplate, switchTemplate } from "../template-actions";
 import { Field, FormMessage, INPUT } from "./BlockerForms";
 
@@ -51,13 +55,21 @@ const DATES = Array.from({ length: 31 }, (_, i) => i + 1);
 
 // ------------------------------------------------------------------ next dates
 
+/** "15:00" or "15:00:00" as people read it: "3:00 pm". */
+export const timeWords = (time: string) =>
+  formatTime(`2027-01-01T${time.slice(0, 5)}:00+05:30`);
+
 /**
  * The next three dates of a rule and who gets the tasks. The nightly job of
- * tonight starts with tomorrow, so that is where this starts.
+ * tonight starts with tomorrow, so that is where this starts, or with the
+ * first day.
  */
 export function NextDates({
   rule,
   offset,
+  time = null,
+  startsOn = null,
+  stop = null,
   lead,
   holidays,
   today,
@@ -65,19 +77,40 @@ export function NextDates({
   rule: string | null;
   /** Working days until the first task is due. */
   offset: number;
+  /** When it is due on its day; null: at the end of it. */
+  time?: string | null;
+  startsOn?: string | null;
+  /** The client stops it, or has a last day. */
+  stop?: Stop | null;
   lead: Lead;
   holidays: readonly string[];
   today: string;
 }) {
-  if (lead.problem)
+  const problem =
+    lead.problem ?? (stop?.reason ? stopText(stop.reason, lead.name) : null);
+  if (problem)
     return (
       <p className="text-status-attention" data-next-dates="none">
-        Nothing is created: {lead.problem}.
+        Nothing is created: {problem}.
       </p>
     );
   const works = { weekdays: lead.weekdays, holidays: new Set(holidays) };
-  const dates = nextDates(rule, addDays(today, 1), works);
-  if (dates.length === 0) return null;
+  const tomorrow = addDays(today, 1);
+  const all = nextDates(
+    rule,
+    startsOn && startsOn > tomorrow ? startsOn : tomorrow,
+    works,
+  );
+  const last = stop?.lastDay ?? null;
+  const dates = last ? all.filter((day) => day <= last) : all;
+  if (all.length === 0) return null;
+  const end = last ? (
+    <p className="text-status-attention">
+      The client&apos;s last day is {formatDate(last)}. Nothing is created for a
+      day after it.
+    </p>
+  ) : null;
+  if (dates.length === 0) return <div data-next-dates="none">{end}</div>;
   return (
     <div data-next-dates={dates.join(" ")}>
       <p>For {lead.name}, the next dates:</p>
@@ -87,11 +120,16 @@ export function NextDates({
           return (
             <li key={day}>
               {formatDate(day)}
-              {due === day ? "" : `, due ${formatDate(due)}`}
+              {due === day
+                ? time
+                  ? `, due at ${timeWords(time)}`
+                  : ""
+                : `, due ${formatDate(due)}${time ? ` at ${timeWords(time)}` : ""}`}
             </li>
           );
         })}
       </ul>
+      {end}
     </div>
   );
 }
@@ -137,6 +175,12 @@ interface Props {
   teams: readonly Option[];
   /** null: could not be loaded. */
   services: readonly Option[] | null;
+  /** Clients this person may name; null: could not be loaded. */
+  brands: readonly BrandOption[] | null;
+  /** null: not known here. */
+  hours: OfficeHours | null;
+  /** What stops the stored template now. */
+  stop: Stop | null;
   leads: Readonly<Record<string, Lead>>;
   holidays: readonly string[];
   today: string;
@@ -149,6 +193,10 @@ const NOTHING: TemplateStart = {
   service_id: null,
   recurrence: null,
   items: [],
+  brand_id: null,
+  instructions: null,
+  due_time: null,
+  starts_on: null,
   version: "",
 };
 
@@ -169,6 +217,9 @@ function Fields({
   template,
   teams,
   services,
+  brands,
+  hours,
+  stop,
   leads,
   holidays,
   today,
@@ -205,6 +256,21 @@ function Fields({
     event.preventDefault();
     // A second press before the button is off is not a second save.
     if (busy.current) return;
+    // Half a date or time reads as empty, and would be saved as none.
+    const form = event.currentTarget as HTMLFormElement;
+    const half = (id: string) =>
+      form.querySelector<HTMLInputElement>(`#${id}`)?.validity.badInput;
+    const fields: Record<string, string> = {
+      ...(half("template-time") ? { time: NO_TIME } : {}),
+      ...(half("template-start") ? { start: NO_DAY } : {}),
+    };
+    if (Object.keys(fields).length > 0) {
+      setState({
+        fields,
+        error: "Nothing was saved. Check the marked fields.",
+      });
+      return;
+    }
     busy.current = true;
     const input: TemplateInput = {
       id: start?.id ?? null,
@@ -215,6 +281,10 @@ function Fields({
       when: draft.when as Exclude<When, "">,
       days: draft.days,
       date: draft.date,
+      brand: draft.brand,
+      instructions: draft.instructions,
+      time: draft.time,
+      start: draft.start,
       tasks: draft.tasks.map(({ from, title, effort, offset, reviewer }) => ({
         from,
         title,
@@ -245,6 +315,17 @@ function Fields({
   const rule = draftRule(draft, start?.recurrence ?? null);
   const keeps = start !== null && draftOf(start).when === "kept";
   const date = Number(draft.date);
+  const brand = brands?.find((b) => b.id === draft.brand);
+  // For the stored client and department the database has said it; a new
+  // choice is looked at tonight, but a paused client can be told already.
+  const stopNow: Stop | null = !draft.brand
+    ? null
+    : template?.brand_id === draft.brand &&
+        template.department_id === draft.department
+      ? stop
+      : brand?.paused
+        ? { reason: "paused", lastDay: null }
+        : null;
 
   return (
     <form
@@ -313,6 +394,50 @@ function Fields({
           </select>
         </Field>
       </div>
+
+      <Field
+        id="template-brand"
+        label="Brand (optional)"
+        error={errors.brand}
+        hint={
+          brands === null
+            ? "The brands could not be loaded. The one it has stays."
+            : "The client the tasks are for. The lead of the department must have this client too, or nothing is created."
+        }
+      >
+        <select
+          id="template-brand"
+          value={draft.brand}
+          onChange={(e) => set({ brand: e.target.value })}
+          className={WIDE}
+        >
+          <option value="">No brand (internal)</option>
+          {draft.brand && !brand ? (
+            <option value={draft.brand}>The brand it has now</option>
+          ) : null}
+          {(brands ?? []).map((option) => (
+            <option key={option.id} value={option.id}>
+              {option.label}
+              {option.paused ? " (paused)" : ""}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field
+        id="template-instructions"
+        label="Instructions (optional)"
+        error={errors.instructions}
+        hint="Every task gets a copy. Everybody in the department can read them here."
+      >
+        <textarea
+          id="template-instructions"
+          rows={4}
+          maxLength={2000}
+          value={draft.instructions}
+          onChange={(e) => set({ instructions: e.target.value })}
+          className={WIDE}
+        />
+      </Field>
 
       <Field
         id="template-when"
@@ -415,6 +540,41 @@ function Fields({
           </select>
         </Field>
       ) : null}
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Field
+          id="template-start"
+          label="First day (optional)"
+          error={errors.start}
+          hint="Nothing is created for a day before it. Days that are over are never made up for."
+        >
+          <input
+            id="template-start"
+            type="date"
+            value={draft.start}
+            onChange={(e) => set({ start: e.target.value })}
+            className={WIDE}
+          />
+        </Field>
+        <Field
+          id="template-time"
+          label="Due time (optional)"
+          error={errors.time}
+          hint={`India time${
+            hours
+              ? `, from ${timeWords(hours.start)} to ${timeWords(hours.end)}`
+              : ", within the office hours"
+          }. Empty: the end of the working day.`}
+        >
+          <input
+            id="template-time"
+            type="time"
+            value={draft.time}
+            onChange={(e) => set({ time: e.target.value })}
+            className={WIDE}
+          />
+        </Field>
+      </div>
 
       <section
         aria-labelledby="template-tasks-heading"
@@ -562,8 +722,8 @@ function Fields({
           </div>
         ) : null}
         <p className="text-muted-foreground text-xs">
-          Each task is due at the end of the working day. It starts without a
-          brand or a brief: whoever gets it adds them on the task.
+          Every task gets the brand, the instructions and the due time from
+          above.
         </p>
       </section>
 
@@ -582,6 +742,9 @@ function Fields({
             <NextDates
               rule={rule}
               offset={Number(draft.tasks[0]?.offset) || 0}
+              time={draft.time || null}
+              startsOn={draft.start || null}
+              stop={stopNow}
               lead={lead}
               holidays={holidays}
               today={today}

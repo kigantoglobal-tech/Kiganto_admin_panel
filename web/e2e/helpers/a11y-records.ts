@@ -312,6 +312,10 @@ export const RECORDS: readonly (readonly [
       department_id: dept("social_media"),
       items: '[{"title": "E2E86 draft the report"}]',
       recurrence: "FREQ=MONTHLY;BYMONTHDAY=25",
+      brand_id: FOODS,
+      instructions: `${LONG} instructions`,
+      due_time: "15:00",
+      starts_on: "2027-01-01",
       // Off: the nightly job must file nothing from it.
       active: false,
     },

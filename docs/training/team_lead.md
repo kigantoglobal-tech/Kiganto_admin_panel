@@ -22,7 +22,7 @@ Read [For everyone](everyone.md) first. You run a department: its people, its wo
 
 **7. Quality.** You do QC on posts (**Pass QC**) and the internal review of Studio items, but never on what you worked on yourself.
 
-**8. Work that comes back.** **Tasks**, **Recurring work**, **Add recurring work**: a monthly report, a weekly check. Every night the tasks of the next 7 days are made. They come to you, and you hand them on.
+**8. Work that comes back.** **Tasks**, **Recurring work**, **Add recurring work**: a monthly report, a weekly check. Give it the client, the instructions and a due time if you like, and a first day if it starts later. Every night the tasks of the next 7 days are made. They come to you, and you hand them on. If the client is paused or leaves, no tasks are made, and you are told.
 
 ## Now and then
 

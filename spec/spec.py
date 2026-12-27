@@ -700,6 +700,10 @@ department_id: uuid fk:departments imp @tl -- Department
 service_id: uuid fk:services imp @tl -- Service
 items: jsonb req imp @tl -- [{title, effort, offset_days, reviewer_role}]
 recurrence: text imp @tl -- RRULE, e.g. FREQ=MONTHLY;BYMONTHDAY=25
+brand_id: uuid fk:brands @tl -- Client the tasks are for; one the writer may use
+instructions: text @tl -- What to do; every task it makes gets a copy
+due_time: time @tl -- Time of day the tasks are due, in India; empty is the end of the working day
+starts_on: date @tl -- First day; nothing is made for a day before it
 active: boolean def:true @tl -- On or off
 """, when="When a routine changes", rls="Department reads; Team Lead writes.")
 

@@ -209,6 +209,10 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - **Recurring work:** `task_templates` with an RRULE. A job at 00:15 creates the next tasks 7 days ahead, for example the monthly SEO report on the 25th or the weekly tracking check on Monday.
   - **Setting it up** (`/tasks?tab=templates`): every working day, every week on chosen days, or every month on one day or the last one. The form never shows an RRULE, and keeps one it cannot show.
   - **Days off:** a daily task is made only on the lead's working days. A weekly or monthly one is always made, and is due on the next working day. A month without the day (31) is left out.
+  - **What every task gets** (all optional): the client, the instructions (the task's description) and a due time in India. Without a time a task is due at the end of the working day. The time must be within the office hours when it is saved; if these change later, a time outside them moves to their start or end.
+  - **First day:** no task is made for a day before it. Days that are over are never made up for, so a first day in the past changes nothing.
+  - **The client:** whoever saves it names a client they may file tasks for and who has not left (`guard_task_templates`). Every night `private.recurring_client` asks again, now for the lead, who gets the tasks: the work goes on when its writer leaves.
+  - **When the client cannot be used** (left, paused, no contract any more, or the lead does not have this client), and for days after the client's known last day, no task is made. The page says why. The lead gets one notification per stop, and so does the Business Head or the Founder if they wrote it. It goes on by itself when the client does.
   - **A change** holds from the next night. Tasks already made, up to 7 days ahead, stay.
 - **Alerts:** `task_overdue`, `task_blocked`, `task_review_waiting`, `capacity_overload`.
 - **KPIs:** TL-01 to TL-06, EMP-01 to EMP-05, and the department scorecards.

@@ -37,13 +37,14 @@ vi.mock("../template-actions", () => ({
 const db = vi.hoisted(() => ({
   tables: {} as Record<string, unknown[] | null>,
   leads: [] as string[],
+  stops: [] as unknown[] | null,
 }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
-    rpc: async (_: string, args: { p_department_id: string }) => ({
-      data: db.leads.includes(args.p_department_id),
-      error: null,
-    }),
+    rpc: async (name: string, args: { p_department_id: string }) =>
+      name === "recurring_stops"
+        ? { data: db.stops, error: db.stops === null ? { code: "x" } : null }
+        : { data: db.leads.includes(args.p_department_id), error: null },
     from: (table: string) => {
       const chain: Record<string, unknown> = {
         then: (done: (v: unknown) => unknown) =>
@@ -52,8 +53,9 @@ vi.mock("@/lib/supabase/server", () => ({
             error: db.tables[table] === null ? { code: "x" } : null,
           }),
       };
-      for (const step of ["select", "order", "limit", "gte", "in"])
+      for (const step of ["select", "order", "limit", "gte", "in", "eq", "neq"])
         chain[step] = () => chain;
+      chain.maybeSingle = async () => ({ data: db.tables[table]?.[0] });
       return chain;
     },
   }),
@@ -63,6 +65,8 @@ const SOCIAL = "c0000000-0000-4000-8000-000000000001";
 const SEO = "c0000000-0000-4000-8000-000000000002";
 const TOP = "c0000000-0000-4000-8000-000000000003";
 const ONE = "e0000000-0000-4000-8000-000000000001";
+const THREADS = "b0000000-0000-4000-8000-000000000001";
+const FITNESS = "b0000000-0000-4000-8000-000000000002";
 const TWO = "e0000000-0000-4000-8000-000000000002";
 const row = (over: object = {}) => ({
   id: ONE,
@@ -71,8 +75,13 @@ const row = (over: object = {}) => ({
   service_id: null,
   recurrence: "FREQ=WEEKLY;BYDAY=MO",
   items: [{ title: "Check the tracking", effort: "s", offset_days: 2 }],
+  brand_id: null as string | null,
+  instructions: null as string | null,
+  due_time: null as string | null,
+  starts_on: null as string | null,
   active: true,
   department: { name: "Social media" },
+  brand: null as { name: string } | null,
   ...over,
 });
 const person = (id: string, role: string, over: object = {}) => ({
@@ -89,6 +98,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   requireMe.mockResolvedValue(meFor("team_lead", "social_media"));
   db.leads = [SOCIAL];
+  db.stops = [];
   db.tables = {
     task_templates: [row()],
     departments: [
@@ -103,6 +113,11 @@ beforeEach(() => {
     ],
     holidays: [{ day: "2027-03-03" }],
     people: [person("Isha", "team_lead"), person("Asha", "founder")],
+    brands: [
+      { id: FITNESS, name: "Placeholder Fitness", status: "paused" },
+      { id: THREADS, name: "Test Threads", status: "active" },
+    ],
+    settings: [{ value: { start: "09:30", end: "18:30" } }],
     services: [
       { id: "a0000000-0000-4000-8000-0000000000a1", name: "SEO care" },
     ],
@@ -175,6 +190,74 @@ describe("the list", () => {
     expect(text("6")).toContain('the rule "FREQ=YEARLY" is not understood');
   });
 
+  it("shows the client, the instructions, the first day and the due time", async () => {
+    db.tables.task_templates = [
+      row({
+        brand_id: THREADS,
+        brand: { name: "Test Threads" },
+        instructions: "Open the sheet.",
+        due_time: "15:00:00",
+        starts_on: "2027-03-09",
+      }),
+      row({ id: TWO, brand_id: FITNESS }),
+    ];
+    const { container } = await page();
+    const card = container.querySelector(`[data-template="${ONE}"]`)!;
+    expect(card).toHaveTextContent(
+      "Every Monday · Social media · Test Threads · From Tue 9 Mar 2027",
+    );
+    expect(card).toHaveTextContent("Open the sheet.");
+    expect(dates()).toBe("2027-03-15 2027-03-22 2027-03-29");
+    expect(card).toHaveTextContent("due Wed 17 Mar 2027 at 3:00 pm");
+    // A client this person may not open is not "no client".
+    expect(
+      container.querySelector(`[data-template="${TWO}"]`),
+    ).toHaveTextContent("Brand hidden");
+    expect(await axeFindings(container)).toEqual([]);
+  });
+
+  it("says when the client stops it, and never promises a task then", async () => {
+    const ids = ["left", "paused", "ended", "reach", "hidden", "new"];
+    db.tables.task_templates = ids.map((id) => row({ id, brand_id: THREADS }));
+    db.stops = ids.map((id) => ({
+      template_id: id,
+      reason: id,
+      last_day: null,
+    }));
+    const { container } = await page({ added: "left" });
+    const text = (id: string) =>
+      container.querySelector(`[data-template="${id}"]`)?.textContent ?? "";
+    expect(text("left")).toContain("Nothing is created: the client has left");
+    expect(text("paused")).toContain("It goes on by itself");
+    expect(text("ended")).toContain("contract is over");
+    expect(text("reach")).toContain("Isha does not have this client");
+    expect(text("hidden")).toContain("the client is not active now");
+    expect(text("new")).toContain("the client is not active now");
+    expect(container).not.toHaveTextContent("next dates");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Added. Nothing is created from it yet.",
+    );
+    cleanup();
+    db.stops = null;
+    await page();
+    expect(screen.getByRole("alert")).toHaveTextContent("could not be loaded");
+  });
+
+  it("shows no date after the client's last day", async () => {
+    db.tables.task_templates = [row({ brand_id: THREADS })];
+    const until = (last_day: string) =>
+      (db.stops = [{ template_id: ONE, reason: null, last_day }]);
+    until("2027-03-08");
+    await page();
+    expect(dates()).toBe("2027-03-01 2027-03-08");
+    expect(screen.getByText(/last day is Mon 8 Mar/)).toBeInTheDocument();
+    cleanup();
+    until("2027-02-28");
+    await page();
+    expect(dates()).toBe("none");
+    expect(screen.getByText(/last day is Sun 28 Feb/)).toBeInTheDocument();
+  });
+
   it("a Team Lead changes their own department's only", async () => {
     db.tables.task_templates = [
       row(),
@@ -245,6 +328,12 @@ describe("the list", () => {
       "Added. Its first tasks are created tonight, for the next 7 days.",
     );
     cleanup();
+    db.tables.task_templates = [row({ starts_on: "2027-03-09" })];
+    await page({ added: ONE });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Its first tasks are created 7 days before they are needed.",
+    );
+    cleanup();
     await page({ added: "made up" });
     expect(screen.queryByRole("status")).toBeNull();
   });
@@ -306,6 +395,10 @@ describe("adding", () => {
       when: "week",
       days: [],
       date: "",
+      brand: "",
+      instructions: "",
+      time: "",
+      start: "",
       tasks: [
         {
           from: null,
@@ -331,6 +424,53 @@ describe("adding", () => {
     expect(box("Task 1 (required)")).toHaveValue("");
     expect(box("Effort of task 1")).toHaveValue("l");
     expect(screen.queryByText("Say what the task is.")).toBeNull();
+  });
+
+  it("asks for the client, the instructions, the time and the first day, and shows what they do", async () => {
+    actions.save.mockResolvedValue({
+      error: "Nothing was saved. Check the marked fields.",
+      fields: { time: "Choose a time in the working day." },
+    });
+    const { container } = await page({ open: "new" });
+    expect(box("Due time (optional)")).toHaveAccessibleDescription(
+      /from 9:30 am to 6:30 pm/,
+    );
+    type("How often (required)", "day");
+    type("Instructions (optional)", "Open the sheet.");
+    type("First day (optional)", "2027-03-04");
+    type("Due time (optional)", "15:00");
+    type("Brand (optional)", THREADS);
+    expect(dates()).toBe("2027-03-04 2027-03-05 2027-03-06");
+    expect(screen.getAllByText(/due at 3:00 pm$/)).toHaveLength(3);
+    // A first day that is over changes nothing: the job never looks back.
+    type("First day (optional)", "2020-01-01");
+    expect(dates()).toBe("2027-03-01 2027-03-02 2027-03-04");
+    type("Brand (optional)", FITNESS);
+    expect(screen.getByText(/the client is paused/)).toBeInTheDocument();
+    await press("Add recurring work");
+    expect(actions.save.mock.calls[0][0]).toMatchObject({
+      brand: FITNESS,
+      instructions: "Open the sheet.",
+      time: "15:00",
+      start: "2020-01-01",
+    });
+    expect(box("Instructions (optional)")).toHaveValue("Open the sheet.");
+    expect(box("Due time (optional)")).toHaveAccessibleDescription(
+      /Choose a time in the working day\.$/,
+    );
+    expect(await axeFindings(container)).toEqual([]);
+  });
+
+  it("half a date or time is not saved as none", async () => {
+    await page({ open: "new" });
+    Object.defineProperty(box("Due time (optional)"), "validity", {
+      value: { badInput: true },
+    });
+    await press("Add recurring work");
+    expect(actions.save).not.toHaveBeenCalled();
+    expect(box("Due time (optional)")).toHaveAccessibleDescription(
+      /Enter a whole time, or leave it empty\.$/,
+    );
   });
 
   it("two quick presses are one save", async () => {
@@ -360,6 +500,9 @@ describe("changing", () => {
       template={startOf(stored)}
       teams={[{ id: SOCIAL, label: "Social media" }]}
       services={null}
+      brands={null}
+      hours={null}
+      stop={null}
       leads={{ [SOCIAL]: { name: "Isha", problem: null, weekdays: [1, 2] } }}
       holidays={[]}
       today="2027-02-28"
@@ -404,6 +547,23 @@ describe("changing", () => {
     expect(screen.queryByText(/This was changed after/)).toBeNull();
   });
 
+  it("nor over a client or a time somebody else chose meanwhile", async () => {
+    const { rerender } = render(form(row()));
+    type("Instructions (optional)", "Mine");
+    rerender(form(row({ brand_id: THREADS, due_time: "15:00:00" })));
+    expect(screen.getByText(/This was changed after/)).toBeInTheDocument();
+    actions.save.mockResolvedValue({ error: "Stale.", stale: true });
+    await press("Save changes");
+    expect(actions.save.mock.calls[0][0]).toMatchObject({
+      seen: startOf(row()).version,
+      brand: "",
+      time: "",
+    });
+    await press("Load the new values");
+    expect(box("Due time (optional)")).toHaveValue("15:00");
+    expect(box("Brand (optional)")).toHaveValue(THREADS);
+  });
+
   it("switching it off beside an open form is no change of the form", () => {
     const { rerender } = render(form(row()));
     rerender(form(row({ active: false })));
@@ -436,5 +596,9 @@ describe("changing", () => {
     expect(box("Service (optional)")).toHaveValue(
       "a0000000-0000-4000-8000-0000000000a1",
     );
+    cleanup();
+    // Nor does a client disappear that this person may not open.
+    render(form(row({ brand_id: THREADS })));
+    expect(box("Brand (optional)")).toHaveValue(THREADS);
   });
 });

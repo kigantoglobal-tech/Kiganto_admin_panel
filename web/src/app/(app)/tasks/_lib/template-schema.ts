@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isIsoDay } from "@/app/(app)/updates/_lib/dates";
 import { APP_ROLES, ENUM_VALUES, type EnumValue } from "@/lib/enums";
 import {
   LAST_DAY,
@@ -10,9 +11,8 @@ import {
 
 /**
  * The form of recurring work (docs/02 F8), for the form and its Server Action.
- * It asks for what task_templates holds and nothing else: the table has no
- * first day, time, brand or instructions, and the nightly job would not read
- * them.
+ * It asks for what task_templates holds and the nightly job reads, and nothing
+ * else.
  */
 
 /** A row of task_templates as the form is filled from it. */
@@ -23,11 +23,18 @@ export interface TemplateStart {
   service_id: string | null;
   recurrence: string | null;
   items: unknown;
+  /** The client of every task. */
+  brand_id: string | null;
+  instructions: string | null;
+  /** "15:00:00", in India; null: the end of the working day. */
+  due_time: string | null;
+  /** The first day; null: from tonight. */
+  starts_on: string | null;
   /** All of the above as one text (versionOf). */
   version: string;
 }
 
-type Stored = Omit<TemplateStart, "version">;
+export type Stored = Omit<TemplateStart, "version">;
 
 /**
  * What a form was filled from. Switching off does not change it, so an open
@@ -40,6 +47,10 @@ export const versionOf = (row: Stored): string =>
     row.service_id,
     row.recurrence,
     row.items,
+    row.brand_id,
+    row.instructions,
+    row.due_time,
+    row.starts_on,
   ]);
 
 export const startOf = (row: Stored): TemplateStart => ({
@@ -49,6 +60,10 @@ export const startOf = (row: Stored): TemplateStart => ({
   service_id: row.service_id,
   recurrence: row.recurrence,
   items: row.items,
+  brand_id: row.brand_id,
+  instructions: row.instructions,
+  due_time: row.due_time,
+  starts_on: row.starts_on,
   version: versionOf(row),
 });
 
@@ -115,6 +130,11 @@ export interface TemplateDraft {
   when: When;
   days: Weekday[];
   date: string;
+  brand: string;
+  instructions: string;
+  /** "15:00"; empty: the end of the working day. */
+  time: string;
+  start: string;
   tasks: TaskDraft[];
 }
 
@@ -129,6 +149,10 @@ export function draftOf(start: TemplateStart | null): TemplateDraft {
     when: rhythm?.every ?? (ruled ? "kept" : ""),
     days: rhythm?.every === "week" ? rhythm.days : [],
     date: rhythm?.every === "month" ? String(rhythm.dates[0]) : "",
+    brand: start?.brand_id ?? "",
+    instructions: start?.instructions ?? "",
+    time: (start?.due_time ?? "").slice(0, 5),
+    start: start?.starts_on ?? "",
     tasks: tasks.length > 0 ? tasks : [NEW_TASK],
   };
 }
@@ -156,6 +180,8 @@ export function draftRule(
   }
 }
 
+export const NO_TIME = "Enter a whole time, or leave it empty.";
+export const NO_DAY = "Enter a whole date, or leave it empty.";
 const WEEKDAY_CODES = WEEKDAYS.map(([code]) => code) as [Weekday, ...Weekday[]];
 
 export const templateSchema = z
@@ -175,6 +201,23 @@ export const templateSchema = z
     when: z.enum(["day", "week", "month", "kept"], "Choose how often."),
     days: z.array(z.enum(WEEKDAY_CODES)).max(7),
     date: z.string(),
+    /** Whether this person may use it, and the office hours, are the database's to say. */
+    brand: z
+      .union([z.guid("Choose from the list."), z.literal("")])
+      .transform((value) => value || null),
+    instructions: z
+      .string()
+      .trim()
+      .max(2000, "Keep the instructions under 2000 characters.")
+      .transform((value) => value || null),
+    time: z
+      .string()
+      .regex(/^(([01][0-9]|2[0-3]):[0-5][0-9])?$/, NO_TIME)
+      .transform((value) => value || null),
+    start: z
+      .string()
+      .refine((value) => value === "" || isIsoDay(value), NO_DAY)
+      .transform((value) => value || null),
     tasks: z
       .array(
         z.object({

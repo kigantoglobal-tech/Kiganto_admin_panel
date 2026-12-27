@@ -3,13 +3,17 @@ import Link from "next/link";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
 import { buttonVariants } from "@/components/ui/button";
-import { istToday } from "@/app/(app)/updates/_lib/dates";
+import { addDays, istToday } from "@/app/(app)/updates/_lib/dates";
 import { requireMe } from "@/lib/auth/require-me";
+import { formatDate } from "@/lib/format";
+import { brandText } from "../_lib/access";
 import { recurrenceText } from "../_lib/recurrence";
 import { tasksOf } from "../_lib/template-schema";
 import {
+  loadOfficeHours,
   loadRecurringWork,
   loadServiceOptions,
+  loadTemplateBrands,
   type RecurringWorkData,
   TEMPLATE_LIMIT,
   type TemplateRow,
@@ -41,6 +45,7 @@ export async function RecurringWork({
       </Page>
     );
   const mayAdd = work.teams.length > 0;
+  const fresh = added ? work.rows.find((row) => row.start.id === added) : null;
   if (open && (mayAdd || work.rows.some((row) => row.writes)))
     return <OneTemplate work={work} open={open} />;
   return (
@@ -57,9 +62,14 @@ export async function RecurringWork({
           this up.
         </p>
       )}
-      {added && work.rows.some((row) => row.start.id === added) ? (
+      {fresh ? (
         <p role="status" className="text-status-ok text-sm">
-          Added. Its first tasks are created tonight, for the next 7 days.
+          Added.{" "}
+          {fresh.stop?.reason
+            ? "Nothing is created from it yet. Below it says why."
+            : (fresh.start.starts_on ?? "") > addDays(istToday(), 8)
+              ? "Its first tasks are created 7 days before they are needed."
+              : "Its first tasks are created tonight, for the next 7 days."}
         </p>
       ) : null}
       {work.rows.length === 0 ? (
@@ -122,7 +132,16 @@ function Template({
         {recurrenceText(start.recurrence)}
         {" · "}
         {row.department ?? "The whole company"}
+        {start.brand_id ? ` · ${brandText(start.brand_id, row.brand)}` : ""}
+        {start.starts_on && start.starts_on > istToday()
+          ? ` · From ${formatDate(start.starts_on)}`
+          : ""}
       </p>
+      {start.instructions ? (
+        <p className="line-clamp-4 break-words whitespace-pre-line">
+          {start.instructions}
+        </p>
+      ) : null}
       {tasks.length > 0 ? (
         <ol className="list-decimal pl-5">
           {tasks.map((task) => (
@@ -141,6 +160,9 @@ function Template({
         <NextDates
           rule={start.recurrence}
           offset={Number(tasks[0]?.offset ?? 0)}
+          time={start.due_time}
+          startsOn={start.starts_on}
+          stop={row.stop}
           lead={lead}
           holidays={work.holidays}
           today={istToday()}
@@ -171,7 +193,11 @@ async function OneTemplate({
 }) {
   await requireMe();
   const row = work.rows.find((r) => r.start.id === open) ?? null;
-  const services = await loadServiceOptions();
+  const [services, brands, hours] = await Promise.all([
+    loadServiceOptions(),
+    loadTemplateBrands(),
+    loadOfficeHours(),
+  ]);
   const title = open === "new" ? "Add recurring work" : "Change recurring work";
   return (
     <div className="flex flex-col gap-5">
@@ -186,6 +212,9 @@ async function OneTemplate({
           template={null}
           teams={work.teams}
           services={services}
+          brands={brands}
+          hours={hours}
+          stop={null}
           leads={work.leads}
           holidays={work.holidays}
           today={istToday()}
@@ -207,6 +236,9 @@ async function OneTemplate({
                 ]
           }
           services={services}
+          brands={brands}
+          hours={hours}
+          stop={row.stop}
           leads={work.leads}
           holidays={work.holidays}
           today={istToday()}

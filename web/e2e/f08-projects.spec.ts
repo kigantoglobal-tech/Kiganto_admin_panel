@@ -296,6 +296,17 @@ test.describe("F8 projects of every department", () => {
     ).toContainText("Reporting");
     await expectNoAxeViolations(lead, "/projects/[code]");
 
+    // A day that turns out wrong is moved.
+    await lead
+      .getByRole("table", { name: "Milestones, earliest first" })
+      .getByText("Change the milestone Execution")
+      .click();
+    const step = form(lead, "Change the milestone Execution");
+    await step.getByLabel("Due", { exact: true }).fill("2030-01-09");
+    await expectNoAxeViolations(lead, "/projects/[code] changing a milestone");
+    await step.getByRole("button", { name: "Save milestone" }).click();
+    await expect.poll(projectState).toContain("Execution 09, Reporting 10");
+
     // 2. It moves, gets a colour with a reason, and a member.
     await form(lead, "Move the project")
       .getByRole("button", { name: "Move to active" })

@@ -289,6 +289,7 @@ const FORM_COLUMNS = {
     "health_reason",
     "description",
   ],
+  milestones: ["name", "due_on"],
   defects: ["title", "severity", "reported_on", "owner_id", "resolved_on"],
   releases: ["version", "released_at", "notes", "rolled_back"],
   incidents: ["severity", "started_at", "restored_at", "cause", "release_id"],

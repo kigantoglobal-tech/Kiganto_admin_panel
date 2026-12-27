@@ -74,6 +74,7 @@ vi.mock("./actions", () => {
       "confirmDocs",
       "addMilestone",
       "moveMilestone",
+      "saveMilestone",
       "addMember",
       "createDefect",
       "saveDefect",
@@ -697,6 +698,30 @@ describe("what the project page says it leaves out (review Q-6)", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       /The people to choose from could not be loaded/,
     );
+  });
+
+  it("lets the lead side change a milestone, and a reader not", async () => {
+    data.loadMilestones.mockResolvedValue([
+      {
+        id: ID,
+        name: "Beta",
+        due_on: "2030-01-15",
+        status: "planned",
+        acceptance_criteria: null,
+        accepted_at: null,
+        accepted_by: null,
+        accept_barred_ids: null,
+      },
+    ]);
+    const edit = () =>
+      screen.queryByRole("form", { name: "Change the milestone Beta" });
+    data.loadRights.mockResolvedValue(LEAD);
+    await project();
+    expect(within(edit()!).getByLabelText("Due")).toHaveValue("2030-01-15");
+    cleanup();
+    data.loadRights.mockResolvedValue(NONE);
+    await project();
+    expect(edit()).toBeNull();
   });
 
   it("offers no accepting to whoever handed the milestone in", async () => {

@@ -27,6 +27,7 @@ vi.mock("../../tech/actions", () => {
       "createProject",
       "moveMilestone",
       "moveProject",
+      "saveMilestone",
       "saveProject",
     ].map((name) => [name, action]),
   );
@@ -169,6 +170,38 @@ describe("/projects/[code] milestones (P4-T01 with P4-T08)", () => {
     expect(
       screen.queryByRole("form", { name: "Add a milestone" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("lets whoever may change the project change the name and the due day, but not the day of an accepted one", async () => {
+    const edit = () =>
+      screen.queryByRole("form", { name: "Change the milestone Beta" });
+    await show("missed", LEAD);
+    const form = within(edit()!);
+    expect(form.getByLabelText("Milestone")).toHaveValue("Beta");
+    expect(form.getByLabelText("Due")).toHaveValue("2027-01-15");
+    fireEvent.change(form.getByLabelText("Due"), {
+      target: { value: "2027-01-20" },
+    });
+    fireEvent.click(form.getByRole("button", { name: "Save milestone" }));
+    await waitFor(() =>
+      expect(sent).toEqual([
+        {
+          id: "m",
+          seen: JSON.stringify({ name: "Beta", due_on: "2027-01-15" }),
+          name: "Beta",
+          due_on: "2027-01-20",
+        },
+      ]),
+    );
+    cleanup();
+    await show("accepted", LEAD);
+    expect(within(edit()!).queryByLabelText("Due")).toBeNull();
+    expect(within(edit()!).getByText(/does not change/)).toBeInTheDocument();
+    for (const rights of [WORKER, null]) {
+      cleanup();
+      await show("planned", rights);
+      expect(edit()).toBeNull();
+    }
   });
 
   it("says so when the rights could not be asked", async () => {

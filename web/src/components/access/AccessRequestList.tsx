@@ -35,6 +35,8 @@ export interface AccessRequestRow {
   on_behalf_of_name: string | null;
   can_decide: boolean;
   can_revoke: boolean;
+  /** Why an HR person does not decide it: their own change left the person without a Team Lead (Q-19). */
+  why_not?: string | null;
 }
 
 /** Lengths of access the approver can pick (the database allows 1 hour to 90 days). */
@@ -153,10 +155,14 @@ function RequestCard({
           </span>
         ) : null}
       </div>
-      <p className="whitespace-pre-wrap">{row.reason}</p>
+      {row.why_not ? (
+        <p>{row.why_not}</p>
+      ) : (
+        <p className="whitespace-pre-wrap">{row.reason}</p>
+      )}
       <p className="text-muted-foreground text-xs">
         Asked {formatDateTime(row.created_at)}
-        {row.status === "pending" && row.approver_name
+        {row.status === "pending" && row.approver_name && !row.why_not
           ? ` · ${row.approver_name} decides`
           : ""}
         {row.decider_name &&

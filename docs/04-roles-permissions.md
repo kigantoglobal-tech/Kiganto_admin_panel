@@ -268,6 +268,9 @@ Access is never granted by hand for a role's normal reach. Adding a person with 
 
 - Nobody decides their own, nor that of a person they were chosen to cover for (the Founder and the Business Head excepted).
 - HR reads an access request only while it waits in that time, and afterwards those HR decided themself: who asks, the name of the client or project, why, and until when. No client or project opens to HR by it, and an HR person ends only access they gave themself.
+- **Not by one's own act.** An HR person whose own change left somebody without a Team Lead today does not decide that person's access requests while the change holds: the Team Lead set on leave or their access ended, leave of the Team Lead that HR filed and approved, the person's department, manager or role changed, a stand-in's cover ended. Leave the Team Lead asked for is not such an act. Another HR person or the Business Head decides, and the page says why the button is missing. The changes are kept in `private.place_acts`.
+- **When HR decided in a Team Lead's place**, the Team Lead and every Business Head are told who decided what, and what the Team Lead was asked stays open.
+- Whoever covers for somebody in HR decides no access request.
 - Whoever is above the Team Lead goes on reading these requests, and may end access that was given, as before.
 
 **Who leads a department and who heads a unit** (Admin, People and roles, **Who leads what**; P5). The Founder and the Business Head set it, HR and the Portal Admin read it. No right is new: the tables let only those two write `lead_person_id` and `head_person_id`.

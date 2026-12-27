@@ -156,3 +156,97 @@ For the merge: `web/src/types/database.ts` needs regenerating (`leave_facts.deci
 ?? supabase/migrations/20261227080000_44_lead_cover.sql
 ?? supabase/tests/access/07_lead_cover.test.sql
 ```
+
+## Fix round (28 December 2026)
+
+After `P5-round2-access-review.md`, on 9030101e. New migration `20261227081000_45_lead_cover_acts.sql`; no later file changes what it touches. 20261227080000 is unchanged. Not committed.
+
+**M-2 a, who is told.** When HR decides in a Team Lead's place, the Team Lead and every Business Head get "Kavya T. in HR approved the request of Jai T. for a brand", with the end date and the note, without the client's name. What the Team Lead was asked stays open and unread.
+
+**M-2 b, not by one's own act.** `private.place_acts`, a small table written by triggers, keeps who last changed a field that decides the place, and what it held before that person's first change in a row. I took a table and not the audit log because two steps by the same person must count as one, and one row per field is read at once. `access.places(people, what, without)` answers who leads somebody today, and the same as if one person's acts had not happened. HR is held back when the place is empty now but would not be without their acts.
+
+- Counted: the Team Lead's status or last day; leave of theirs that HR filed and approved, or moved to today; the person's department, manager or role; a stand-in's cover ended or their access ended; a cover written from the person to the stand-in; the department's lead.
+- Not counted: leave the Team Lead asked for, whoever in HR approved it. Leave HR filed and the Business Head approved.
+- If one HR person files the leave and another approves it, neither decides.
+- The act stops counting when it is taken back, or when somebody else sets the same field.
+- Another HR person or the Business Head decides. The page shows the held-back person that somebody's request waits and the reason they do not decide it, not the client nor the reason given. A direct call gets the same sentence.
+- Changes made before this migration have no row, so they hold nobody back.
+
+**L-2.** Whoever covers for somebody in HR decides and reads no access request.
+
+**L-3.** The select policy asks two sets once per statement; the page picks its 200 rows first and asks once per person. 2,000 waiting requests of 200 people, on a small database:
+
+| | Review | Now |
+|---|---|---|
+| Table as HR | 9.0 s | 18 ms |
+| Page as HR | 9.6 s | 301 ms |
+| Page, slowest role (Operations Head) | not measured | 370 ms |
+
+The review's 1,950 requests were on its own data, so the two columns are not the same rows. `93_volume` holds 3,000 access requests now (2,000 waiting), and `94_page_statements` times both. On that volume, all 14 roles: the table at most 10 ms, the page 44 to 525 ms (200 rows). As HR with every Team Lead away (1,235 rows to read): 10 ms and 400 ms.
+
+**L-1** is left, as decided.
+
+**The browser test on GitHub** (`f17-access.spec.ts`, "BH, HR" against "HR"). Cause: `threads.notify` tells nobody without a login, and the seeded Business Head has one only while another file links them. I did not link them here: other files link and unlink the same person at the same time. The test now checks that the Business Head is among the people asked, and the message itself for HR; pgTAP checks the message to the Business Head. It also checks that the Team Lead is told. Written and linted, not run.
+
+In real life a Business Head without a login was not lost for good: the hourly job asks again whoever has no message yet, so they get it in the hour after their first sign-in, if the request still waits. Now tested. Two things were wrong and are fixed: if neither HR nor a Business Head had a login, nobody who could act was told (now the Founder is asked too, and the text says so); and the job counted people it had not told. What stays: the message that HR decided is not sent later to a Business Head who had no login then. They find the decision in the list.
+
+### Output
+
+Every file once on a fresh database, in 2 parts:
+
+```
+kdb summary: files=99 tests=11387 failed_files=1
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0      (known gap, #10)
+kdb summary: files=98 tests=7349 failed_files=1
+FAIL imports/golive.test.sql plan=91 ok=89 not_ok=2 errors=0
+        "client_issues: failed 0: 2 - The client cannot have raised it in the future"
+```
+
+`imports/golive` #63 and #65 fail alone too, and not because of this branch: the sheet says today 09:00, and I ran it at 00:40 India time. They fail every night until 09:00, on GitHub too. I left the test alone; it is another part's.
+
+After that run I changed only `access_requests_overview` (each client asked about once) and one test line. Then a fresh database again and the 21 files that touch access, leave, roles or read speed:
+
+```
+kdb summary: files=21 tests=5206 failed_files=0
+```
+
+Mutants, each one line, in `access/08_lead_cover_acts` (50 tests):
+
+```
+== no act counts (the state the review found): ok 33, not ok 17, errors 0
+not ok 4 - way 1: the other HR person decides, not 11
+not ok 5 - way 1: refused, with the reason
+not ok 6 - way 1: the page says why, without the client or the reason given
+not ok 7 - way 1: and 11 does not read the request itself
+== nobody is told that HR stood in: ok 46, not ok 4, errors 0
+not ok 32 - what the Team Lead was asked stays open for them
+not ok 33 - and unread
+not ok 34 - the Business Head, the Team Lead and the Employee are told
+not ok 35 - who decided what, without the client's name
+== whoever covers for HR decides: ok 49, not ok 1, errors 0
+not ok 45 - also asked directly, and its remarks
+== leave is an act also when the Team Lead asked for it: ok 49, not ok 1, errors 0
+not ok 23 - leave the Team Lead asked for: whoever in HR approved it still decides
+```
+
+Two real sessions at the same moment, again on this state:
+
+```
+--- access: the Business Head declines and holds the row 6 s; HR approves meanwhile
+BH: declined
+ERROR:  This request was already decided
+--- leave: HR approves and holds the row 6 s; the Business Head declines meanwhile (as the page sends it, then without its filter)
+HR: approved
+BH: rows changed 0
+ERROR:  leave_requests: a decided request is not re-opened or changed to declined (docs/02 F17, F21)
+access: declined by 02, grants 0
+leave: approved by 11
+told 10: Your request for the brand mock-motors was declined
+told 10: Your leave was approved
+```
+
+The role matrix of the first round is the same line for line. Web: typecheck, lint and format:check pass; `src/components/access` 17 tests pass; the full `pnpm test` was not run again. `node --test scripts/`: 102 passed, 0 failed.
+
+Pins changed: `rls/90_perf` (access_requests now reads by sets, 16 reach sets, no longer in the list of tables with a function per row); `access/07` #37 (the Team Lead's message stays open).
+
+For the merge: regenerate the types (`access_requests_overview` has one more column, `why_not`).

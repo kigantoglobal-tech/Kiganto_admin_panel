@@ -8,17 +8,15 @@ name: CI
 
 on:
   pull_request:
-  push:
-    # staging is not listed: deploy-staging.yml calls this workflow first on every push to staging
-    # (workflow_call), so CI runs once there and the deploy waits for it (P1-T23).
-    branches: [main]
+  # No push trigger: deploy-staging.yml and deploy-prod.yml call this workflow first on every push to
+  # staging and main (workflow_call), so CI runs once there and the deploy waits for it (P1-T23, P5-T06).
   workflow_dispatch:
   workflow_call:
 
 concurrency:
   group: ci-${{ github.ref }}
   # Newer pushes cancel older runs on pull requests only; runs on main and staging (called from
-  # deploy-staging.yml) always finish.
+  # the deploy workflows) always finish.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -233,6 +231,16 @@ jobs:
           else
             echo "::notice::No migrations yet: supabase test db starts with P1-T01 (BUILD_PLAN rule 7)."
           fi
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        if: matrix.part == 'database tests'
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Rehearse the first install, a restore and production
+        # Last in this part, because it empties the database: the first deploy to staging, a backup of it loaded into an
+        # empty database, and the first deploy to production, with the SQL of the guides (scripts/rehearse-install.sh).
+        if: matrix.part == 'database tests'
+        timeout-minutes: 8
+        run: bash scripts/rehearse-install.sh
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         if: startsWith(matrix.part, 'e2e')
         with:

@@ -1,0 +1,71 @@
+# For everyone
+
+Kiganto OS runs in the browser, on a computer or a phone. You need nothing but your company Google account.
+
+## Sign in
+
+1. Open the panel's address and click **Sign in with Google**. Choose your **company** account.
+2. The first time, **Home** shows **Get started**: a few steps, each with a day. Do one, then **Mark done**. Some tick themselves.
+
+"This account cannot sign in to Kiganto OS": wrong Google account, or HR has not added you yet. Ask HR. To leave: the button with your initials, top right, **Sign out**.
+
+## Find your way
+
+- **The menu** shows only what your role uses. On a phone: **Home**, **Inbox**, **Tasks**, **Update**, and **More** for the rest.
+- **Search:** `Ctrl` and `K`, then two letters of a brand, a task, a person or a lead.
+- **A number on Home** opens the list behind it. It counts only what you may see.
+- **"You do not have access"**: say why you need it, **Request access**. The answer comes to your bell.
+
+## Remarks: ask where the work is
+
+1. Open the thing and click its speech bubble. **Remarks on this page** is for the page as a whole.
+2. Type, `Enter` sends. `@` and a name tells that person.
+3. **New remark** asks somebody for something: who, what kind (**Instruction**, **Question**, **Feedback**, **Decision**, **Escalation**), by when. Managers, Team Leads, Account Managers and HR start these; everyone answers, and writes a **Note**.
+4. Done? **Mark done**. Whoever asked clicks **Resolve** or **Not done**. Without an answer it closes by itself after three working days.
+
+**Go to** opens the exact place. **Never write** passwords, codes, bank or card numbers, PAN, Aadhaar or salaries, anywhere in the panel.
+
+## Bell and Inbox
+
+The bell, top right, shows what is new. **Inbox** has three tabs: **Chats** (your remarks), **Updates** (approvals, invitations, new joiners) and **Alerts**. **Waiting for me** shows who waits for you.
+
+## Alerts
+
+An alert means: something is late or wrong, and you can fix it. It opens in a window in the middle, from Home, the bell, the **Inbox** or the thing itself. It says what is wrong, since when, who has it, and who is told next.
+
+| Button          | When                                                                           |
+| --------------- | ------------------------------------------------------------------------------ |
+| **I'm on it**   | you are working on it. Say what you do. For up to 24 hours nobody else is told |
+| **Snooze**      | it can wait. Low and medium: 7 days in all; high and critical: 24 hours        |
+| **Hand over**   | somebody else has to do it                                                     |
+| **Create task** | it needs real work                                                             |
+| **Comment**     | to talk about it                                                               |
+
+**It clears itself when the cause is fixed.** If nothing happens, it goes to your manager.
+
+## Your daily update
+
+Everyone but the Founder, the Business Head and the Portal Admin, on each working day, before **7:00 pm** (reminder at 6:00 pm).
+
+**Updates**, or **Write today's update** on Home. Fill **Completed**, **In progress**, **Pending** and **Tomorrow**; tick **No blocker** or say what blocks you. **Submit update**. **Keep as draft** does not count as submitted. Your managers read it; HR sees only whether it came. On leave and on holidays nothing is due.
+
+## Phone notifications
+
+On the phone, open the panel and sign in. iPhone: first the share button, **Add to Home Screen**, and open it from there. Then your initials, **Settings**, **Turn on push on this device**. There you also choose what comes by push or email, and your **Quiet hours** (9:00 pm to 8:00 am at first).
+
+## Leave, holidays, policies
+
+- **People**, **Leave**, **Ask for leave**. Your manager decides; your team sees only that you are away. Then **Delegation**, **Set up cover**: who takes your remarks, alerts and approvals meanwhile.
+- **People**, **Holidays**: the list of the year. **People**, **Policies**: read, then **I have read it**.
+- **People**, **HR requests**, **Ask HR**: a question, a problem, a complaint. The form first asks **Who reads it?**
+
+## If it is about the Business Head
+
+Choose **This is about the Business Head. Only the Founder will read it.** Then only you and the Founder can open it in the panel. HR and the Business Head do not see it in any list, number or search. The Founder answers. You cannot change the choice after sending. The Founder may give it to HR later, for example when HR has to act, and you are told if that happens. For everything else choose **HR, the Business Head and the Founder read it.**
+
+## Your numbers and your review
+
+- **KPIs**: your scorecard, calculated every night. Click a KPI: how it is counted, from which records. "Tracking only": it is measured but does not count yet.
+- **People**, **Reviews**, **My reviews**: when your manager has shared one, read it, add a comment if you like, **I have read this review**. That says you read it, not that you agree. No message is sent, so look there at the end of a quarter.
+
+Something wrong? Reload once. Then a remark on that page: what you did, what you saw.

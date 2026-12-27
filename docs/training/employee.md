@@ -1,0 +1,48 @@
+# Employee
+
+Read [For everyone](everyone.md) first.
+
+**Your Home:** **My tasks** (overdue, today, this week), **Today's update**, **My open alerts**, **Waiting for my decision** (only if you cover for someone), **Remarks and meetings**, **My blockers**, **Handoffs waiting**, **Your KPIs**.
+
+## Every day
+
+**1. Your tasks.** **Tasks**, **My tasks**, open one. Read **Expected outcome** and **How it will be checked**. **Acknowledge** (I have seen it), **Start work**, and when done **Submit for review** with the link to your work. It comes back approved, or with a note: then **Start the changes** and submit again.
+
+**2. Stuck?** On the task, **Mark blocked**: why, and who can unblock it. That person is told. Later **Resume work**.
+
+**3. Your daily update**, before 7:00 pm, with your tasks and hours.
+
+## When you need it
+
+**4. Plan your own work.** **Tasks**, **New task**, with yourself as assignee. For others, ask your Team Lead.
+
+**5. Ask another department.** **Handoffs**, **Request handoff**: which department, which brand, by when. Their Team Lead accepts or declines.
+
+**6. Your department's page**
+
+| You work in       | Page                 | What you do there                                                                                                                                                                  |
+| ----------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Performance ads   | **Ads**              | **Add an ad account**; after every change at the platform **Record a change** (what, why, what it should do) and later **Write the result**; **Record a tracking check** each week |
+| Social media      | **Content calendar** | **New post**, **Edit the post**, **To internal review**; after QC and the client **Mark as scheduled**, then **Mark as published** with the link                                   |
+| SEO               | **SEO**              | open a website: **Add a keyword**, **Add an issue**, **Change the issue** when it is fixed                                                                                         |
+| Influencer and PR | **Influencers**      | **New creator**, **Log outreach**, move creators through a campaign                                                                                                                |
+| Studio            | **Studio**           | **New item**, brief, stages, **Final files**                                                                                                                                       |
+| AI Studio, Tech   | **AI and Tech**      | defects, releases, incidents, evaluations; hand in milestones                                                                                                                      |
+
+A post or a Studio item is checked by someone who did not work on it. That is a rule, not distrust.
+
+**7. Your numbers.** **KPIs**: closed on time, right the first time, updates sent, remarks answered.
+
+## What you cannot do, and who can
+
+|                                                      | Ask                                         |
+| ---------------------------------------------------- | ------------------------------------------- |
+| Give work to somebody else, move a due date, approve | your Team Lead                              |
+| Open a brand you do not see                          | its Account Manager adds you                |
+| Set a cap, a budget or a target                      | the Team Lead or the Digital Marketing Head |
+| See prices, contracts, deals                         | nobody needs to                             |
+| Change your department, manager or working days      | HR                                          |
+
+## Alerts you may get
+
+**Task overdue**: finish it, or ask for a new date before it is late. **Daily update missing**: write it, the next morning too. **Remark not answered**: answer, or **Mark done**. **Ad spend near or over cap**, **ROAS below floor**, **Creative fatigued**, **Tracking check due**: open the account, act at the platform, record the change. **Posts behind plan**, **Studio item late**: fix it, or tell your Team Lead today.

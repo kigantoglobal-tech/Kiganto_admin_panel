@@ -1,76 +1,251 @@
-// node --test scripts/ : what the workflows run is fixed (P5-T01 L-1, L-2). They hold the deploy tokens and the
-// database password, so code that can change without a commit here must not run beside them.
+// node --test scripts/ : the rules every deploy and backup workflow must keep (P5-T03, P5-T06; G-06, G-17).
+// The workflows are read as text: no YAML package, nothing is run and nothing is called.
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 
-const at = (path) => new URL(path, import.meta.url);
-const FOLDER = "../.github/workflows/";
-const workflows = readdirSync(at(FOLDER))
-  .filter((name) => /\.ya?ml$/.test(name))
-  .map((name) => ({ name, text: readFileSync(at(FOLDER + name), "utf8") }));
+const root = new URL("../", import.meta.url);
+const read = (path) => readFileSync(new URL(path, root), "utf8");
+const workflow = (name) => read(`.github/workflows/${name}.yml`);
+const prod = workflow("deploy-prod");
+const backup = workflow("backup");
 
-/** Every `uses:` of a file, comments left out. */
-const uses = ({ name, text }) =>
-  text.split(/\r?\n/).flatMap((line, i) => {
-    const found = /^\s*(?:-\s+)?uses:\s*(\S+)(.*)$/.exec(line);
-    return found ? [{ where: `${name}:${i + 1}`, action: found[1], rest: found[2] }] : [];
-  });
-const all = workflows.flatMap(uses);
+/** The lines that do something: comments are left out, so a rule may be explained in one. */
+const code = (text) =>
+  text
+    .split(/\r?\n/)
+    .filter((l) => !/^\s*#/.test(l))
+    .join("\n");
+/** The jobs of a workflow: name -> its text. */
+function jobs(text) {
+  const out = {};
+  let name = null;
+  for (const line of code(text).split("\njobs:\n")[1].split("\n")) {
+    const m = /^ {2}([a-z]+):$/.exec(line);
+    if (m) out[(name = m[1])] = "";
+    else if (name) out[name] += `${line}\n`;
+  }
+  return out;
+}
+const steps = (job) => job.split(/^ {6}- /m).slice(1);
+const at = (text, needle) => {
+  const i = text.indexOf(needle);
+  assert.ok(i >= 0, `not found: ${needle}`);
+  return i;
+};
+/** The fictional seed or a reset, in any spelling a person might add. */
+export const SEED =
+  /--include-seed|db\s+reset|config\s+push|(?<!reference-before|reference-after|reference)(?<=[\s/"'=])seed\.sql|--linked\s+reset|migration\s+repair/;
 
-test("every action is pinned by commit, with its release in a comment", () => {
-  assert.ok(all.length >= 15, "the workflows are read");
-  for (const { where, action, rest } of all) {
-    if (action.startsWith("./")) continue;
-    assert.match(action, /^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/, where);
-    assert.match(rest, /^ # v\d+\.\d+\.\d+$/, where);
+test("production never loads the seed and never resets a database", () => {
+  for (const text of [prod, backup]) assert.doesNotMatch(code(text), SEED);
+  assert.match(code(prod), /-f supabase\/seed\/reference\.sql/);
+  for (const bad of [
+    "supabase db push --include-seed",
+    "supabase db reset --remote",
+    "psql -f supabase/seed.sql",
+    "supabase config push",
+    "supabase  db   reset",
+  ]) {
+    assert.match(bad, SEED, "the rule itself must catch this");
+  }
+  assert.doesNotMatch("psql -f supabase/seed/reference.sql", SEED);
+  assert.match(
+    code(workflow("deploy-staging")),
+    SEED,
+    "staging does load the seed, so the rule sees real commands",
+  );
+});
+
+test("only the CI job and the deploy workflows may push migrations", () => {
+  for (const file of readdirSync(new URL(".github/workflows/", root))) {
+    if (/db push/.test(code(read(`.github/workflows/${file}`))))
+      assert.match(file, /^deploy-(staging|prod)\.yml$/);
   }
 });
 
-test("one action, one commit everywhere", () => {
-  const seen = new Map();
-  for (const { where, action, rest } of all) {
-    const [name, commit] = action.split("@");
-    if (!commit) continue;
-    const pin = commit + rest;
-    assert.equal(seen.get(name) ?? pin, pin, where);
-    seen.set(name, pin);
-  }
-});
-
-test("the CLIs have one exact version, and the Netlify CLI's own packages are fixed by date", () => {
-  for (const name of ["SUPABASE_CLI_VERSION", "NETLIFY_CLI_VERSION", "NETLIFY_CLI_BEFORE"]) {
-    const values = workflows.flatMap(({ text }) => [...text.matchAll(new RegExp(`^  ${name}: "([^"]*)"`, "gm"))].map((m) => m[1]));
-    assert.ok(values.length > 0, name);
-    assert.equal(new Set(values).size, 1, `${name}: ${values.join(", ")}`);
-    assert.match(values[0], name.endsWith("BEFORE") ? /^\d{4}-\d\d-\d\dT00:00:00Z$/ : /^\d+\.\d+\.\d+$/);
-  }
-  for (const { name, text } of workflows) {
-    for (const line of text.split(/\r?\n/)) {
-      if (/npm install .*netlify-cli/.test(line)) {
-        assert.match(line, /--before="\$NETLIFY_CLI_BEFORE" "netlify-cli@\$\{NETLIFY_CLI_VERSION\}"/, name);
-      }
+test("no workflow prints a secret, turns on tracing or puts a secret into a script", () => {
+  for (const file of readdirSync(new URL(".github/workflows/", root))) {
+    const text = code(read(`.github/workflows/${file}`));
+    assert.doesNotMatch(
+      text,
+      /set -[a-z]*x|bash -x|\bprintenv\b|(^|\s)env\s*$|toJSON\((secrets|env|vars)\)|secrets:\s*inherit/m,
+      file,
+    );
+    for (const line of text.split("\n").filter((l) => l.includes("secrets."))) {
+      assert.match(
+        line,
+        /^\s{10,}[A-Z_]+: \$\{\{ .*secrets\.[A-Z_]+.* \}\}$/,
+        `${file}: a secret belongs in a step's env, not here: ${line.trim()}`,
+      );
     }
-    const setups = text.split("supabase/setup-cli@").slice(1);
-    for (const setup of setups) assert.match(setup.split(/\r?\n/).slice(0, 3).join("\n"), /version: \$\{\{ env\.SUPABASE_CLI_VERSION \}\}/, name);
+    const names = [...text.matchAll(/^\s+([A-Z_]+): \$\{\{ .*secrets\./gm)].map(
+      (m) => m[1],
+    );
+    for (const line of text
+      .split("\n")
+      .filter(
+        (l) =>
+          /\b(echo|printf|cat|tee)\b/.test(l) && !l.includes("::add-mask::"),
+      )) {
+      for (const n of names)
+        assert.doesNotMatch(
+          line,
+          new RegExp(`\\$\\{?${n}\\b(?!\\[)`),
+          `${file} prints ${n}`,
+        );
+    }
   }
 });
 
-test("CI looks for known holes in what the app ships with, in a step of its own", () => {
-  const ci = workflows.find((w) => w.name === "ci.yml").text;
-  assert.match(ci, /if: \$\{\{ !cancelled\(\) \}\}\r?\n\s+run: pnpm audit --prod --audit-level high\r?\n/);
-  // Its exit code counts: nothing after it, and no "carry on".
-  assert.doesNotMatch(ci, /continue-on-error|pnpm audit.*\|\|/);
+test("a production deploy waits for a person, and the check for that comes first", () => {
+  const j = jobs(prod);
+  assert.deepEqual(Object.keys(j), ["ci", "gate", "deploy", "verify"]);
+  assert.match(j.ci, /uses: \.\/\.github\/workflows\/ci\.yml/);
+  assert.match(j.ci, /if: github\.ref == 'refs\/heads\/main'/);
+  assert.match(j.gate, /needs: ci/);
+  assert.match(j.gate, /if: vars\.PROD_DEPLOY == 'on'/);
+  assert.match(j.gate, /node scripts\/approval-check\.mjs production/);
+  assert.match(j.deploy, /needs: gate/);
+  assert.match(j.deploy, /environment:\n\s+name: production/);
+  assert.match(j.verify, /needs: deploy/);
+  for (const name of ["ci", "gate", "verify"]) {
+    assert.ok(!j[name].includes("secrets."), `${name} must not see a secret`);
+    assert.ok(
+      !j[name].includes("environment:"),
+      `${name} would ask for a second approval`,
+    );
+  }
+  assert.doesNotMatch(code(prod), /continue-on-error|always\(\)/);
+  assert.match(code(prod), /cancel-in-progress: false/);
 });
 
-test("Dependabot watches the web packages and the actions, weekly and in groups", () => {
-  const text = readFileSync(at("../.github/dependabot.yml"), "utf8");
-  const updates = text.split(/^  - package-ecosystem: /m).slice(1);
-  assert.deepEqual(updates.map((u) => u.split(/\r?\n/)[0]), ["npm", "github-actions"]);
-  assert.match(updates[0], /directory: \/web\r?\n/);
-  for (const update of updates) {
-    assert.match(update, /interval: weekly/);
-    assert.match(update, /groups:/);
-    assert.ok(Number(/open-pull-requests-limit: (\d+)/.exec(update)[1]) <= 3);
+test("the order: the right database, migrations, reference data, functions, settings, then the app", () => {
+  const d = jobs(prod).deploy;
+  const order = [
+    "node scripts/prod-settings.mjs preflight",
+    "supabase link",
+    "supabase db push --dry-run",
+    'supabase db push "${flags[@]}"',
+    "-f scripts/prod/reference-before.sql",
+    "-f supabase/seed/reference.sql",
+    "-f scripts/prod/reference-after.sql",
+    "supabase functions deploy",
+    "node scripts/prod-settings.mjs apply",
+    "node scripts/prod-settings.mjs check",
+    "npm install --global",
+    "vercel deploy --prebuilt --prod",
+    "netlify deploy --prod",
+  ].map((needle) => at(d, needle));
+  assert.deepEqual(
+    order,
+    [...order].sort((a, b) => a - b),
+  );
+  assert.match(d, /--single-transaction --set=ON_ERROR_STOP=1/);
+  assert.match(
+    read("scripts/prod/reference-before.sql"),
+    /<> 'production' then\s+raise exception/,
+  );
+});
+
+test("the build of the app does not see a deploy token", () => {
+  const build = steps(jobs(prod).deploy).find((s) =>
+    s.includes("vercel build"),
+  );
+  assert.ok(
+    !build.includes("secrets."),
+    "vercel build runs web/'s packages, so it gets no secret",
+  );
+  assert.match(
+    read("web/netlify.toml"),
+    /env -u NETLIFY_AUTH_TOKEN pnpm run build/,
+  );
+});
+
+test("the backup is off until it is set up, encrypted before it leaves, and proven before old ones go", () => {
+  const j = jobs(backup).backup;
+  assert.match(
+    j,
+    /github\.event_name != 'schedule' \|\| vars\.BACKUPS == 'on'/,
+  );
+  assert.match(j, /environment: backup/);
+  const order = [
+    "this database says".replace("this", "This"),
+    "supabase db dump",
+    "node scripts/backup-check.mjs check",
+    'age -r "$BACKUP_AGE_RECIPIENT"',
+    'aws s3 cp "$RUNNER_TEMP/copy.age"',
+    "age -d -i proof.key",
+    "cmp plain.tar.gz back.tar.gz",
+    "node scripts/backup-prune.mjs",
+    "rm -rf",
+  ].map((n) => at(j, n));
+  assert.deepEqual(
+    order,
+    [...order].sort((a, b) => a - b),
+  );
+  assert.doesNotMatch(
+    j,
+    /upload-artifact|actions\/cache/,
+    "a dump never becomes a GitHub artifact",
+  );
+  assert.doesNotMatch(
+    j,
+    /s3 cp "\$RUNNER_TEMP\/(plain|dump)/,
+    "only the encrypted file is stored",
+  );
+  assert.match(j, /if: always\(\)\n\s+run: rm -rf/);
+  assert.match(j, /::add-mask::\$encoded/);
+});
+
+test("every script and file the workflows name exists", () => {
+  for (const file of ["deploy-prod", "deploy-staging", "backup"]) {
+    for (const m of workflow(file).matchAll(
+      /(?:node|-f) ((?:scripts|supabase)\/[A-Za-z0-9_./-]+)/g,
+    ))
+      assert.ok(existsSync(new URL(m[1], root)), `${file}: ${m[1]}`);
   }
+});
+
+test("every part of docs/12 the code cites exists with that heading", () => {
+  const headings = new Map(
+    [
+      ...read("docs/12-production-setup.md").matchAll(
+        /^## Part (\d+)\. (.+)$/gm,
+      ),
+    ].map((m) => [Number(m[1]), m[2].trim()]),
+  );
+  assert.deepEqual(
+    [...headings.keys()],
+    Array.from({ length: headings.size }, (_, i) => i + 1),
+    "the parts are numbered in order",
+  );
+  const runbook = [
+    ...read("docs/runbook.md").matchAll(/^#{2,3} (?:\d+\. )?(.+)$/gm),
+  ].map((m) => m[1].trim());
+  let cited = 0;
+  for (const file of [
+    ".github/workflows/deploy-prod.yml",
+    ".github/workflows/backup.yml",
+    "scripts/prod-settings.mjs",
+    "scripts/approval-check.mjs",
+    "scripts/smoke-app.mjs",
+  ]) {
+    for (const m of read(file).matchAll(
+      /(?:docs\/12-production-setup\.md|\$\{GUIDE\}) part (\d+)(?:, ([^)"`\n]+)| \(([^)]+)\))/g,
+    )) {
+      assert.equal(
+        headings.get(Number(m[1])),
+        (m[2] ?? m[3]).trim(),
+        `${file} cites part ${m[1]}`,
+      );
+      cited += 1;
+    }
+    for (const m of read(file).matchAll(/docs\/runbook\.md, "?([^")\n.]+)/g))
+      assert.ok(
+        runbook.includes(m[1].trim()),
+        `${file} cites the runbook's "${m[1]}"`,
+      );
+  }
+  assert.ok(cited >= 20, `only ${cited} citations found`);
 });

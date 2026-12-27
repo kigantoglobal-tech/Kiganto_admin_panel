@@ -1,8 +1,10 @@
 #!/usr/bin/env node
-// Deploy smoke check of the staging web app (P1-T23, P1-T27). Run after every staging deploy:
+// Deploy smoke check of the web app (P1-T23, P1-T27, P5-T06). Run after every staging and production deploy:
 //
 //   SMOKE_APP_ORIGIN=https://<staging app host> node scripts/smoke-app.mjs
+//   SMOKE_APP_ORIGIN=https://<panel address> SMOKE_TARGET=production node scripts/smoke-app.mjs
 //
+// The checks are the same; SMOKE_TARGET only changes which setup guide a message points to.
 // Staging is public on Netlify's free plan, so no secret is needed. It checks what protects a public site:
 // 1. /login answers 200: the deploy works, and the Netlify project is public (a private project shows
 //    Netlify's own sign-in page to everyone but the team owner).
@@ -90,13 +92,32 @@ export const HEADER_WARN_PROBES = [
   ["a static file", "/sw.js", (s) => s === 200],
 ];
 
+/** Where a person looks when a check fails, per target. */
+const HELP = {
+  staging: {
+    down: "the deploy is broken, the Netlify project is private or paused, or STAGING_APP_ORIGIN is not its address (docs/11-staging-setup.md step 2, A Netlify project)",
+    otherSite: "STAGING_APP_ORIGIN serves another site (docs/11-staging-setup.md step 1, The staging app address)",
+    noSupabase: "add the two NEXT_PUBLIC_SUPABASE_ values to the Netlify project and deploy again (docs/11-staging-setup.md step 2, A Netlify project)",
+    testSignIn: "the test sign-in must be off on staging; remove KIGANTO_TEST_SIGN_IN (docs/11-staging-setup.md step 2, A Netlify project)",
+    headers: "(docs/11-staging-setup.md step 9, The staging branch and the first deploy)",
+  },
+  production: {
+    down: "the deploy is broken, or PROD_APP_ORIGIN does not lead to it (docs/12-production-setup.md part 3, The web host and the panel's address)",
+    otherSite: "PROD_APP_ORIGIN serves another site (docs/12-production-setup.md part 3, The web host and the panel's address)",
+    noSupabase: "add the two NEXT_PUBLIC_SUPABASE_ values to the web host and deploy again (docs/12-production-setup.md part 3, The web host and the panel's address)",
+    testSignIn: "the test sign-in must be off in production; remove KIGANTO_TEST_SIGN_IN from the web host at once",
+    headers: "(docs/12-production-setup.md part 8, The first deploy)",
+  },
+};
+
 // fetch joins a header sent twice (by the host and by the app) with a comma.
 function everyValue(value, test) {
   return value.split(",").every((x) => test(x.trim()));
 }
 
 /** Runs the checks against `origin`; `fetchImpl` is for tests. Returns {ok, lines}. */
-export async function checkApp(origin, { fetchImpl = fetch } = {}) {
+export async function checkApp(origin, { fetchImpl = fetch, target = "staging" } = {}) {
+  const help = HELP[target];
   const lines = [];
   let ok = true;
   const fail = (m) => {
@@ -119,21 +140,18 @@ export async function checkApp(origin, { fetchImpl = fetch } = {}) {
 
   const login = await get("/login");
   if (login.status === 200) lines.push("ok   /login answers 200");
-  else
-    fail(
-      `/login answered ${login.status}: the deploy is broken, the Netlify project is private or paused, or STAGING_APP_ORIGIN is not its address (docs/11-staging-setup.md step 2, A Netlify project)`,
-    );
+  else fail(`/login answered ${login.status}: ${help.down}`);
 
   if (login.status === 200) {
-    if (!login.body.includes("Kiganto OS")) fail("/login is not the Kiganto OS page: STAGING_APP_ORIGIN serves another site (docs/11-staging-setup.md step 1, The staging app address)");
+    if (!login.body.includes("Kiganto OS")) fail(`/login is not the Kiganto OS page: ${help.otherSite}`);
     else if (login.body.includes("Sign-in is not set up"))
-      fail("/login says sign-in is not set up: add the two NEXT_PUBLIC_SUPABASE_ values to the Netlify project and deploy again (docs/11-staging-setup.md step 2, A Netlify project)");
+      fail(`/login says sign-in is not set up: ${help.noSupabase}`);
     else lines.push("ok   /login is Kiganto OS, with its Supabase values set");
   }
 
   const test = await get("/login/test");
   if (test.status === 404) lines.push("ok   /login/test answers 404 (test sign-in off)");
-  else fail(`/login/test answered ${test.status}, want 404: the test sign-in must be off on staging; remove KIGANTO_TEST_SIGN_IN (docs/11-staging-setup.md step 2, A Netlify project)`);
+  else fail(`/login/test answered ${test.status}, want 404: ${help.testSignIn}`);
 
   for (const [name, passes] of HEADER_CHECKS) {
     const value = login.headers.get(name);
@@ -141,14 +159,12 @@ export async function checkApp(origin, { fetchImpl = fetch } = {}) {
     else fail(`/login: ${name} is ${value === null ? "missing" : `"${value}"`} (web/src/lib/security-headers.ts)`);
   }
 
-
-  const step = "(docs/11-staging-setup.md step 9, The staging branch and the first deploy)";
   for (const [kind, path, expected] of HEADER_WARN_PROBES) {
     const r = await get(path);
     const wrong = HEADER_CHECKS.filter(([name, passes]) => !passes(r.headers.get(name) ?? "")).map(([name]) => name);
     if (r.status === 0) fail(`${path}: no answer (${r.error})`);
-    else if (!expected(r.status)) lines.push(`WARN ${path} answered ${r.status}, so the headers of ${kind} were not checked ${step}`);
-    else if (wrong.length > 0) lines.push(`WARN ${path} (${kind}): missing or weak ${wrong.join(", ")} ${step}`);
+    else if (!expected(r.status)) lines.push(`WARN ${path} answered ${r.status}, so the headers of ${kind} were not checked ${help.headers}`);
+    else if (wrong.length > 0) lines.push(`WARN ${path} (${kind}): missing or weak ${wrong.join(", ")} ${help.headers}`);
     else lines.push(`ok   ${path} (${kind}) sends the security headers`);
   }
 
@@ -185,7 +201,12 @@ if (isMain) {
     console.error("smoke-app: set SMOKE_APP_ORIGIN (https://<staging app host>, no path)");
     process.exit(2);
   }
-  const { ok, lines } = await checkApp(origin);
+  const target = process.env.SMOKE_TARGET || "staging";
+  if (!(target in HELP)) {
+    console.error("smoke-app: SMOKE_TARGET must be staging or production");
+    process.exit(2);
+  }
+  const { ok, lines } = await checkApp(origin, { target });
   for (const line of lines) console.log(line);
   console.log(ok ? "smoke-app: PASS" : "smoke-app: FAIL");
   process.exit(ok ? 0 : 1);

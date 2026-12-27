@@ -88,13 +88,14 @@ Defined in [`FILE_STRUCTURE.md`](../FILE_STRUCTURE.md): one repository with `app
 | production | project `kiganto-os-prod` (Pro plan, its own organisation) | not chosen yet (P5-T06): Vercel Pro or a paid Netlify plan | real | CI on merge to `main`, after a manual approval in GitHub |
 
 - Migrations reach staging and production only through `supabase db push` in CI. Nobody edits the production schema in the dashboard.
-- **One table is outside the spec:** `kpi.runs`, the log of the nightly KPI runs and their errors (P4-T01, accepted in its review). It holds no business data, is not reachable through the API and refuses every role. Everything else starts in `spec/spec.py`.
+- **Two tables are outside the spec.** `kiganto_environment.mark` holds one row that says `staging` or `production`; a local database has none. A person writes it before the first deploy (docs/11 step 5, docs/12 part 2) and nobody changes it on production. `private.environment()` reads it for the background jobs, the test sign-in and the guard in front of the made-up data; the deploy and the backup read the row itself and refuse a wrong or missing one. No API role can see it and no backup copies it. It is a row and not a database setting, because Supabase does not let its role `postgres` store a setting of our own (found on 27 December 2026). The other one is `kpi.runs`, the log of the nightly KPI runs and their errors (P4-T01, accepted in its review). It holds no business data, is not reachable through the API and refuses every role. Everything else starts in `spec/spec.py`.
 - Each environment has its own Google OAuth client, VAPID keys, email sender and integration tokens.
 - **Staging on Netlify's free plan** (P1-T27, checked 25 Dec 2026; sources in docs/11, "The Netlify free plan"):
   - The site is **public**. A private project on the free plan opens for the account owner only. So the test sign-in (`/login/test`) is refused on every Netlify deploy, staging included, and the deploy's smoke check fails if it answers.
   - Server functions run in the **United States** (Ohio); choosing a region needs a paid plan. The database stays in Mumbai, so staging is slower than production should be. The §10 targets are not measured on staging.
   - The security headers come from `web/next.config.ts`, because Netlify's own header rules do not reach server-rendered pages.
   - The proxy (`web/src/proxy.ts`) runs as a Netlify edge function; everything else runs as a serverless function.
+- **Production** (P5-T06): `.github/workflows/deploy-prod.yml`, off until the variable `PROD_DEPLOY` is `on`. The steps for a person are in docs/12. It runs on Vercel or Netlify (variable `PROD_WEB_HOST`); docs/12 uses Vercel Pro as the default, because it can run in Mumbai.
 - **Choosing the production host** (P5-T06): it must allow company use, run near Mumbai if possible, and serve production from its own account, so that the staging deploy token cannot reach it.
 
 ## 6. Computation in the database
@@ -163,8 +164,9 @@ Business logic in TypeScript is limited to formatting, forms and integration map
 ## 9. Backups and recovery
 
 - **Supabase Pro** has daily backups. Point-in-time recovery is a paid add-on (Q-29).
-- A weekly `pg_dump` from CI is kept in a private storage bucket (or Google Drive) for 8 weeks.
-- **Restore drill** once a quarter on staging, recorded in `LOG.md`.
+- **A second copy every night** (P5-T03, `.github/workflows/backup.yml`): the database is dumped, read from start to end, encrypted for a key that is not in GitHub, stored in a private bucket outside Supabase, downloaded again and compared. Copies are kept for 8 weeks, and always the newest 7. Off until docs/12 part 7 is done.
+- **Not in any backup:** files uploaded to Supabase Storage, sign-in accounts (they are made again at the next sign-in) and keys.
+- **Restore drill** before go-live with a copy of staging, then once a quarter with a copy of production, always into a new project that is deleted afterwards. Steps in `docs/runbook.md`, recorded in `LOG.md`.
 
 ## 10. Performance targets
 
@@ -185,7 +187,7 @@ Prices change. Check each vendor's page before committing (Q-31).
 |---|---|---|---|
 | Supabase production | Pro | US$25, plus usage | Includes daily backups. Usage quotas (Realtime connections and messages, edge invocations) per [Supabase billing docs](https://supabase.com/docs/guides/platform/billing-on-supabase): check the current figures on [pricing](https://supabase.com/pricing) |
 | Supabase staging | Free; Pro only if real data must be kept there (§12) | 0 to 25 | Free projects pause after about 7 days idle and have no backups. In the production organisation it would cost about US$10 more, so it stays in its own |
-| GitHub | Free now; Team before go-live | 0, then per user | Branch rules and environments are free while the repository is public; on a private one they need Team |
+| GitHub | Free now; Team before go-live | 0, then per user | Branch rules and environments are free while the repository is public; on a private one they need Team. **The approval before a production deploy (required reviewers) works on a private repository only on the Enterprise plan** (checked 26 Dec 2026, [GitHub's page](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)); the deploy stops if it is missing |
 | Docker Desktop | Personal (free) | 0 | Free under 250 employees and US$10 million revenue; above either, a paid plan |
 | Web host, staging | Netlify Free | 0 | Company use allowed. 300 credits a month, 15 per publish; the site pauses when they run out, until the next month (docs/11) |
 | Web host, production | not chosen (P5-T06) | paid | Vercel Pro (per seat; Vercel Hobby is not for commercial use) or a paid Netlify plan (Pro is US$20 a month, 25 Dec 2026). Check both price pages then |
@@ -201,7 +203,7 @@ Only the free accounts in the first three rows are needed to start (gate G-0). T
 
 | Account | Owner (Q-04) | Used for | When |
 |---|---|---|---|
-| GitHub organisation and repository | Founder or IT | Code, CI | **P0**, Free. Public for now. GitHub Team before go-live, so that it can be private and stay protected |
+| GitHub organisation and repository | Founder or IT | Code, CI | **P0**, Free. Public for now. GitHub Team only if it becomes private; it then loses the approval before a deploy (§11) |
 | Supabase organisation, project `kiganto-os-staging` | Founder or IT | Database, auth, functions | **P0**, Free plan (below) |
 | Google Cloud project, Internal consent screen, sign-in clients for local and staging | Workspace super admin (Q-02) | Google sign-in; later Ads API access, Calendar, GA4, GSC | **P0** |
 | Email sender (Resend and 3 DNS records, or the Gmail API) | IT | Notification email | P1-T12, week 2 to 3 (Q-03) |

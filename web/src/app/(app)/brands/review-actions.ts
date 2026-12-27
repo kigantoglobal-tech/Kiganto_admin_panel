@@ -108,9 +108,11 @@ export async function saveReview(
   refresh();
   return {
     ok: true,
-    message: held
-      ? "Account review recorded."
-      : "Account review planned. It is in the calendar too.",
+    message:
+      (held
+        ? "Account review recorded."
+        : "Account review planned. It is in the calendar too.") +
+      (result.note ?? ""),
     base: result.base,
   };
 }

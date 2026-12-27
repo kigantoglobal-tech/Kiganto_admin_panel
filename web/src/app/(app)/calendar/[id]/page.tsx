@@ -267,7 +267,8 @@ export default async function MeetingPage({
           {meeting.calls?.length ? (
             <p className="max-w-2xl text-sm">
               This is the meeting of a planned call. If you move or cancel it,
-              the call moves or is cancelled too.
+              the call moves or is cancelled too. If you may not change the call
+              any more, it stays planned and whoever has it is told.
             </p>
           ) : null}
           {options ? (

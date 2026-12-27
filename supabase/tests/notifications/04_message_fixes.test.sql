@@ -2,7 +2,7 @@
 -- a reviewer taken off, a deferred decision handed on (F-7); a draft given out late (F-8); recurring work that stops a second
 -- time (F-6). Fictional fixtures, rolled back.
 begin;
-select plan(43);
+select plan(47);
 
 create function pg_temp.p(n int) returns uuid language sql immutable as $$
   select ('a0000000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid $$;
@@ -93,6 +93,48 @@ update public.people set auth_user_id = id where id in (pg_temp.p(3), pg_temp.p(
 update public.departments set lead_person_id = pg_temp.p(9) where code = 'social_media';
 select is(pg_temp.new_task(6, 9, 10) || pg_temp.move(6, 10, 'in_progress') || pg_temp.move(6, 9, 'submitted'), 'ok 1ok 1ok 1', 'the lead hands it in for somebody');
 select is(pg_temp.kinds(), '03 task_submitted, 10 task_assigned', 'who cannot approve it then: the next one up');
+
+-- ======== many at once: worked out once, not for each task (P5-round2-sales-review F-4) ========
+-- No lead; 3 gave them all and can approve them, but worked on the last one: that one goes to the next one up.
+update public.departments set lead_person_id = null where code = 'social_media';
+update public.people set manager_id = pg_temp.p(2) where id = pg_temp.p(10);
+insert into public.tasks (title, department_id, unit_id, assigned_by, assignee_id, status, due_at)
+  select 'NT many ' || g, d.id, d.unit_id, pg_temp.p(3), pg_temp.p(10), 'in_progress', '2027-03-05 18:30+05:30'::timestamptz + g * interval '1 second'
+  from public.departments d, generate_series(1, 2000) g where d.code = 'social_media';
+insert into public.task_events (task_id, kind, from_value, to_value, at)
+  select t.id, x.kind, null, x.to_value, now() - x.ago from public.tasks t,
+    (values ('assignee', pg_temp.p(3)::text, interval '2 days'), ('status', 'in_progress', interval '1 day')) x(kind, to_value, ago) where t.title = 'NT many 2000';
+create temp table many (what text, ms numeric);
+create function pg_temp.many(p_what text, p_quiet text, q text) returns void language plpgsql as $$
+declare t timestamptz;
+begin
+  perform set_config('kiganto.handover', p_quiet, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', pg_temp.p(5), 'role', 'authenticated')::text, true);
+  t := clock_timestamp();
+  execute q;
+  insert into many values (p_what, extract(epoch from clock_timestamp() - t) * 1000);
+  perform set_config('request.jwt.claims', '', true);
+  perform set_config('kiganto.handover', '', true);
+end $$;
+do $$ begin
+  perform pg_temp.many('quiet', 'x', 'update public.tasks set status = ''submitted'' where title like ''NT many %''');
+  update public.tasks set status = 'in_progress' where title like 'NT many %';
+  perform pg_temp.many('handed in', '', 'update public.tasks set status = ''submitted'' where title like ''NT many %''');
+end $$;
+select is((select string_agg(right(n.recipient_id::text, 2) || ' ' || split_part(n.title, ' ', 1), ', ' order by n.recipient_id) from public.notifications n where n.id not in (select id from seen)),
+  '02 Ready, 03 1999', '2,000 tasks without a lead: whoever gave them hears of 1,999, and the next one up of the one the giver worked on');
+do $$ begin
+  update public.tasks set reviewer_id = pg_temp.p(3) where title like 'NT many %' and title <> 'NT many 2000';
+  perform pg_temp.many('reviewer off', '', 'update public.tasks set reviewer_id = null where title like ''NT many %''');
+end $$;
+select diag('2,000 tasks: ' || string_agg(what || ' ' || round(ms) || ' ms', ', ')) from many;
+select is((select count(*)::int from public.notifications n where n.id not in (select id from seen)), 2, 'a reviewer who would review them anyway is taken off: no message');
+select cmp_ok((select max(ms) from many where what <> 'quiet'), '<', (select ms * 2 + 1000 from many where what = 'quiet'), 'and hardly any more time than without messages');
+select is((select count(*)::int from private.reviews_go_to((select array_agg(id) from public.tasks where title like 'NT many %'), null, null, pg_temp.p(10), null, pg_temp.p(2)) r where r.person_id = pg_temp.p(2)), 0, 'who hands them in is not asked');
+insert into seen select id from public.notifications on conflict do nothing;
+update public.tasks set status = 'cancelled', cancelled_reason = 'test' where title like 'NT many %';
+update public.departments set lead_person_id = pg_temp.p(9) where code = 'social_media';
+update public.people set manager_id = pg_temp.p(9) where id = pg_temp.p(10);
 
 -- ======== F-7: the reviewer is taken off ========
 select is(pg_temp.new_task(7, 3, 10, reviewer => 3) || pg_temp.hand_in(7), 'ok 1ok 1ok 1ok 1', 'a task with a reviewer waits');

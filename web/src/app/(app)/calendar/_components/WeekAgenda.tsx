@@ -50,27 +50,31 @@ export function MeetLink({
   >;
   status: CalendarStatus | null;
 }) {
-  if (
+  const note = meetNote(meeting, status);
+  const link =
     meeting.status !== "cancelled" &&
     meeting.meet_url?.startsWith("https://meet.google.com/")
-  ) {
-    return (
-      <a
-        href={meeting.meet_url}
-        target="_blank"
-        rel="noreferrer"
-        className="text-link inline-flex items-center gap-1 text-sm underline-offset-4 hover:underline"
-        aria-label={`Join ${meeting.title} on Google Meet`}
-      >
-        <Video aria-hidden="true" className="size-4" />
-        Join on Google Meet
-      </a>
-    );
-  }
-  const note = meetNote(meeting, status);
-  return note ? (
-    <span className="text-muted-foreground text-sm">{note}</span>
-  ) : null;
+      ? meeting.meet_url
+      : null;
+  return (
+    <>
+      {link ? (
+        <a
+          href={link}
+          target="_blank"
+          rel="noreferrer"
+          className="text-link inline-flex items-center gap-1 text-sm underline-offset-4 hover:underline"
+          aria-label={`Join ${meeting.title} on Google Meet`}
+        >
+          <Video aria-hidden="true" className="size-4" />
+          Join on Google Meet
+        </a>
+      ) : null}
+      {note ? (
+        <span className="text-muted-foreground text-sm">{note}</span>
+      ) : null}
+    </>
+  );
 }
 
 export function StatusWord({ status }: { status: MeetingRow["status"] }) {

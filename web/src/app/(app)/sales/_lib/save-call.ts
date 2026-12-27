@@ -28,6 +28,20 @@ function seenOf(values: Values): unknown[] {
   }
 }
 
+/** What the person has to do by hand, for the end of "Call saved." */
+function leaverNote(
+  left: { in_google: boolean; guests: boolean } | undefined,
+): string | undefined {
+  if (!left) return undefined;
+  return [
+    " The organiser of the meeting has left, so a new meeting is booked and you are its organiser.",
+    left.in_google
+      ? " Google Calendar still shows the old one: ask the people on it to delete it there."
+      : "",
+    left.guests ? " Add the guests again in the calendar." : "",
+  ].join("");
+}
+
 /**
  * Saves a call, and its meeting when it is still to come, in one step
  * (public.save_call, docs/02 F16). With a clash and no reason nothing is
@@ -40,7 +54,7 @@ export async function saveCallRow(
   base: string | null,
   values: Values,
   refused: (error: DbError) => Saved,
-): Promise<{ failed: Saved } | { base: string }> {
+): Promise<{ failed: Saved } | { base: string; note?: string }> {
   await requireMe();
   const reason = (values[CLASH_REASON] ?? "").trim().slice(0, 500);
   const seen = seenOf(values);
@@ -53,10 +67,17 @@ export async function saveCallRow(
   });
   if (error) return { failed: refused(error) };
   const result = data as
-    | { saved: true; id: string; updated_at: string }
+    | {
+        saved: true;
+        id: string;
+        updated_at: string;
+        /** The old meeting's organiser has left, so this one is new. */
+        organiser_left?: { in_google: boolean; guests: boolean };
+      }
     | { saved: false; conflicts?: Conflict[] }
     | null;
-  if (result?.saved) return { base: result.updated_at };
+  if (result?.saved)
+    return { base: result.updated_at, note: leaverNote(result.organiser_left) };
   const conflicts = result?.conflicts ?? [];
   if (conflicts.length > 0) {
     const people = await db

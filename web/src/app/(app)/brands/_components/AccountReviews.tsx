@@ -31,6 +31,8 @@ const FIELDS: FieldSpec[] = [
   { name: "next_action", label: "Next step", wide: true },
 ];
 
+const isAhead = (at: string) => Date.parse(at) > Date.now();
+
 /**
  * Account reviews (docs/02 F7, KPI AM-08). A client from before the panel has
  * no deal, so they are recorded here, on the brand.
@@ -95,6 +97,14 @@ export async function AccountReviews({
                       meeting={review.meeting}
                       status={reviews.calendar}
                     />
+                  </p>
+                ) : null}
+                {planned && !review.meeting_id && isAhead(at) ? (
+                  <p data-no-meeting="" className="text-status-attention">
+                    Not in the calendar.
+                    {mayEdit
+                      ? " Open the review and save it to book its meeting."
+                      : ""}
                   </p>
                 ) : null}
                 {planned ? null : (

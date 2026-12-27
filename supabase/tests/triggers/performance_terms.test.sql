@@ -26,7 +26,8 @@ create function pg_temp.terms(n int, v text) returns text language sql as $$
 create temp table t (n int, v text, ok boolean);
 insert into t values (1, '{"basis": "ad_spend_pct", "rate": 10, "cap_paise": 50000000}', true), (2, '{"rate": 7.5}', true), (3, '{"note": "5 per lead"}', true),
   (4, '{}', true), (5, '10', false), (6, '["10"]', false), (7, '{"rate": "10%"}', false), (8, '{"rate": 0}', false), (9, '{"rate": 101}', false),
-  (10, '{"rate": 10, "cap_paise": 100.5}', false), (11, '{"cap_paise": -1}', false), (12, '{"cap_paise": "5,00,000"}', false), (13, '{"basis": ""}', false), (14, '{"basis": 5}', false), (15, '{"rate": null}', false);
+  (10, '{"rate": 10, "cap_paise": 100.5}', false), (11, '{"cap_paise": -1}', false), (12, '{"cap_paise": "5,00,000"}', false), (13, '{"basis": ""}', false), (14, '{"basis": 5}', false), (15, '{"rate": null}', false),
+  (16, '{"rate": 10.125}', false), (17, '{"rate": 10.10}', true), (18, '{"rate": 10.250}', true);  -- F-5: two decimals, as on the form
 select is((select string_agg(n || ' ' || pg_temp.terms(5, v), ', ' order by n) from t), (select string_agg(n || case when ok then ' ok 1' else ' P0001' end, ', ' order by n) from t),
   'the form: an object, a percentage above 0 and up to 100, a cap in whole paise, a basis in words');
 select is(pg_temp.terms(5, null), 'ok 1', 'the terms may be empty');

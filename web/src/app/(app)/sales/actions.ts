@@ -347,9 +347,10 @@ async function writeCall(
   revalidatePath("/calendar");
   return done(
     ref,
-    empty.length === 0
+    (empty.length === 0
       ? "Call saved. The form is complete."
-      : `Call saved. Still empty: ${empty.join(", ")}.`,
+      : `Call saved. Still empty: ${empty.join(", ")}.`) +
+      ("note" in result ? (result.note ?? "") : ""),
     result.base,
   );
 }
@@ -599,8 +600,27 @@ export async function draftSowLine(
   base: string | null,
 ): Promise<Saved> {
   await requireMe();
+  const parsed = sowLineSchema.safeParse(values);
+  if (!parsed.success) return invalid(parsed.error);
+  const db = await createClient();
+  // In one step: a line changed after an approval would clear it, also when
+  // the approval came between a look at the SOW and this save.
+  const { data, error } = await db.rpc("draft_sow_line", {
+    p_line_id: lineId,
+    p_line: parsed.data,
+    p_version: base,
+  });
+  if (error) return refused(error);
+  if (typeof data === "string") return done(ref, undefined, data);
   if (!(await writable(sowId))) return { ok: false, error: NO_DRAFT };
-  return saveSowLine(ref, sowId, lineId, values, base);
+  const now = await db
+    .from("sow_items")
+    .select("updated_at")
+    .eq("id", lineId)
+    .maybeSingle();
+  const changed = now.data !== null && now.data.updated_at !== base;
+  if (changed) done(ref);
+  return { ok: false, error: changed ? CHANGED : NOT_YOURS };
 }
 
 /** Takes a line off a SOW that is not signed. Nothing is deleted (G-02); an approval is cleared by the database. */

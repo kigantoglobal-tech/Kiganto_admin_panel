@@ -638,6 +638,17 @@ describe("/sales/[code]", () => {
     expect(
       screen.getByText("In the calendar of the people on this call"),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/^Not in the calendar\./)).toBeNull();
+    cleanup();
+    // Its meeting was taken away by somebody who may not change the call.
+    await showDeal("sales_head", {
+      calls: [{ ...call, meeting_id: null, meeting: null }],
+    });
+    expect(
+      screen.getByText(
+        /^Not in the calendar\. Open the form and save the call/,
+      ),
+    ).toBeInTheDocument();
   });
   it("does not ask for amounts in a note that others read", async () => {
     await showDeal("account_manager");

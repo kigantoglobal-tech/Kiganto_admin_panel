@@ -345,12 +345,11 @@ test.describe("F8 projects of every department", () => {
     await am.goto("/projects");
     await am.getByRole("link", { name: "New project", exact: true }).click();
     const theirs = form(am, "New project");
+    // toHaveText waits for the form; allTextContents() read the page while it
+    // was still loading.
     await expect(
-      theirs
-        .getByLabel("Brand", { exact: true })
-        .getByRole("option")
-        .allTextContents(),
-    ).resolves.toEqual(["Choose a brand", BRAND.name]);
+      theirs.getByLabel("Brand", { exact: true }).getByRole("option"),
+    ).toHaveText(["Choose a brand", BRAND.name]);
     for (const [tab, list] of [
       ["Influencers", "Open the campaigns"],
       ["Studio", "Open the board"],
@@ -364,14 +363,19 @@ test.describe("F8 projects of every department", () => {
     }
 
     // 4. Someone who may not see the project asks for access (S-12).
+    //    What is not there is looked for once the page is.
     await outsider.goto(path);
-    await expect(outsider.getByText(PROJECT)).toHaveCount(0);
     const ask = form(outsider, "Request access to this project");
+    await expect(ask).toBeVisible();
+    await expect(outsider.getByText(PROJECT)).toHaveCount(0);
     await ask.getByLabel("Why do you need it?").fill("To help with the texts");
     await expectNoAxeViolations(outsider, "/projects/[code] closed");
     await ask.getByRole("button", { name: "Request access" }).click();
     await expect(outsider.getByText(/Request sent\./)).toBeVisible();
     await outsider.goto("/projects");
+    await expect(
+      outsider.getByRole("heading", { level: 1, name: "Projects" }),
+    ).toBeVisible();
     await expect(
       outsider.getByRole("link", { name: "New project", exact: true }),
     ).toHaveCount(0);

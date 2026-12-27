@@ -257,4 +257,61 @@ What still follows the setting where a right hangs on a day. None of it opens a 
 
 Not checked: the real sign-in, API and realtime services, and the full suite, as in the first look. After R2-1 only `delivery.plan` and its helper need another look.
 
+(Second look: FAIL, for R2-1.)
+
+## Last look at R2-1 and R2-2
+
+Head efd32d84, same day, 153 migrations on a fresh private database, removed afterwards. Only `delivery.plan`, its helpers, `delivery.held_back` and `delivery.claim` were looked at.
+
+**Result: FAIL.** R2-1 and R2-2 are fixed as written. But the messages that are now held use up the places in each dispatch run, so many waiting escalations stop every push and every email for everybody.
+
+### R3-1 (High, delivery): one employee can stop all push and email, critical messages included
+
+**Where.** `delivery.claim` takes the oldest due notifications first, 100 at a time (`20261223130000_14_cron.sql:641`). The new `delivery.escalation_turn` holds an older escalation for one minute while a newer one waits (`20261227002000_40_security_fixes.sql:102`). A minute later the same old ones are due again and are taken first again. A held one is no result, so the run ends (`functions/dispatch/handler.ts:129`). The newest, which alone may go out, stands at the end of the queue and is never reached. Nor is anything written after them.
+
+**Steps, all run:**
+
+- **By one employee.** 300 blockers on a brand they work on, in one statement (accepted). The rule `blocker_unowned` raised 301 alerts and escalated them to the Operations Head. After that, 30 dispatch runs, one a minute with up to 2.5 s of delay: **nothing went out to anybody**, a critical message to the Head of Sales included.
+- **By a bad day.** 100 alerts that escalate to three people: 45 runs, nothing sent.
+- **150 waiting.** Nothing in 8 runs exactly a minute apart. It went out as soon as one run came a little less than a minute after the one before. So between 100 and 200 it is a delay of some minutes, by chance; above 200 it does not end by itself.
+
+After 24 hours such messages are given up as `expired` (read in `delivery.plan`, not run). The digest has a job of its own and still lists what waits. Before this fix the old ones were skipped at once, so the queue moved on.
+
+**Smallest fix, tried on the database.** In `delivery.claim`:
+
+`order by (x.priority = 'critical') desc, greatest(x.created_at, x.push_next_at, x.email_next_at, x.whatsapp_next_at), x.id`
+
+Whoever was looked at goes to the back of the queue, and critical ones come first. With 300 waiting: the critical message goes out in the first run, one message for each of the three people in the second. My cases and all seven delivery test files run (380 tests) pass with it. It wants a test with more than 200 waiting; `delivery/05_round3` claims 500 at a time and has 204, so it does not see this.
+
+### The cases
+
+| Case | What was told |
+|---|---|
+| My four cases again | each alert goes out; the critical ones of two brands each at once |
+| Two workers at the same moment, 60 messages, small first batch | one push and one email for each of two people, no double |
+| Over the night: one at 20:30, then 20:40, 02:00 and 07:59 | the first at once; at 08:00 one message, "2 more alerts of ..."; the other two in the digest |
+| Push muted, email muted, or no device | the other channel, once; the counted one is in the digest |
+| Both muted | only the inbox; the person's own choice |
+| Fails three times, then goes | once, at the fourth try; the older one is counted in it |
+| Fails four times on both channels | the older one goes out itself a minute later; the failed one stays in the inbox only (R3-2) |
+| Thirty alerts of one rule in ten minutes | 2 pushes and 2 emails in all; 28 counted, listed in the digest |
+| High rises to critical while it waits | goes out, but at the end of its hour and not at once (R3-3) |
+| Medium rises to high after a newer high one went out | not counted by that one, but marked as told; it is in the digest |
+| A stand-in | gets their own and the covered person's as one message; both have the counted ones in their digests |
+| Digests of the next mornings, 29 counted | 10, 10 and 9 on three working days, then none; no alert twice |
+
+So with fewer than 100 waiting, every alert is told at least once by push, email or digest, except R3-2 and somebody who muted both. The most one alert got was one push, one email and one digest line.
+
+### Low
+
+- **R3-2:** a message that failed for good on every channel is not in the digest. This was so before, for every kind. Fix: let `delivery.held_back` list `failed` too when no channel sent it.
+- **R3-3:** an escalation that already waits keeps its time when its alert becomes critical, so it can be up to an hour late. Fix: hold for at most five minutes at a time, or clear the time when the severity changes. With shorter holds the new order above is needed all the more.
+- **R2-2 is closed:** the test counts the function's own rows.
+
+### Tests
+
+`delivery/02` to `05`, the three `delivery/qa_p1t12` files and `access/06`: 407 tests, all pass, as committed and with the new order. No mutants this time. The real dispatch function was read, not run; its loop was repeated in SQL.
+
+After R3-1 only the order in `delivery.claim` needs a look, with 300 waiting.
+
 FAIL

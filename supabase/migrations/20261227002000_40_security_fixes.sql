@@ -151,8 +151,12 @@ select pg_temp.patch_p5t01('delivery.held_back(uuid,timestamptz)',
              or x.whatsapp_detail in (''rate_limited'', ''actor_limited''))
       union
       select h from delivery.held_escalations(p_person, p_now) h)');
+-- R3-1: the oldest came first, also when they had only just been looked at and still wait. A few hundred that wait filled
+-- every run, and nothing went out to anybody. So whoever was looked at goes to the back, and critical items come first.
 select pg_temp.patch_p5t01('delivery.claim(timestamptz,integer,text[])', 'title := n.title;',
-  'title := delivery.escalation_title(n, c, p_now);');
+  'title := delivery.escalation_title(n, c, p_now);',
+  'order by x.created_at, x.id',
+  'order by (x.priority = ''critical'') desc, greatest(x.created_at, x.push_next_at, x.email_next_at, x.whatsapp_next_at), x.id');
 
 select pg_temp.patch_p5t01('delivery.plan(public.notifications,text,timestamptz)',
 '  v_base timestamptz := p_n.created_at;', '  v_base timestamptz := p_n.created_at;
@@ -168,7 +172,8 @@ select pg_temp.patch_p5t01('delivery.plan(public.notifications,text,timestamptz)
     elsif v_turn.o_wait is not null then
       o_action := ''hold'';
       o_detail := ''grouped'';
-      o_due := v_turn.o_wait;
+      -- Looked at again soon: an alert that becomes critical while it waits goes out then (R3-3).
+      o_due := least(v_turn.o_wait, p_now + interval ''5 minutes'');
       return;
     end if;
   end if;

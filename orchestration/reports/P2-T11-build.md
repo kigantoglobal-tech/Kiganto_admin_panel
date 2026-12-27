@@ -546,3 +546,9 @@ The database half of the P5-T01 review (`P5-T01-security-db.md`). One new migrat
 - **R2-2.** `access/06` counts the rows of `audit_config_entries` itself.
 - **Tests.** `delivery/05_round3` 84 (the review's four cases, two waiting ones as one message, a message that fails for good, an alert that is over, the digest). delivery/, alerts/, notifications/ and `access/06` run on 153 migrations: 39 files, all pass. Three mutants on the database, all caught: a newer one that was read counts (5 tests), critical alerts are grouped (1), a grouped one is skipped within the hour (10).
 - No function that can be called through the API changed, so the types stay as they are. The other test folders were not run again.
+
+## R3-1 and R3-3 (coordinator, 27 December 2026)
+
+- **R3-1:** `delivery.claim` takes critical items first, and an item that was looked at and still waits goes to the back of the queue. Before, a few hundred waiting escalations filled every run of 100 and nothing went out to anybody. `delivery/05_round3` claims 100 at a time with 250 waiting: the critical item of somebody else goes out in the first run, one message for the 250 within three runs.
+- **R3-3:** a waiting escalation is looked at again after five minutes at most, so one whose alert became critical goes out then.
+- **R3-2 is left:** a message that failed for good on every channel is in the inbox only, as before.

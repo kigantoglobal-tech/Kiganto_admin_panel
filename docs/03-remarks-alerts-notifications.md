@@ -378,6 +378,7 @@ The full rule list (46 rules) with owner, escalation, schedule and auto-clear co
   3. auto-resolves the ones gone;
   4. applies escalation;
   5. calls `notify()` for each new or escalated alert.
+- **Each rule runs by itself.** One that fails changes nothing, its alerts stay as they are, and the other rules go on. An alert a rule returns without a record, severity, title or detail is left out. Both are written to the database log as a warning that names the rule and the error code, and returned under `failed`.
 - **Rules that depend on synced data** (ads, social, SEO) run after the sync job that feeds them, so an alert is never raised on stale data. If the job a rule reads from is stale, the rule is skipped and `integration_stale` fires instead. Skipped means that nothing new is raised; an alert that is open already stays while the last figures that were read still say so, because "not read" is not "back to normal".
 - **The ads rules** (P3-T04) look at accounts that were read at least once, are not archived, and whose brand has not left; the rules about money only at accounts in rupees.
   - They go by the last read of the account itself, not by the whole source: one account that cannot be read says nothing about the others, and must not silence their alerts. Only `creative_fatigue` also waits for the source.

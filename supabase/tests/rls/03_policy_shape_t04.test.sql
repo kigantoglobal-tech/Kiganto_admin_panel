@@ -259,8 +259,13 @@ select is_empty(
 -- writing is in one's own name only. No delete policy.
 -- (pg_policies gives tablename as name and qual as text in collation "C"; both sides are compared in the
 -- default collation.)
+-- P5 speed: the select policies ask the parent (a message its remark, under the remark's own policy), and that of threads
+-- says can_see_thread_record with sets. rls/91_read_speed holds each to its function, row by row; the long text of threads is
+-- pinned by its md5: change that test with it.
 select results_eq(
-  $$ select p.tablename::text collate "default", p.cmd::text, coalesce(p.qual, '-') collate "default",
+  $$ select p.tablename::text collate "default", p.cmd::text,
+            case when p.cmd = 'SELECT' then regexp_replace(case when p.tablename = 'threads' then 'md5 ' || md5(regexp_replace(p.qual, '\s+', ' ', 'g')) else p.qual end, '\s+', ' ', 'g')
+                 else coalesce(p.qual, '-') end collate "default",
             coalesce(p.with_check, '-') collate "default"
      from pg_policies p
      where p.schemaname = 'public' and p.tablename in ('threads', 'thread_messages', 'thread_participants', 'message_reactions')
@@ -269,7 +274,7 @@ select results_eq(
              '-',
              '((person_id = ( SELECT current_person_id() AS current_person_id)) AND (emoji = ANY (ARRAY[''ack''::text, ''thumbs_up''::text, ''eyes''::text])) AND ( SELECT can_react_to(message_reactions.message_id) AS can_react_to))'),
             ('message_reactions', 'SELECT',
-             '( SELECT can_see_message(message_reactions.message_id) AS can_see_message)',
+             '(EXISTS ( SELECT 1 FROM thread_messages m WHERE (m.id = message_reactions.message_id)))',
              '-'),
             ('message_reactions', 'UPDATE',
              '(person_id = ( SELECT current_person_id() AS current_person_id))',
@@ -278,7 +283,7 @@ select results_eq(
              '-',
              '((author_id = ( SELECT current_person_id() AS current_person_id)) AND (kind = ''message''::message_kind) AND (system_event IS NULL) AND ( SELECT can_see_thread(thread_messages.thread_id) AS can_see_thread))'),
             ('thread_messages', 'SELECT',
-             '( SELECT can_see_thread(thread_messages.thread_id) AS can_see_thread)',
+             '(EXISTS ( SELECT 1 FROM threads t WHERE (t.id = thread_messages.thread_id)))',
              '-'),
             ('thread_messages', 'UPDATE',
              '((author_id = ( SELECT current_person_id() AS current_person_id)) AND (kind = ''message''::message_kind) AND ( SELECT can_see_thread(thread_messages.thread_id) AS can_see_thread))',
@@ -287,7 +292,7 @@ select results_eq(
              '-',
              '((person_id = ( SELECT current_person_id() AS current_person_id)) AND (role = ''watcher''::participant_role) AND ( SELECT can_see_thread(thread_participants.thread_id) AS can_see_thread))'),
             ('thread_participants', 'SELECT',
-             '( SELECT can_see_thread(thread_participants.thread_id) AS can_see_thread)',
+             '(EXISTS ( SELECT 1 FROM threads t WHERE (t.id = thread_participants.thread_id)))',
              '-'),
             ('thread_participants', 'UPDATE',
              '((person_id = ( SELECT current_person_id() AS current_person_id)) AND ( SELECT can_see_thread(thread_participants.thread_id) AS can_see_thread))',
@@ -300,11 +305,7 @@ select results_eq(
             ELSE threads.page_key
         END) AS can_see_thread_record) AND ( SELECT can_start_remark(threads.type) AS can_start_remark))'),
             ('threads', 'SELECT',
-             '( SELECT can_see_thread_record(threads.record_type, threads.record_id,
-        CASE
-            WHEN (threads.record_type = ''kpi''::text) THEN threads.anchor
-            ELSE threads.page_key
-        END) AS can_see_thread_record)',
+             'md5 1f7d60e96189d5d71167e7c0edd659d4',
              '-'),
             ('threads', 'UPDATE',
              '( SELECT can_see_thread_record(threads.record_type, threads.record_id,

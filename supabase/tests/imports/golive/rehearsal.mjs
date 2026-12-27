@@ -144,7 +144,6 @@ try {
   is(await rows("select role || ' ' || count(*) from public.people where role in ('hr', 'team_lead', 'account_manager') group by role order by role::text"), ["account_manager 3", "hr 2", "team_lead 5"], "roles as the file has them: whoever the Founder loads as HR is HR");
   const guide = /select 'holidays still to come[\s\S]*?;/.exec(readFileSync(new URL("../../../../docs/12-production-setup.md", import.meta.url), "utf8"))[0];
   const check = Object.fromEntries((await rows(guide)).map((l) => l.split("|")));
-  delete check["import that failed or waits"]; // the first tries stay in the list
   is(Object.entries(check).filter(([, n]) => n !== "0"), [["holidays still to come: this one should not be 0", "5"], ["department without a lead", "2"], ["running loaded contract without what the client signed", "2"]], "the check of docs/12: two departments without a lead and two contracts without a scope, as the files have it");
 
   // ---- 4. The jobs, switched on a week later ----------------------------------------------------------------------------------

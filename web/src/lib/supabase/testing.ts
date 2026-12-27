@@ -43,7 +43,13 @@ export function fakeRest(
     const orders: Order[] = [];
     let window: [number, number] = [0, Infinity];
     let ids = 0;
+    let counting = false;
     const answer = () => {
+      // Only the number: `max_rows` does not touch it.
+      if (counting) {
+        asked.push({ table, rows: 0, ids });
+        return { data: [], count: rows.length, error: null };
+      }
       const sorted = [...rows].sort((a, b) => {
         for (const { column, ascending, nullsFirst } of orders) {
           const [x, y] = [a[column] ?? null, b[column] ?? null];
@@ -61,7 +67,7 @@ export function fakeRest(
         .slice(0, maxRows)
         .map(withEmbeds);
       asked.push({ table, rows: data.length, ids });
-      return { data, error: null };
+      return { data, count: null as number | null, error: null };
     };
     const keep = (test: (row: Row) => boolean) => {
       rows = rows.filter(test);
@@ -101,7 +107,11 @@ export function fakeRest(
       return found;
     };
     const query = {
-      select: (columns = "*") => {
+      select: (
+        columns = "*",
+        options: { count?: "exact"; head?: boolean } = {},
+      ) => {
+        if (options.head) counting = true;
         for (const [, alias, of] of columns.matchAll(/(\w+):(\w+)\(/g))
           if (tables[of])
             embeds.set(alias, { table: of, tests: [], limit: Infinity });
@@ -123,6 +133,8 @@ export function fakeRest(
       },
       is: (c: string, v: null) => keep((row) => (row[c] ?? null) === v),
       gte: (c: string, v: unknown) => keep((row) => compare(row[c], v) >= 0),
+      lte: (c: string, v: unknown) => keep((row) => compare(row[c], v) <= 0),
+      lt: (c: string, v: unknown) => keep((row) => compare(row[c], v) < 0),
       in: (c: string, list: readonly unknown[]) => {
         ids = Math.max(ids, list.length);
         const wanted = new Set(list);
@@ -178,5 +190,5 @@ export function fakeRest(
     };
     return query;
   };
-  return { from, asked };
+  return { from, asked, tables };
 }

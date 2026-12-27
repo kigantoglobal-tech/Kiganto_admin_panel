@@ -389,8 +389,10 @@ function ThreadsLayer({
 
   const openThread = useCallback<ThreadsContextValue["openThread"]>(
     async (threadId, options = {}) => {
-      if (!options.fromList)
-        opener.current = document.activeElement as HTMLElement | null;
+      // A second link while the window is open: focus still goes back to what opened it first.
+      const focused = document.activeElement as HTMLElement | null;
+      if (!options.fromList && !focused?.closest("[data-remark-window]"))
+        opener.current = focused;
       const thread = await loadThread(threadId);
       if (!thread) {
         // Missing and not readable look the same: no text was sent (N3).

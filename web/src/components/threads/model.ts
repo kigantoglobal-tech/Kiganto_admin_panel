@@ -139,10 +139,12 @@ export interface MessageRow {
   attachments: unknown;
   created_at: string;
   removed_at: string | null;
+  /** Tells which of the messages on the screen were edited or removed since. */
+  updated_at?: string;
 }
 
 export const MESSAGE_COLUMNS =
-  "id, thread_id, author_id, body, kind, mentions, attachments, created_at, removed_at";
+  "id, thread_id, author_id, body, kind, mentions, attachments, created_at, removed_at, updated_at";
 
 /**
  * Participants as the chat needs them: who and in what role. Read receipts

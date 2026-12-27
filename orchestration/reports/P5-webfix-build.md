@@ -102,3 +102,29 @@ New tests: `threads/data.test.ts`, `threads/Conversation.older.test.tsx`, `(app)
 - The audit step may fail at once if a high advisory is open today. It also stops a staging deploy, because that runs CI first.
 - `latest:thread_messages(...)` in the Remarks list is a query shape that only the stand-in has seen; `n-threads.spec.ts` covers it.
 - p5-speed may also touch `components/notifications/data.ts` and `InboxLayout.tsx`: my changes there are one `order` and one line for the note.
+
+## Second round (R-1 to R-4 of the second look)
+
+On f269378e. Nothing committed, no migration. Not run: the build, the browser tests, a real database.
+
+| Point | Now |
+|---|---|
+| R-1 unread above | Before the chat is marked read it asks what the person has not read of the part that is not loaded. A bar over the chat says "12 unread messages further up" and goes to the oldest of them. Marking as read is as before |
+| R-2 moved while reading | Only three things move the reader: opening, a link, and their own message. Who stands at the end stays at the end. Everybody else keeps their place and gets a "New messages" button |
+| R-3 too far back | The messages up to the link are counted first. Over 5,000: nothing more is read, the chat opens at its end with 200 messages and says "This message is too far back to open here" |
+| R-3 reading again | A new message reads the last 200 again and, of the rest, only what was edited or removed since. The 5,000 are not read again |
+| R-4 second link | The open chat moves; it is not opened anew, so a half-written or unsent message stays. The cause was also in `DeepLinkOpener.tsx`, which passed over a second link to the same remark, so a key in `RemarkWindow.tsx` alone would not have helped |
+
+- **What counts as unread:** the badge's rule (`thread_badges_for`): remarks the person is part of, messages of others after they last read. Unlike the badge, system lines and removed messages are not counted.
+- The chat now reads the person's **own** `last_read_at`, never anybody else's. It does so only when there are older messages than the ones loaded, so the check in `q-threads-review.spec.ts` (Q10) should not see it.
+- If over 5,000 are unread it says "Over 4,900", and if the oldest lies too far back it says so and leaves the reader in place.
+- A link to a remark without a message now goes to its opening and not to the system line of the same moment, which cannot be shown as a target.
+- docs/03 section 2, "Unread", says the same.
+
+```
+vitest: chat, alerts, notifications, long lists, client-server    24 files, 241 passed (241)
+pnpm typecheck, lint, format:check                                clean
+mutants                                                           4 of 4 caught
+```
+
+The whole web suite was not run again. jsdom has no layout: places are checked with made-up heights, so a look at a real long chat is worth it.

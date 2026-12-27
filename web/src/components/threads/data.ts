@@ -78,6 +78,18 @@ export interface ConversationData {
    * when that is not among the newest. Null: the end of the chat.
    */
   linked: string | null;
+  /** The link's message lies further back than a chat is read: it opens at its end. */
+  tooFar: boolean;
+  /** Unread messages before the first one here. Only when `unreadFor` asks. */
+  unread: UnreadAbove | null;
+}
+
+export interface UnreadAbove {
+  count: number;
+  /** There are even more than were counted. */
+  more: boolean;
+  /** The oldest of them. */
+  first: { threadId: string; messageId: string };
 }
 
 /** Messages shown at first, and added by each "Show older messages". */
@@ -195,6 +207,154 @@ async function messagesSince(
   };
 }
 
+/**
+ * What is on the screen, read again: the last page and all that is newer, and
+ * of the rest only what was edited or removed. So a new message in a chat that
+ * was read far back does not read everything again.
+ */
+async function messagesAgain(
+  threads: readonly ThreadRow[],
+  shown: Pick<ConversationData, "threads" | "messages">,
+): Promise<{ messages: MessageRow[]; cut: boolean }> {
+  const ids = threads.map((t) => t.id);
+  const known = shown.messages;
+  const first = known[0].created_at;
+  const from = known[Math.max(0, known.length - MESSAGE_PAGE)].created_at;
+  const before = new Set(shown.threads.map((t) => t.id));
+  // The messages of a remark that was not here before may lie in the middle.
+  if (threads.some((t) => !before.has(t.id) && t.created_at < from))
+    return messagesSince(ids, first);
+  const last = await messagesSince(ids, from);
+  const readable = new Set(ids);
+  const rest = known.filter(
+    (m) => m.created_at < from && readable.has(m.thread_id),
+  );
+  // Cut: more came in than one read gives, so the rest no longer joins on.
+  if (last.cut || rest.length === 0) return last;
+  const stamps = known.map((m) => Date.parse(m.updated_at ?? m.created_at));
+  // A minute earlier: a change can arrive after one that was made later.
+  const since = new Date(
+    stamps.reduce((a, b) => Math.max(a, b)) - 60_000,
+  ).toISOString();
+  const changed = new Map<string, MessageRow>();
+  const answers = await Promise.all(
+    inParts(ids).map((part) =>
+      readAll<MessageRow>((a, b) =>
+        db()
+          .from("thread_messages")
+          .select(MESSAGE_COLUMNS)
+          .in("thread_id", part)
+          .gte("created_at", first)
+          .lt("created_at", from)
+          .gte("updated_at", since)
+          .order("id")
+          .range(a, b),
+      ),
+    ),
+  );
+  for (const answer of answers) {
+    if (!answer) fail(null, NOT_LOADED);
+    for (const m of answer.rows) changed.set(m.id, m);
+  }
+  return {
+    messages: [
+      ...last.messages,
+      ...rest.reverse().map((m) => changed.get(m.id) ?? m),
+    ],
+    cut: false,
+  };
+}
+
+/** How many messages the chat has since a moment. */
+async function countSince(
+  threadIds: readonly string[],
+  since: string,
+): Promise<number> {
+  const answers = await Promise.all(
+    inParts(threadIds).map((ids) =>
+      db()
+        .from("thread_messages")
+        .select("id", { count: "exact", head: true })
+        .in("thread_id", ids)
+        .gte("created_at", since),
+    ),
+  );
+  return answers.reduce((sum, { count, error }) => {
+    if (error) fail(null, NOT_LOADED);
+    return sum + (count ?? 0);
+  }, 0);
+}
+
+/**
+ * Messages of others that the person has not read and that are not on the
+ * screen. Asked before the chat is marked read, by the rule of the badge
+ * (thread_badges_for): in remarks they are part of, later than they last read.
+ */
+async function unreadBefore(
+  threadIds: readonly string[],
+  shown: readonly MessageRow[],
+  meId: string,
+): Promise<UnreadAbove | null> {
+  const first = shown[0].created_at;
+  // Only the person's own rows: what others have read is never asked for.
+  const own = await Promise.all(
+    inParts(threadIds).map((ids) =>
+      db()
+        .from("thread_participants")
+        .select("thread_id, last_read_at")
+        .eq("person_id", meId)
+        .in("thread_id", ids),
+    ),
+  );
+  const readUpTo = new Map<string, string>();
+  for (const { data, error } of own) {
+    if (error) fail(null, NOT_LOADED);
+    for (const p of data ?? []) {
+      const at = p.last_read_at ?? "";
+      if (at < first) readUpTo.set(p.thread_id, at);
+    }
+  }
+  if (readUpTo.size === 0) return null;
+  const answers = await Promise.all(
+    inParts([...readUpTo.keys()]).map((ids) => {
+      const since = ids.map((id) => readUpTo.get(id)!).sort()[0];
+      return readAll<Pick<MessageRow, "id" | "thread_id" | "created_at">>(
+        (from, to) => {
+          let query = db()
+            .from("thread_messages")
+            .select("id, thread_id, created_at")
+            .in("thread_id", ids)
+            .eq("kind", "message")
+            .neq("author_id", meId)
+            .is("removed_at", null)
+            .lte("created_at", first);
+          if (since) query = query.gte("created_at", since);
+          return query
+            .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
+            .range(from, to);
+        },
+        MOST_MESSAGES,
+      );
+    }),
+  );
+  const here = new Set(shown.map((m) => m.id));
+  const unread = answers
+    .flatMap((answer) => {
+      if (!answer) fail(null, NOT_LOADED);
+      return answer.rows;
+    })
+    .filter((m) => m.created_at > readUpTo.get(m.thread_id)! && !here.has(m.id))
+    .sort(newestFirst);
+  const oldest = unread.at(-1);
+  if (!oldest) return null;
+  return {
+    count: unread.length,
+    more: answers.some((answer) => answer?.cut),
+    first: { threadId: oldest.thread_id, messageId: oldest.id },
+  };
+}
+
 /** Every remark of one conversation the person can read, the newest activity first. */
 async function threadsOf(key: ConversationKey): Promise<ThreadRow[]> {
   const found = await readAll<ThreadRow>((from, to) => {
@@ -222,16 +382,19 @@ async function threadsOf(key: ConversationKey): Promise<ThreadRow[]> {
  * (docs/03 §2). A long chat is never cut without a word: `older` says that
  * there is more, and loadOlder reads it.
  *
- * - `shown`: what is on the screen when it is read again: from which moment
- *   on, and whether there was more before it. All of it comes back, so what
- *   was asked for with "Show older messages" stays.
- * - `link`: a remark or a message a link names. The chat is read back to it.
+ * - `shown`: what is on the screen when it is read again. All of it comes
+ *   back, so what was asked for with "Show older messages" stays.
+ * - `link`: a remark or a message a link names. The chat is read back to it,
+ *   unless that is over MOST_MESSAGES: then `tooFar`, and nothing more is read.
+ * - `unreadFor`: the person, when the chat opens: what they have not read of
+ *   the part that is not loaded.
  */
 export async function loadConversation(
   key: ConversationKey,
   options: {
-    shown?: { from: string; older: boolean } | null;
+    shown?: Pick<ConversationData, "threads" | "messages" | "older"> | null;
     link?: { threadId: string | null; messageId: string | null };
+    unreadFor?: string;
   } = {},
 ): Promise<ConversationData> {
   const threads = await threadsOf(key);
@@ -243,6 +406,8 @@ export async function loadConversation(
       people: new Map(),
       older: false,
       linked: null,
+      tooFar: false,
+      unread: null,
     };
   }
   const ids = threads.map((t) => t.id);
@@ -251,8 +416,9 @@ export async function loadConversation(
   let messages: MessageRow[];
   let older: boolean;
   let linked: string | null = null;
-  if (options.shown) {
-    const again = await messagesSince(ids, options.shown.from);
+  let tooFar = false;
+  if (options.shown && options.shown.messages.length > 0) {
+    const again = await messagesAgain(threads, options.shown);
     messages = again.messages;
     // Nothing is ever written into the past, so the answer still holds.
     older = options.shown.older || again.cut;
@@ -266,15 +432,23 @@ export async function loadConversation(
   if (link && older) {
     const back = await linkedMessage(ids, messages, link);
     if (back && !messages.some((m) => m.id === back.id)) {
-      messages = (await messagesSince(ids, back.created_at)).messages;
-      const first = messages[messages.length - 1];
-      older = (await newestMessages(ids, 1, first)).length > 0;
+      // Counted first: thousands of messages are not read to find out that it was in vain.
+      tooFar = (await countSince(ids, back.created_at)) > MOST_MESSAGES;
+      if (!tooFar) {
+        messages = (await messagesSince(ids, back.created_at)).messages;
+        const first = messages[messages.length - 1];
+        older = (await newestMessages(ids, 1, first)).length > 0;
+      }
     }
     if (back && messages.some((m) => m.id === back.id)) linked = back.id;
   } else if (link?.messageId) {
     linked = link.messageId;
   }
   messages.reverse();
+  const unread =
+    options.unreadFor && older && messages.length > 0
+      ? await unreadBefore(ids, messages, options.unreadFor)
+      : null;
 
   const participants = await participantsOf(ids);
   const people = await peopleById([
@@ -282,7 +456,16 @@ export async function loadConversation(
     ...participants.map((p) => p.person_id),
     ...threads.flatMap((t) => (t.assignee_id ? [t.assignee_id] : [])),
   ]);
-  return { threads, messages, participants, people, older, linked };
+  return {
+    threads,
+    messages,
+    participants,
+    people,
+    older,
+    linked,
+    tooFar,
+    unread,
+  };
 }
 
 /** Where a link leads: its message, or the first message of a remark that is not on the screen. */
@@ -312,6 +495,8 @@ async function linkedMessage(
     .from("thread_messages")
     .select("id, created_at")
     .eq("thread_id", link.threadId)
+    // Its opening, not the system line of the same moment.
+    .eq("kind", "message")
     .order("created_at")
     .order("id")
     .limit(1);

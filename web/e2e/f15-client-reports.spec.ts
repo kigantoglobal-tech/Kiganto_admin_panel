@@ -170,7 +170,7 @@ function addFixtures() {
   localSql(
     `insert into public.client_reports (id, brand_id, kind, service_code, period_start, period_end, due_at, status)
      values (:'daily', :'brand', 'daily', 'ads', private.today() - 1, private.today() - 1,
-             (private.today() + time '07:30') at time zone 'Asia/Kolkata', 'waiting'),
+             (private.today() + time '10:30') at time zone 'Asia/Kolkata', 'waiting'),
             (:'monthly', :'brand', 'monthly', 'all', (date_trunc('month', private.today()) - interval '1 month')::date,
              date_trunc('month', private.today())::date - 1, now() + interval '2 days', 'draft');`,
     { brand: BRAND, daily: DAILY, monthly: MONTHLY },

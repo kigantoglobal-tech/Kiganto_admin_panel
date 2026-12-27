@@ -7,6 +7,11 @@
 -- written, so the times below are the times stored (the triggers would stamp now()).
 begin;
 select plan(143);
+-- This file is about the rules, not about today's defaults: it brings its own times, as if they had always been so
+-- (without an entry in the audit log, where a KPI looks up what a setting was).
+set local session_replication_role = replica;
+update public.settings s set value = v.value::jsonb from (values ('working_hours', '{"start": "09:30", "end": "18:30"}')) v(key, value) where s.key = v.key;
+set local session_replication_role = origin;
 
 -- ---- helpers -------------------------------------------------------------------------------------------
 create function pg_temp.i(p text) returns uuid language sql immutable as $$ select md5('p4t01:' || p)::uuid $$;
@@ -89,7 +94,8 @@ delete from public.holidays;
 insert into public.people (id, work_email, full_name, role, unit_id, department_id, employment_status, joined_on, created_at)
 values (pg_temp.i('tl2'), 'p4t01.tl2@kigantoglobal.test', 'Kpi Lead Two', 'team_lead', pg_temp.unit('agency'), pg_temp.dept('performance_ads'), 'active', '2024-01-01', pg_temp.at('01-01 09:00')),
        (pg_temp.i('tl3'), 'p4t01.tl3@kigantoglobal.test', 'Kpi Lead Three', 'team_lead', pg_temp.unit('studio'), pg_temp.dept('studio'), 'active', '2024-01-01', pg_temp.at('01-01 09:00'));
--- Everybody here has used the panel from the start: nothing is owed before a person first signed in (43_first_days).
+-- The panel is open and everybody is in it from the start: nothing is owed before (work.in_panel_on).
+update public.people set created_at = pg_temp.at('01-01 09:00') where created_at > pg_temp.at('01-01 09:00');
 update public.people set first_sign_in_at = created_at where first_sign_in_at is null;
 update public.departments set lead_person_id = pg_temp.i('tl2') where code in ('performance_ads', 'seo');
 update public.departments set lead_person_id = pg_temp.i('tl3') where code = 'studio';

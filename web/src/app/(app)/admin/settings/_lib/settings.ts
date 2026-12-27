@@ -208,7 +208,7 @@ export const KEYS: Readonly<Record<string, KeyWords>> = {
     subject: "Updates and summaries",
     label: "Daily update reminder",
     meaning:
-      "When people who have not sent their daily update yet are reminded.",
+      "When people who have not sent their update of the day yet are reminded. There is one update a day.",
     affects:
       "The reminder of the same day. It goes out at a quarter of an hour, at least 15 minutes before the cut-off.",
   },
@@ -217,7 +217,7 @@ export const KEYS: Readonly<Record<string, KeyWords>> = {
     label: "Daily update cut-off",
     meaning: "Until when a daily update counts as on time.",
     affects:
-      "Whether an update is late, and when the alert “Daily update missing” starts. Updates that were already sent keep their mark.",
+      "Whether an update is late, and when the alert “Daily update missing” starts. It is owed from the first working day after somebody was added, also before they signed in. Updates that were already sent keep their mark. Updates that were already sent keep their mark.",
   },
   weekly_summary_due: {
     subject: "Updates and summaries",
@@ -230,7 +230,8 @@ export const KEYS: Readonly<Record<string, KeyWords>> = {
   client_daily_report_time: {
     subject: "Clients and delivery",
     label: "Daily client report time",
-    meaning: "When the daily report for clients is due, in the morning.",
+    meaning:
+      "When the daily report for clients goes out, with the results of the day before.",
     affects:
       "The due time of the next daily reports, and the alert “Client report not sent”.",
   },
@@ -246,7 +247,7 @@ export const KEYS: Readonly<Record<string, KeyWords>> = {
     subject: "Clients and delivery",
     label: "Time to fix a defect",
     meaning:
-      "How long AI and Tech have to fix a defect, by how serious it is. A working day is 9 hours.",
+      "How long AI and Tech have to fix a defect, by how serious it is. A working day is 10 hours.",
     affects: "The due time of new defects.",
   },
   review_sla_working_days: {

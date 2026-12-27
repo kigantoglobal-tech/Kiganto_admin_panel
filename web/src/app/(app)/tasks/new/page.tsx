@@ -11,10 +11,10 @@ import { isoToIstLocal } from "../_lib/schema";
 
 export const metadata: Metadata = { title: "New task · Kiganto OS" };
 
-/** The next day at 6:30 pm IST, the seed's usual due time. */
+/** The next day at 7:30 pm IST, when the office closes (settings.working_hours, Q-12). */
 function defaultDue(now: Date): string {
   const tomorrow = isoToIstLocal(new Date(now.getTime() + 24 * 60 * 60 * 1000));
-  return `${tomorrow.slice(0, 10)}T18:30`;
+  return `${tomorrow.slice(0, 10)}T19:30`;
 }
 
 /**

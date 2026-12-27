@@ -81,5 +81,5 @@ The profile promises 13 things to clients. These five depend directly on this pa
 1. **One team instead of five.** Cross-department handoffs (`handoffs`), one brand page with every service on it.
 2. **The CRM is connected to marketing.** Qualified leads from the client's CRM feed CPL (`ad_metrics_daily.qualified_leads`).
 3. **Billing in the same place.** Invoices synced from Finance Invoice onto the brand page; reminders by rule.
-4. **Results dashboards.** Daily 7:30 report and monthly report per brand (`client_reports`); a client portal in phase 6.
+4. **Results dashboards.** Daily 10:30 report and monthly report per brand (`client_reports`); a client portal in phase 6.
 5. **Quality control.** A QC checklist before anything is published, plus first-pass approval KPIs.

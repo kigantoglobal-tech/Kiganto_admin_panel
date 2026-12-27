@@ -230,11 +230,13 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 ### F10. Daily updates and weekly summaries
 
 - **Daily update:** five fields (completed, in progress, pending, blocker or "no blocker", tomorrow), plus department fields (blueprint section 7), plus optional task, brand and hours lines.
-  - The cut-off is 19:00 IST (Q-11) with a reminder at 18:00. Both are settings; the reminder is at least 15 minutes before the cut-off (P4-T11).
-  - People with `daily_update_required = false` (Founder and others decided in Q-12) are exempt.
+  - One update a day: a reminder at 12:30, and the cut-off is 18:30 IST (Q-11). Both are settings; the reminder is at least 15 minutes before the cut-off (P4-T11).
+  - People with `daily_update_required = false` (the Founder and the Business Head, Q-12) are exempt.
   - The Portal Admin delivers no work and writes none (04 §3): the role never owes one, is not reminded and raises no alert (`private.writes_daily_updates`).
   - Holidays and the person's non-working days are skipped.
-  - Nothing is owed before the day a person first signed in (`work.in_panel_on`): not by the alert, the board, the home page or a KPI. The same holds for a Team Lead's weekly summary, from the first whole week. A week is judged by who led the department when it was due (audit log), so a new Team Lead does not turn the missed weeks of the former one into "Not due". TODO(user question, 2026-12-27): so somebody who works here and never signs in has no missing update; IT sees them on Home under "Not signed in".
+  - **From when:** from the first working day after HR added the person, not before their joining date, also when they have never signed in (user decision, 2026-12-27; `work.in_panel_on`). The alert, the boards, the home page, the lines of a brand and the KPIs ask the same function. A Team Lead's weekly summary is owed from the first full week. A week is judged by who led the department when it was due (audit log), so a new Team Lead does not turn the missed weeks of the former one into "Not due".
+  - **Not before the panel was opened** (`work.panel_opened_on`): the day on which the first Employee signed in. People who only load data before go-live have other roles, so nobody has a missing update for the days between the load of the company and the opening. From the opening day on, whoever has not signed in counts as missing.
+  - **The reminder** goes to everybody who owes an update. Who never signed in has no bell yet and gets it by email. `joiner_not_signed_in` tells HR about new joiners as before.
 - **Weekly summary:** each Team Lead submits one by Monday 11:00, covering milestones, deliverables, client issues, blockers, next priorities and decisions needed.
 - **Visibility:**
   - the author, their Team Lead and managers up the line, the Founder and the Business Head;
@@ -317,7 +319,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 ### F14. Client issues
 
 - **Trigger:** a client raises a query or complaint (call, email, WhatsApp, meeting).
-- The AM logs it with a severity. `due_at` comes from the SLA for that severity (`settings.client_issue_sla`, default critical 2 h, high 4 h, medium 1 working day, low 2 working days; Q-13).
+- The AM logs it with a severity. `due_at` comes from the SLA for that severity (`settings.client_issue_sla`, default critical 2 h, high 4 h, medium 1 working day (10 hours), low 2 working days (20 hours); Q-13, confirmed).
 - It is responded to, then resolved. The person it is assigned to is told.
 - Reopening an answered issue starts a new response time from that moment; the times of the round before stay in its history.
 - Reopening a cancelled issue that was never answered undoes the cancelling: it keeps its due time, and its alert goes on where it was.
@@ -327,7 +329,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 
 ### F15. Client reporting
 
-- **Daily report at 7:30** (AM or PM, Q-10), for brands whose contacts have `receives_daily_report`:
+- **Daily report at 10:30 in the morning** (Q-10), for brands whose contacts have `receives_daily_report`:
   - yesterday's spend, results, CPL or ROAS by platform, and top creatives;
   - sent by email, and by WhatsApp template to opted-in contacts.
   - A missing send after 15 minutes raises `client_report_not_sent`.
@@ -340,14 +342,14 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 
 As built (P3-T09):
 
-- **The daily report is on** for a client brand (onboarding, active or notice; never internal, paused or left) when at least one contact is marked "Gets the daily report" and an ad account of the brand was read before. The time is `settings.client_daily_report_time`, India time. It always holds the day before (TODO(Q-10)).
+- **The daily report is on** for a client brand (onboarding, active or notice; never internal, paused or left) when at least one contact is marked "Gets the daily report" and an ad account of the brand was read before. The time is `settings.client_daily_report_time`, India time. It always holds the day before.
 - **Late or missing numbers.** The main source is the platform with the most spend in the last 28 days. While it was not read to the end of the day, in the ad account's own time zone, the report waits and the Account Manager gets the alert, which says what it waits for. Another platform that is late is in the report as "Not available yet". A missing number is never 0. An ad account that is not in rupees has counts but no amounts. A report that still waits at 21:00 (the start of the quiet hours) is not sent any more.
 - **An ad account in the west** is over later: a day in Los Angeles ends at 13:30 in India (12:30 in summer), so its report goes out after that, every day. While the time zone of an account is not known, a day counts as over 24 hours after it was over in India. An account we lost holds the report up until the access is back or the account is archived (P3-T04); an archived one counts nowhere.
 - **What the client reads** is written once, by the database, into `client_reports.data`. The email, the WhatsApp message and the page in the panel show exactly that. No link into the panel, no file: the email holds the whole report. The only employee named is the Account Manager.
 - **Once only:** one report per brand and day, one message per address. When it is not known whether a message went out (no answer from the service, or a gateway's 502 or 504), it is not repeated by itself; the page says so and a person decides.
 - **Sending switched off** (`LIVE_CALLS` not set): nothing leaves. The report is "Not sent: sending is switched off", and its page shows what would have been sent and to whom.
 - **Monthly:** a draft per client brand opens on the 1st to the 5th at 06:11, due on the 5th at the end of the working day. The numbers are read again every morning until the 10th. The Account Manager, a Team Lead of the brand, the Digital Marketing Head, the Business Head and the Founder write the summary. It saves by itself within 5 seconds; an old page never writes over newer text. All of these except the Team Lead **approve** (numbers and text are fixed then), **send** and **correct**. A corrected report goes out marked as corrected; the first time it was sent stays, for the KPIs.
-  - A client from before the panel gets its first draft for the month in which its first loaded contract was there by the 15th; with a contract typed in the panel it was here already (TODO(user question, 2026-12-27): the builder's default). The panel knows nothing about the months before.
+  - A client from before the panel gets its first draft for the month in which its first loaded contract was there by the 15th; with a contract typed in the panel it was here already (confirmed by the user, 2026-12-27). The panel knows nothing about the months before.
 - **Who gets the monthly report** (TODO(user question, 2026-12-26)): by email, the day-to-day contact, whoever signs off scope and spend, and the contacts of the daily report.
 - **WhatsApp** only to a contact whose agreement is recorded with its date. A STOP belongs to the number: it switches WhatsApp off on every brand, also for a contact with that number that is typed in later, and each of them shows "Said STOP on WhatsApp on ...". It holds until the same person writes START, or a new agreement dated after it is recorded on a contact (then for that contact). Any short reply that begins with "stop" counts. When a contact's number changes, the agreement has to be given again.
 
@@ -424,8 +426,8 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
   2. the `employee_onboarding_items` checklist is created from the role profile: Google account, laptop, documents, intro, first tasks, role items;
   3. documents are due within 48 hours (`joining_documents_due`).
 - **Leave:** request, then the manager decides (or HR, the Business Head or the Founder); nobody decides their own. Approved leave shows as "Away" on the team calendar, without the kind or the reason, to the person's team (`team_away`). The panel stores no balances: those stay in HRMS (Q-09). `settings.people_requests_in_panel` turns leave or HR requests off here when HRMS takes them over.
-- **HR requests** are queries with an SLA: `settings.hr_request_sla_working_hours`, 18 working hours until it is decided (Q-09). The form asks first who reads it: HR, with the Business Head and the Founder, or, when it is about the Business Head, the Founder alone (Q-45; docs/04 §3 note 15). Only the Founder can give such a request to HR later. At most 20 requests of one person wait at a time. It is not in KPI HR-05.
-- **A leave request** should be decided within `settings.leave_request_sla_working_hours`, 18 working hours until it is decided (Q-09); KPI HR-03 measures it.
+- **HR requests** are queries with an SLA: `settings.hr_request_sla_working_hours`, 20 working hours (two days) until it is decided (Q-09). The form asks first who reads it: HR, with the Business Head and the Founder, or, when it is about the Business Head, the Founder alone (Q-45; docs/04 §3 note 15). Only the Founder can give such a request to HR later. At most 20 requests of one person wait at a time. It is not in KPI HR-05.
+- **A leave request** should be decided within `settings.leave_request_sla_working_hours`, 20 working hours (two days) until it is decided (Q-09); KPI HR-03 measures it.
 - **Policies** are assigned by HR, the Business Head or the Founder and acknowledged by the person only.
 - **Holidays** (`/people/holidays`): everyone reads the list by year. HR, the Business Head or the Founder adds, changes and removes days, or loads `holidays.csv` for a whole year. A holiday is no working day for anyone: no daily update is asked for, and due times, SLAs, alert steps and KPIs that count working time skip it. Due times that are already set do not move. A holiday that has passed stays as it is; one that was added by mistake can be taken off for 7 days after adding it (`holidays.added_at`), and the day then counts as a working day again. A removed one is marked, never deleted; nobody reads it and nothing counts it.
 - **Hiring** (`/hiring`, for Talent, HR, the department's Team Lead, the Founder and the Business Head):
@@ -510,7 +512,7 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
   - A project whose proposal was never approved comes back from a hold or a cancellation only to proposal drafting.
 - **Milestones** follow the steps in F8.
 - **Tracking:**
-  - defects by severity with an SLA: `due_on` is `reported_on` plus the severity's working hours (`settings.defect_sla_hours`: critical 9, high 18, medium 45, low 90, a default to confirm); open, fixed, then closed by the Team Lead;
+  - defects by severity with an SLA: `due_on` is `reported_on` plus the severity's working hours (`settings.defect_sla_hours`: critical 10, high 20, medium 50, low 100, which is 1, 2, 5 and 10 days, a default to confirm); open, fixed, then closed by the Team Lead;
   - releases (rolled back, or caused an incident);
   - incidents with time to restore;
   - AI evaluations against targets;
@@ -537,7 +539,7 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 | 7 | Joiner checklist | Created for HR, IT and the manager from `role_profiles.joiner_items`, each with an owner and a due date (Google account, laptop, documents, intro meeting, first tasks, plus role items such as "Set as department lead" for a Team Lead) |
 | 8 | Get-started steps | Created for the person from `role_profiles.get_started_steps` and shown as a checklist on first sign-in. Each step links to the exact page. Some tick themselves: the first daily update, push turned on, policies acknowledged |
 | 9 | Messages | A welcome email with the sign-in link; the manager gets "X joins on <date>, set their first tasks"; HR sees the checklist |
-| 10 | Reminders and alerts | Daily update reminders start on the joining date, on their working days only. `joiner_not_signed_in` fires if they have not signed in 2 working days after joining. `setup_incomplete` fires if required steps are still open after 3 working days |
+| 10 | Reminders and alerts | Daily updates are owed, and reminded of, from the first working day after the person was added, not before the joining date, on their working days only, signed in or not (F10). `joiner_not_signed_in` fires if they have not signed in 2 working days after joining. `setup_incomplete` fires if required steps are still open after 3 working days |
 
 - **Role or department change:** the same function runs again.
   - Access moves at once.
@@ -576,7 +578,7 @@ All times IST. The jobs run as pg_cron in Postgres, on staging and production on
 | Job | When | What |
 |---|---|---|
 | `alerts.run('15m')` | every 15 min | Work, remarks, client issues, staleness rules |
-| `private.send_update_reminders()` | every 15 min, all day | The daily update reminder: from `settings.daily_update_reminder` until the cut-off, once a day for each person (P4-T11; before, only from 15:30 to 19:15) |
+| `private.send_update_reminders()` | every 15 min, all day | The daily update reminder: from `settings.daily_update_reminder` until the cut-off (12:30 to 18:30), once a day for each person; by email to whoever never signed in (P4-T11; before, only from 15:30 to 19:15) |
 | `alerts.run('hourly')` | hourly :05 | Ads, access, blockers, handoffs |
 | `alerts.run('daily')` | 08:00, 09:00, 10:00 | Sales, billing, studio, deliverables, decisions |
 | `dispatch` (edge) | every minute | Push, email and WhatsApp sends |
@@ -587,7 +589,7 @@ All times IST. The jobs run as pg_cron in Postgres, on staging and production on
 | `sync-calendar` (edge) | every 15 min, plus push notifications | Meetings and conflicts |
 | `sync-sheets` (edge) | — (parked, F28) | Each person's Google Sheet into `work_sheet_rows` and daily updates (F28; not built: panel only) |
 | `sync-finance` (edge) | — (waits for Q-08) | Invoices and payments from Finance Invoice. Until then they are entered or loaded in the panel (F20) |
-| `private.run_client_reports()` and `daily-client-report` (edge) | every 5 min; daily reports from 07:30 (`settings.client_daily_report_time`) | Opens and fixes the daily reports; the edge function is called only when a message waits |
+| `private.run_client_reports()` and `daily-client-report` (edge) | every 5 min; daily reports from 10:30 (`settings.client_daily_report_time`) | Opens and fixes the daily reports; the edge function is called only when a message waits |
 | `private.monthly_reports_tick()` | 06:11 | Monthly drafts, 1st to 5th; their numbers until the 10th |
 | `kpi.compute_all()` | 01:00 | KPI measurements |
 | `kpi.delivery_late_ads()` | 01:15 | Ads KPIs of an earlier period, while late sales can still change them |

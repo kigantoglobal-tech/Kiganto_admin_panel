@@ -273,6 +273,11 @@ test.describe("P1-T26 work on this brand", () => {
     removeData();
     for (const who of PEOPLE) unlink(who);
     for (const who of PEOPLE) addFixture(who);
+    // The first sign-in of an Employee is the day the panel was opened: before it no update is missing.
+    localSql(
+      `update public.people set first_sign_in_at = now() - interval '20 days' where id = :'person';`,
+      { person: WORKER.person },
+    );
     addBrand();
   });
   test.afterAll(() => {

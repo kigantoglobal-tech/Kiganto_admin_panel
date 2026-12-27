@@ -67,8 +67,8 @@ const PAGES = ["/admin/settings", "/admin/alert-rules", "/admin/audit"];
 const LONG = `E2E71-${"averylongwordwithoutaspace".repeat(12)}`;
 
 /** What the seed has: a run that was broken off may have left the values of this file. */
-const STANDARD = { setting: '"07:30"', rule: '{"runs": 3}' };
-const OURS = { setting: '"07:41"', rule: '{"runs": 17}' };
+const STANDARD = { setting: '"10:30"', rule: '{"runs": 3}' };
+const OURS = { setting: '"10:41"', rule: '{"runs": 17}' };
 
 let before = STANDARD;
 
@@ -233,7 +233,7 @@ test.describe("P4-T11 settings, alert rules and the audit log", () => {
 
     const report = card(page, `li[data-setting="${SETTING}"]`);
     // A time field has no role to find it by.
-    await report.locator('input[type="time"]').fill("07:41");
+    await report.locator('input[type="time"]').fill("10:41");
     await report
       .getByRole("button", { name: "Save Daily client report time" })
       .click();
@@ -244,7 +244,7 @@ test.describe("P4-T11 settings, alert rules and the audit log", () => {
         `select value #>> '{}' from public.settings where key = :'key';`,
         { key: SETTING },
       ),
-    ).toBe("07:41");
+    ).toBe("10:41");
 
     await page.goto(`/admin/alert-rules?rule=${RULE}`);
     const rule = card(page, `li[data-rule="${RULE}"]`);
@@ -270,7 +270,7 @@ test.describe("P4-T11 settings, alert rules and the audit log", () => {
     await expect(newest).toContainText(
       "changed “Daily client report time” in Settings",
     );
-    await expect(newest).toContainText("7:41 am");
+    await expect(newest).toContainText("10:41 am");
 
     await page.goto("/admin/audit");
     // The bar at the top has a button "Search" too.

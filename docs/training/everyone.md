@@ -45,7 +45,7 @@ An alert means: something is late or wrong, and you can fix it. It opens in a wi
 
 ## Your daily update
 
-Everyone but the Founder, the Business Head and the Portal Admin, on each working day, before **7:00 pm** (reminder at 6:00 pm). It begins on the day you first sign in; nothing is missing from before.
+Everyone but the Founder, the Business Head and the Portal Admin, on each working day, once, at the latest at **6:30 pm** (reminder at 12:30 pm). It begins on the first working day after HR added you, **also when you have not signed in yet**: then it counts as missing, and the reminder comes by email.
 
 **Updates**, or **Write today's update** on Home. Fill **Completed**, **In progress**, **Pending** and **Tomorrow**; tick **No blocker** or say what blocks you. **Submit update**. **Keep as draft** does not count as submitted. Your managers read it; HR sees only whether it came. On leave and on holidays nothing is due.
 

@@ -3,6 +3,8 @@
 -- Fixtures are fictional and rolled back.
 begin;
 select plan(66);
+-- This file is about the rules, not about today's defaults: it brings its own times.
+update public.settings s set value = v.value::jsonb from (values ('working_hours', '{"start": "09:30", "end": "18:30"}')) v(key, value) where s.key = v.key;
 
 create function pg_temp.i(p text) returns uuid language sql immutable as $$ select md5('p4t01e:' || p)::uuid $$;
 create function pg_temp.dept(c text) returns uuid language sql stable as $$ select id from public.departments where code = c $$;

@@ -7,6 +7,11 @@
 -- and rolled back; triggers are off while they are written, so the times below are the times stored.
 begin;
 select plan(196);
+-- This file is about the rules, not about today's defaults: it brings its own times, as if they had always been so
+-- (without an entry in the audit log, where a KPI looks up what a setting was).
+set local session_replication_role = replica;
+update public.settings s set value = v.value::jsonb from (values ('working_hours', '{"start": "09:30", "end": "18:30"}')) v(key, value) where s.key = v.key;
+set local session_replication_role = origin;
 
 -- ---- helpers -------------------------------------------------------------------------------------------
 create function pg_temp.i(p text) returns uuid language sql immutable as $$ select md5('p4t02:' || p)::uuid $$;
@@ -103,8 +108,9 @@ select pg_temp.i(c), 'p4t02.' || c || '@kigantoglobal.test', 'Kpi ' || c, r::pub
 from (values ('am1', 'account_manager', 'account_management'), ('am2', 'account_manager', 'account_management'), ('ex1', 'sales_exec', 'sales'),
              ('ex2', 'sales_exec', 'sales'), ('ops', 'sales_ops', 'sales_ops'), ('lead', 'team_lead', 'sales_ops')) v(c, r, x)
 join public.departments d on d.code = v.x;
--- Everybody here has used the panel from the start: nothing is owed before a person first signed in (43_first_days).
+-- Everybody here has used the panel from the start: nothing is owed before that.
 update public.people set first_sign_in_at = created_at where first_sign_in_at is null;
+update public.people set first_sign_in_at = pg_temp.at('01-01 09:00') where role = 'employee';  -- and the panel was open (work.panel_opened_on)
 update public.departments set created_at = pg_temp.at('01-01 09:00');
 update public.departments set lead_person_id = pg_temp.i('lead') where code = 'sales_ops';
 insert into public.department_summaries (id, department_id, week_start, submitted_by, submitted_at, is_late, created_at)

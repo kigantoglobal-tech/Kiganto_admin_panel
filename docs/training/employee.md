@@ -10,7 +10,7 @@ Read [For everyone](everyone.md) first.
 
 **2. Stuck?** On the task, **Mark blocked**: why, and who can unblock it. That person is told. Later **Resume work**.
 
-**3. Your daily update**, before 7:00 pm, with your tasks and hours.
+**3. Your daily update**, by 6:30 pm, with your tasks and hours.
 
 ## When you need it
 

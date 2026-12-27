@@ -635,7 +635,7 @@ export function notificationPreview(
   return `${actorName} assigned you ${TYPE_PHRASE[type]} on ${recordLabel}`;
 }
 
-/** "to Jai T. · reply by Wed 24 Dec, 6:30 pm" on a remark's first bubble. */
+/** "to Jai T. · reply by Wed 24 Dec, 7:30 pm" on a remark's first bubble. */
 export function remarkHeadline(
   thread: Pick<ThreadRow, "type" | "due_at">,
   ownerName: string | null,

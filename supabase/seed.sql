@@ -42,16 +42,18 @@ on conflict (domain) do nothing;
 --      ├─ Finance
 --      └─ Portal Admin
 -- daily_update_required and capacity_points_per_week come from role_profiles (reference.sql).
--- employee_code uses the KG-#### default.  TODO(Q-41): confirm the employee code format.
+-- employee_code: KG-#### (Q-41).
+-- created_at is the day before: a daily update is owed from the day after somebody was added (work.in_panel_on).
 -- ---------------------------------------------------------------------------------------------
 insert into public.people (
   id, work_email, full_name, display_name, role, unit_id, department_id, manager_id,
   designation, employee_code, employment_status, employment_type, joined_on, location,
-  daily_update_required, capacity_points_per_week
+  daily_update_required, capacity_points_per_week, created_at
 )
 select v.id::uuid, v.work_email, v.full_name, v.display_name, v.role::public.app_role, u.id, d.id,
        v.manager_id::uuid, v.designation, v.employee_code, 'active', 'full_time',
-       a.d0 - v.joined_days_ago, 'Head office', rp.daily_update_required, rp.capacity_points_per_week
+       a.d0 - v.joined_days_ago, 'Head office', rp.daily_update_required, rp.capacity_points_per_week,
+       now() - interval '1 day'
 from (values
   ('a0000000-0000-4000-8000-000000000001', 'asha.test@kigantoglobal.test',   'Asha Test',   'Asha T.',   'founder',                'management', 'management',         null,                                   'Founder',                      'KG-0001', 2200),
   ('a0000000-0000-4000-8000-000000000002', 'bharat.test@kigantoglobal.test', 'Bharat Test', 'Bharat T.', 'business_head',          'management', 'management',         'a0000000-0000-4000-8000-000000000001', 'Business Head',                'KG-0002', 2000),

@@ -432,6 +432,7 @@ The table is generated in [`03a-alert-rules.generated.md`](03a-alert-rules.gener
 
 - **Quiet hours** default to 21:00-08:00 IST, set per person. Push and email are held until the end of quiet hours, except critical items.
 - **Digest at 09:00.** One email listing open assigned remarks, overdue items, alerts I own, and reviews waiting. It is skipped when there is nothing.
+- **Before the first sign-in** there is no bell and no push. The reminder of the daily update, which has no email otherwise, then goes by email at once (`delivery.plan`; user decision, 2026-12-27).
 - **Muting:** a person can mute replies on a thread, or a notification kind. Kinds marked "cannot mute" (assigned, mention, escalation, overdue, decision needed, meeting conflict) can only move between channels; in-app stays on.
 - **Email** is sent from the address chosen in Q-03, with a one-click link to the deep link. Replying by email is not supported in phase 1 (the email says so).
 - **WhatsApp** uses the WhatsApp Cloud API with approved utility templates, only for critical items and only for people who opted in with their work phone. The client daily report also goes over WhatsApp to client contacts with `whatsapp_opt_in = true` (F15).

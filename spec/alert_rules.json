@@ -61,10 +61,10 @@
   "module": "Work",
   "name": "Daily update missing",
   "condition": "No daily update by the cut-off on a working day for someone who must submit.",
-  "first_to": "Person (reminder 18:00)",
+  "first_to": "Person (reminder 12:30)",
   "escalation": "Team Lead next morning 09:30.",
   "severity": "low",
-  "schedule": "18:00 reminder, 19:00 mark",
+  "schedule": "12:30 reminder, 18:30 mark",
   "clears_when": "Update submitted.",
   "inputs": [
    "daily_updates.work_date",

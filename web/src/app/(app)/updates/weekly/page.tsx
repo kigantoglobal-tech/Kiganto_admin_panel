@@ -53,7 +53,7 @@ const STATUS: Readonly<
     tone: "text-status-critical",
   },
   due: { words: "Not due yet", icon: Hourglass, tone: "text-status-info" },
-  // A week before the Team Lead first opened the panel (work.in_panel_on).
+  // Not a full week yet since the panel was opened or the Team Lead was added (work.in_panel_on).
   not_due: { words: "Not due", icon: Minus, tone: "text-muted-foreground" },
 };
 

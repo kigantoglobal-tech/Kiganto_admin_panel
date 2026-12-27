@@ -25,7 +25,6 @@ it("links to New project for whoever may add one, the Account Manager too (S-18)
   ]);
   render(
     await ProjectsPage({
-      params: Promise.resolve({}),
       searchParams: Promise.resolve({}),
     }),
   );
@@ -37,7 +36,6 @@ it("has no such link for the others, nor when the database could not say", async
     loadNewProjectDepartments.mockResolvedValue(answer);
     render(
       await ProjectsPage({
-        params: Promise.resolve({}),
         searchParams: Promise.resolve({}),
       }),
     );

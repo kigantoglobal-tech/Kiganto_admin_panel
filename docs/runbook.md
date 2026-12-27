@@ -245,7 +245,7 @@ do $$ declare f record; begin
 end $$;
 ```
 
-If it says the jobs run only on staging or production, the mark `app.environment` is missing (docs/12 part 2).
+If it says the jobs run only on staging or production, the environment mark is missing. Look: `select name from kiganto_environment.mark;` In production the answer must be `production`. No row: write it as in docs/12 part 2, line 3, then run the block again. A wrong word: tell the coordinator before you touch anything, because on production nobody ever changes this row.
 
 **What runs when, and what to do when one failed.** "Catches up" means: the next run does what was missed, so usually nothing is to do. "By hand" is safe to repeat.
 
@@ -424,13 +424,13 @@ Point-in-time recovery (restore to any minute) is not bought (Q-29 default). If 
 
 **When the nightly run is red**, open it. The red step tells you what to do:
 
-| Step                                         | Do                                                                                                                                                       |
-| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Everything this run needs is present         | add what the line names (docs/12 part 7)                                                                                                                 |
-| Copy the database                            | the password was changed, or the database is not reachable. "This database says ...": the reference points to another project                            |
-| Read the copy from start to end and count it | "outside the dumped schemas": the coordinator adds the new schema in `scripts/backup-check.mjs`. Anything else: run it again; twice red: the coordinator |
-| Store, or Download it again                  | the storage key has ended, or the storage place is full or gone                                                                                          |
-| Delete copies past their time                | the lock of the bucket is longer than 56 days. The new copy is safe                                                                                      |
+| Step                                         | Do                                                                                                                                                                                               |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Everything this run needs is present         | add what the line names (docs/12 part 7)                                                                                                                                                         |
+| Copy the database                            | the password was changed, or the database is not reachable. "This database says ...": the reference points to another project, or the environment mark is missing (docs/12 part 2)               |
+| Read the copy from start to end and count it | "outside the dumped schemas": the coordinator adds the new schema in `scripts/backup-check.mjs`, as copied or as left out with a reason. Anything else: run it again; twice red: the coordinator |
+| Store, or Download it again                  | the storage key has ended, or the storage place is full or gone                                                                                                                                  |
+| Delete copies past their time                | the lock of the bucket is longer than 56 days. The new copy is safe                                                                                                                              |
 
 **When there is no run at all:** GitHub switches night runs off by itself after 60 days without any change in a public repository. **Actions**, **Backup**, **Enable workflow**. Also look whether the variable `BACKUPS` is still `on`. GitHub writes about a red run only to the person who last changed the schedule, so do look yourself.
 
@@ -441,7 +441,8 @@ Point-in-time recovery (restore to any minute) is not bought (Q-29 default). If 
   - **uploaded files** (attachments). Supabase's own backup does not hold them either;
   - **sign-in accounts.** They are not needed: everybody signs in with Google again, and the panel links them by address by itself. People who have left stay locked out;
   - **keys** in Vault and in the function secrets. They come from the password manager;
-  - the list of background jobs: the code puts them back.
+  - the list of background jobs: the code puts them back;
+  - **the environment mark** (schema `kiganto_environment`), left out on purpose: a copy of production must not call a drill production. The empty table comes along, the row does not.
 - It is full of personal data. Whoever opens a copy treats it like the database itself: on a company computer with an encrypted disk, and deleted the same day.
 
 ## Restore
@@ -468,7 +469,7 @@ Point-in-time recovery (restore to any minute) is not bought (Q-29 default). If 
 You need: a computer with the private backup key, Ubuntu (on Windows: WSL), the Supabase CLI, and the repository. Install the two tools once: `sudo apt install age postgresql-client`.
 
 1. Make a new project in the organisation `Kiganto Global Production`, Mumbai, as in docs/12 part 2, with its own password. Note its project reference and its session pooler host.
-2. **For a real restore** mark it: `alter database postgres set app.environment = 'production';` **For a drill leave this out**: then no background job starts.
+2. **Leave out line 3 of docs/12 part 2, the environment mark.** Without it no background job starts while the rows are loaded. A real restore gets the mark in step 7; a drill never gets it.
 3. Download the copy: Cloudflare, **R2**, the bucket, `kiganto-os/production/`, the newest file before the damage. Open it:
 
    ```bash
@@ -511,7 +512,7 @@ You need: a computer with the private backup key, Ubuntu (on Windows: WSL), the 
    ```
 
 7. **Drill:** stop here, write down the times, delete the project and the folder (`rm -rf ~/restore`).
-   **Real restore:** go on with docs/12 parts 2 to 6 for the new project: settings, Google redirect address, function secrets, Vault, GitHub variables and secrets, the two Supabase values on the web host. Then **Deploy production**. Background jobs: the block in Background jobs. Uploaded files are lost if the old project is gone.
+   **Real restore:** now write the mark `production` (docs/12 part 2, line 3; if the table is there already, that is fine), but only if the old project is gone or its background jobs are off: two databases must not write to clients at the same time. Then go on with docs/12 parts 2 to 6 for the new project: settings, Google redirect address, function secrets, Vault, GitHub variables and secrets, the two Supabase values on the web host. Then **Deploy production**. Background jobs: the block in Background jobs. Uploaded files are lost if the old project is gone.
 8. `git checkout` the branch you were on.
 
 ### After a restore
@@ -531,7 +532,9 @@ Once a quarter, and once before go-live. IT does it, somebody else watches. The 
 - **Before go-live:** with a copy of **staging** (docs/12 part 7), into a new free project `kiganto-os-drill` in the staging organisation. Everything on staging is made up, so nothing can leak. A free organisation has room for two projects.
 - **After go-live, every quarter:** with a copy of **production**, into a new project in `Kiganto Global Production`. Never into the staging project, and never into a free one: real data does not belong there. The project costs a few cents for the hours it exists.
 
-Steps: Way B, 1 to 7. Leave `app.environment` out, set no key, turn on no provider: then the drill project sends nothing and lets nobody in. Delete it the same day, check that it is gone, and check that the downloaded copy is gone too.
+Steps: Way B, 1 to 7. Never write the environment mark, set no key, turn on no provider: then the drill project sends nothing and lets nobody in. Delete it the same day, check that it is gone, and check that the downloaded copy is gone too.
+
+Never use Supabase's own **Restore to a new project** for a drill: that copies the whole database, so the mark `production` and the background jobs would come along.
 
 Write one line in `LOG.md`, with this table under it (numbers only, never a name):
 
@@ -550,7 +553,7 @@ Write one line in `LOG.md`, with this table under it (numbers only, never a name
 | Project and files deleted                   | yes or no        |
 | Result                                      | passed or failed |
 
-A drill that failed is an incident: repair it and do it again within a week. **Not done yet** (26 December 2026): the steps were written from Supabase's own guide and the code, and have not been run.
+A drill that failed is an incident: repair it and do it again within a week. **Tried on 27 December 2026** with made-up data, on a local Supabase: copy, check, empty database, load, compare. 130 tables, 1,860 rows, no difference; the load took a second. The same runs in every CI run (`scripts/rehearse-install.sh`). **Not done yet:** the drill on hosted Supabase before go-live. Rights and network are different there, so it stays on the list.
 
 ## Personal data: requests and retention
 

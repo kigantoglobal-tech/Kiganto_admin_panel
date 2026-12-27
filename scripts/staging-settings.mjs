@@ -6,7 +6,7 @@
 // Management API, so they are not left to whoever last clicked in the dashboard.
 //
 //   node scripts/staging-settings.mjs plan        what apply would PATCH; no token, no network (dry run)
-//   node scripts/staging-settings.mjs preflight   before db push: app.environment must be 'staging'
+//   node scripts/staging-settings.mjs preflight   before db push: the environment mark must be 'staging'
 //   node scripts/staging-settings.mjs apply       PATCH the pinned Auth and Realtime settings, read them back
 //   node scripts/staging-settings.mjs check       read everything and compare; exit 1 on any FAIL
 //   node scripts/staging-settings.mjs ban-probe   once a person is linked: a ban ends that person's
@@ -220,13 +220,10 @@ export function checkFunctionSecrets(origin, secrets, db) {
   return { ok, lines };
 }
 
-/** The read-only database facts (one query; only booleans, counts and one digest come back). */
+/** The database facts, asked read-only (only booleans, counts and the environment mark come back). */
 export const DB_QUERY = `select json_build_object(
-  'app_environment', coalesce(current_setting('app.environment', true), ''),
+  'app_environment', coalesce((select m.name from kiganto_environment.mark m), ''),
   'jwt_secret_set', coalesce(current_setting('app.settings.jwt_secret', true), '') <> '',
-  'vault_functions_url_ok', (select bool_or(s.decrypted_secret = 'https://' || $1 || '.supabase.co/functions/v1') from vault.decrypted_secrets s where s.name = 'kiganto_functions_url'),
-  'vault_cron_secret_long', (select bool_or(length(s.decrypted_secret) >= 32) from vault.decrypted_secrets s where s.name = 'kiganto_cron_secret'),
-  'vault_cron_secret_sha256', (select encode(sha256(convert_to(s.decrypted_secret, 'UTF8')), 'hex') from vault.decrypted_secrets s where s.name = 'kiganto_cron_secret' limit 1),
   'cron_jobs', (select count(*) from cron.job j where j.jobname like 'kiganto-%' and j.active),
   'owner_reads_auth', (select has_table_privilege(pg_get_userbyid(p.proowner), 'auth.users', 'select') and has_table_privilege(pg_get_userbyid(p.proowner), 'auth.sessions', 'select') from pg_proc p where p.oid = 'public.current_person_id()'::regprocedure),
   'hooks_callable', has_function_privilege('supabase_auth_admin', 'auth_hooks.before_user_created(jsonb)', 'execute') and has_function_privilege('supabase_auth_admin', 'auth_hooks.drop_email(jsonb)', 'execute'),
@@ -235,7 +232,34 @@ export const DB_QUERY = `select json_build_object(
   'linked_people', (select count(*) from public.people p where p.auth_user_id is not null)
 ) as r`;
 
-export const PREFLIGHT_QUERY = "select coalesce(current_setting('app.environment', true), '') as app_environment";
+/**
+ * What is in Vault, as booleans and one digest. A query of its own that is not sent as read-only: Supabase runs those
+ * as a role that may not call the function that decrypts (only postgres and service_role may). It changes nothing.
+ */
+export const VAULT_QUERY = `select json_build_object(
+  'vault_functions_url_ok', (select bool_or(s.decrypted_secret = 'https://' || $1 || '.supabase.co/functions/v1') from vault.decrypted_secrets s where s.name = 'kiganto_functions_url'),
+  'vault_cron_secret_long', (select bool_or(length(s.decrypted_secret) >= 32) from vault.decrypted_secrets s where s.name = 'kiganto_cron_secret'),
+  'vault_cron_secret_sha256', (select encode(sha256(convert_to(s.decrypted_secret, 'UTF8')), 'hex') from vault.decrypted_secrets s where s.name = 'kiganto_cron_secret' limit 1)
+) as r`;
+
+/** Both queries as one object: { ok, db }, or the first refusal. */
+export async function readDatabase(api, ref) {
+  const facts = await api.query(DB_QUERY);
+  if (!facts.ok) return facts;
+  const secrets = await api.query(VAULT_QUERY, { readOnly: false, parameters: [ref] });
+  if (!secrets.ok) return secrets;
+  return { ok: true, db: { ...firstRow(facts.data), ...firstRow(secrets.data) } };
+}
+
+/**
+ * The environment mark: the one row of kiganto_environment.mark, written by hand before the first deploy
+ * (migration 42_environment_mark). The preflight runs on an empty database too, so a missing table and a table
+ * without a row both answer '' instead of an error: the table is named only inside a text, which is run only when
+ * it exists. The database setting app.environment is never asked: whoever connects can set it for the own session.
+ */
+export const PREFLIGHT_QUERY = `select coalesce(case when to_regclass('kiganto_environment.mark') is not null
+  then (xpath('//name/text()', query_to_xml('select name from kiganto_environment.mark', false, false, '')))[1]::text
+end, '') as app_environment`;
 
 export function checkDatabase(db) {
   const lines = [];
@@ -247,15 +271,15 @@ export function checkDatabase(db) {
       lines.push(`${level} ${failLine}`);
     }
   };
-  rule(db.app_environment === "staging", "db app.environment = staging", `db app.environment is ${JSON.stringify(db.app_environment)}, want "staging" (docs/11-staging-setup.md step 5, app.environment)`);
-  rule(db.jwt_secret_set === false, "db app.settings.jwt_secret is not set at database level", `db app.settings.jwt_secret is set at database level: any SQL role can read it (P1-T05b note); run alter database postgres reset app.settings.jwt_secret; (docs/11-staging-setup.md step 5, app.environment)`);
+  rule(db.app_environment === "staging", "db the environment mark says staging", `db the environment mark is ${JSON.stringify(db.app_environment)}, want "staging" (docs/11-staging-setup.md step 5, The environment mark)`);
+  rule(db.jwt_secret_set === false, "db app.settings.jwt_secret is not set at database level", `db app.settings.jwt_secret is set at database level: any SQL role can read it (P1-T05b note); stop and tell the coordinator (docs/11-staging-setup.md step 5, The environment mark)`);
   rule(db.owner_reads_auth === true, "db the access check's owner reads auth.users and auth.sessions (bans and sign-outs end access)", "db the owner of public.current_person_id() cannot read auth.users or auth.sessions on this host (P1-T06s I-3)");
   rule(db.hooks_callable === true, "db supabase_auth_admin may call both Auth hooks", "db supabase_auth_admin cannot call auth_hooks.before_user_created or drop_email (migrations not applied?)");
   rule(db.reference_loaded === true, "db reference data loaded (seed/reference.sql)", "db no business units: the seeds did not load (db push --include-seed)");
   rule(db.test_domain_allowed === true, "db kigantoglobal.test is an allowed domain (fictional seed)", "db the fictional domain is missing: seed.sql did not load", "WARN");
   rule(db.vault_functions_url_ok === true, "db Vault kiganto_functions_url is this project's functions URL", `db Vault kiganto_functions_url is missing or not https://<ref>.supabase.co/functions/v1 (docs/11-staging-setup.md step 7, Vault secrets)`, "WARN");
   rule(db.vault_cron_secret_long === true, "db Vault kiganto_cron_secret is set (32 characters or more)", `db Vault kiganto_cron_secret is missing or shorter than 32 characters (docs/11-staging-setup.md step 7, Vault secrets)`, "WARN");
-  rule(Number(db.cron_jobs) > 0, `db ${db.cron_jobs} kiganto cron jobs active`, `db no kiganto cron jobs: run select private.schedule_kiganto_jobs(); in the SQL Editor, safe to repeat (docs/11-staging-setup.md step 9, the first deploy)`, "WARN");
+  rule(Number(db.cron_jobs) > 0, `db ${db.cron_jobs} kiganto cron jobs active`, `db no kiganto cron jobs: look at the environment mark, then run the block of docs/runbook.md, Background jobs (docs/11-staging-setup.md step 9, the first deploy)`, "WARN");
   rule(Number(db.linked_people) > 0, `db ${db.linked_people} linked person(s)`, `db nobody linked yet: the Founder's Google sign-in comes later (docs/11-staging-setup.md step 11, The Founder on staging)`, "WARN");
   return { ok, lines };
 }
@@ -341,12 +365,9 @@ export async function runCheck(api, origin, ref) {
   rt.ok ? add(checkRealtime(rt.data)) : failed("reading the Realtime settings", rt);
   const pg = await api.get("/postgrest");
   pg.ok ? add(checkPostgrest(pg.data)) : failed("reading the API settings", pg);
-  const q = await api.query(DB_QUERY, { parameters: [ref] });
-  let db = {};
-  if (q.ok) {
-    db = firstRow(q.data);
-    add(checkDatabase(db));
-  } else failed("the database check query", q);
+  const q = await readDatabase(api, ref);
+  const db = q.ok ? q.db : {};
+  q.ok ? add(checkDatabase(db)) : failed("the database check query", q);
   const sec = await api.get("/secrets");
   sec.ok ? add(checkFunctionSecrets(origin, sec.data, db)) : failed("listing the Edge Function secrets", sec);
   return out;
@@ -354,7 +375,7 @@ export async function runCheck(api, origin, ref) {
 
 /**
  * apply and ban-probe write to the project, so each checks its own target first (security M-2): the
- * database must say app.environment = 'staging', whoever runs it and from wherever. Null means go on.
+ * database must carry the environment mark 'staging', whoever runs it and from wherever. Null means go on.
  */
 async function refuseUnlessStaging(api, what) {
   const pre = await runPreflight(api);
@@ -393,8 +414,8 @@ export async function runPreflight(api) {
   if (!q.ok) return { ok: false, lines: [`FAIL preflight query: ${q.status} ${q.error}`] };
   const env = firstRow(q.data).app_environment;
   return env === "staging"
-    ? { ok: true, lines: ["ok   preflight: the target database says app.environment = staging"] }
-    : { ok: false, lines: [`FAIL preflight: the target database says app.environment = ${JSON.stringify(env)}; nothing is changed unless it is "staging" (docs/11-staging-setup.md step 5, app.environment)`] };
+    ? { ok: true, lines: ["ok   preflight: the target database is marked staging"] }
+    : { ok: false, lines: [`FAIL preflight: the target database is marked ${JSON.stringify(env)}; nothing is changed unless it is "staging" (docs/11-staging-setup.md step 5, The environment mark)`] };
 }
 
 export async function runBanProbe(api) {

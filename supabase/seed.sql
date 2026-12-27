@@ -19,9 +19,9 @@
 
 -- ---------------------------------------------------------------------------------------------
 -- Guard (P1-T23, P1-T01 security M1): this must stay the FIRST statement. It raises when the
--- database setting app.environment is 'production' (migration 23_staging_guards), so nothing below
--- runs there; a database without the function (no migrations) fails here too. Staging sets
--- app.environment = 'staging' (docs/11-staging-setup.md). scripts/seed-guard.test.mjs pins it.
+-- database is marked 'production' (migrations 23_staging_guards, 42_environment_mark), so nothing below
+-- runs there; a database without the function (no migrations) fails here too. Staging is marked
+-- 'staging' (docs/11-staging-setup.md step 5). scripts/seed-guard.test.mjs pins it.
 -- ---------------------------------------------------------------------------------------------
 select private.refuse_on_production('supabase/seed.sql');
 

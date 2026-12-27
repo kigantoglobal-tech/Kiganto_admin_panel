@@ -240,6 +240,12 @@ jobs:
         if: matrix.part == 'database tests'
         timeout-minutes: 3
         run: node supabase/tests/imports/golive/rehearsal.mjs
+      - name: Rehearse the first install, a restore and production
+        # Last in this part, because it empties the database: the first deploy to staging, a backup of it loaded into an
+        # empty database, and the first deploy to production, with the SQL of the guides (scripts/rehearse-install.sh).
+        if: matrix.part == 'database tests'
+        timeout-minutes: 8
+        run: bash scripts/rehearse-install.sh
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         if: startsWith(matrix.part, 'e2e')
         with:

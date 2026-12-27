@@ -104,9 +104,10 @@ jobs:
           dir="$RUNNER_TEMP/dump"
           mkdir -p "$dir"
           ask() { psql --no-psqlrc -XAtq --set=ON_ERROR_STOP=1 --host="$DB_HOST" --port=5432 --username="postgres.$DB_REF" --dbname=postgres -c "$1"; }
-          said=$(ask "select coalesce(current_setting('app.environment', true), '')")
+          # The environment mark. No table or no row reads as empty, and stops here too.
+          said=$(ask "select name from kiganto_environment.mark" || true)
           if [ "$said" != "$BACKUP_TARGET" ]; then
-            echo "::error::This database says app.environment = '$said', not '$BACKUP_TARGET'. Nothing was copied."
+            echo "::error::This database says '$said', not '$BACKUP_TARGET' (its environment mark). Nothing was copied."
             exit 1
           fi
           last=$(ask "select max(version) from supabase_migrations.schema_migrations")

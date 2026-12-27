@@ -1,7 +1,7 @@
 name: Deploy staging
 
 # P1-T23: a push (merge) to `staging` runs the whole CI first, then:
-#   1. database: refuses unless the target says app.environment = 'staging', applies the migrations and
+#   1. database: refuses unless the target is marked 'staging', applies the migrations and
 #      the seeds (supabase/seed.sql starts with its production guard), deploys the edge functions, and
 #      pins the hosted Auth and Realtime settings (scripts/staging-settings.mjs apply);
 #   2. web: builds web/ here with the pinned Netlify CLI and publishes it to the staging Netlify project
@@ -101,8 +101,8 @@ jobs:
             echo "::error::STAGING_PROJECT_REF must be exactly 20 lower-case letters and digits (docs/11-staging-setup.md step 3, Supabase values for CI)"
             exit 1
           fi
-      - name: Preflight, the target database must say app.environment = staging
-        # Fails closed: unset, production or anything else stops the deploy before any change.
+      - name: Preflight, the target database must be marked staging
+        # Fails closed: no mark, production or anything else stops the deploy before any change.
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           STAGING_PROJECT_REF: ${{ secrets.STAGING_PROJECT_REF }}

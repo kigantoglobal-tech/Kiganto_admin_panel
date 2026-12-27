@@ -10,7 +10,7 @@ The code side is done: `.github/workflows/deploy-staging.yml` migrates the stagi
 2. A Netlify project
 3. Supabase values for CI
 4. GitHub Actions secrets and one variable
-5. `app.environment` on the staging database
+5. The environment mark on the staging database
 6. Edge Function secrets
 7. Vault secrets
 8. Google off and no accounts yet
@@ -118,25 +118,35 @@ The repository is public for now, and on a public repository GitHub Free include
 
 The action logs of a public repository are public too. The workflow prints names and addresses, never a secret. After the first deploy, read the log of **Build and publish** once to confirm that Netlify's tool does the same.
 
-### 5. `app.environment` on the staging database
+### 5. The environment mark on the staging database
 
-1. Supabase, project `kiganto-os-staging`, **SQL Editor**, **New query**. Run:
+The mark is one row in the database that says "staging". It is written once, by hand, before the first deploy.
+
+1. Supabase, project `kiganto-os-staging`, **SQL Editor**, **New query**. Look at the project's name at the top once more, then run:
 
    ```sql
-   alter database postgres set app.environment = 'staging';
+   create schema if not exists kiganto_environment;
+   create table if not exists kiganto_environment.mark (
+     only_one boolean primary key default true check (only_one),
+     name text not null check (name in ('staging', 'production')));
+   insert into kiganto_environment.mark (name) values ('staging');
    ```
 
-2. Open a **new** query tab (a new connection) and run:
+   It worked when it says "Success. No rows returned". If Supabase first warns that the new table has no row level security, run it anyway: the first deploy turns that on, and until then the table holds only this one word.
+2. Check it. Run:
 
    ```sql
-   select current_setting('app.environment', true) as environment,
+   select (select name from kiganto_environment.mark) as environment,
           coalesce(current_setting('app.settings.jwt_secret', true), '') = '' as jwt_secret_not_set;
    ```
 
-   Expected: `staging` and `true`.
-3. If 5.1 says "permission denied", stop and tell the coordinator: the deploy refuses to run without it, the cron jobs need it, and the seed guard relies on it.
+   Expected: `staging` and `true`. If the second one is `false`, tell the coordinator: only Supabase itself can take that setting away.
+3. If something else came:
+   - **"violates check constraint"**: a typing mistake. Only the words `staging` and `production` are accepted, in small letters. Correct the word and run the whole block again.
+   - **"duplicate key value"**: the mark is there already. Run the check of line 2.
+   - **The check shows `production`**: the wrong one of the two words. First make sure that this is the staging project. Then: `update kiganto_environment.mark set name = 'staging';` Never do this in the production project: nobody ever changes the mark there (docs/12 part 2).
 
-The workflow's first step refuses to touch a database that does not say `staging`, so this step is also what stops a wrong project reference from being migrated or seeded.
+The workflow's first step refuses to touch a database that is not marked `staging`, so this step is also what stops a wrong project reference from being migrated or seeded. The background jobs and the guard in front of the made-up data look at the same mark.
 
 ### 6. Edge Function secrets
 
@@ -198,10 +208,7 @@ docs/10 step 8.8 may already have turned Google on in the staging project, befor
    | **Smoke checks and the settings check** | The new version is already live for everyone | Fix the cause soon. If the sign-in page or the test sign-in is the problem, make the project private (step 2.5) until it is fixed |
 
    Then read the `FAIL` line: it names the setting and the step of this page. Common ones:
-   - `WARN db no kiganto cron jobs`: the background jobs were not scheduled (for example `app.environment` was set after the first push). In the **SQL Editor** run `select private.schedule_kiganto_jobs(); select private.schedule_sync_jobs();` (safe to run again; it replaces the jobs), then **Re-run all jobs**.
-   - In the same case, also run `select private.schedule_kpi_job();` in the **SQL Editor**: it schedules the nightly KPI job (01:00 IST). Safe to run again. The same for `select private.schedule_kpi_late_ads_job();` (01:15 IST: ads KPIs whose conversions still arrive).
-   - In the same case, also run `select private.schedule_competitor_job();`: it schedules the weekly competitor snapshots (Monday 06:00 IST). Safe to run again.
-   - In the same case, also run `select private.schedule_client_report_jobs();`: it schedules the client reports (every 5 minutes) and the monthly drafts (06:11 IST). Safe to run again.
+   - `WARN db no kiganto cron jobs`: the background jobs were not scheduled. First run the check of step 5: the mark must say `staging`. Then run the block under **Repair** in `docs/runbook.md`, Background jobs, in the **SQL Editor**. It puts every job back and is safe to repeat. Then **Re-run all jobs**.
    - "Not set: ..." names a GitHub secret or variable that is missing or misspelt: add it (step 4), then **Re-run failed jobs**.
    - **Build and publish** stops with a message about signing in, access or the project not being found: the token has expired or was copied wrongly (step 2.8), or `NETLIFY_SITE_ID` is wrong (step 2.7). Update the GitHub secret, then **Re-run failed jobs**.
    - `/login answered 401` (or any number but 200): the project is still private (step 2.5), the month's allowance is used up and Netlify has paused it (see "The Netlify free plan" below), or the address in `STAGING_APP_ORIGIN` is wrong (steps 1 and 4.3).
@@ -294,4 +301,4 @@ Checked on 25 December 2026 against Netlify's own pages (links below). Plans cha
 - **Sign-in methods on staging.** Google only. The email provider (the fictional test sign-in) stays off, pinned by `scripts/staging-settings.mjs`, until a task adds staging e2e and turns it on there (P1-T23 security L-3).
 - **People imports** take at most 150 rows per file on the people sheet (other sheets 2,000), so one file stays well inside the hosted 8 s statement timeout. Split larger files.
 - **The local stack** (`supabase start`) is started only from the checkout that holds `supabase/.env` (P1-T06g S-1). Staging is never started locally.
-- **What the deploy checks every time** (`scripts/README.md`): exposed schemas, public Realtime channels refused, the app is up and public, the security headers, no open redirect, the test sign-in off, every pinned Auth setting, no Auth hook but the two, no other sign-in provider, Realtime private only, `app.environment`, `jwt_secret` unset, Vault and function secrets present and matching, cron jobs scheduled, and that the access check can read bans.
+- **What the deploy checks every time** (`scripts/README.md`): exposed schemas, public Realtime channels refused, the app is up and public, the security headers, no open redirect, the test sign-in off, every pinned Auth setting, no Auth hook but the two, no other sign-in provider, Realtime private only, the environment mark, `jwt_secret` unset, Vault and function secrets present and matching, cron jobs scheduled, and that the access check can read bans.

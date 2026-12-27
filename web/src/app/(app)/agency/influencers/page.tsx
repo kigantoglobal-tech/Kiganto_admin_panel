@@ -132,7 +132,11 @@ export default async function InfluencersPage({
           remarks={rights.remarks}
         />
       ) : tab === "campaigns" ? (
-        <Campaigns status={one(params.status)} files={files} />
+        <Campaigns
+          status={one(params.status)}
+          brand={UUID.test(one(params.brand) ?? "") ? one(params.brand)! : null}
+          files={files}
+        />
       ) : (
         <Rights state={one(params.state)} today={today} />
       )}
@@ -195,19 +199,22 @@ function Chips({
   name,
   options,
   value,
+  keep = "",
 }: {
   label: string;
   tab: string;
   name: string;
   options: readonly Option[];
   value: string;
+  /** Another filter of the address that stays, e.g. "&brand=...". */
+  keep?: string;
 }) {
   return (
     <nav aria-label={label} className="flex flex-wrap gap-2">
       {options.map((o) => (
         <FilterLink
           key={o.id}
-          href={`${BASE}?tab=${tab}${o.id === "all" ? "" : `&${name}=${o.id}`}`}
+          href={`${BASE}?tab=${tab}${o.id === "all" ? "" : `&${name}=${o.id}`}${keep}`}
           active={o.id === value}
         >
           {o.label}
@@ -372,13 +379,16 @@ async function Outreach({
 
 async function Campaigns({
   status,
+  brand,
   files,
 }: {
   status: string | undefined;
+  /** One brand's campaigns: the link of the brand page. */
+  brand: string | null;
   files: boolean;
 }) {
   const filter = CAMPAIGN_STATUSES.find((s) => s.id === status)?.id ?? null;
-  const rows = await loadCampaigns(filter);
+  const rows = await loadCampaigns(filter, brand);
   return (
     <>
       <Chips
@@ -387,12 +397,30 @@ async function Campaigns({
         name="status"
         options={[{ id: "all", label: "All" }, ...CAMPAIGN_STATUSES]}
         value={filter ?? "all"}
+        keep={brand ? `&brand=${brand}` : ""}
       />
+      {brand ? (
+        <p className="text-sm">
+          Campaigns of one brand.{" "}
+          <Link
+            href={`${BASE}?tab=campaigns`}
+            className="text-link underline underline-offset-4"
+          >
+            Show all brands
+          </Link>
+        </p>
+      ) : null}
       {rows === null ? (
         <Failed what="campaigns" />
       ) : rows.length === 0 ? (
         <EmptyState
-          title={filter ? "No campaigns with this status" : "No campaigns yet"}
+          title={
+            filter
+              ? "No campaigns with this status"
+              : brand
+                ? "No campaigns for this brand yet"
+                : "No campaigns yet"
+          }
           icon={Megaphone}
         >
           {files

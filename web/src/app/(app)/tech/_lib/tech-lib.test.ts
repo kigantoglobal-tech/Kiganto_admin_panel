@@ -6,6 +6,7 @@ import {
   incidentFields,
   releaseFields,
 } from "../_components/record-fields";
+import { ENUM_VALUES } from "@/lib/enums";
 import type { Defect, Incident } from "./data";
 import { techErrorMessage } from "./errors";
 import {
@@ -15,6 +16,8 @@ import {
   milestoneSteps,
   NO_RIGHTS,
   offersNewProject,
+  otherProjectSteps,
+  projectStepLabel,
   projectSteps,
   restoreText,
   targetText,
@@ -28,6 +31,7 @@ import {
   projectSchema,
   releaseSchema,
 } from "./schema";
+import { readSteps, stepsOffer, suggestedDays } from "./steps";
 
 const ID = "d0000000-0000-4000-8000-000000000001";
 const PROJECT = { id: ID, code: "PRJ-0001", name: "Store" };
@@ -97,6 +101,55 @@ describe("steps", () => {
     expect(offersNewProject("founder", null)).toBe(true);
     expect(offersNewProject("business_head", null)).toBe(true);
     expect(offersNewProject("employee", "tech")).toBe(false);
+  });
+
+  it("moves a project outside AI and Tech from planned to under way to done, never into a proposal", () => {
+    expect(otherProjectSteps("planning")).toEqual([
+      "active",
+      "on_hold",
+      "cancelled",
+    ]);
+    expect(otherProjectSteps("active")).toContain("done");
+    for (const status of ENUM_VALUES.project_status) {
+      const next = otherProjectSteps(status);
+      expect(next.length, status).toBeGreaterThan(0);
+      expect(next, status).not.toContain(status);
+      for (const step of ["proposal_drafting", "awaiting_approval", "uat"])
+        expect(next, status).not.toContain(step);
+    }
+    expect(projectStepLabel("active", "on_hold")).toBe("Move to on hold");
+    expect(projectStepLabel("active", "cancelled")).toBe("Cancel the project");
+  });
+});
+
+describe("the steps a project starts with (Q-33)", () => {
+  it("spreads them over the days from start to end, the last on the end", () => {
+    expect(suggestedDays("2027-02-01", "2027-02-10", 5)).toEqual([
+      "2027-02-02",
+      "2027-02-04",
+      "2027-02-06",
+      "2027-02-08",
+      "2027-02-10",
+    ]);
+    expect(suggestedDays("2027-02-01", "2027-02-02", 3)).toEqual([
+      "2027-02-01",
+      "2027-02-02",
+      "2027-02-02",
+    ]);
+  });
+  it("proposes no day it cannot know", () => {
+    expect(suggestedDays("", "2027-02-10", 5)).toEqual([]);
+    expect(suggestedDays("2027-02-01", "", 5)).toEqual([]);
+    expect(suggestedDays("2027-02-10", "2027-02-01", 5)).toEqual([]);
+  });
+  it("reads only names from the setting", () => {
+    expect(readSteps(["Research", " ", 3, "Strategy"])).toEqual([
+      "Research",
+      "Strategy",
+    ]);
+    expect(readSteps(undefined)).toEqual([]);
+    expect(stepsOffer(5)).toBe("Start with the five steps");
+    expect(stepsOffer(1)).toBe("Start with the one step");
   });
 });
 

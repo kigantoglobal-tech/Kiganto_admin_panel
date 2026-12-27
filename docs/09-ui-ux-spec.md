@@ -118,14 +118,15 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/tasks/[key]` | Task detail, with **Edit the task** for the people who may assign it | scoped |
 | `/tasks/new` | New task; `?decision=<id>` a follow-up task of a decision | who files tasks (04 §3) |
 | `/handoffs`, `/blockers` | Work between departments, and what stops work; both under Work in the menu and linked from `/tasks` | the roles of "Tasks and projects" (04 §3) |
-| `/projects`, `/projects/[code]` | Projects with milestones, AI and Tech fields | scoped |
+| `/projects`, `/projects/[code]` | Projects with milestones; whoever may change one gets the forms here (step, details, members), for AI and Tech on its page under `/tech`. A closed project offers Request access (F17) | scoped |
+| `/projects/new` | New project for every department that delivers work, with the five steps of Q-33 ticked | whoever may write a project (04 §3) |
 | `/updates` | My daily update form, with optional time per task or client; team view (TL): submitted, late or missing | all |
 | `/updates/weekly` | Weekly department summary | TL and above |
 | `/calendar` | Meetings, shoots, interviews; conflicts | all |
 | `/agency/content` | Content calendar with QC: month, week, list; `/[id]` one post; `/accounts` social accounts; `/checklists` QC checklists | Social, Studio, AM |
 | `/agency/ads` | Ad accounts: today's spend against cap, pacing, ROAS, alerts; change log; tracking checks | Ads, DMH, AM |
 | `/agency/seo` | Sites, keywords, issues | SEO |
-| `/agency/influencers` | Creators, campaigns | Influencer |
+| `/agency/influencers` | Creators, campaigns (`?tab=campaigns&brand=<id>` one brand's) | Influencer |
 | `/studio` | Production board by stage and category | Studio, AM, DMH |
 | `/tech` | AI and Tech projects, defects, releases, incidents, evaluations | AI, Tech |
 | `/billing` | Invoices to send, unpaid, payments. The brand's `billing` tab also ends, pauses and reopens contracts, with what that changes, and corrects contracts without a deal | Finance, AM, Sales head |

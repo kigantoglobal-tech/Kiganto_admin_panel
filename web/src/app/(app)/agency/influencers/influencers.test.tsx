@@ -316,6 +316,22 @@ describe("/agency/influencers", () => {
     );
   });
 
+  it("shows one brand's campaigns for the link of the brand page, and keeps it with a status", async () => {
+    data.loadCampaigns.mockResolvedValue([]);
+    await list({ tab: "campaigns", brand: BRAND });
+    expect(data.loadCampaigns).toHaveBeenLastCalledWith(null, BRAND);
+    expect(screen.getByRole("link", { name: "Live" })).toHaveAttribute(
+      "href",
+      `/agency/influencers?tab=campaigns&status=live&brand=${BRAND}`,
+    );
+    expect(
+      screen.getByRole("link", { name: "Show all brands" }),
+    ).toHaveAttribute("href", "/agency/influencers?tab=campaigns");
+    cleanup();
+    await list({ tab: "campaigns", brand: "x" });
+    expect(data.loadCampaigns).toHaveBeenLastCalledWith(null, null);
+  });
+
   it("marks usage rights that ended, are missing, or have no agreement", async () => {
     data.loadRights.mockResolvedValue([
       {

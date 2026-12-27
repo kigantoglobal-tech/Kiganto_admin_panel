@@ -30,8 +30,8 @@ const TABS: readonly (BrandTab & { built: boolean; clientOnly?: boolean })[] = [
   { id: "content", label: "Content", built: true },
   { id: "ads", label: "Ads", built: true }, // P3-T04
   { id: "seo", label: "SEO", built: true },
-  { id: "influencers", label: "Influencers", built: false }, // P3
-  { id: "studio", label: "Studio", built: false }, // P3
+  { id: "influencers", label: "Influencers", built: true },
+  { id: "studio", label: "Studio", built: true },
   { id: "competitors", label: "Competitors", built: true }, // P3-T10
   { id: "budget", label: "Budget plan", built: true }, // P3-T10
   { id: "reports", label: "Reports", built: true, clientOnly: true }, // P3-T09

@@ -52,7 +52,12 @@ vi.mock("./realtime", () => ({
   listenToThread: () => () => {},
   setTyping: vi.fn(),
 }));
+const closedRecord = vi.fn(async (path: string): Promise<object | null> => {
+  void path;
+  return null;
+});
 vi.mock("./data", () => ({
+  closedRecord: (path: string) => closedRecord(path),
   fetchBadges: async () => new Map(),
   loadThread: (id: string) => loadThread(id),
   recordRef: (thread: unknown) => recordRef(thread),
@@ -246,9 +251,38 @@ describe("PopoverProvider", () => {
       await screen.findByRole("dialog", { name: "No access to this remark" }),
     ).toBeInTheDocument();
     expect(loadThread).toHaveBeenCalledWith(id);
+    // Nothing says which record it is on, so there is no link that leads nowhere (S-12).
+    expect(screen.queryByRole("link", { name: "Request access" })).toBeNull();
+  });
+
+  it("offers to ask for the record that the address names, not to the Portal Admin (S-12)", async () => {
+    search = new URLSearchParams({
+      thread: "11111111-1111-4111-8111-111111111111",
+    });
+    loadThread.mockResolvedValue(null);
+    closedRecord.mockResolvedValue({
+      scopeType: "project",
+      reference: "PRJ-0001",
+    });
+    const { unmount } = render(
+      <PopoverProvider viewer={viewer}>
+        <p>Page</p>
+      </PopoverProvider>,
+    );
     expect(
-      screen.getByRole("link", { name: "Request access" }),
-    ).toHaveAttribute("href", "/no-access");
+      await screen.findByRole("link", { name: "Request access" }),
+    ).toHaveAttribute("href", "/no-access?project=PRJ-0001");
+    unmount();
+    closedRecord.mockClear();
+    render(
+      <PopoverProvider viewer={{ ...viewer, role: "portal_admin" }}>
+        <p>Page</p>
+      </PopoverProvider>,
+    );
+    await screen.findByRole("dialog", { name: "No access to this remark" });
+    expect(closedRecord).not.toHaveBeenCalled();
+    expect(screen.queryByRole("link", { name: "Request access" })).toBeNull();
+    closedRecord.mockResolvedValue(null);
   });
 
   it("a second link to another message of the same remark reaches the open window (P5-T01 R-4)", async () => {

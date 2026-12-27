@@ -21,6 +21,8 @@ describe("the brand's tabs", () => {
       "content",
       "ads",
       "seo",
+      "influencers",
+      "studio",
       "competitors",
       "budget",
       "reports",

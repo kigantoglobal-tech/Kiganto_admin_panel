@@ -236,7 +236,7 @@ How it works:
 2. It fetches the thread's `anchor`, scrolls that element into view and outlines it for 2 seconds.
 3. It opens the chat.
 
-If the reader cannot see the record, they get the standard "No access: request it" panel (F17), never a blank page.
+If the reader cannot see the record, they get the standard "No access: request it" panel (F17), never a blank page. The window itself offers **Request access** only when the address of the page names a brand or project that is closed to the reader. On any other page it does not say which record the remark is on, so it has no link.
 
 ---
 

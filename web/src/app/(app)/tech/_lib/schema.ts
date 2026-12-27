@@ -2,7 +2,7 @@ import { z } from "zod";
 import { istLocalToIso } from "@/app/(app)/calendar/_lib/schema";
 import { UUID } from "@/app/(app)/decisions/_lib/registers";
 import { ENUM_VALUES } from "@/lib/enums";
-import { DEFECT_STATUSES, TEAMS } from "./model";
+import { DEFECT_STATUSES } from "./model";
 
 /**
  * What each AI and Tech form sends. An empty choice is null: missing stays
@@ -91,25 +91,65 @@ const END_MESSAGE = {
   message: "The target end is on or after the start.",
 };
 
+const step = z.object({ name: words(200, "Name the step."), due_on: date });
+/** The first milestones of a new project, as StepDates sends them; none when the form had no such box. */
+const steps = z
+  .string()
+  .optional()
+  .transform((value, ctx) => {
+    let sent: unknown = [];
+    try {
+      sent = JSON.parse(value || "[]");
+    } catch {
+      sent = null;
+    }
+    const read = z.array(step).max(20).safeParse(sent);
+    if (read.success) return read.data;
+    ctx.addIssue({
+      code: "custom",
+      message: "Give each step a due day, or take out the tick.",
+    });
+    return z.NEVER;
+  });
+
 export const newProjectSchema = z
   .object({
-    team: z.enum(
-      TEAMS.map((team) => team.department),
-      "Choose the team.",
-    ),
+    page: z.enum(["projects", "tech"]).optional().default("tech"),
+    /** The code of the department. */
+    team: z.string().regex(/^[a-z_]{1,40}$/, "Choose the team."),
     name: words(200, "Give the project a name."),
     kind: z.enum(ENUM_VALUES.project_kind, "Choose what it is."),
     brand_id: optionalId,
     owner_id: choose("an owner"),
     status: z.enum(
-      ["proposal_drafting", "planning"],
+      ["proposal_drafting", "planning", "active"],
       "Choose where it starts.",
     ),
     start_on: optionalDate,
     target_end_on: optionalDate,
+    steps,
     description: text(4000),
   })
-  .refine(endAfterStart, END_MESSAGE);
+  .refine(endAfterStart, END_MESSAGE)
+  .refine(
+    (v) => v.steps.every((s, i) => !i || s.due_on >= v.steps[i - 1].due_on),
+    {
+      path: ["steps"],
+      message: "Each step is due on or after the one before it.",
+    },
+  )
+  .refine(
+    (v) =>
+      v.steps.every(
+        (s) =>
+          (!v.start_on || s.due_on >= v.start_on) &&
+          (!v.target_end_on || s.due_on <= v.target_end_on),
+      ),
+    {
+      path: ["steps"],
+      message: "The steps are due between the start and the target end.",
+    },
+  );
 
 export const projectSchema = z
   .object({
@@ -132,6 +172,8 @@ export const projectSchema = z
 export const projectStepSchema = z.object({
   id,
   to: z.enum(ENUM_VALUES.project_status, "Choose a step."),
+  /** Where the project stood on the page; the step is taken only from there. */
+  from: z.enum(ENUM_VALUES.project_status).optional(),
 });
 export const askApprovalSchema = z.object({
   id,

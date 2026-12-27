@@ -79,35 +79,96 @@ describe("AI and Tech actions", () => {
     expect(calls).toEqual([]);
   });
 
-  it("files a project in the team's department, with no code of its own", async () => {
-    results.departments = {
-      data: { id: "dept", unit_id: "unit" },
-      error: null,
-    };
-    results.projects = { data: { code: "PRJ-0007" }, error: null };
+  const NEW = {
+    page: "projects",
+    team: "seo",
+    name: "Store",
+    kind: "website",
+    brand_id: "",
+    owner_id: PERSON,
+    status: "planning",
+    start_on: "2027-02-01",
+    target_end_on: "2027-02-10",
+    description: "",
+  };
+  const STEPS = [
+    { name: "Research", due_on: "2027-02-02" },
+    { name: "Strategy", due_on: "2027-02-02" },
+  ];
+
+  it("files a project with its steps in one call, and opens it where it was asked for", async () => {
+    results.create_project = { data: "PRJ-0007", error: null };
     await expect(
-      actions.createProject(
-        {},
-        form({
-          team: "tech",
-          name: "Store",
-          kind: "website",
-          brand_id: "",
-          owner_id: PERSON,
-          status: "proposal_drafting",
-          start_on: "",
-          target_end_on: "",
-          description: "",
-        }),
-      ),
+      actions.createProject({}, form({ ...NEW, steps: JSON.stringify(STEPS) })),
+    ).rejects.toThrow("NEXT_REDIRECT /projects/PRJ-0007");
+    expect(calls).toEqual([
+      [
+        "rpc",
+        "create_project",
+        {
+          p_project: expect.objectContaining({
+            department: "seo",
+            brand_id: null,
+            description: null,
+          }),
+          p_steps: STEPS,
+        },
+      ],
+    ]);
+    await expect(
+      actions.createProject({}, form({ ...NEW, page: "tech", team: "tech" })),
     ).rejects.toThrow("NEXT_REDIRECT /tech/projects/PRJ-0007");
-    expect(sent("insert")[0]).toMatchObject({
-      code: "",
-      department_id: "dept",
-      unit_id: "unit",
-      brand_id: null,
-      description: null,
-    });
+    expect(calls[1][2]).toMatchObject({ p_steps: [] });
+  });
+
+  it.each([
+    ["a step without a day", [{ name: "Research", due_on: "" }], /due day/],
+    [
+      "steps out of order",
+      [...STEPS]
+        .reverse()
+        .map((s, i) => ({ ...s, due_on: `2027-02-0${5 - i}` })),
+      /before it/,
+    ],
+    [
+      "a step before the start",
+      [{ name: "Research", due_on: "2027-01-31" }],
+      /between/,
+    ],
+    [
+      "a step after the target end",
+      [{ name: "Research", due_on: "2027-02-11" }],
+      /between/,
+    ],
+  ])("asks again for %s", async (_what, steps, words) => {
+    const answer = await actions.createProject(
+      {},
+      form({ ...NEW, steps: JSON.stringify(steps) }),
+    );
+    expect(answer.fields?.steps).toMatch(words);
+    expect(answer.values).toMatchObject({ name: "Store" });
+    expect(calls).toEqual([]);
+  });
+
+  it("says what a refused department and brand mean", async () => {
+    results.create_project = { data: null, error: { code: "42501" } };
+    expect((await actions.createProject({}, form(NEW))).error).toMatch(
+      /another department or brand/,
+    );
+  });
+
+  it("takes a step only from where the page showed the project", async () => {
+    results.projects = { data: [], error: null };
+    const moved = await actions.moveProject(
+      {},
+      form({ id: ID, to: "done", from: "active" }),
+    );
+    expect(moved.error).toMatch(/Someone moved this meanwhile/);
+    expect(calls).toContainEqual(["eq", "status", "active"]);
+    calls.length = 0;
+    // The buttons of /tech send no such word: the database knows the steps.
+    await actions.moveProject({}, form({ id: ID, to: "uat" }));
+    expect(calls).not.toContainEqual(["eq", "status", "active"]);
   });
 
   it("asks for approval with the approver, and decides through the database", async () => {

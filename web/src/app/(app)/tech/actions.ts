@@ -10,10 +10,10 @@ import { techRpc } from "./_lib/data";
 import { techErrorMessage } from "./_lib/errors";
 import {
   formColumns,
+  type ProjectStatus,
   type RecordKind,
   rowVersion,
   type SavedTable,
-  TEAMS,
 } from "./_lib/model";
 import {
   askApprovalSchema,
@@ -37,7 +37,7 @@ import {
 } from "./_lib/schema";
 
 /**
- * AI and Tech writes (docs/02 F26), as the signed-in person. The policies and
+ * AI and Tech writes (docs/02 F26), and those of every other project (F8), as the signed-in person. The policies and
  * triggers decide who writes what and which step comes next (docs/04 §3
  * "Tasks and projects"); the database works out due days, approvals and codes.
  */
@@ -72,6 +72,9 @@ type Table = RecordKind | "projects" | "milestones";
 const STALE =
   "Nothing was saved. Someone changed this after the form was filled in, or you can no longer change it.";
 
+const MOVED =
+  "Nothing was changed. Someone moved this meanwhile, or you can no longer change it. Look at where it stands now.";
+
 /** A project's page under /projects shows its milestones and members too. */
 function refresh(table: Table | "project_members"): void {
   revalidatePath("/tech", "layout");
@@ -79,22 +82,30 @@ function refresh(table: Table | "project_members"): void {
     revalidatePath("/projects", "layout");
 }
 
-/** A row that RLS hides or that is gone matches nothing: a refusal, not a success. */
+/**
+ * A row that RLS hides or that is gone matches nothing: a refusal, not a
+ * success. With `from`, so does one that has left that status meanwhile.
+ */
 async function update(
   table: Table,
   id: string,
   change: Record<string, unknown>,
   values: Record<string, string>,
+  from?: ProjectStatus,
 ): Promise<TechFormState> {
   const supabase = await createClient();
-  const { data, error } = await supabase
+  let query = supabase
     .from(table as "projects")
     .update(change)
-    .eq("id", id)
-    .select("id");
+    .eq("id", id);
+  if (from) query = query.eq("status", from);
+  const { data, error } = await query.select("id");
   if (error) return { error: techErrorMessage(error), values };
-  if (!data || data.length === 0)
-    return { error: techErrorMessage({ code: "42501" }), values };
+  if (!data || data.length === 0) {
+    if (!from) return { error: techErrorMessage({ code: "42501" }), values };
+    refresh(table); // the page then shows where it stands
+    return { error: MOVED, values };
+  }
   refresh(table);
   return { saved: true };
 }
@@ -124,7 +135,7 @@ async function save(
   if (!row) return { error: techErrorMessage({ code: "42501" }), values };
   const stale = () => {
     // The page then has the newer row to load.
-    revalidatePath("/tech", "layout");
+    refresh(table);
     return { error: STALE, stale: true, values };
   };
   if (Object.keys(change).some((c) => (seen[c] ?? null) !== (row[c] ?? null)))
@@ -137,7 +148,7 @@ async function save(
     .select(columns);
   if (error) return { error: techErrorMessage(error), values };
   if (!data || data.length === 0) return stale();
-  revalidatePath("/tech", "layout");
+  refresh(table);
   return { saved: true, version: rowVersion(table, data[0]) };
 }
 
@@ -157,6 +168,7 @@ async function insert(
   return { id: data.id };
 }
 
+/** Every department's project, with its first milestones or neither (public.create_project). */
 export async function createProject(
   _previous: TechFormState,
   formData: FormData,
@@ -164,29 +176,25 @@ export async function createProject(
   await requireMe();
   const form = read(newProjectSchema, formData);
   if ("state" in form) return form.state;
-  const { team, ...project } = form.data;
+  const { page, team, steps, ...project } = form.data;
   const supabase = await createClient();
-  const { data: department } = await supabase
-    .from("departments")
-    .select("id, unit_id")
-    .eq("code", TEAMS.find((t) => t.department === team)?.department ?? "")
-    .maybeSingle();
-  if (!department)
-    return { error: techErrorMessage(null), values: form.values };
-  const { data, error } = await supabase
-    .from("projects")
-    .insert({
-      ...project,
-      code: "", // the database gives it (PRJ-0001)
-      unit_id: department.unit_id,
-      department_id: department.id,
-    })
-    .select("code")
-    .single();
-  if (error || !data)
-    return { error: techErrorMessage(error), values: form.values };
-  revalidatePath("/tech", "layout");
-  redirect(`/tech/projects/${encodeURIComponent(data.code)}`);
+  const { data: code, error } = await techRpc<string>(
+    supabase,
+    "create_project",
+    { p_project: { ...project, department: team }, p_steps: steps },
+  );
+  if (error || !code)
+    return {
+      error:
+        error?.code === "42501"
+          ? "You cannot add a project in this department for this brand. Choose another department or brand."
+          : techErrorMessage(error),
+      values: form.values,
+    };
+  refresh("projects");
+  redirect(
+    `${page === "projects" ? "" : "/tech"}/projects/${encodeURIComponent(code)}`,
+  );
 }
 
 export async function saveProject(
@@ -207,12 +215,8 @@ export async function moveProject(
   await requireMe();
   const form = read(projectStepSchema, formData);
   if ("state" in form) return form.state;
-  return update(
-    "projects",
-    form.data.id,
-    { status: form.data.to },
-    form.values,
-  );
+  const { id, to, from } = form.data;
+  return update("projects", id, { status: to }, form.values, from);
 }
 
 /** Sends the proposal for its internal approval, or names another approver while it waits. */

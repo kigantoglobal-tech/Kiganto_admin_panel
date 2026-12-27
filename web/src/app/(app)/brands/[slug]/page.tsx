@@ -6,17 +6,21 @@ import {
   showsBrandBilling,
 } from "@/app/(app)/billing/_components/BrandBilling";
 import { adsAccess, periodOf } from "@/app/(app)/agency/ads/_lib/model";
+import { influencerAccess } from "@/app/(app)/agency/influencers/_lib/model";
 import { BrandSeo } from "@/app/(app)/agency/seo/_components/BrandSeo";
 import { seoAccess } from "@/app/(app)/agency/seo/_lib/model";
 import { BrandReports } from "@/app/(app)/reports/_components/BrandReports";
+import { studioAccess } from "@/app/(app)/studio/_lib/model";
 import { ErrorState } from "@/components/data/ErrorState";
 import { requireMe } from "@/lib/auth/require-me";
 import { BrandAlerts, BrandHeader } from "../_components/BrandHeader";
 import { BrandContent, showsBrandContent } from "../_components/BrandContent";
 import { BrandHistory } from "../_components/BrandHistory";
+import { BrandInfluencers } from "../_components/BrandInfluencers";
 import { BrandLinks } from "../_components/BrandLinks";
 import { BrandOverview } from "../_components/BrandOverview";
 import { BrandTabs } from "../_components/BrandParts";
+import { BrandStudio } from "../_components/BrandStudio";
 import { BrandWork } from "../_components/BrandWork";
 import { brandTabs, pickTab } from "../_lib/brand";
 import { loadBrand, loadBrandHeader, mayEditBrand } from "../_lib/brand-data";
@@ -92,6 +96,8 @@ export default async function BrandPage({
     // Sales Ops and Finance read brands but not the agency's work (docs/04 §3).
     ...(seoAccess(me.role) ? [] : ["seo"]),
     ...(showsBrandContent(me.role) ? [] : ["content"]),
+    ...(influencerAccess(me.role) ? [] : ["influencers"]),
+    ...(studioAccess(me.role) ? [] : ["studio"]),
   ];
   const tab = pickTab(
     brand.kind,
@@ -133,6 +139,8 @@ export default async function BrandPage({
       {tab === "ads" ? (
         <AdsTab brand={brand} period={periodOf(first(query.period))} />
       ) : null}
+      {tab === "influencers" ? <BrandInfluencers brand={brand} /> : null}
+      {tab === "studio" ? <BrandStudio brand={brand} /> : null}
       {tab === "competitors" ? <CompetitorsTab brand={brand} /> : null}
       {tab === "budget" ? <BudgetTab brand={brand} /> : null}
       {tab === "reports" ? <BrandReports brand={brand} /> : null}

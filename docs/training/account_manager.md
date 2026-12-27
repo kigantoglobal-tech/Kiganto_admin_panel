@@ -30,6 +30,8 @@ Read [For everyone](everyone.md) first. You are the bridge between a client and 
 
 After payment you write the **SOW** on the deal: file, dates, one line per deliverable. **Never prices in it or in its file**: the delivery teams read it. **Send for approval**; the Business Head or the Founder approves, then the client signs. A change in between needs a new approval. **Move deal** to onboarding makes the brand. Go through the checklist and **Platform access**. **We never ask a client for a password.**
 
+A larger piece of work for a brand of yours: **Projects**, **New project**. Choose the department that does it, and the brand.
+
 Also yours: **Budget plan** (you or the Digital Marketing Head approve it) and **Competitors**.
 
 ## What you cannot do, and who can

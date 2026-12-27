@@ -1,0 +1,86 @@
+# P5 Projects build report: projects of every department, the five steps, closed records, two brand tabs
+
+Findings S-6 = A-6 = L-3, S-18, S-12 = L-2, S-13 = L-1; Q-33. Built on `6a2dfbdb`, branch `p5-projects`. Nothing committed, nothing remote, no `.env*`, no browser tests here. Each finding was read again in the code first; all four were as the audits say.
+
+## What was done
+
+**Database**, `supabase/migrations/20261227130000_46_projects_for_all.sql`. No policy changes, nobody's rights are wider.
+
+| Part | What |
+|---|---|
+| `private.tech_projects_flow` (patched in place, stops if a text is not found once) | What P4-T08 checked on AI and Tech projects holds for every project a signed-in person writes: a name, no secrets in the text, a reason for amber and red, an end on or after the start, an owner who delivers projects. The proposal, its steps and `docs_complete` stay AI and Tech's |
+| `public.new_project_departments()`, `public.new_project_brands()` | What the form offers. Security invoker; they ask `can_write_project` and `manages_brand`, so the list follows the policy |
+| `public.create_project(jsonb, jsonb)` | The project and its first milestones in one call, or neither. Security invoker: the policies and triggers of both tables decide. Returns the code |
+| `private.setting_rule` | Limits of `project_steps`: at most 10 names of at most 80 characters |
+
+**The five steps** are one setting, `settings.project_steps` (spec.py, seed). The form and the database hold no names. The Founder, the Business Head and nobody else change it in Admin, Settings.
+
+**Web**
+- `/projects`: **New project** for whoever the database lets add one, the Account Manager too (S-18). `/projects/new` (new page).
+- `/projects/[code]`: step buttons, Change the details (name, owner, dates, health, scope), Add a member, for every project but AI and Tech's, which keep their page under `/tech`.
+- The forms are shared, not copied: `tech/_components/ProjectForms.tsx` now holds what stood in the two tech pages, and all four pages use it. `TechForm` has one more field type, `steps` (`StepDates.tsx`).
+- S-12: a closed project shows `RequestAccessPanel`. The remark window offers **Request access** only when the address of the page names a brand or project that is closed to the reader (`closedRecord` asks `access_target`, as the panel does). Everywhere else the dead link is gone. The "not found" text of `/tech/projects/[code]` leads to `/projects/[code]`, where one can ask.
+- S-13: tabs Influencers and Studio (`BrandInfluencers.tsx`, `BrandStudio.tsx`), read only, for the roles that read these records. `/agency/influencers?tab=campaigns` takes `&brand=` for the link.
+
+## Decisions
+
+1. **Due days.** `milestones.due_on` is required, so a step cannot be left without a day. With a start and a target end the form fills the days, spread evenly, the last on the target end; the person sees and can change each. Without them it asks for each day. They are calendar days, so one can fall on a day off (G-09: no working-day maths in the browser); the form says to check them.
+2. **Under `/tech` the tick is out at first.** The brief says "on by default" and also "AI and Tech pages go on working as they are". A project there starts with a proposal, whose days nobody knows yet. `/projects/new` has it on for every department, AI and Tech included.
+3. **Steps of other projects** are planning, active, done, with hold and cancel. The database fixes no order for them, as before; the page sends where the project stood, so an old page cannot move it over somebody's newer step.
+4. The New project form offers the departments of the four units that work for clients. Whoever may write an internal project of Sales or HR in the database is not offered that here.
+
+## Files outside the project pages
+
+`components/threads/{data.ts,PopoverProvider.tsx,RemarkWindow.tsx}` (S-12; p5-threads works there too), `agency/influencers/{page.tsx,_lib/data.ts}` (the brand filter), `brands/[slug]/page.tsx`, `brands/_lib/brand.ts`, `admin/settings/_lib/settings.ts` (words for the new key), `QUESTIONS.md` Q-33. Docs 02 (F8, F17), 03, 09, 12, training of the Team Lead, Account Manager, Operations Head and Digital Marketing Head. Not touched: components/layout, tasks.
+
+## Tests
+
+New: `triggers/projects_for_all.test.sql` (41: who is offered what for all 14 roles, that the offer equals the policy, who may not, project and steps or neither, the checks outside AI and Tech); unit tests for the form, the days, the actions, both project pages, the two tabs, the closed record and the window; `web/e2e/f08-projects.spec.ts` (label e2e73, written and linted, **not run**). Changed because they pinned the old state: `rls/23_platform` (27 settings), `admin/settings/page.test.tsx`, `brand.test.ts`, `tasks/page.test.tsx` (it also tests `/projects`), e2e `qa-p1t14-pages`, `q-threads-review` (no link where the page names no record), `n-threads` (the link now names the brand), `helpers/routes.ts` (`/projects/new` for the axe run).
+
+The full suite found a fault my own test had missed: `private.setting_problem` refused **every** value of a list without a `unique` part ("Two entries have the same ."), so the steps could never have been changed in Admin. Fixed in this migration, with a test.
+
+### Commands and real output
+
+All 193 files, on one fresh database, three parts at once (SQL before the `setting_problem` fix):
+
+```
+kdb summary: files=64 tests=5500 failed_files=4
+kdb summary: files=65 tests=7433 failed_files=4
+kdb summary: files=64 tests=4780 failed_files=2
+```
+
+The failures: `auth/session_check` #10 (known gap); `rls/45` #2 (the fault above); `rls/23` (26 settings, now 27); and `alerts/qa_p1t13_probes`, `alerts/14_rules_apart`, `alerts/qa_r3_recheck`, `kpis/30`, `kpis/06`, `kpis/04`. These six stopped on "deadlock detected" (40P01) between the parts running side by side, and pass alone, below.
+
+Fresh database, final SQL, one file after the other. The other 175 files were **not** run again after the fix, which changes one branch of a check on settings:
+
+```
+ok triggers/projects_for_all 41 · rls/45_admin_pages 92 · rls/23_platform 50 · triggers/tech 118 · triggers/tech_approval 70
+ok triggers/milestone_acceptance 37 · schema/00_spec_columns 2813 · helpers/00_search_path 9 · rls/01_grants 35 · rls/02_policy_shape 16
+ok rls/27_column_guards 99 · alerts/qa_p1t13_probes 199 · kpis/30 340 · alerts/14_rules_apart 13 · alerts/qa_r3_recheck 66 · kpis/06 59 · kpis/04 72
+FAIL auth/session_check plan=41 ok=40 not_ok=1   (#10, known gap)
+kdb summary: files=18 tests=4170 failed_files=1
+```
+
+Mutants, 4 of 4 caught: `create_project` as definer (11 tests fail); the checks for AI and Tech only (6); typed days overwritten by the proposed ones (1 unit test); the link offered for a record the reader can open (1).
+
+Web:
+
+```
+pnpm test --maxWorkers=2      Test Files 2 failed | 230 passed (232)   Tests 5 failed | 3706 passed (3711)
+   the 5: tasks/page.test.tsx (/projects needs the new mock) and a11y-routes (route /projects/new missing); both corrected, then
+vitest run (the 8 files touched after that)   Test Files 8 passed (8)   Tests 296 passed (296)
+pnpm typecheck, lint, format:check             clean
+python spec/spec.py            ok: 122 tables, 1808 columns, 74 enums, 117 KPIs, ... 2813 schema tests
+```
+
+## For the merge
+
+- p5-shell changes `projects/page.tsx`, `projects/[code]/page.tsx` and `projects/_lib/data.ts` too. The `owner_id` lines in `data.ts` are written the same way in both.
+- A branch that adds a settings key moves the same two counts (`rls/23_platform`, `admin/settings/page.test.tsx`).
+- Types: `create_project`, `new_project_departments`, `new_project_brands` are called through `techRpc` until `database.ts` is regenerated.
+
+## Left
+
+- A milestone's name and due day cannot be changed in the panel after it is added (as before, `/tech` included). With five planned days per project this will be missed: a small form would do, the database allows it to whoever may change the project.
+- A project's value has no field in any form, as before.
+- The browser tests and the pages at 375 px were not seen in a browser here.

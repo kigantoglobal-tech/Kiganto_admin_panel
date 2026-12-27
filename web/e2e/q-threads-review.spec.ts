@@ -622,9 +622,10 @@ test.describe("remarks review (P1-T10 QA)", () => {
         name: "No access to this remark",
       });
       await expect(panel).toBeVisible();
+      // The home names no record, so there is nothing to ask for from here (S-12).
       await expect(
         panel.getByRole("link", { name: "Request access" }),
-      ).toHaveAttribute("href", "/no-access");
+      ).toHaveCount(0);
       await page.keyboard.press("Escape");
     }
     await page.goto(`/brands/${MOTORS.slug}`);

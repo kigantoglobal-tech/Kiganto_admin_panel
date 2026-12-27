@@ -6,7 +6,7 @@
 -- to 31 March, the cycle January to March; times IST. Wed 5 March is a holiday. Fixtures are fictional and rolled back.
 -- Triggers are off while they are written, so the times below are the times stored and the audit log knows none of them.
 begin;
-select plan(340);
+select plan(341);
 
 -- ---- helpers -------------------------------------------------------------------------------------------
 create function pg_temp.i(p text) returns uuid language sql immutable as $$ select md5('p4t03:' || p)::uuid $$;
@@ -366,6 +366,9 @@ select is(pg_temp.got('EMP-05', 'person:ben'), '0/1 0 [1] complete', 'EMP-05: a 
 select is(pg_temp.with($$update public.handoffs set notes_complete = null where id = pg_temp.i('H1')$$, 'EMP-05', 'person:anu'), '1/2 50 [2] incomplete', 'EMP-05: notes not judged: incomplete');
 -- Q1 answered in time and asked again; Q3 resolved; Q2 late; Q5 only her own opening message; Q4 cancelled, Q6 a note.
 select is(pg_temp.got('EMP-06', 'person:anu'), '2/4 50 [4] complete', 'EMP-06: 2 of 4 remarks');
+select is(array[pg_temp.with($$update public.thread_messages set removed_at = pg_temp.at('03-04 11:00') where id = pg_temp.i('m2')$$, 'EMP-06', 'person:anu'),
+                pg_temp.with($$update public.thread_messages set removed_at = pg_temp.at('03-04 13:00') where id = pg_temp.i('m2')$$, 'EMP-06', 'person:anu')],
+  '{1/4 25 [4] complete,2/4 50 [4] complete}'::text[], 'EMP-06: an answer taken back before the reply-by time is no answer; one taken back later was there in time');
 select is(pg_temp.got('EMP-06', 'person:ben'), '0/0 - [0] complete', 'EMP-06: no remark was due for him: no value, not 0');
 
 -- =====================================================================================================

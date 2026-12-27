@@ -20,7 +20,7 @@
 --   participants  T1 3 (tl raiser, emp assignee, talent watcher), T2 1 (emp), T3 2 (bh, hr), T4 2 (hr, talent)
 --   reactions     M1 (T1) 1, M3 (T2) 1
 begin;
-select plan(32);
+select plan(33);
 
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -188,7 +188,7 @@ select is(pg_temp.matrix($q$ insert into public.thread_participants (thread_id, 
 -- ---- message_reactions insert -----------------------------------------------------------------------
 select is(pg_temp.matrix($q$ insert into public.message_reactions (message_id, person_id, emoji)
     values ('09100000-0000-4000-8000-000000000001', public.current_person_id(), 'thumbs_up') $q$),
-  pg_temp.want('1 1 1 1 42501 42501 42501 1 1 1 42501 42501 42501 42501'), 'message_reactions insert: readers of the message (Q-35: the Operations Head too)');
+  pg_temp.want('1 1 1 1 42501 42501 42501 1 1 23505 42501 42501 42501 42501'), 'message_reactions insert: readers of the message; the Employee has one there already (one for each person, P5) (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ insert into public.message_reactions (message_id, person_id, emoji)
     values ('09100000-0000-4000-8000-000000000001', public.current_person_id(), 'ok') $q$),
   pg_temp.everyone('42501'), 'message_reactions insert: only ack, thumbs_up and eyes (spec)');
@@ -208,9 +208,11 @@ select is(pg_temp.matrix($q$ update public.threads set status = 'cancelled' wher
   'threads update: an answered remark cannot be cancelled (only open, by the raiser; 05_status) (Q-35: the Operations Head too)');
 select is(pg_temp.matrix($q$ update public.thread_messages set body = 'Please add captions to the three posts'
     where id = '09100000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 1 0 0 0 0 0'), 'thread_messages update: the author edits their own message');
+  pg_temp.want('0 0 0 0 0 0 0 0 42501 0 0 0 0 0'), 'thread_messages update: nobody else''s; an instruction that was answered keeps its wording (P5)');
+select is(pg_temp.matrix($q$ update public.thread_messages set body = 'On it, by one' where id = '09100000-0000-4000-8000-000000000002' $q$),
+  pg_temp.want('0 0 0 0 0 0 0 0 0 1 0 0 0 0'), 'thread_messages update: the author edits their own message');
 select is(pg_temp.matrix($q$ update public.thread_messages set kind = 'system' where id = '09100000-0000-4000-8000-000000000001' $q$),
-  pg_temp.everyone('42501'), 'thread_messages update: only body and removed_at are granted');
+  pg_temp.everyone('42501'), 'thread_messages update: only body, mentions and removed_at are granted');
 select is(pg_temp.matrix($q$ update public.thread_participants set muted = true where thread_id = '09000000-0000-4000-8000-000000000001' $q$),
   pg_temp.want('0 0 0 0 0 0 0 0 1 1 0 0 0 0'), 'thread_participants update: one''s own row on a readable remark (not Talent''s)');
 select is(pg_temp.matrix($q$ update public.thread_participants set role = 'raiser' where thread_id = '09000000-0000-4000-8000-000000000001' $q$),

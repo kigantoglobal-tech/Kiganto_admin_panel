@@ -3824,7 +3824,7 @@ comment on column public.thread_messages.attachments is '[{name, url}] links or 
 comment on column public.thread_messages.kind is 'message or system (status changes) [filled by: sys]';
 comment on column public.thread_messages.system_event is 'assigned, done_check, resolved, reopened, escalated [filled by: sys]';
 comment on column public.thread_messages.edited_at is 'Last edit [filled by: sys]';
-comment on column public.thread_messages.original_body is 'Body before the first edit [filled by: sys]';
+comment on column public.thread_messages.original_body is 'Body before the first edit; everyone in the chat can look at it [filled by: sys]';
 comment on column public.thread_messages.removed_at is 'Soft removal [filled by: sys]';
 comment on column public.thread_messages.created_at is 'Created [filled by: sys]';
 comment on column public.thread_messages.created_by is 'Creator [filled by: sys]';
@@ -3851,13 +3851,16 @@ create table public.message_reactions (
   message_id uuid not null,
   person_id uuid not null,
   emoji text not null,
-  primary key (message_id, person_id, emoji)
+  thread_id uuid,
+  primary key (message_id, person_id, emoji),
+  unique nulls not distinct (message_id, person_id)
 );
 alter table public.message_reactions enable row level security;
-comment on table public.message_reactions is 'Quick reactions: acknowledged, thumbs up, looking.';
+comment on table public.message_reactions is 'Quick reactions: acknowledged, thumbs up, looking. One for each person on a message.';
 comment on column public.message_reactions.message_id is 'Message [filled by: emp]';
 comment on column public.message_reactions.person_id is 'Who [filled by: sys]';
-comment on column public.message_reactions.emoji is 'One of: ack, thumbs_up, eyes [filled by: emp]';
+comment on column public.message_reactions.emoji is 'One of: ack, thumbs_up, eyes; none when it was taken back [filled by: emp]';
+comment on column public.message_reactions.thread_id is 'The remark of the message: an open chat listens by it [filled by: sys]';
 
 create table public.notifications (
   id uuid default gen_random_uuid() primary key,
@@ -4166,6 +4169,7 @@ create table public.attachments (
   mime text,
   size_bytes bigint,
   checked_mime text,
+  removed_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -4181,6 +4185,7 @@ comment on column public.attachments.name is 'File name [filled by: emp]';
 comment on column public.attachments.mime is 'Type [filled by: sys]';
 comment on column public.attachments.size_bytes is 'Size (max 25 MB) [filled by: sys]';
 comment on column public.attachments.checked_mime is 'Type read from the file''s first bytes by the attachment-check function (P1-T07); null until checked [filled by: sys]';
+comment on column public.attachments.removed_at is 'When the message that carried the file was removed: nobody opens it any more [filled by: sys]';
 comment on column public.attachments.created_at is 'Created [filled by: sys]';
 comment on column public.attachments.created_by is 'Creator [filled by: sys]';
 comment on column public.attachments.updated_at is 'Last change [filled by: sys]';
@@ -4820,6 +4825,7 @@ alter table public.thread_participants add foreign key (thread_id) references pu
 alter table public.thread_participants add foreign key (person_id) references public.people(id);
 alter table public.message_reactions add foreign key (message_id) references public.thread_messages(id);
 alter table public.message_reactions add foreign key (person_id) references public.people(id);
+alter table public.message_reactions add foreign key (thread_id) references public.threads(id);
 alter table public.notifications add foreign key (recipient_id) references public.people(id);
 alter table public.notifications add foreign key (thread_id) references public.threads(id);
 alter table public.notifications add foreign key (alert_id) references public.alerts(id);
@@ -5120,6 +5126,7 @@ create index on public.thread_participants (thread_id);
 create index on public.thread_participants (person_id);
 create index on public.message_reactions (message_id);
 create index on public.message_reactions (person_id);
+create index on public.message_reactions (thread_id);
 create index on public.notifications (recipient_id);
 create index on public.notifications (thread_id);
 create index on public.notifications (alert_id);

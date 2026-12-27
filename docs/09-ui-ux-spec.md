@@ -32,7 +32,7 @@ The prototype (`prototype/index.html`) is the reference for layout and wording. 
   - grey: not started or not reviewed.
 
   Colour is never the only signal: there is always a word or an icon too.
-- **Icons:** lucide. The ASCII sketches in docs 03 and 09 use emoji only as placeholders. The build uses icons (`MessageSquare` for threads, `ThumbsUp`, `Eye`, `Check` for reactions).
+- **Icons:** lucide. The ASCII sketches in docs 03 and 09 use emoji only as placeholders. The build uses icons (`MessageSquare` for threads; for reactions `Check` acknowledged, `ThumbsUp` thumbs up, `Eye` looking).
 - **Copy:**
   - sentence case, plain words, no emoji in UI text;
   - money as ₹1,25,000 (Indian grouping) or ₹1.25L in tiles;
@@ -43,6 +43,7 @@ The prototype (`prototype/index.html`) is the reference for layout and wording. 
   - **The person's own messages:** on the right on `--acc`, with white text and no name.
   - **Bubbles:** 14 px radius, with a 4 px corner on the sender's side of the first bubble in a run. Padding 7 × 11 px; text 14 px at 1.45 line height. The time sits under the text at 11 px. Bubbles are at most 80% of the chat width, and at most 640 px in the Inbox.
   - **Inside a bubble:** the first message of a thread carries its status chip, a neutral type chip and "to X · reply by Y" in 12 px. A reply to an older thread shows a one-line quote with a 3 px accent bar.
+  - **Under a bubble:** who reacted (24 px pills with an icon and names), then small text buttons (Reply, Make a task) and 24 px icon buttons: `Pencil` and `Trash2` on the person's own message, `SmilePlus` on others'. What they open stands under the bubble, one at a time (03 §1). "Edited" beside the time shows the first wording.
   - **Between bubbles:** a day separator is a pill (`--s1`, 11.5 px, `--sub`). A system line ("Vikram resolved the question") is centred 12 px `--sub` text.
   - **Composer:** a pill textarea and a round 40 px send button on `--acc`. Above it, a reply-target bar with a 3 px accent edge; below it, who will be told.
 - **Conversation rows** (Inbox and Remarks list).

@@ -7,7 +7,6 @@ import {
   type RefObject,
   useEffect,
   useId,
-  useMemo,
   useRef,
   useState,
 } from "react";
@@ -25,6 +24,11 @@ import {
   uploadAttachment,
 } from "./data";
 import { clearDraft, readDraft, writeDraft } from "./drafts";
+import {
+  MentionList,
+  type MentionOption,
+  useMentionPicker,
+} from "./mention-picker";
 import { MAX_ATTACHMENTS } from "./mime";
 import {
   type Actions,
@@ -34,8 +38,6 @@ import {
   COUNTER_FROM,
   HARD_LIMIT,
   keyId,
-  mentionQueryAt,
-  mentionsInBody,
   notificationPreview,
   type ParticipantRow,
   type PersonInfo,
@@ -50,13 +52,15 @@ import type { ChatTarget, Viewer } from "./PopoverProvider";
 import { setTyping } from "./realtime";
 
 export type StatusAction =
-  "done_check" | "resolved" | "reopened" | "cancelled" | "watch";
+  | "done_check"
+  | "resolved"
+  | "reopened"
+  | "cancelled"
+  | "watch"
+  | "mute"
+  | "unmute";
 
 const TYPING_IDLE_MS = 3_000;
-
-interface MentionOption extends PersonInfo {
-  canSee: boolean;
-}
 
 /**
  * The composer (docs/03 §2 and §3, docs/09 §5): a plain textarea with
@@ -77,6 +81,7 @@ export function Composer({
   participants,
   people,
   actions,
+  muted = null,
   canStartTyped,
   onSend,
   onStarted,
@@ -93,6 +98,8 @@ export function Composer({
   participants: readonly ParticipantRow[];
   people: ReadonlyMap<string, PersonInfo>;
   actions: Actions | null;
+  /** The person muted the remark (true) or may (false); null: nothing to mute. */
+  muted?: boolean | null;
   /** False for roles that may start notes only (N22). */
   canStartTyped: boolean;
   onSend: (input: {
@@ -115,20 +122,22 @@ export function Composer({
   const id = useId();
   const draftKey = keyId(chat.key);
   const [text, setText] = useState(() => readDraft(viewer.personId, draftKey));
-  const [picked, setPicked] = useState<Map<string, string>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [uploading, setUploading] = useState(false);
-  const [mention, setMention] = useState<{
-    query: string;
-    start: number;
-  } | null>(null);
-  const [found, setOptions] = useState<MentionOption[]>([]);
-  const [highlight, setHighlight] = useState(0);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const picker = useMentionPicker({
+    chat,
+    viewerId: viewer.personId,
+    text,
+    setText,
+    textarea,
+    onError: setError,
+  });
+  const { mentions, nameOf: pickedName } = picker;
 
   // New remark fields.
   const [type, setType] = useState<ThreadType>("note");
@@ -192,37 +201,6 @@ export function Composer({
     };
   }, [type, owner]);
 
-  // The @mention popover: people matching the word, each checked against the record (N13).
-  useEffect(() => {
-    if (!mention) return;
-    let live = true;
-    const timer = setTimeout(async () => {
-      const found = (await searchPeople(mention.query)).filter(
-        (p) => p.id !== viewer.personId,
-      );
-      let checked: MentionOption[] = found.map((p) => ({ ...p, canSee: true }));
-      try {
-        const answers = await mentionCheck(
-          chat.key,
-          chat.meta.pageKey,
-          found.map((p) => p.id),
-        );
-        const can = new Map(answers.map((a) => [a.id, a.canSee]));
-        checked = found.map((p) => ({ ...p, canSee: can.get(p.id) ?? false }));
-      } catch {
-        checked = found.map((p) => ({ ...p, canSee: false }));
-      }
-      if (live) {
-        setOptions(checked);
-        setHighlight(0);
-      }
-    }, 150);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [mention, chat.key, chat.meta.pageKey, viewer.personId]);
-
   useEffect(() => {
     if (ownerSearch === null) return;
     let live = true;
@@ -249,32 +227,19 @@ export function Composer({
     };
   }, [ownerSearch, chat.key, chat.meta.pageKey]);
 
-  const options = mention ? found : [];
   const ownerOptions = ownerSearch === null ? [] : ownerFound;
-  const mentions = useMemo(() => mentionsInBody(text, picked), [text, picked]);
 
-  const told = useMemo(() => {
-    if (mode === "new") return null;
-    if (!replyThread) return null;
-    const ids = replyRecipients(
-      replyThread,
-      participants,
-      viewer.personId,
-      mentions,
-    );
-    const names = ids.map(
-      (pid) => people.get(pid)?.name ?? picked.get(pid) ?? "Someone",
-    );
-    return toldLine(names);
-  }, [
-    mode,
-    replyThread,
-    participants,
-    viewer.personId,
-    mentions,
-    people,
-    picked,
-  ]);
+  const told =
+    mode === "new" || !replyThread
+      ? null
+      : toldLine(
+          replyRecipients(
+            replyThread,
+            participants,
+            viewer.personId,
+            mentions,
+          ).map((pid) => people.get(pid)?.name ?? pickedName(pid) ?? "Someone"),
+        );
 
   const preview =
     mode === "new"
@@ -285,9 +250,7 @@ export function Composer({
     const value = event.target.value;
     setText(value);
     setError(null);
-    setMention(
-      mentionQueryAt(value, event.target.selectionStart ?? value.length),
-    );
+    picker.follow(value, event.target.selectionStart);
     if (typingOn) {
       setTyping(typingOn, value.trim().length > 0);
       if (typingTimer.current) clearTimeout(typingTimer.current);
@@ -296,26 +259,6 @@ export function Composer({
         TYPING_IDLE_MS,
       );
     }
-  }
-
-  function pickMention(option: MentionOption) {
-    if (!mention) return;
-    if (!option.canSee) {
-      setError(cannotSeeLine(option.name));
-      return;
-    }
-    const before = text.slice(0, mention.start);
-    const after = text.slice(mention.start + 1 + mention.query.length);
-    const next = `${before}@${option.name} ${after.replace(/^\s+/, "")}`;
-    setText(next);
-    setPicked((map) => new Map(map).set(option.id, option.name));
-    setMention(null);
-    setError(null);
-    requestAnimationFrame(() => {
-      const caret = before.length + option.name.length + 2;
-      textarea.current?.focus({ preventScroll: true });
-      textarea.current?.setSelectionRange(caret, caret);
-    });
   }
 
   async function submit(markDone = false) {
@@ -336,7 +279,7 @@ export function Composer({
       if (refused) {
         setError(
           cannotSeeLine(
-            refused.name || picked.get(refused.id) || "That person",
+            refused.name || pickedName(refused.id) || "That person",
           ),
         );
         return;
@@ -374,7 +317,7 @@ export function Composer({
       }
       setText("");
       clearDraft(viewer.personId, draftKey);
-      setPicked(new Map());
+      picker.forget();
       setAttachments([]);
       if (typingOn) setTyping(typingOn, false);
     } catch (e) {
@@ -389,29 +332,7 @@ export function Composer({
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (mention && options.length > 0) {
-      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        event.preventDefault();
-        setHighlight(
-          (h) =>
-            (h + (event.key === "ArrowDown" ? 1 : options.length - 1)) %
-            options.length,
-        );
-        return;
-      }
-      if (event.key === "Enter" || event.key === "Tab") {
-        event.preventDefault();
-        pickMention(options[highlight]);
-        return;
-      }
-      if (event.key === "Escape") {
-        // Closes the popover only, not the window.
-        event.preventDefault();
-        event.stopPropagation();
-        setMention(null);
-        return;
-      }
-    }
+    if (picker.onKeyDown(event)) return;
     if (
       event.key === "Enter" &&
       !event.shiftKey &&
@@ -725,13 +646,13 @@ export function Composer({
           value={text}
           onChange={onChange}
           onKeyDown={onKeyDown}
-          onBlur={() => setTimeout(() => setMention(null), 150)}
+          onBlur={() => setTimeout(picker.close, 150)}
           disabled={closed}
           rows={1}
           aria-label={mode === "new" ? "New remark" : "Message"}
           aria-describedby={`${id}-hint`}
           aria-autocomplete="list"
-          aria-controls={mention ? listId : undefined}
+          aria-controls={picker.open ? listId : undefined}
           placeholder={hint}
           className="bg-background max-h-40 min-h-10 flex-1 resize-none rounded-[20px] border px-4 py-2 text-sm leading-[1.45] disabled:opacity-60"
         />
@@ -750,37 +671,7 @@ export function Composer({
             {mode === "new" ? "Start remark" : "Send"}
           </span>
         </button>
-        {mention && options.length > 0 ? (
-          <ul
-            id={listId}
-            role="listbox"
-            aria-label="People to mention"
-            className="bg-popover absolute bottom-12 left-0 z-10 max-h-56 w-72 overflow-auto rounded-lg border p-1 shadow-lg"
-          >
-            {options.map((o, i) => (
-              <li
-                key={o.id}
-                role="option"
-                aria-selected={i === highlight}
-                aria-disabled={!o.canSee}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  pickMention(o);
-                }}
-                className={cn(
-                  "flex cursor-pointer flex-col rounded-md px-2 py-1.5 text-sm",
-                  i === highlight && "bg-accent",
-                  !o.canSee && "opacity-70",
-                )}
-              >
-                <span>{o.name}</span>
-                <span className="text-muted-foreground text-xs">
-                  {o.canSee ? o.roleLabel : cannotSeeLine(o.name)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : null}
+        <MentionList id={listId} picker={picker} className="bottom-12" />
       </div>
 
       <div
@@ -856,7 +747,21 @@ export function Composer({
               onAction={onAction}
             />
           ) : null}
+          {muted !== null ? (
+            <ActionButton
+              action={muted ? "unmute" : "mute"}
+              label={muted ? "Unmute" : "Mute"}
+              busy={busyAction}
+              onAction={onAction}
+            />
+          ) : null}
         </div>
+      ) : null}
+      {mode === "reply" && muted ? (
+        <p className="text-muted-foreground mt-1.5 text-xs">
+          You muted this remark: replies make no notification. What is given to
+          you, mentions and escalations still do.
+        </p>
       ) : null}
     </div>
   );

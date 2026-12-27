@@ -22,6 +22,8 @@ Kiganto OS runs in the browser, on a computer or a phone. You need nothing but y
 2. Type, `Enter` sends. `@` and a name tells that person.
 3. **New remark** asks somebody for something: who, what kind (**Instruction**, **Question**, **Feedback**, **Decision**, **Escalation**), by when. Managers, Team Leads, Account Managers and HR start these; everyone answers, and writes a **Note**.
 4. Done? **Mark done**. Whoever asked clicks **Resolve** or **Not done**. Without an answer it closes by itself after three working days.
+5. Wrote something wrong? The pencil under your message (**Edit**) corrects it: everyone sees **Edited** and can look at the first wording. The bin (**Remove**) takes it back with its files; an email that is out already stays out. What you asked for can be corrected until somebody has answered, and removed once the remark is cancelled or resolved.
+6. **React** under somebody's message says **Acknowledged**, **Thumbs up** or **Looking**, and tells nobody. It is no answer. **Mute** stops the notices about replies; what is given to you, mentions and escalations still come.
 
 **Go to** opens the exact place. **Never write** passwords, codes, bank or card numbers, PAN, Aadhaar or salaries, anywhere in the panel.
 

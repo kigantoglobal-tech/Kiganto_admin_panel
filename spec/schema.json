@@ -27004,7 +27004,7 @@
      "by": [
       "sys"
      ],
-     "desc": "Body before the first edit",
+     "desc": "Body before the first edit; everyone in the chat can look at it",
      "imp": false,
      "pii": false
     },
@@ -27184,7 +27184,7 @@
   {
    "name": "message_reactions",
    "module": "Collaboration",
-   "purpose": "Quick reactions: acknowledged, thumbs up, looking.",
+   "purpose": "Quick reactions: acknowledged, thumbs up, looking. One for each person on a message.",
    "nk": null,
    "when": "Any time",
    "rls": "Same as the thread.",
@@ -27234,7 +27234,21 @@
      "by": [
       "emp"
      ],
-     "desc": "One of: ack, thumbs_up, eyes",
+     "desc": "One of: ack, thumbs_up, eyes; none when it was taken back",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "thread_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "threads",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The remark of the message: an open chat listens by it",
      "imp": false,
      "pii": false
     }
@@ -27246,6 +27260,13 @@
       "message_id",
       "person_id",
       "emoji"
+     ]
+    },
+    {
+     "kind": "unique",
+     "columns": [
+      "message_id",
+      "person_id"
      ]
     }
    ]
@@ -29399,6 +29420,20 @@
       "sys"
      ],
      "desc": "Type read from the file's first bytes by the attachment-check function (P1-T07); null until checked",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "removed_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When the message that carried the file was removed: nobody opens it any more",
      "imp": false,
      "pii": false
     },

@@ -137,8 +137,8 @@ select is(
 select is(
   (select array_agg(tg.tgname::text order by tg.tgname) from pg_trigger tg
    where tg.tgrelid = 'public.thread_messages'::regclass and not tg.tgisinternal and tg.tgname ~ '^thread_messages_2'),
-  array['thread_messages_20_guard', 'thread_messages_21_attachment'],
-  'the attachment check runs right after the message guard (name order)');
+  array['thread_messages_20_guard', 'thread_messages_21_attachment', 'thread_messages_22_edit'],
+  'the attachment check runs right after the message guard, the rules for a correction (P5) after it (name order)');
 
 select * from finish();
 rollback;

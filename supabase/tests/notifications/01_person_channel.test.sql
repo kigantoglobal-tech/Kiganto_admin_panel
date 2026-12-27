@@ -80,6 +80,7 @@ select results_eq(
   $$ values ('notifications.notifications_realtime_hint_insert 4 -> private.hint_notifications_insert'),
             ('notifications.notifications_realtime_hint_update 16 -> private.hint_notifications_update'),
             ('thread_messages.thread_messages_realtime_hint 4 -> private.hint_thread_messages_insert'),
+            ('thread_messages.thread_messages_realtime_hint_update 16 -> private.hint_thread_messages_insert'),
             ('threads.threads_realtime_hint 16 -> private.hint_threads_update') $$,
   'hint triggers: after insert or update, once per statement (tgtype 4 and 16)');
 select is_empty(

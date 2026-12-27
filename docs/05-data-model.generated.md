@@ -2374,7 +2374,7 @@ Messages in a thread. Edits keep the original; removal leaves a marker.
 | `kind` | enum message_kind | default `'message'` | System (computed or set automatically) | message or system (status changes) |
 | `system_event` | text |  | System (computed or set automatically) | assigned, done_check, resolved, reopened, escalated |
 | `edited_at` | timestamptz |  | System (computed or set automatically) | Last edit |
-| `original_body` | text |  | System (computed or set automatically) | Body before the first edit |
+| `original_body` | text |  | System (computed or set automatically) | Body before the first edit; everyone in the chat can look at it |
 | `removed_at` | timestamptz |  | System (computed or set automatically) | Soft removal |
 
 ### thread_participants
@@ -2395,17 +2395,19 @@ Who is in a thread and what they have read.
 
 ### message_reactions
 
-Quick reactions: acknowledged, thumbs up, looking.
+Quick reactions: acknowledged, thumbs up, looking. One for each person on a message.
 
 - **Updated:** Any time
 - **Who can see it (RLS):** Same as the thread.
 - **Primary key:** (message_id, person_id, emoji)
+- **Unique:** (message_id, person_id)
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
 | `message_id` | uuid | required, → `thread_messages` | Employee | Message |
 | `person_id` | uuid | required, → `people` | System (computed or set automatically) | Who |
-| `emoji` | text | required | Employee | One of: ack, thumbs_up, eyes |
+| `emoji` | text | required | Employee | One of: ack, thumbs_up, eyes; none when it was taken back |
+| `thread_id` | uuid | → `threads` | System (computed or set automatically) | The remark of the message: an open chat listens by it |
 
 ### notifications
 
@@ -2611,6 +2613,7 @@ Files uploaded to Supabase Storage (growth plans, SOWs, proposals). Drive links 
 | `mime` | text |  | System (computed or set automatically) | Type |
 | `size_bytes` | bigint |  | System (computed or set automatically) | Size (max 25 MB) |
 | `checked_mime` | text |  | System (computed or set automatically) | Type read from the file's first bytes by the attachment-check function (P1-T07); null until checked |
+| `removed_at` | timestamptz |  | System (computed or set automatically) | When the message that carried the file was removed: nobody opens it any more |
 
 ### integration_connections
 

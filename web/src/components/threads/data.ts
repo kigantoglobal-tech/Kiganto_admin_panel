@@ -20,6 +20,8 @@ import {
   PARTICIPANT_COLUMNS,
   type ParticipantRow,
   type PersonInfo,
+  type Reaction,
+  type ReactionRow,
   type RecordRef,
   THREAD_COLUMNS,
   type ThreadRow,
@@ -89,6 +91,10 @@ export interface ConversationData {
   messages: MessageRow[];
   participants: ParticipantRow[];
   people: Map<string, PersonInfo>;
+  /** Reactions on any message of the conversation, but those taken back. */
+  reactions?: ReactionRow[];
+  /** The remarks the person themselves muted. Of others it is never asked. */
+  muted?: ReadonlySet<string>;
   /** There are messages before the first one here. */
   older: boolean;
   /**
@@ -413,6 +419,8 @@ export async function loadConversation(
     shown?: Pick<ConversationData, "threads" | "messages" | "older"> | null;
     link?: { threadId: string | null; messageId: string | null };
     unreadFor?: string;
+    /** The person, for which remarks they muted. */
+    me?: string;
   } = {},
 ): Promise<ConversationData> {
   const threads = await threadsOf(key);
@@ -468,17 +476,24 @@ export async function loadConversation(
       ? await unreadBefore(ids, messages, options.unreadFor)
       : null;
 
-  const participants = await participantsOf(ids);
+  const [participants, reactions, muted] = await Promise.all([
+    participantsOf(ids),
+    reactionsOf(ids),
+    options.me ? mutedBy(options.me, ids) : new Set<string>(),
+  ]);
   const people = await peopleById([
     ...messages.map((m) => m.author_id),
     ...participants.map((p) => p.person_id),
     ...threads.flatMap((t) => (t.assignee_id ? [t.assignee_id] : [])),
+    ...reactions.map((r) => r.person_id),
   ]);
   return {
     threads,
     messages,
     participants,
     people,
+    reactions,
+    muted,
     older,
     linked,
     tooFar,
@@ -541,6 +556,49 @@ async function participantsOf(
     if (!answer) fail(null, NOT_LOADED);
     return answer.rows;
   });
+}
+
+async function reactionsOf(
+  threadIds: readonly string[],
+): Promise<ReactionRow[]> {
+  const answers = await Promise.all(
+    inParts(threadIds).map((ids) =>
+      readAll<ReactionRow>((from, to) =>
+        db()
+          .from("message_reactions")
+          .select("message_id, person_id, emoji")
+          .filter("thread_id", "in", `(${ids.join(",")})`)
+          .neq("emoji", "none")
+          .order("message_id")
+          .order("person_id")
+          .range(from, to),
+      ),
+    ),
+  );
+  return answers.flatMap((answer) => {
+    if (!answer) fail(null, NOT_LOADED);
+    return answer.rows;
+  });
+}
+
+async function mutedBy(
+  meId: string,
+  threadIds: readonly string[],
+): Promise<Set<string>> {
+  const answers = await Promise.all(
+    inParts(threadIds).map((ids) =>
+      db()
+        .from("thread_participants")
+        .select("thread_id")
+        .eq("person_id", meId)
+        .eq("muted", true)
+        .in("thread_id", ids),
+    ),
+  );
+  if (answers.some((answer) => answer.error)) fail(null, NOT_LOADED);
+  return new Set(
+    answers.flatMap((answer) => (answer.data ?? []).map((p) => p.thread_id)),
+  );
 }
 
 /** The messages before the first one on the screen, oldest first, and the names of who wrote them. */
@@ -651,6 +709,119 @@ export async function sendReply(input: {
   }
   if (error || !data) fail(error, "Your message was not sent.");
   return data as MessageRow;
+}
+
+/** Somebody (the person, in another window) changed the message since it was opened to be corrected. */
+export const CHANGED = "changed";
+
+/**
+ * Corrects one's own message (docs/03 §1). `seen` is its edited_at when the
+ * form was opened: a form that was open longer than another correction does
+ * not write over it. The database keeps the first wording, refuses what may
+ * not be changed, and tells the people who are newly mentioned.
+ */
+export async function editMessage(input: {
+  id: string;
+  body: string;
+  mentions: string[];
+  seen: string | null;
+}): Promise<MessageRow> {
+  const change = db()
+    .from("thread_messages")
+    .update({
+      body: input.body,
+      mentions: input.mentions.length > 0 ? input.mentions : null,
+    })
+    .eq("id", input.id);
+  const { data, error } = await (
+    input.seen
+      ? change.eq("edited_at", input.seen)
+      : change.is("edited_at", null)
+  )
+    .select(MESSAGE_COLUMNS)
+    .maybeSingle();
+  if (error) fail(error, "Your message was not changed.");
+  if (data) return data as MessageRow;
+  const now = await messageById(input.id);
+  // A save whose answer was lost, pressed again.
+  if (now && !now.removed_at && now.body === input.body) return now;
+  throw new ThreadsError(
+    now?.removed_at
+      ? "This message was removed meanwhile, so it was not changed."
+      : now
+        ? "This message was changed in another window since you opened it, so yours was not saved."
+        : "Your message was not changed.",
+    CHANGED,
+  );
+}
+
+/** Takes one's own message back: "Message removed" stays, the audit log keeps the text (docs/03 §1). */
+export async function removeMessage(id: string): Promise<MessageRow> {
+  const { data, error } = await db()
+    .from("thread_messages")
+    .update({ removed_at: new Date().toISOString() })
+    .eq("id", id)
+    .is("removed_at", null)
+    .select(MESSAGE_COLUMNS)
+    .maybeSingle();
+  if (error) fail(error, "Your message was not removed.");
+  if (data) return data as MessageRow;
+  const now = await messageById(id);
+  if (!now?.removed_at)
+    throw new ThreadsError("Your message was not removed. Try again.");
+  return now;
+}
+
+async function messageById(id: string): Promise<MessageRow | null> {
+  const { data, error } = await db()
+    .from("thread_messages")
+    .select(MESSAGE_COLUMNS)
+    .eq("id", id)
+    .maybeSingle();
+  if (error) fail(error, FALLBACK);
+  return (data as MessageRow | null) ?? null;
+}
+
+/** The person's one reaction on a message; null takes it back. It tells nobody (docs/03 §2). */
+export async function setReaction(
+  messageId: string,
+  personId: string,
+  reaction: Reaction | null,
+): Promise<void> {
+  const change = () =>
+    db()
+      .from("message_reactions")
+      .update({ emoji: reaction ?? "none" })
+      .eq("message_id", messageId)
+      .eq("person_id", personId)
+      .select("message_id");
+  const { data, error } = await change();
+  if (error) fail(error, "Your reaction was not saved.");
+  if (data.length > 0 || !reaction) return;
+  const { error: added } = await db().from("message_reactions").insert({
+    message_id: messageId,
+    person_id: personId,
+    emoji: reaction,
+  });
+  if (!added) return;
+  // Another window of the person was first.
+  const again = added.code === "23505" ? await change() : { error: added };
+  if (again.error) fail(again.error, "Your reaction was not saved.");
+}
+
+/** Mutes replies on a remark for the person alone (docs/03 §6 Muting). */
+export async function muteThread(
+  threadId: string,
+  personId: string,
+  muted: boolean,
+): Promise<void> {
+  const { data, error } = await db()
+    .from("thread_participants")
+    .update({ muted })
+    .eq("thread_id", threadId)
+    .eq("person_id", personId)
+    .select("thread_id");
+  if (error || !data || data.length === 0) fail(error, FALLBACK);
 }
 
 /** A new remark and its first message in one transaction (public.start_thread, as the person). */

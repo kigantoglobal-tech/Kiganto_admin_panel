@@ -194,7 +194,7 @@ Column-level limits (for example an assignee may change `status` and `deliverabl
 - **Postgres Changes** respect RLS for `authenticated` subscribers, so a person only receives rows they can select.
 - The UI subscribes to:
   - `notifications` filtered by `recipient_id`;
-  - `thread_messages` filtered by `thread_id` for open remark windows and docked mini windows;
+  - `thread_messages` and `message_reactions` filtered by `thread_id` for open remark windows and docked mini windows;
   - `alerts` changes for badges.
 - **Typing indicators and presence** use **private Broadcast channels**, authorised by RLS policies on `realtime.messages`:
 

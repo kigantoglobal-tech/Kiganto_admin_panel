@@ -126,11 +126,12 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/agency/influencers` | Creators, campaigns | Influencer |
 | `/studio` | Production board by stage and category | Studio, AM, DMH |
 | `/tech` | AI and Tech projects, defects, releases, incidents, evaluations | AI, Tech |
-| `/billing` | Invoices to send, unpaid, payments | Finance, AM, Sales head |
+| `/billing` | Invoices to send, unpaid, payments. The brand's `billing` tab also ends, pauses and reopens contracts, with what that changes, and corrects contracts without a deal | Finance, AM, Sales head |
 | `/reports` | Client reports due and sent | AM, DMH |
 | `/kpis` | Scorecards (me, my team, unit, company): `?person=`, `?department=`, `?unit=`, `?company=1`; `?period=finished`; **Targets and weights** tab (`?tab=targets`) | all, scoped; targets: Founder, BH, TL |
 | `/kpis/[code]/[person, department, unit]/[id]`, `/kpis/[code]/company` | One KPI on one scorecard, for the latest or the last finished period (`?period=finished`): formula, inputs and who fills them, split, trend with its table, records counted, who set what. Without the scorecard it is one's own | scoped |
 | `/people`, `/people/[id]` | Directory; profile; HR tabs; **Reviews** tab (what I have to write, my own, how far everyone is; one review opens on the person's profile with `?tab=reviews&review=<id>`); **Joiners** tab and the New joiner side panel (`?joiner=<id>`, §8) | all; HR |
+| `/people/holidays` | Holidays by year (`?year=`) and what a holiday changes; HR adds, changes and removes, a passed one for 7 days after adding it | all; HR |
 | `/hiring` | Requisitions, candidates | Talent, TL, HR |
 | `/decisions` | Decision register | TL and above |
 | `/handover`, `/handover?person=` | People whose work can be handed over; everything one person holds, bulk reassignment with a check (F24) | whoever manages people, HR, Founder, BH |

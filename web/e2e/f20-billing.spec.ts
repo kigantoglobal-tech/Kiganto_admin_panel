@@ -375,4 +375,49 @@ test.describe("F20 billing", () => {
     await expect(payment("₹90,000.00")).toHaveCount(0);
     expect(invoiceState()).toMatch(/^partially_paid\|/);
   });
+
+  // P5: a contract without a deal is corrected on the brand's Billing tab.
+  test("Finance corrects the payment terms of a contract without a deal", async ({
+    browser,
+    request,
+  }) => {
+    test.setTimeout(120_000);
+    unlink(FINANCE);
+    addFixture(FINANCE);
+    const page = await newPage(browser);
+    await signInAndLink(page, request, FINANCE);
+    await page.goto("/brands/e2e20-client?tab=billing");
+    const contract = page
+      .locator(`[data-contract="${CLIENT.contract}"]`)
+      .filter({ visible: true });
+    await expect(contract).toContainText("7 days to pay");
+    await contract
+      .getByRole("button", { name: "Correct contract without a number" })
+      .click();
+    const form = page.getByRole("form", {
+      name: "Correct contract without a number",
+    });
+    await expect(form.getByLabel(/^Monthly fee/)).toHaveCount(0);
+    await form.getByLabel(/^Days to pay after the invoice/).fill("30");
+    await form.getByRole("button", { name: "Save contract" }).click();
+    await expect(contract).toContainText("30 days to pay");
+    expect(
+      localSql(
+        `select payment_terms_days from public.contracts where id = :'contract';`,
+        { contract: CLIENT.contract },
+      ),
+    ).toBe("30");
+    await page.reload();
+    await expect(contract).toContainText("30 days to pay");
+    // Finance reads how the contract stands, and may not end or pause it.
+    await expect(
+      page
+        .locator(`[data-life="${CLIENT.contract}"]`)
+        .filter({ visible: true }),
+    ).toContainText("No end planned.");
+    await expect(
+      page.getByRole("button", { name: /^End contract/ }),
+    ).toHaveCount(0);
+    await expectNoAxeViolations(page, "the brand's billing tab");
+  });
 });

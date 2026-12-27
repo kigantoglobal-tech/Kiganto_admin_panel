@@ -328,21 +328,21 @@ select is(pg_temp.uploads('a0000000-0000-4000-8000-000000000013'),
   'ok={invoices,payments,people_costs} refused=38 other=0', 'D-2: Finance uploads invoices, payments and people_costs, and every other template is refused');
 select is(array(select u.who || ' ' || pg_temp.uploads(u.id) from pg_temp.users u order by u.n),
   array(select u.who || ' ' || case u.who
-                 when 'hr' then 'ok={people,people_costs,people_private} refused=38 other=0'
+                 when 'hr' then 'ok={holidays,people,people_costs,people_private} refused=37 other=0'
                  when 'fin' then 'ok={invoices,payments,people_costs} refused=38 other=0'
                  when 'admin' then 'ok={' || (select string_agg(s, ',' order by s collate "C") from unnest(pg_temp.sheets()) s)
                                    || '} refused=0 other=0'
                  -- P1-T24 (user decision 2026-12-24): brand uploads at go-live
                  when 'founder' then 'ok={brand_members,brands} refused=39 other=0'
-                 when 'bh' then 'ok={brand_members,brands} refused=39 other=0'
+                 when 'bh' then 'ok={brand_members,brands,contract_services,contracts} refused=37 other=0'
                  when 'dmh' then 'ok={brand_members,brands} refused=39 other=0'
                  when 'oh' then 'ok={brand_members,brands} refused=39 other=0'
-                 when 'hos' then 'ok={brand_members,brands} refused=39 other=0'
+                 when 'hos' then 'ok={brand_members,brands,contract_services,contracts} refused=37 other=0'
                  when 'am' then 'ok={brand_members,brands} refused=39 other=0'
                  when 'tl' then 'ok={brand_members,brands} refused=39 other=0'
                  else 'ok={} refused=41 other=0' end
         from pg_temp.users u order by u.n),
-  'D-2: every template as each user: the Portal Admin all, Finance billing, HR people sheets, the Founder, the Business Head and the leads and heads the two brand sheets (P1-T24), nobody else');
+  'D-2: every template as each user: the Portal Admin all, Finance billing, HR people sheets, the Founder, the Business Head and the leads and heads the two brand sheets (P1-T24), P5: HR holidays, the Business Head and the Head of Sales contracts and their services, nobody else');
 
 select * from finish();
 rollback;

@@ -27,6 +27,7 @@ import {
   type ImportStatus,
   MAX_BODY_BYTES,
   MAX_CSV_CHARS,
+  type Problem,
   type Template,
 } from "../_lib/contract";
 import { csvDataUrl, templateCsv } from "../_lib/csv";
@@ -417,7 +418,8 @@ export function ImportsWorkspace({
                 <li>
                   Columns ending in _email, _slug or _code refer to another
                   record: a person by work email, a brand by slug, a unit or
-                  department by code.
+                  department by code. contract_number names a contract by its
+                  number.
                 </li>
                 <li>
                   At most {rowsText(2_000)} ({rowsText(150)} for people) and
@@ -431,6 +433,21 @@ export function ImportsWorkspace({
                   brands that already have a contract with a service of their
                   unit or department, so until contracts are entered the
                   Business Head loads brand_members.csv.
+                </li>
+                <li>
+                  Contracts of clients from before the panel: load
+                  contracts.csv, then contract_services.csv. Each contract needs
+                  its number and the status it has now. If it is active or
+                  paused, give the end it has now, or leave the end and the term
+                  empty when it runs on. GST and payment terms are taken as the
+                  file has them; left out, they are 18 percent and 7 days.
+                  Clients whose contract came from a deal in the panel are
+                  refused. Nobody gets a message. A mistake is corrected on the
+                  brand&apos;s Billing tab.
+                </li>
+                <li>
+                  Holidays: one row for each day. A day that is on the list
+                  already is refused, so leave it out.
                 </li>
                 <li>
                   Never put passwords, bank, card, PAN or Aadhaar numbers in any
@@ -651,6 +668,7 @@ function Result({
               </p>
             </div>
           </div>
+          <Notes notes={problems} />
           <div className="flex flex-wrap gap-2">
             {canApply ? (
               <Button type="button" onClick={onApply} disabled={busy}>
@@ -690,6 +708,7 @@ function Result({
               {formatDateTime(record.applied_at, { now, missing: "just now" })},
               in one go.
             </p>
+            <Notes notes={problems} />
           </div>
         </div>
       );
@@ -735,4 +754,28 @@ function Result({
         </div>
       );
   }
+}
+
+/**
+ * What the check says about a file that passed: nothing is refused, but
+ * somebody should look, such as services that do not add up to their
+ * contract's fee.
+ */
+function Notes({ notes }: { notes: readonly Problem[] }) {
+  if (notes.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-1 text-sm">
+      <p className="font-medium">Please look at this</p>
+      <ul
+        aria-label="Notes of the check"
+        className="flex list-disc flex-col gap-1 pl-5"
+      >
+        {notes.map((note) => (
+          <li key={note.message} className="break-words">
+            {note.message}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }

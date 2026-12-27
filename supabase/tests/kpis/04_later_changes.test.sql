@@ -4,7 +4,7 @@
 --
 -- The week is Mon 3 to Sun 9 March 2025, times IST. Fixtures are fictional and rolled back.
 begin;
-select plan(71);
+select plan(72);
 
 create function pg_temp.i(p text) returns uuid language sql immutable as $$ select md5('p4t01l:' || p)::uuid $$;
 create function pg_temp.dept(c text) returns uuid language sql stable as $$ select id from public.departments where code = c $$;
@@ -214,6 +214,10 @@ select is(pg_temp.sow_lines(null), '1/1 complete', 'DMH-07: one active line, sho
 select is(array[pg_temp.sow_lines($$update public.contracts set end_on = '2025-03-15' where id = pg_temp.i('K')$$), pg_temp.sow_lines($$update public.contracts set status = 'paused' where id = pg_temp.i('K')$$),
                 pg_temp.sow_lines($$update public.contract_services set end_on = '2025-02-28' where contract_id in (pg_temp.i('K'), pg_temp.i('K2'))$$)],
   array_fill('0/0 complete'::text, array[3]), 'L-6: not when the contract''s end date has passed, it is paused, or the brand has no live Agency line');
+-- P5: the night job marks a contract as ended before the KPIs of the day before are worked out.
+select is(array[pg_temp.sow_lines($$update public.contracts set status = 'ended', end_on = '2025-03-31' where id = pg_temp.i('K')$$), pg_temp.sow_lines($$update public.contracts set status = 'ended', end_on = '2025-03-30' where id = pg_temp.i('K')$$),
+                pg_temp.sow_lines($$update public.contracts set status = 'ended', end_on = '2025-03-31', paused_on = '2025-03-10' where id = pg_temp.i('K')$$)],
+  '{1/1 complete,0/0 complete,0/0 complete}'::text[], 'DMH-07: a contract whose last day is the last of the month still counts for it; not one that ended the day before, or during a pause');
 
 -- =====================================================================================================
 -- L-2, L-3, L-9: people

@@ -393,7 +393,14 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
   - Option B: invoices are entered in the panel.
 - **Monthly:** an invoice for every active client contract must be sent by the 5th, or `invoice_not_sent` fires.
 - **Overdue:** if not paid after `due_on`, `invoice_unpaid` fires and escalates to the Business Head at 7 days and the Founder at 30.
-- **Renewal:** 30 days before `renewal_on`, `renewal_due` fires if no recent review.
+- **Renewal:** 30 days before `renewal_on`, `renewal_due` fires if no recent review. Not for a contract whose end is decided.
+- **Ending, pausing, reopening** a contract, from a deal or loaded, is done on the brand's **Billing** tab by the Business Head and the Head of Sales, always with a day and a reason (`move_contract`). A direct change of the status past it is refused. The tab says what changes before saving, and lists what happened, when, why and by whom.
+  - **End:** a last day ahead leaves the contract running; the night after that day it becomes `ended` (`private.end_due_contracts()`). Today or an earlier day ends it at once, never before the start; a day that has passed is asked for once more. A planned end can be taken back; another end date typed on a form takes it back too, because the plan was for the day it named, and the form says so. What was planned keeps its reason through a pause. An end date alone, a term that runs out, never ends a contract: it waits to be renewed.
+  - **After the end:** every invoice up to the month of the last day is asked for, whatever the brand's status is, no later one (one rule for the list, the alert, the home and KPI AM-09: `private.contract_billed`); nothing that was added, sent or paid changes. Fees count until the last day, and KPIs count the contract on the days it ran (`private.contract_ran`). Its last day is not changed by hand any more. Services without an end of their own stop with the contract. The signed SOW stays as it is. Whoever opened the brand only through these services no longer does.
+  - **Pause:** from today or an earlier day. No invoice is asked for, also not this month's when it was not sent, no fee counts and no renewal is asked for. Access, deliverables and client reports go on. A contract that ends during a pause owes no invoice for that month; one whose last day is before the pause does.
+  - **Reopen:** for 7 days after it ended (TODO(user question, 2026-12-27)), with a new end date or none. Later a new contract is needed.
+  - **The brand's status does not change with it.** It is a decision of its own, under Edit the brand: on notice, deliverables stop after the last day of its contracts; paused or churned, they stop at once (F6), and contracts that run without a decided end are no longer invoiced. So the contracts are ended first.
+  - Nobody is sent a message: no notification kind fits.
 - Internal brands are excluded.
 
 ### F21. People: joiners, leave, HR requests, hiring
@@ -406,6 +413,7 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 - **HR requests** are queries with an SLA: `settings.hr_request_sla_working_hours`, 18 working hours until it is decided (Q-09).
 - **A leave request** should be decided within `settings.leave_request_sla_working_hours`, 18 working hours until it is decided (Q-09); KPI HR-03 measures it.
 - **Policies** are assigned by HR and acknowledged by the person only.
+- **Holidays** (`/people/holidays`): everyone reads the list by year. HR adds, changes and removes days, or loads `holidays.csv` for a whole year. A holiday is no working day for anyone: no daily update is asked for, and due times, SLAs, alert steps and KPIs that count working time skip it. Due times that are already set do not move. A holiday that has passed stays as it is; one that was added by mistake can be taken off for 7 days after adding it (`holidays.added_at`), and the day then counts as a working day again. A removed one is marked, never deleted; nobody reads it and nothing counts it.
 - **Hiring** (`/hiring`, for Talent, HR, the department's Team Lead, the Founder and the Business Head):
   1. a Team Lead raises a requisition (Talent and the Business Head may too); `capacity_overload` for 2 weeks pre-fills one with the department, the usual role and how many people are overloaded, never who;
   2. the Founder or Business Head approves, their own too (user decision, 2026-12-26), and nobody else. The history keeps who raised it, who changed the department, role or reason, and who approved it; the Founder is told when the Business Head approves what they raised or changed. What was approved stays; a change is a new requisition;
@@ -455,6 +463,14 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 - **Admin, Imports:** upload a CSV built from `templates/import/<table>.csv`.
 - **Validation:** every row is validated (types, enums, references by email, slug or code, money in rupees) and every error is shown with its row and column. Nothing is written until every row passes. It is then applied in one transaction and recorded in `imports`.
 - **Load order:** the order in `templates/import/README.md`.
+- **Money:** a column that holds money is named with `_inr` and takes rupees. The bare name is refused in every sheet, because it would be read as paise.
+- **Contracts of clients from before the panel** (`contracts.csv`, then `contract_services.csv`; the Business Head or the Head of Sales, once at go-live):
+  - a contract has no deal, so it comes in with the status it has now and needs its number, by which a service names it;
+  - refused: a number that is there already, also in other capitals, spaces or dashes; a client whose live contract came from a deal; an active or paused contract whose term is over, or of a client who has left; an end before the start; a start before 2010 or more than a year ahead; a service on a contract that was not loaded this way;
+  - the GST rate and the payment terms are taken as the file has them (0 to 40 percent, 0 to 180 days); left out, they are 18 percent and 7 days;
+  - services that do not add up to the contract's fee are taken, and the check names the contract;
+  - nobody gets a message. `contracts.imported_on` is the day; `invoice_not_sent` and KPI AM-09 count from the month after it, whichever day of the month it was loaded, and Billing shows the contract at once. `renewal_due` fires only for a contract that does renew within 30 days;
+  - a mistake is corrected on the brand's **Billing** tab, for every contract without a deal: the Business Head and the Head of Sales change its number, dates, fees and its services' dates and fees, Finance its number, GST rate and payment terms. The audit log keeps what it was.
 
 ### F26. AI and Tech delivery
 
@@ -539,16 +555,21 @@ All times IST. The jobs run as pg_cron in Postgres; the ones that call outside A
 | `dispatch` (edge) | every minute | Push, email and WhatsApp sends |
 | `digest` (edge) | 09:00 | Morning digest email |
 | `sync-meta`, `sync-google-ads` (edge) | hourly; nightly 01:30 to 05:30, the last days again (docs/08) | Ad accounts, campaigns, metrics, intraday spend |
-| `sync-social`, `sync-seo` (edge) | 02:00 | Instagram, Facebook, YouTube, LinkedIn, GSC, GA4 |
+| `sync-social` (edge) | nightly, in several runs: Meta 01:47 to 09:27, YouTube and LinkedIn 02:03 to 04:23 | Instagram, Facebook, YouTube, LinkedIn |
+| `sync-seo` (edge) | nightly, in several runs: 01:33 to 04:29 | GSC, GA4 |
 | `sync-calendar` (edge) | every 15 min, plus push notifications | Meetings and conflicts |
 | `sync-sheets` (edge) | — (parked, F28) | Each person's Google Sheet into `work_sheet_rows` and daily updates (F28; not built: panel only) |
 | `sync-finance` (edge) | every 15 min | Invoices and payments from Finance Invoice |
 | `private.run_client_reports()` and `daily-client-report` (edge) | every 5 min; daily reports from 07:30 (`settings.client_daily_report_time`) | Opens and fixes the daily reports; the edge function is called only when a message waits |
 | `private.monthly_reports_tick()` | 06:11 | Monthly drafts, 1st to 5th; their numbers until the 10th |
 | `kpi.compute_all()` | 01:00 | KPI measurements |
+| `private.end_due_contracts()` | 00:05 every night | Contracts whose decided last day is over become `ended` |
 | `deliverables.open_month()` | 00:30 every night | Opens the month's deliverables on the 1st; the other nights it adds what was missed and recounts |
 | `tasks.create_recurring()` | 00:15 | Recurring tasks 7 days ahead |
 | `alerts.run('daily')` people rules | 10:00 | `joiner_not_signed_in`, `setup_incomplete`, `joining_documents_due` |
 | `private.open_competitor_snapshots()` | Monday 06:00 | An empty snapshot per competitor, for the team to count (F23) |
-| `threads.auto_resolve()` | hourly | Done-check older than 3 working days |
-| `housekeeping` | 04:00 | Expire grants and delegations, purge push subscriptions, retention |
+| `threads.auto_resolve()` | hourly | Done-check older than `settings.remark_auto_resolve_working_days` (3) |
+| `private.clear_old_candidates()` | 02:45 | Retention: clears candidates who were not hired, 12 months after closing |
+| `private.remove_old_notifications()` | 04:00 | Retention (Q-30): notifications older than 12 months, read or not, in batches |
+| `private.remove_old_ad_spend()` | 04:10 | Retention (Q-30): hourly ad spend older than 90 days, in batches. Never the totals per day |
+| `housekeeping` | 04:00 | Expire grants and delegations, purge push subscriptions |

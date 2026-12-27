@@ -2,7 +2,7 @@
 -- archived and left accounts and, for money, for accounts not in rupees (docs/02 F12, docs/03 §5).
 -- Mon 15 Mar 2027 is the day of most of it: 14 whole days of a month of 31.
 begin;
-select plan(68);
+select plan(70);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 
@@ -293,10 +293,16 @@ from (values (101, 1, 'active', true), (102, 1, 'paused', true), (103, 1, 'activ
 select pg_temp.run('creative_fatigue', '2027-03-17 02:30+00');
 select is(pg_temp.keys('creative_fatigue'), '', 'yesterday was not read: nothing new');
 select pg_temp.read_at('2027-03-17 02:00+00');
-update public.sync_runs set up_to_date = false where job = 'meta.spend.hourly';
+insert into public.sync_runs (provider, job, status, started_at, finished_at, up_to_date)
+values ('meta', 'meta.insights.daily', 'ok', '2027-03-17 01:00+00', '2027-03-17 01:01+00', false);
 select pg_temp.run('creative_fatigue', '2027-03-17 02:30+00');
-select is(pg_temp.keys('creative_fatigue'), '', 'nor while the source is late: the signs come from the nightly job alone');
-update public.sync_runs set up_to_date = true where job = 'meta.spend.hourly';
+select is(pg_temp.keys('creative_fatigue'), '', 'nor while the nightly job is late, where the signs come from');
+update public.sync_runs set up_to_date = true where job = 'meta.insights.daily';
+-- P5: the social job shares the connection, and nothing here reads it.
+insert into public.sync_runs (provider, job, status, started_at, finished_at, up_to_date)
+values ('meta', 'meta.social.daily', 'ok', '2027-03-17 01:10+00', '2027-03-17 01:11+00', false);
+select ok(alerts.source_stale('meta', '2027-03-17 02:31+00'), 'the social job is late, so Meta as a whole is');
+select is((select count(*)::int from private.sync_jobs() j where j.job in ('meta.insights.daily', 'google_ads.metrics.daily')), 2, 'the two jobs the rule asks for are real ones');
 select pg_temp.run('creative_fatigue', '2027-03-17 02:31+00');
 select is((select string_agg(right(record_id::text, 3), ',') from public.alerts where rule_code = 'creative_fatigue' and state = 'open'), '101',
   'an active, tired ad; not a paused one, one that is fine or not known, nor one of an archived account');

@@ -24,6 +24,17 @@ export function billingAccess(role: AppRole): BillingAccess {
   }
 }
 
+/**
+ * What a role corrects on a contract without a deal (docs/04 §3 "Contracts and
+ * fees"; the column guard of contracts): the Business Head and the Head of
+ * Sales its number, dates, fees and services, Finance its number, GST and
+ * payment terms.
+ */
+export function contractWriter(role: AppRole): "sales" | "finance" | null {
+  if (role === "finance") return "finance";
+  return role === "business_head" || role === "sales_head" ? "sales" : null;
+}
+
 /** Finance and the brand's Account Manager mark an invoice sent. */
 export function canMarkSent(access: BillingAccess): boolean {
   return access === "write" || access === "send";

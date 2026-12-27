@@ -24,6 +24,7 @@ import {
   type RowsResult,
   withRetry,
 } from "./handler.ts";
+import { TEMPLATES } from "./templates.ts";
 
 const HR = "Bearer hr-token";
 const FIN = "Bearer fin-token";
@@ -36,7 +37,7 @@ const PEOPLE = {
   [EMP]: { id: "a0000000-0000-4000-8000-000000000010", role: "employee" },
 };
 const ALLOWED: Record<string, string[]> = {
-  hr: ["people", "people_private", "people_costs"],
+  hr: ["people", "people_private", "people_costs", "holidays"],
   finance: ["invoices", "payments", "people_costs"],
   account_manager: ["brands", "brand_members"],
 };
@@ -497,10 +498,27 @@ Deno.test("templates: 41 sheets in load order; may_upload follows the caller's r
     return b.sheets.filter((s: { may_upload: boolean }) => s.may_upload).map((s: { sheet: string }) => s.sheet);
   };
   assertEquals(await mayUpload(FIN), ["people_costs", "invoices", "payments"]);
-  assertEquals(await mayUpload(HR), ["people", "people_private", "people_costs"]);
+  assertEquals(await mayUpload(HR), ["holidays", "people", "people_private", "people_costs"]);
   // P1-T24: the Account Manager is offered the two brand sheets; an employee none.
   assertEquals(await mayUpload(AM), ["brands", "brand_members"]);
   assertEquals(await mayUpload(EMP), []);
+});
+
+Deno.test("a money column named without _inr is refused in every template, and the message has the right name", () => {
+  let money = 0;
+  for (const [sheet, t] of Object.entries(TEMPLATES)) {
+    for (const column of t.columns.filter((c) => c.endsWith("_inr"))) {
+      money += 1;
+      const bare = column.replace(/_inr$/, "");
+      const file = readFile(sheet, `${t.columns.map((c) => (c === column ? bare : c)).join(",")}\n1\n`);
+      assertEquals(file, {
+        ok: false,
+        rows_total: 1,
+        problems: [{ row: 1, column: bare, message: `Holds money: name the column ${column} and give rupees, e.g. 35000.50.` }],
+      });
+    }
+  }
+  assertEquals(money, 19);
 });
 
 Deno.test("SHEETS_BY_ROLE mirrors private.import_may_load: P1-T24 brand sheets for the Founder, Business Head and the leads and heads", () => {
@@ -508,12 +526,12 @@ Deno.test("SHEETS_BY_ROLE mirrors private.import_may_load: P1-T24 brand sheets f
   assertEquals(JSON.parse(JSON.stringify(SHEETS_BY_ROLE)), {
     portal_admin: "all",
     finance: ["invoices", "payments", "people_costs"],
-    hr: ["people", "people_private", "people_costs"],
+    hr: ["people", "people_private", "people_costs", "holidays"],
     founder: brand,
-    business_head: brand,
+    business_head: [...brand, "contracts", "contract_services"],
     digital_marketing_head: brand,
     operations_head: brand,
-    sales_head: brand,
+    sales_head: [...brand, "contracts", "contract_services"],
     account_manager: brand,
     team_lead: brand,
   });

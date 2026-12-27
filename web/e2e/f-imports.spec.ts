@@ -295,10 +295,11 @@ test.describe("imports", () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await openImportsAs(page, request, HR);
 
-    // HR may load people, people_private and people_costs (round 2,
+    // HR may load holidays, people, people_private and people_costs (round 2,
     // may_upload mirroring RLS). Never a finance sheet.
     const sheet = page.getByLabel("Sheet");
     await expect(sheet.locator("option")).toHaveText([
+      "Holidays (holidays.csv)",
       "People (people.csv)",
       "People private (people_private.csv)",
       "People costs (people_costs.csv)",

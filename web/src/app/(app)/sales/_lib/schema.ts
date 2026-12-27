@@ -39,7 +39,7 @@ const optionalLink = z
   .pipe(z.union([z.literal(""), link], LINK))
   .transform((value) => value || null);
 
-function realDate(value: string): boolean {
+export function realDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(`${value}T00:00:00Z`);
   return (
@@ -48,7 +48,7 @@ function realDate(value: string): boolean {
 }
 const notAfterToday = (value: string) => value <= istDateKey(new Date());
 
-const optionalDate = z
+export const optionalDate = z
   .string()
   .default("")
   .refine((value) => value === "" || realDate(value), "Add a real date.")
@@ -97,7 +97,7 @@ export const optionalMoney = z
     return paise;
   });
 
-const months = z
+export const months = z
   .string()
   .trim()
   .default("")
@@ -358,13 +358,21 @@ export const contractSchema = z
     }
   });
 
-export const contractLineSchema = z.object({
-  service_id: z.guid("Choose a service."),
-  monthly_fee: optionalMoney,
-  one_time_fee: optionalMoney,
-  start_on: optionalDate,
-  end_on: optionalDate,
-});
+export const contractLineSchema = z
+  .object({
+    service_id: z.guid("Choose a service."),
+    monthly_fee: optionalMoney,
+    one_time_fee: optionalMoney,
+    start_on: optionalDate,
+    end_on: optionalDate,
+  })
+  .refine(
+    (line) => !line.start_on || !line.end_on || line.end_on >= line.start_on,
+    {
+      path: ["end_on"],
+      message: "The end date is before the start date.",
+    },
+  );
 
 export const contractSignedSchema = z.object({
   signed_on: pastDate("Add the date the deed was signed."),

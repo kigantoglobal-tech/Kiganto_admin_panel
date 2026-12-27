@@ -6,7 +6,7 @@
 -- the month 1 to 31 March, all times IST. Fixtures are fictional and rolled back. Triggers are off while they are
 -- written, so the times below are the times stored (the triggers would stamp now()).
 begin;
-select plan(142);
+select plan(143);
 
 -- ---- helpers -------------------------------------------------------------------------------------------
 create function pg_temp.i(p text) returns uuid language sql immutable as $$ select md5('p4t01:' || p)::uuid $$;
@@ -367,6 +367,10 @@ select is(pg_temp.week('DMH-01', 'unit:agency'), '1/2 1 [2] complete', 'DMH-01: 
 select is(pg_temp.week('DMH-01', 'person:digital_marketing_head'), '1/2 1 [2] complete', 'DMH-01: on the scorecard');
 select is(pg_temp.week_after($$update public.brands set health_updated_at = null where id = pg_temp.i('B')$$, 'DMH-01', 'unit:agency'), '1/1 1 [1] incomplete', 'DMH-01: missing input');
 select is(pg_temp.week_after($$update public.contracts set status = 'ended'$$, 'DMH-01', 'unit:agency'), '0/0 - [0] complete', 'DMH-01: no Agency client');
+-- P5: ended by the night job after the last day of the week.
+select is(array[pg_temp.week_after($$update public.contracts set status = 'ended', end_on = '2025-03-09' where status = 'active'$$, 'DMH-01', 'unit:agency'), pg_temp.week_after($$update public.contracts set status = 'ended', end_on = '2025-03-08' where status = 'active'$$, 'DMH-01', 'unit:agency'),
+                pg_temp.week_after($$update public.contracts set status = 'ended', end_on = '2025-03-09', paused_on = '2025-03-01' where status = 'active'$$, 'DMH-01', 'unit:agency')],
+  '{1/2 1 [2] complete,0/0 - [0] complete,0/0 - [0] complete}'::text[], 'DMH-01: contracts whose last day is the last of the week count for it; not when they ended the day before, or during a pause');
 select is(pg_temp.got('DMH-01', '2024-01-01', '2024-01-07', 'unit:agency'), '-/- - [0] incomplete', 'DMH-01: before the first contract');
 
 select is(pg_temp.week('DMH-02', 'unit:agency'), '2/3 66.67 [3] complete', 'DMH-02: Agency milestones M1 and M7 of three');

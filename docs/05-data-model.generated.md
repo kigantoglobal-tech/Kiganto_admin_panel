@@ -270,6 +270,8 @@ Company holidays; due dates and SLAs skip them.
 |---|---|---|---|---|
 | `day` | date | required, unique, imp | HR | Holiday date |
 | `name` | text | required, imp | HR | Holiday name |
+| `added_at` | timestamptz | required, default `now()` | System (computed or set automatically) | When it was put on the list, or put back; one that has passed can be taken off for 7 days from then |
+| `removed_at` | timestamptz |  | System (computed or set automatically) | When it was taken off the list; it no longer counts and nobody reads it |
 
 ### sectors
 
@@ -479,6 +481,13 @@ The commercial agreement: retainer, project, performance or hybrid.
 | `signed_deed_url` | text | imp | Head of Sales | Link to the signed deed |
 | `approved_by` | uuid | → `people` | System (computed or set automatically) | Not used (Q-15: deal amounts are informed, not approved) |
 | `below_billing_rule` | boolean | computed | System (computed or set automatically) | True when under the per-category or per-deed minimum |
+| `imported_on` | date |  | System (computed or set automatically) | Loaded from a file on this day: the contract of a client from before the panel |
+| `status_on` | date |  | System (computed or set automatically) | The day the last end, pause, resuming or reopening counts from |
+| `status_reason` | text |  | System (computed or set automatically) | Why it was last ended, paused, resumed or reopened, as typed on the Billing tab |
+| `paused_on` | date |  | System (computed or set automatically) | Paused since; empty while it runs, and kept when it ends during the pause |
+| `end_decided_at` | timestamptz |  | System (computed or set automatically) | When somebody decided to end it; after end_on the status becomes ended by itself |
+| `end_reason` | text |  | System (computed or set automatically) | Why it is to end, kept through a pause until it has ended |
+| `ended_at` | timestamptz |  | System (computed or set automatically) | When the status became ended; it can be reopened for 7 days from then |
 
 ### contract_services
 

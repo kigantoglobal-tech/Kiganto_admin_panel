@@ -2,7 +2,7 @@ import type { AppRole } from "@/lib/enums";
 
 /**
  * Who sees /admin/imports (docs/04 §3, "Integrations, imports, sync runs"):
- * HR imports people and staff costs, Finance imports billing and staff
+ * HR imports people, staff costs and holidays, Finance imports billing and staff
  * costs, the Portal Admin reads and writes, and (P1-T24, user decision
  * 2026-12-24) the Founder, the Business Head and the leads and heads load
  * brands and brand members. Everyone else gets the no-access panel.

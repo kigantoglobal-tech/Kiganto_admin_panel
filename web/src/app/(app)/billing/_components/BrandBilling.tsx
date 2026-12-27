@@ -5,7 +5,14 @@ import { ErrorState } from "@/components/data/ErrorState";
 import { buttonVariants } from "@/components/ui/button";
 import { istToday } from "@/app/(app)/decisions/_lib/registers";
 import { requireMe } from "@/lib/auth/require-me";
-import { billingAccess, showsBrandBilling } from "../_lib/access";
+import type { EnumValue } from "@/lib/enums";
+import {
+  billingAccess,
+  contractWriter,
+  showsBrandBilling,
+} from "../_lib/access";
+import { loadLooseContracts } from "../_lib/contracts";
+import { loadContractLife } from "../_lib/life-data";
 import {
   BILLING_LIMIT,
   loadBillingAlerts,
@@ -16,7 +23,9 @@ import {
   loadSeesBilling,
 } from "../_lib/data";
 import { balance, isOverdue, isUnpaid, totalOf } from "../_lib/model";
+import { ContractLife } from "./ContractLife";
 import { InvoiceTable } from "./InvoiceTable";
+import { LooseContracts } from "./LooseContracts";
 import { CutNote, TotalLine } from "./parts";
 import { RenewalTable } from "./RenewalTable";
 
@@ -32,7 +41,13 @@ export { showsBrandBilling };
 export async function BrandBilling({
   brand,
 }: {
-  brand: { id: string; name: string; kind: "client" | "internal" };
+  brand: {
+    id: string;
+    slug: string;
+    name: string;
+    kind: "client" | "internal";
+    status: EnumValue<"brand_status">;
+  };
 }) {
   const me = await requireMe();
   if (!showsBrandBilling(me.role, brand.kind)) return null;
@@ -43,9 +58,12 @@ export async function BrandBilling({
       <ErrorState description="The invoices could not be loaded. Try again in a moment." />
     );
   const today = istToday();
-  const [invoices, contracts] = await Promise.all([
+  const writer = contractWriter(me.role);
+  const [invoices, contracts, loose, life] = await Promise.all([
     loadInvoices("all", brand.id),
     loadContracts(brand.id),
+    writer ? loadLooseContracts(brand.id) : [],
+    loadContractLife(brand.id),
   ]);
   const [invoiceAlerts, contractAlerts, fees, reviews] = await Promise.all([
     loadBillingAlerts(
@@ -131,6 +149,29 @@ export async function BrandBilling({
           showBrand={false}
         />
       )}
+      {life === null ? (
+        <ErrorState description="What happened to the contracts could not be loaded, so none can be ended or paused now. Try again in a moment." />
+      ) : (
+        <ContractLife
+          slug={brand.slug}
+          brandStatus={brand.status}
+          contracts={life.contracts}
+          events={life.events}
+          canMove={writer === "sales"}
+          today={today}
+          now={new Date()}
+        />
+      )}
+      {loose === null ? (
+        <ErrorState description="The contracts without a deal could not be loaded, so they cannot be corrected now. Try again in a moment." />
+      ) : writer ? (
+        <LooseContracts
+          slug={brand.slug}
+          rows={loose}
+          writer={writer}
+          today={today}
+        />
+      ) : null}
     </section>
   );
 }

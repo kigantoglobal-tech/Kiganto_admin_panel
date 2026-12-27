@@ -4,6 +4,7 @@ import { TextChip } from "@/app/(app)/agency/influencers/_components/parts";
 import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
 import type { AlertBadgeCount } from "@/app/(app)/tasks/_shared/alert-badges";
 import { addDays } from "@/app/(app)/updates/_lib/dates";
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { StatusChip } from "@/components/data/StatusChip";
 import { keyId } from "@/components/threads/model";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
@@ -62,12 +63,7 @@ export function Frame({
   children: ReactNode;
 }) {
   return (
-    <div
-      role="region"
-      aria-label={label}
-      tabIndex={0}
-      className="focus-visible:ring-ring/50 bg-card relative overflow-x-auto rounded-xl border outline-none focus-visible:ring-3"
-    >
+    <ScrollRegion label={label} className="bg-card rounded-xl border">
       <table className="w-full text-sm">
         <caption className="sr-only">{label}</caption>
         <thead className="text-muted-foreground text-xs">
@@ -89,7 +85,7 @@ export function Frame({
         </thead>
         <tbody className="divide-y">{children}</tbody>
       </table>
-    </div>
+    </ScrollRegion>
   );
 }
 
@@ -737,10 +733,13 @@ export function AdsTable({
   account: a,
   rows,
   alerts,
+  link,
 }: {
   account: Account;
   rows: Ad[];
   alerts: ReadonlyMap<string, AlertBadgeCount>;
+  /** The form that links an ad to its Studio item; null for who may not. */
+  link?: ((ad: Ad) => ReactNode) | null;
 }) {
   return (
     <Frame
@@ -777,6 +776,24 @@ export function AdsTable({
                 ) : null}
                 <AlertBadge label={label} count={alerts.get(ad.id)} />
               </span>
+              <span className={NOTE}>
+                {ad.studio_item ? (
+                  <>
+                    Made from{" "}
+                    <Link
+                      href={`/studio/${ad.studio_item.id}`}
+                      className={TEXT_LINK}
+                    >
+                      {ad.studio_item.title}
+                    </Link>
+                  </>
+                ) : ad.studio_item_id ? (
+                  "Made from a Studio item hidden from you"
+                ) : (
+                  "Not linked to a Studio item"
+                )}
+              </span>
+              {link ? <div className="font-normal">{link(ad)}</div> : null}
             </th>
             <td className={cn(TD, "whitespace-nowrap")}>
               {statusWords(ad.status)}

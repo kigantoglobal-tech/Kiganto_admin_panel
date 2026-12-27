@@ -34,6 +34,7 @@ import {
   LimitsForm,
   NewChangeForm,
   NewCheckForm,
+  StudioLinkForm,
 } from "../_components/forms";
 import {
   AccountBadge,
@@ -63,6 +64,7 @@ import {
   loadDays,
   loadOwners,
   loadStudioId,
+  loadStudioItems,
   LOG_LIMIT,
   type OneAccount,
 } from "../_lib/data";
@@ -80,6 +82,7 @@ import {
   PLAN,
   PLATFORM,
   platformLink,
+  STUDIO_LINK,
   versionOf,
   whyNoTotal,
 } from "../_lib/model";
@@ -154,12 +157,13 @@ export default async function AdAccountPage({
       limits ? loadOwners(a.brand_id) : [],
     ]);
   const tired = (ads?.rows ?? []).filter((ad) => ad.fatigued);
-  const [adAlerts, studio] = await Promise.all([
+  const [adAlerts, studio, studioItems] = await Promise.all([
     loadAlertBadges(
       "ad_creative",
       tired.map((ad) => ad.id),
     ),
     tired.length > 0 ? loadStudioId() : null,
+    writes && (ads?.rows ?? []).length > 0 ? loadStudioItems(a.brand_id) : null,
   ]);
   const label = accountLabel(a);
   const why = whyNoTotal(
@@ -262,6 +266,12 @@ export default async function AdAccountPage({
             <ExternalLink aria-hidden="true" className="size-3.5" />
             <span className="sr-only"> (opens in a new tab)</span>
           </a>
+          {a.platform === "google" ? (
+            <span className="text-muted-foreground block text-xs">
+              It opens the list of accounts, because Google has no link to one
+              account. Choose {accountNumber(a)} there.
+            </span>
+          ) : null}
           <span className="text-muted-foreground block text-xs">
             The panel only reads. Changes are made at the platform, then
             recorded in the change log.
@@ -390,7 +400,31 @@ export default async function AdAccountPage({
         ) : (
           <>
             {ads.cut ? cutNote(AD_LIMIT, "ads") : null}
-            <AdsTable account={a} rows={ads.rows} alerts={adAlerts} />
+            <AdsTable
+              account={a}
+              rows={ads.rows}
+              alerts={adAlerts}
+              link={
+                studioItems
+                  ? (ad) => {
+                      const name = ad.name ?? ad.external_ad_id;
+                      return (
+                        <Disclosure label="Studio item" about={name}>
+                          <StudioLinkForm
+                            ad={{
+                              id: ad.id,
+                              label: name,
+                              studio_item_id: ad.studio_item_id,
+                              version: versionOf({ ...ad }, STUDIO_LINK),
+                            }}
+                            items={studioItems}
+                          />
+                        </Disclosure>
+                      );
+                    }
+                  : null
+              }
+            />
           </>
         )}
         {tired.length > 0 ? (

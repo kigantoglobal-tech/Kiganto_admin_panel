@@ -64,7 +64,7 @@ export function UpdateView({
           className="opacity-100"
         />
       </div>
-      <dl className="grid gap-3 sm:grid-cols-2">
+      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Row label="Completed" value={update.completed} />
         <Row label="In progress" value={update.in_progress} />
         <Row label="Pending" value={update.pending} />

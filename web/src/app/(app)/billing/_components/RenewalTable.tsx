@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
 import type { AlertBadgeCount } from "@/app/(app)/tasks/_shared/alert-badges";
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { StatusChip } from "@/components/data/StatusChip";
 import { enumLabel } from "@/lib/enums";
 import { formatDate, formatRupees } from "@/lib/format";
@@ -28,7 +29,7 @@ export function RenewalTable({
   showBrand?: boolean;
 }) {
   return (
-    <div className="overflow-x-auto rounded-xl border">
+    <ScrollRegion label={caption} className="rounded-xl border">
       <table className="w-full text-[13px]" aria-label={caption}>
         <thead className="bg-muted/40 text-muted-foreground text-left">
           <tr>
@@ -135,6 +136,6 @@ export function RenewalTable({
           })}
         </tbody>
       </table>
-    </div>
+    </ScrollRegion>
   );
 }

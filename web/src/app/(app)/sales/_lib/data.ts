@@ -47,8 +47,10 @@ const PIPELINE_COLUMNS =
 
 export async function loadPipeline(
   show: Show,
+  /** Only the deals this person owns or manages. */
+  mine = false,
 ): Promise<{ rows: PipelineRow[]; names: Names; cut: boolean } | null> {
-  await requireMe();
+  const me = await requireMe();
   const stages = SHOWS.find((item) => item.id === show)?.stages ?? [];
   const db = await createClient();
   let query = db
@@ -57,6 +59,10 @@ export async function loadPipeline(
     .in("stage", [...stages]);
   // A marked duplicate (P2-T09) is not an open deal; it stays under All.
   if (show === "open") query = query.is("duplicate_of", null);
+  if (mine)
+    query = query.or(
+      `owner_id.eq.${me.person.id},account_manager_id.eq.${me.person.id}`,
+    );
   const { data, error } = await query
     .order("stage_entered_at", { ascending: true })
     .order("code", { ascending: true })

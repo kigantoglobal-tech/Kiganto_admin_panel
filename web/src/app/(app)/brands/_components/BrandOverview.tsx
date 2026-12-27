@@ -1,6 +1,7 @@
 import { Contact, Users } from "lucide-react";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import type { Me } from "@/lib/auth/me";
 import { ENUM_VALUES, enumLabel } from "@/lib/enums";
 import { formatDate, formatDateTime, MISSING_LABEL } from "@/lib/format";
@@ -324,11 +325,9 @@ export function MemberTable({
   const rows = [...members.filter((m) => !past(m)), ...members.filter(past)];
   const head = ["Person", "Role on the brand", "Department", "From", "To"];
   return (
-    <div
-      role="region"
-      aria-label="People on this brand, scrolls sideways"
-      tabIndex={0}
-      className="bg-card focus-visible:ring-ring/50 overflow-x-auto rounded-xl border outline-none focus-visible:ring-3"
+    <ScrollRegion
+      label="People on this brand, scrolls sideways"
+      className="bg-card rounded-xl border"
     >
       <table className="w-full text-sm">
         <caption className="sr-only">
@@ -387,6 +386,6 @@ export function MemberTable({
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollRegion>
   );
 }

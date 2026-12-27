@@ -10,6 +10,7 @@ const loadTaskList = vi.fn();
 vi.mock("./_lib/data", () => ({
   loadTaskList: (...args: unknown[]) => loadTaskList(...args),
 }));
+vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 const loadProjects = vi.fn();
 vi.mock("../projects/_lib/data", () => ({
   loadProjects: () => loadProjects(),
@@ -322,5 +323,23 @@ describe("/projects", () => {
     expect(
       screen.getByRole("heading", { name: "No projects you can see yet" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("/tasks?tab=templates (Get started: recurring tasks)", () => {
+  it("opens the recurring work, and not for who sees only their own tasks", async () => {
+    requireMe.mockResolvedValue(meFor("team_lead", "seo"));
+    const page = await TasksPage(params({ tab: "templates", open: "new" }));
+    expect((page.type as { name: string }).name).toBe("RecurringWork");
+    expect(page.props).toMatchObject({ open: "new" });
+    expect(loadTaskList).not.toHaveBeenCalled();
+
+    requireMe.mockResolvedValue(meFor("hr"));
+    loadTaskList.mockResolvedValue([]);
+    render(await TasksPage(params({ tab: "templates" })));
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Tasks" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Recurring work" })).toBeNull();
   });
 });

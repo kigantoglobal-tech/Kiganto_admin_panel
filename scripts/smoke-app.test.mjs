@@ -2,17 +2,15 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { securityHeaders } from "../web/src/lib/security-headers.ts";
 import { checkApp, HEADER_CHECKS, HEADER_WARN_PROBES, REDIRECT_PROBES } from "./smoke-app.mjs";
 import { checkPublicJoinRefused } from "./smoke-realtime.mjs";
 
 const ORIGIN = "https://kiganto-staging.example.test";
-const GOOD_HEADERS = {
-  "content-security-policy": "frame-ancestors 'none'",
-  "x-frame-options": "DENY",
-  "x-content-type-options": "nosniff",
-  "referrer-policy": "strict-origin-when-cross-origin",
-  "strict-transport-security": "max-age=31536000",
-};
+/** What the app really sends: the check and the app cannot drift apart. */
+const headersOf = (options) =>
+  Object.fromEntries(securityHeaders({ supabaseUrl: "https://ref.supabase.test", ...options }).map((h) => [h.key.toLowerCase(), h.value]));
+const GOOD_HEADERS = headersOf({});
 
 /** A fake public app: /login with `headers`, the test sign-in off, safe redirects unless `evilPath` is given. */
 function fakeApp({ loginStatus = 200, body = "<h1>Kiganto OS</h1>", headers = GOOD_HEADERS, testPage = 404, otherHeaders = GOOD_HEADERS, swStatus = 200, evilPath = null, seen = [] } = {}) {
@@ -90,6 +88,7 @@ test("each security header must be present with a safe value", async () => {
     "x-frame-options": "SAMEORIGIN",
     "x-content-type-options": "off",
     "referrer-policy": "unsafe-url",
+    "permissions-policy": "camera=(self)",
     "strict-transport-security": "max-age=0",
   };
   assert.deepEqual(Object.keys(weak), HEADER_CHECKS.map(([name]) => name));
@@ -119,14 +118,33 @@ test("headers missing on a redirect, the 404 page or a static file are WARNs, no
 });
 
 test("a header sent twice, or a longer CSP, still passes", async () => {
+  const csp = GOOD_HEADERS["content-security-policy"];
   const headers = {
     ...GOOD_HEADERS,
-    "content-security-policy": "default-src 'self'; frame-ancestors 'none'; base-uri 'self'",
+    "content-security-policy": `${csp}; media-src 'none'`,
     "x-content-type-options": "nosniff, nosniff",
     "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
   };
   const r = await checkApp(ORIGIN, { fetchImpl: fakeApp({ headers }) });
   assert.equal(r.ok, true, r.lines.join("\n"));
+});
+
+test("a weaker content security policy fails (P5-T01)", async () => {
+  const csp = GOOD_HEADERS["content-security-policy"];
+  const weaker = {
+    "framing allowed": csp.replace("frame-ancestors 'none'", "frame-ancestors *"),
+    "eval allowed": csp.replace("script-src 'self'", "script-src 'self' 'unsafe-eval'"),
+    "any script host": csp.replace("script-src 'self'", "script-src 'self' https:"),
+    "any connection": csp.replace("connect-src 'self'", "connect-src 'self' *"),
+    "no Supabase: the build had no address": headersOf({ supabaseUrl: undefined })["content-security-policy"],
+    "no base-uri": csp.replace("base-uri 'self'; ", ""),
+    "a hash that switches 'unsafe-inline' off": csp.replace("'unsafe-inline';", "'unsafe-inline' 'sha256-MCV0iKKeyOd3zdfskhxcOmU0a+pQ4Ia2q+8m8YHpgfE=';"),
+  };
+  for (const [name, value] of Object.entries(weaker)) {
+    assert.notEqual(value, csp, name);
+    const r = await checkApp(ORIGIN, { fetchImpl: fakeApp({ headers: { ...GOOD_HEADERS, "content-security-policy": value } }) });
+    assert.equal(r.ok, false, name);
+  }
 });
 
 /** A fake Realtime socket answering the join with `status`, or never (`null`). */

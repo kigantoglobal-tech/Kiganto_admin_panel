@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { EmptyState } from "@/components/data/EmptyState";
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { roleLabel } from "@/lib/enums";
 import { formatDate } from "@/lib/format";
@@ -62,7 +63,7 @@ export function JoinersTable({
   const dept = (id: string | null) =>
     departments.find((d) => d.id === id)?.name ?? null;
   return (
-    <div className="relative overflow-x-auto rounded-xl border">
+    <ScrollRegion label="Joiners" className="rounded-xl border">
       <table className="w-full text-[13px]" aria-label="Joiners">
         <thead className="bg-muted/40 text-muted-foreground text-left">
           <tr>
@@ -185,6 +186,6 @@ export function JoinersTable({
           })}
         </tbody>
       </table>
-    </div>
+    </ScrollRegion>
   );
 }

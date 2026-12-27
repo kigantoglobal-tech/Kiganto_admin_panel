@@ -114,7 +114,7 @@ export default async function DecisionPage({
               : "Not yet"}
         </dd>
       </dl>
-      <div className="grid max-w-3xl gap-4">
+      <div className="grid max-w-3xl grid-cols-1 gap-4">
         <Block label="Context" text={row.context} />
         <Block label="Options considered" text={row.options} />
         <Block label="Recommendation" text={row.recommendation} />

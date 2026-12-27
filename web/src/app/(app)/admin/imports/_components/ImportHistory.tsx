@@ -2,6 +2,7 @@
 
 import { ChevronDown, ChevronUp, Play, X } from "lucide-react";
 import { Fragment, useState } from "react";
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { StatusChip } from "@/components/data/StatusChip";
 import { Button } from "@/components/ui/button";
 import { formatDateTime, MISSING } from "@/lib/format";
@@ -184,7 +185,10 @@ export function ImportHistory({
 
   return (
     <>
-      <div className="hidden overflow-x-auto rounded-xl border md:block">
+      <ScrollRegion
+        label="Imports, newest first"
+        className="hidden rounded-xl border md:block"
+      >
         <table className="w-full text-[13px]">
           <caption className="sr-only">Imports, newest first</caption>
           <thead className="bg-surface-2 text-muted-foreground text-left">
@@ -253,7 +257,7 @@ export function ImportHistory({
             })}
           </tbody>
         </table>
-      </div>
+      </ScrollRegion>
 
       <ul
         className="flex flex-col gap-3 md:hidden"

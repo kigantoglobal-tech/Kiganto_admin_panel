@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { NoAccess } from "@/components/data/NoAccess";
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { keyId } from "@/components/threads/model";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { buttonVariants } from "@/components/ui/button";
@@ -303,7 +304,7 @@ export function TableFrame({
   return (
     // relative: the text that is only read out must stay inside the scrolling frame,
     // or it widens the page on a phone.
-    <div className="relative overflow-x-auto rounded-xl border">
+    <ScrollRegion label={caption} className="rounded-xl border">
       <table className="w-full text-[13px]" aria-label={caption}>
         <thead className="bg-muted/40 text-muted-foreground text-left">
           <tr>
@@ -327,6 +328,6 @@ export function TableFrame({
         </thead>
         <tbody>{children}</tbody>
       </table>
-    </div>
+    </ScrollRegion>
   );
 }

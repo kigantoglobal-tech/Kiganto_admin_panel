@@ -234,7 +234,8 @@ async function openHome(
 }
 
 async function shown(page: Page, key: string): Promise<string> {
-  const tile = page.locator(`[data-count="${key}"]`);
+  // While the page streams in, a hidden copy of a section stands beside the one that is shown.
+  const tile = page.locator(`[data-count="${key}"]`).filter({ visible: true });
   await expect(tile).toHaveCount(1);
   return (await tile.getAttribute("data-value")) ?? "";
 }

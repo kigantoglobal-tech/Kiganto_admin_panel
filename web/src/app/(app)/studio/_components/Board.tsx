@@ -3,6 +3,7 @@ import { dayText } from "@/app/(app)/decisions/_lib/registers";
 import { brandText } from "@/app/(app)/tasks/_lib/access";
 import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
 import type { AlertBadgeCount } from "@/app/(app)/tasks/_shared/alert-badges";
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { enumLabel } from "@/lib/enums";
 import type { StudioItem } from "../_lib/data";
@@ -108,12 +109,7 @@ export function StudioBoard({
 }) {
   const stages: readonly StudioStage[] = stage ? [stage] : BOARD_STAGES;
   return (
-    <div
-      role="region"
-      aria-label="Production board"
-      tabIndex={0}
-      className="flex gap-3 overflow-x-auto pb-2"
-    >
+    <ScrollRegion label="Production board" className="flex gap-3 pb-2">
       {stages.map((column) => {
         const cards = items.filter((item) => item.stage === column);
         const label = enumLabel("studio_stage", column);
@@ -145,6 +141,6 @@ export function StudioBoard({
           </section>
         );
       })}
-    </div>
+    </ScrollRegion>
   );
 }

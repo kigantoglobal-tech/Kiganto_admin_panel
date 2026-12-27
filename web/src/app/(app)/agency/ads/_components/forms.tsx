@@ -29,6 +29,7 @@ import {
   saveChange,
   saveDetails,
   saveLimits,
+  saveStudioLink,
   setAccountArchived,
 } from "../actions";
 
@@ -591,6 +592,65 @@ function CampaignFields({
         </label>
       ) : null}
       <Save filled={filled} state={state} pending={pending} label="Save plan" />
+    </form>
+  );
+}
+
+// ------------------------------------------------------------------ an ad
+
+interface Linked {
+  id: string;
+  label: string;
+  studio_item_id: string | null;
+  version: string;
+}
+
+/** The Studio item an ad was made from, so its results can be read beside the work. */
+export function StudioLinkForm({
+  ad,
+  items,
+}: {
+  ad: Linked;
+  items: readonly Option[];
+}) {
+  const filled = useFilled(ad, "version");
+  return <StudioLinkFields key={filled.round} filled={filled} items={items} />;
+}
+
+function StudioLinkFields({
+  filled,
+  items,
+}: {
+  filled: Filled<Linked>;
+  items: readonly Option[];
+}) {
+  const [state, action, pending] = useFilledAction(saveStudioLink, filled);
+  const { start } = filled;
+  const id = `ad-studio-${start.id}`;
+  const now = start.studio_item_id;
+  // The stored item stays a choice, also when it is cancelled or not theirs to read.
+  const choices =
+    now && !items.some((item) => item.id === now)
+      ? [{ id: now, label: "The item it has now" }, ...items]
+      : items;
+  return (
+    <form
+      action={action}
+      aria-label={`Studio item of ${start.label}`}
+      className="flex w-64 flex-col gap-3 whitespace-normal"
+    >
+      <Seen id={start.id} seen={start.version} />
+      <Field id={id} label="Made from" error={state.fields?.studio_item_id}>
+        <FormSelect
+          id={id}
+          name="studio_item_id"
+          defaultValue={state.values?.studio_item_id ?? now ?? ""}
+          className={WIDE}
+        >
+          <Options of={choices} none="Not linked" />
+        </FormSelect>
+      </Field>
+      <Save filled={filled} state={state} pending={pending} label="Save link" />
     </form>
   );
 }

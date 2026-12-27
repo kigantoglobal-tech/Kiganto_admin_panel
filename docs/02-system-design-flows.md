@@ -200,6 +200,9 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - employees can only create tasks for themselves or a handoff (F9).
 - **Milestones** of every project follow the same steps (the ones of F26): planned, in progress, handed in, then accepted or sent back. A planned one is not accepted at once. The Team Lead side or the brand's Account Manager accepts it, never whoever handed it in or has owned the project since then (the Business Head excepted). The database writes when and by whom; the due day of an accepted milestone does not change.
 - **Recurring work:** `task_templates` with an RRULE. A daily job creates the next tasks 7 days ahead, for example the monthly SEO report on the 25th or the weekly tracking check on Monday.
+  - **Setting it up** (`/tasks?tab=templates`): every working day, every week on chosen days, or every month on one day or the last one. The form never shows an RRULE, and keeps one it cannot show.
+  - **Days off:** a daily task is made only on the lead's working days. A weekly or monthly one is always made, and is due on the next working day. A month without the day (31) is left out.
+  - **A change** holds from the next night. Tasks already made, up to 7 days ahead, stay.
 - **Alerts:** `task_overdue`, `task_blocked`, `task_review_waiting`, `capacity_overload`.
 - **KPIs:** TL-01 to TL-06, EMP-01 to EMP-05, and the department scorecards.
 

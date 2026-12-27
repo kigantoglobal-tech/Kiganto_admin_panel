@@ -10,7 +10,7 @@ export const RUNS_LIMIT = 100;
 
 /** resume, the saved place, is readable by nobody signed in; has_more says whether there is one. */
 export const RUN_COLUMNS =
-  "id, provider, job, status, started_at, finished_at, rows_in, rows_upserted, rows_failed, targets_total, targets_failed, error, has_more";
+  "id, provider, job, status, started_at, finished_at, rows_in, rows_upserted, rows_failed, targets_total, targets_failed, operations, error, has_more";
 
 export const runSchema = z.object({
   id: z.string(),
@@ -24,6 +24,7 @@ export const runSchema = z.object({
   rows_failed: z.number().nullable(),
   targets_total: z.number().nullable(),
   targets_failed: z.number().nullable(),
+  operations: z.number().nullable(),
   error: z.string().nullable(),
   has_more: z.boolean().nullable(),
 });
@@ -46,6 +47,15 @@ export function rowsText(run: Run): string {
   if (run.rows_in === null && run.rows_upserted === null) return "Not counted";
   const failed = run.rows_failed ? ` · ${count(run.rows_failed)} unusable` : "";
   return `${count(run.rows_in)} read · ${count(run.rows_upserted)} written${failed}`;
+}
+
+/**
+ * Requests that count against the provider's daily limit. Only Google Ads has
+ * such a limit; every other source leaves it empty.
+ */
+export function operationsText(run: Run): string {
+  if (run.operations !== null) return count(run.operations);
+  return run.provider === "google_ads" ? "Not counted" : "No daily limit";
 }
 
 export function targetsText(run: Run): string {

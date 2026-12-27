@@ -9,7 +9,8 @@
 //    The page must be Kiganto OS's own and must not say that sign-in is not set up (the two public Supabase
 //    values are missing on the Netlify project; web/src/app/(auth)/login/messages.ts).
 // 2. The test sign-in is off, always: /login/test answers 404. There is no switch to allow it (P1-T27).
-// 3. /login carries the security headers of web/next.config.ts, so the sign-in page cannot be framed.
+// 3. /login carries the security headers of web/src/lib/security-headers.ts: it cannot be framed, loads
+//    scripts only from this site and talks only to this site and its Supabase.
 //    A redirect from the proxy, the 404 page and a static file are checked for the same headers, but only as
 //    WARN: the host may answer those without Next.js, and a missing header there is a small risk.
 // 4. No open redirect (P1-T06g security L-1): Supabase Auth accepts any URL on the site URL's host, so a
@@ -35,12 +36,49 @@ export const REDIRECT_PROBES = [
   "/auth/signout?next=https://evil.example",
 ];
 
-/** The headers /login must carry (web/next.config.ts), each with the test its value must pass. */
+/** A policy as directive -> sources. */
+function directives(policy) {
+  return new Map(
+    policy.split(";").map((part) => {
+      const [name, ...sources] = part.trim().split(/\s+/);
+      return [name.toLowerCase(), sources];
+    }),
+  );
+}
+
+/**
+ * The content security policy of web/src/lib/security-headers.ts. A header sent twice arrives as one value with a
+ * comma; browsers then apply both, so one of them must be the full policy.
+ */
+function goodPolicy(value) {
+  return value.split(",").some((one) => {
+    const d = directives(one);
+    const is = (name, want) => (d.get(name) ?? []).join(" ") === want;
+    const connects = d.get("connect-src") ?? [];
+    return (
+      is("frame-ancestors", "'none'") &&
+      is("object-src", "'none'") &&
+      is("base-uri", "'self'") &&
+      is("form-action", "'self'") &&
+      is("default-src", "'self'") &&
+      // Exactly these two: a hash or nonce beside 'unsafe-inline' would switch it off and break every page.
+      is("script-src", "'self' 'unsafe-inline'") &&
+      is("script-src-attr", "'none'") &&
+      connects[0] === "'self'" &&
+      connects.slice(1).every((s) => /^(https|wss):\/\/[a-z0-9.-]+(:\d+)?$/.test(s)) &&
+      connects.some((s) => s.startsWith("https://")) &&
+      connects.some((s) => s.startsWith("wss://"))
+    );
+  });
+}
+
+/** The headers /login must carry (web/src/lib/security-headers.ts), each with the test its value must pass. */
 export const HEADER_CHECKS = [
-  ["content-security-policy", (v) => /(^|[;,])\s*frame-ancestors 'none'\s*($|[;,])/.test(v)],
+  ["content-security-policy", goodPolicy],
   ["x-frame-options", (v) => everyValue(v, (x) => x.toUpperCase() === "DENY")],
   ["x-content-type-options", (v) => everyValue(v, (x) => x.toLowerCase() === "nosniff")],
   ["referrer-policy", (v) => everyValue(v, (x) => x === "strict-origin-when-cross-origin")],
+  ["permissions-policy", (v) => ["camera=()", "microphone=()", "geolocation=()"].every((x) => v.includes(x))],
   ["strict-transport-security", (v) => Number(/max-age=(\d+)/.exec(v)?.[1] ?? 0) >= 31536000],
 ];
 
@@ -99,8 +137,9 @@ export async function checkApp(origin, { fetchImpl = fetch } = {}) {
   for (const [name, passes] of HEADER_CHECKS) {
     const value = login.headers.get(name);
     if (value !== null && passes(value)) lines.push(`ok   /login sends ${name}`);
-    else fail(`/login: ${name} is ${value === null ? "missing" : `"${value}"`} (web/next.config.ts)`);
+    else fail(`/login: ${name} is ${value === null ? "missing" : `"${value}"`} (web/src/lib/security-headers.ts)`);
   }
+
 
   const step = "(docs/11-staging-setup.md step 9, The staging branch and the first deploy)";
   for (const [kind, path, expected] of HEADER_WARN_PROBES) {

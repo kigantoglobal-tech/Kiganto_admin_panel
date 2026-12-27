@@ -3,6 +3,7 @@
 import { MonitorSmartphone } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { ErrorState } from "@/components/data/ErrorState";
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/format";
 import {
@@ -183,7 +184,10 @@ export function SettingsForm({ personId }: { personId: string }) {
             Loading your settings…
           </p>
         ) : (
-          <div className="overflow-x-auto rounded-xl border">
+          <ScrollRegion
+            label="How each kind of notification reaches you"
+            className="rounded-xl border"
+          >
             <table className="w-full min-w-[560px] text-sm">
               <caption className="sr-only">
                 How each kind of notification reaches you
@@ -253,7 +257,7 @@ export function SettingsForm({ personId }: { personId: string }) {
                 })}
               </tbody>
             </table>
-          </div>
+          </ScrollRegion>
         )}
       </section>
 

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { StatusChip } from "@/components/data/StatusChip";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { enumLabel } from "@/lib/enums";
@@ -93,7 +94,7 @@ export function PipelineTable({
     ...(exit === "lost" ? [] : ["Next step"]),
   ];
   return (
-    <div className="relative overflow-x-auto rounded-xl border">
+    <ScrollRegion label={caption} className="rounded-xl border">
       <table className="w-full text-[13px]" aria-label={caption}>
         <thead className="bg-muted/40 text-muted-foreground text-left">
           <tr>
@@ -173,7 +174,7 @@ export function PipelineTable({
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollRegion>
   );
 }
 
@@ -187,13 +188,7 @@ export function PipelineBoard({
   caption,
 }: Omit<PipelineProps, "show"> & { stages: readonly Stage[] }) {
   return (
-    <div
-      role="region"
-      aria-label={caption}
-      // Focusable, so the board scrolls sideways from the keyboard too.
-      tabIndex={0}
-      className="relative flex gap-3 overflow-x-auto pb-2"
-    >
+    <ScrollRegion label={caption} className="flex gap-3 pb-2">
       {stages.map((stage) => {
         const cards = rows.filter((row) => row.stage === stage);
         const label = enumLabel("opp_stage", stage);
@@ -246,6 +241,6 @@ export function PipelineBoard({
           </section>
         );
       })}
-    </div>
+    </ScrollRegion>
   );
 }

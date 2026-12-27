@@ -1,9 +1,11 @@
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { StatusChip } from "@/components/data/StatusChip";
 import { enumLabel } from "@/lib/enums";
 import { formatDateTime } from "@/lib/format";
 import { errorText } from "../../integrations/_lib/integrations";
 import {
   durationText,
+  operationsText,
   type Run,
   rowsText,
   shortError,
@@ -34,7 +36,10 @@ export function RunsTable({ runs, now }: { runs: readonly Run[]; now: Date }) {
   const head = "h-9 px-3 font-medium";
   return (
     <>
-      <div className="hidden overflow-x-auto rounded-xl border md:block">
+      <ScrollRegion
+        label="Sync runs, newest first"
+        className="hidden rounded-xl border md:block"
+      >
         <table className="w-full text-[13px]">
           <caption className="sr-only">Sync runs, newest first</caption>
           <thead className="bg-surface-2 text-muted-foreground text-left">
@@ -46,6 +51,7 @@ export function RunsTable({ runs, now }: { runs: readonly Run[]; now: Date }) {
                 "Took",
                 "Records",
                 "Accounts",
+                "Requests",
                 "Problem",
               ].map((label) => (
                 <th key={label} scope="col" className={head}>
@@ -78,6 +84,9 @@ export function RunsTable({ runs, now }: { runs: readonly Run[]; now: Date }) {
                 <td className="px-3 py-2">{durationText(run)}</td>
                 <td className="px-3 py-2 tabular-nums">{rowsText(run)}</td>
                 <td className="px-3 py-2 tabular-nums">{targetsText(run)}</td>
+                <td className="px-3 py-2 tabular-nums">
+                  {operationsText(run)}
+                </td>
                 <td className="px-3 py-2">
                   <RunError run={run} />
                   {more(run)}
@@ -86,7 +95,7 @@ export function RunsTable({ runs, now }: { runs: readonly Run[]; now: Date }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollRegion>
       <ul
         className="flex flex-col gap-3 md:hidden"
         aria-label="Sync runs, newest first"
@@ -112,7 +121,8 @@ export function RunsTable({ runs, now }: { runs: readonly Run[]; now: Date }) {
               {formatDateTime(run.started_at, { now })} · {durationText(run)}
             </p>
             <p className="tabular-nums">
-              {rowsText(run)} · accounts: {targetsText(run)}
+              {rowsText(run)} · accounts: {targetsText(run)} · requests:{" "}
+              {operationsText(run)}
             </p>
             <RunError run={run} />
             {more(run)}

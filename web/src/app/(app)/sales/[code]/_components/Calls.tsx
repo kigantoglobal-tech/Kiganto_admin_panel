@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { MeetLink } from "@/app/(app)/calendar/_components/WeekAgenda";
 import { StatusChip } from "@/components/data/StatusChip";
 import { enumLabel, ENUM_VALUES } from "@/lib/enums";
 import { formatDateTime } from "@/lib/format";
@@ -7,7 +9,7 @@ import { personText } from "../../_components/Pipeline";
 import { type FieldSpec, RecordForm } from "../../_components/RecordForm";
 import type { Call, CallField, DealPage } from "../../_lib/data";
 import type { Values } from "../../_lib/errors";
-import { ANSWER, DEAL_CALL_KINDS } from "../../_lib/schema";
+import { ANSWER, CALL_MINUTES, DEAL_CALL_KINDS } from "../../_lib/schema";
 import {
   claimCall,
   type DealRef,
@@ -63,6 +65,9 @@ function callFields(
       label: "Planned for (IST)",
       type: "datetime-local",
       required: true,
+      hint: call.meeting_id
+        ? "The meeting in the calendar moves with it."
+        : undefined,
     },
     { name: "held_at", label: "Held at (IST)", type: "datetime-local" },
     ...form.map((field): FieldSpec => ({
@@ -140,6 +145,29 @@ export function Calls({
                     />
                   ) : null}
                 </div>
+                {call.meeting_id ? (
+                  <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                    {call.meeting ? (
+                      <>
+                        <Link
+                          href={`/calendar/${call.meeting.id}`}
+                          className="text-link underline underline-offset-4"
+                          aria-label={`Open in the calendar: ${call.meeting.title}`}
+                        >
+                          Open in the calendar
+                        </Link>
+                        <MeetLink
+                          meeting={call.meeting}
+                          status={page.calendar ?? null}
+                        />
+                      </>
+                    ) : (
+                      <span className="text-muted-foreground">
+                        In the calendar of the people on this call
+                      </span>
+                    )}
+                  </p>
+                ) : null}
                 <p
                   className={
                     empty.length === 0
@@ -201,6 +229,16 @@ export function Calls({
               label: "Planned for (IST)",
               type: "datetime-local",
               required: true,
+              hint: "A call still to come is put in the calendar too, for you and whoever takes it. The client gets no invitation.",
+            },
+            {
+              name: "minutes",
+              label: "How long",
+              type: "select",
+              options: CALL_MINUTES.map((value) => ({
+                value,
+                label: `${value} minutes`,
+              })),
             },
             {
               name: "owner_id",
@@ -217,7 +255,7 @@ export function Calls({
               ),
             },
           ]}
-          initial={{ kind: nextKind(calls) }}
+          initial={{ kind: nextKind(calls), minutes: "60" }}
           adds
           action={planCall.bind(null, dealRef)}
           submitLabel="Plan call"

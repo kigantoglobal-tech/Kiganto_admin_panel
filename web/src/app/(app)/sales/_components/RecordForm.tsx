@@ -6,7 +6,12 @@ import { Button } from "@/components/ui/button";
 import { formatTime } from "@/lib/format";
 import { answerOr, asError } from "@/lib/keep-typed";
 import { nextOnceId, ONCE } from "@/lib/once";
-import type { Saved, Values } from "../_lib/errors";
+import {
+  CLASH_REASON,
+  CLASH_SEEN,
+  type Saved,
+  type Values,
+} from "../_lib/errors";
 
 export interface FieldSpec {
   name: string;
@@ -30,6 +35,11 @@ export interface FieldSpec {
   hint?: string;
   /** Takes the full width of the form. */
   wide?: boolean;
+  /**
+   * Asked only while another field has one of these values. A stored value is
+   * always shown. A field that is not shown is sent empty.
+   */
+  when?: { field: string; in: string[] };
 }
 
 export interface RecordFormProps {
@@ -73,6 +83,8 @@ function shown(field: FieldSpec, value: string): string {
     ? value.split(",").map(name).join(", ")
     : name(value);
 }
+
+type Clash = { lines: string[]; seen: string };
 
 export const DRAFT_EVERY = 5000;
 
@@ -122,11 +134,17 @@ export function RecordForm({
   /** What the last press sent, while nothing says that it was saved. */
   const last = useRef<Values>({});
   const [dirty, setDirty] = useState(false);
+  /** Who is busy at the time that was sent: asks for a reason until it is saved. */
+  const [clash, setClash] = useState<Clash | null>(null);
+  const [reason, setReason] = useState("");
 
   const valueOf = (name: string) => edits[name] ?? initial[name] ?? "";
+  const asked = ({ name, when }: FieldSpec) =>
+    !when || when.in.includes(valueOf(when.field)) || Boolean(initial[name]);
   const all = () => {
     const values: Values = {};
-    for (const field of fields) values[field.name] = valueOf(field.name);
+    for (const field of fields)
+      values[field.name] = asked(field) ? valueOf(field.name) : "";
     return values;
   };
   const currentBase = () =>
@@ -250,7 +268,12 @@ export function RecordForm({
         : values;
       last.current = sent;
       const result = await answerOr(
-        action(sent, from),
+        action(
+          clash
+            ? { ...sent, [CLASH_REASON]: reason, [CLASH_SEEN]: clash.seen }
+            : sent,
+          from,
+        ),
         asError,
         adds ? "once" : from === null ? "look" : "harmless",
       );
@@ -258,8 +281,11 @@ export function RecordForm({
       if (!result.ok) {
         setErrors(result.fields ?? {});
         setRefusal(result);
+        if (result.clashes) setClash(result.clashes);
         return;
       }
+      setClash(null);
+      setReason("");
       if (result.base) savedAs(values, result.base);
       setDirty(false);
       setDraftNote(null);
@@ -304,7 +330,7 @@ export function RecordForm({
             if (!pending) submit();
           }}
         >
-          {fields.map((field) => (
+          {fields.filter(asked).map((field) => (
             <Field
               key={field.name}
               id={`${id}-${field.name}`}
@@ -339,6 +365,33 @@ export function RecordForm({
               >
                 Load the new values
               </Button>
+            </div>
+          ) : null}
+          {clash ? (
+            <div
+              role="group"
+              aria-labelledby={`${id}-clash`}
+              className="border-status-attention/40 flex flex-col gap-3 rounded-lg border p-3 text-sm sm:col-span-2"
+            >
+              <p id={`${id}-clash`} className="font-semibold">
+                Someone is busy at this time
+              </p>
+              <ul className="list-disc pl-5">
+                {clash.lines.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+              <Field
+                id={`${id}-${CLASH_REASON}`}
+                field={{
+                  name: CLASH_REASON,
+                  label: "Reason to save it anyway",
+                  hint: "Not needed if you choose another time or person.",
+                }}
+                value={reason}
+                error={errors[CLASH_REASON]}
+                onChange={setReason}
+              />
             </div>
           ) : null}
           <div className="flex flex-wrap items-center gap-2 sm:col-span-2">

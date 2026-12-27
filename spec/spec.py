@@ -1867,6 +1867,7 @@ UNIQUES = {
     "contract_services": [("unique", "contract_id service_id")],
     "meeting_participants": [("unique", "meeting_id person_id external_email")],
     "calendar_busy": [("unique", "person_id gcal_event_id")],
+    "calls": [("where meeting_id is not null", "meeting_id")],
     "interviews": [("where meeting_id is not null", "meeting_id")],
     "interview_feedback": [("unique", "interview_id person_id")],
     "access_requests": [("where status = 'pending'", "person_id scope_type scope_id")],

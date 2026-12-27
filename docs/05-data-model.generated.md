@@ -647,6 +647,7 @@ Sales call, C1, C2, growth-plan presentation and account reviews.
 
 - **Updated:** Before and after every call
 - **Who can see it (RLS):** Same as the opportunity or brand.
+- **Unique where meeting_id is not null:** (meeting_id)
 - **Import template:** `templates/import/calls.csv`
 
 | Column | Type | Rules | Who fills it | Meaning |

@@ -10,7 +10,7 @@ Read [For everyone](everyone.md) first. You see your own leads and deals.
 
 **2. Follow-ups.** Home shows what is due today and what is late. After each one, set the next: **Edit the details**, **Next step** with a day, **Next follow-up**.
 
-**3. Calls.** **Plan a call**. Afterwards fill the call's form the **same day**: what they want, what was agreed, next action. It must say "The form is complete".
+**3. Calls.** **Plan a call**: it is in the calendar at once, for you and whoever takes it. If somebody is busy then, choose another time or give a reason. Move or cancel the call and the meeting follows. The client is not invited: send them the time yourself. Afterwards fill the call's form the **same day**: what they want, what was agreed, next action. It must say "The form is complete".
 
 ## Every week
 

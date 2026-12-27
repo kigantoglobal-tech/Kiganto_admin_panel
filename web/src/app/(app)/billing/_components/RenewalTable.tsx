@@ -119,11 +119,16 @@ export function RenewalTable({
                   </span>
                 </td>
                 <td className={`${TD} whitespace-nowrap`}>
-                  {reviews === null
-                    ? "Could not be loaded"
-                    : formatDate(reviews.get(row.brand.id), {
+                  {reviews === null ? (
+                    "Could not be loaded"
+                  ) : (
+                    <ReviewLink
+                      brand={row.brand}
+                      text={formatDate(reviews.get(row.brand.id), {
                         missing: "None recorded",
                       })}
+                    />
+                  )}
                 </td>
                 <td className={TD}>
                   <AlertBadge
@@ -137,5 +142,24 @@ export function RenewalTable({
         </tbody>
       </table>
     </ScrollRegion>
+  );
+}
+
+/** The alert "Renewal due" opens this list, so the way to record the review is here. */
+function ReviewLink({
+  brand,
+  text,
+}: {
+  brand: { slug: string; name: string };
+  text: string;
+}) {
+  return (
+    <Link
+      href={`/brands/${encodeURIComponent(brand.slug)}?tab=overview#brand-reviews`}
+      aria-label={`${text}, account reviews of ${brand.name}`}
+      className="text-link underline underline-offset-4"
+    >
+      {text}
+    </Link>
   );
 }

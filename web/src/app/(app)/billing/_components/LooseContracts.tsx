@@ -1,9 +1,19 @@
+import {
+  pricingFields,
+  pricingValues,
+} from "@/app/(app)/sales/_components/contract-fields";
 import { money, words } from "@/app/(app)/sales/_components/fields";
 import {
   type FieldSpec,
   RecordForm,
 } from "@/app/(app)/sales/_components/RecordForm";
+import {
+  earns,
+  NO_TERMS,
+  performanceText,
+} from "@/app/(app)/sales/_lib/performance";
 import { StatusChip } from "@/components/data/StatusChip";
+import { enumLabel } from "@/lib/enums";
 import { formatDate, formatRupees } from "@/lib/format";
 import { correctContract, correctContractService } from "../contract-actions";
 import type { ContractWriter } from "../_lib/access";
@@ -22,6 +32,7 @@ const FEES: FieldSpec[] = [
 /** The last day of a contract that ended here stays: only reopening it changes that. */
 const salesFields = (row: LooseContract): FieldSpec[] => [
   NUMBER,
+  ...pricingFields(row.performance_terms),
   { name: "start_on", label: "Start date", type: "date", required: true },
   ...(row.ended_at === null
     ? [
@@ -117,7 +128,7 @@ export function LooseContracts({
               {day(row.end_on, "no end date")}
               {row.term_months
                 ? `, ${row.term_months} committed months`
-                : ""}. {fees(row)}. GST{" "}
+                : ""}. {fees(row)}. {pricing(row)}. GST{" "}
               {row.gst_rate === null ? "not recorded" : `${row.gst_rate}%`},{" "}
               {row.payment_terms_days === null
                 ? "payment terms not recorded"
@@ -142,6 +153,7 @@ export function LooseContracts({
                 term_months: words(row.term_months),
                 monthly_fee: money(row.monthly_fee),
                 one_time_fee: money(row.one_time_fee),
+                ...pricingValues(row),
                 gst_rate: words(row.gst_rate),
                 payment_terms_days: words(row.payment_terms_days),
               }}
@@ -200,6 +212,16 @@ export function LooseContracts({
       })}
     </section>
   );
+}
+
+/** "Hybrid: 10% of ad spend, cap ₹5,00,000", or that the terms are missing. */
+function pricing(row: LooseContract): string {
+  const terms = performanceText(row.performance_terms);
+  const model = enumLabel("pricing_model", row.pricing_model);
+  if (terms) return `${model}: ${terms}`;
+  return earns(row.pricing_model)
+    ? `${model}, performance terms ${NO_TERMS.toLowerCase()}`
+    : model;
 }
 
 function fees(row: Pick<LooseLine, "monthly_fee" | "one_time_fee">): string {

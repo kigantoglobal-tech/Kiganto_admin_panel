@@ -175,6 +175,7 @@ select is(
     'leave_requests.guard_request_decisions -> guard_request_decisions 19',
         'meeting_participants.guard_columns -> guard_columns 23',
         'meeting_participants.guard_interview_guests -> guard_interview_guests 23',
+        'meetings.guard_call_meetings -> guard_call_meetings 19',
         'meetings.guard_columns -> guard_columns 23',
         'meetings.guard_interview_meetings -> guard_interview_meetings 19',
         'monthly_deliverables.guard_columns -> guard_columns 23',

@@ -76,6 +76,15 @@ const brandSchema = z.object({
   seen: z.string().min(1),
   account_manager_id: id.optional(),
   status: z.enum(ENUM_VALUES.brand_status, "Choose a status.").optional(),
+  review_cadence_months: z
+    .string()
+    .trim()
+    .refine(
+      (value) => /^\d{1,2}$/.test(value) && +value >= 1 && +value <= 24,
+      "Enter whole months, from 1 to 24.",
+    )
+    .transform(Number)
+    .optional(),
 });
 
 const contactSchema = z.object({
@@ -212,7 +221,7 @@ export async function saveBrand(
       .eq("id", brandId)
       .eq("updated_at", seen)
       .select(
-        "updated_at, name, notes, client_since, account_manager_id, status",
+        "updated_at, name, notes, client_since, review_cadence_months, account_manager_id, status",
       ),
     values,
   );

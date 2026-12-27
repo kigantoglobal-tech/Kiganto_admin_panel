@@ -166,6 +166,7 @@ select is(
     'leave_requests.guard_request_decisions -> guard_request_decisions',
         'meeting_participants.guard_columns -> guard_columns',
         'meeting_participants.guard_interview_guests -> guard_interview_guests',
+        'meetings.guard_call_meetings -> guard_call_meetings',
         'meetings.guard_columns -> guard_columns',
         'meetings.guard_interview_meetings -> guard_interview_meetings',
         'monthly_deliverables.guard_columns -> guard_columns',

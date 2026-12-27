@@ -180,7 +180,7 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 - Plain React forms with a zod schema. The **same zod schema** validates the Server Action.
 - Required fields are marked. Errors appear inline in plain words: "Add a reason for blocking", not "Invalid input".
 - Status changes that need a reason (blocked, cancelled, changes requested, lost, health amber or red) open a small reason prompt.
-- Long forms (C1, C2, SOW, onboarding) autosave a draft every 5 seconds.
+- Long forms autosave a draft every 5 seconds: the call forms (C1, C2 and the others; words only), and the SOW and its lines while the version is still being written. A SOW that waits for approval, is approved or is signed never saves by itself, because a change clears the approval. The onboarding forms keep what was typed when they are closed, until the page is left.
 - Every call of a Server Action goes through `keepTyped` (a `useActionState` form) or `answerOr` (any other call) in `web/src/lib/keep-typed.ts`; `src/keep-typed.test.ts` fails on a bare one. Without them a lost connection throws the page away with what was typed. The third argument says what a second press does: `once` (a new record with an id made by the form, `lib/once.ts`), `harmless` (a change the database refuses or repeats without effect) or `look`, the default (it could save a second record, so the person is told to look first).
 - Money is entered in rupees and stored in paise. Dates use a picker. Times are IST.
 

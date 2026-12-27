@@ -165,6 +165,8 @@ export interface BrandRecord {
   website: string | null;
   client_since: string | null;
   next_review_on: string | null;
+  /** How often an account review is due; empty counts as 3 (docs/02 F7). */
+  review_cadence_months?: number | null;
   drive_folder_url: string | null;
   notes: string | null;
   manager: string | null;
@@ -183,7 +185,7 @@ export async function loadBrand(
     .from("brands")
     .select(
       "id, slug, name, kind, status, health, health_reason, health_updated_at, industry, city, website, " +
-        "client_since, next_review_on, drive_folder_url, notes, account_manager_id, updated_at, " +
+        "client_since, next_review_on, review_cadence_months, drive_folder_url, notes, account_manager_id, updated_at, " +
         "manager:people!brands_account_manager_id_fkey(full_name, display_name)",
     )
     .eq(isUuid(ref) ? "id" : "slug", ref)

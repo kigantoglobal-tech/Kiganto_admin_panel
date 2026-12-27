@@ -5,7 +5,10 @@ import {
   optionalMoney,
   optionalText,
   realDate,
+  termFields,
 } from "@/app/(app)/sales/_lib/schema";
+import { checkTerms } from "@/app/(app)/sales/_lib/performance";
+import { ENUM_VALUES } from "@/lib/enums";
 
 /** What may be corrected on a contract without a deal; the database holds the same limits (private.check_contract). */
 const END = "The end date is before the start date.";
@@ -20,7 +23,13 @@ export const contractFieldsSchema = z
     term_months: months,
     monthly_fee: optionalMoney,
     one_time_fee: optionalMoney,
+    /** Not there: a page from before the form asked it. Then the terms stay too. */
+    pricing_model: z
+      .enum(ENUM_VALUES.pricing_model, "Choose a pricing model.")
+      .optional(),
+    ...termFields,
   })
+  .superRefine(checkTerms)
   .refine((v) => !v.end_on || v.end_on >= v.start_on, {
     path: ["end_on"],
     message: END,

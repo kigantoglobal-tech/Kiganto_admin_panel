@@ -263,6 +263,20 @@ describe("the checklist", () => {
     expect(screen.getByLabelText("Owner")).toHaveValue("bh");
   });
 
+  it("keeps what was typed when the form is closed and opened again (docs/09 §6)", () => {
+    render(show(started([item({})])));
+    const toggle = screen.getByRole("button", { name: "Update Goals" });
+    fireEvent.click(toggle);
+    const reason = screen.getByLabelText("Why not applicable");
+    fireEvent.change(reason, { target: { value: "The client has none" } });
+    fireEvent.click(toggle);
+    expect(reason).not.toBeVisible();
+    expect(screen.queryByRole("form", { name: "Update Goals" })).toBeNull();
+    fireEvent.click(toggle);
+    expect(screen.getByLabelText("Why not applicable")).toHaveValue(
+      "The client has none",
+    );
+  });
   it("never sends the new version with old fields when someone else saved meanwhile", async () => {
     save.mockResolvedValue({ error: "Nothing was changed.", stale: true });
     const { rerender } = render(show(started([item({})])));

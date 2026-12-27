@@ -49,6 +49,8 @@ export interface MeetingDetail extends MeetingRow {
   opportunity_id: string | null;
   project_id: string | null;
   opportunity: { id: string; code: string; company_name: string } | null;
+  /** The planned call this meeting belongs to, for those who may read it (docs/02 F16). */
+  calls?: { id: string }[];
   /** Guests outside the company, for those who may read their email. */
   guests: { email: string; response: EnumValue<"rsvp"> }[];
 }
@@ -202,7 +204,7 @@ export async function loadMeeting(
     supabase
       .from("meetings")
       .select(
-        `${COLUMNS}, agenda, outcome, conflict_reason, brand_id, opportunity_id, project_id, opportunity:opportunities(id, code, company_name)`,
+        `${COLUMNS}, agenda, outcome, conflict_reason, brand_id, opportunity_id, project_id, opportunity:opportunities(id, code, company_name), calls!calls_meeting_id_fkey(id)`,
       )
       .eq("id", id)
       .maybeSingle(),

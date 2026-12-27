@@ -10,7 +10,7 @@ Read [For everyone](everyone.md) first. You are the bridge between a client and 
 
 **2. The client's answer.** On a post at client review, a Studio item or a creator: record what the client said. Only you do this.
 
-**3. Deals of yours.** **Sales**, the deal: **Plan a call** and its form, **Record growth plan**, **Write a proposal**, **Mark as sent**, **Log a follow-up**.
+**3. Deals of yours.** **Sales**, the deal: **Plan a call** (it is in the calendar at once, for you and whoever takes it; the client is not invited) and its form, **Record growth plan**, **Write a proposal**, **Mark as sent**, **Log a follow-up**.
 
 ## Every week
 
@@ -18,11 +18,13 @@ Read [For everyone](everyone.md) first. You are the bridge between a client and 
 
 **5. The brand's page.** **Overview**: contacts, people (**Add a person**), **Edit the brand** with its **Status** (a client leaves: the Head of Sales ends the contracts first, then you change the status). **Files and links**. **Work**: who did what on your brand. **History** is the story for whoever comes after you.
 
+**6. Account reviews.** Every three months, or as set under **Edit the brand**. On the brand's **Overview**, **Record an account review**: when it was held, the summary, the next step. A time still to come plans it and puts it in the calendar; open it again afterwards and add the summary.
+
 ## Every month
 
-**6. The report, by the 5th.** **Client reports**: a draft opens on the 1st. (A client from before the panel: the first report is about the month in which the contract was loaded, or about the next one if that was after the 15th.) Write **What this means and what comes next** (it saves by itself), **Approve the report**, **Send to the client**. A mistake: **Correct this report**. The daily report goes out by itself to every contact with **Gets the daily report**. So tick that only when the client wants it.
+**7. The report, by the 5th.** **Client reports**: a draft opens on the 1st. (A client from before the panel: the first report is about the month in which the contract was loaded, or about the next one if that was after the 15th.) Write **What this means and what comes next** (it saves by itself), **Approve the report**, **Send to the client**. A mistake: **Correct this report**. The daily report goes out by itself to every contact with **Gets the daily report**. So tick that only when the client wants it.
 
-**7. The invoice, by the 5th.** **Billing**, **To send**: when it has gone to the client, **Mark sent**. Finance adds the invoices. "Invoice unpaid" in the first days is about old invoices that were loaded. If one is paid already, tell Finance.
+**8. The invoice, by the 5th.** **Billing**, **To send**: when it has gone to the client, **Mark sent**. Finance adds the invoices. "Invoice unpaid" in the first days is about old invoices that were loaded. If one is paid already, tell Finance.
 
 ## A new client
 
@@ -41,4 +43,4 @@ Also yours: **Budget plan** (you or the Digital Marketing Head approve it) and *
 
 ## Alerts you may get
 
-**Client issue past SLA**: answer now, then **Mark answered**. **Proposal not followed up**, **Deal stuck in a stage**: call, and log it. **SOW not signed**, **Onboarding incomplete**: the deal shows what is missing. **Invoice not sent**, **Invoice unpaid**: send it, or call. **Renewal due**: hold the account review and record the call. **Client report not sent**: open it, it says what it waits for. **Brand turned red**: write what you do, with a day.
+**Client issue past SLA**: answer now, then **Mark answered**. **Proposal not followed up**, **Deal stuck in a stage**: call, and log it. **SOW not signed**, **Onboarding incomplete**: the deal shows what is missing. **Invoice not sent**, **Invoice unpaid**: send it, or call. **Renewal due**: hold the account review, then **Record an account review** on the brand. **Client report not sent**: open it, it says what it waits for. **Brand turned red**: write what you do, with a day.

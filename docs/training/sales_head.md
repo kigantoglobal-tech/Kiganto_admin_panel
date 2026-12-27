@@ -18,7 +18,7 @@ Read [For everyone](everyone.md) first. You see every deal and every brand with 
 
 ## When it comes
 
-**5. A new contract.** On the deal, **Add a contract**, then its services. After signing, **Mark contract as signed**. A fee, price model or date that differs from the approved SOW stops the deal before onboarding, on purpose.
+**5. A new contract.** On the deal, **Add a contract**, then its services. With a performance or hybrid price, add the percentage, what it is a percentage of, and the cap: the Business Head and the Founder read them before they approve. After signing, **Mark contract as signed**. A fee, price model or date that differs from the approved SOW stops the deal before onboarding, on purpose.
 
 **6. A contract ends, pauses or goes on.** On the brand's **Billing** tab: **End contract**, **Pause contract**, **Resume contract**, with a day and a reason. Ended by mistake: **Reopen contract**, for 7 days. The client's own **Status** is separate: **Edit the brand**. **When a client leaves, end the contracts first**, then change the status: only then is every invoice up to the last day still asked for.
 

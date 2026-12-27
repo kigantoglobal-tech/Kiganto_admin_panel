@@ -112,6 +112,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - project (`one_time_fee`, with milestones);
   - performance (`performance_terms`, e.g. a percentage of ad spend with a cap);
   - hybrid.
+- **Performance terms** are entered on the contract form of a deal, and on the brand's Billing tab for a contract without a deal, once the model is performance or hybrid: the percentage (above 0, up to 100, two decimals), what it is a percentage of (ad spend or revenue) and the cap in rupees, stored in whole paise. They may be left empty; the contract and the SOW approval then say "not recorded yet". A retainer or a project has none. The database checks the form and the import alike (`private.performance_terms_problem`). Terms a file wrote in other words are kept and shown as they are.
 - Internal brands (`kind = internal`) have no contract.
 
 ### F5. Client onboarding
@@ -185,7 +186,8 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - `brand_health_red` alerts the Business Head and Founder;
   - a stale health call (over 8 days) shows a grey "not reviewed" tag.
 - **Account reviews:**
-  - one every `review_cadence_months` (default 3), held as a call with `kind = account_review`;
+  - one every `review_cadence_months` (default 3; 1 to 24, set under Edit the brand), held as a call with `kind = account_review`;
+  - recorded on the brand's Overview by whoever may edit the brand: when it was held, the summary, the next step. It needs no deal, so it works for clients from before the panel. A time still to come is a planned review with a meeting (F16), never a held one; the database refuses that. One recorded by mistake is taken back (`cancelled`);
   - the next one is due (`brands.next_review_on`, set by the system) that many months after the last one held; before the first, after "client since";
   - `renewal_due` fires 30 days before renewal if no review was held in the last 60 days.
 - **Creating and editing** (P2-T10):
@@ -369,6 +371,9 @@ As built (P3-T09):
 
 - Every meeting has a time, participants and a **Google Meet link**, created through the Calendar API on the organiser's calendar.
 - Client calls link to the opportunity or brand.
+- **A planned call is in the calendar.** Planning a call on a deal, or an account review on a brand, books its meeting in the same step (`public.save_call`, `calls.meeting_id`): a client call with whoever plans it as organiser and whoever takes it as a required participant. The client is not invited. Without Google Calendar the meeting is there without a Meet link. A call whose time is over gets none.
+  - One call has one meeting. Moving, cancelling or handing over the call does the same to the meeting, and moving or cancelling the meeting, here or in Google Calendar, does the same to the call. A held call closes its meeting; held before its time, it frees that time. A cancelled meeting is final, so a call planned anew gets a new one.
+  - Its meeting stays a client call on the same deal or brand.
 - **Conflicts:** when a required participant has two overlapping meetings (including from Google Calendar sync), `meeting_conflict` alerts the person and both organisers before the meeting is saved. It can be saved anyway with a reason.
 - **The Calendar page shows:** my meetings, my team's meetings (Team Leads), client calls this week (Head of Sales), shoots (Studio), and interviews (Talent).
 

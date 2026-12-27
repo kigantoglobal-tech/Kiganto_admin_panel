@@ -72,6 +72,8 @@ vi.mock("./actions", () => {
       "logFollowUp",
       "createSow",
       "saveSow",
+      "draftSow",
+      "draftSowLine",
       "saveSowLine",
       "takeOffSowLine",
       "withdrawSow",
@@ -578,6 +580,63 @@ describe("/sales/[code]", () => {
       });
       expect(onboarding()).toHaveTextContent("can go to onboarding");
     });
+  });
+  it("asks for performance terms only when the contract earns on performance", async () => {
+    await showDeal("sales_head", {
+      deal: { ...dealFor("sales_head").deal, brand_id: "b1" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add a contract" }));
+    const form = within(screen.getByRole("form", { name: "New contract" }));
+    expect(form.queryByLabelText("Percentage of")).toBeNull();
+    fireEvent.change(form.getByLabelText("Pricing model"), {
+      target: { value: "performance" },
+    });
+    for (const label of [
+      "Performance fee (percent)",
+      "Percentage of",
+      "Cap on the performance fee (rupees)",
+    ])
+      expect(form.getByLabelText(label)).toBeInTheDocument();
+  });
+  it("shows a planned call's meeting, and no title to who may not see it", async () => {
+    const call = {
+      id: "k1",
+      kind: "c1",
+      status: "scheduled",
+      scheduled_at: "2099-01-05T05:00:00Z",
+      held_at: null,
+      owner_id: "o1",
+      notes: null,
+      notes_complete: false,
+      decisions: null,
+      next_action: null,
+      next_follow_up_at: null,
+      updated_at: "u1",
+      meeting_id: "m1",
+      meeting: {
+        id: "m1",
+        title: "C1 call: Trial Tea Company",
+        status: "scheduled",
+        meet_url: "https://meet.google.com/abc-defg-hij",
+        gcal_synced_at: "u",
+        gcal_error: null,
+      },
+    };
+    await showDeal("sales_head", {
+      calls: [call],
+      calendar: { connected: true, lastOkAt: null },
+    });
+    expect(
+      screen.getByRole("link", { name: /^Open in the calendar/ }),
+    ).toHaveAttribute("href", "/calendar/m1");
+    expect(
+      screen.getByRole("link", { name: /^Join .* on Google Meet$/ }),
+    ).toHaveAttribute("href", call.meeting.meet_url);
+    cleanup();
+    await showDeal("sales_head", { calls: [{ ...call, meeting: null }] });
+    expect(
+      screen.getByText("In the calendar of the people on this call"),
+    ).toBeInTheDocument();
   });
   it("does not ask for amounts in a note that others read", async () => {
     await showDeal("account_manager");

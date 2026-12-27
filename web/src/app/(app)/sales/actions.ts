@@ -16,6 +16,8 @@ import {
   salesErrorMessage,
   type Values,
 } from "./_lib/errors";
+import { withTerms } from "./_lib/performance";
+import { saveCallRow } from "./_lib/save-call";
 import {
   ANSWER,
   callDraftSchema,
@@ -235,20 +237,27 @@ export async function moveDeal(ref: DealRef, values: Values): Promise<Saved> {
 
 // ---------------------------------------------------------------- calls
 
+/** Plans a call. One still to come gets its meeting in the calendar in the same step (docs/02 F16). */
 export async function planCall(ref: DealRef, values: Values): Promise<Saved> {
   await requireMe();
   const parsed = newCallSchema.safeParse(values);
   if (!parsed.success) return invalid(parsed.error);
-  const db = await createClient();
-  return save(
-    db,
+  const result = await saveCallRow(
+    await createClient(),
+    onceId(values).id ?? null,
+    { ...parsed.data, opportunity_id: ref.id, status: "scheduled" },
+    null,
+    values,
+    refused,
+  );
+  if ("failed" in result) return result.failed;
+  revalidatePath("/calendar");
+  const ahead =
+    Date.parse(parsed.data.scheduled_at ?? "") + parsed.data.minutes * 60_000 >
+    Date.now();
+  return done(
     ref,
-    "calls",
-    null,
-    parsed.data,
-    { opportunity_id: ref.id, status: "scheduled", ...onceId(values) },
-    null,
-    "Call planned.",
+    ahead ? "Call planned. It is in the calendar too." : "Call planned.",
   );
 }
 
@@ -317,19 +326,25 @@ async function writeCall(
     if (answer !== undefined) notes[key] = answer.trim().slice(0, 4000);
     if (!notes[key]) empty.push(label);
   }
-  const result = await change(
-    db,
-    "calls",
-    callId,
-    { ...parsed.data, notes },
-    base,
-  );
+  // A draft holds no time and no person, so it leaves the meeting alone.
+  if (!draft && base === null) return { ok: false, error: CHANGED };
+  const result = draft
+    ? await change(db, "calls", callId, { ...parsed.data, notes }, base)
+    : await saveCallRow(
+        db,
+        callId,
+        { ...parsed.data, notes },
+        base,
+        values,
+        refused,
+      );
   if ("failed" in result) {
     // The form gets the new version and the other person's answers, else it could never be saved again.
     if (!result.failed.ok && result.failed.error === CHANGED) done(ref);
     return result.failed;
   }
   if (draft) return { ok: true, base: result.base };
+  revalidatePath("/calendar");
   return done(
     ref,
     empty.length === 0
@@ -548,6 +563,46 @@ export async function saveSowLine(
   );
 }
 
+const NO_DRAFT = "This SOW is no longer being written, so press Save.";
+
+/**
+ * The 5-second drafts of the SOW forms (docs/09 §6), only while the version is
+ * being written: a draft must never clear an approval by itself. The status is
+ * asked again here, because the page may be older than the approval.
+ */
+async function writable(sowId: string): Promise<boolean> {
+  const db = await createClient();
+  const { data } = await db
+    .from("sows")
+    .select("status, approved_at")
+    .eq("id", sowId)
+    .maybeSingle();
+  return data?.status === "draft" && data.approved_at === null;
+}
+
+export async function draftSow(
+  ref: DealRef,
+  sowId: string,
+  values: Values,
+  base: string | null,
+): Promise<Saved> {
+  await requireMe();
+  if (!(await writable(sowId))) return { ok: false, error: NO_DRAFT };
+  return saveSow(ref, sowId, values, base);
+}
+
+export async function draftSowLine(
+  ref: DealRef,
+  sowId: string,
+  lineId: string,
+  values: Values,
+  base: string | null,
+): Promise<Saved> {
+  await requireMe();
+  if (!(await writable(sowId))) return { ok: false, error: NO_DRAFT };
+  return saveSowLine(ref, sowId, lineId, values, base);
+}
+
 /** Takes a line off a SOW that is not signed. Nothing is deleted (G-02); an approval is cleared by the database. */
 export async function takeOffSowLine(
   ref: DealRef,
@@ -698,7 +753,17 @@ export async function saveContract(
   if (!parsed.success) return invalid(parsed.error);
   const db = await createClient();
   let parent: Record<string, unknown> = {};
-  if (contractId === null) {
+  let stored: Parameters<typeof withTerms>[1] = null;
+  if (contractId !== null) {
+    // Terms from a file may hold more than this form asks: that part stays.
+    const now = await db
+      .from("contracts_public")
+      .select("pricing_model, performance_terms")
+      .eq("id", contractId)
+      .maybeSingle();
+    if (now.error) return refused(now.error);
+    stored = now.data;
+  } else {
     const deal = await db
       .from("opportunities")
       .select("brand_id")
@@ -724,7 +789,7 @@ export async function saveContract(
     ref,
     "contracts",
     contractId,
-    parsed.data,
+    withTerms(parsed.data, stored),
     parent,
     base,
     "Contract saved.",

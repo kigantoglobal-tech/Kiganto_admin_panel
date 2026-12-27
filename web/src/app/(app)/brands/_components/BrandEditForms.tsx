@@ -218,6 +218,25 @@ function EditBrandFields({
         managers={managers}
       />
       <Field
+        id="brand-edit-cadence"
+        label="Months between account reviews"
+        hint="From 1 to 24. The next review is due that long after the last one held, or after client since."
+        error={state.fields?.review_cadence_months}
+      >
+        <input
+          id="brand-edit-cadence"
+          name="review_cadence_months"
+          inputMode="numeric"
+          autoComplete="off"
+          required
+          defaultValue={
+            state.values?.review_cadence_months ??
+            String(brand.review_cadence_months ?? 3)
+          }
+          className={INPUT}
+        />
+      </Field>
+      <Field
         id="brand-edit-status"
         label="Status"
         hint="On notice: invoices and reports go on, deliverables stop after the last day of the contracts. Paused or churned: from today no deliverables and no daily report, and no more invoices of contracts that run without an agreed end; churned also stops the monthly report. When the client leaves, end the contracts on the Billing tab first: then every invoice up to the last day is still asked for."

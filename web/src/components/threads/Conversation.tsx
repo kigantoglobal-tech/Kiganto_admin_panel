@@ -1310,9 +1310,9 @@ function Bubble({
                   onClick={() => setFirstWording((shown) => !shown)}
                   className="min-h-6 underline underline-offset-2"
                 >
-                  Edited
+                  Edited{" "}
                   <span className="sr-only">
-                    , {firstWording ? "hide" : "show"} what it said first
+                    ({firstWording ? "hide" : "show"} what it said first)
                   </span>
                 </button>
               </>

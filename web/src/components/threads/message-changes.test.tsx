@@ -235,7 +235,7 @@ describe("correcting a message", () => {
     await screen.findByText("Pause set B");
     expect(screen.queryByRole("textbox", { name: "Your message" })).toBeNull();
     expect(screen.queryByText(/It said first/)).toBeNull();
-    press("Edited, show what it said first");
+    press("Edited (show what it said first)");
     expect(screen.getByText("It said first: Pause set A")).toBeInTheDocument();
   });
 
@@ -327,6 +327,34 @@ describe("correcting a message", () => {
     press("Cancel");
     press("Edit your message");
     expect(field()).toHaveValue("Pause set A");
+  });
+
+  it("a kept draft does not write over a newer correction either: the form shows both", async () => {
+    const view = await open("Pause set A");
+    press("Edit your message");
+    type("Pause set B");
+    view.unmount();
+    // Corrected in another window meanwhile.
+    Object.assign(tables.thread_messages[0], {
+      body: "Pause set C",
+      original_body: "Pause set A",
+      edited_at: at(9),
+      updated_at: at(9),
+    });
+    await open("Pause set C");
+    press("Edit your message");
+    expect(field()).toHaveValue("Pause set B");
+    expect(screen.getByText(/It now says:/)).toHaveTextContent("Pause set C");
+    press("Save");
+    expect(
+      await screen.findByText(/changed in another window since you opened it/),
+    ).toBeInTheDocument();
+    expect(tables.thread_messages[0].body).toBe("Pause set C");
+    press("Keep mine");
+    press("Save");
+    await waitFor(() =>
+      expect(tables.thread_messages[0].body).toBe("Pause set B"),
+    );
   });
 
   it("an instruction that was answered keeps its wording, and says why", async () => {

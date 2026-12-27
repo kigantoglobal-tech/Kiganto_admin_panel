@@ -58,6 +58,27 @@ export function isPageShortcut(event: KeyboardEvent): boolean {
   return isPlainKey(event) && document.querySelector(COVERS) === null;
 }
 
+/** How long after G the next key still belongs to it. */
+const GO_MS = 1500;
+let goUntil = 0;
+
+/** G was pressed: the next key says where to (components/layout/Shortcuts.tsx). */
+export function startGoing(event: KeyboardEvent): void {
+  goUntil = event.timeStamp + GO_MS;
+}
+
+/**
+ * Does this key follow G? A page with letters of its own (the Inbox: H snoozes)
+ * leaves such a key alone, so G then H goes home from everywhere.
+ */
+export function isGoing(event: KeyboardEvent): boolean {
+  return event.timeStamp < goUntil;
+}
+
+export function stopGoing(): void {
+  goUntil = 0;
+}
+
 const ROW = 'tr, li, article, [role="row"]';
 
 /**

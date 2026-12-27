@@ -3,26 +3,20 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import {
-  useEffect,
-  useEffectEvent,
-  useId,
-  useRef,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useEffectEvent, useId, useSyncExternalStore } from "react";
 import { tasksAccess } from "@/app/(app)/tasks/_lib/access";
 import type { AppRole } from "@/lib/enums";
 import { flattenNav, type NavEntry } from "@/lib/nav";
 import {
+  isGoing,
   isPageShortcut,
   remarksButton,
   setShortcutsOn,
   shortcutsOn,
+  startGoing,
+  stopGoing,
   subscribeToShortcuts,
 } from "@/lib/shortcuts";
-
-/** How long after G the next key still belongs to it. */
-const GO_MS = 1500;
 
 /** Pages that G and a letter open, by the id of their menu entry. */
 const GO: Readonly<Record<string, string>> = {
@@ -152,13 +146,12 @@ export function Shortcuts({
   onOpenChange: (open: boolean) => void;
 }) {
   const router = useRouter();
-  const goUntil = useRef(0);
   const headingId = useId();
 
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (event.key === "Shift") return;
-    const going = event.timeStamp < goUntil.current;
-    goUntil.current = 0;
+    const going = isGoing(event);
+    stopGoing();
     if (!isPageShortcut(event)) return;
     const key = event.key.toLowerCase();
     if (going && key in GO) {
@@ -167,7 +160,7 @@ export function Shortcuts({
       event.preventDefault();
       router.push(page.href);
     } else if (key === "g") {
-      goUntil.current = event.timeStamp + GO_MS;
+      startGoing(event);
     } else if (key === "?") {
       event.preventDefault();
       onOpenChange(true);

@@ -19,7 +19,7 @@ import {
   useThreads,
 } from "@/components/threads/PopoverProvider";
 import { Button } from "@/components/ui/button";
-import { shortcutsOn } from "@/lib/shortcuts";
+import { isGoing, shortcutsOn } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 import { ConversationDetails } from "./ConversationDetails";
 import { ConversationList } from "./ConversationList";
@@ -403,7 +403,7 @@ export function InboxLayout({
   });
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (!isShortcutTarget(event)) return;
+      if (!isShortcutTarget(event) || isGoing(event)) return;
       const s = keyState.current;
       const act = s.act;
       if (!act) return;

@@ -1100,7 +1100,7 @@ test.describe("remarks (P1-T10)", () => {
       timeout: 15_000,
     });
     await bubble(other)
-      .getByRole("button", { name: "Edited, show what it said first" })
+      .getByRole("button", { name: "Edited (show what it said first)" })
       .click();
     await expect(
       bubble(other).getByText(`It said first: ${first}`),

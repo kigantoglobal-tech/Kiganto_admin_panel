@@ -62,12 +62,12 @@ describe("the numbers in the menu", () => {
     cleanup();
     vi.useRealTimers();
   });
-  const menu = (version: number) => (
+  const menu = (version: number, unread = 0) => (
     <NotificationsContext.Provider
       value={
         {
           version,
-          rows: [],
+          rows: Array.from({ length: unread }, () => ({ read_at: null })),
           loaded: true,
         } as unknown as NotificationsContextValue
       }
@@ -79,7 +79,7 @@ describe("the numbers in the menu", () => {
   );
   const settle = () => act(async () => vi.advanceTimersByTimeAsync(1000));
 
-  it("one read for the whole menu, again with the Inbox count, and the last numbers stay when it fails", async () => {
+  it("one read for the whole menu, again at once when the Inbox count changes, and the last numbers stay when it fails", async () => {
     rpc.mockResolvedValue({
       data: [{ place: "tasks", open_count: 3 }],
       error: null,
@@ -94,10 +94,35 @@ describe("the numbers in the menu", () => {
     expect(link).toHaveTextContent("Tasks3");
     expect(link).toHaveAccessibleDescription("3 waiting for you");
     rpc.mockResolvedValue({ data: null, error: { message: "down" } });
-    rerender(menu(2));
+    rerender(menu(2, 1));
     await settle();
     expect(rpc).toHaveBeenCalledTimes(2);
     expect(link).toHaveAccessibleDescription("3 waiting for you");
+  });
+
+  it("without news every 5 minutes, not every minute", async () => {
+    rpc.mockResolvedValue({ data: [], error: null });
+    const { rerender } = render(menu(1));
+    await settle();
+    // The notifications are read every minute.
+    for (let minute = 1; minute <= 10; minute += 1) {
+      await act(async () => vi.advanceTimersByTimeAsync(59_000));
+      rerender(menu(1 + minute));
+      await settle();
+    }
+    expect(rpc).toHaveBeenCalledTimes(3);
+  });
+
+  it("a read that failed is asked again with the next minute", async () => {
+    rpc.mockResolvedValueOnce({ data: null, error: { message: "down" } });
+    rpc.mockResolvedValue({ data: [], error: null });
+    const { rerender } = render(menu(1));
+    await settle();
+    rerender(menu(2));
+    await settle();
+    rerender(menu(3));
+    await settle();
+    expect(rpc).toHaveBeenCalledTimes(2);
   });
 
   it("shows nothing before the first answer, never a 0", async () => {

@@ -43,6 +43,43 @@ export function clearDraft(personId: string, id: string): void {
   storage()?.removeItem(keyOf(personId, id));
 }
 
+/**
+ * A correction that is not saved yet, with the version of the message it was
+ * begun on (its edited_at), so a draft that waited is not taken for one that
+ * knows a newer correction.
+ */
+export interface EditDraft {
+  text: string;
+  seen: string | null;
+}
+
+const editId = (messageId: string) => `edit:${messageId}`;
+const seenId = (messageId: string) => `edit-seen:${messageId}`;
+/** Never corrected: an empty draft is not kept. */
+const FIRST = "first";
+
+export function readEdit(
+  personId: string,
+  messageId: string,
+): EditDraft | null {
+  const text = readDraft(personId, editId(messageId));
+  const seen = readDraft(personId, seenId(messageId));
+  return text && seen ? { text, seen: seen === FIRST ? null : seen } : null;
+}
+
+export function writeEdit(
+  personId: string,
+  messageId: string,
+  draft: EditDraft | null,
+): void {
+  writeDraft(
+    personId,
+    seenId(messageId),
+    draft?.text.trim() ? (draft.seen ?? FIRST) : "",
+  );
+  writeDraft(personId, editId(messageId), draft?.text ?? "");
+}
+
 function removeDrafts(keep: (key: string) => boolean): void {
   const store = storage();
   if (!store) return;

@@ -14,21 +14,21 @@ Words used here:
 
 ## The order
 
-| Part | What                                       | Who                                          |
-| ---- | ------------------------------------------ | -------------------------------------------- |
-| 1    | Decide first                               | Founder                                      |
-| 2    | The production database                    | Founder or IT                                |
-| 3    | The web host and the panel's address       | Founder or IT; then wait for the DNS record  |
-| 4    | Google sign-in for production              | Workspace admin                              |
-| 5    | Keys for the server part                   | IT                                           |
-| 6    | GitHub                                     | IT                                           |
-| 7    | Backups                                    | Founder and IT                               |
-| 8    | The first deploy                           | Founder approves                             |
-| 9    | The first people and the first sign-in     | Founder, HR, IT                              |
-| 10   | Your data                                  | Business Head, HR, Finance, Account Managers |
-| 11   | Email, phone notifications and connections | IT, Ads lead                                 |
-| 12   | Go-live day                                | Founder                                      |
-| 13   | Day one and week one                       | IT, everyone                                 |
+| Part | What                                       | Who                                                   |
+| ---- | ------------------------------------------ | ----------------------------------------------------- |
+| 1    | Decide first                               | Founder                                               |
+| 2    | The production database                    | Founder or IT                                         |
+| 3    | The web host and the panel's address       | Founder or IT; then wait for the DNS record           |
+| 4    | Google sign-in for production              | Workspace admin                                       |
+| 5    | Keys for the server part                   | IT                                                    |
+| 6    | GitHub                                     | IT                                                    |
+| 7    | Backups                                    | Founder and IT                                        |
+| 8    | The first deploy                           | Founder approves                                      |
+| 9    | The first people and the first sign-in     | Founder, HR, IT                                       |
+| 10   | Your data                                  | Founder, Business Head, HR, Finance, Account Managers |
+| 11   | Email, phone notifications and connections | IT, Ads lead                                          |
+| 12   | Go-live day                                | Founder                                               |
+| 13   | Day one and week one                       | IT, everyone                                          |
 
 **Every part ends with "It worked when".** Do not go on before that is true.
 
@@ -73,9 +73,9 @@ Write the answers in `QUESTIONS.md`, or tell the coordinator.
 
 **What the panel cannot take over from before.** Read this before you plan the date:
 
-- **The SOW of a client you already have.** A SOW (the signed list of what we deliver each month) belongs to a deal in the panel, and no file loads one. A client loaded with its contract has invoices, renewals, ads, posts and reports, but **This month** on its page stays empty: "No signed SOW yet". TODO(user question): should a one-time load be built for these too?
-- **Payments** by file. `payments.csv` asks for the panel's own invoice id, which nobody has. Finance enters the payments of open invoices by hand.
-- **A contract of a client from before 2010**, or one without a number, is refused.
+- **A contract that began before 2010**, or one without a number, is refused.
+- **What was delivered before.** What clients have signed can be loaded, but it counts from the day of the load. Earlier months stay empty.
+- **A change of what a client signed, agreed after the load,** does not come from a file. It goes through a deal and its approval, like any new agreement.
 
 It worked when: the seven answers are written down, and somebody owns each of the parts below.
 
@@ -219,7 +219,7 @@ It worked when: **Edge Functions**, **Secrets** lists two names, Vault lists two
 
    Leave `PROD_DEPLOY` out until part 8. That one switches production deploys on.
 
-4. **The main branch is protected.** docs/11 step 4.5 did this. Check: **Settings**, **Rules**, **Rulesets**, `main` is **Active**, with **Require a pull request before merging** and the four checks. From now on `main` changes only through a pull request.
+4. **The main branch is protected.** docs/11 step 4.5 did this. Check: **Settings**, **Rules**, **Rulesets**, `main` is **Active**, with **Require a pull request before merging** and the seven checks that docs/11 step 4.5 names: web, spec, edge functions, and `Local Supabase` four times (the database tests, and the browser tests in three parts). If the list still has `Database tests and e2e against local Supabase`, take that one out: it no longer exists, and GitHub would wait for it for ever. From now on `main` changes only through a pull request.
    - The checks of a pull request keep their names. New: after a merge, the checks of `main` run inside **Deploy production**, no longer as a run of their own.
 
 It worked when: the environment `production` shows two reviewers, the branch `main` and five secrets, and **Variables** lists the five names. The first deploy checks all of it and names what is missing.
@@ -280,7 +280,7 @@ It worked when: the staging run is green, the drill is written into LOG.md, and 
 2. Add the repository variable `PROD_DEPLOY` with the value `on`.
 3. Make a pull request from `staging` into `main`, wait for the green checks, and merge it. This starts **Deploy production** under **Actions**.
    - While `PROD_DEPLOY` was not on, a merge into `main` ran only the checks. You can also start a deploy by hand: **Run workflow**, branch `main`.
-4. After the checks (about 30 minutes) comes **A person must approve, and nothing is missing**. If it is red, its lines name what is missing and the part of this page.
+4. After the checks comes **A person must approve, and nothing is missing**. If it is red, its lines name what is missing and the part of this page.
 5. GitHub then waits: **Review deployments**. The Founder or the Business Head opens the run, ticks `production`, and clicks **Approve and deploy**. Before you approve, read the list of changes in the pull request, and think of the day: not on a Friday evening, and not while monthly reports go out.
    - If two runs wait, reject the older one.
 6. What happens next, in this order: the database mark is checked; migrations; the reference lists (units, departments, services, settings, KPI and alert definitions, never any made-up data); the edge functions; the sign-in settings; a check of all settings; the app; smoke checks from outside.
@@ -344,34 +344,34 @@ Do not deploy in this time. If you must, run the line again afterwards.
 
 Use the files in `templates/import/` (its README explains the columns). In the panel: **Admin**, **Imports**, choose the **Sheet**, choose the **CSV file**, **Check file**, read the problems, correct the file, then **Apply**. Nothing is written until every row is right. Keep the filled files in the company's Drive, never in the repository.
 
-| Order | What                                             | Who                            | How                                                                                                                                                                                                               |
-| ----- | ------------------------------------------------ | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1     | The rules                                        | Founder, Business Head         | **Admin**, **Settings**: office hours, cut-off of the daily update, answer times, smallest amounts, time of the client report. Each says what it changes                                                          |
-| 2     | Holidays of the year                             | HR                             | `holidays.csv`, or **People**, **Holidays**, **Add a holiday**. **First**, because every due time that is worked out later skips these days, and due times that are set do not move                               |
-| 3     | Everyone who works here                          | Business Head                  | `people.csv`, at most 150 rows a file, managers above the people who report to them. Write `active` for people who already work here: they get no welcome email                                                   |
-| 4     | Private details                                  | HR only                        | `people_private.csv`. Never salary, bank, PAN or Aadhaar numbers                                                                                                                                                  |
-| 5     | Who leads which department and unit              | coordinator                    | the SQL below; for people who are already here no page sets it. Many alerts, all recurring work and the reviews depend on it                                                                                      |
-| 6     | What the Operations Head oversees                | Business Head                  | **Admin**, **People and roles**, the person, **Give more to oversee**                                                                                                                                             |
-| 7     | Brands                                           | Business Head                  | `brands.csv`, with their status and Account Manager. Check the file for doubles first: the panel does not compare names                                                                                           |
-| 8     | Who works on which brand                         | Business Head                  | `brand_members.csv`. Before the contracts: the other roles can do it only afterwards                                                                                                                              |
-| 9     | Contracts of clients you already have            | Business Head or Head of Sales | `contracts.csv`. Each needs its number, its status today and its end date, or no end date at all. Fees in rupees in the columns that end in `_inr`. Nobody gets a message                                         |
-| 10    | The services in those contracts                  | the same                       | `contract_services.csv`: the contract's number, the service, its fee. This opens the brand for the departments that work on it. If the services do not add up to the fee, the check says so; it does not stop you |
-| 11    | Client contacts, links, Drive folders            | Account Managers               | on each brand: **Add a contact**, **Add a link**. **Do not tick "Gets the daily report" yet**: once sending is on, that client gets an email every morning                                                        |
-| 12    | Open deals                                       | Sales Operations               | **Sales**, **New lead**, then move it to its stage                                                                                                                                                                |
-| 13    | Unpaid invoices and what was paid on them        | Finance                        | `invoices.csv` (the contract by its number), then each payment by hand: the invoice, **Record a payment**                                                                                                         |
-| 14    | People costs, if wanted                          | Finance or HR                  | `people_costs.csv`                                                                                                                                                                                                |
-| 15    | Ad accounts, social accounts, websites, creators | Team Leads                     | **Ads**, **Add an ad account**; **Content calendar**, **Social accounts**; **SEO**, **Add website**; **Influencers**, **New creator**. Caps and targets too                                                       |
-| 16    | Running tasks, projects and recurring work       | Team Leads                     | **Tasks**, **New task**; **AI and Tech**, **New project**; **Tasks**, **Recurring work**. Only what is really open                                                                                                |
-| 17    | KPI weights and targets                          | Founder, Business Head         | **KPIs**, **Targets and weights** (Q-22). A KPI counts once it has a weight, a target and a baseline; until then it says "Tracking only"                                                                          |
+| Order | What                                             | Who                                     | How                                                                                                                                                                                                                                                             |
+| ----- | ------------------------------------------------ | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | The rules                                        | Founder, Business Head                  | **Admin**, **Settings**: office hours, cut-off of the daily update, answer times, smallest amounts, time of the client report. Each says what it changes                                                                                                        |
+| 2     | Holidays of the year                             | HR, the Business Head or the Founder    | `holidays.csv`, or **People**, **Holidays**, **Add a holiday**. **First**, because every due time that is worked out later skips these days, and due times that are set do not move                                                                             |
+| 3     | Everyone who works here                          | **The Founder**                         | `people.csv`, at most 150 rows a file, managers above the people who report to them. Write `active` for people who already work here: they get no welcome email. Why the Founder: see below the table                                                           |
+| 4     | Private details                                  | HR only                                 | `people_private.csv`. Never salary, bank, PAN or Aadhaar numbers                                                                                                                                                                                                |
+| 5     | Who leads which department and unit              | Business Head or Founder                | **Admin**, **People and roles**, **Who leads what**. Go through every line that says nobody leads it. A lead comes from the department and is no employee or sales executive, so set the roles first. Alerts, handoffs, recurring work and reviews depend on it |
+| 6     | What the Operations Head oversees                | Business Head                           | **Admin**, **People and roles**, the person, **Give more to oversee**                                                                                                                                                                                           |
+| 7     | Brands                                           | Business Head                           | `brands.csv`, with their status and Account Manager. Check the file for doubles first: the panel does not compare names                                                                                                                                         |
+| 8     | Who works on which brand                         | Business Head                           | `brand_members.csv`. Before the contracts: the other roles can do it only afterwards                                                                                                                                                                            |
+| 9     | Contracts of clients you already have            | Business Head, Founder or Head of Sales | `contracts.csv`. Each needs its number, its status today and its end date, or no end date at all. Fees in rupees in the columns that end in `_inr`. Nobody gets a message                                                                                       |
+| 10    | The services in those contracts                  | the same                                | `contract_services.csv`: the contract's number, the service, its fee. This opens the brand for the departments that work on it. If the services do not add up to the fee, the check says so; it does not stop you                                               |
+| 11    | What those clients have signed                   | **Business Head or Founder only**       | `sows.csv`, one row for each contract: from, until, and the day it was signed. **Before the open deals**: while a client has a deal whose SOW is being agreed, it is refused. No prices in it, because the delivery teams read it                               |
+| 12    | What that is each month                          | the same                                | `sow_items.csv`, one row for each deliverable: the contract's number, the service, what, how many a month. The best day is the first of a month: only the days from the load on are due. Lines can be added for 30 days                                         |
+| 13    | Client contacts, links, Drive folders            | Account Managers                        | on each brand: **Add a contact**, **Add a link**. **Do not tick "Gets the daily report" yet**: once sending is on, that client gets an email every morning                                                                                                      |
+| 14    | Open deals                                       | Sales Operations                        | **Sales**, **New lead**, then move it to its stage                                                                                                                                                                                                              |
+| 15    | Unpaid invoices                                  | Finance                                 | `invoices.csv`: the client, the contract's number, and the invoice's own number. Also this month's invoices of the contracts you loaded: the panel asks for them only from next month on                                                                        |
+| 16    | What was paid on them                            | Finance                                 | `payments.csv`: the client and the invoice's number. A payment that is there already is refused. Read what the check asks before **Apply**, for example "more than is due"                                                                                      |
+| 17    | People costs, if wanted                          | Finance or HR                           | `people_costs.csv`                                                                                                                                                                                                                                              |
+| 18    | Ad accounts, social accounts, websites, creators | Team Leads                              | **Ads**, **Add an ad account**; **Content calendar**, **Social accounts**; **SEO**, **Add website**; **Influencers**, **New creator**. Caps and targets too                                                                                                     |
+| 19    | Running tasks, projects and recurring work       | Team Leads                              | **Tasks**, **New task**; **AI and Tech**, **New project**; **Tasks**, **Recurring work**. Only what is really open                                                                                                                                              |
+| 20    | KPI weights and targets                          | Founder, Business Head                  | **KPIs**, **Targets and weights** (Q-22). A KPI counts once it has a weight, a target and a baseline; until then it says "Tracking only"                                                                                                                        |
 
-A contract or a brand loaded wrongly: docs/runbook.md, A wrong import. The invoice for a loaded contract is asked for from the **next** month on.
+**Why the Founder loads the people.** Only the Founder makes somebody HR (Q-44). When the Business Head loads the file, everyone comes in, but whoever is HR in it starts as an Employee and waits: the Founder approves each one by hand under **Waiting for my decision**. When the Founder loads the file, nobody waits. The same holds for a second Founder or Business Head in the file: only the Founder can add them.
 
-Leads of departments and heads of units, one line each. `select code, name from public.departments;` and the same for `public.business_units` show the codes:
+**Each person sees only the sheets they can load.** If a sheet is not in the list, it is another person's job.
 
-```sql
-update public.departments d set lead_person_id = p.id from public.people p where d.code = '<department code>' and p.work_email = '<address>';
-update public.business_units u set head_person_id = p.id from public.people p where u.code = '<unit code>' and p.work_email = '<address>';
-```
+Something was loaded wrongly: docs/runbook.md, A wrong import.
 
 Then check. Every number should be 0, or you know why it is not:
 
@@ -382,12 +382,17 @@ union all select 'person without a manager', count(*) from public.people where m
 union all select 'client brand without an Account Manager', count(*) from public.brands where account_manager_id is null and kind = 'client'
 union all select 'active client brand without a running contract', count(*) from public.brands b where b.kind = 'client' and b.status = 'active'
   and not exists (select 1 from public.contracts c where c.brand_id = b.id and c.status in ('active', 'paused'))
+union all select 'running loaded contract without what the client signed', count(*) from public.contracts c where c.imported_on is not null
+  and c.status in ('active', 'paused') and not exists (select 1 from public.sows s where s.contract_id = c.id)
+union all select 'signed list without a line', count(*) from public.sows s where s.imported_on is not null
+  and not exists (select 1 from public.sow_items i where i.sow_id = s.id)
+union all select 'person who waits for the Founder to become HR', count(*) from public.setup_requests where kind::text = 'hr_role' and status::text = 'pending'
 union all select 'import that failed or waits', count(*) from public.imports where status::text not in ('applied', 'cancelled');
 ```
 
 Run **Backup** for `production` now, and every evening while data is being entered.
 
-It worked when: the check above holds no surprise, **Billing**, **Renewals** shows the contracts, and two Account Managers say that their brands are right.
+It worked when: the check above holds no surprise, **Billing**, **Renewals** shows the contracts, **This month** on two brands shows what the client signed, and their Account Managers say that it is right.
 
 ## Part 11. Email, phone notifications and connections
 

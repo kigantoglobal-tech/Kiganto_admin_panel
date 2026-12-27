@@ -16,7 +16,7 @@ Read [For everyone](everyone.md) first. You are the bridge between a client and 
 
 **4. Health.** On each brand, **Review health**: green, amber or red. Amber and red need a reason that everyone on the brand reads. After 8 days it says "not reviewed".
 
-**5. The brand's page.** **Overview**: contacts, people (**Add a person**), **Edit the brand** with its **Status**. **Files and links**. **Work**: who did what on your brand. **History** is the story for whoever comes after you.
+**5. The brand's page.** **Overview**: contacts, people (**Add a person**), **Edit the brand** with its **Status** (a client leaves: the Head of Sales ends the contracts first, then you change the status). **Files and links**. **Work**: who did what on your brand. **History** is the story for whoever comes after you.
 
 ## Every month
 

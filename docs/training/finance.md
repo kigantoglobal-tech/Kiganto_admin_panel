@@ -14,7 +14,7 @@ Read [For everyone](everyone.md) first. You keep invoices and payments right.
 
 **3. The invoices, by the 5th.** **Billing**, **To send** lists every contract without an invoice for the month. **Add invoice**: contract or brand, kind, month, dates, amount and GST in rupees, for example 1,25,000. When it has gone to the client, **Mark sent**; the Account Manager can do that too.
 
-**4. Check the contracts.** **Renewals** shows what ends soon. On a brand's **Billing** tab you see running, paused and ended contracts and their **History**. A paused contract asks for no invoice. The month of the last day is still invoiced.
+**4. Check the contracts.** **Renewals** shows what ends soon. On a brand's **Billing** tab you see running, paused and ended contracts and their **History**. A paused contract asks for no invoice. When a contract ends, the month of its last day is still invoiced, also when the client has left: **To send** keeps it in the list until it is sent.
 
 ## When it comes
 
@@ -22,7 +22,7 @@ Read [For everyone](everyone.md) first. You keep invoices and payments right.
 
 **6. A contract from before the panel** has a wrong GST rate or payment terms: on the brand's **Billing** tab, **Contracts without a deal**, you correct number, GST and days to pay.
 
-**7. Many invoices at once.** **Imports**, `invoices.csv`: the contract is named by its number. **Check file** first; nothing is written until every row is right. Also `people_costs.csv`. Payments are quicker by hand, because the payments file wants the panel's own invoice number.
+**7. Many invoices at once.** **Imports**, `invoices.csv`: the contract is named by its number. **Check file** first; nothing is written until every row is right. Then `payments.csv`: the client and the invoice's number. A payment that is there already is refused. When the check asks something, such as "more than is due", look before **Apply**. Also `people_costs.csv`.
 
 **Never enter** card numbers, bank account numbers or PAN. A UTR is fine.
 

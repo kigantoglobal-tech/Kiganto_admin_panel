@@ -132,6 +132,7 @@ An exit closes the account for good. Bringing someone back needs two things: the
 4. Un-suspend the Google Workspace account.
 5. Check with the query for one person (Sign-in does not work): `active`, `exit_on` empty, `banned_until` empty. Then the person signs in.
 6. Their old brands and projects do **not** come back by themselves: a Team Lead adds them again.
+7. **Somebody who comes back as HR:** when the Business Head or HR brings them back, they are an Employee until the Founder approves (Q-44). When the Founder brings them back, they are HR at once.
 
 ## A Google address was changed
 
@@ -258,6 +259,7 @@ If it says the jobs run only on staging or production, the mark `app.environment
 | `threads-auto-resolve`                                                                                | every hour                                | catches up                                                                                                                                                                                                                 |
 | `revoke-exited-sessions`                                                                              | every hour                                | access has ended anyway; by hand `select * from public.revoke_exited_sessions();`                                                                                                                                          |
 | `setup-welcome`                                                                                       | 9:00                                      | catches up: `select setup.send_due_welcomes();`                                                                                                                                                                            |
+| `tasks-recurring`                                                                                     | 0:15                                      | no new recurring tasks that night. Catches up the next night, and no task is made twice; by hand `select tasks.create_recurring();`                                                                                        |
 | `contracts-end`                                                                                       | 0:05                                      | a contract whose last day is over still says "active", so its fee still counts. By hand `select private.end_due_contracts();`. A warning "contract ... was not ended" names one that is stuck: the coordinator             |
 | `deliverables-open-month`                                                                             | 0:30                                      | on the 1st **This month** stays empty. Catches up the next night; by hand `select deliverables.open_month();`                                                                                                              |
 | `kpi-compute`                                                                                         | 1:00                                      | yesterday's numbers are missing; the pages say so. By hand `select kpi.compute_all();`, a few minutes. One KPI that fails does not stop the others: `select day, failures from kpi.runs order by started_at desc limit 3;` |
@@ -269,13 +271,6 @@ If it says the jobs run only on staging or production, the mark `app.environment
 | `monthly-reports`                                                                                     | 6:11                                      | on the 1st no drafts. Catches up until the 5th; by hand `select private.monthly_reports_tick();`                                                                                                                           |
 | `client-reports`                                                                                      | every 5 minutes                           | Client reports                                                                                                                                                                                                             |
 | `sync-calendar`                                                                                       | every 15 minutes                          | clashes with Google times are not seen; catches up                                                                                                                                                                         |
-
-**Recurring work has no job yet.** The page **Recurring work** says "tonight", but no migration starts `tasks.create_recurring()` (seen 27 December 2026; reported to the coordinator). Until it is in the code, IT can start it once. It then runs at 0:15 every night, and is safe to repeat because no task is made twice:
-
-```sql
-select tasks.create_recurring();
-select cron.schedule('kiganto-tasks-recurring', '45 18 * * *', 'select tasks.create_recurring()');
-```
 
 The list of runs grows by some thousand rows a day. When the database gets large, IT may delete runs older than 30 days: `delete from cron.job_run_details where start_time < now() - interval '30 days';` That is a log, not company data.
 
@@ -371,9 +366,9 @@ The daily report goes out by itself at the time in **Settings** (7:30), about th
 
 ## A wrong import
 
-The order of a first load, holidays before people, contracts before their services, is in docs/12 part 10. A file in the wrong order is refused, not half loaded.
+The order of a first load (holidays, people, brands, contracts, their services, what the clients signed, invoices, payments) is in docs/12 part 10. A file in the wrong order is refused, not half loaded.
 
-An import writes all its rows or none. There is no "undo" button, because people may already have worked on the rows.
+An import writes all its rows or none. There is no "undo" button, because people may already have worked on the rows. One exception: what a client signed (`sows.csv`), see 3.
 
 1. Look: which one was it?
 
@@ -391,7 +386,7 @@ An import writes all its rows or none. There is no "undo" button, because people
    where a.actor_id = i.created_by and a.at between i.applied_at - interval '1 minute' and i.applied_at order by a.id;
    ```
 
-3. **A few rows:** correct them in the panel. Nothing is deleted there; use the way each page offers: invoice **Void**, payment **Cancel payment**, brand member **Last day**, contact or link **Archive**, deal **Lost**, a person who never existed: Someone leaves today. **A holiday:** **Remove from the list**, a passed one for 7 days after it was added. **A contract from before the panel:** on the brand's **Billing** tab, **Contracts without a deal**: the Business Head and the Head of Sales correct number, dates and fees, Finance number, GST and days to pay. A contract that should not be there: **End contract**.
+3. **A few rows:** correct them in the panel. Nothing is deleted there; use the way each page offers: invoice **Void**, payment **Cancel payment**, brand member **Last day**, contact or link **Archive**, deal **Lost**, a person who never existed: Someone leaves today. **A holiday:** **Remove from the list**, a passed one for 7 days after it was added. **A contract from before the panel:** on the brand's **Billing** tab, **Contracts without a deal**: the Business Head and the Head of Sales correct number, dates and fees, Finance number, GST and days to pay. A contract that should not be there: **End contract**. **What a client signed** (`sows.csv`, `sow_items.csv`): the Business Head or the Founder, on the client's page, **This month**, **End it or take it back**, tick **It was loaded wrongly: take it back**. That works for 30 days and only while nothing was delivered on it; then load the right file. Later: give it a **Last day** there.
 4. **Many rows, noticed at once, before anyone worked on them:** talk to the coordinator, who writes the correction as a reviewed script. **Cannot be undone:** the Founder says yes; make a backup first.
 5. **Everything is wrong and nothing else happened since:** Restore, to the last backup before the import. All work since that backup is lost for everyone, so this is only for the days before go-live.
 
@@ -673,8 +668,11 @@ Not faults: this is how the panel works today (27 December 2026).
 
 **Work and people**
 
-- Recurring tasks go to the lead of the department, without a brand, a brief or a reviewer. They need one line of SQL first (Background jobs).
-- The lead of a department and the head of a unit can be set in the panel only for a new joiner. For somebody who is already here: the SQL in docs/12 part 10.
+- Recurring tasks go to the lead of the department, without a brand, a brief or a reviewer. A department that the Founder leads gets none.
+- A department without a lead gets no weekly summary, no recurring work, and its handoffs reach nobody who can answer. **Admin**, **People and roles**, **Who leads what** names each one.
+- A department may be led by somebody who is not a Team Lead, such as HR for HR. The weekly summary is asked of Team Leads only.
+- The person who waits to become HR gets no message while they wait. **People and roles** says so.
+- A request about the Business Head can be opened by the Founder only, in every list, search and number of the panel. Two limits: whoever holds the database itself (IT in Supabase, or whoever opens a backup) could still read it, so nobody opens the table of HR requests there without the Founder's yes. And it needs a Founder who can sign in; if requests to HR are switched off under **Settings**, this one cannot be sent in the panel either.
 - No message is sent for performance reviews: not when one starts, not when one is due, not when one is shared.
 - On notice and on leave show only to HR, the Founder and the Business Head on the pages. Somebody with technical knowledge can still read the status through the database's public door.
 - Two holidays on the same day are not possible. A changed holiday does not move due times that are already set.
@@ -682,10 +680,11 @@ Not faults: this is how the panel works today (27 December 2026).
 
 **Clients and money**
 
-- A client loaded from before the panel has a contract, but no SOW and so no planned deliverables.
-- Ending or pausing a contract tells nobody. It shows on the brand's **Billing** tab only.
-- The invoice for the month of a contract's last day is asked for in full.
-- An ended contract can be reopened for 7 days; later a new one is needed.
+- What a client signed before the panel counts from the day it was loaded. Earlier months stay empty. It ends with its contract and rests while that is paused; what was signed on a deal in the panel does neither: it follows the client's own status.
+- Ending or pausing a contract tells nobody. It shows on the brand's **Billing** tab only. A pause cannot be planned ahead.
+- The invoice for the month of a contract's last day is asked for in full, also when the client has left by then. A contract that ended during a pause owes none.
+- **A client who leaves: end the contracts first**, then set the client's **Status**. A client set to paused or churned while a contract runs without an agreed end is asked for no more invoices.
+- An ended contract can be reopened for 7 days; later a new one is needed. An end date that is typed on a form takes a planned end back.
 - A due date that was wrong and noticed after its day still counts as missed in the KPIs.
 - An ad account that is not in rupees shows counts, but no amounts.
 

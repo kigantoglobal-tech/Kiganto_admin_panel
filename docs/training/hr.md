@@ -6,7 +6,7 @@ Read [For everyone](everyone.md) first. You look after people: joining, details,
 
 ## Every day
 
-**1. Requests.** **People**, **HR requests**: **Start**, then **Mark answered**. The Business Head and the Founder can read them too. **People**, **Leave**: the manager decides; you step in when nobody else can. Balances are in HRMS.
+**1. Requests.** **People**, **HR requests**: **Start**, then **Mark answered**. The Business Head and the Founder can read them too. A request about the Business Head goes to the Founder only; you see it only if the Founder gives it to you. **People**, **Leave**: the manager decides; you step in when nobody else can. Balances are in HRMS.
 
 **2. Joiners.** **People**, **Joiners**: who has not signed in, whose papers are missing.
 
@@ -14,9 +14,9 @@ Read [For everyone](everyone.md) first. You look after people: joining, details,
 
 **3. A new colleague.** IT makes the Google account first. **New joiner**: address, name, role, department, manager, first week. It saves as a draft. **Create**, or **Send for approval** when the role needs the Business Head or the Founder. Welcome email, first steps and checklist come by themselves. Later: the person, **Private details**, tick **All joining documents are received**.
 
-**4. A change of role, department or manager.** **Admin**, **People and roles**, **Save role and place**. Access follows at once.
+**4. A change of role, department or manager.** **Admin**, **People and roles**, **Save role and place**. Access follows at once. One exception: **somebody becomes HR only when the Founder has approved**, whoever asks for it, because HR reads everyone's private details. Until then they keep the role they had (somebody new is an Employee). The page says that they wait.
 
-**5. Somebody leaves.** **Handover** first: tick, choose who takes it, **Check**, **Hand over**. Then **People and roles**, **Set the last working day**: access ends that night. Already gone: **They have already left: end their access now**. Tell IT to close the Google account. They come back: **They work here again**.
+**5. Somebody leaves.** **Handover** first: tick, choose who takes it, **Check**, **Hand over**. Then **People and roles**, **Set the last working day**: access ends that night. Already gone: **They have already left: end their access now**. Tell IT to close the Google account. They come back: **They work here again**. **Who leads what** shows departments without a lead; the Business Head or the Founder sets it.
 
 ## Every quarter and year
 

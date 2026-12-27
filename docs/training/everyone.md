@@ -45,7 +45,7 @@ An alert means: something is late or wrong, and you can fix it. It opens in a wi
 
 ## Your daily update
 
-Everyone but the Founder and the Business Head, on each working day, before **7:00 pm** (reminder at 6:00 pm).
+Everyone but the Founder, the Business Head and the Portal Admin, on each working day, before **7:00 pm** (reminder at 6:00 pm).
 
 **Updates**, or **Write today's update** on Home. Fill **Completed**, **In progress**, **Pending** and **Tomorrow**; tick **No blocker** or say what blocks you. **Submit update**. **Keep as draft** does not count as submitted. Your managers read it; HR sees only whether it came. On leave and on holidays nothing is due.
 
@@ -57,7 +57,11 @@ On the phone, open the panel and sign in. iPhone: first the share button, **Add 
 
 - **People**, **Leave**, **Ask for leave**. Your manager decides; your team sees only that you are away. Then **Delegation**, **Set up cover**: who takes your remarks, alerts and approvals meanwhile.
 - **People**, **Holidays**: the list of the year. **People**, **Policies**: read, then **I have read it**.
-- **People**, **HR requests**, **Ask HR**: HR, the Business Head and the Founder read it.
+- **People**, **HR requests**, **Ask HR**: a question, a problem, a complaint. The form first asks **Who reads it?**
+
+## If it is about the Business Head
+
+Choose **This is about the Business Head. Only the Founder will read it.** Then only you and the Founder can open it in the panel. HR and the Business Head do not see it in any list, number or search. The Founder answers. You cannot change the choice after sending. The Founder may give it to HR later, for example when HR has to act, and you are told if that happens. For everything else choose **HR, the Business Head and the Founder read it.**
 
 ## Your numbers and your review
 

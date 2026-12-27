@@ -133,3 +133,39 @@ prettier --check (without web's plugin) all files of this task: clean. Older scr
 labels                                 every bold screen word on the training pages found in web/src or in the names of the alert rules
 links, and places named in the runbook none broken
 ```
+
+# Part three (2026-12-27): the last changes of the panel
+
+On 9e0164eb. Read in `p2-t11` at 37e237e3 (everything joined), which was not changed. Documents only, nothing committed. Where this part says something else than the parts before, this part holds. The pages are right once p2-t11 is merged.
+
+## Changed
+
+| Subject | Where |
+|---|---|
+| Recurring work runs by itself at 0:15: the stopgap is gone, the job is in the table | runbook, Background jobs and Known limits; team_lead |
+| **Who leads what** instead of SQL | docs/12 part 10; founder, business_head, hr, start-here |
+| What existing clients have signed: `sows.csv`, `sow_items.csv`, only the Founder and the Business Head; taking it back, ending it | docs/12 parts 1 and 10; runbook, A wrong import and Known limits; business_head, sales_head |
+| `payments.csv` by client and invoice number | docs/12 parts 1 and 10; finance |
+| The Portal Admin owes no daily update; each person sees only their own sheets | portal_admin, everyone, start-here; docs/12 |
+| Ending a contract before the client's status; the invoice of the last month | runbook, Known limits; business_head, sales_head, account_manager, finance |
+| The Founder approves whom the Business Head makes HR (Q-44) | founder, business_head, hr; docs/12 part 10; runbook, Re-hiring someone |
+| A request about the Business Head goes to the Founder only (Q-45) | everyone, hr, founder, business_head, start-here; runbook, Known limits |
+| Seven checks on `main`, and that the old fourth one must be taken out of the rule | docs/12 part 6 |
+
+**Order of the load:** settings, holidays, people, private details, leads, what the Operations Head oversees, brands, people on brands, contracts, their services, what the clients signed, its lines, contacts, open deals, invoices, payments, the rest. What clients signed comes before the open deals, because it is refused while the client has a deal whose SOW is being agreed. **The Founder loads `people.csv`:** then nobody who is HR in it waits.
+
+The check at the end of part 10 has three lines more: running loaded contracts without what the client signed, signed lists without a line, and people who wait to become HR. As before, no SQL was run.
+
+## To know
+
+- A request that only the Founder reads is closed in the panel, but whoever holds the database (IT in Supabase) or opens a backup could still read it. The runbook says so and forbids it without the Founder's yes. everyone.md says "in the panel" for that reason.
+- docs/11 on this branch still names four checks; p2-t11 has the seven. Take its file at the merge.
+- Faults 1 to 7 of part two are solved in p2-t11. Fault 8 stays: a deploy to staging puts the role profiles back.
+- Still open for the user: a copy of uploaded files, Sentry, the retention periods (Q-30), and the questions in the reports of loose ends A and C.
+
+## Checks
+
+```
+node --test scripts/                     tests 72, pass 72, fail 0
+prettier --check                         docs/12, runbook, training: clean
+```

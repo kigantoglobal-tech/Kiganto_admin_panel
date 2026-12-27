@@ -1,6 +1,6 @@
 # Portal Admin (IT)
 
-Read [For everyone](everyone.md) first. You keep the panel running: connections, sign-in, files. You see no clients, deals or work, on purpose. Your big book is [the runbook](../runbook.md).
+Read [For everyone](everyone.md) first. You keep the panel running: connections, sign-in, files. You see no clients, deals or work, on purpose, and you write no daily update. Your big book is [the runbook](../runbook.md).
 
 **Your Home:** **My tasks**, **My open alerts**, **Portal tools** (**Integration health**, **Sync runs**, **Open imports**), **People to set up** (never signed in, or without a department).
 
@@ -18,7 +18,7 @@ Read [For everyone](everyone.md) first. You keep the panel running: connections,
 
 **5. Who changed what?** **Admin**, **Audit log**: search a record, a person, a day. You see settings and people, not business records.
 
-**6. Settings.** You read **Settings** and **Alert rules**. The Founder and the Business Head change the business ones. **Role profiles**: which home page a role gets.
+**6. Basic lists and settings.** **Imports** offers you units, departments, sectors, services and sign-in domains; everything else is loaded by the people it belongs to. You read **Settings** and **Alert rules**. The Founder and the Business Head change the business ones. **Role profiles**: which home page a role gets.
 
 ## Every week and quarter
 
@@ -34,4 +34,4 @@ Read [For everyone](everyone.md) first. You keep the panel running: connections,
 
 ## Alerts you may get
 
-**Data out of date**: the runbook. **Ad account disconnected**: the key was refused; replace it in Vault. Only one client's account? Then the Account Manager asks the client. **Daily update missing**: your role writes none. Ask HR to untick **Must send a daily update** on your record.
+**Data out of date**: the runbook. **Ad account disconnected**: the key was refused; replace it in Vault. Only one client's account? Then the Account Manager asks the client.

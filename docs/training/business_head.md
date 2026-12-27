@@ -16,13 +16,15 @@ Read [For everyone](everyone.md) first; you owe no daily update. You see and may
 
 **4. Weekly summaries** (Monday 11:00) and **Billing**: **To send**, **Unpaid**.
 
-**5. People.** A joiner sheet: **Approve and create**. A requisition: **Approve** or **Decline**. **Admin**, **People and roles**: role, department, manager, **Set the last working day**.
+**5. People.** A joiner sheet: **Approve and create**. A requisition: **Approve** or **Decline**. **Admin**, **People and roles**: role, department, manager, **Set the last working day**, and **Who leads what**: the lead of each department and the head of each unit.
+
+**Making somebody HR needs the Founder's approval**, because HR reads everyone's private details. You choose the role as always; the person keeps the role they had until the Founder has approved, and you are told. **Take back the HR role** if you change your mind.
 
 ## When it comes
 
-**6. A contract ends or pauses.** On the brand's **Billing** tab: **End contract**, **Pause contract**, **Resume contract**, with a day and a reason. The client's **Status** is separate: **Edit the brand**. On notice, deliverables stop after the last day of the contracts; paused or churned, at once.
+**6. A contract ends or pauses.** On the brand's **Billing** tab: **End contract**, **Pause contract**, **Resume contract**, with a day and a reason. The client's **Status** is separate: **Edit the brand**. **When a client leaves, end the contracts first**, then change the status: only then is every invoice up to the last day still asked for.
 
-**7. Many at once.** **Admin**, **Imports**: people, brands, people on brands, contracts and their services.
+**7. Many at once.** **Admin**, **Imports**: people, brands, people on brands, contracts, their services, and what existing clients have signed (`sows.csv`, `sow_items.csv`; only you and the Founder). At the first load the Founder loads the people, so that new HR people do not wait.
 
 **8. Targets, rules and reviews.** **KPIs**, **Targets and weights**. **Admin**, **Settings** and **Alert rules**. **People**, **Reviews**, **Reviews to write** for whoever reports to you.
 
@@ -30,12 +32,14 @@ You are the Founder's backup for deploys and data requests ([the runbook](../run
 
 ## What you cannot do, and who can
 
-|                                                            | Who         |
-| ---------------------------------------------------------- | ----------- |
-| Make somebody Founder or Business Head                     | the Founder |
-| Your own leave, role or review                             | the Founder |
-| Read private details of staff                              | HR          |
-| Change the audit log, delete a record, change a signed SOW | nobody      |
+|                                                            | Who                                                                                    |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Make somebody Founder or Business Head                     | the Founder                                                                            |
+| Your own leave, role or review                             | the Founder                                                                            |
+| Make somebody HR without approval                          | the Founder approves                                                                   |
+| Read a request about the Business Head                     | only the Founder. You see that nowhere, by design: people must be able to write freely |
+| Read private details of staff                              | HR                                                                                     |
+| Change the audit log, delete a record, change a signed SOW | nobody                                                                                 |
 
 ## Alerts you may get
 

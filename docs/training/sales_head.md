@@ -20,13 +20,13 @@ Read [For everyone](everyone.md) first. You see every deal and every brand with 
 
 **5. A new contract.** On the deal, **Add a contract**, then its services. After signing, **Mark contract as signed**. A fee, price model or date that differs from the approved SOW stops the deal before onboarding, on purpose.
 
-**6. A contract ends, pauses or goes on.** On the brand's **Billing** tab: **End contract**, **Pause contract**, **Resume contract**, with a day and a reason. Ended by mistake: **Reopen contract**, for 7 days. The client's own **Status** is separate: **Edit the brand**.
+**6. A contract ends, pauses or goes on.** On the brand's **Billing** tab: **End contract**, **Pause contract**, **Resume contract**, with a day and a reason. Ended by mistake: **Reopen contract**, for 7 days. The client's own **Status** is separate: **Edit the brand**. **When a client leaves, end the contracts first**, then change the status: only then is every invoice up to the last day still asked for.
 
 **7. A client changes hands.** On the brand, **Edit the brand**, **Account Manager**. The old one no longer sees it, unless they are on the brand.
 
 **8. Reviews.** **People**, **Reviews**, **Reviews to write**, for the people who report to you.
 
-Contracts from before the panel are loaded once: **Imports**, `contracts.csv`, then `contract_services.csv`.
+Contracts from before the panel are loaded once: **Imports**, `contracts.csv`, then `contract_services.csv`. What those clients have signed is loaded by the Business Head or the Founder.
 
 ## What you cannot do, and who can
 

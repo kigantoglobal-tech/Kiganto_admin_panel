@@ -26,7 +26,13 @@ You get a message whenever the amount of a deal changes or is below our minimum.
 
 **7. Reviews.** **People**, **Reviews**: you review the Business Head and whoever reports to you.
 
-**8. The rules.** **Admin**: **Settings** (times, minimums), **Alert rules** (limits, who is told, on or off), **People and roles**, **Audit log** (who changed what). Only you make somebody Founder or Business Head.
+**8. The rules.** **Admin**: **Settings** (times, minimums), **Alert rules** (limits, who is told, on or off), **People and roles** with **Who leads what**, **Audit log** (who changed what). Only you make somebody Founder or Business Head.
+
+## Two things only you can do
+
+**9. Approve a new HR person.** HR reads everyone's private details, so when the Business Head makes somebody HR, it waits for you: **Waiting for my decision**, **Approve** or **Decline** with a reason. Until then the person keeps the role they had. Nobody can approve in your place, not even whoever covers for you. If you give the role yourself, it holds at once.
+
+**10. Requests about the Business Head.** People can write to you alone: **People**, **HR requests**. The message in your bell names nobody and says nothing of the content. Answer it with **Start** and **Mark answered**. **Give it to HR** only when HR has to act: from then on HR and the Business Head read all of it, it cannot be taken back, and the person is told.
 
 Also yours: each deploy to production (docs/12, part 8), requests about personal data, and everything that cannot be undone ([the runbook](../runbook.md)).
 

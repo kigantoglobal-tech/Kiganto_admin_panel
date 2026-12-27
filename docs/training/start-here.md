@@ -15,32 +15,33 @@ What it does **not** do: it does not change anything in Ads Manager or Google Ad
 
 ## Who does what in the first week
 
-| Who                                 | Day one                                                                                 | During the week                                                              |
-| ----------------------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| **Everyone**                        | sign in, **Get started** on Home, phone notifications on, first daily update            | the daily update before 7:00 pm; look at **Inbox** twice a day               |
-| **Founder**                         | goes through the go-live list with IT (docs/12, part 12)                                | **Decisions**, SOWs to approve, weights and targets of the KPIs              |
-| **Business Head**                   | checks **People and roles**: does everyone have the right role, department and manager? | contracts of clients from before; decisions; red brands                      |
-| **HR**                              | who has not signed in? (**People**)                                                     | leave requests, joiners, the holiday list                                    |
-| **Portal Admin (IT)**               | the morning look: **Sync runs**, **Integrations**, the backup                           | sign-in problems, connections                                                |
-| **Head of Sales, Sales Operations** | every lead has an owner                                                                 | open deals have a next step and a date                                       |
-| **Account Managers**                | contacts and links on each brand, **Review health**                                     | client issues, invoices, the first monthly report                            |
-| **Team Leads**                      | who submitted? what is blocked?                                                         | running tasks entered, recurring work set up, weekly summary by Monday 11:00 |
-| **Finance**                         | unpaid invoices are in                                                                  | **To send** by the 5th                                                       |
+| Who                                 | Day one                                                                                                                                | During the week                                                                  |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| **Everyone**                        | sign in, **Get started** on Home, phone notifications on, first daily update (not the Founder, the Business Head and the Portal Admin) | the daily update before 7:00 pm; look at **Inbox** twice a day                   |
+| **Founder**                         | goes through the go-live list with IT (docs/12, part 12); approves who becomes HR                                                      | **Decisions**, SOWs to approve, weights and targets of the KPIs                  |
+| **Business Head**                   | checks **People and roles**: the right role, department and manager for everyone, and **Who leads what**                               | what existing clients have signed is right on their pages; decisions; red brands |
+| **HR**                              | who has not signed in? (**People**)                                                                                                    | leave requests, joiners, the holiday list                                        |
+| **Portal Admin (IT)**               | the morning look: **Sync runs**, **Integrations**, the backup                                                                          | sign-in problems, connections                                                    |
+| **Head of Sales, Sales Operations** | every lead has an owner                                                                                                                | open deals have a next step and a date                                           |
+| **Account Managers**                | contacts and links on each brand, **Review health**                                                                                    | client issues, invoices, the first monthly report                                |
+| **Team Leads**                      | who submitted? what is blocked?                                                                                                        | running tasks entered, recurring work set up, weekly summary by Monday 11:00     |
+| **Finance**                         | unpaid invoices are in                                                                                                                 | **To send** by the 5th                                                           |
 
 In the first days there will be many alerts about old dates. That is normal. Correct the date, not the rule.
 
 ## Something is wrong: where to look
 
-| You see                                     | Look here                                                                |
-| ------------------------------------------- | ------------------------------------------------------------------------ |
-| "This account cannot sign in to Kiganto OS" | right Google account? Then HR: are you in **People**, with this address? |
-| "You do not have access"                    | **Request access** on that page                                          |
-| A wrong number                              | click it: it shows what was counted. Then a remark on it                 |
-| "Data incomplete", "Not measured yet"       | something was not filled in; the KPI's page says what it reads           |
-| Old numbers on ads, posts or SEO            | the Portal Admin, **Sync runs**                                          |
-| No emails, no phone notifications           | **Settings** first, then the Portal Admin                                |
-| A page says it could not be loaded          | wait a minute, reload once; then a remark on the page                    |
-| Nothing works for anyone                    | IT, with [the runbook](../runbook.md)                                    |
+| You see                                     | Look here                                                                      |
+| ------------------------------------------- | ------------------------------------------------------------------------------ |
+| "This account cannot sign in to Kiganto OS" | right Google account? Then HR: are you in **People**, with this address?       |
+| "You do not have access"                    | **Request access** on that page                                                |
+| A wrong number                              | click it: it shows what was counted. Then a remark on it                       |
+| "Data incomplete", "Not measured yet"       | something was not filled in; the KPI's page says what it reads                 |
+| Old numbers on ads, posts or SEO            | the Portal Admin, **Sync runs**                                                |
+| No emails, no phone notifications           | **Settings** first, then the Portal Admin                                      |
+| Something about the Business Head is wrong  | **People**, **HR requests**, **Ask HR**: choose that only the Founder reads it |
+| A page says it could not be loaded          | wait a minute, reload once; then a remark on the page                          |
+| Nothing works for anyone                    | IT, with [the runbook](../runbook.md)                                          |
 
 ## Which paper for whom
 

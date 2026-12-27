@@ -157,11 +157,25 @@ export function checkRealtime(rt) {
     : { ok: false, lines: [`FAIL realtime private_only is ${JSON.stringify(rt?.private_only)}, want true (Realtime settings, Allow public access off)`] };
 }
 
+/** Rows in one answer, as in supabase/config.jsonc. web/src/lib/supabase/read-all.ts reads in parts of this size. */
+export const MAX_ROWS = 1000;
+
 export function checkPostgrest(pg) {
   const got = String(pg?.db_schema ?? "").split(",").map((s) => s.trim()).filter(Boolean).sort();
-  return got.join(",") === "graphql_public,public"
-    ? { ok: true, lines: ["ok   api exposed schemas are public, graphql_public"] }
-    : { ok: false, lines: [`FAIL api exposed schemas are ${JSON.stringify(got)}, want public and graphql_public only (P1-T07 M-2)`] };
+  const schemas = got.join(",") === "graphql_public,public";
+  // Fewer: long lists would lose rows without a word. More: one request could take a whole table.
+  const rows = pg?.max_rows === MAX_ROWS;
+  return {
+    ok: schemas && rows,
+    lines: [
+      schemas
+        ? "ok   api exposed schemas are public, graphql_public"
+        : `FAIL api exposed schemas are ${JSON.stringify(got)}, want public and graphql_public only (P1-T07 M-2)`,
+      rows
+        ? `ok   api max_rows = ${MAX_ROWS}`
+        : `FAIL api max_rows is ${JSON.stringify(pg?.max_rows)}, want ${MAX_ROWS} (Data API settings, Max rows)`,
+    ],
+  };
 }
 
 const HEX64 = /^[0-9a-f]{64}$/i;

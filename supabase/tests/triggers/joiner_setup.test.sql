@@ -96,7 +96,7 @@ select is(
 select is(
   array(select t.tgname::text from pg_trigger t where t.tgrelid = 'public.setup_requests'::regclass and not t.tgisinternal
           and t.tgname like 'setup_requests_%' order by t.tgname),
-  '{setup_requests_30_rules,setup_requests_40_tell}'::text[],
+  '{setup_requests_10_hr_role,setup_requests_30_rules,setup_requests_40_tell}'::text[],
   'setup_requests: the role-fit rules (every writer) and the approver''s notification');
 select ok(not has_function_privilege('authenticated', 'setup.strip_private(jsonb)', 'execute')
           and not has_function_privilege('authenticated', 'setup.apply_request(uuid)', 'execute')

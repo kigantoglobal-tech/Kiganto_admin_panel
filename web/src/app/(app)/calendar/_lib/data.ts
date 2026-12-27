@@ -8,6 +8,7 @@ import { addDays } from "@/app/(app)/updates/_lib/dates";
 import type { Me } from "@/lib/auth/me";
 import { requireMe } from "@/lib/auth/require-me";
 import type { AppRole, EnumValue } from "@/lib/enums";
+import { readAll } from "@/lib/supabase/read-all";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -246,12 +247,15 @@ export async function loadOpportunityOptions(): Promise<
 > {
   await requireMe();
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("opportunities")
-    .select("id, code, company_name")
-    .order("company_name")
-    .limit(500);
-  return (data ?? []).map((o) => ({
+  const found = await readAll((from, to) =>
+    supabase
+      .from("opportunities")
+      .select("id, code, company_name")
+      .order("company_name")
+      .order("id")
+      .range(from, to),
+  );
+  return (found?.rows ?? []).map((o) => ({
     id: o.id,
     label: `${o.company_name} (${o.code})`,
   }));

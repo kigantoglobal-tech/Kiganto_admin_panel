@@ -7,7 +7,7 @@
 --   6  the departments and units side by side, home_kpis, and the delivery column of /brands
 -- Fixtures are fictional and rolled back. Triggers are off while they are written: they are data, not steps.
 begin;
-select plan(58);
+select plan(59);
 
 update public.people set auth_user_id = id where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create temp table users (n int primary key, who text not null, role text not null, id uuid not null) on commit drop;
@@ -529,7 +529,7 @@ do $$
 declare
   t text;
 begin
-  foreach t in array '{tasks,sows,projects,milestones,handoffs,decisions,budget_plans,leave_requests,joiner_setups,setup_requests,access_requests,requisitions}'::text[] loop
+  foreach t in array '{tasks,sows,projects,milestones,handoffs,decisions,budget_plans,leave_requests,joiner_setups,setup_requests,access_requests,requisitions,hr_requests}'::text[] loop
     execute format('alter table public.%I enable trigger user', t);
   end loop;
 end $$;
@@ -538,6 +538,10 @@ end $$;
 insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on, covers)
 values (pg_temp.u('bh'), pg_temp.u('oh'), pg_temp.d(-1), pg_temp.d(3), '{approvals}'), (pg_temp.u('am'), pg_temp.u('dmh'), pg_temp.d(-1), pg_temp.d(3), '{approvals}'),
        (pg_temp.u('tl'), pg_temp.u('emp'), pg_temp.d(-1), pg_temp.d(3), '{approvals}'), (pg_temp.u('bh'), pg_temp.u('talent'), pg_temp.d(-9), pg_temp.d(-1), '{approvals}');
+-- Two that are the Founder's alone, whoever covers (P2-T11, 2026-12-27): a request about the Business Head, and somebody
+-- who is to become HR. The ordinary HR request beside it is on HR's own section, not here.
+insert into public.hr_requests (id, person_id, summary, founder_only) values (pg_temp.x(591), pg_temp.u('emp'), 'Home', true), (pg_temp.x(592), pg_temp.u('emp'), 'Home', false);
+insert into public.setup_requests (id, person_id, kind, scope_id, approver_id, created_by) values (pg_temp.x(593), pg_temp.u('emp'), 'hr_role', pg_temp.u('emp'), pg_temp.u('founder'), pg_temp.u('bh'));
 -- Each kind: what waits, and the decision itself. sure: only a decision that goes through counts. The others are functions
 -- that first ask who is calling and then refuse what the caller has not seen; past the first question the caller may decide.
 create temp table kinds (kind text, waits text, decide text, sure boolean) on commit drop;
@@ -550,6 +554,7 @@ insert into kinds values
   ('joiner_setup', 'select id from public.joiner_setups where status = ''submitted''', 'select public.decide_joiner_setup(%L, false, ''Home'')', true),
   ('setup_request', 'select id from public.setup_requests where status = ''pending''', 'select public.decide_setup_request(%L, false, ''Home'')', true),
   ('access_request', 'select id from public.access_requests where status = ''pending''', 'select public.decide_access_request(%L, false, ''Home'')', true),
+  ('hr_request', 'select id from public.hr_requests where founder_only and status in (''open'', ''in_progress'')', 'update public.hr_requests set status = ''resolved'' where id = %L', true),
   ('leave_request', 'select id from public.leave_requests where status = ''pending''', 'update public.leave_requests set status = ''declined'' where id = %L', true),
   ('milestone', 'select id from public.milestones where status = ''submitted''', 'update public.milestones set status = ''changes_requested'' where id = %L', true),
   -- Of tasks only those that name me, someone I cover for, or nobody: see private.home_waiting.
@@ -612,6 +617,7 @@ select is((select string_agg(distinct kind, ' ' order by kind) from truth t wher
   'what somebody could decide and the home does not list is only the review of a task that names another reviewer');
 select is((select string_agg(x, ' ' order by x) from (select distinct kind as x from kinds except select kind from listed) y), null, 'every kind is somebody''s to decide here');
 select is((select string_agg(who || ' ' || kind, ', ') from listed where nullif(label, '') is null), null, 'every one has a name, also for someone who covers for the approver');
+select is((select string_agg(who || ' ' || kind, ', ' order by kind) from listed where id in (pg_temp.x(591), pg_temp.x(593))), 'founder hr_request, founder setup_request', 'a request about the Business Head and somebody who is to become HR wait for the Founder in person');
 select is((select string_agg(distinct kind, ' ' order by kind) from listed where who = 'oh' and kind in ('joiner_setup', 'milestone', 'project')), 'joiner_setup milestone project',
   'covering for the Business Head: the Operations Head has the joiner that waits for them');
 select is((select string_agg(who, ' ' order by who) from listed where id = pg_temp.x(314)), 'bh dmh founder', 'the milestone of a project the Team Lead owns waits for the head of the unit, the Business Head and the Founder');

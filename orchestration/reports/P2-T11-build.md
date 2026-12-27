@@ -467,3 +467,88 @@ Mutants, four, on the database only, all caught: `holds` is true for stand-ins (
 - The other `triggers/`, `kpis/`, `threads/`, `handover/`, `delivery/` and `integrations/` files were not run in this round.
 - The counts of tables and columns (`rls/03`, `triggers/audit`, `audit_hardening`) were not touched; they pass as they are.
 - **Still open for the user:** the second person's approval (M-3), and who reads the text of an HR request.
+
+## User decisions of 27 December
+
+The user answered the two open questions. Both are built in `20261227001000_35b_founder_columns.sql` and `20261227001100_35c_founder_decisions.sql`. `20261227000000_35_full_rights.sql` is closed and was not changed; its two TODO comments for these questions are still in it. The answers are in QUESTIONS.md (Q-44, Q-45) and docs/04 §3 note 15.
+
+### 1. The Founder approves whom the Business Head makes HR
+
+- One trigger on `people` (`people_55_hr_waits`) covers every way: People and roles, `set_person_role`, a joiner sheet, an import, bringing somebody back, a direct write, and a stand-in of either of the two. The person keeps the role they had; somebody new or back is an Employee.
+- It uses `setup_requests` with a new kind, `hr_role`, and its page, notices and home entry. Only the Founder in person approves it, or refuses it with a reason. The Business Head can take it back, and hears the answer. It is withdrawn when the person gets another role or leaves.
+- The person's page and People and roles say what the person is meanwhile, and what is waited for.
+- While it waits, nobody but the Founder changes the person's sign-in email, nor that of an HR person who has not signed in yet. Otherwise the approval, or the role, could go to another account.
+- Refused at once: somebody who left or leads a department or unit, and anybody while no Founder can sign in.
+- Unchanged: who is HR stays HR, leaving that role needs no approval, and the Founder makes HR at once.
+
+### 2. Only the Founder reads a request about the Business Head
+
+- The form asks first who reads it. Everybody gets the choice but the two. Without a Founder who can sign in, the choice is off and the form says why.
+- `hr_requests.founder_only` is read by the Founder in person and by who wrote it. The Founder's notice has no name and no text.
+- It is left out of HR's and the Business Head's lists, home numbers, search and notices, and of KPI HR-05. Its audit entries are open to the Founder only, also after it was given to HR.
+- Nobody changes the mark after sending. The Founder can give the request to HR after a warning (`give_request_to_hr`).
+
+### Numbers
+
+- `access/05_founder_decisions`: new, 113 tests, all 14 roles and the stand-ins of the Founder, the Business Head and HR.
+- `access/03`: 216 statements, 435 tests. `access/04`: 236 tests. `kpis/06_home`: 59 tests.
+- All 174 database test files were run on the private database (147 migrations). 173 pass; `auth/session_check` 10 fails there as before, because the private database is a stand-in for the sign-in service.
+- Web: 3,511 tests in 223 files pass; typecheck, lint and format:check pass; `linkscan` 15 as before, `clientconst` and `clientserver` 0.
+- Four mutants on the database only, all caught by `access/05`: the Business Head decides too (10 tests), the Business Head makes HR (38), both read a founder-only request (1), its audit entries are open (4).
+- `e2e/f30-founder-only.spec.ts` (label e2e89): 3 tests that stand on their own, listed only. No page address was added.
+
+Changed pins: `access/04` (HR became Portal Admin where the notice is tested), `triggers/joiner_setup` 2 and `triggers/panel_only` 13 (HR waits), `threads/10_security_r2` 9 (audit policy), `rls/03_policy_shape_t04` 31 (the two columns nobody updates), `delivery/qa_p1t12_r3_probes` 17 (`ask_for_hr_role` also writes notifications).
+
+### To know, and not done
+
+- **`web/src/types/database.ts` was edited by hand and must be regenerated** (`tools/gentypes.sh`).
+- The browser tests were not run.
+- The person who waits to become HR gets no notice.
+- When requests to HR are switched off in Settings (HRMS), a request about the Business Head cannot be sent in the panel either.
+- When several Founders can sign in, each of them reads such requests and may approve HR.
+
+## P5-T01 fixes
+
+The database half of the P5-T01 review (`P5-T01-security-db.md`). One new migration, `20261227002000_40_security_fixes.sql`, and two lines in `20261227001100_35c_founder_decisions.sql`, which was not merged yet.
+
+- **M-1, the day of access.** `private.today()` is now India's day from the clock alone, whatever `settings.timezone` says. `person_has_access`, covers and places in a team use it, and the 15 functions that write or compare such days (`end_delegation`, `set_person_exit`, `guard_return` and so on). The review proposed the later of the setting's day and India's. That closes the way west only: a zone further east still ends access early. One fixed day cannot be moved either way, and nothing changes while the setting is Asia/Kolkata. Due times, reports and KPIs still follow the setting.
+- **M-1, whoever is added as HR after their last day** is saved as an Employee.
+- **Other settings.** All readers of `settings` were listed. Only `timezone` moved a border of access. `page_owners` decides who answers a page's remarks, not who reads them.
+- **M-2, push and email.** The ceiling (60 and 40 an hour) counts what people write against people only. System items count system items, and those of priority high only one another. Critical items of a person keep their own limit of 5. Escalations of one rule and severity go out once per recipient, channel and hour, the newest for all. This is decided in `delivery.plan` and not by `group_key`, because the inbox makes one line of a group and would hide the other alerts.
+- **L-1, audit log.** `before` and `after` are no longer granted to signed-in people. `config_changes` is a definer function with `can_see_audit_row`, `can_read_audit_content` and today's masks. The audit page filtered on `after->>key` for one setting or alert rule, which would have broken; it now asks the new `audit_config_entries` (the newest 500). `person_changes`, `brand_changes`, `contract_history`, `kpi_changes` and `lead_posts` were definer functions already, with their own checks.
+- **L-2:** `people_private.documents_complete` is masked in the log, in old entries too.
+- **L-3:** no planner statistics are kept of `founder_only`. The estimate of all rows of the table stays, as for every table: HR could compare it with what they see and guess a rough number. Accepted, in docs/04.
+- **L-5:** 20 requests of one person can wait at a time, also in one statement and when one is reopened. A meeting has at most 50 people and 50 guests on every way a signed-in person has.
+- **L-7:** `decide_joiner_setup` refuses when a sheet has no approver. **L-8:** a banned Founder is in `access/05`.
+- **Left as it is:** who is on notice or on leave can be read from `people` (TODO(user question, 2026-12-27), docs/04 §6).
+
+### Numbers
+
+- Database: all 183 test files were run on 153 migrations, 182 pass; `auth/session_check` 10 is the known gap of the private database. After the last change of a test the 120 files of access/, delivery/, alerts/, threads/, handover/, rls/, auth/, calendar/, schema/ and the people, joiner and audit triggers were run again.
+- `access/05` 126 tests (13 more: both ways of M-1; the zones Honolulu, Pago Pago and Kiritimati with leavers, a cover, a place in a team and a grant that ended yesterday; a banned Founder). `access/06_security_fixes` is new, 27 tests. `delivery/05_round3` 68 (9 more).
+- Web: 3,566 tests in 225 files; typecheck, lint, format:check, `clientconst` and `clientserver` pass.
+- Mutants, four, on the database only. Caught: the day follows the setting again (2 tests), a banned Founder counts (3), one ceiling for everything (6). Not caught: `config_changes` without `can_read_audit_content`, because `can_see_audit_row` in the same function refuses the same people.
+- Changed pins: reads of `before` and `after` as a signed-in person go through `audit_images` (`access/04`, `rls/23`, `rls/27`, `threads/10`); `auth_hook` (India's day), `rls/02` (`private.today` may be called by signed-in people, it is only a date), `rls/03` (45 hidden columns), `rls/90` (the checksum of `person_has_access`), `triggers/audit` and `qa_p1t05` (the masked mark), `delivery/qa_p1t12_r3` (a person's critical item goes over the ceiling).
+
+### Not done
+
+- `web/src/types/database.ts` has `audit_config_entries` by hand; regenerate it.
+- The browser tests were not run. PostgREST itself was not asked for an estimate.
+
+## P5-T01, second look: R2-1 and R2-2
+
+- **R2-1.** `delivery.escalation_told` is gone; `delivery.escalation_turn` decides for one escalation on one channel. In `20261227002000`, which was not merged.
+  - A newer escalation counts only when it was sent, or can still go out: not read, not done, not given up, its alert not over.
+  - A grouped one is held, not skipped, until an hour after the last one that was sent. Then the newest goes out for all that wait: "Escalated: ... 3 more alerts of Task blocked too long" (`delivery.escalation_title`, set in `delivery.claim`). One alone goes out as itself. When the message fails for good or is read before it goes, the next one takes its place.
+  - Those that a sent message counted are skipped as `told_together`; one whose alert is over by its turn as `cleared`.
+  - An alert of severity critical is never grouped or held. The ceilings did not change.
+  - `delivery.held_back` lists the escalations that still wait at the digest, and those that only a number told of.
+- **R2-2.** `access/06` counts the rows of `audit_config_entries` itself.
+- **Tests.** `delivery/05_round3` 84 (the review's four cases, two waiting ones as one message, a message that fails for good, an alert that is over, the digest). delivery/, alerts/, notifications/ and `access/06` run on 153 migrations: 39 files, all pass. Three mutants on the database, all caught: a newer one that was read counts (5 tests), critical alerts are grouped (1), a grouped one is skipped within the hour (10).
+- No function that can be called through the API changed, so the types stay as they are. The other test folders were not run again.
+
+## R3-1 and R3-3 (coordinator, 27 December 2026)
+
+- **R3-1:** `delivery.claim` takes critical items first, and an item that was looked at and still waits goes to the back of the queue. Before, a few hundred waiting escalations filled every run of 100 and nothing went out to anybody. `delivery/05_round3` claims 100 at a time with 250 waiting: the critical item of somebody else goes out in the first run, one message for the 250 within three runs.
+- **R3-3:** a waiting escalation is looked at again after five minutes at most, so one whose alert became critical goes out then.
+- **R3-2 is left:** a message that failed for good on every channel is in the inbox only, as before.

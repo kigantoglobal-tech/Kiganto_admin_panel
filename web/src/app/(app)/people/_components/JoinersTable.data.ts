@@ -1,4 +1,5 @@
 import type { AppRole } from "@/lib/enums";
+import { inParts, readAll } from "@/lib/supabase/read-all";
 import type { createClient } from "@/lib/supabase/server";
 import { countedItems } from "./JoinerSetupPanel.schema";
 
@@ -44,66 +45,165 @@ export function joinerStatus(
   return "created";
 }
 
+/** Joiners who are done stay on the tab this many days after their first day. */
+export const FINISHED_DAYS = 30;
+
+/** Every row about these people, in parts of people and of rows; null when a part cannot be read. */
+async function about<T>(
+  personIds: readonly string[],
+  part: (
+    ids: string[],
+    from: number,
+    to: number,
+  ) => PromiseLike<{ data: T[] | null; error: unknown }>,
+): Promise<{ data: T[]; error: boolean }> {
+  const answers = await Promise.all(
+    inParts(personIds).map((ids) =>
+      readAll<T>((from, to) => part(ids, from, to)),
+    ),
+  );
+  return {
+    data: answers.flatMap((answer) => answer?.rows ?? []),
+    error: answers.some((answer) => !answer || answer.cut),
+  };
+}
+
+/**
+ * Who has finished: set up, first day over FINISHED_DAYS ago, no checklist item
+ * open and no approval waiting. Anything open keeps a joiner on the tab.
+ */
+async function finishedAmong(
+  supabase: Client,
+  candidates: readonly string[],
+): Promise<Set<string> | null> {
+  if (candidates.length === 0) return new Set();
+  const [open, waiting] = await Promise.all([
+    about(candidates, (ids, from, to) =>
+      supabase
+        .from("employee_onboarding_items")
+        .select("person_id, item")
+        .in("person_id", ids)
+        .is("done_at", null)
+        .order("id")
+        .range(from, to),
+    ),
+    about(candidates, (ids, from, to) =>
+      supabase
+        .from("setup_requests")
+        .select("person_id")
+        .in("person_id", ids)
+        .eq("status", "pending")
+        .order("id")
+        .range(from, to),
+    ),
+  ]);
+  if (open.error || waiting.error) return null;
+  const busy = new Set(
+    [...countedItems(open.data), ...waiting.data].map((x) => x.person_id),
+  );
+  return new Set(candidates.filter((id) => !busy.has(id)));
+}
+
 export async function loadJoiners(
   supabase: Client,
-): Promise<JoinerRow[] | null> {
-  const sheets = await supabase
-    .from("joiner_setups_public")
-    .select(
-      "id, full_name, role, department_id, joining_on, status, person_id, created_at",
-    )
-    .in("status", ["draft", "submitted", "created"])
-    .order("joining_on", { ascending: true, nullsFirst: false })
-    .limit(200);
-  if (sheets.error) return null;
-  const rows = (sheets.data ?? []).filter((s) => s.id && s.status);
+  /** Today in India (yyyy-mm-dd). */
+  today: string,
+): Promise<{ rows: JoinerRow[]; finished: number } | null> {
+  const sheets = await readAll((from, to) =>
+    supabase
+      .from("joiner_setups_public")
+      .select(
+        "id, full_name, role, department_id, joining_on, status, person_id, created_at",
+      )
+      .in("status", ["draft", "submitted", "created"])
+      .order("joining_on", { ascending: true, nullsFirst: false })
+      .order("id")
+      .range(from, to),
+  );
+  if (!sheets || sheets.cut) return null;
+  const all = sheets.rows.filter((s) => s.id && s.status);
+  const people = await about(
+    all.map((r) => r.person_id).filter((x): x is string => !!x),
+    (ids, from, to) =>
+      supabase
+        .from("people")
+        .select(
+          "id, full_name, display_name, first_sign_in_at, setup_completed_at",
+        )
+        .in("id", ids)
+        .order("id")
+        .range(from, to),
+  );
+  if (people.error) return null;
+  const personOf = new Map(people.data.map((p) => [p.id, p]));
+
+  const before = new Date(Date.parse(today) - FINISHED_DAYS * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+  const finished = await finishedAmong(
+    supabase,
+    all.flatMap((s) =>
+      s.person_id &&
+      s.joining_on &&
+      s.joining_on < before &&
+      personOf.get(s.person_id)?.setup_completed_at
+        ? [s.person_id]
+        : [],
+    ),
+  );
+  if (!finished) return null;
+  const rows = all.filter((s) => !s.person_id || !finished.has(s.person_id));
   const ids = rows.map((r) => r.person_id).filter((x): x is string => !!x);
-  const empty = { data: [], error: null } as const;
-  const [people, items, steps, requests] = ids.length
-    ? await Promise.all([
-        supabase
-          .from("people")
-          .select(
-            "id, full_name, display_name, first_sign_in_at, setup_completed_at",
-          )
-          .in("id", ids),
-        supabase
-          .from("employee_onboarding_items")
-          .select("person_id, item, owner_id, due_on, done_at")
-          .in("person_id", ids)
-          .order("due_on", { nullsFirst: false }),
-        supabase
-          .from("person_setup_steps")
-          .select("person_id, required, done_at, skipped_reason")
-          .in("person_id", ids),
-        supabase
-          .from("setup_requests")
-          .select("person_id, status, approver_id")
-          .in("person_id", ids),
-      ])
-    : [empty, empty, empty, empty];
-  if (people.error || items.error || steps.error || requests.error) return null;
+  const [items, steps, requests] = await Promise.all([
+    about(ids, (part, from, to) =>
+      supabase
+        .from("employee_onboarding_items")
+        .select("person_id, item, owner_id, due_on, done_at")
+        .in("person_id", part)
+        .order("due_on", { nullsFirst: false })
+        .order("id")
+        .range(from, to),
+    ),
+    about(ids, (part, from, to) =>
+      supabase
+        .from("person_setup_steps")
+        .select("person_id, required, done_at, skipped_reason")
+        .in("person_id", part)
+        .order("id")
+        .range(from, to),
+    ),
+    about(ids, (part, from, to) =>
+      supabase
+        .from("setup_requests")
+        .select("person_id, status, approver_id")
+        .in("person_id", part)
+        .order("id")
+        .range(from, to),
+    ),
+  ]);
+  if (items.error || steps.error || requests.error) return null;
 
   const approverIds = [
     ...new Set(
       [
-        ...(requests.data ?? []).map((r) => r.approver_id),
-        ...(items.data ?? []).map((i) => i.owner_id),
+        ...requests.data.map((r) => r.approver_id),
+        ...items.data.map((i) => i.owner_id),
       ].filter((x): x is string => !!x),
     ),
   ];
   const names = new Map<string, string>();
-  if (approverIds.length) {
-    const who = await supabase
+  const who = await about(approverIds, (part, from, to) =>
+    supabase
       .from("people")
       .select("id, full_name, display_name")
-      .in("id", approverIds);
-    for (const p of who.data ?? [])
-      names.set(p.id, p.display_name ?? p.full_name);
-  }
+      .in("id", part)
+      .order("id")
+      .range(from, to),
+  );
+  for (const p of who.data) names.set(p.id, p.display_name ?? p.full_name);
 
-  return rows.map((s) => {
-    const person = (people.data ?? []).find((p) => p.id === s.person_id);
+  const list = rows.map((s) => {
+    const person = s.person_id ? personOf.get(s.person_id) : undefined;
     const mine = <T extends { person_id: string }>(list: readonly T[] | null) =>
       (list ?? []).filter((x) => x.person_id === s.person_id);
     // R2-1: an item a role change made unnecessary does not count.
@@ -150,4 +250,5 @@ export async function loadJoiners(
         : null,
     };
   });
+  return { rows: list, finished: finished.size };
 }

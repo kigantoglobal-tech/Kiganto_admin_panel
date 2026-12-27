@@ -27,6 +27,8 @@ export interface SetupRequestView {
   scopeName: string;
   current: string | null;
   note: string | null;
+  /** Who asked that somebody becomes HR; null for the other kinds. */
+  askedBy: string | null;
   approverName: string;
   /** Set when the viewer decides as the approver's approvals delegate. */
   onBehalfOfName: string | null;
@@ -77,6 +79,7 @@ const cardSchema = z.object({
     .catch("pending"),
   decided_at: z.string().nullable().catch(null),
   decision_note: z.string().nullable().catch(null),
+  asked_by: z.string().nullable().catch(null),
   can_decide: z.boolean().catch(false),
 });
 
@@ -92,7 +95,11 @@ export async function parseCard(
     joinerName: r.joiner_name ?? "New joiner",
     joiningOn: r.joining_on,
     role: r.role,
-    ask: REQUEST_LABEL[r.kind as RequestKind] ?? r.kind,
+    ask:
+      r.kind === "hr_role"
+        ? "New role"
+        : (REQUEST_LABEL[r.kind as RequestKind] ?? r.kind),
+    askedBy: r.asked_by,
     scopeName: r.scope_name,
     current: r.current,
     note: r.note,

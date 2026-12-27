@@ -46,6 +46,14 @@ export const askHrSchema = z.object({
     .trim()
     .min(1, "Say what you need.")
     .max(1000, "At most 1,000 characters."),
+  /** Who reads it; it does not change once it is sent (docs/04 §3 note 15). */
+  readers: z.enum(["hr", "founder"], "Choose who reads it."),
+});
+
+export const giveToHrSchema = z.object({
+  id,
+  seen: z.string().min(1, "Open the page again."),
+  sure: z.literal("yes", "Say that you have read the warning."),
 });
 
 export const hrMoveSchema = z.object({
@@ -203,6 +211,14 @@ const KNOWN: readonly [RegExp, string][] = [
     "Another HR person ticks your own documents.",
   ],
   [/leave is asked for in HRMS/, "Leave is asked for in HRMS now."],
+  [
+    /no Founder can sign in now/,
+    "It was not sent: no Founder can sign in now, so nobody would read it.",
+  ],
+  [
+    /20 requests of one person/,
+    "You have 20 requests that still wait. Withdraw one, or wait for an answer.",
+  ],
   [/HR requests are raised in HRMS/, "Requests to HR are raised in HRMS now."],
   [
     /PAN or Aadhaar number/,

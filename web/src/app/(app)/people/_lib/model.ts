@@ -169,6 +169,8 @@ export interface HrRequestRow {
   resolved_at: string | null;
   created_at: string;
   updated_at: string;
+  /** About the Business Head: only the Founder and who wrote it read it. */
+  founder_only: boolean;
 }
 
 /** How an HR request stands against its response time. */

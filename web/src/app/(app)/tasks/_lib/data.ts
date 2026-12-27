@@ -1,5 +1,6 @@
 import { requireMe } from "@/lib/auth/require-me";
 import type { EnumValue } from "@/lib/enums";
+import { readAll } from "@/lib/supabase/read-all";
 import { createClient } from "@/lib/supabase/server";
 import type { TaskStatus } from "./moves";
 
@@ -123,12 +124,15 @@ export async function loadTaskList(
   } else if (!finished) {
     query = query.not("status", "in", `(${FINISHED.join(",")})`);
   }
+  // Nearest due first. With the finished ones the list only grows at its end,
+  // so then it is the end that is read, and turned round.
   const { data, error } = await query
-    .order("due_at", { ascending: true })
-    .order("key", { ascending: true })
+    .order("due_at", { ascending: !finished })
+    .order("key", { ascending: !finished })
     .limit(LIST_LIMIT);
   if (error || !data) return null;
-  return (data as unknown as ListRowRaw[]).map(toListRow);
+  const rows = (data as unknown as ListRowRaw[]).map(toListRow);
+  return finished ? rows.reverse() : rows;
 }
 
 interface ListRowRaw {
@@ -221,14 +225,17 @@ export async function loadTask(key: string): Promise<TaskLoad> {
   const raw = data as unknown as DetailRaw;
 
   const [events, reviews] = await Promise.all([
-    supabase
-      .from("task_events")
-      .select(
-        "id, kind, from_value, to_value, at, note, actor:people!task_events_actor_id_fkey(id, full_name, display_name)",
-      )
-      .eq("task_id", raw.id)
-      .order("at", { ascending: true })
-      .limit(500),
+    readAll((from, to) =>
+      supabase
+        .from("task_events")
+        .select(
+          "id, kind, from_value, to_value, at, note, actor:people!task_events_actor_id_fkey(id, full_name, display_name)",
+        )
+        .eq("task_id", raw.id)
+        .order("at", { ascending: true })
+        .order("id")
+        .range(from, to),
+    ),
     supabase
       .from("reviews")
       .select(
@@ -238,7 +245,7 @@ export async function loadTask(key: string): Promise<TaskLoad> {
       .eq("record_id", raw.id)
       .order("round", { ascending: true }),
   ]);
-  if (events.error || reviews.error) return { state: "error" };
+  if (!events || reviews.error) return { state: "error" };
 
   return {
     state: "found",
@@ -269,7 +276,7 @@ export async function loadTask(key: string): Promise<TaskLoad> {
       created_at: raw.created_at,
     },
     events: (
-      (events.data ?? []) as unknown as (Omit<TaskEventRow, "actor"> & {
+      events.rows as unknown as (Omit<TaskEventRow, "actor"> & {
         actor: PersonEmbed | null;
       })[]
     ).map((row) => ({ ...row, actor: person(row.actor) })),

@@ -12,7 +12,7 @@
 | Secrets | **Supabase Vault** for integration tokens; the web host's and Supabase's environment variables for app keys | Tokens never sit in tables or code |
 | Files | **Supabase Storage**, private buckets with RLS | SOWs, proposals, attachments. Large media stays in Google Drive and is linked |
 | Web app | **Next.js** (App Router, TypeScript, React Server Components) on **Netlify's free plan** for staging (P1-T27); the production host is chosen before go-live (P5-T06) | Server rendering with the user's session. The server code names no single host (`web/src/lib/hosting.ts`), so either Netlify or Vercel can run it |
-| UI | Tailwind CSS, **shadcn/ui** (Radix primitives), TanStack Table, react-hook-form and zod, lucide icons, Recharts | Accessible components we own the code of; dense tables |
+| UI | Tailwind CSS, **shadcn/ui** (Radix primitives), zod, lucide icons, Recharts | Accessible components we own the code of; dense tables |
 | Data access | `@supabase/ssr` (cookie sessions), generated TypeScript types (`supabase gen types`) | Type-safe queries; RLS applies because every query runs as the user |
 | PWA and push | Web App Manifest, service worker, Web Push (VAPID) | Install on phones, push notifications |
 | Email | Resend **or** Gmail API from a Workspace sender (Q-03) | Transactional emails and digest |
@@ -133,14 +133,14 @@ Business logic in TypeScript is limited to formatting, forms and integration map
   - partner or manager access only (Meta Business Manager system user, Google Ads MCC);
   - **no client passwords are ever requested or stored.**
 - **Audit:** an append-only `audit_log` trigger on every table, with restricted columns masked. Exports and "view as" are logged too.
-- **Headers** (`web/src/lib/security-headers.ts`, P5-T01): a content security policy, HSTS, Permissions-Policy, Referrer-Policy, X-Frame-Options and nosniff.
+- **Headers** (`web/src/lib/security-headers.ts`, P5-T01): a content security policy, HSTS, Permissions-Policy, Referrer-Policy, X-Frame-Options, nosniff and Cross-Origin-Opener-Policy `same-origin` (Google sign-in is a redirect in the same window, so it needs no other window).
   - The policy lets a page load only from this site and talk only to this site and its Supabase project (https, and wss for Realtime). No frames, no plugins, no `eval`, no `onclick=""`. A new outside address (Sentry in P5-T06) is added there.
   - **Inline scripts are allowed (`'unsafe-inline'`), and it is the one loose part.** Next.js writes each page's data as inline scripts; their text differs per person, so hashes cannot name them, and nonces do not work with the prerendered shells of `cacheComponents`.
   - Next.js 16.5 has a setting that would close it, `experimental.externalBrowserRuntime`: page data goes into inert `<template>` elements and only our theme script stays inline, allowed by its hash. It moves the app to React's experimental release, so it is not used. Look again when it is stable.
   - No report-only policy is sent meanwhile: it would log every inline script on every page and show nothing new.
 - **Uploads:** private buckets, signed URLs that expire after 10 minutes, a 25 MB limit and a MIME allowlist.
 - **Rate limits:** the Supabase Auth defaults, plus per-user limits on import and send endpoints.
-- **Dependencies:** Dependabot and `npm audit` in CI.
+- **Dependencies:** Dependabot (`.github/dependabot.yml`: `web/` and the GitHub Actions, weekly, in groups) and `pnpm audit --prod` in CI, which fails on high and critical holes. Actions are pinned by commit and the CLIs by version.
 
 ## 8. Privacy (India DPDP Act 2023)
 

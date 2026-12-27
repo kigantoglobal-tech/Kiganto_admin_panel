@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
 import { Conversation } from "@/components/threads/Conversation";
 import { type ListData, loadRemarksList } from "@/components/threads/data";
+import { CutNote } from "@/components/threads/RemarksList";
 import {
   OPEN_STATUSES,
   placeOf,
@@ -665,20 +666,23 @@ export function InboxLayout({
                   </EmptyState>
                 </div>
               ) : (
-                <ConversationList
-                  rows={rows}
-                  counts={counts}
-                  filter={filter}
-                  onFilter={setFilter}
-                  query={query}
-                  onQuery={setQuery}
-                  searchRef={searchRef}
-                  openId={openId}
-                  cursorId={cursor}
-                  onOpen={(row) => void openConversation(row)}
-                  names={names}
-                  searching={searching}
-                />
+                <>
+                  <ConversationList
+                    rows={rows}
+                    counts={counts}
+                    filter={filter}
+                    onFilter={setFilter}
+                    query={query}
+                    onQuery={setQuery}
+                    searchRef={searchRef}
+                    openId={openId}
+                    cursorId={cursor}
+                    onOpen={(row) => void openConversation(row)}
+                    names={names}
+                    searching={searching}
+                  />
+                  {data.cut ? <CutNote /> : null}
+                </>
               )}
             </div>
           </div>

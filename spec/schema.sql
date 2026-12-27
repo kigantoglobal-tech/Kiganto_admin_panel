@@ -81,7 +81,7 @@ create type public.delivery_state as enum ('waiting', 'sending', 'sent', 'skippe
 create type public.import_status as enum ('validating', 'ready', 'applied', 'failed', 'cancelled');
 create type public.issue_status as enum ('open', 'responded', 'resolved', 'cancelled');
 create type public.joiner_setup_status as enum ('draft', 'submitted', 'created', 'cancelled');
-create type public.setup_request_kind as enum ('department_lead', 'unit_head', 'scope_grant', 'brand_account_manager', 'brand_member', 'project_member');
+create type public.setup_request_kind as enum ('department_lead', 'unit_head', 'scope_grant', 'brand_account_manager', 'brand_member', 'project_member', 'hr_role');
 create type public.sheet_setup_by as enum ('hr', 'joiner', 'none');
 create type public.work_sheet_status as enum ('pending', 'created', 'linked', 'sync_error', 'archived');
 create type public.sheet_column_type as enum ('text', 'number', 'money', 'date', 'yes_no', 'list');
@@ -3302,6 +3302,8 @@ create table public.hr_requests (
   status public.request_status default 'open',
   due_at timestamptz,
   resolved_at timestamptz,
+  founder_only boolean default false not null,
+  given_to_hr_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -3315,6 +3317,8 @@ comment on column public.hr_requests.summary is 'Request [filled by: emp] [restr
 comment on column public.hr_requests.status is 'Lifecycle [filled by: hr]';
 comment on column public.hr_requests.due_at is 'SLA [filled by: sys]';
 comment on column public.hr_requests.resolved_at is 'Resolved [filled by: hr]';
+comment on column public.hr_requests.founder_only is 'About the Business Head: only the Founder and the person who wrote it read it [filled by: emp]';
+comment on column public.hr_requests.given_to_hr_at is 'When the Founder gave it to HR, who read it from then on [filled by: sys]';
 comment on column public.hr_requests.created_at is 'Created [filled by: sys]';
 comment on column public.hr_requests.created_by is 'Creator [filled by: sys]';
 comment on column public.hr_requests.updated_at is 'Last change [filled by: sys]';

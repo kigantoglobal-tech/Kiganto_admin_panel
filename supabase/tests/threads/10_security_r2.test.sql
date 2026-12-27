@@ -98,15 +98,16 @@ begin
 end $$;
 create function pg_temp.id(k text) returns uuid language sql as $$ select v from pg_temp.ids where ids.k = $1 $$;
 -- The audit rows of one remark, in all five remark tables (as the audit check maps them). Built as the
--- owner, so the remark's message ids are literals: the query reads no remark table under the reader's RLS.
+-- owner, so the entries are literals: the query reads no remark table under the reader's RLS, and not what the
+-- entries held (audit_images is for that, P5-T01 L-1).
 create function pg_temp.audit_of(k text) returns text language sql as $$
-  select format($q$ select 1 from public.audit_log a
-     where (a.table_name = 'threads' and a.record_id = %1$L)
-        or (a.table_name in ('thread_messages', 'thread_participants') and coalesce(a.after, a.before) ->> 'thread_id' = %1$L)
-        or (a.table_name = 'message_reactions' and coalesce(a.after, a.before) ->> 'message_id' in (%2$s))
-        or (a.table_name = 'attachments' and coalesce(a.after, a.before) ->> 'record_id' = %1$L) $q$,
-    pg_temp.id(k),
-    (select coalesce(string_agg(quote_literal(m.id::text), ', '), 'null') from public.thread_messages m where m.thread_id = pg_temp.id(k)));
+  select 'select 1 from public.audit_log a where a.id in (' || coalesce(string_agg(a.id::text, ','), 'null') || ')'
+  from public.audit_log a
+  where (a.table_name = 'threads' and a.record_id = pg_temp.id(k))
+     or (a.table_name in ('thread_messages', 'thread_participants') and coalesce(a.after, a.before) ->> 'thread_id' = pg_temp.id(k)::text)
+     or (a.table_name = 'message_reactions' and coalesce(a.after, a.before) ->> 'message_id' in
+           (select m.id::text from public.thread_messages m where m.thread_id = pg_temp.id(k)))
+     or (a.table_name = 'attachments' and coalesce(a.after, a.before) ->> 'record_id' = pg_temp.id(k)::text);
 $$;
 
 -- =====================================================================================================
@@ -146,7 +147,7 @@ select is(array[
 select is(pg_temp.matrix(pg_temp.audit_of('person')), pg_temp.everyone('0'),
   'H-1: nobody reads the audit rows of HR''s person remark (the Founder read every one in round 1)');
 select is(pg_temp.val('a0000000-0000-4000-8000-000000000001', $q$
-    select count(*)::text from public.audit_log a
+    select count(*)::text from (select l.id, l.table_name, l.record_id, l.at, i.before, i.after from public.audit_log l cross join lateral public.audit_images(array[l.id]) i) a
     where a.before::text ~ '(R2-PERSON-SECRET|R2-SECRET-FILE)' or a.after::text ~ '(R2-PERSON-SECRET|R2-SECRET-FILE)'
        or (a.after ->> 'record_label' = 'Jai T.' and a.table_name = 'threads') $q$),
   '0', 'H-1: the Founder finds none of its text, file name or label (Jai T.) anywhere in audit_log');
@@ -159,7 +160,7 @@ select is(pg_temp.matrix(pg_temp.audit_of('task')),
 from pg_temp.got('select count(*)::text from (' || pg_temp.audit_of('task') || ') x') g;
 select ok(pg_temp.got('select count(*)::text from (' || pg_temp.audit_of('task') || ') x')::int >= 8
           and pg_temp.val('a0000000-0000-4000-8000-000000000001', $q$
-                select count(*)::text from public.audit_log a where a.after::text ~ 'R2-TASK-(TEXT|FILE)' $q$)::int >= 3,
+                select count(*)::text from (select l.id, l.table_name, l.record_id, l.at, i.before, i.after from public.audit_log l cross join lateral public.audit_images(array[l.id]) i) a where a.after::text ~ 'R2-TASK-(TEXT|FILE)' $q$)::int >= 3,
   'control: those rows include the task remark''s text, its edit and its file (all five tables)');
 -- The check on its own, as the Founder: rows whose remark cannot be found fail closed; other tables
 -- are not its business. Since P1-T04b (security R2-L1) signed-in users cannot call it (it takes
@@ -196,8 +197,8 @@ select is(pg_temp.val_owner('a0000000-0000-4000-8000-000000000001', format($q$ s
   'H-1: can_see_thread_audit_row maps each table to its remark (live row, else the images) and fails closed when none is found');
 select is((select p.qual collate "default" from pg_policies p
            where p.schemaname = 'public' and p.tablename = 'audit_log' and p.policyname = 'audit_log_select'),
-  '((( SELECT is_top() AS is_top) OR (table_name IN ( SELECT private.reach_audit_tables() AS reach_audit_tables))) AND ((COALESCE(table_name, ''''::text) <> ALL (ARRAY[''threads''::text, ''thread_messages''::text, ''thread_participants''::text, ''message_reactions''::text, ''attachments''::text, ''reviews''::text, ''performance_reviews''::text])) OR ( SELECT can_read_audit_content(audit_log.id) AS can_read_audit_content)))',
-  'H-1: audit_log_select is P1-T04p''s predicate (02c, the Portal Admin''s tables as one set since P1-T04q 02d) AND, for the five remark tables, reviews and performance_reviews, can_read_audit_content(id), which holds 07c''s remark check (P1-T04b 05d; restated by P1-T04q 02d; the Business Head beside the Founder since P2-T11)');
+  '((( SELECT is_top() AS is_top) OR (table_name IN ( SELECT private.reach_audit_tables() AS reach_audit_tables))) AND ((COALESCE(table_name, ''''::text) <> ALL (ARRAY[''threads''::text, ''thread_messages''::text, ''thread_participants''::text, ''message_reactions''::text, ''attachments''::text, ''reviews''::text, ''performance_reviews''::text, ''hr_requests''::text])) OR ( SELECT can_read_audit_content(audit_log.id) AS can_read_audit_content)))',
+  'H-1: audit_log_select is P1-T04p''s predicate (02c, the Portal Admin''s tables as one set since P1-T04q 02d) AND, for the five remark tables, reviews, performance_reviews and hr_requests, can_read_audit_content(id), which holds 07c''s remark check (P1-T04b 05d; restated by P1-T04q 02d; the Business Head beside the Founder since P2-T11)');
 select is(
   (select array[p.prosecdef::text, p.provolatile::text, array_to_string(p.proconfig, ','),
                 has_function_privilege('anon', p.oid, 'EXECUTE')::text, has_function_privilege('public', p.oid, 'EXECUTE')::text,

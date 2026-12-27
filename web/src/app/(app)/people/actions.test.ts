@@ -3,6 +3,7 @@ import { meFor } from "@/components/layout/testing";
 import {
   acknowledgePolicy,
   askHr,
+  giveRequestToHr,
   askLeave,
   assignPolicy,
   moveHrRequest,
@@ -10,6 +11,7 @@ import {
   saveCapacity,
   savePerson,
   savePrivate,
+  withdrawHrRole,
 } from "./actions";
 import { STALE } from "./_lib/schema";
 
@@ -66,6 +68,8 @@ it.each([
   moveLeave,
   askHr,
   moveHrRequest,
+  giveRequestToHr,
+  withdrawHrRole,
   assignPolicy,
   acknowledgePolicy,
   savePerson,
@@ -155,10 +159,78 @@ describe("leave", () => {
 
 describe("HR requests and policies", () => {
   it("raises a request for the signed-in person", async () => {
-    await askHr({}, form({ summary: " A letter " }));
+    const state = await askHr(
+      {},
+      form({ summary: " A letter ", readers: "hr" }),
+    );
     expect(sent("insert")).toEqual([
-      ["insert", { summary: "A letter", person_id: ME }],
+      ["insert", { summary: "A letter", person_id: ME, founder_only: false }],
     ]);
+    expect(state.message).toBe("Sent to HR.");
+  });
+
+  it("sends one about the Business Head to the Founder alone, and nothing without saying who reads it", async () => {
+    const state = await askHr(
+      {},
+      form({ summary: "About them", readers: "founder" }),
+    );
+    expect(sent("insert")).toEqual([
+      ["insert", { summary: "About them", person_id: ME, founder_only: true }],
+    ]);
+    expect(state.message).toBe("Sent to the Founder, and to nobody else.");
+    calls.length = 0;
+    expect(
+      (await askHr({}, form({ summary: "About them" }))).fields?.readers,
+    ).toBe("Choose who reads it.");
+    expect(calls).toEqual([]);
+    result = {
+      data: null,
+      error: {
+        code: "P0001",
+        message:
+          "hr_requests: no Founder can sign in now, so nobody would read it",
+      },
+    };
+    expect(
+      (await askHr({}, form({ summary: "About them", readers: "founder" })))
+        .error,
+    ).toMatch(/^It was not sent/);
+  });
+
+  it("the Founder gives one to HR only after the warning, the version they saw", async () => {
+    expect(
+      (await giveRequestToHr({}, form({ id: ID, seen: SEEN }))).fields?.sure,
+    ).toMatch(/warning/);
+    expect(calls).toEqual([]);
+    result = { data: null, error: null };
+    expect(
+      await giveRequestToHr({}, form({ id: ID, seen: SEEN, sure: "yes" })),
+    ).toMatchObject({ saved: true });
+    expect(sent("rpc")).toEqual([
+      ["rpc", "give_request_to_hr", { p_id: ID, p_seen: SEEN }],
+    ]);
+    result = { data: null, error: { code: "42501", message: "hr_requests x" } };
+    expect(
+      (await giveRequestToHr({}, form({ id: ID, seen: SEEN, sure: "yes" })))
+        .error,
+    ).toMatch(/^It was not given to HR/);
+  });
+
+  it("the Business Head takes back that somebody becomes HR", async () => {
+    result = { data: null, error: null };
+    expect((await withdrawHrRole({}, form({ id: ID }))).message).toBe(
+      "Taken back. Their role stays.",
+    );
+    expect(sent("rpc")).toEqual([
+      ["rpc", "withdraw_hr_request", { p_request_id: ID }],
+    ]);
+    result = { data: null, error: { code: "22023", message: "decided" } };
+    expect((await withdrawHrRole({}, form({ id: ID }))).error).toMatch(
+      /the Founder has decided meanwhile/,
+    );
+    expect((await withdrawHrRole({}, form({ id: "x" }))).error).toBe(
+      "Open the page again.",
+    );
   });
 
   it("does not repeat an identity number in the message", async () => {
@@ -170,7 +242,10 @@ describe("HR requests and policies", () => {
           "Request: this looks like a card, account, PAN or Aadhaar number; leave it out",
       },
     };
-    const state = await askHr({}, form({ summary: "2345 6789 0123" }));
+    const state = await askHr(
+      {},
+      form({ summary: "2345 6789 0123", readers: "hr" }),
+    );
     expect(state.error).toBe(
       "This looks like a card, account, PAN or Aadhaar number. Leave it out.",
     );

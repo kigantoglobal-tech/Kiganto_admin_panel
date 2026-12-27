@@ -8,6 +8,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   BAN_PROBE,
+  MAX_ROWS,
   PREFLIGHT_QUERY,
   authPatch,
   checkAuth,
@@ -161,9 +162,21 @@ test("realtime and API checks", () => {
   assert.equal(checkRealtime({ private_only: true }).ok, true);
   assert.equal(checkRealtime({ private_only: false }).ok, false);
   assert.equal(checkRealtime({}).ok, false);
-  assert.equal(checkPostgrest({ db_schema: "public,graphql_public" }).ok, true);
-  assert.equal(checkPostgrest({ db_schema: "public, graphql_public, private" }).ok, false);
-  assert.equal(checkPostgrest({ db_schema: "public" }).ok, false);
+  const at = (db_schema) => checkPostgrest({ db_schema, max_rows: 1000 });
+  assert.equal(at("public,graphql_public").ok, true);
+  assert.equal(at("public, graphql_public, private").ok, false);
+  assert.equal(at("public").ok, false);
+});
+
+test("the API gives 1,000 rows an answer, as the local stack and the app expect (P5-T01 L-3)", () => {
+  for (const max_rows of [500, 100000, "1000", null, undefined]) {
+    const got = checkPostgrest({ db_schema: "public,graphql_public", max_rows });
+    assert.equal(got.ok, false, String(max_rows));
+    assert.deepEqual(failures(got), [`FAIL api max_rows is ${JSON.stringify(max_rows)}, want 1000 (Data API settings, Max rows)`]);
+  }
+  const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+  assert.match(read("../supabase/config.jsonc"), new RegExp(`"max_rows": ${MAX_ROWS},`));
+  assert.match(read("../web/src/lib/supabase/read-all.ts"), new RegExp(`API_ROWS = ${MAX_ROWS};`));
 });
 
 test("function secrets: names, APP_URL and the CRON_SECRET / Vault match", () => {

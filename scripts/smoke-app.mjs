@@ -79,6 +79,7 @@ export const HEADER_CHECKS = [
   ["x-content-type-options", (v) => everyValue(v, (x) => x.toLowerCase() === "nosniff")],
   ["referrer-policy", (v) => everyValue(v, (x) => x === "strict-origin-when-cross-origin")],
   ["permissions-policy", (v) => ["camera=()", "microphone=()", "geolocation=()"].every((x) => v.includes(x))],
+  ["cross-origin-opener-policy", (v) => everyValue(v, (x) => x === "same-origin")],
   ["strict-transport-security", (v) => Number(/max-age=(\d+)/.exec(v)?.[1] ?? 0) >= 31536000],
 ];
 

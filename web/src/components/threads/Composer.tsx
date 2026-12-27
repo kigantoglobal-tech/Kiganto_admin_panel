@@ -657,7 +657,8 @@ export function Composer({
         </fieldset>
       ) : null}
 
-      {closed ? (
+      {/* Nothing is said until the remark's rights are here. */}
+      {closed && actions ? (
         <p className="text-muted-foreground mb-2 text-xs">
           This remark is{" "}
           {enumLabel("thread_status", replyThread!.status).toLowerCase()}.{" "}

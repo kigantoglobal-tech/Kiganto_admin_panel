@@ -25,6 +25,7 @@ vi.mock("./_lib/data", () => load);
 const people = vi.hoisted(() => ({
   loadDirectory: vi.fn(),
   loadPerson: vi.fn(),
+  loadHrRole: vi.fn(),
   PEOPLE_LIMIT: 1000,
 }));
 vi.mock("@/app/(app)/people/_lib/data", () => people);
@@ -37,6 +38,7 @@ vi.mock("./actions", () => ({
   endGrant: vi.fn(),
   saveLead: vi.fn(),
 }));
+vi.mock("@/app/(app)/people/actions", () => ({ withdrawHrRole: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
@@ -106,6 +108,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   as("founder");
   people.loadPerson.mockResolvedValue(jai());
+  people.loadHrRole.mockResolvedValue(null);
   people.loadDirectory.mockResolvedValue({
     rows: [
       {
@@ -195,6 +198,58 @@ describe("/admin/people-roles", () => {
     expect(screen.getByText(/You can look here/)).toBeVisible();
     expect(container.querySelector("form")).toBeNull();
     expect(loadOpenWork).not.toHaveBeenCalled();
+  });
+
+  it("who waits to become HR: what they are now, and what each may do about it", async () => {
+    const asked = {
+      id: "r1",
+      status: "pending",
+      asked_by: "Bharat T.",
+      asked_at: "2026-12-27T05:00:00Z",
+      decided_at: null,
+      decision_note: null,
+      can_decide: false,
+      can_withdraw: true,
+    };
+    people.loadHrRole.mockResolvedValue(asked);
+    as("business_head");
+    await page({ person: JAI });
+    expect(
+      screen.getByText(
+        /^Their role is Employee now, with none of HR's rights\./,
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Take it back" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: /Approve/ })).toBeNull();
+    expect(screen.getByText(/HR is different: the Founder/)).toBeVisible();
+    cleanup();
+    people.loadHrRole.mockResolvedValue({
+      ...asked,
+      can_decide: true,
+      can_withdraw: false,
+    });
+    as("founder");
+    await page({ person: JAI });
+    expect(
+      screen.getByRole("link", { name: "Approve or refuse it" }),
+    ).toHaveAttribute("href", "/people?setup_request=r1");
+    expect(screen.queryByText(/HR is different/)).toBeNull();
+    cleanup();
+    people.loadHrRole.mockResolvedValue({
+      ...asked,
+      status: "declined",
+      decided_at: "2026-12-27T06:00:00Z",
+      decision_note: "One is enough",
+    });
+    as("business_head");
+    await page({ person: JAI });
+    expect(
+      screen.getByText(/One is enough\. Their role stays Employee/),
+    ).toBeVisible();
+    cleanup();
+    people.loadHrRole.mockResolvedValue("error");
+    await page({ person: JAI });
+    expect(screen.getByText(/could not be loaded/)).toBeVisible();
   });
 
   it("nobody gets a form for themselves", async () => {

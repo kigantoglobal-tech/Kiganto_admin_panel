@@ -195,7 +195,7 @@ export const KEYS: Readonly<Record<string, KeyWords>> = {
     label: "Time zone",
     meaning: "The time zone in which the company's days and times are counted.",
     affects:
-      "Every cut-off, due time, reminder and working-hour count. The panel itself always shows India time, so keep Asia/Kolkata unless the company moves.",
+      "Every cut-off, due time, reminder and working-hour count. The panel itself always shows India time, and access after a last day or a cover always ends with the day in India, so keep Asia/Kolkata unless the company moves.",
   },
   working_hours: {
     subject: "Working time",

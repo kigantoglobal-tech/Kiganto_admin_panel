@@ -27,8 +27,10 @@ export function DeepLinkOpener() {
       handled.current = null;
       return;
     }
-    if (handled.current === threadId) return;
-    handled.current = threadId;
+    // Another message of the same remark is another link.
+    const id = `${threadId}|${messageId ?? ""}`;
+    if (handled.current === id) return;
+    handled.current = id;
     void openThread(threadId, { messageId, fromLink: true });
   }, [threadId, messageId, openThread]);
 

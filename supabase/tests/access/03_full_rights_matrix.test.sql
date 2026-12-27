@@ -342,6 +342,9 @@ insert into m (label, q, top, others) values
  ('audit log its page', 'select 1 from public.audit_coverage() limit 1', 'both', 'PA'),
  ('settings read their page', 'select 1 from public.settings_overview() limit 1', 'both', 'PA'),
  ('alert_rules read their page', 'select 1 from public.alert_rules_state() limit 1', 'both', 'PA'),
+ ('hr_requests answer one about the Business Head', 'update public.hr_requests set status = ''resolved'' where id = ''71100000-0000-4000-8000-000000000180''', 'F: yes; BH: 0 rows', ''),
+ ('hr_requests give one about the Business Head to HR', 'select 1 from public.give_request_to_hr(''71100000-0000-4000-8000-000000000180'', (select updated_at from public.hr_requests where id = ''71100000-0000-4000-8000-000000000180''))', 'F: yes; BH: 42501 You cannot give this request to HR', ''),
+ ('setup_requests approve that somebody becomes HR', 'select 1 from public.decide_setup_request(''71100000-0000-4000-8000-000000000181'', true, null)', 'F: yes; BH: 42501 You cannot decide this request', ''),
  ('departments change the lead', 'select 1 from public.set_lead(''department'', (select id from public.departments where code = ''social_media''), null, (select lead_person_id from public.departments where code = ''social_media''))', 'both', ''),
  ('departments change the lead by hand', 'update public.departments set lead_person_id = null where code = ''social_media''', 'both', ''),
  ('business_units change the head', 'select 1 from public.set_lead(''unit'', (select id from public.business_units where code = ''agency''), null, (select head_person_id from public.business_units where code = ''agency''))', 'both', ''),
@@ -362,6 +365,10 @@ select pg_temp.p(n), 't211.cover' || n || '@kigantoglobal.test', 'T211 cover ' |
 update public.people set auth_user_id = id where id in (pg_temp.p(15), pg_temp.p(16));
 insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on, covers)
 select pg_temp.p(n - 14), pg_temp.p(n), pg_temp.today() - 1, pg_temp.today() + 5, '{approvals,alerts,remarks}' from generate_series(15, 16) n;
+
+-- The user's answers of 27 December 2026: what is the Founder's alone. Nobody else could before, because there was no such thing.
+insert into public.hr_requests (id, person_id, summary, founder_only) values (pg_temp.f(180), pg_temp.f(60), 'T211 about the Business Head', true);
+insert into public.setup_requests (id, person_id, kind, scope_id, approver_id, created_by) values (pg_temp.f(181), pg_temp.f(60), 'hr_role', pg_temp.f(60), pg_temp.p(1), pg_temp.p(2));
 
 -- What person p gets for statement q, undone: true when at least one row was written.
 create function pg_temp.may(p uuid, q text) returns text language plpgsql as $$

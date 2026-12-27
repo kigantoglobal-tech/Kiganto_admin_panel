@@ -112,10 +112,17 @@ export async function savePlace(
   });
   if (error || !data) return refused(error, values);
   refresh();
-  const { changed, ...stored } = data as { changed: boolean };
+  const { changed, hr_waits, ...stored } = data as {
+    changed: boolean;
+    hr_waits?: boolean;
+  };
   return {
     saved: true,
-    message: changed ? "Saved. They are told." : "Nothing to change.",
+    message: hr_waits
+      ? "Saved. Their role stays until the Founder approves that they become HR."
+      : changed
+        ? "Saved. They are told."
+        : "Nothing to change.",
     stored,
   };
 }

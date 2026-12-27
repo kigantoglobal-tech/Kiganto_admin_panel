@@ -131,8 +131,9 @@ async function JoinersTab({ joiner }: { joiner: string | null }) {
   const me = await requireMe();
   const fillsSheets = me.role === "hr" || isTop(me.role);
   const supabase = await createClient();
-  const [rows, options] = await Promise.all([
-    loadJoiners(supabase),
+  const today = istDateKey(new Date());
+  const [joiners, options] = await Promise.all([
+    loadJoiners(supabase, today),
     loadPanelOptions(supabase),
   ]);
 
@@ -157,13 +158,14 @@ async function JoinersTab({ joiner }: { joiner: string | null }) {
 
   return (
     <>
-      {rows === null ? (
+      {joiners === null ? (
         <ErrorState description="The joiners could not be loaded. Nothing was changed. Try again in a moment." />
       ) : (
         <JoinersTable
-          rows={rows}
+          rows={joiners.rows}
+          finished={joiners.finished}
           departments={options?.departments ?? []}
-          today={istDateKey(new Date())}
+          today={today}
           selectedId={sheet?.id ?? null}
         />
       )}

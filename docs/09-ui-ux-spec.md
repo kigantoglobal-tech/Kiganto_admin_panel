@@ -161,7 +161,7 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `AlertPopover` | The same centred window for an alert: title, detail, record, owner, who was told and who is next, timeline, actions (I'm on it, Snooze, Resolve, Hand over, Create task, Comment); 03 §5. `useAlerts().openAlert(id)` opens it; a strip uses `AlertLink`, a record row `AlertBadge` with `alertId` |
 | `NotificationBell` | Pop window in the middle of the screen (440 px, light backdrop) with the latest 20; reason chips; clicking a line swaps the window to the remark, alert or approval itself, with a back arrow to the list. The page underneath does not move |
 | `AlertStrip` | Page-filtered alerts, collapsible, severity sorted |
-| `DataTable` | TanStack Table: column visibility, sorting, filters in URL, saved views, a badge column, row height 36 px, keyboard row focus |
+| `DataTable` | Column visibility, sorting, filters in URL, saved views, a badge column, row height 36 px, keyboard row focus |
 | `TileSection` | One section of a home (`components/home`): its numbers, each a link to its list, and the first rows of one list. One call (`home_section`), which answers only the tiles of the person's role. A section of a module without data is left out; nothing waiting is said in words; a missing amount or reading is said beside the number, never added as 0. Words and sections per role are in `tiles.ts`, what is counted is in the database |
 | `KpiTile` | Value ("4 of 6" for a count out of a population), period, target, weight, trend sparkline with the change in words, one of on target, below or above target, tracking only; or why there is no number: not measured yet, data incomplete, nothing due, could not be calculated, not shown to you. Several unlike numbers stand side by side. "Can still change until ..." and the earlier role where they apply. Thread badge (anchor `kpi:<code>`). Click → How it is measured, with the way to the KPI's page |
 | `KpiTrend` | Up to 12 periods as one line from 0, the target dashed, a gap where there is no number, a hollow dot for incomplete data; a table of the same numbers beside it. Plain SVG, no chart library |
@@ -175,7 +175,7 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 
 ## 6. Forms
 
-- react-hook-form with a zod schema. The **same zod schema** validates the Server Action.
+- Plain React forms with a zod schema. The **same zod schema** validates the Server Action.
 - Required fields are marked. Errors appear inline in plain words: "Add a reason for blocking", not "Invalid input".
 - Status changes that need a reason (blocked, cancelled, changes requested, lost, health amber or red) open a small reason prompt.
 - Long forms (C1, C2, SOW, onboarding) autosave a draft every 5 seconds.

@@ -783,7 +783,8 @@
     "scope_grant",
     "brand_account_manager",
     "brand_member",
-    "project_member"
+    "project_member",
+    "hr_role"
    ],
    "note": "Reach beyond the role asked for in the New joiner panel; each goes to its approver."
   },
@@ -23369,7 +23370,7 @@
    "purpose": "Employee queries to HR, for the HR query SLA.",
    "nk": null,
    "when": "As raised",
-   "rls": "Employee and HR.",
+   "rls": "Employee and HR; the Founder and the Business Head (docs/04 §3 note 15); one about the Business Head: the employee and the Founder.",
    "bare": false,
    "columns": [
     {
@@ -23460,6 +23461,36 @@
       "hr"
      ],
      "desc": "Resolved",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "founder_only",
+     "type": "boolean",
+     "sql": "boolean",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "false",
+     "by": [
+      "emp"
+     ],
+     "desc": "About the Business Head: only the Founder and the person who wrote it read it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "given_to_hr_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When the Founder gave it to HR, who read it from then on",
      "imp": false,
      "pii": false
     },

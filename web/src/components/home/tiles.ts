@@ -113,6 +113,7 @@ export const TILES = {
       setup_request: ["Joiner set-up requests", "attention"],
       access_request: ["Access requests", "attention"],
       leave_request: ["Leave requests", "attention"],
+      hr_request: ["Requests only you read", "attention"],
       milestone: ["Milestones to accept", "attention"],
       task_review: ["Work to review", "attention"],
       handoff: ["Handoffs to accept", "attention"],

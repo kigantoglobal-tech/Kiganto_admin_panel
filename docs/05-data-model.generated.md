@@ -82,7 +82,7 @@
 | `import_status` | validating, ready, applied, failed, cancelled |  |
 | `issue_status` | open, responded, resolved, cancelled |  |
 | `joiner_setup_status` | draft, submitted, created, cancelled | submitted = sent to the Business Head or the Founder, for a role HR does not add alone (P1-T21 round 2). |
-| `setup_request_kind` | department_lead, unit_head, scope_grant, brand_account_manager, brand_member, project_member | Reach beyond the role asked for in the New joiner panel; each goes to its approver. |
+| `setup_request_kind` | department_lead, unit_head, scope_grant, brand_account_manager, brand_member, project_member, hr_role | Reach beyond the role asked for in the New joiner panel; each goes to its approver. |
 | `sheet_setup_by` | hr, joiner, none | Who makes a person's Google Sheet: HR on Create, the joiner at first sign-in, or nobody. Unused since 2026-12-24 (P1-T25, panel only: daily work is entered in the panel); kept so the feature can come back. |
 | `work_sheet_status` | pending, created, linked, sync_error, archived |  |
 | `sheet_column_type` | text, number, money, date, yes_no, list |  |
@@ -2065,7 +2065,7 @@ Leave requests and decisions (until HRMS takes over).
 Employee queries to HR, for the HR query SLA.
 
 - **Updated:** As raised
-- **Who can see it (RLS):** Employee and HR.
+- **Who can see it (RLS):** Employee and HR; the Founder and the Business Head (docs/04 §3 note 15); one about the Business Head: the employee and the Founder.
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
@@ -2074,6 +2074,8 @@ Employee queries to HR, for the HR query SLA.
 | `status` | enum request_status | default `'open'` | HR | Lifecycle |
 | `due_at` | timestamptz |  | System (computed or set automatically) | SLA |
 | `resolved_at` | timestamptz |  | HR | Resolved |
+| `founder_only` | boolean | required, default `false` | Employee | About the Business Head: only the Founder and the person who wrote it read it |
+| `given_to_hr_at` | timestamptz |  | System (computed or set automatically) | When the Founder gave it to HR, who read it from then on |
 
 ### employee_onboarding_items
 

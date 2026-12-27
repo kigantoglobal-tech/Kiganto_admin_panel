@@ -259,6 +259,7 @@ export async function searchMessages(pattern: string): Promise<Set<string>> {
     .eq("kind", "message")
     .is("removed_at", null)
     .ilike("body", pattern)
+    .order("created_at", { ascending: false })
     .limit(300);
   if (error) throw new NotificationsError("Messages could not be searched.");
   return new Set((data ?? []).map((m) => m.thread_id));

@@ -54,6 +54,8 @@ Answer under **Answer:** for each question. A short line is enough. Where a ques
 | Q-40 | Staff notification defaults | 🟢 P1 | P1-T12 |
 | Q-41 | New joiners: Google account, setup lists, tools, employee code | 🟠 P1 | P1-T20, P1-T21 |
 | Q-42 | People's Google Sheets: drive, service account, daily update, roles, columns | 🟠 P1 | P1-T22 |
+| Q-44 | Does the Founder approve whom the Business Head makes HR? | ✅ answered 27 Dec 2026 | — |
+| Q-45 | Who reads a request to HR about the Business Head? | ✅ answered 27 Dec 2026 | — |
 
 ---
 
@@ -492,6 +494,18 @@ Who chases if it is late: the Head of Sales?
 **Default:** the Business Head reviews the people who report directly to them; the Founder reviews the Business Head. Nothing changes until the reviews screen is built.
 
 **Answer:**
+
+### Q-44 The Founder's approval when the Business Head makes someone HR
+
+**Question:** Should the Founder's approval be needed when the Business Head makes someone HR? HR reads the private details of everyone (`people_private`), which the Business Head does not.
+
+**Answer:** Yes (user, 2026-12-27). HR's rights start when the Founder has approved in person; until then the person keeps the role they had. docs/04 §3 note 15.
+
+### Q-45 A request to HR about the Business Head
+
+**Question:** Requests to HR, complaints included, can be read by HR, the Business Head and the Founder. Who may read a complaint about the Business Head?
+
+**Answer:** Only the Founder (user, 2026-12-27), and the person who wrote it. The form asks who reads it before anything is typed. Other requests stay as they are: HR, the Business Head and the Founder read them. docs/04 §3 note 15.
 
 ---
 

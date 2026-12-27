@@ -88,6 +88,7 @@ Deno.test("Gmail token refresh: one form POST with the refresh token, then the c
   const tok = g.tokenCalls()[0].init;
   assertEquals(tok.method, "POST");
   assert(tok.signal instanceof AbortSignal, "the token call has a timeout");
+  assertEquals(tok.redirect, "error"); // the secrets go to this address only (P5-T01 L-5)
   assertEquals(new Headers(tok.headers).get("content-type"), "application/x-www-form-urlencoded");
   assertEquals(Object.fromEntries(new URLSearchParams(tok.body as string)), {
     grant_type: "refresh_token",
@@ -112,6 +113,7 @@ Deno.test("Gmail send body: {raw} is a base64url RFC 2822 message with From, To,
   const send = g.sendCalls()[0];
   assertEquals(send.init.method, "POST");
   assert(send.init.signal instanceof AbortSignal, "the send has a timeout");
+  assertEquals(send.init.redirect, "error");
   assertEquals(new Headers(send.init.headers).get("content-type"), "application/json");
   const body = JSON.parse(send.init.body as string);
   assertEquals(Object.keys(body), ["raw"]);

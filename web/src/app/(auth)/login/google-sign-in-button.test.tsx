@@ -109,19 +109,35 @@ describe("GoogleSignInButton", () => {
     );
   });
 
-  it("shows the provider's error as it is", async () => {
-    vi.mocked(googleSignInAvailability).mockResolvedValue("unknown");
-    signInWithOAuth.mockResolvedValue({
-      data: {},
-      error: { message: "Unsupported provider: provider is not enabled" },
-    });
+  it.each([
+    [
+      "answers with an error",
+      () =>
+        signInWithOAuth.mockResolvedValue({
+          data: {},
+          error: { message: "Unsupported provider: provider is not enabled" },
+        }),
+    ],
+    [
+      "throws",
+      () =>
+        signInWithOAuth.mockRejectedValue(
+          new Error("connect ECONNREFUSED 10.0.0.5:9999"),
+        ),
+    ],
+  ])(
+    "says it in our words when the provider %s (P5-T01 L-8)",
+    async (_, set) => {
+      vi.mocked(googleSignInAvailability).mockResolvedValue("unknown");
+      set();
 
-    render(<GoogleSignInButton />);
-    fireEvent.click(button());
+      render(<GoogleSignInButton />);
+      fireEvent.click(button());
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Google sign-in could not start: Unsupported provider: provider is not enabled",
-    );
-    expect(button()).toBeEnabled();
-  });
+      expect((await screen.findByRole("alert")).textContent).toBe(
+        "Google sign-in could not start. Try again. If it keeps failing, contact IT.",
+      );
+      expect(button()).toBeEnabled();
+    },
+  );
 });

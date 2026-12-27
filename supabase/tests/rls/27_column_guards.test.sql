@@ -860,7 +860,7 @@ select is(
   'I-2: through audit_log the Founder reads the two reviews and the task''s file, not the person''s file (P2-T11: the HR request''s review too)');
 select is(
   pg_temp.val_as('a0000000-0000-4000-8000-000000000001',
-    $q$ select count(*)::text from public.audit_log where (after::text || coalesce(before::text, '')) ~ 'SECRET-offer' $q$),
+    $q$ select count(*)::text from (select l.id, l.table_name, l.record_id, l.at, i.before, i.after from public.audit_log l cross join lateral public.audit_images(array[l.id]) i) a where (after::text || coalesce(before::text, '')) ~ 'SECRET-offer' $q$),
   '0', 'I-2: no audit row the Founder reads holds the hidden file name');
 -- R2-L1 (P1-T09 security round 2): neither check takes caller-chosen images. can_read_audit_content takes
 -- the audit row id only and answers what a select on audit_log would show the caller; the remark check with

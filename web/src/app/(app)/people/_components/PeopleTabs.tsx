@@ -6,10 +6,12 @@ import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
 import { requireMe } from "@/lib/auth/require-me";
 import { APP_ROLES, type AppRole } from "@/lib/enums";
+import { isTop } from "@/lib/top";
 import {
   HR_LIMIT,
   LEAVE_LIMIT,
   loadDirectory,
+  loadFounderCanAnswer,
   loadHrRequests,
   loadLeave,
   loadOtherHr,
@@ -240,11 +242,12 @@ const ANSWERS_WITHOUT_HR: Partial<Record<AppRole, string>> = {
 export async function HrRequestsTab() {
   const me = await requireMe();
   const answers = keepsRecords(me.role);
-  const [mine, others, on, otherHr] = await Promise.all([
+  const [mine, others, on, otherHr, founder] = await Promise.all([
     loadHrRequests("mine"),
     answers ? loadHrRequests("others") : null,
     loadSwitches(),
     loadOtherHr(),
+    isTop(me.role) ? null : loadFounderCanAnswer(),
   ]);
   const now = new Date();
   return (
@@ -280,7 +283,9 @@ export async function HrRequestsTab() {
                 {`${me.role === "hr" ? "You are the only HR person here" : "There is no HR person here"}, so ${ANSWERS_WITHOUT_HR[me.role] ?? "the Business Head or the Founder"} answers.`}
               </p>
             ) : null}
-            <AskHrForm />
+            <AskHrForm
+              founder={isTop(me.role) ? "no" : founder ? "yes" : "nobody"}
+            />
           </>
         )}
       </Card>

@@ -489,7 +489,7 @@ export async function loadHrRequests(
     supabase
       .from("hr_requests_public")
       .select(
-        "id, person_id, summary, status, due_at, resolved_at, created_at, updated_at",
+        "id, person_id, summary, status, due_at, resolved_at, created_at, updated_at, founder_only",
       );
   // Others: the open ones by when they are due, then the latest finished ones,
   // so a finished one never pushes an open one off the list.
@@ -530,9 +530,42 @@ export async function loadHrRequests(
       resolved_at: r.resolved_at,
       created_at: r.created_at,
       updated_at: r.updated_at,
+      founder_only: r.founder_only,
     })),
     cut: (answers[0].data ?? []).length >= HR_LIMIT,
   };
+}
+
+/** Whether a Founder can sign in, to read a request about the Business Head. Null: it could not be asked. */
+export async function loadFounderCanAnswer(): Promise<boolean | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("founder_can_answer");
+  return error ? null : data === true;
+}
+
+/** What waits, or was last answered, about somebody becoming HR (user decision, 2026-12-27). */
+export interface HrRole {
+  id: string;
+  status: string;
+  asked_by: string;
+  asked_at: string;
+  decided_at: string | null;
+  decision_note: string | null;
+  can_decide: boolean;
+  can_withdraw: boolean;
+}
+
+/** For the Founder, the Business Head and HR; null for anyone else and when there is none. "error": not known. */
+export async function loadHrRole(
+  personId: string,
+): Promise<HrRole | null | "error"> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("hr_role_request", {
+    p_person_id: personId,
+  });
+  return error ? "error" : (data as unknown as HrRole | null);
 }
 
 // ----------------------------------------------------------------- policies

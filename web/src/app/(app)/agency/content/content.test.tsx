@@ -176,7 +176,7 @@ describe("the calendar", () => {
       to: "2027-01-03",
     });
     const grid = screen.getByRole("table", { name: "Posts this month" });
-    expect(grid.parentElement!.className).toMatch(/relative hidden .*md:block/);
+    expect(grid.parentElement).toHaveClass("relative", "hidden", "md:block");
     const cell = grid.querySelector('[data-day="2026-12-24"]') as HTMLElement;
     expect(within(cell).getByRole("link").getAttribute("href")).toBe(
       `/agency/content/${ID}`,

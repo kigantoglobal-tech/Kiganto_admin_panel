@@ -22,7 +22,8 @@ $$;
 comment on function private.holds(public.app_role[]) is
   'The caller has one of these roles, or is the Business Head or the Founder, who hold every right (docs/04 §3 note 15).';
 revoke all on function private.holds(public.app_role[]) from public, anon;
-grant execute on function private.holds(public.app_role[]) to authenticated;
+-- The service role too: some guards run as the caller. It has no person, so the answer there is false.
+grant execute on function private.holds(public.app_role[]) to authenticated, service_role;
 
 -- pg_temp.patch(function, old text, new text, old text, new text, ...): changes a function where it stands.
 create function pg_temp.patch(p_fn regprocedure, variadic p_lines text[]) returns void
@@ -318,15 +319,10 @@ alter policy people_costs_update on public.people_costs
   using ((select private.holds('finance', 'hr'))) with check ((select private.holds('finance', 'hr')));
 alter policy holidays_insert on public.holidays with check ((select private.holds('hr')));
 alter policy holidays_update on public.holidays using ((select private.holds('hr'))) with check ((select private.holds('hr')));
--- The holidays page (P5 loose ends A) asks one function; it may be merged before or after this file.
-do $$
-begin
-  if to_regprocedure('private.writes_holidays()') is not null then
-    perform pg_temp.patch('private.writes_holidays()', 'public.my_role() = ''hr''', 'private.holds(''hr'')');
-    perform pg_temp.patch('public.remove_holiday(uuid, timestamptz)',
-      'Only HR changes the holidays.', 'Only HR, the Business Head or the Founder changes the holidays.');
-  end if;
-end $$;
+-- The holidays page asks one function (P5 loose ends A).
+select pg_temp.patch('private.writes_holidays()', 'public.my_role() = ''hr''', 'private.holds(''hr'')');
+select pg_temp.patch('public.remove_holiday(uuid, timestamptz)',
+  'Only HR changes the holidays.', 'Only HR, the Business Head or the Founder changes the holidays.');
 
 -- The Founder decides for everyone, as the Business Head does; nobody for themselves (first line, unchanged).
 select pg_temp.patch('public.can_decide_request_of(uuid)',
@@ -356,6 +352,11 @@ alter policy hr_requests_update on public.hr_requests
   with check ((person_id = (select public.current_person_id()) and status in ('open', 'cancelled'))
     or (person_id <> (select public.current_person_id()) and (select public.can_decide_request_of(person_id))
         and (select private.holds('hr'))));
+-- Without an HR person besides the one who asks, these two hear of it, so that it does not wait unseen.
+select pg_temp.patch('private.after_people_request()',
+  'private.tell_people_request(private.hr_people(new.person_id), ''decision_needed'',',
+  'private.tell_people_request(coalesce(nullif(private.hr_people(new.person_id), ''{}''),
+        array(select p.id from public.people p where p.role in (''founder'', ''business_head'') and p.id <> new.person_id)), ''decision_needed'',');
 select pg_temp.patch('private.hr_requests_hidden(uuid)', 'public.my_role() = ''hr''', 'private.holds(''hr'')');
 
 alter policy employee_onboarding_items_insert on public.employee_onboarding_items with check ((select private.holds('hr')));
@@ -423,7 +424,8 @@ select pg_temp.patch('private.can_read_record_content(text, uuid)',
 select pg_temp.patch('public.joiner_email_check(text, uuid)', 'public.my_role() is distinct from ''hr''', 'not private.holds(''hr'')');
 select pg_temp.patch('public.joiner_scope_options()', 'public.my_role() is distinct from ''hr''', 'not private.holds(''hr'')');
 select pg_temp.patch('public.joiner_setup_checks(uuid)', 'public.my_role() is distinct from ''hr''', 'not private.holds(''hr'')');
--- Create is their approval too, so nothing waits for the other one of the two.
+-- Create is their approval too, so nothing waits for the other one of the two. Only when they do it themselves: who
+-- covers for one of them (p_approver is then the person covered) gives no more than before.
 select pg_temp.patch('public.create_joiner(uuid, jsonb)',
   'public.my_role() is distinct from ''hr''', 'not private.holds(''hr'')',
   '  if js.role = any (setup.direct_roles()) then',
@@ -438,7 +440,7 @@ select pg_temp.patch('public.create_joiner(uuid, jsonb)',
   if js.role = any (setup.direct_roles()) then');
 select pg_temp.patch('setup.make_person(uuid, jsonb, uuid)',
   'v_approver := setup.approver_of(v_kind, v_scope, js.department_id, js.created_by);',
-  'v_approver := case when private.approves_own(p_approver) and v_kind in (''department_lead'', ''unit_head'', ''scope_grant'') then p_approver
+  'v_approver := case when public.is_top() and private.approves_own(p_approver) and v_kind in (''department_lead'', ''unit_head'', ''scope_grant'') then p_approver
                        else setup.approver_of(v_kind, v_scope, js.department_id, js.created_by) end;');
 select pg_temp.patch('setup.joiner_checks(public.joiner_setups)',
   'or v_direct or v_sheet is not null, true,', 'or v_direct or v_sheet is not null or public.is_top(), true,',
@@ -464,7 +466,9 @@ select pg_temp.patch('public.decide_joiner_setup(uuid, boolean, text)',
   'if not setup.sheet_approver_ok(js.approver_id, js) then', 'if not public.is_top() and not setup.sheet_approver_ok(js.approver_id, js) then',
   'perform setup.make_person(js.id, ''{}''::jsonb, js.approver_id);',
   'perform setup.make_person(js.id, ''{}''::jsonb, case when public.is_top() then me else js.approver_id end);');
+-- (And a sheet without an approver is nobody's to read by its number: "me = null" was no refusal.)
 select pg_temp.patch('public.joiner_sheet_review(uuid)',
+  'me = js.approver_id or v_delegate) then', 'coalesce(me = js.approver_id, false) or v_delegate) then',
   'and me is distinct from js.created_by', 'and (public.is_top() or me is distinct from js.created_by',
   'and (me = js.approver_id or v_delegate) and setup.sheet_approver_ok(js.approver_id, js)',
   'and (me = js.approver_id or v_delegate) and setup.sheet_approver_ok(js.approver_id, js))');
@@ -497,49 +501,58 @@ alter policy allowed_email_domains_insert on public.allowed_email_domains with c
 alter policy allowed_email_domains_update on public.allowed_email_domains
   using ((select private.holds('portal_admin'))) with check ((select private.holds('portal_admin')));
 
--- Either of the two can open the panel to new people alone, so the other one hears of it. The entry is in the audit
--- log (both tables are in it). TODO(user question, 2026-12-26): should some of this wait for the other one's approval?
+-- Either of the two can open the panel to new people alone, so the other one hears of it; and both hear of it when
+-- somebody does it who covers for one of them. The entry is in the audit log (both tables are in it).
+-- TODO(user question, 2026-12-26): should some of this wait for the other one's approval?
 create or replace function private.tell_the_other_one() returns trigger
   language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   me uuid := public.current_person_id();
-  v_title text;
-  v_body text;
-  v_path text;
-  v_query text;
-  v_person uuid;
+  v_today date := work.local_date(now());
+  v_who text := alerts.name_of(me);
+  v_covers text;
+  v_what text;
 begin
-  if me is null or not public.is_top() then
-    return null;   -- a seed, a job, or someone whose rights did not change
+  if me is null then
+    return null;   -- a seed or a job
+  end if;
+  if not public.is_top() then
+    select string_agg(alerts.name_of(p.id), ' and ' order by p.id) into v_covers
+    from public.people p where p.role in ('founder', 'business_head') and public.delegated_to_me(p.id, 'approvals');
+    if v_covers is null then
+      return null;   -- in their own right, as before
+    end if;
+    v_who := v_who || ', who covers for ' || v_covers || ',';
   end if;
   if tg_table_name = 'allowed_email_domains' then
-    v_title := alerts.name_of(me) || ' lets a new email domain sign in: ' || new.domain;
-    v_body := 'People added with an address there can sign in from now on.';
-    v_path := '/admin/audit';
-    v_query := 'table=allowed_email_domains';
-  else
-    v_person := new.id;
-    v_title := case when tg_op = 'INSERT' or new.role is distinct from old.role
-                    then alerts.name_of(me) || ' made ' || alerts.name_of(new.id) || ' ' || setup.role_label(new.role)
-                    else alerts.name_of(me) || ' changed the sign-in email of ' || alerts.name_of(new.id) || ', ' || setup.role_label(new.role) end;
-    v_body := 'Open their page to look. If you did not expect this, talk to ' || alerts.name_of(me) || '.';
-    v_path := '/people/' || new.id;
+    perform setup.tell(p.id, 'role_changed', v_who || ' lets a new email domain sign in: ' || new.domain,
+                       'People added with an address there can sign in from now on.', '/admin/audit', 'table=allowed_email_domains')
+    from public.people p where p.role in ('founder', 'business_head') and p.id <> me;
+    return null;
   end if;
-  perform setup.tell(p.id, 'role_changed', v_title, v_body, v_path, v_query)
-  from public.people p where p.role in ('founder', 'business_head') and p.id is distinct from me and p.id is distinct from v_person;
+  v_what := case
+    when tg_op = 'INSERT' or new.role is distinct from old.role then ' made ' || alerts.name_of(new.id) || ' ' || setup.role_label(new.role)
+    when (old.employment_status = 'exited' or old.exit_on < v_today)
+         and new.employment_status is distinct from 'exited' and coalesce(new.exit_on >= v_today, true)
+      then ' brought back ' || alerts.name_of(new.id) || ', ' || setup.role_label(new.role)
+    when new.work_email is distinct from old.work_email
+      then ' changed the sign-in email of ' || alerts.name_of(new.id) || ', ' || setup.role_label(new.role) end;
+  if v_what is not null then
+    perform setup.tell(p.id, 'role_changed', v_who || v_what,
+                       'Open their page to look. If you did not expect this, talk to ' || alerts.name_of(me) || '.', '/people/' || new.id)
+    from public.people p where p.role in ('founder', 'business_head') and p.id not in (me, new.id);
+  end if;
   return null;
 end $$;
 comment on function private.tell_the_other_one() is
-  'P2-T11: when the Founder or the Business Head adds a sign-in domain, or makes someone HR, Portal Admin, Business Head or Founder (or gives such a person who never signed in another email), the other one is told (docs/04 §3 note 15).';
+  'P2-T11 (docs/04 §3 note 15): when the Founder or the Business Head adds a sign-in domain, makes someone HR, Portal Admin, Business Head or Founder, brings such a person back, or gives one who never signed in another email, the other one is told; both when somebody does it who covers for one of them.';
 revoke all on function private.tell_the_other_one() from public, anon, authenticated;
 create trigger allowed_email_domains_80_tell after insert or update of domain on public.allowed_email_domains
   for each row execute function private.tell_the_other_one();
 create trigger people_80_tell_insert after insert on public.people
   for each row when (new.role in ('hr', 'portal_admin', 'business_head', 'founder')) execute function private.tell_the_other_one();
-create trigger people_80_tell_update after update of role, work_email on public.people
-  for each row when (new.role in ('hr', 'portal_admin', 'business_head', 'founder')
-                     and (new.role is distinct from old.role or new.work_email is distinct from old.work_email))
-  execute function private.tell_the_other_one();
+create trigger people_80_tell_update after update of role, work_email, employment_status, exit_on on public.people
+  for each row when (new.role in ('hr', 'portal_admin', 'business_head', 'founder')) execute function private.tell_the_other_one();
 
 -- The token itself is in Vault and nobody reads it (docs/04 §3 note 2); these two add and change connections.
 alter policy integration_connections_insert on public.integration_connections with check ((select private.holds('portal_admin')));

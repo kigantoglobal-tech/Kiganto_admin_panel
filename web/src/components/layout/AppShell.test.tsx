@@ -10,9 +10,15 @@ import { navForRole } from "@/lib/nav";
 import { AppShell, isPaletteShortcut } from "./AppShell";
 import { stubMatchMedia } from "./testing";
 
+const address = vi.hoisted(() => ({ search: "", replace: vi.fn() }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/",
-  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(address.search),
+  useRouter: () => ({
+    push: vi.fn(),
+    refresh: vi.fn(),
+    replace: address.replace,
+  }),
 }));
 vi.mock("./search-action", () => ({
   searchRecords: async () => ({ status: "ok", results: [] }),
@@ -76,6 +82,23 @@ describe("AppShell", () => {
     expect(
       await screen.findByRole("dialog", { name: "Search" }),
     ).toBeInTheDocument();
+  });
+
+  it("/?tour=1 (Get started) opens the list of pages, and closing it clears the address", async () => {
+    address.search = "tour=1";
+    try {
+      renderShell();
+      const dialog = await screen.findByRole("dialog", { name: "Search" });
+      // Every page of this role, before anything is typed.
+      for (const page of ["Home", "Brands", "Tasks"])
+        expect(
+          within(dialog).getByRole("option", { name: new RegExp(page) }),
+        ).toBeInTheDocument();
+      fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+      expect(address.replace).toHaveBeenCalledWith("/", { scroll: false });
+    } finally {
+      address.search = "";
+    }
   });
 
   it("names each control starting with the text it shows (WCAG 2.5.3)", () => {

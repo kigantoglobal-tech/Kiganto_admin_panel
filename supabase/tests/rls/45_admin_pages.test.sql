@@ -2,7 +2,7 @@
 -- values and alert thresholds, the three page functions, the reply-by setting and the indexes of the log.
 -- 01 Founder, 02 Business Head, 09 Team Lead, 14 Portal Admin (seed). Everything is rolled back.
 begin;
-select plan(91);
+select plan(92);
 
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -115,6 +115,9 @@ select is(array(select pg_temp.put(1, 'timezone', to_jsonb(z)::text) from unnest
           array_fill('ok 1'::text, array[4]), 'time zone: places');
 select is(pg_temp.act(1, $$ update public.settings set key = 't411_renamed' where key = 'working_hours' $$),
           '42501 settings.key: a key is never renamed; it belongs to the release', 'a key is not renamed: every SLA would stop');
+
+select is(array(select pg_temp.put(1, 'leave_request_sla_working_hours', v) from unnest('{0,181,18.5,27}'::text[]) with ordinality u(v, n) order by n),
+          array['22023 The value must be a whole number from 1 to 180 working hours.', '22023 The value must be a whole number from 1 to 180 working hours.', '22023 The value must be a whole number from 1 to 180 working hours.', 'ok 1'], 'the time to decide a leave request: 1 to 180 working hours');
 
 -- ---------------------------------------------------------------- who, and a key of a later task
 select is(pg_temp.put(9, 'digest_time', '"10:00"'), 'ok 0', 'a Team Lead changes nothing');

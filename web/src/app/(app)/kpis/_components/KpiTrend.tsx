@@ -1,3 +1,4 @@
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import {
   formatKpiValue,
   linePath,
@@ -38,12 +39,7 @@ export function KpiTrend({
       ) : (
         <Chart name={name} unit={unit} past={past} numbers={numbers} />
       )}
-      <div
-        role="region"
-        aria-label={`Periods of ${name}`}
-        tabIndex={0}
-        className="focus-visible:ring-ring/50 relative overflow-x-auto rounded-xl border outline-none focus-visible:ring-3"
-      >
+      <ScrollRegion label={`Periods of ${name}`} className="rounded-xl border">
         <table
           className="w-full text-[13px]"
           aria-label={`${name}, period by period, newest first`}
@@ -73,7 +69,7 @@ export function KpiTrend({
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollRegion>
     </div>
   );
 }

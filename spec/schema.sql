@@ -321,6 +321,8 @@ create table public.holidays (
   id uuid default gen_random_uuid() primary key,
   day date not null unique,
   name text not null,
+  added_at timestamptz default now() not null,
+  removed_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -331,6 +333,8 @@ comment on table public.holidays is 'Company holidays; due dates and SLAs skip t
 comment on column public.holidays.id is 'Primary key [filled by: sys]';
 comment on column public.holidays.day is 'Holiday date [filled by: hr]';
 comment on column public.holidays.name is 'Holiday name [filled by: hr]';
+comment on column public.holidays.added_at is 'When it was put on the list, or put back; one that has passed can be taken off for 7 days from then [filled by: sys]';
+comment on column public.holidays.removed_at is 'When it was taken off the list; it no longer counts and nobody reads it [filled by: sys]';
 comment on column public.holidays.created_at is 'Created [filled by: sys]';
 comment on column public.holidays.created_by is 'Creator [filled by: sys]';
 comment on column public.holidays.updated_at is 'Last change [filled by: sys]';
@@ -646,6 +650,13 @@ create table public.contracts (
   signed_deed_url text,
   approved_by uuid,
   below_billing_rule boolean,
+  imported_on date,
+  status_on date,
+  status_reason text,
+  paused_on date,
+  end_decided_at timestamptz,
+  end_reason text,
+  ended_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -672,6 +683,13 @@ comment on column public.contracts.signed_on is 'Deed signed [filled by: sales_h
 comment on column public.contracts.signed_deed_url is 'Link to the signed deed [filled by: sales_head]';
 comment on column public.contracts.approved_by is 'Not used (Q-15: deal amounts are informed, not approved) [filled by: sys]';
 comment on column public.contracts.below_billing_rule is 'True when under the per-category or per-deed minimum [filled by: sys] [computed]';
+comment on column public.contracts.imported_on is 'Loaded from a file on this day: the contract of a client from before the panel [filled by: sys]';
+comment on column public.contracts.status_on is 'The day the last end, pause, resuming or reopening counts from [filled by: sys]';
+comment on column public.contracts.status_reason is 'Why it was last ended, paused, resumed or reopened, as typed on the Billing tab [filled by: sys]';
+comment on column public.contracts.paused_on is 'Paused since; empty while it runs, and kept when it ends during the pause [filled by: sys]';
+comment on column public.contracts.end_decided_at is 'When somebody decided to end it; after end_on the status becomes ended by itself [filled by: sys]';
+comment on column public.contracts.end_reason is 'Why it is to end, kept through a pause until it has ended [filled by: sys]';
+comment on column public.contracts.ended_at is 'When the status became ended; it can be reopened for 7 days from then [filled by: sys]';
 comment on column public.contracts.created_at is 'Created [filled by: sys]';
 comment on column public.contracts.created_by is 'Creator [filled by: sys]';
 comment on column public.contracts.updated_at is 'Last change [filled by: sys]';

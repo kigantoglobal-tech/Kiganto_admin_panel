@@ -136,7 +136,7 @@ export default async function InvoicePage({
           anchor: null,
         })}
       >
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-56">
           <Link
             href="/billing"
             className="text-link text-sm underline-offset-4 hover:underline"
@@ -158,7 +158,7 @@ export default async function InvoicePage({
       </header>
 
       <Card title="Details">
-        <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
+        <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
           {facts.map(([label, value]) => (
             <div key={label}>
               <dt className="text-muted-foreground">{label}</dt>

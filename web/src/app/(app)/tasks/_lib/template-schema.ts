@@ -1,0 +1,282 @@
+import { z } from "zod";
+import { APP_ROLES, ENUM_VALUES, type EnumValue } from "@/lib/enums";
+import {
+  LAST_DAY,
+  ruleOf,
+  shownInForm,
+  type Weekday,
+  WEEKDAYS,
+} from "./recurrence";
+
+/**
+ * The form of recurring work (docs/02 F8), for the form and its Server Action.
+ * It asks for what task_templates holds and nothing else: the table has no
+ * first day, time, brand or instructions, and the nightly job would not read
+ * them.
+ */
+
+/** A row of task_templates as the form is filled from it. */
+export interface TemplateStart {
+  id: string;
+  name: string;
+  department_id: string | null;
+  service_id: string | null;
+  recurrence: string | null;
+  items: unknown;
+  /** All of the above as one text (versionOf). */
+  version: string;
+}
+
+type Stored = Omit<TemplateStart, "version">;
+
+/**
+ * What a form was filled from. Switching off does not change it, so an open
+ * form and the switch beside it do not refuse each other.
+ */
+export const versionOf = (row: Stored): string =>
+  JSON.stringify([
+    row.name,
+    row.department_id,
+    row.service_id,
+    row.recurrence,
+    row.items,
+  ]);
+
+export const startOf = (row: Stored): TemplateStart => ({
+  id: row.id,
+  name: row.name,
+  department_id: row.department_id,
+  service_id: row.service_id,
+  recurrence: row.recurrence,
+  items: row.items,
+  version: versionOf(row),
+});
+
+/** The job makes at most so many tasks of one template. */
+export const MOST_TASKS = 50;
+const EFFORTS = ENUM_VALUES.effort;
+
+type Item = Record<string, unknown>;
+
+/** An entry the job makes a task of: an object with a title. */
+const isTask = (item: unknown): item is Item & { title: string } =>
+  typeof item === "object" &&
+  item !== null &&
+  !Array.isArray(item) &&
+  typeof (item as Item).title === "string" &&
+  ((item as Item).title as string).trim() !== "";
+
+const listed = (items: unknown): unknown[] =>
+  Array.isArray(items) ? items : [];
+
+/** One task in the form. */
+export interface TaskDraft {
+  /** Its place in the stored list; null for a new one. */
+  from: number | null;
+  title: string;
+  effort: EnumValue<"effort">;
+  offset: string;
+  reviewer: string;
+}
+
+export const NEW_TASK: TaskDraft = {
+  from: null,
+  title: "",
+  effort: "s",
+  offset: "0",
+  reviewer: "",
+};
+
+/** The tasks of a template, read as the job reads them: no effort is s, no offset is 0. */
+export function tasksOf(items: unknown): TaskDraft[] {
+  return listed(items).flatMap((item, from) => {
+    if (!isTask(item)) return [];
+    const offset = String(item.offset_days ?? "");
+    return [
+      {
+        from,
+        title: item.title.trim(),
+        effort: EFFORTS.find((e) => e === item.effort) ?? "s",
+        offset: /^[0-9]{1,3}$/.test(offset) ? String(Number(offset)) : "0",
+        reviewer:
+          typeof item.reviewer_role === "string" ? item.reviewer_role : "",
+      },
+    ];
+  });
+}
+
+/** "kept": the rule stays as it is, because the form cannot show it. */
+export type When = "" | "day" | "week" | "month" | "kept";
+
+export interface TemplateDraft {
+  name: string;
+  department: string;
+  service: string;
+  when: When;
+  days: Weekday[];
+  date: string;
+  tasks: TaskDraft[];
+}
+
+export function draftOf(start: TemplateStart | null): TemplateDraft {
+  const rhythm = shownInForm(start?.recurrence ?? null);
+  const ruled = (start?.recurrence ?? "").trim() !== "";
+  const tasks = tasksOf(start?.items);
+  return {
+    name: start?.name ?? "",
+    department: start?.department_id ?? "",
+    service: start?.service_id ?? "",
+    when: rhythm?.every ?? (ruled ? "kept" : ""),
+    days: rhythm?.every === "week" ? rhythm.days : [],
+    date: rhythm?.every === "month" ? String(rhythm.dates[0]) : "",
+    tasks: tasks.length > 0 ? tasks : [NEW_TASK],
+  };
+}
+
+/** The rule the draft asks for; null while something is missing. */
+export function draftRule(
+  draft: Pick<TemplateDraft, "when" | "days" | "date">,
+  stored: string | null,
+): string | null {
+  switch (draft.when) {
+    case "day":
+      return ruleOf({ every: "day" });
+    case "week":
+      return draft.days.length > 0
+        ? ruleOf({ every: "week", days: draft.days })
+        : null;
+    case "month":
+      return draft.date === ""
+        ? null
+        : ruleOf({ every: "month", dates: [Number(draft.date)] });
+    case "kept":
+      return stored;
+    case "":
+      return null;
+  }
+}
+
+const WEEKDAY_CODES = WEEKDAYS.map(([code]) => code) as [Weekday, ...Weekday[]];
+
+export const templateSchema = z
+  .object({
+    id: z.guid().nullable(),
+    /** The version the form was filled from; null for a new one. */
+    seen: z.string().max(100_000).nullable(),
+    name: z
+      .string()
+      .trim()
+      .min(1, "Give it a name.")
+      .max(120, "Keep the name under 120 characters."),
+    department: z.guid("Choose the department."),
+    service: z
+      .union([z.guid(), z.literal("")])
+      .transform((value) => value || null),
+    when: z.enum(["day", "week", "month", "kept"], "Choose how often."),
+    days: z.array(z.enum(WEEKDAY_CODES)).max(7),
+    date: z.string(),
+    tasks: z
+      .array(
+        z.object({
+          from: z.number().int().min(0).nullable(),
+          title: z
+            .string()
+            .trim()
+            .min(1, "Say what the task is.")
+            .max(200, "Keep it under 200 characters."),
+          effort: z.enum(EFFORTS, "Choose the effort."),
+          offset: z
+            .string()
+            .trim()
+            .regex(/^[0-9]{1,3}$/, "Enter a whole number of days, 0 or more.")
+            .transform(Number),
+          reviewer: z
+            .string()
+            .max(60)
+            .transform((value) => value || null),
+        }),
+      )
+      .min(1, "Add at least one task.")
+      .max(MOST_TASKS, `At most ${MOST_TASKS} tasks.`),
+  })
+  .superRefine((value, context) => {
+    if (value.when === "week" && value.days.length === 0)
+      context.addIssue({
+        code: "custom",
+        path: ["days"],
+        message: "Choose at least one day.",
+      });
+    const date = Number(value.date);
+    if (
+      value.when === "month" &&
+      !(
+        /^-?[0-9]{1,2}$/.test(value.date) &&
+        (date === LAST_DAY || (date >= 1 && date <= 31))
+      )
+    )
+      context.addIssue({
+        code: "custom",
+        path: ["date"],
+        message: "Choose the day of the month.",
+      });
+    if (value.when === "kept" && value.id === null)
+      context.addIssue({
+        code: "custom",
+        path: ["when"],
+        message: "Choose how often.",
+      });
+  });
+export type TemplateInput = z.input<typeof templateSchema>;
+export type TemplateValues = z.output<typeof templateSchema>;
+
+/** Messages by field: "name", "days", "tasks.2.title". */
+export function fieldErrors(error: z.ZodError): Record<string, string> {
+  const fields: Record<string, string> = {};
+  for (const issue of error.issues)
+    fields[issue.path.map(String).join(".")] ??= issue.message;
+  return fields;
+}
+
+/**
+ * The list to store. The job knows a task it already made by its place in the
+ * list, so entries keep their order, and one that is no task (from an import)
+ * stays where it is. Whatever else an entry holds is kept.
+ */
+export function itemsToStore(
+  tasks: TemplateValues["tasks"],
+  stored: unknown,
+): Item[] {
+  const old = listed(stored);
+  const out: unknown[] = [];
+  let next = 0;
+  const others = (until: number) => {
+    for (; next < until; next += 1) if (!isTask(old[next])) out.push(old[next]);
+  };
+  const known = (task: TemplateValues["tasks"][number]) =>
+    task.from !== null && isTask(old[task.from]);
+  for (const task of [
+    ...tasks
+      .filter(known)
+      .sort((a, b) => (a.from as number) - (b.from as number)),
+    ...tasks.filter((task) => !known(task)),
+  ]) {
+    const was = known(task) ? (old[task.from as number] as Item) : {};
+    if (known(task)) {
+      others(task.from as number);
+      next = Math.max(next, (task.from as number) + 1);
+    } else others(old.length);
+    const item: Item = {
+      ...was,
+      title: task.title,
+      effort: task.effort,
+      offset_days: task.offset,
+      reviewer_role: task.reviewer,
+    };
+    if (task.reviewer === null) delete item.reviewer_role;
+    out.push(item);
+  }
+  others(old.length);
+  return out as Item[];
+}
+
+export const REVIEWER_ROLES = APP_ROLES.filter((role) => role !== "founder");

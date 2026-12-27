@@ -28,6 +28,7 @@ import {
 import { SetupRequestWindow } from "./_components/SetupRequestCard";
 import { ReviewsTab } from "./[id]/_components/ReviewTabs";
 import { seesLeavers } from "./_lib/model";
+import { PEOPLE_TABS } from "./_lib/tabs";
 
 export const metadata: Metadata = { title: "People · Kiganto OS" };
 
@@ -38,15 +39,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function one(value: string | string[] | undefined): string | null {
   return (Array.isArray(value) ? value[0] : value) ?? null;
 }
-
-const TABS = [
-  { id: "directory", label: "Directory", href: "/people" },
-  { id: "joiners", label: "Joiners", href: "/people?tab=joiners" },
-  { id: "leave", label: "Leave", href: "/people?tab=leave" },
-  { id: "reviews", label: "Reviews", href: "/people?tab=reviews" },
-  { id: "hr-requests", label: "HR requests", href: "/people?tab=hr-requests" },
-  { id: "policies", label: "Policies", href: "/people?tab=policies" },
-] as const;
 
 /**
  * /people (P4-T06, docs/02 F21): the directory, leave, HR requests and
@@ -76,7 +68,7 @@ export default async function PeoplePage({
   const fillsSheets = me.role === "hr" || isTop(me.role);
   // The same three roles read the joiner sheets and may list who has left.
   const seesJoiners = seesLeavers(me.role);
-  const tabs = TABS.filter((t) => t.id !== "joiners" || seesJoiners);
+  const tabs = PEOPLE_TABS.filter((t) => t.id !== "joiners" || seesJoiners);
   const tab =
     joinerParam && seesJoiners
       ? "joiners"
@@ -116,6 +108,13 @@ export default async function PeoplePage({
             role: one(params.role) ?? "",
             status: one(params.status) ?? "",
           }}
+          view={
+            one(params.view) === "my-team"
+              ? "my-team"
+              : one(params.unit) === me.unit.code
+                ? "unit-leads"
+                : null
+          }
         />
       )}
       {requestId ? (

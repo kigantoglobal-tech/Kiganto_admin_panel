@@ -225,7 +225,7 @@ export default async function TaskPage({ params }: { params: Params }) {
         <h2 id="task-facts" className="mb-3 text-base font-semibold">
           Details
         </h2>
-        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Fact label="Assignee">{task.assignee?.name ?? MISSING}</Fact>
           <Fact label="Reviewer">
             {task.reviewer?.name ?? "No reviewer yet"}
@@ -341,7 +341,7 @@ export default async function TaskPage({ params }: { params: Params }) {
         <h2 id="task-steps" className="mb-3 text-base font-semibold">
           Steps (IST)
         </h2>
-        <dl className="grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
+        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:grid-cols-6">
           <Fact label="Acknowledged">
             {formatDateTime(task.acknowledged_at, { now, missing: "Not yet" })}
           </Fact>

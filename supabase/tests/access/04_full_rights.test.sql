@@ -3,7 +3,7 @@
 -- freeze rules bind them too, their own work is theirs to approve, their own leave and review are not, and HR's
 -- private record, the audit log and the system's values stay closed. Fictional rows only (G-13), rolled back.
 begin;
-select plan(196);
+select plan(234);
 
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -335,6 +335,85 @@ update public.people set role = 'sales_ops' where id = pg_temp.p(7);
 select is((select string_agg(n || '=' || left(pg_temp.act(n, format('insert into public.task_templates (name, items) values (''T211 company %s'', ''[]'')', n)), 6), ' ' order by n) from generate_series(1, 14) n),
   '1=done 1 2=done 1 3=42501: 4=42501: 5=42501: 6=42501: 7=42501: 8=42501: 9=42501: 10=42501: 11=42501: 12=42501: 13=42501: 14=42501:', 'a template without a department: the two, nobody else');
 select is(pg_temp.act(1, 'update public.task_templates set name = ''T211 company, renamed'' where name = ''T211 company 2'''), 'done 1', 'and the Founder changes one');
+
+-- ==== who covers for one of the two gets none of this (review round 2) ===================================
+insert into public.people (id, work_email, full_name, role, unit_id, department_id, joined_on, employment_status)
+select pg_temp.p(n), 't211.cover' || n || '@kigantoglobal.test', 'T211 Cover ' || n, 'employee', d.unit_id, d.id, pg_temp.today() - 90, 'active'
+from generate_series(15, 16) n, public.departments d where d.code = 'finance';
+update public.people set auth_user_id = id where id in (pg_temp.p(15), pg_temp.p(16));
+insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on, covers)
+select pg_temp.p(n - 14), pg_temp.p(n), pg_temp.today() - 1, pg_temp.today() + 5, '{approvals,alerts,remarks}' from generate_series(15, 16) n;
+select is(pg_temp.val(n, 'select concat_ws('' '', public.is_top(), private.holds(''hr''), private.runs_hiring(public.my_role()), public.can_start_performance_reviews(), public.delegated_to_me(' || quote_literal(pg_temp.p(n - 14)) || ', ''approvals''))'), 'f f f f t',
+  'covering in everything is not holding the rights: for ' || pg_temp.who(n - 14)) from generate_series(15, 16) n;
+select is(pg_temp.val(n, 'select count(*) from public.audit_log'), '0', 'nor reading the audit log') from generate_series(15, 16) n;
+
+-- M-1: HR's sheet for an Operations Head who is to oversee a unit goes to the Founder. The units to oversee are the
+-- Business Head's to give, so only the Founder in person gives them with the sheet.
+insert into public.joiner_setups (id, work_email, full_name, role, manager_id, joining_on, draft, created_by, submitted_by, submitted_at, approver_id, status)
+select pg_temp.f(230 + n), 't211.oh' || n || '@kigantoglobal.test', 'T211 Overseer ' || n, 'operations_head', pg_temp.p(1), pg_temp.today() + 10,
+       jsonb_build_object('unit_id', u.id, 'requests', jsonb_build_array(jsonb_build_object('kind', 'scope_grant', 'scope_id', u.id))), pg_temp.p(11), pg_temp.p(11), now(), pg_temp.p(1), 'submitted'
+from generate_series(1, 2) n, public.business_units u where u.code = 'tech';
+create function pg_temp.scope_of(n int) returns text language sql stable as $$
+  select concat_ws(' ', r.status, right(r.approver_id::text, 2), (select count(*) from public.access_grants g where g.person_id = j.person_id))
+  from public.joiner_setups j join public.setup_requests r on r.person_id = j.person_id and r.kind = 'scope_grant' where j.id = pg_temp.f(230 + n);
+$$;
+select is(pg_temp.act(15, format('select public.decide_joiner_setup(%L, true, null)', pg_temp.f(231))), 'done 1', 'who covers for the Founder approves the sheet');
+select is(pg_temp.scope_of(1), 'pending 02 0', 'and the units to oversee wait for the Business Head, as they did before');
+select is(pg_temp.act(1, format('select public.decide_joiner_setup(%L, true, null)', pg_temp.f(232))), 'done 1', 'the Founder approves the other sheet');
+select is(pg_temp.scope_of(2), 'approved 01 1', 'and gives the units with it');
+
+-- L-1: somebody comes back as HR, or is made HR by who covers.
+insert into public.people (id, work_email, full_name, role, unit_id, department_id, manager_id, joined_on, exit_on, employment_status)
+select pg_temp.f(240 + v.k), 't211.back' || v.k || '@kigantoglobal.test', 'T211 Back ' || v.k, v.r::public.app_role, d.unit_id, d.id, pg_temp.p(2), pg_temp.today() - 400, pg_temp.today() - 5, 'exited'
+from (values (1, 'hr'), (2, 'portal_admin'), (3, 'employee')) v(k, r), public.departments d where d.code = 'hr';
+select is(pg_temp.act(2, format('select public.set_person_exit(%L, null, false, false, jsonb_build_object(''exit_on'', %L::text, ''employment_status'', ''exited''))', pg_temp.f(240 + k), pg_temp.today() - 5)) || ' ' || pg_temp.told(1, 'T211 Back ' || k), w, 'the Business Head brings back ' || k)
+from (values (1, 'done 1 role_changed Bharat T. brought back T211 Back 1, HR /people/' || pg_temp.f(241)), (2, 'done 1 role_changed Bharat T. brought back T211 Back 2, Portal Admin /people/' || pg_temp.f(242)), (3, 'done 1 -')) v(k, w) order by k;
+select is(pg_temp.act(2, format('update public.people set exit_on = %L where id = %L', pg_temp.today() + 30, pg_temp.f(241))) || ' ' || (select count(*) from public.notifications where kind = 'role_changed' and recipient_id = pg_temp.p(1) and title ~ 'T211 Back 1'), 'done 1 1', 'a last day of someone who works here is no news');
+insert into public.joiner_setups (id, work_email, full_name, role, department_id, manager_id, joining_on, draft, created_by, submitted_by, submitted_at, approver_id, status)
+select pg_temp.f(245), 't211.hr5@kigantoglobal.test', 'T211 HR five', 'hr', d.id, pg_temp.p(2), pg_temp.today() + 10, '{"requests": []}', pg_temp.p(11), pg_temp.p(11), now(), pg_temp.p(2), 'submitted' from public.departments d where d.code = 'hr';
+select is(pg_temp.act(16, format('select public.decide_joiner_setup(%L, true, null)', pg_temp.f(245))), 'done 1', 'who covers for the Business Head approves HR''s sheet for an HR person');
+select is(pg_temp.told(n, 'T211 HR five'), 'role_changed T211 Cover 16, who covers for Bharat T., made T211 HR five HR /people/' || (select person_id from public.joiner_setups where id = pg_temp.f(245)), 'and both are told: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+
+-- A sheet without an approver is not for whoever has its number.
+insert into public.joiner_setups (id, work_email, full_name, role, created_by, draft) values (pg_temp.f(246), 't211.draft@kigantoglobal.test', 'T211 Draft', 'employee', pg_temp.p(11), '{}');
+select is((select string_agg(n || '=' || coalesce(pg_temp.val(n, format('select public.joiner_sheet_review(%L) ->> ''full_name''', pg_temp.f(246))), '-'), ' ' order by n) from generate_series(1, 16) n),
+  '1=T211 Draft 2=T211 Draft 3=- 4=- 5=- 6=T211 Draft 7=- 8=- 9=- 10=- 11=T211 Draft 12=- 13=- 14=- 15=- 16=-', 'a draft sheet: HR (6 became HR above) and the two read it');
+
+-- L-2: guards that run as the caller answer the service role too.
+set local role service_role;
+create temp table svc on commit drop as select private.holds('team_lead') as holds;
+update public.qc_templates set name = name || ' (service)' where id = pg_temp.f(201);
+select count(*) from public.leave_facts('{}');
+reset role;
+select is((select holds::text from svc) || ' ' || (select name from public.qc_templates where id = pg_temp.f(201)), 'false T211 list (service)', 'the service role holds nothing by it, and writes a checklist as before');
+
+-- ==== holidays, contracts of existing clients, ending one (P5) ===========================================
+select is(pg_temp.act(n, format('insert into public.holidays (day, name) values (%L, ''T211 day'')', pg_temp.today() + 300 + n)) || ', ' || pg_temp.act(n, format('select public.remove_holiday(h.id, h.updated_at) from public.holidays h where h.day = %L', pg_temp.today() + 300 + n)),
+  'done 1, done 1', 'adds a holiday and takes it off the list: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+insert into public.holidays (id, day, name, added_at) values (pg_temp.f(250), pg_temp.today() - 30, 'T211 passed', now() - interval '20 days');
+select matches(pg_temp.act(n, format('select public.remove_holiday(h.id, h.updated_at) from public.holidays h where h.id = %L', pg_temp.f(250))), '^P0001: This holiday has passed', 'one that has passed stays for them too: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+insert into public.brands (id, name, slug, status, account_manager_id) values (pg_temp.f(251), 'T211 Old client', 't211-old', 'active', pg_temp.p(8));
+insert into public.contracts (id, brand_id, number, pricing_model, status, start_on, monthly_fee) values (pg_temp.f(252), pg_temp.f(251), 'T211-OLD', 'retainer', 'active', pg_temp.today() - 200, 5000000);
+create function pg_temp.move(p int, what text, day date) returns text language sql as $$
+  select pg_temp.act(p, format('select public.move_contract(c.id, %L, %L, ''T211 reason'', c.updated_at) from public.contracts c where c.id = %L', what, day, pg_temp.f(252)));
+$$;
+select is(pg_temp.act(n, format('update public.contracts set monthly_fee = %s, gst_rate = %s, payment_terms_days = 30 where id = %L', 5000000 + n, 10 + n, pg_temp.f(252))), 'done 1', 'corrects the fee, the GST rate and the payment terms of a contract: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+select matches(pg_temp.act(n, format('update public.contracts set status = ''ended'' where id = %L', pg_temp.f(252))), '^42501: A contract is ended, paused', 'does not type that it ended: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+select is(pg_temp.move(1, 'pause', pg_temp.today()) || ', ' || pg_temp.move(2, 'resume', pg_temp.today()) || ', ' || pg_temp.move(1, 'end', pg_temp.today()), 'done 1, done 1, done 1', 'they pause, resume and end it');
+select matches(pg_temp.act(n, format('update public.contracts set end_on = %L where id = %L', pg_temp.today() + 60, pg_temp.f(252))), '^P0001: This contract has ended', 'its last day then stays: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+select is(pg_temp.val(1, format('select string_agg(h.what || '' '' || h.who, '', '' order by h.at, h.what) from public.contract_history(%L) h', pg_temp.f(251))), 'ended Asha T., paused Asha T., resumed Bharat T.', 'and who did what is read on the brand');
+select is(pg_temp.move(15, 'reopen', null) || pg_temp.move(16, 'reopen', null), 'done 0done 0', 'who covers for them does not find the contract');
+select is(pg_temp.move(2, 'reopen', null), 'done 1', 'the Business Head reopens it');
+
+-- ==== leave of their own that has started (review round 2, a mutant only triggers/people caught) ==========
+insert into public.leave_requests (id, person_id, from_date, to_date, kind, status) select pg_temp.f(260 + n), pg_temp.p(n), pg_temp.today() - 1, pg_temp.today() + 2, 'earned', 'approved' from generate_series(1, 2) n;
+select matches(pg_temp.act(n, format('update public.leave_requests set status = ''cancelled'' where id = %L', pg_temp.f(260 + n))), '^42501: leave_requests: only HR', 'does not cancel their own leave once it has started: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+
+-- ==== an HR request while nobody holds the HR role: the two answer it (L-3) ================================
+update public.people set employment_status = 'exited', exit_on = pg_temp.today() - 1 where role = 'hr';
+select is(pg_temp.act(p, format('insert into public.hr_requests (id, person_id, summary) values (%L, %L, ''T211 no HR %s'')', pg_temp.f(270 + p), pg_temp.p(p), p)), 'done 1', 'asks HR without an HR person: ' || p) from unnest(array[10, 2]) p;
+select is((select string_agg(right(n.recipient_id::text, 2), ' ' order by n.recipient_id) from public.notifications n join public.hr_requests h on h.id = n.record_id where n.kind = 'decision_needed' and h.summary = 'T211 no HR ' || p), w, 'who hears of it: ' || p) from (values (10, '01 02'), (2, '01')) v(p, w);
+select is(pg_temp.act(1, 'update public.hr_requests set status = ''resolved'' where id in (''' || pg_temp.f(280) || ''', ''' || pg_temp.f(272) || ''')'), 'done 2', 'and the Founder answers both');
 
 select * from finish();
 rollback;

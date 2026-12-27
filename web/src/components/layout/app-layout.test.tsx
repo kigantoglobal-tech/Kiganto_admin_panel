@@ -32,6 +32,7 @@ vi.mock("next/navigation", () => ({
     throw new Error(`NEXT_REDIRECT ${path}`);
   },
   usePathname: () => "/",
+  useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
 vi.mock("@/components/layout/search-action", () => ({

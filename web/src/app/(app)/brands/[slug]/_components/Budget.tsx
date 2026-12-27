@@ -1,6 +1,7 @@
 import { Wallet } from "lucide-react";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { keyId } from "@/components/threads/model";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { formatDate, formatDateTime, formatRupees } from "@/lib/format";
@@ -113,7 +114,7 @@ function PlanItem({
         >
           {approved ? "Approved" : "Draft"}
         </span>
-        <span className="flex-1 font-medium tabular-nums">
+        <span className="flex-1 basis-56 font-medium tabular-nums">
           {formatRupees(plan.total)}
         </span>
         <ThreadBadge
@@ -125,12 +126,7 @@ function PlanItem({
           goTo={`/brands/${encodeURIComponent(brand.slug)}?tab=budget`}
         />
       </div>
-      <div
-        role="region"
-        aria-label={label}
-        tabIndex={0}
-        className="focus-visible:ring-ring/50 relative overflow-x-auto rounded-lg border outline-none focus-visible:ring-3"
-      >
+      <ScrollRegion label={label} className="rounded-lg border">
         <table className="w-full">
           <caption className="sr-only">{label}</caption>
           <thead className="text-muted-foreground text-xs">
@@ -168,7 +164,7 @@ function PlanItem({
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollRegion>
       <p className="text-muted-foreground text-xs">
         Added {formatDate(plan.created_at)}
         {plan.added_by ? ` by ${plan.added_by}` : ""} ·{" "}

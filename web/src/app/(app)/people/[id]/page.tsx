@@ -155,7 +155,7 @@ export default async function PersonPage({
         className="bg-card flex flex-wrap items-center gap-3 rounded-xl border p-4"
         data-remark-anchor={personAnchor(person.id)}
       >
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-56">
           <Link
             href="/people"
             className="text-link text-sm underline-offset-4 hover:underline"

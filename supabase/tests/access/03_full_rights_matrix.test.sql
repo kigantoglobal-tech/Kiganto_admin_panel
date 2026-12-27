@@ -1,7 +1,8 @@
--- P2-T11: who may add and change a row, for every table of docs/04 §3 and all 14 roles.
+-- P2-T11: who may add and change a row, for every table of docs/04 §3, all 14 roles and two who cover.
 --
--- Each line of the table m is one statement, run as each of the 14 seeded people and undone. "top" says whether
--- the Business Head and the Founder may (both, none); "others" are the other roles that may. The others were
+-- Each line of the table m is one statement, run as each of the 14 seeded people, and as an employee who
+-- covers for the Founder (CF) and one who covers for the Business Head (CB) in everything, and undone. "top" says whether
+-- the Business Head and the Founder may (both, none); "others" are the others that may. The others were
 -- written by running this file on the database before 20261227000000_35_full_rights.sql: only the two gained.
 -- "May" means that a row was written; a refusal by a policy, a grant, a guard or a definer check is not told apart
 -- here (tests/rls and tests/triggers do that). Fictional rows only (G-13), in a rolled-back transaction.
@@ -146,6 +147,9 @@ insert into m (label, q, top, others) values
  ('contracts add', 'insert into public.contracts (brand_id, pricing_model, start_on) values (''b0000000-0000-4000-8000-000000000001'', ''retainer'', (now() at time zone ''Asia/Kolkata'')::date)', 'both', 'SH FI'),
  ('contracts change', 'update public.contracts set monthly_fee = 6100000 where id = ''71100000-0000-4000-8000-000000000001''', 'both', 'SH'),
  ('contracts change the GST rate', 'update public.contracts set gst_rate = 12 where id = ''71100000-0000-4000-8000-000000000001''', 'both', 'FI'),
+ ('contracts pause one', 'select 1 from public.move_contract(''71100000-0000-4000-8000-000000000001'', ''pause'', (now() at time zone ''Asia/Kolkata'')::date, ''T211 reason'', (select updated_at from public.contracts where id = ''71100000-0000-4000-8000-000000000001''))', 'both', 'SH'),
+ ('contracts end one', 'select 1 from public.move_contract(''71100000-0000-4000-8000-000000000001'', ''end'', (now() at time zone ''Asia/Kolkata'')::date + 30, ''T211 reason'', (select updated_at from public.contracts where id = ''71100000-0000-4000-8000-000000000001''))', 'both', 'SH'),
+ ('contracts change the status by hand', 'update public.contracts set status = ''ended'' where id = ''71100000-0000-4000-8000-000000000001''', 'none', ''),
  ('contract_services add', 'insert into public.contract_services (contract_id, service_id) values (''71100000-0000-4000-8000-000000000001'', (select id from public.services where code = ''photography''))', 'both', 'SH FI'),
  ('contract_services change', 'update public.contract_services set monthly_fee = 100 where id = ''71100000-0000-4000-8000-000000000002''', 'both', 'SH FI'),
  ('sows add', 'insert into public.sows (brand_id, contract_id) values (''b0000000-0000-4000-8000-000000000001'', ''71100000-0000-4000-8000-000000000001'')', 'both', 'AM'),
@@ -247,7 +251,7 @@ insert into m (label, q, top, others) values
  ('client_reports approve', 'select 1 from public.approve_client_report(''71100000-0000-4000-8000-000000000139'', (select data_at from public.client_reports where id = ''71100000-0000-4000-8000-000000000139''), ''T211 summary'')', 'both', 'DMH AM'),
  ('client_reports send', 'select 1 where public.can_send_client_report(''b0000000-0000-4000-8000-000000000001'')', 'both', 'DMH AM'),
  ('client_report_deliveries add', 'insert into public.client_report_deliveries (report_id) values (''71100000-0000-4000-8000-000000000039'')', 'none', ''),
- ('daily_updates add one of their own', 'insert into public.daily_updates (person_id, work_date) values (%me%, (now() at time zone ''Asia/Kolkata'')::date)', 'both', 'DMH OH SH SE SO AM TL EM HR TA FI PA'),
+ ('daily_updates add one of their own', 'insert into public.daily_updates (person_id, work_date) values (%me%, (now() at time zone ''Asia/Kolkata'')::date)', 'both', 'DMH OH SH SE SO AM TL EM HR TA FI PA CF CB'),
  ('daily_updates add someone else''s', 'insert into public.daily_updates (person_id, work_date) values (''71100000-0000-4000-8000-000000000060'', (now() at time zone ''Asia/Kolkata'')::date)', 'none', ''),
  ('daily_updates change someone else''s', 'update public.daily_updates set completed = ''x'' where id = ''71100000-0000-4000-8000-000000000075''', 'none', ''),
  ('people add', 'insert into public.people (work_email, full_name, role, unit_id, department_id, manager_id) values (''t211.b@kigantoglobal.test'', ''T211 B'', ''employee'', (select id from public.business_units where code = ''agency''), (select id from public.departments where code = ''social_media''), ''a0000000-0000-4000-8000-000000000009'')', 'both', 'HR'),
@@ -261,7 +265,9 @@ insert into m (label, q, top, others) values
  ('people_costs change', 'update public.people_costs set monthly_cost = 300 where id = ''71100000-0000-4000-8000-000000000061''', 'both', 'HR FI'),
  ('holidays add', 'insert into public.holidays (day, name) values ((now() at time zone ''Asia/Kolkata'')::date + 201, ''T211 b'')', 'both', 'HR'),
  ('holidays change', 'update public.holidays set name = ''x'' where id = ''71100000-0000-4000-8000-000000000065''', 'both', 'HR'),
- ('leave_requests add one of their own', 'insert into public.leave_requests (person_id, from_date, to_date, kind) values (%me%, (now() at time zone ''Asia/Kolkata'')::date + 30, (now() at time zone ''Asia/Kolkata'')::date + 34, ''earned'')', 'both', 'DMH OH SH SE SO AM TL EM HR TA FI PA'),
+ ('holidays take one off the list', 'select 1 from public.remove_holiday(''71100000-0000-4000-8000-000000000065'', (select updated_at from public.holidays where id = ''71100000-0000-4000-8000-000000000065''))', 'both', 'HR'),
+ ('holidays change the removal by hand', 'update public.holidays set removed_at = now() where id = ''71100000-0000-4000-8000-000000000065''', 'none', ''),
+ ('leave_requests add one of their own', 'insert into public.leave_requests (person_id, from_date, to_date, kind) values (%me%, (now() at time zone ''Asia/Kolkata'')::date + 30, (now() at time zone ''Asia/Kolkata'')::date + 34, ''earned'')', 'both', 'DMH OH SH SE SO AM TL EM HR TA FI PA CF CB'),
  ('leave_requests add someone else''s', 'insert into public.leave_requests (person_id, from_date, to_date, kind) values (''71100000-0000-4000-8000-000000000060'', (now() at time zone ''Asia/Kolkata'')::date + 40, (now() at time zone ''Asia/Kolkata'')::date + 44, ''earned'')', 'both', 'HR'),
  ('leave_requests change to approved', 'update public.leave_requests set status = ''approved'' where id = ''71100000-0000-4000-8000-000000000062''', 'both', 'DMH TL HR'),
  ('hr_requests change to resolved', 'update public.hr_requests set status = ''resolved'' where id = ''71100000-0000-4000-8000-000000000063''', 'both', 'HR'),
@@ -324,11 +330,18 @@ insert into m (label, q, top, others) values
  ('audit log read', 'select 1 from public.audit_log limit 1', 'both', 'PA'),
  ('alerts note in the window', 'select 1 from public.alert_window_act(''71100000-0000-4000-8000-000000000053'', (select public.alert_window(''71100000-0000-4000-8000-000000000053'') ->> ''version''), ''note'', ''T211 note'')', 'both', 'DMH TL'),
  ('alerts make a task from one', 'select 1 from public.alert_make_task(''71100000-0000-4000-8000-000000000053'', ''T211 from an alert'')', 'both', 'DMH TL'),
- ('home what waits for a decision', 'select 1 where public.home_section(''{approvals}'') -> ''tiles'' ? ''approvals''', 'both', 'DMH OH SH SE SO AM TL EM HR TA FI'),
+ ('home what waits for a decision', 'select 1 where public.home_section(''{approvals}'') -> ''tiles'' ? ''approvals''', 'both', 'DMH OH SH SE SO AM TL EM HR TA FI CF CB'),
  ('audit log its page', 'select 1 from public.audit_coverage() limit 1', 'both', 'PA'),
  ('settings read their page', 'select 1 from public.settings_overview() limit 1', 'both', 'PA'),
  ('alert_rules read their page', 'select 1 from public.alert_rules_state() limit 1', 'both', 'PA');
 --END MATRIX
+
+-- A cover gives what it gave before this migration, never the rights of the two.
+insert into public.people (id, work_email, full_name, role, unit_id, department_id, joined_on, employment_status)
+select pg_temp.p(n), 't211.cover' || n || '@kigantoglobal.test', 'T211 cover ' || n, 'employee', pg_temp.unit('shared'), pg_temp.dept('finance'), pg_temp.today() - 90, 'active' from generate_series(15, 16) n;
+update public.people set auth_user_id = id where id in (pg_temp.p(15), pg_temp.p(16));
+insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on, covers)
+select pg_temp.p(n - 14), pg_temp.p(n), pg_temp.today() - 1, pg_temp.today() + 5, '{approvals,alerts,remarks}' from generate_series(15, 16) n;
 
 -- What person p gets for statement q, undone: true when at least one row was written.
 create function pg_temp.may(p uuid, q text) returns text language plpgsql as $$
@@ -354,7 +367,7 @@ end $$;
 create temp table r on commit drop as
 select m.k, x.n, x.code, pg_temp.may(pg_temp.p(x.n), m.q) as answer
 from m cross join (values (1, 'F'), (2, 'BH'), (3, 'DMH'), (4, 'OH'), (5, 'SH'), (6, 'SE'), (7, 'SO'), (8, 'AM'), (9, 'TL'), (10, 'EM'),
-                          (11, 'HR'), (12, 'TA'), (13, 'FI'), (14, 'PA')) x(n, code);
+                          (11, 'HR'), (12, 'TA'), (13, 'FI'), (14, 'PA'), (15, 'CF'), (16, 'CB')) x(n, code);
 
 select plan((select count(*)::int * 2 from m) + 3);
 
@@ -362,7 +375,7 @@ select is((select case count(*) filter (where answer = 'yes') when 2 then 'both'
            from r where r.k = m.k and r.n <= 2), m.top, m.label || ': the Business Head and the Founder')
 from m order by m.k;
 select is((select coalesce(string_agg(code, ' ' order by n) filter (where answer = 'yes'), '') from r where r.k = m.k and r.n > 2),
-          m.others, m.label || ': the 12 others, as before')
+          m.others, m.label || ': the others, as before')
 from m order by m.k;
 
 -- A misspelt column or a missing record would read as a refusal: every "no" is a rule's or a policy's.

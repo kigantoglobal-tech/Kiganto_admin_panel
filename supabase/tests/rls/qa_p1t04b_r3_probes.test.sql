@@ -47,17 +47,20 @@ insert into kept select 'D2', pg_temp.keep_as('a0000000-0000-4000-8000-000000000
 select is((select v from kept where k = 'D2') || ' ' || coalesce((select decided_at::text from public.decisions where id = '93e40000-0000-4000-8000-000000000001'), 'null'),
   '1 null', 'QA r3: deferring a decided decision clears decided_at');
 
--- 3. Contracts: a pause and a re-price in one statement; no approval is needed to go active again (P2-T02, Q-15).
+-- 3. Contracts: a re-price, a pause and going on; no approval is needed to go active again (P2-T02, Q-15). Since P5 a pause
+-- goes through move_contract, with a day and a reason.
 insert into public.contracts (id, brand_id, pricing_model, status, start_on, monthly_fee, approved_by) values
   ('93e30000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', 'retainer', 'active', current_date, 9000000,
    'a0000000-0000-4000-8000-000000000001');
+insert into kept select 'C0', pg_temp.keep_as('a0000000-0000-4000-8000-000000000005',
+  $q$ update public.contracts set monthly_fee = 100 where id = '93e30000-0000-4000-8000-000000000001' $q$);
 insert into kept select 'C1', pg_temp.keep_as('a0000000-0000-4000-8000-000000000005',
-  $q$ update public.contracts set status = 'paused', monthly_fee = 100 where id = '93e30000-0000-4000-8000-000000000001' $q$);
+  $q$ with m as (select public.move_contract(c.id, 'pause', c.start_on, 'QA pause', c.updated_at) from public.contracts c where c.id = '93e30000-0000-4000-8000-000000000001') select * from m $q$);
 insert into kept select 'C2', pg_temp.keep_as('a0000000-0000-4000-8000-000000000005',
-  $q$ update public.contracts set status = 'active' where id = '93e30000-0000-4000-8000-000000000001' $q$);
-select is((select v from kept where k = 'C1') || ' ' || (select v from kept where k = 'C2') || ' '
+  $q$ with m as (select public.move_contract(c.id, 'resume', c.start_on, 'QA resume', c.updated_at) from public.contracts c where c.id = '93e30000-0000-4000-8000-000000000001') select * from m $q$);
+select is((select v from kept where k = 'C0') || ' ' || (select v from kept where k = 'C1') || ' ' || (select v from kept where k = 'C2') || ' '
           || (select status || ' ' || below_billing_rule::text from public.contracts where id = '93e30000-0000-4000-8000-000000000001'),
-  '1 1 active true', 'QA r3 (P2-T02, Q-15): pausing and re-pricing in one statement: flagged below the minimum, and active again without an approval');
+  '1 1 1 active true', 'QA r3 (P2-T02, Q-15): re-priced, paused and resumed: flagged below the minimum, and active again without an approval');
 
 -- 4. Proposals: an accepted proposal re-priced is revised.
 insert into public.proposals (id, opportunity_id, version, status, prepared_by, value, monthly_value, term_months, approved_at, approver_id) values

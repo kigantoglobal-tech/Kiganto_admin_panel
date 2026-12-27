@@ -337,7 +337,8 @@ export function platformLink(
       }`,
       label: "Open in Ads Manager",
     };
-  // Google's own links need a number we do not have, so this opens its list of accounts.
+  // Google has no link to an account by its number: it wants an id of its own ("ocid") that neither its API nor
+  // the panel has. So this opens its list of accounts, and the page says which number to choose there.
   return { href: "https://ads.google.com/", label: "Open Google Ads" };
 }
 
@@ -435,6 +436,7 @@ export const LIMITS = [
   "cpa_target",
 ] as const;
 export const PLAN = ["planned_launch_on", "priority"] as const;
+export const STUDIO_LINK = ["studio_item_id"] as const;
 
 /**
  * What a form was filled from, as one text. The sync writes these rows too

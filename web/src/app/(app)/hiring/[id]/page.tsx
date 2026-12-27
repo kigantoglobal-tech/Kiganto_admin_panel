@@ -78,7 +78,7 @@ export default async function RequisitionPage({
   return (
     <div className="flex flex-col gap-5">
       <header className="bg-card flex flex-wrap items-center gap-3 rounded-xl border p-4">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-56">
           <Link href="/hiring" className={`${TEXT_LINK} text-sm`}>
             Back to hiring
           </Link>

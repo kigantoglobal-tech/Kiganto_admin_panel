@@ -3,6 +3,7 @@ import Link from "next/link";
 import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { enumLabel } from "@/lib/enums";
 import { formatDate } from "@/lib/format";
 import {
@@ -85,7 +86,10 @@ export async function ToSend({
             {monthText(month)}, or there is no such contract yet.
           </EmptyState>
         ) : (
-          <div className="overflow-x-auto rounded-xl border">
+          <ScrollRegion
+            label="Monthly invoices to send"
+            className="rounded-xl border"
+          >
             <table
               className="w-full text-[13px]"
               aria-label="Monthly invoices to send"
@@ -135,7 +139,9 @@ export async function ToSend({
                           }
                         >
                           {formatDate(row.due_by, {
-                            missing: "Started after the due day",
+                            missing: contract?.imported_on?.startsWith(month)
+                              ? "Loaded this month, not asked for"
+                              : "Started after the due day",
                           })}
                           {late ? " · late" : ""}
                         </span>
@@ -170,7 +176,7 @@ export async function ToSend({
                 })}
               </tbody>
             </table>
-          </div>
+          </ScrollRegion>
         )}
       </section>
       <section aria-labelledby="unsent-heading" className="flex flex-col gap-3">

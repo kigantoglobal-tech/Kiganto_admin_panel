@@ -5,7 +5,7 @@ import { loadAlertBadges } from "@/app/(app)/tasks/_shared/alert-badges";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
 import { requireMe } from "@/lib/auth/require-me";
-import { APP_ROLES } from "@/lib/enums";
+import { APP_ROLES, type AppRole } from "@/lib/enums";
 import {
   HR_LIMIT,
   LEAVE_LIMIT,
@@ -56,10 +56,18 @@ function Cut({ children }: { children: string }) {
 const TAKEN_OVER =
   "This is handled in HRMS now. What was asked here before stays below.";
 
+/**
+ * `view` comes from two Get started steps: a Team Lead confirms their team
+ * (?view=my-team, their department), the Digital Marketing Head the leads of
+ * the Agency (?unit=agency, the Team Leads of their own unit). The form shows
+ * what was chosen, so a new search starts from there.
+ */
 export async function DirectoryTab({
   asked,
+  view = null,
 }: {
-  asked: Record<keyof DirectoryFilters, string>;
+  asked: Record<Exclude<keyof DirectoryFilters, "unit">, string>;
+  view?: "my-team" | "unit-leads" | null;
 }) {
   const me = await requireMe();
   const directory = await loadDirectory();
@@ -67,10 +75,17 @@ export async function DirectoryTab({
   const leavers = seesLeavers(me.role);
   const filters: DirectoryFilters = {
     q: asked.q.slice(0, 80),
-    department: UUID.test(asked.department) ? asked.department : "",
+    department: UUID.test(asked.department)
+      ? asked.department
+      : view === "my-team"
+        ? (me.department?.id ?? "")
+        : "",
     role: (APP_ROLES as readonly string[]).includes(asked.role)
       ? asked.role
-      : "",
+      : view === "unit-leads"
+        ? "team_lead"
+        : "",
+    unit: view === "unit-leads" ? me.unit.id : undefined,
     status:
       ["onboarding", "active"].includes(asked.status) ||
       (leavers && ["on_leave", "notice", "exited"].includes(asked.status))
@@ -94,6 +109,11 @@ export async function DirectoryTab({
       />
       <p role="status" className="text-muted-foreground text-sm">
         {rows.length === 1 ? "1 person" : `${rows.length} people`}
+        {view === "my-team" && me.department
+          ? ` in ${me.department.name}`
+          : view === "unit-leads"
+            ? ` leading a team in ${me.unit.name}`
+            : ""}
         {directory.cut
           ? `. Only the first ${PEOPLE_LIMIT} people were read, so some may be missing.`
           : ""}
@@ -211,6 +231,12 @@ export async function LeaveTab() {
   );
 }
 
+/** Nobody answers their own request. */
+const ANSWERS_WITHOUT_HR: Partial<Record<AppRole, string>> = {
+  business_head: "the Founder",
+  founder: "the Business Head",
+};
+
 export async function HrRequestsTab() {
   const me = await requireMe();
   const answers = keepsRecords(me.role);
@@ -247,14 +273,15 @@ export async function HrRequestsTab() {
       <Card id="hr-ask" title="Ask HR">
         {!on.hr_requests ? (
           <p className="text-sm">{TAKEN_OVER}</p>
-        ) : otherHr === false ? (
-          <p className="text-sm">
-            {me.role === "hr"
-              ? "You are the only HR person here, and nobody answers their own request. Ask the Business Head."
-              : `There is no HR person here who could answer. Ask the ${me.role === "business_head" ? "Founder" : "Business Head"}.`}
-          </p>
         ) : (
-          <AskHrForm />
+          <>
+            {otherHr === false ? (
+              <p className="text-sm">
+                {`${me.role === "hr" ? "You are the only HR person here" : "There is no HR person here"}, so ${ANSWERS_WITHOUT_HR[me.role] ?? "the Business Head or the Founder"} answers.`}
+              </p>
+            ) : null}
+            <AskHrForm />
+          </>
         )}
       </Card>
       <Card id="hr-mine" title="My requests">

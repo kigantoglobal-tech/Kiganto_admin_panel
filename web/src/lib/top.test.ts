@@ -9,17 +9,21 @@ import {
   writesContent,
 } from "@/app/(app)/agency/content/_lib/model";
 import { filesCampaigns } from "@/app/(app)/agency/influencers/_lib/model";
-import { billingAccess } from "@/app/(app)/billing/_lib/access";
+import { billingAccess, contractWriter } from "@/app/(app)/billing/_lib/access";
 import {
   approvesRequisitions,
   raisesRequisitions,
   runsHiring,
 } from "@/app/(app)/hiring/_lib/model";
+import { keepsHolidays } from "@/app/(app)/people/holidays/_lib/model";
 import { keepsRecords } from "@/app/(app)/people/_lib/model";
 import { opensReports } from "@/app/(app)/reports/_lib/model";
 import { salesAccess } from "@/app/(app)/sales/_lib/access";
 import { filesStudioItems } from "@/app/(app)/studio/_lib/model";
-import { tasksAccess } from "@/app/(app)/tasks/_lib/access";
+import {
+  tasksAccess,
+  writesEveryTemplate,
+} from "@/app/(app)/tasks/_lib/access";
 import { offersNewProject } from "@/app/(app)/tech/_lib/model";
 import { APP_ROLES, type AppRole } from "@/lib/enums";
 import { navForRole } from "@/lib/nav";
@@ -52,8 +56,11 @@ describe("the Business Head and the Founder", () => {
       runsHiring,
       readsAudit,
       opensReports,
+      keepsHolidays,
+      writesEveryTemplate,
     ])
       expect(may(role), may.name).toBe(true);
+    expect(contractWriter(role)).toBe("all");
   });
 
   it("have every menu entry that anyone has", () => {

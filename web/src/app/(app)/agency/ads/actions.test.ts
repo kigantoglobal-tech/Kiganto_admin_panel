@@ -97,10 +97,11 @@ describe("every action and loader", () => {
       () => data.loadChecks(ID),
       () => data.loadOwners(BRAND),
       () => data.loadStudioId(),
+      () => data.loadStudioItems(BRAND),
       () => data.loadBrands(),
       () => data.loadBrandRights(BRAND),
     ];
-    expect(Object.keys(actions)).toHaveLength(8);
+    expect(Object.keys(actions)).toHaveLength(9);
     for (const call of calls)
       await expect(call()).rejects.toThrow("signed out");
     expect(filters).toEqual([]);
@@ -284,6 +285,44 @@ describe("a save over a stored row", () => {
       Object.entries(NEW).filter(([name]) => name !== "currency"),
     );
     expect(writes).toEqual([["ad_accounts", "update", patch]]);
+  });
+
+  it("an ad's Studio item: set, taken off, and refused over somebody else's change", async () => {
+    const ITEM = "e0000000-0000-4000-8000-000000000001";
+    const seen = JSON.stringify([null]);
+    result = { data: [{ studio_item_id: ITEM }], error: null };
+    const state = await actions.saveStudioLink(
+      {},
+      form({ id: ID, seen, studio_item_id: ITEM }),
+    );
+    expect(state.saved).toBe(true);
+    expect(state.stored?.version).toBe(JSON.stringify([ITEM]));
+    expect(writes).toEqual([
+      ["ad_creatives", "update", { studio_item_id: ITEM }],
+    ]);
+    // Only while the ad still has the item the form was opened with.
+    expect(filters).toContainEqual(["is", "studio_item_id", null]);
+    await actions.saveStudioLink(
+      {},
+      form({ id: ID, seen: JSON.stringify([ITEM]), studio_item_id: "" }),
+    );
+    expect(writes[1][2]).toEqual({ studio_item_id: null });
+    expect(filters).toContainEqual(["eq", "studio_item_id", ITEM]);
+    result = { data: [], error: null };
+    expect(
+      (
+        await actions.saveStudioLink(
+          {},
+          form({ id: ID, seen, studio_item_id: ITEM }),
+        )
+      ).stale,
+    ).toBe(true);
+    const wrong = await actions.saveStudioLink(
+      {},
+      form({ id: ID, seen, studio_item_id: "x" }),
+    );
+    expect(wrong.fields).toHaveProperty("studio_item_id");
+    expect(writes).toHaveLength(3);
   });
 
   it("campaign: the priority only from a form that has it", async () => {

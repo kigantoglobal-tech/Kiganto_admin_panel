@@ -9,6 +9,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { keyId } from "@/components/threads/model";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { formatDate } from "@/lib/format";
@@ -146,7 +147,7 @@ export function TeamBoard({
   hrefFor: (updateId: string) => string;
 }) {
   return (
-    <div className="bg-card overflow-x-auto rounded-xl border">
+    <ScrollRegion label={caption} className="bg-card rounded-xl border">
       <table className="w-full min-w-[640px] border-collapse text-left text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead>
@@ -197,6 +198,6 @@ export function TeamBoard({
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollRegion>
   );
 }

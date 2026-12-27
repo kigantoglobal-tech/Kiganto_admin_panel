@@ -114,7 +114,7 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/brands/[slug]` | Brand page with tabs `overview, work, content, ads, seo, influencers, studio, competitors, budget, reports, billing, links, history` | scoped |
 | `/sales` | Pipeline board and table; stage filters; days in stage | sales roles, AM |
 | `/sales/[code]` | Opportunity: stages, calls (C1/C2 forms), growth plan, proposals, pro forma, payment, **SOW** (`#sow` anchor kept from the prototype), onboarding | sales roles, AM |
-| `/tasks` | My tasks, team tasks (TL), review queue; board and table | all |
+| `/tasks` | My tasks, team tasks (TL), review queue; board and table; `?tab=templates` recurring work: the department reads, its Team Lead and the Business Head add (`&open=new`), change (`&open=<id>`), switch off and on | all |
 | `/tasks/[key]` | Task detail | scoped |
 | `/projects`, `/projects/[code]` | Projects with milestones, AI and Tech fields | scoped |
 | `/updates` | My daily update form; team view (TL): submitted, late or missing | all |
@@ -126,11 +126,12 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/agency/influencers` | Creators, campaigns | Influencer |
 | `/studio` | Production board by stage and category | Studio, AM, DMH |
 | `/tech` | AI and Tech projects, defects, releases, incidents, evaluations | AI, Tech |
-| `/billing` | Invoices to send, unpaid, payments | Finance, AM, Sales head |
+| `/billing` | Invoices to send, unpaid, payments. The brand's `billing` tab also ends, pauses and reopens contracts, with what that changes, and corrects contracts without a deal | Finance, AM, Sales head |
 | `/reports` | Client reports due and sent | AM, DMH |
 | `/kpis` | Scorecards (me, my team, unit, company): `?person=`, `?department=`, `?unit=`, `?company=1`; `?period=finished`; **Targets and weights** tab (`?tab=targets`) | all, scoped; targets: Founder, BH, TL |
 | `/kpis/[code]/[person, department, unit]/[id]`, `/kpis/[code]/company` | One KPI on one scorecard, for the latest or the last finished period (`?period=finished`): formula, inputs and who fills them, split, trend with its table, records counted, who set what. Without the scorecard it is one's own | scoped |
 | `/people`, `/people/[id]` | Directory; profile; HR tabs; **Reviews** tab (what I have to write, my own, how far everyone is; one review opens on the person's profile with `?tab=reviews&review=<id>`); **Joiners** tab and the New joiner side panel (`?joiner=<id>`, §8) | all; HR |
+| `/people/holidays` | Holidays by year (`?year=`) and what a holiday changes; HR, BH and Founder add, change and remove, a passed one for 7 days after adding it | all; HR, BH, Founder |
 | `/hiring` | Requisitions, candidates | Talent, TL, HR |
 | `/decisions` | Decision register | TL and above |
 | `/handover`, `/handover?person=` | People whose work can be handed over; everything one person holds, bulk reassignment with a check (F24) | whoever manages people, HR, Founder, BH |
@@ -183,7 +184,8 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 
 - WCAG 2.2 AA: contrast, focus rings, keyboard reach for everything, ARIA on the remark window (`role=dialog`, `aria-modal`, labelled by the record, focus returned to the badge on close), live region for toasts, and reduced-motion respected.
 - Badges have accessible names, e.g. "3 open remarks, 1 unread, on Urban Threads".
-- Playwright runs `axe` on every page in CI (BUILD_PLAN P5).
+- Playwright runs `axe` on every page in CI, at 1280 and 375 px (`web/e2e/a11y.spec.ts`). The pages come from the file tree: a new page without a line in `web/e2e/helpers/routes.ts` fails the web tests.
+- What is wider than a phone scrolls in `components/data/ScrollRegion.tsx`, which the keyboard can reach and scroll.
 
 ## 8. New joiner setup panel (HR)
 

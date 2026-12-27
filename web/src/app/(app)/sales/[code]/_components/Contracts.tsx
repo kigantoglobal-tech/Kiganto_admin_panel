@@ -1,3 +1,4 @@
+import { endHint } from "@/app/(app)/billing/_lib/life";
 import { StatusChip } from "@/components/data/StatusChip";
 import { enumLabel } from "@/lib/enums";
 import { formatDate, formatRupees } from "@/lib/format";
@@ -268,7 +269,11 @@ export function Contracts({
                   <RecordForm
                     title="Edit the contract"
                     openLabel="Edit the contract"
-                    fields={CONTRACT_FIELDS}
+                    fields={CONTRACT_FIELDS.map((field) =>
+                      field.name === "end_on"
+                        ? { ...field, hint: endHint(row) }
+                        : field,
+                    )}
                     initial={contractValues(row)}
                     base={row.updated_at}
                     action={saveContract.bind(null, dealRef, row.id)}

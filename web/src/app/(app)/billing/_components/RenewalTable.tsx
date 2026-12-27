@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
 import type { AlertBadgeCount } from "@/app/(app)/tasks/_shared/alert-badges";
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { StatusChip } from "@/components/data/StatusChip";
 import { enumLabel } from "@/lib/enums";
 import { formatDate, formatRupees } from "@/lib/format";
@@ -28,7 +29,7 @@ export function RenewalTable({
   showBrand?: boolean;
 }) {
   return (
-    <div className="overflow-x-auto rounded-xl border">
+    <ScrollRegion label={caption} className="rounded-xl border">
       <table className="w-full text-[13px]" aria-label={caption}>
         <thead className="bg-muted/40 text-muted-foreground text-left">
           <tr>
@@ -47,7 +48,7 @@ export function RenewalTable({
               Monthly fee
             </th>
             <th scope="col" className={TH}>
-              Renews on
+              Renews or ends
             </th>
             <th scope="col" className={TH}>
               Last account review
@@ -59,8 +60,15 @@ export function RenewalTable({
         </thead>
         <tbody>
           {rows.map((row) => {
+            const word =
+              row.status === "ended"
+                ? "Ended "
+                : row.end_decided_at
+                  ? "Ends "
+                  : "";
             const passed =
               row.status === "active" &&
+              !row.end_decided_at &&
               row.renewal_on !== null &&
               row.renewal_on < today;
             return (
@@ -99,9 +107,13 @@ export function RenewalTable({
                       passed ? "text-status-critical font-medium" : undefined
                     }
                   >
+                    {word}
                     {formatDate(row.renewal_on, {
                       year: "always",
-                      missing: "Rolling, no end date",
+                      missing:
+                        row.status === "ended"
+                          ? "on a day not recorded"
+                          : "Rolling, no end date",
                     })}
                     {passed ? " · date passed" : ""}
                   </span>
@@ -124,6 +136,6 @@ export function RenewalTable({
           })}
         </tbody>
       </table>
-    </div>
+    </ScrollRegion>
   );
 }

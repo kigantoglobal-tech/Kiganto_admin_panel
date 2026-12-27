@@ -33,6 +33,8 @@ export interface DirectoryFilters {
   role: string;
   /** "" is everyone who works here now; "exited" is offered to HR and the top. */
   status: string;
+  /** Only from a link: everyone of one unit. */
+  unit?: string;
 }
 
 export function filterDirectory(
@@ -47,6 +49,7 @@ export function filterDirectory(
       return false;
     if (filters.department && row.department?.id !== filters.department)
       return false;
+    if (filters.unit && row.unit?.id !== filters.unit) return false;
     if (filters.role && row.role !== filters.role) return false;
     const text = [row.name, row.fullName, row.email, row.designation]
       .join(" ")

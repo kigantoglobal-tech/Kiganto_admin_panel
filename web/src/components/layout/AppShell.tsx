@@ -1,7 +1,7 @@
 "use client";
 
-import { usePathname } from "next/navigation";
-import { type ReactNode, useEffect, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
 import { AlertPopover, AlertsProvider } from "@/components/alerts";
 import { NotificationsProvider } from "@/components/notifications/NotificationsProvider";
 import {
@@ -42,16 +42,25 @@ export function AppShell({
   viewer?: Viewer;
   children: ReactNode;
 }) {
-  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [searching, setSearching] = useState(false);
+  // Get started "See every page you can open" (/?tour=1): the search window
+  // lists them all. Closing it takes the mark out of the address.
+  const router = useRouter();
+  const showPages = useSearchParams().get("tour") === "1";
+  const paletteOpen = searching || showPages;
+  const setPaletteOpen = (open: boolean) => {
+    setSearching(open);
+    if (!open && showPages) router.replace("/", { scroll: false });
+  };
   // The Inbox is a messenger over the whole content area (docs/03 §4): no page padding.
   const fullBleed = usePathname() === "/inbox";
 
+  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (!isPaletteShortcut(event)) return;
+    event.preventDefault();
+    setPaletteOpen(!paletteOpen);
+  });
   useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (!isPaletteShortcut(event)) return;
-      event.preventDefault();
-      setPaletteOpen((open) => !open);
-    }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);

@@ -133,7 +133,11 @@ Business logic in TypeScript is limited to formatting, forms and integration map
   - partner or manager access only (Meta Business Manager system user, Google Ads MCC);
   - **no client passwords are ever requested or stored.**
 - **Audit:** an append-only `audit_log` trigger on every table, with restricted columns masked. Exports and "view as" are logged too.
-- **Headers:** CSP (self, Supabase, Sentry, Google), HSTS, frame-ancestors none, and the Referrer-Policy.
+- **Headers** (`web/src/lib/security-headers.ts`, P5-T01): a content security policy, HSTS, Permissions-Policy, Referrer-Policy, X-Frame-Options and nosniff.
+  - The policy lets a page load only from this site and talk only to this site and its Supabase project (https, and wss for Realtime). No frames, no plugins, no `eval`, no `onclick=""`. A new outside address (Sentry in P5-T06) is added there.
+  - **Inline scripts are allowed (`'unsafe-inline'`), and it is the one loose part.** Next.js writes each page's data as inline scripts; their text differs per person, so hashes cannot name them, and nonces do not work with the prerendered shells of `cacheComponents`.
+  - Next.js 16.5 has a setting that would close it, `experimental.externalBrowserRuntime`: page data goes into inert `<template>` elements and only our theme script stays inline, allowed by its hash. It moves the app to React's experimental release, so it is not used. Look again when it is stable.
+  - No report-only policy is sent meanwhile: it would log every inline script on every page and show nothing new.
 - **Uploads:** private buckets, signed URLs that expire after 10 minutes, a 25 MB limit and a MIME allowlist.
 - **Rate limits:** the Supabase Auth defaults, plus per-user limits on import and send endpoints.
 - **Dependencies:** Dependabot and `npm audit` in CI.
@@ -145,8 +149,8 @@ Business logic in TypeScript is limited to formatting, forms and integration map
   - salary, bank and ID numbers are kept out of the panel;
   - personal fields live in `people_private` (HR only).
 - **Consent:** WhatsApp messages to client contacts only with a recorded opt-in (`whatsapp_opt_in`, `whatsapp_opt_in_at`).
-- **Retention** (proposed, Q-30):
-  - notifications for 12 months;
+- **Retention** (proposed, Q-30; nightly jobs, docs/02):
+  - notifications for 12 months, read or not;
   - `audit_log` for 7 years (finance overlap);
   - `ad_spend_intraday` for 90 days;
   - candidates not hired, 12 months after closing.

@@ -403,3 +403,67 @@ Mutants, three, on the database only: no tasks on the Founder's home (caught), n
 
 - Browser tests were not run.
 - I did not go through the web pages of P5-loose-a, apart from `keepsHolidays`.
+
+## Round 3
+
+On the open merge of `p5-loose-a` into a0bc353e. The merge is still open: nothing is committed, and no conflict marker is left.
+
+### The second review
+
+| Finding | Now |
+| --- | --- |
+| M-1 | `setup.make_person` asks `public.is_top()` too. Who covers for the Founder leaves the units to oversee with the Business Head, as before; the Founder in person gives them with the sheet. |
+| L-1 | The notice also comes when somebody comes back as HR, Portal Admin, Business Head or Founder. When who covers for one of the two does any of it, both are told, with "who covers for ..." in the title. |
+| L-2 | `service_role` may run `private.holds`; the answer there is false. |
+| L-3 | The "Ask HR" form stays open. Without another HR person the page says who answers. **Added:** the two are then told of the request; before, nobody was. |
+| Older one | `joiner_sheet_review` shows a sheet without an approver to HR and the two only. |
+| Mutant "`holds` is true for stand-ins" | Caught by `access/03` and `access/04`. Both have an employee who covers for the Founder and one who covers for the Business Head, in everything. |
+
+**The same mistake elsewhere?** I read every place that asks `private.approves_own` (17 lines, no policy). M-1 was the only one.
+
+- **About the caller:** `accepts_milestones`, `can_decide_proposal`, `home_waiting`, `tech_milestones_flow`, `work_tasks_flow`.
+- **About each person of a list, or the one who is named:** `content_item_reviewers`, `studio_item_reviewers`, `tech_project_people`, `can_approve_project`, `can_be_performance_reviewer`. They say who may be chosen and give the caller nothing.
+- **About somebody else, and right:**
+  - `setup.joiner_checks` asks about who wrote the sheet: "you cannot be the manager yourself, or pick someone who reports to you" would bar everyone on a sheet of the Business Head.
+  - `tech_projects_track` lets the Founder be the approver of a proposal the Founder asked for. Who covers for the Founder may then decide it, as it already was with the Business Head.
+
+### Holidays, contracts of existing clients, ending contracts, recurring work
+
+- **Database:** `private.writes_holidays` and the message of `remove_holiday`. The part that asked whether the function exists is gone. `move_contract`, `contract_history` and the import needed nothing: they ask the policies and the column rules.
+- **The query:** 320 rows, 147 `false`. New is `move_contract` only, which leaves out Finance.
+- **Web:** `keepsHolidays` and `writesEveryTemplate` ask `isTop`. `contractWriter` has a third answer, "all": the two see one form with the dates, fees, GST rate and payment terms of a contract without a deal, and they end and pause contracts.
+
+### Conflicts
+
+All 11 files: the rule of `p5-loose-a` stays, and the two hold it as well. In `spec.py` the two stand for every sheet but `people_private.csv` already, so they are not listed again. `python spec/spec.py` was run. docs/04: a Holidays row, notes 15 and 21.
+
+### Tests
+
+- `access/03`: 213 statements, 429 tests, now also as the two stand-ins. Everyone but the two answers the same with and without this migration, measured on two databases. The stand-ins write their own daily update and leave, and nothing else in the list.
+- `access/04`: 234 tests (38 more): covers, the review's steps for M-1 as the stand-in and as the Founder, coming back as HR or Portal Admin, a draft sheet by its number, the service role, holidays, contracts, own leave that has started, and an HR request without an HR person.
+- **Pins, only the two people's values:** `triggers/holidays` (5), `triggers/contract_life` (3), `imports/contracts_holidays` (3), `rls/qa_p1t04b_probes` (1). The GST line of `contracts_holidays` gives each person another rate.
+
+### Commands and output
+
+```
+kdb.sh up t211                       145 migrations
+97 test files: access/, imports/, alerts/, all of rls/, schema/, kpis/06_home and 20,
+  triggers/ (holidays, contract_life, contract_invoices, joiner_setup, people, billing,
+  person_setup, sales, audit, audit_hardening), threads/01 and 05, delivery/06
+                                     all pass; the 4 files with changed pins were run again
+pnpm test                            223 files, 3501 passed
+pnpm typecheck, lint, format:check   ok
+import/handler.test.ts (Node shim)   33/33
+clientconst.py, clientserver.py      found 0
+linkscan.py                          15, all constants with an underline
+git diff --check                     clean
+```
+
+Mutants, four, on the database only, all caught: `holds` is true for stand-ins (`access/03` 22, `access/04` 2), a stand-in's approval grants the units (1), nobody is told of what a stand-in does (2), a sheet without an approver is open (1).
+
+### Not done
+
+- Browser tests were not run. There is no new one for the form with both parts of a contract.
+- The other `triggers/`, `kpis/`, `threads/`, `handover/`, `delivery/` and `integrations/` files were not run in this round.
+- The counts of tables and columns (`rls/03`, `triggers/audit`, `audit_hardening`) were not touched; they pass as they are.
+- **Still open for the user:** the second person's approval (M-3), and who reads the text of an HR request.

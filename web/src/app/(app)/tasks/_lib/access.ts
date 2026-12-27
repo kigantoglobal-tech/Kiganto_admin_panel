@@ -1,4 +1,5 @@
 import type { AppRole } from "@/lib/enums";
+import { isTop } from "@/lib/top";
 
 /**
  * What a person does on /tasks (docs/04 §3 "Tasks and projects"; coordinator
@@ -30,6 +31,15 @@ const FILERS: readonly AppRole[] = [
 
 export function tasksAccess(role: AppRole): TasksAccess {
   return FILERS.includes(role) ? "work" : "own";
+}
+
+/**
+ * Who sets up the recurring work of every department (the task_templates
+ * policies): the Business Head and the Founder; a Team Lead does it for the
+ * departments they lead.
+ */
+export function writesEveryTemplate(role: AppRole): boolean {
+  return isTop(role);
 }
 
 const PROJECT_ROLES: readonly AppRole[] = [

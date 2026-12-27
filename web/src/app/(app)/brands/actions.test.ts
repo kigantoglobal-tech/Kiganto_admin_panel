@@ -211,6 +211,14 @@ describe("saveBrand", () => {
     await saveBrand({}, form({ ...typed, account_manager_id: ID, slug: "x" }));
     expect(writes[1][2]).toMatchObject({ account_manager_id: ID });
     expect(writes[1][2]).not.toHaveProperty("slug");
+    // The brand's own status, when the form has it; never one that does not exist.
+    await saveBrand({}, form({ ...typed, status: "notice" }));
+    expect(writes[2][2]).toMatchObject({ status: "notice" });
+    expect(
+      await saveBrand({}, form({ ...typed, status: "gone" })),
+    ).toMatchObject({
+      fields: { status: "Choose a status." },
+    });
   });
 
   it("saves only over the brand the person was shown", async () => {

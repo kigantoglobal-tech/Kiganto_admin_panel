@@ -1,5 +1,6 @@
 import type { EnumValue } from "@/lib/enums";
 import { formatDateTime, istDateKey } from "@/lib/format";
+import { SAVED_BEFORE_RULE } from "@/lib/once";
 
 /**
  * Client issues (P2-T07, docs/02 F14): words and small rules, no I/O. The
@@ -225,6 +226,8 @@ export function issueErrorMessage(
 ): string {
   const known = KNOWN.find((text) => error?.message === text);
   if (known) return `${known}.`;
+  if (SAVED_BEFORE_RULE[0].test(error?.message ?? ""))
+    return SAVED_BEFORE_RULE[1];
   if (error?.code === "42501") return "You cannot make this change.";
   if (error?.code === "22023") {
     return "This change is not possible now. Reload the page and try again.";

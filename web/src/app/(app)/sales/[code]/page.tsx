@@ -107,7 +107,7 @@ export default async function DealPageView({
       <div className="flex flex-col gap-6">
         <h1 className="text-2xl font-semibold">Deal {code}</h1>
         {load.state === "error" ? (
-          <ErrorState description="This deal could not be loaded. Your work is safe. Try again in a moment." />
+          <ErrorState description="This deal could not be loaded. Nothing that was saved is lost. Try again in a moment." />
         ) : (
           <NoAccess
             title="Deal not found"

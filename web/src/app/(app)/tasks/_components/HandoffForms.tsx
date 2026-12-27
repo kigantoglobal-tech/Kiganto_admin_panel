@@ -5,6 +5,7 @@ import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
 import { moveHandoff, requestHandoff } from "@/app/(app)/handoffs/actions";
 import type { RegisterFormState } from "@/app/(app)/blockers/actions";
+import { keepTyped } from "@/lib/keep-typed";
 import { Field, FormMessage, type Option } from "./BlockerForms";
 import { INPUT } from "./fieldStyle";
 
@@ -23,7 +24,7 @@ export function HandoffRequestForm({
   defaultBrand?: string;
 }) {
   const [state, action, pending] = useActionState<RegisterFormState, FormData>(
-    requestHandoff,
+    keepTyped(requestHandoff, "once"),
     {},
   );
   const v = state.values ?? {};
@@ -122,7 +123,7 @@ export function HandoffMoveForm({
   status: "requested" | "accepted" | "declined" | "done";
 }) {
   const [state, action, pending] = useActionState<RegisterFormState, FormData>(
-    moveHandoff,
+    keepTyped(moveHandoff, "harmless"),
     {},
   );
   const f = state.fields ?? {};

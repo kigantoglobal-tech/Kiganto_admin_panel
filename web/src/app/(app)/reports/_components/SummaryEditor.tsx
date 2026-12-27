@@ -11,6 +11,7 @@ import {
 import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { keepTyped } from "@/lib/keep-typed";
 import { approveReport, type ReportState, saveSummary } from "../actions";
 import { SUMMARY_MAX } from "../_lib/model";
 import { Outcome } from "./ReportActions";
@@ -242,7 +243,7 @@ function ApproveForm({
 }) {
   const [state, action, pending] = useActionState<ReportState, FormData>(
     async (previous, data) => {
-      const next = await approveReport(previous, data);
+      const next = await keepTyped(approveReport, "harmless")(previous, data);
       if (next.error) onRefused();
       return next;
     },

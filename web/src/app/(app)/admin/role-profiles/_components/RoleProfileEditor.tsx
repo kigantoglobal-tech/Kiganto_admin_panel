@@ -6,6 +6,7 @@ import { useId, useState, useTransition } from "react";
 import { writesDailyUpdates } from "@/app/(app)/updates/_lib/access";
 import { Button } from "@/components/ui/button";
 import { type AppRole, roleLabel } from "@/lib/enums";
+import { answerOr, asMessage } from "@/lib/keep-typed";
 import { saveRoleProfile } from "../actions";
 import {
   editsKpis,
@@ -116,7 +117,11 @@ export function RoleProfileEditor({
           return;
         }
         startTransition(async () => {
-          const result = await saveRoleProfile(edit);
+          const result = await answerOr(
+            saveRoleProfile(edit),
+            asMessage,
+            "harmless",
+          );
           if (result.ok) {
             setMessage({
               tone: "ok",

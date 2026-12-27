@@ -1,5 +1,6 @@
 import { requireMe } from "@/lib/auth/require-me";
 import { istDateKey } from "@/lib/format";
+import { SAVED_BEFORE_RULE } from "@/lib/once";
 import { createClient } from "@/lib/supabase/server";
 import { daysBetween } from "./days";
 
@@ -170,6 +171,7 @@ export function remarkKey(input: {
  * messages are matched; anything else gets a general sentence (G-06).
  */
 const KNOWN: readonly [RegExp, string][] = [
+  SAVED_BEFORE_RULE,
   [/handoffs_decline_reason_given/, "Say why you decline the handoff."],
   [
     /a reason is given only when the receiving side declines/,

@@ -19,7 +19,7 @@ export interface ErrorStateProps {
  */
 export function ErrorState({
   title = "Something went wrong",
-  description = "This part of Kiganto OS could not be loaded. Your work is safe. Try again in a moment.",
+  description = "This part of Kiganto OS could not be loaded. What was saved before is not lost, but text on this page that was not saved may be. Try again in a moment.",
   retry,
   className,
 }: ErrorStateProps) {

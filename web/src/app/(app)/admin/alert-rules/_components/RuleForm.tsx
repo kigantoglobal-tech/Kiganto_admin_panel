@@ -17,6 +17,7 @@ import {
 import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
 import { Button } from "@/components/ui/button";
 import { enumLabel } from "@/lib/enums";
+import { answerOr } from "@/lib/keep-typed";
 import { cn } from "@/lib/utils";
 import { type RuleState, saveRule } from "../actions";
 import {
@@ -63,15 +64,16 @@ export function RuleForm({ rule }: { rule: AlertRule }) {
   const [state, save, pending] = useActionState<RuleState, Send>(
     async (_, next) => {
       if ("problem" in next) return { error: next.problem };
-      const answer = await saveRule({
-        code: rule.code,
-        values: next.values,
-        seen: JSON.parse(filled.start.value) as RuleValues,
-        confirmed: next.confirmed,
-      }).catch((): RuleState => ({
-        error:
-          "The server did not answer. What you typed is still here: try again in a moment.",
-      }));
+      const answer = await answerOr<RuleState>(
+        saveRule({
+          code: rule.code,
+          values: next.values,
+          seen: JSON.parse(filled.start.value) as RuleValues,
+          confirmed: next.confirmed,
+        }),
+        (error) => ({ error }),
+        "harmless",
+      );
       const stored = answer.stored as Partial<Row> | undefined;
       if (stored) startTransition(() => filled.stored(stored));
       return answer;

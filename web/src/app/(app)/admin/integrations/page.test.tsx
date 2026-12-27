@@ -20,7 +20,10 @@ import IntegrationsPage from "./page";
 
 const requireMe = vi.fn();
 vi.mock("@/lib/auth/require-me", () => ({ requireMe: () => requireMe() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
 const saveConnection = vi.fn();
 const disconnect = vi.fn();
 vi.mock("./actions", () => ({

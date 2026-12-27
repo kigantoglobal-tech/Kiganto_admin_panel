@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { roleLabel, type AppRole } from "@/lib/enums";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { answerOr, asMessage, NOT_LOADED } from "@/lib/keep-typed";
 import {
   decideSetupRequest,
   loadSetupRequest,
@@ -39,7 +40,9 @@ export function SetupRequestCard({
 
   useEffect(() => {
     let live = true;
-    void loadSetupRequest(requestId).then((result) => {
+    void answerOr(loadSetupRequest(requestId), () =>
+      asMessage(NOT_LOADED),
+    ).then((result) => {
       if (!live) return;
       setState(
         result.ok
@@ -71,11 +74,15 @@ export function SetupRequestCard({
   async function decide(approve: boolean) {
     setBusy(true);
     setError(null);
-    const result = await decideSetupRequest({
-      id: r.id,
-      approve,
-      ...(approve ? {} : { note }),
-    });
+    const result = await answerOr(
+      decideSetupRequest({
+        id: r.id,
+        approve,
+        ...(approve ? {} : { note }),
+      }),
+      asMessage,
+      "harmless",
+    );
     setBusy(false);
     if (!result.ok) {
       setError(result.message);

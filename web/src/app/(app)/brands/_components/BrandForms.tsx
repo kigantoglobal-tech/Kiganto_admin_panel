@@ -10,6 +10,7 @@ import {
 import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
 import { ENUM_VALUES, enumLabel, type EnumValue } from "@/lib/enums";
+import { keepTyped } from "@/lib/keep-typed";
 import { addDays } from "../../updates/_lib/dates";
 import {
   addMember,
@@ -34,7 +35,10 @@ type Action = (
 ) => Promise<BrandFormState>;
 
 function useForm(action: Action) {
-  return useActionState<BrandFormState, FormData>(action, {});
+  return useActionState<BrandFormState, FormData>(
+    keepTyped(action, "harmless"),
+    {},
+  );
 }
 
 /** A form that opens in place, so the page behind never moves away (docs/09 §6). */
@@ -194,7 +198,11 @@ function ContactFields({
   contact?: BrandContact;
   startsPrimary: boolean;
 }) {
-  const [state, action, pending] = useFilledAction(saveContact, filled);
+  const [state, action, pending] = useFilledAction(
+    saveContact,
+    filled,
+    contact ? "harmless" : "once",
+  );
   const key = contact?.id ?? "new";
   // After a refused save the form shows what was typed, ticks included.
   const v = state.values;
@@ -455,7 +463,11 @@ function LinkFields({
   filled: Filled<Partial<BrandLink>>;
   link?: BrandLink;
 }) {
-  const [state, action, pending] = useFilledAction(saveLink, filled);
+  const [state, action, pending] = useFilledAction(
+    saveLink,
+    filled,
+    link ? "harmless" : "once",
+  );
   const key = link?.id ?? "new";
   const v = state.values ?? {};
   const f = state.fields ?? {};

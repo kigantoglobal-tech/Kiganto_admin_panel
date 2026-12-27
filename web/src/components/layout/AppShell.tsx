@@ -10,6 +10,7 @@ import {
 } from "@/components/threads/PopoverProvider";
 import { flattenNav, type NavEntry } from "@/lib/nav";
 import { CommandPalette, paletteActions } from "./CommandPalette";
+import { ConnectionBanner } from "./ConnectionBanner";
 import { MobileNav } from "./MobileNav";
 import type { ShellPerson } from "./shell-types";
 import { Sidebar } from "./Sidebar";
@@ -75,12 +76,15 @@ export function AppShell({
       </a>
       <Sidebar entries={entries} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar
-          entries={entries}
-          person={person}
-          onOpenSearch={() => setPaletteOpen(true)}
-          remarks={viewer !== undefined}
-        />
+        <div className="sticky top-0 z-30">
+          <TopBar
+            entries={entries}
+            person={person}
+            onOpenSearch={() => setPaletteOpen(true)}
+            remarks={viewer !== undefined}
+          />
+          <ConnectionBanner />
+        </div>
         <main
           id="main"
           tabIndex={-1}

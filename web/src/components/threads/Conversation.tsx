@@ -28,6 +28,7 @@ import { StatusChip } from "@/components/data/StatusChip";
 import { ErrorState } from "@/components/data/ErrorState";
 import { enumLabel } from "@/lib/enums";
 import { formatTime } from "@/lib/format";
+import { answerOr } from "@/lib/keep-typed";
 import { cn } from "@/lib/utils";
 import { signAttachment } from "./attachment-action";
 import { useBadges } from "./BadgeProvider";
@@ -533,7 +534,9 @@ export function Conversation({
           : [...list, item],
       );
       try {
-        await sendReply({ ...input, authorId: viewer.personId });
+        // The same id on Retry: the first try may have arrived.
+        const id = tempId.replace(/^pending-/, "");
+        await sendReply({ ...input, id, authorId: viewer.personId });
         await reload();
         setPending((list) => list.filter((p) => p.tempId !== tempId));
         bump();
@@ -1150,7 +1153,9 @@ function FileLink({ file, own }: { file: Attachment; own: boolean }) {
       disabled={state === "busy"}
       onClick={async () => {
         setState("busy");
-        const result = await signAttachment(file.path);
+        const result = await answerOr(signAttachment(file.path), () => ({
+          status: "error" as const,
+        }));
         if (result.status !== "ok") {
           setState("denied");
           return;

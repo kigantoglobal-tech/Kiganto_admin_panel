@@ -7,6 +7,7 @@ import { endDelegation } from "@/components/access/actions";
 import { EmptyState } from "@/components/data/EmptyState";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/format";
+import { answerOr, asMessage } from "@/lib/keep-typed";
 
 export interface DelegationRow {
   id: string;
@@ -141,7 +142,11 @@ function DelegationCard({ row, today }: { row: DelegationRow; today: string }) {
             aria-label={`End cover: ${title}`}
             onClick={() =>
               startTransition(async () => {
-                const result = await endDelegation(row.id);
+                const result = await answerOr(
+                  endDelegation(row.id),
+                  asMessage,
+                  "harmless",
+                );
                 setMessage(
                   result.ok
                     ? { tone: "ok", text: "Cover ended." }

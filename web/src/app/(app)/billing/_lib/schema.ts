@@ -2,6 +2,7 @@ import { z } from "zod";
 import { UUID } from "@/app/(app)/decisions/_lib/registers";
 import { ENUM_VALUES } from "@/lib/enums";
 import { parseRupees } from "@/lib/format";
+import { SAVED_BEFORE_RULE } from "@/lib/once";
 
 /** Form schemas of the billing actions. Money is typed in rupees and leaves here as whole paise (G-08). */
 
@@ -183,6 +184,7 @@ export const cancelPaymentSchema = z.object({
 
 /** Plain words for a refused billing write; only the database's own fixed messages are matched (G-06). */
 const KNOWN: readonly [RegExp, string][] = [
+  SAVED_BEFORE_RULE,
   [/an internal brand is not invoiced/, "Internal brands are not invoiced."],
   [/sent date is not in the future/, "The sent date is not in the future."],
   [/paid invoice needs the date/, "A paid invoice needs the date it was paid."],

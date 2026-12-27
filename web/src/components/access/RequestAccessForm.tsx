@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/format";
+import { answerOr, asMessage } from "@/lib/keep-typed";
 import { requestAccess, withdrawRequest } from "./actions";
 
 export const MAX_OPEN_REQUESTS = 10;
@@ -100,7 +101,11 @@ export function RequestAccessForm({
             disabled={busy}
             onClick={() =>
               startTransition(async () => {
-                const result = await withdrawRequest(pendingRequestId);
+                const result = await answerOr(
+                  withdrawRequest(pendingRequestId),
+                  asMessage,
+                  "harmless",
+                );
                 setMessage(
                   result.ok
                     ? { tone: "ok", text: "Request withdrawn." }
@@ -133,11 +138,11 @@ export function RequestAccessForm({
           return;
         }
         startTransition(async () => {
-          const result = await requestAccess({
-            scopeType,
-            reference,
-            reason: text,
-          });
+          const result = await answerOr(
+            requestAccess({ scopeType, reference, reason: text }),
+            asMessage,
+            "harmless",
+          );
           if (result.ok) {
             setReason("");
             setMessage(null);

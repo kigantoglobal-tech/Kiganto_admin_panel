@@ -7,6 +7,7 @@ import { FormSelect } from "@/components/forms/FormSelect";
 import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
 import { Button } from "@/components/ui/button";
 import { ENUM_VALUES, enumLabel } from "@/lib/enums";
+import { answerOr, asMessage, keepTyped } from "@/lib/keep-typed";
 import {
   acknowledgePolicy,
   askHr,
@@ -47,7 +48,10 @@ function Message({ state }: { state: PeopleFormState }) {
 // -------------------------------------------------------------------- leave
 
 export function AskLeaveForm() {
-  const [state, action, pending] = useActionState(askLeave, {});
+  const [state, action, pending] = useActionState(
+    keepTyped(askLeave, "once"),
+    {},
+  );
   const v = state.values ?? {};
   const f = state.fields ?? {};
   return (
@@ -129,7 +133,10 @@ function MoveButtons({
   moves: readonly { to: string; label: string; primary?: boolean }[];
   about: string;
 }) {
-  const [state, action, pending] = useActionState(move, {});
+  const [state, action, pending] = useActionState(
+    keepTyped(move, "harmless"),
+    {},
+  );
   return (
     <form
       action={action}
@@ -198,7 +205,7 @@ export function LeaveButtons({
  * "nobody": no Founder can sign in, or it could not be asked.
  */
 export function AskHrForm({ founder }: { founder: "yes" | "no" | "nobody" }) {
-  const [state, action, pending] = useActionState(askHr, {});
+  const [state, action, pending] = useActionState(keepTyped(askHr, "once"), {});
   const [readers, setReaders] = useState<"hr" | "founder">(
     state.values?.readers === "founder" ? "founder" : "hr",
   );
@@ -278,7 +285,10 @@ export function GiveToHrForm({
   seen: string;
   about: string;
 }) {
-  const [state, action, pending] = useActionState(giveRequestToHr, {});
+  const [state, action, pending] = useActionState(
+    keepTyped(giveRequestToHr, "harmless"),
+    {},
+  );
   return (
     <details>
       <summary
@@ -358,7 +368,10 @@ export function AcknowledgeButton({
   id: string;
   policy: string;
 }) {
-  const [state, action, pending] = useActionState(acknowledgePolicy, {});
+  const [state, action, pending] = useActionState(
+    keepTyped(acknowledgePolicy, "harmless"),
+    {},
+  );
   return (
     <form
       action={action}
@@ -388,7 +401,10 @@ export function AssignPolicyForm({
   departments: Place[];
   people: Place[];
 }) {
-  const [state, action, pending] = useActionState(assignPolicy, {});
+  const [state, action, pending] = useActionState(
+    keepTyped(assignPolicy, "harmless"),
+    {},
+  );
   const v = state.values ?? {};
   const f = state.fields ?? {};
   return (
@@ -770,7 +786,11 @@ export function TickItem({
         onChange={async (e) => {
           setBusy(true);
           setError(null);
-          const result = await tickJoinerItem({ id, done: e.target.checked });
+          const result = await answerOr(
+            tickJoinerItem({ id, done: e.target.checked }),
+            asMessage,
+            "harmless",
+          );
           setBusy(false);
           if (result.ok) router.refresh();
           else setError(result.message);

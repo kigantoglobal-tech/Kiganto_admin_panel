@@ -284,6 +284,36 @@ test.describe("F10 daily updates", () => {
       worker.getByRole("heading", { level: 2, name: "Today" }),
     ).toBeVisible();
     await expectNoAxeViolations(worker, "/updates mine");
+    // On a phone, the connection drops first: the banner says so, the text
+    // stays, and the same form saves once the connection is back (P5, S-1).
+    await worker.setViewportSize({ width: 375, height: 800 });
+    const form = worker.getByRole("form", { name: "My daily update" });
+    const completed = form.getByLabel("Completed (required to submit)");
+    await completed.fill(TODAY_TEXT);
+    await form.getByLabel("No blocker").check();
+    await form.getByLabel("Tomorrow (required to submit)").fill("April draft.");
+    await worker.context().setOffline(true);
+    const banner = worker.locator("[data-connection]");
+    await expect(banner).toContainText("You are offline.");
+    // A click checks that nothing lies over the button.
+    await form.getByRole("button", { name: "Submit update" }).click();
+    await expect(form.getByRole("alert")).toContainText(
+      "Nothing you typed is lost.",
+    );
+    await expect(completed).toHaveValue(TODAY_TEXT);
+    await expect(form.getByLabel("No blocker")).toBeChecked();
+    await expect(form.getByLabel("Tomorrow (required to submit)")).toHaveValue(
+      "April draft.",
+    );
+    // The banner stands between the top bar and the page.
+    const bar = await worker.getByRole("banner").boundingBox();
+    const line = await banner.boundingBox();
+    expect(line!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height - 1);
+    expect(line!.width).toBeLessThanOrEqual(375);
+    await expectNoAxeViolations(worker, "/updates offline at 375 px");
+    await worker.context().setOffline(false);
+    await expect(banner).toBeEmpty();
+    await worker.setViewportSize({ width: 1280, height: 900 });
     await submitUpdate(worker, TODAY_TEXT);
     expect(
       localSql(

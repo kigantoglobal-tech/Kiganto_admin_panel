@@ -127,7 +127,7 @@ export default async function HandoffsPage({
         </nav>
       </div>
       {rows === null ? (
-        <ErrorState description="The handoffs could not be loaded. Your work is safe. Try again in a moment." />
+        <ErrorState description="The handoffs could not be loaded. Nothing that was saved is lost. Try again in a moment." />
       ) : rows.length === 0 ? (
         <EmptyState
           title="No handoffs here"

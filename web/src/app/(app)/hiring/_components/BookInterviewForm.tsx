@@ -6,6 +6,7 @@ import { conflictText } from "@/app/(app)/calendar/_lib/schema";
 import { Field } from "@/app/(app)/tasks/_components/BlockerForms";
 import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
 import { Button } from "@/components/ui/button";
+import { keepTyped } from "@/lib/keep-typed";
 import { type BookState, bookInterview } from "../actions";
 import type { Place } from "../_lib/model";
 import { Message } from "./HiringForms";
@@ -36,7 +37,7 @@ export function BookInterviewForm({
   interviewers: Place[];
 }) {
   const [state, action, pending] = useActionState<BookState, FormData>(
-    bookInterview,
+    keepTyped(bookInterview, "harmless"),
     {},
   );
   const v = state.values;

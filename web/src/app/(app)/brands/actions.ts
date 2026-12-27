@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireMe } from "@/lib/auth/require-me";
 import { ENUM_VALUES } from "@/lib/enums";
 import { isUuid } from "@/lib/deeplink";
+import { onceId } from "@/lib/once";
 import { createClient } from "@/lib/supabase/server";
 import { brandErrorMessage, isHttpsAddress } from "./_lib/brand";
 
@@ -338,6 +339,7 @@ export async function saveContact(
       .from("brand_contacts")
       .insert({
         ...parsed.data,
+        ...onceId(values),
         brand_id: values.brand_id,
         whatsapp_opt_in_at: parsed.data.whatsapp_opt_in
           ? new Date().toISOString()
@@ -428,7 +430,11 @@ export async function saveLink(
   return outcome(
     await supabase
       .from("brand_links")
-      .insert({ ...parsed.data, brand_id: values.brand_id })
+      .insert({
+        ...parsed.data,
+        brand_id: values.brand_id,
+        ...onceId(values),
+      })
       .select("id"),
     values,
   );

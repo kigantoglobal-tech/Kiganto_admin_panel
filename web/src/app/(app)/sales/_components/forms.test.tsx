@@ -7,6 +7,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { onceId } from "@/lib/once";
 import type { Saved } from "../_lib/errors";
 import { ActionButton } from "./ActionButton";
 import { DRAFT_EVERY, RecordForm } from "./RecordForm";
@@ -14,7 +15,10 @@ import { SowApproval } from "./SowApproval";
 import { StageMover } from "./StageMover";
 
 const refresh = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ refresh }),
+}));
 
 beforeEach(() => refresh.mockReset());
 afterEach(() => {
@@ -118,9 +122,40 @@ describe("RecordForm", () => {
     fill();
     save();
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "What you typed is still here.",
+      "may or may not have been saved. Nothing you typed is lost.",
     );
     expect(screen.getByLabelText("City")).toHaveValue("Kochi");
+  });
+
+  it("a form that adds a record sends its id, the same one after a lost answer", async () => {
+    const sent: Record<string, string>[] = [];
+    const answers = [
+      () => Promise.reject(new Error("network")),
+      async () => ({ ok: true }) as const,
+      async () => ({ ok: true }) as const,
+    ];
+    const action = async (values?: Record<string, string>) => {
+      sent.push(values ?? {});
+      return answers[sent.length - 1]();
+    };
+    render(form(action as () => Promise<Saved>, { adds: true }));
+    // The button says "Saving" until the answer is there.
+    const press = async () =>
+      fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    fill();
+    await press();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "it is not saved twice",
+    );
+    await press();
+    await waitFor(() => expect(sent).toHaveLength(2));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    await press();
+    await waitFor(() => expect(sent).toHaveLength(3));
+    const ids = sent.map((values) => onceId(values).id);
+    expect(ids[0]).toBeTruthy();
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
   });
 
   describe("when someone else changes the record while the form is open", () => {

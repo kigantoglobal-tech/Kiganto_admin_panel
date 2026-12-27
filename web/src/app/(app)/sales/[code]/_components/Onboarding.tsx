@@ -289,7 +289,7 @@ export function Onboarding({
   return (
     <Section id="onboarding" title="Onboarding">
       {load.state === "error" ? (
-        <ErrorState description="The onboarding could not be loaded. Your work is safe. Try again in a moment." />
+        <ErrorState description="The onboarding could not be loaded. Nothing that was saved is lost. Try again in a moment." />
       ) : load.state === "hidden" ? (
         <Muted>
           {load.mine

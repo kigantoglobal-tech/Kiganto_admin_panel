@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
 import { enumLabel, ENUM_VALUES } from "@/lib/enums";
+import { keepTyped } from "@/lib/keep-typed";
 import type { FormOptions, SowLineOption } from "../_lib/data";
 import { createTask, type FormState } from "../actions";
 
@@ -58,7 +59,7 @@ export function NewTaskForm({
   defaultDepartment,
 }: NewTaskFormProps) {
   const [state, action, pending] = useActionState<FormState, FormData>(
-    createTask,
+    keepTyped(createTask),
     {},
   );
   const values = state.values ?? {};

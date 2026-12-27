@@ -15,6 +15,7 @@ import {
 } from "@/app/(app)/tasks/_components/BlockerForms";
 import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
+import { type Again, keepTyped } from "@/lib/keep-typed";
 import { type FormState, type Start, WAS } from "../_lib/form-state";
 
 /**
@@ -47,7 +48,13 @@ interface Answered extends FormState {
 }
 
 /** One form: its fields get their value, error and unique id from here. */
-export function useFields(action: Action, prefix: string, current?: Start) {
+export function useFields(
+  action: Action,
+  prefix: string,
+  current?: Start,
+  /** What a second press does; a form that adds a row with values filled in says "look". */
+  again: Again = current ? "harmless" : "look",
+) {
   const [opened, setOpened] = useState({
     start: current ?? {},
     page: JSON.stringify(current),
@@ -60,7 +67,7 @@ export function useFields(action: Action, prefix: string, current?: Start) {
   });
   const [answered, run, pending] = useActionState<Answered, FormData>(
     async (previous, data) => {
-      const next = await action(previous, data);
+      const next = await keepTyped(action, again)(previous, data);
       const before = previous.round === opened.round ? previous : undefined;
       return {
         ...next,

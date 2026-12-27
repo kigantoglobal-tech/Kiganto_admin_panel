@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { answerOr, asError } from "@/lib/keep-typed";
 import { FilledNotice, useFilled } from "../../brands/_components/Filled";
 import type { Option } from "../_lib/data";
 import type { Saved, Values } from "../_lib/errors";
@@ -64,7 +65,11 @@ export function MetaAdded({
       label="They are all added"
       name="They are all added: stop listing these leads from Meta"
       action={async () => {
-        const result = await closeMetaLeads(count, newest);
+        const result = await answerOr(
+          closeMetaLeads(count, newest),
+          asError,
+          "harmless",
+        );
         // The button goes with the line above it.
         if (result.ok && result.message) say?.(result.message);
         return result;
@@ -105,7 +110,11 @@ export function LeadForms({
   const bind =
     (action: LeadAction) =>
     async (values: Values): Promise<Saved> => {
-      const result = await action(dealRef, values, filled.start.version);
+      const result = await answerOr(
+        action(dealRef, values, filled.start.version),
+        asError,
+        "harmless",
+      );
       if (result.ok) {
         const { base, message } = result;
         if (base) startTransition(() => filled.stored({ version: base }));

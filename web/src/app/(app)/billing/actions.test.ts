@@ -10,7 +10,7 @@ import {
   recordPayment,
   voidInvoice,
 } from "./actions";
-import { hasAccountNumber } from "./_lib/schema";
+import { billingErrorMessage, hasAccountNumber } from "./_lib/schema";
 
 const requireMe = vi.fn();
 vi.mock("@/lib/auth/require-me", () => ({ requireMe: () => requireMe() }));
@@ -285,6 +285,19 @@ describe("recordPayment", () => {
     const state = await recordPayment({}, form({ ...payment, ...change }));
     expect(Object.keys(state.fields ?? {})).toEqual([field]);
     expect(calls).toEqual([]);
+  });
+
+  it("sends the id the form made, and knows the same press again (P5, S-1)", async () => {
+    const id = "0b9f2a34-5f0e-4a51-9a7c-0d6f1f2b3c4d";
+    await recordPayment({}, form({ ...payment, once_id: id }));
+    expect(sent("insert")[0][1]).toMatchObject({ id, invoice_id: ID });
+    expect(
+      billingErrorMessage({
+        code: "23505",
+        message:
+          'duplicate key value violates unique constraint "payments_pkey"',
+      }),
+    ).toMatch(/^This was already saved the first time you pressed/);
   });
 
   it("keeps TDS apart from the amount received", async () => {

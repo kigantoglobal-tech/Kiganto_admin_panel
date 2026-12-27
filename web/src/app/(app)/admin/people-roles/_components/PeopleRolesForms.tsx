@@ -13,6 +13,7 @@ import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
 import { type AppRole, roleLabel } from "@/lib/enums";
 import { formatDate } from "@/lib/format";
+import { keepTyped } from "@/lib/keep-typed";
 import { endGrant, giveRemit, saveExit, savePlace } from "../actions";
 import { placeValue, type Unit } from "../_lib/model";
 
@@ -293,7 +294,10 @@ export function ExitForm({
 }
 
 export function EndGrantButton({ id, what }: { id: string; what: string }) {
-  const [state, action, pending] = useActionState(endGrant, {});
+  const [state, action, pending] = useActionState(
+    keepTyped(endGrant, "harmless"),
+    {},
+  );
   return (
     <form action={action} aria-label={`End access to ${what}`}>
       <input type="hidden" name="id" value={id} />
@@ -319,7 +323,10 @@ export function RemitForm({
   id: string;
   units: readonly Unit[];
 }) {
-  const [state, action, pending] = useActionState(giveRemit, {});
+  const [state, action, pending] = useActionState(
+    keepTyped(giveRemit, "harmless"),
+    {},
+  );
   const v = state.values ?? {};
   const f = state.fields ?? {};
   return (

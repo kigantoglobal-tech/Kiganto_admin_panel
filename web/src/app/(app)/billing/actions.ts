@@ -6,6 +6,7 @@ import type { z } from "zod";
 import type { RegisterFormState } from "@/app/(app)/blockers/actions";
 import { istToday } from "@/app/(app)/decisions/_lib/registers";
 import { requireMe } from "@/lib/auth/require-me";
+import { onceId } from "@/lib/once";
 import { createClient } from "@/lib/supabase/server";
 import {
   billingErrorMessage,
@@ -104,7 +105,12 @@ export async function createInvoice(
   }
   const { data, error } = await supabase
     .from("invoices")
-    .insert({ ...invoice, brand_id: brandId, contract_id: contractId })
+    .insert({
+      ...invoice,
+      brand_id: brandId,
+      contract_id: contractId,
+      ...onceId(form.values),
+    })
     .select("id")
     .single();
   if (error || !data)
@@ -234,7 +240,7 @@ export async function recordPayment(
   }
   const { error } = await supabase
     .from("payments")
-    .insert({ ...payment, invoice_id: id });
+    .insert({ ...payment, invoice_id: id, ...onceId(values) });
   if (error) return { error: billingErrorMessage(error), values };
   refresh(id);
   return { saved: true };

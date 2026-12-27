@@ -1,6 +1,7 @@
 "use client";
 
 import { roleLabel } from "@/lib/enums";
+import { SAVED_BEFORE_RULE } from "@/lib/once";
 import { createClient } from "@/lib/supabase/browser";
 import { API_ROWS, inParts, readAll } from "@/lib/supabase/read-all";
 import type { Json } from "@/types/database";
@@ -59,7 +60,23 @@ function fail(
   error: { code?: string; message?: string } | null,
   fallback: string,
 ): never {
+  if (unanswered(error))
+    throw new ThreadsError(
+      "The server did not answer, so this may or may not have been saved. Try again when the connection is back.",
+    );
   throw new ThreadsError(reasonOf(error) ?? fallback, error?.code ?? null);
+}
+
+/** The call broke on its way: these are the words of the browsers for it. */
+function unanswered(
+  error: { code?: string; message?: string } | null,
+): boolean {
+  return (
+    !error?.code &&
+    /failed to fetch|networkerror|load failed|fetch failed/i.test(
+      error?.message ?? "",
+    )
+  );
 }
 
 const FALLBACK = "That did not work. Nothing was changed. Try again.";
@@ -573,8 +590,12 @@ export async function brandSlug(brandId: string): Promise<string | null> {
   return data?.slug ?? null;
 }
 
-/** A reply in the person's own name. The database adds them as a watcher (N22). */
+/**
+ * A reply in the person's own name. The database adds them as a watcher (N22).
+ * With an id, sending it again after a lost answer does not post it twice.
+ */
 export async function sendReply(input: {
+  id?: string;
   threadId: string;
   authorId: string;
   body: string;
@@ -584,6 +605,7 @@ export async function sendReply(input: {
   const { data, error } = await db()
     .from("thread_messages")
     .insert({
+      ...(input.id ? { id: input.id } : {}),
       thread_id: input.threadId,
       author_id: input.authorId,
       body: input.body,
@@ -595,6 +617,14 @@ export async function sendReply(input: {
     })
     .select(MESSAGE_COLUMNS)
     .single();
+  if (input.id && SAVED_BEFORE_RULE[0].test(error?.message ?? "")) {
+    const { data: sent } = await db()
+      .from("thread_messages")
+      .select(MESSAGE_COLUMNS)
+      .eq("id", input.id)
+      .maybeSingle();
+    if (sent) return sent as MessageRow;
+  }
   if (error || !data) fail(error, "Your message was not sent.");
   return data as MessageRow;
 }
@@ -627,6 +657,10 @@ export async function startRemark(input: {
     p_mentions: input.mentions.length > 0 ? input.mentions : undefined,
     p_priority: input.high ? "high" : undefined,
   });
+  if (unanswered(error))
+    throw new ThreadsError(
+      "The server did not answer, so your remark may or may not have been started. Your text is still here. Before you send it again, close this window, open it again and look: sending it again could start a second one.",
+    );
   if (error || typeof data !== "string")
     fail(error, "Your remark was not started.");
   return data;

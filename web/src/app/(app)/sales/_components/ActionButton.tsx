@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
+import { type Again, answerOr, asError } from "@/lib/keep-typed";
 import type { Saved } from "../_lib/errors";
 import { Outcome } from "./RecordForm";
 
@@ -13,6 +14,7 @@ export function ActionButton({
   action,
   variant = "outline",
   confirm,
+  again = "harmless",
 }: {
   label: string;
   /** The accessible name when the label alone is not clear, starting with the label. */
@@ -21,6 +23,8 @@ export function ActionButton({
   variant?: "default" | "outline";
   /** Asks first: what will happen, and the button that does it. */
   confirm?: { text: string; yes: string };
+  /** What a second press does when the first one got no answer. */
+  again?: Again;
 }) {
   const router = useRouter();
   const [result, setResult] = useState<Saved | null>(null);
@@ -29,16 +33,9 @@ export function ActionButton({
   const run = () =>
     startTransition(async () => {
       setAsking(false);
-      try {
-        const answer = await action();
-        setResult(answer);
-        if (answer.ok) router.refresh();
-      } catch {
-        setResult({
-          ok: false,
-          error: "This could not be saved. Try again in a moment.",
-        });
-      }
+      const answer = await answerOr(action(), asError, again);
+      setResult(answer);
+      if (answer.ok) router.refresh();
     });
   return (
     <div className="flex flex-col gap-1">

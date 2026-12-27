@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { createDelegation } from "@/components/access/actions";
 import { Button } from "@/components/ui/button";
+import { answerOr, asMessage } from "@/lib/keep-typed";
 
 export interface PersonOption {
   id: string;
@@ -145,13 +146,16 @@ export function DelegationForm({
           return;
         }
         startTransition(async () => {
-          const result = await createDelegation({
-            fromPersonId: away,
-            toPersonId: toId,
-            startsOn,
-            endsOn,
-            covers: sending,
-          });
+          const result = await answerOr(
+            createDelegation({
+              fromPersonId: away,
+              toPersonId: toId,
+              startsOn,
+              endsOn,
+              covers: sending,
+            }),
+            asMessage,
+          );
           if (result.ok) {
             setToId("");
             setMessage({ tone: "ok", text: "Cover set up." });

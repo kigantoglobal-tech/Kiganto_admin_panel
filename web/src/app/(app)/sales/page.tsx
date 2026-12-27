@@ -158,7 +158,7 @@ export default async function SalesPage({
           </nav>
         </div>
         {pipeline === null ? (
-          <ErrorState description="The deals could not be loaded. Your work is safe. Try again in a moment." />
+          <ErrorState description="The deals could not be loaded. Nothing that was saved is lost. Try again in a moment." />
         ) : pipeline.rows.length === 0 ? (
           <EmptyState
             title={mine ? "No deals of yours here" : current.empty}

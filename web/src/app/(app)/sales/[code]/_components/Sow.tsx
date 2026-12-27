@@ -321,6 +321,7 @@ export function Sow({
                   title="Add a SOW line"
                   openLabel="Add a line"
                   fields={lineFields}
+                  adds
                   action={saveSowLine.bind(null, dealRef, sow.id, null)}
                   submitLabel="Save line"
                 />
@@ -451,6 +452,7 @@ export function Sow({
               : undefined
           }
           action={createSow.bind(null, dealRef, latest?.id ?? null)}
+          again="look"
         />
       ) : null}
     </Section>

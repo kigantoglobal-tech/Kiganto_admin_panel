@@ -11,6 +11,7 @@ import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
 import { Field } from "@/app/(app)/tasks/_components/BlockerForms";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/format";
+import { keepTyped } from "@/lib/keep-typed";
 import type { PeopleFormState } from "../../actions";
 import {
   FilledNotice,
@@ -36,7 +37,10 @@ function Message({ state }: { state: PeopleFormState }) {
 }
 
 export function AddHolidayForm({ from }: { from: string }) {
-  const [state, action, pending] = useActionState(addHoliday, {});
+  const [state, action, pending] = useActionState(
+    keepTyped(addHoliday, "harmless"),
+    {},
+  );
   return (
     <form
       action={action}
@@ -191,7 +195,7 @@ function ChangeForm({
   const { start } = filled;
   const [state, change, changing] = useFilledAction(changeHoliday, filled);
   const [gone, remove, removing] = useFilledAction(async (previous, data) => {
-    const next = await removeHoliday(previous, data);
+    const next = await keepTyped(removeHoliday, "harmless")(previous, data);
     if (next.saved) startTransition(() => onRemoved(start));
     return next;
   }, filled);

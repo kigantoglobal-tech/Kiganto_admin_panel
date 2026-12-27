@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
+import { answerOr, asError } from "@/lib/keep-typed";
 import type { Option } from "../_lib/data";
 import type { Move } from "../_lib/moves";
 import { moveTask } from "../actions";
@@ -49,15 +50,19 @@ export function TaskActions({
   function send(move: Move) {
     setError(null);
     startTransition(async () => {
-      const result = await moveTask({
-        task_id: taskId,
-        key: taskKey,
-        to: move.to,
-        note,
-        needed_from: neededFrom,
-        score,
-        deliverable_url: link,
-      });
+      const result = await answerOr(
+        moveTask({
+          task_id: taskId,
+          key: taskKey,
+          to: move.to,
+          note,
+          needed_from: neededFrom,
+          score,
+          deliverable_url: link,
+        }),
+        asError,
+        "harmless",
+      );
       if (!result.ok) {
         setError(result.error);
         return;

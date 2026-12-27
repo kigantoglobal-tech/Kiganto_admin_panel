@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { RegisterFormState } from "@/app/(app)/blockers/actions";
 import { requireMe } from "@/lib/auth/require-me";
+import { onceId } from "@/lib/once";
 import { createClient } from "@/lib/supabase/server";
 import { registerErrorMessage } from "./_lib/registers";
 import { decideSchema, raiseDecisionSchema } from "./_lib/schema";
@@ -42,7 +43,12 @@ export async function raiseDecision(
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("decisions")
-    .insert({ ...parsed.data, owner_id: me.person.id, status: "open" })
+    .insert({
+      ...parsed.data,
+      owner_id: me.person.id,
+      status: "open",
+      ...onceId(values),
+    })
     .select("id")
     .single();
   if (error || !data)

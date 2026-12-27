@@ -9,6 +9,7 @@ import {
 } from "@/app/(app)/decisions/_lib/registers";
 import { requireMe } from "@/lib/auth/require-me";
 import { ENUM_VALUES } from "@/lib/enums";
+import { onceId } from "@/lib/once";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -112,6 +113,7 @@ export async function raiseBlocker(
       needed_from_id: input.needed_from_id,
       required_by: input.required_by,
       severity: input.severity,
+      ...onceId(values),
     })
     .select("id")
     .single();

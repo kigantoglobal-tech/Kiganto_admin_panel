@@ -16,6 +16,7 @@ import {
 } from "@/app/(app)/tasks/_components/BlockerForms";
 import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
+import { keepTyped } from "@/lib/keep-typed";
 
 /** What a save answers: the row's new version, or that the row was changed meanwhile. */
 export interface TechFormState extends RegisterFormState {
@@ -89,7 +90,10 @@ export function TechForm({
   const [aside, setAside] = useState<TechFormState | null>(null);
   const [answer, send, pending] = useActionState<TechFormState, FormData>(
     async (previous, data) => {
-      const next = await action(previous, data);
+      const next = await keepTyped(action, version ? "harmless" : "look")(
+        previous,
+        data,
+      );
       if (next.version !== undefined) {
         const saved = Object.fromEntries(
           Object.keys(current).map((name) => [
@@ -237,7 +241,10 @@ export function StepButtons({
   id: string;
   steps: readonly { to: string; label: string }[];
 }) {
-  const [state, send, pending] = useActionState(action, {});
+  const [state, send, pending] = useActionState(
+    keepTyped(action, "harmless"),
+    {},
+  );
   return (
     <form action={send} aria-label={label} className="flex flex-col gap-2">
       <input type="hidden" name="id" value={id} />

@@ -9,6 +9,7 @@ import {
 } from "@/app/(app)/tasks/_components/BlockerForms";
 import { Button } from "@/components/ui/button";
 import { ENUM_VALUES } from "@/lib/enums";
+import { keepTyped } from "@/lib/keep-typed";
 import { type MeetingFormState, saveMeeting } from "../actions";
 import {
   conflictText,
@@ -46,7 +47,7 @@ export function MeetingForm({
   googleConnected,
 }: MeetingFormProps) {
   const [state, action, pending] = useActionState<MeetingFormState, FormData>(
-    saveMeeting,
+    keepTyped(saveMeeting),
     {},
   );
   const v = state.values ?? initial;

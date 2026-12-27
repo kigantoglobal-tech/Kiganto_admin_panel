@@ -7,7 +7,7 @@
 --   6  the departments and units side by side, home_kpis, and the delivery column of /brands
 -- Fixtures are fictional and rolled back. Triggers are off while they are written: they are data, not steps.
 begin;
-select plan(59);
+select plan(61);
 
 update public.people set auth_user_id = id where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create temp table users (n int primary key, who text not null, role text not null, id uuid not null) on commit drop;
@@ -450,12 +450,16 @@ select is((select string_agg(x.tile || ':' || pg_temp.has(x.tile), ' | ' order b
 select is(pg_temp.val(pg_temp.x(3), $$ select (public.home_section('{my-open,my-alerts}') ->> 'tiles') || coalesce(public.home_records('my-open')::text, ' none') $$), '{} none', 'someone who is not signed in to the panel gets nothing');
 select is((select string_agg(p.oid::regprocedure::text, ', ') from pg_proc p where p.proname ~ '^(home_|brands_delivery)' and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('service_role', p.oid, 'execute')) and p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)), null,
   'anon and the service role run none of these functions');
-select is((select string_agg(p.proname, ' ' order by p.proname) from pg_proc p where p.proname ~ '^(home_|brands_delivery)' and p.prosecdef and p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)), 'home_blockers home_brand_units home_brands home_deliverables home_record_card home_top_alerts home_top_fees home_waiting',
+select is((select string_agg(p.proname, ' ' order by p.proname) from pg_proc p where p.proname ~ '^(home_|brands_delivery)' and p.prosecdef and p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)), 'home_blockers home_brand_units home_brands home_deliverables home_department_alerts home_record_card home_top_alerts home_top_fees home_waiting',
   'only these helpers run with the owner''s rights; every count is the caller''s own reading (RLS)');
 select is(pg_temp.values_of($$ select md5(coalesce(string_agg(x::text, ',' order by x), '')) from private.home_brands() x $$), pg_temp.values_of($$ select md5(coalesce(string_agg(id::text, ',' order by id), '')) from public.brands $$),
   'home_brands is exactly the brands each of the 14 roles can read');
 select is(pg_temp.values_of($$ select md5(coalesce(string_agg(x.id::text, ',' order by x.id), '')) from private.home_blockers() x $$), pg_temp.values_of($$ select md5(coalesce(string_agg(id::text, ',' order by id), '')) from public.blockers where status = 'open' $$),
   'home_blockers is exactly the open blockers each of the 14 roles can read');
+select is(pg_temp.values_of($$ select count(*) from public.alerts a where a.id in (select private.home_department_alerts()) $$),
+  pg_temp.values_of($$ select count(*) from public.alerts a where public.my_role() in ('digital_marketing_head', 'operations_head') and a.state in ('open', 'acknowledged', 'snoozed') and a.department_id in (select private.reach_work_departments()) $$),
+  'home_department_alerts leaves out no open alert that the two heads can read in their departments');
+select is(pg_temp.values_of($$ select count(*) from private.home_department_alerts() where public.my_role() not in ('digital_marketing_head', 'operations_head') $$), btrim(repeat('0 ', 14)), 'and names none to anybody else');
 select is(pg_temp.values_of($$ select count(*) from private.home_top_alerts() $$) || ' | ' || pg_temp.values_of($$ select count(*) from private.home_top_fees() $$),
   (select n || ' ' || n || repeat(' 0', 12) from (select count(*)::text as n from public.alerts where state in ('open', 'acknowledged', 'snoozed')) x) || ' | 17 17' || repeat(' 0', 12),
   'every open alert, and the fees, only for the Founder and the Business Head');

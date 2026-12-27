@@ -272,6 +272,7 @@ export interface Contract {
   signed_on: string | null;
   signed_deed_url: string | null;
   below_billing_rule: boolean | null;
+  end_decided_at: string | null;
   updated_at: string;
 }
 
@@ -414,7 +415,7 @@ export async function loadDeal(code: string): Promise<DealLoad> {
           .from("contracts_public")
           .select(
             "id, number, pricing_model, status, start_on, end_on, term_months, monthly_fee, one_time_fee, performance_terms, renewal_on, " +
-              "signed_on, signed_deed_url, below_billing_rule, updated_at",
+              "signed_on, signed_deed_url, below_billing_rule, end_decided_at, updated_at",
           )
           .eq("opportunity_id", deal.id)
           .order("start_on", { ascending: false })

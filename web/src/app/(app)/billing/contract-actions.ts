@@ -80,10 +80,13 @@ export async function correctContract(
     writer === "finance" ? contractTermsSchema : contractFieldsSchema
   ).safeParse(values);
   if (!parsed.success) return invalid(parsed.error);
+  // A contract that ended here has no end date in its form: it is left alone, not emptied.
+  const change: Partial<Record<string, unknown>> = { ...parsed.data };
+  if (values.end_on === undefined) delete change.end_on;
   const db = await createClient();
   const { data, error } = await db
     .from("contracts")
-    .update(parsed.data)
+    .update(change)
     .eq("id", contractId)
     .is("opportunity_id", null)
     .eq("updated_at", base ?? "")

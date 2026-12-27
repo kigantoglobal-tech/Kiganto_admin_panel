@@ -13,6 +13,7 @@ export interface LifeContract {
   paused_on: string | null;
   status_reason: string | null;
   end_decided_at: string | null;
+  end_reason: string | null;
   ended_at: string | null;
   updated_at: string;
 }
@@ -53,13 +54,13 @@ export function stateText(row: LifeContract): string {
   const why = row.status_reason ? ` Reason: ${row.status_reason}` : "";
   if (row.status === "ended") return `Ended on ${day(row.end_on)}.${why}`;
   const plan = row.end_decided_at
-    ? `Ends on ${day(row.end_on)}.`
+    ? `Ends on ${day(row.end_on)}.${row.end_reason ? ` Reason: ${row.end_reason}` : ""}`
     : row.end_on
       ? `Its term runs to ${day(row.end_on)}. It does not end by itself: renew it or end it.`
       : "No end planned.";
   if (row.status === "paused")
     return `Paused since ${day(row.paused_on)}.${why}${row.end_decided_at ? ` ${plan}` : ""}`;
-  return `${plan}${row.end_decided_at ? why : ""}`;
+  return plan;
 }
 
 /** One line of the history. */
@@ -101,4 +102,15 @@ export function deliverablesText(brand: EnumValue<"brand_status">): string {
     default:
       return "Deliverables and client reports go on, because they follow the signed SOW and the brand's own status, and that stays as it is. On notice, deliverables stop after the last day of the contracts; churned, both stop at once.";
   }
+}
+
+/** What another end date does to a planned end (private.check_contract_move). */
+export function endHint(contract: {
+  status: string;
+  end_on: string | null;
+  end_decided_at: string | null;
+}): string {
+  if (contract.end_decided_at === null || contract.status === "ended")
+    return "Empty means it keeps running.";
+  return `This contract is to end on ${formatDate(contract.end_on, { year: "always" })}. Another date, or none, takes that end back: it then runs on until somebody ends it on the brand's Billing tab.`;
 }

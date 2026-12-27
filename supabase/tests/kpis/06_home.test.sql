@@ -7,7 +7,7 @@
 --   6  the departments and units side by side, home_kpis, and the delivery column of /brands
 -- Fixtures are fictional and rolled back. Triggers are off while they are written: they are data, not steps.
 begin;
-select plan(51);
+select plan(58);
 
 update public.people set auth_user_id = id where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create temp table users (n int primary key, who text not null, role text not null, id uuid not null) on commit drop;
@@ -618,6 +618,36 @@ select is((select string_agg(who, ' ' order by who) from listed where id = pg_te
 select is((select string_agg(who, ' ' order by who) from listed where id = pg_temp.x(135)), 'bh dmh', 'a handoff the Team Lead asked for themselves is not theirs to accept, nor for whoever covers for them');
 select is(pg_temp.val(pg_temp.u('founder'), $$ select string_agg(k.key, ' ' order by k.key) from jsonb_each(public.home_section('{approvals}') -> 'tiles' -> 'approvals' -> 'keys') k where k.key like 'decision%' $$), 'decision decision_other',
   'decisions asked of the other of the two are named as such');
+
+-- =====================================================================================================
+-- P5 loose ends A: contracts loaded from a file, planned to end, and ended today (20261226237000, 20261226236000)
+-- =====================================================================================================
+create function pg_temp.fees() returns text language plpgsql as $$
+declare
+  r text;
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', pg_temp.u('founder'), 'role', 'authenticated')::text, true);
+  select count(*) || ' ' || coalesce(sum(monthly_fee), 0) into r from private.home_top_fees();
+  perform set_config('request.jwt.claims', '', true);
+  return r;
+end $$;
+create temp table was on commit drop as select pg_temp.shown(pg_temp.u('hos'), 'invoices-to-send') as invoices, pg_temp.shown(pg_temp.u('hos'), 'renewals') as renewals, pg_temp.fees() as fees;
+insert into public.brands (id, slug, name, kind, status, account_manager_id) values (pg_temp.x(890), 'home-p5', 'Home P5', 'client', 'active', pg_temp.u('am'));
+insert into public.contracts (id, brand_id, number, pricing_model, status, start_on, imported_on, monthly_fee) values (pg_temp.x(891), pg_temp.x(890), 'H-P5-1', 'retainer', 'active', pg_temp.d(-400), pg_temp.d(0), 700);
+select is(pg_temp.shown(pg_temp.u('hos'), 'invoices-to-send'), (select invoices from was), 'invoices to send: not a contract that was loaded this month');
+update public.contracts set imported_on = pg_temp.d(-40) where id = pg_temp.x(891);
+select isnt(pg_temp.shown(pg_temp.u('hos'), 'invoices-to-send'), (select invoices from was), 'control: loaded earlier it is one more');
+update public.contracts set end_on = pg_temp.d(10), renewal_on = pg_temp.d(10), end_decided_at = now() where id = pg_temp.x(891);
+select is(pg_temp.shown(pg_temp.u('hos'), 'renewals'), (select renewals from was), 'renewals: not a contract whose end is planned');
+update public.contracts set end_decided_at = null where id = pg_temp.x(891);
+select isnt(pg_temp.shown(pg_temp.u('hos'), 'renewals'), (select renewals from was), 'control: a term that runs out is one more');
+create temp table running on commit drop as select pg_temp.fees() as fees;
+update public.contracts set status = 'ended', end_on = pg_temp.d(0), ended_at = now() where id = pg_temp.x(891);
+select is(pg_temp.fees(), (select fees from running), 'monthly fees: a contract that ended today still counts today');
+update public.contracts set end_on = pg_temp.d(-1) where id = pg_temp.x(891);
+select is(pg_temp.fees(), (select fees from was), 'and tomorrow it no longer does');
+update public.contracts set end_on = pg_temp.d(0), paused_on = pg_temp.d(0) where id = pg_temp.x(891);
+select is(pg_temp.fees(), (select fees from was), 'nor one that ended during a pause');
 
 select * from finish();
 rollback;

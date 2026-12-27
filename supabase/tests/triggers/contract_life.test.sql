@@ -1,7 +1,7 @@
 -- P5 loose ends A, round 3: ending, pausing, resuming and reopening a contract (20261226236000_38_contract_life). Fictional
 -- rows in a rolled-back transaction; every day is worked out from today in India.
 begin;
-select plan(50);
+select plan(59);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 -- 01 founder, 02 bh, 03 dmh, 04 oh, 05 hos, 06 exec, 07 ops, 08 am, 09 tl (social media), 10 emp, 11 hr, 12 talent, 13 fin, 14 admin.
@@ -134,9 +134,27 @@ select is((select string_agg(pg_temp.act(5, format('update public.contracts set 
   '42501: A contract is ended, paused, resumed or reopened on the Billing tab of the brand, with the day and the reason. | 42501: A contract is ended, paused, resumed or reopened on the Billing tab of the brand, with the day and the reason. | '
   || '42501: A contract is ended, paused, resumed or reopened on the Billing tab of the brand, with the day and the reason. | 42501: A contract is ended, paused, resumed or reopened on the Billing tab of the brand, with the day and the reason. | '
   || '42501: When and why a contract was ended or paused is filled in by the system. | 42501: When and why a contract was ended or paused is filled in by the system. | '
-  || 'P0001: This contract has ended, so its last day is today or earlier. Reopen it to let it run on. | P0001: This contract has ended, so its last day is today or earlier. Reopen it to let it run on.',
+  || 'P0001: This contract has ended, so its last day stays. Reopen it and end it again to change it. | P0001: This contract has ended, so its last day stays. Reopen it and end it again to change it.',
   'by a direct call nothing moves the status past the reason and the 7 days');
 select is(array[pg_temp.act(5, format('update public.contracts set status = ''active'' where id = %L', pg_temp.c(3))), pg_temp.act(5, format('update public.contracts set status = ''cancelled'' where id = %L', pg_temp.c(3)))], '{ok,ok}', 'a draft goes active, and a contract is cancelled, as before');
+
+-- ---- round 4: a plan does not outlive the day it named, and keeps its reason (M-5, L-1, L-3)
+insert into public.contracts (id, brand_id, number, pricing_model, status, start_on, created_at) select pg_temp.c(n), 'b6000000-0000-4000-8000-000000000001', 'P5L-' || n, 'retainer', 'active', pg_temp.d(-400), now() - interval '400 days' from unnest('{11,12,13,14}'::int[]) n;
+select is(array[pg_temp.move(5, 11, 'end', pg_temp.d(3), 'Not renewed'), pg_temp.act(5, format('update public.contracts set end_on = %L where id = %L', pg_temp.d(365), pg_temp.c(11)))], '{ok,ok}', 'an end is planned, then the client stays: a new end date on a form');
+select is(pg_temp.state(11), 'active 365 on 3', 'the plan is taken back, the date is the term''s');
+select is(private.end_due_contracts(now() + interval '366 days') - (select count(*)::int from public.contracts where status = 'ended' and ended_at = now() + interval '366 days'), 0, 'control: the job ran');
+select is((select status::text from public.contracts where id = pg_temp.c(11)), 'active', 'and nothing ended the renewed contract, in a year either');
+select is(pg_temp.act(5, format('select string_agg(h.what || '' '' || (h.day - %L::date) || '' '' || h.who, '' | '' order by h.what) from public.contract_history(%L) h where h.contract_id = %L', pg_temp.d(), 'b6000000-0000-4000-8000-000000000001', pg_temp.c(11))),
+  'end_planned 3 ' || alerts.name_of(pg_temp.p(5)) || ' | end_withdrawn 365 ' || alerts.name_of(pg_temp.p(5)), 'the history has both, with who did it');
+select is(array[pg_temp.move(5, 12, 'end', pg_temp.d(20), 'Moves in-house'), pg_temp.move(5, 12, 'pause', pg_temp.d(), 'Shop closed'), pg_temp.move(5, 12, 'resume', pg_temp.d(), 'Shop open again')], '{ok,ok,ok}', 'an end planned, then a pause and its end');
+select is(array[pg_temp.move(5, 13, 'pause', pg_temp.d(), 'Shop closed'), pg_temp.move(5, 13, 'end', pg_temp.d(20), 'Moves in-house')], '{ok,ok}', 'and one that is still paused');
+do $$ begin perform private.end_due_contracts(now() + interval '21 days'); end $$;
+select is((select string_agg(status || ' ' || status_reason || ' ' || coalesce((paused_on - pg_temp.d())::text, '-'), ' | ' order by number) from public.contracts where id in (pg_temp.c(12), pg_temp.c(13))),
+  'ended Moves in-house - | ended Moves in-house 0', 'the night job ends both, also the paused one, for the reason they were planned with');
+select is(array[pg_temp.move(5, 14, 'pause', pg_temp.d()), pg_temp.act(5, format('update public.contracts set status = ''cancelled'' where id = %L', pg_temp.c(14))), pg_temp.act(5, format('update public.contracts set status = ''active'' where id = %L', pg_temp.c(14))),
+                pg_temp.act(5, format('update public.contracts set status = ''draft'' where id = %L', pg_temp.c(14)))],
+  array['ok', 'ok', 'P0001: This contract was cancelled while it was paused. Make a new one.', 'P0001: This contract was cancelled while it was paused. Make a new one.'], 'cancelling is no way round resuming with a reason');
+delete from public.contracts where id = any (array[pg_temp.c(11), pg_temp.c(12), pg_temp.c(13), pg_temp.c(14)]);
 
 -- ---- what follows from it: the invoice of the month
 create temp table m as select date_trunc('month', pg_temp.d()::timestamp)::date as this, (date_trunc('month', pg_temp.d()::timestamp) + interval '1 month')::date as next;

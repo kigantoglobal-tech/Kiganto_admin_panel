@@ -349,3 +349,92 @@ Not run: browser tests (`f20-billing.spec.ts` also checks now that Finance reads
 - A pause cannot be planned ahead.
 - A day in the past does not change KPIs of periods that are closed.
 - `invoice_not_sent` for that last month closes only when the invoice is sent: an ended contract cannot be cancelled any more.
+
+# Round 4 (2026-12-27)
+
+Answer to `P5-loose-a-review2.md` (FAIL: 5 Medium, 8 Low), on 7559a2b7. Nothing committed. The PC was restarted in the middle; everything below was run after it, on databases built anew.
+
+**Types must be regenerated:** one new column `contracts.end_reason`, and two columns more in the view `contracts_public` (`end_decided_at`, `ended_at`). The web typechecks without them.
+
+## One rule for the money
+
+Whether a client is asked for a month's invoice was written down in three places. It is one function now, `private.contract_billed`, used by `invoices_to_send` (the Billing list, the alert `invoice_not_sent`, the home) and by KPI AM-09.
+
+| The contract | Asked for |
+|---|---|
+| active, brand active or on notice | every month from its start to its end date |
+| active, end decided, whatever the brand's status is | every month up to the last day |
+| active, no end decided, brand paused, churned or in onboarding | no |
+| paused | no |
+| ended | the month of the last day, whatever the brand's status is |
+| ended while paused, also when nobody knows since when | no |
+| ended with a last day before the pause | the month of the last day |
+| draft, cancelled, project | no |
+| loaded from a file | as above, from the month after the load |
+
+`triggers/contract_invoices` walks contracts through 42 steps and says for this month, the next and the one after whether the invoice is asked for. In each of them the list, the alert and AM-09 have to agree; they do.
+
+AM-09 looks at the 5th of the month and the list at today. What changes after the 5th, such as a pause on the 10th, therefore shows in the list at once and not in that month's KPI. That is AM-09's own rule and was not changed.
+
+## Findings
+
+| # | Done |
+|---|---|
+| M-1 | The invoices up to the last day are asked for whatever the brand's status is. The hint under **Status** says what each status does to invoices, deliverables and reports, and to end the contracts first |
+| M-2 | The invoice form offers the contract the address names, ended or not, and every contract whose invoice is still to be sent for the month asked for, this month or the last one. "To send" carried the contract in its link already. Tested in the database too: Finance adds and sends the invoice of an ended contract of a churned client, it closes that contract's alert and only that one's, and it is due by the contract's terms |
+| M-3 | A paused contract that ends counts as paused when it ended, also one that was loaded as paused |
+| M-4 | See the next table |
+| M-5 | Another end date takes the planned end back, on both forms. The hint of the field says so before saving, and the history has a line for it |
+| L-1 | A contract that was cancelled while paused does not come back. Any other cancelled one starts anew, without a planned end; the deal's tests need that way back |
+| L-2 | With M-3: the pause is compared with the last day |
+| L-3 | The reason of a planned end is kept apart (`end_reason`), so a pause in between does not replace it |
+| L-4 | The last day of an ended contract is not changed by hand; its form no longer has the field. One that was loaded as ended can be corrected, up to the day it was loaded |
+| L-5 | The tables say "Ends" for a planned end and "Ended" for an ended contract; the column is "Renews or ends" |
+| L-6 | Tests for both lines of 33b and for the night job on a paused contract; the three mutants that survived are caught |
+| L-7, L-8 | Not mine, as you said |
+
+## M-4: everything that asks for a contract's status
+
+"Ran" is `private.contract_ran`: active within its dates, or ended since with that day before its end and before a pause.
+
+| Reader | Now |
+|---|---|
+| DMH-01, DMH-07 (`kpi.agency_brands`, `kpi.dmh_07`) | **changed:** contracts that ran on the last day of the period |
+| Home: monthly fees, units of a brand (`home_top_fees`, `home_brand_units`) | **changed:** contracts that ran today, so one that ended today counts until midnight, as the page says |
+| `invoices_to_send`, the alert, AM-09 | **changed:** `private.contract_billed` |
+| `renewal_due`, the home's renewals | active, no end decided; right, an ended contract has nothing to renew |
+| Home: contracts that ended in the last 7 days | already counted ended ones |
+| DMH-04 and the report KPIs of the departments, DMH-06 | any status, by the dates; right |
+| SAL-06 | every contract but cancelled ones, by the signing day; see Limits |
+| `deliverables.last_day` | ended ones by their last day; right |
+| `monthly_invoice_sent` | every contract but drafts and cancelled ones, by the dates; right |
+| A deal's contract (`deal_contracts`, the deal's gates) | not ended ones: an ended contract is no longer the deal's |
+| Who opens a brand, may be put on it, or runs its issue | draft, active and paused; ends with the contract, as the page says |
+| Billing, tab Renewals | active ones |
+
+## Commands run and real output
+
+Database `loosea`, built from the final migrations, removed. The folders alerts, imports, schema, helpers, handover, rls, kpis and search, two files of delivery, and the trigger files of contracts, sales, billing, onboarding, deliverables, clients, brands and audit:
+
+```
+kdb summary: files=114 tests=13197 failed_files=0
+```
+
+New: `triggers/contract_invoices` (51). More: `triggers/contract_life` (59, was 50), `kpis/06_home` (+7), `kpis/02_management_kpis` (+1), `kpis/04_later_changes` (+1).
+
+Mutants, all caught: each of the two lines of 33b; a night job that skips paused contracts; AM-09 without the planned end (the table test then shows the list, the alert and the KPI apart).
+
+```
+tsc: 0 errors   eslint: 0   prettier: all matched files use Prettier code style
+Test Files  212 passed (212)
+     Tests  3218 passed (3218)
+clientserver.py: found 0   clientconst.py: found 0   linkscan.py: nothing in billing, brands or sales
+python spec/spec.py: no difference
+```
+
+Not run: browser tests, `kdb.sh all`, `pnpm build`, the import function in Deno (not touched in this round).
+
+## Limits
+
+- SAL-06 takes the length of a contract from its end date when it has no committed months. A contract that is ended early within the month after it was signed is therefore booked at the shorter length.
+- With two contracts on one brand, an invoice that names only the brand closes neither. The form offers the contract now.

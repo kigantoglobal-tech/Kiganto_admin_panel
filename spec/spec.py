@@ -383,6 +383,7 @@ status_on: date @sys -- The day the last end, pause, resuming or reopening count
 status_reason: text @sys -- Why it was last ended, paused, resumed or reopened, as typed on the Billing tab
 paused_on: date @sys -- Paused since; empty while it runs, and kept when it ends during the pause
 end_decided_at: timestamptz @sys -- When somebody decided to end it; after end_on the status becomes ended by itself
+end_reason: text @sys -- Why it is to end, kept through a pause until it has ended
 ended_at: timestamptz @sys -- When the status became ended; it can be reopened for 7 days from then
 """, nk="number", when="At closing; on renewal", rls="Founder, Business Head, Head of Sales, Finance, the brand's Account Manager.")
 

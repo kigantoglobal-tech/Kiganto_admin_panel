@@ -91,6 +91,13 @@ describe("correcting a contract without a deal", () => {
     expect(sent("is")).toEqual([["is", "opportunity_id", null]]);
   });
 
+  it("leaves the last day of an ended contract alone, whose form has none", async () => {
+    const { end_on, ...fields } = FIELDS;
+    expect(end_on).toBe("");
+    await correctContract("a", ID, fields, "v1");
+    expect(sent("update")[0][1]).not.toHaveProperty("end_on");
+  });
+
   it("Finance changes number, GST and payment terms, and no fee", async () => {
     as("finance");
     await correctContract("a", ID, FIELDS, "v1");

@@ -6,6 +6,7 @@ import {
 import { StatusChip } from "@/components/data/StatusChip";
 import { formatDate, formatRupees } from "@/lib/format";
 import { correctContract, correctContractService } from "../contract-actions";
+import { endHint } from "../_lib/life";
 import {
   feesApart,
   type LooseContract,
@@ -17,15 +18,20 @@ const FEES: FieldSpec[] = [
   { name: "monthly_fee", label: "Monthly fee (rupees)", type: "money" },
   { name: "one_time_fee", label: "One-time fee (rupees)", type: "money" },
 ];
-const SALES: FieldSpec[] = [
+/** The last day of a contract that ended here stays: only reopening it changes that. */
+const salesFields = (row: LooseContract): FieldSpec[] => [
   NUMBER,
   { name: "start_on", label: "Start date", type: "date", required: true },
-  {
-    name: "end_on",
-    label: "End date",
-    type: "date",
-    hint: "Empty means it keeps running.",
-  },
+  ...(row.ended_at === null
+    ? [
+        {
+          name: "end_on",
+          label: "End date",
+          type: "date" as const,
+          hint: endHint(row),
+        },
+      ]
+    : []),
   { name: "term_months", label: "Committed months", type: "number" },
   ...FEES,
 ];
@@ -122,7 +128,7 @@ export function LooseContracts({
             <RecordForm
               title={`Correct contract ${name}`}
               openLabel={`Correct contract ${name}`}
-              fields={writer === "finance" ? FINANCE : SALES}
+              fields={writer === "finance" ? FINANCE : salesFields(row)}
               initial={{
                 number: words(row.number),
                 start_on: row.start_on,

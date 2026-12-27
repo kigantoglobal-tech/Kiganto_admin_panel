@@ -486,6 +486,7 @@ The commercial agreement: retainer, project, performance or hybrid.
 | `status_reason` | text |  | System (computed or set automatically) | Why it was last ended, paused, resumed or reopened, as typed on the Billing tab |
 | `paused_on` | date |  | System (computed or set automatically) | Paused since; empty while it runs, and kept when it ends during the pause |
 | `end_decided_at` | timestamptz |  | System (computed or set automatically) | When somebody decided to end it; after end_on the status becomes ended by itself |
+| `end_reason` | text |  | System (computed or set automatically) | Why it is to end, kept through a pause until it has ended |
 | `ended_at` | timestamptz |  | System (computed or set automatically) | When the status became ended; it can be reopened for 7 days from then |
 
 ### contract_services

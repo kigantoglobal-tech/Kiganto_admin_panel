@@ -655,6 +655,7 @@ create table public.contracts (
   status_reason text,
   paused_on date,
   end_decided_at timestamptz,
+  end_reason text,
   ended_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
@@ -687,6 +688,7 @@ comment on column public.contracts.status_on is 'The day the last end, pause, re
 comment on column public.contracts.status_reason is 'Why it was last ended, paused, resumed or reopened, as typed on the Billing tab [filled by: sys]';
 comment on column public.contracts.paused_on is 'Paused since; empty while it runs, and kept when it ends during the pause [filled by: sys]';
 comment on column public.contracts.end_decided_at is 'When somebody decided to end it; after end_on the status becomes ended by itself [filled by: sys]';
+comment on column public.contracts.end_reason is 'Why it is to end, kept through a pause until it has ended [filled by: sys]';
 comment on column public.contracts.ended_at is 'When the status became ended; it can be reopened for 7 days from then [filled by: sys]';
 comment on column public.contracts.created_at is 'Created [filled by: sys]';
 comment on column public.contracts.created_by is 'Creator [filled by: sys]';

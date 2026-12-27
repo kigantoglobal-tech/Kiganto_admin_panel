@@ -2578,7 +2578,7 @@ COMMON_STEPS = [
     ("notifications", "Turn on notifications on your phone and laptop", "/settings", True, 1),
     ("policies", "Read and acknowledge company policies", "/people/me?tab=policies", True, 3),
     ("calendar", "Connect your Google Calendar (only if asked)", "/settings/calendar", False, 3),
-    ("tour", "Take the 2-minute tour of your home page", "/?tour=1", False, 1),
+    ("tour", "See every page you can open, in the search window", "/?tour=1", False, 1),
 ]
 FIRST_UPDATE = ("first_update", "Write your first daily update", "/updates", True, 1)
 ROLE_STEPS = {

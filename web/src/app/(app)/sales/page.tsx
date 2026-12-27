@@ -57,22 +57,27 @@ export default async function SalesPage({
     one(params.calls) === "today" || one(params.calls) === "tomorrow"
       ? (one(params.calls) as CallWindow)
       : "week";
+  // Get started "Open your lead queue" (spec ROLE_STEPS). ?view=routing needs
+  // nothing: the routing queue is the first thing on the page of Sales Ops.
+  const mine = one(params.view) === "mine";
   const href = (change: {
     show?: Show;
     table?: boolean;
     calls?: CallWindow;
+    mine?: boolean;
   }) => {
     const next = new URLSearchParams({
       show: change.show ?? current.id,
       calls: change.calls ?? calls,
     });
     if (change.table ?? table) next.set("layout", "table");
+    if (change.mine ?? mine) next.set("view", "mine");
     return `/sales?${next.toString()}`;
   };
 
   const now = new Date();
   const [pipeline, planned, routing] = await Promise.all([
-    loadPipeline(current.id),
+    loadPipeline(current.id, mine),
     loadPlannedCalls(calls, now),
     access.seesRouting ? loadRouting() : null,
   ]);
@@ -136,6 +141,12 @@ export default async function SalesPage({
                 {item.label}
               </Link>
             ))}
+            <Link
+              href={href({ mine: !mine })}
+              className="hover:bg-muted h-8 rounded-full border px-3 text-sm leading-8"
+            >
+              {mine ? "Show everyone's deals" : "Show only my deals"}
+            </Link>
             {current.id === "lost" || current.id === "nurture" ? null : (
               <Link
                 href={href({ table: !table })}
@@ -149,8 +160,13 @@ export default async function SalesPage({
         {pipeline === null ? (
           <ErrorState description="The deals could not be loaded. Your work is safe. Try again in a moment." />
         ) : pipeline.rows.length === 0 ? (
-          <EmptyState title={current.empty} icon={Target}>
-            {current.hint}
+          <EmptyState
+            title={mine ? "No deals of yours here" : current.empty}
+            icon={Target}
+          >
+            {mine
+              ? "Deals show here when you own them or are their Account Manager."
+              : current.hint}
           </EmptyState>
         ) : (
           <>

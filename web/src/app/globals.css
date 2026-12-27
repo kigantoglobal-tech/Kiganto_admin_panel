@@ -156,6 +156,27 @@
   html {
     @apply font-sans;
   }
+  /*
+   * Nothing makes a page wider than a phone (docs/09 §3, 375 px; measured on
+   * every page by e2e/a11y.spec.ts). By default a long name, code, file name
+   * or address, a list whose longest option is long, and a fieldset refuse to
+   * be narrower than what is in them. A table keeps its words whole: it
+   * scrolls in its own frame (components/data/ScrollRegion.tsx).
+   */
+  body {
+    overflow-wrap: anywhere;
+  }
+  table {
+    overflow-wrap: break-word;
+  }
+  input,
+  select,
+  textarea {
+    max-width: 100%;
+  }
+  fieldset {
+    min-width: 0;
+  }
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,

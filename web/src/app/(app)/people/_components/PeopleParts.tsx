@@ -5,6 +5,7 @@ import { FilterLink } from "@/app/(app)/tasks/_components/BlockerHandoffNav";
 import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
 import type { AlertBadgeCount } from "@/app/(app)/tasks/_shared/alert-badges";
 import { EmptyState } from "@/components/data/EmptyState";
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { StatusChip } from "@/components/data/StatusChip";
 import { FormSelect } from "@/components/forms/FormSelect";
 import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
@@ -214,7 +215,7 @@ export function DirectoryTable({
 }) {
   return (
     // relative: the screen-reader text inside must not widen the page.
-    <div className="relative overflow-x-auto rounded-xl border">
+    <ScrollRegion label="People directory" className="rounded-xl border">
       <table className="w-full text-[13px]" aria-label="People directory">
         <thead className="bg-muted/40 text-muted-foreground text-left">
           <tr>
@@ -288,7 +289,7 @@ export function DirectoryTable({
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollRegion>
   );
 }
 

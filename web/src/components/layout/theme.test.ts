@@ -79,7 +79,7 @@ describe("THEME_SCRIPT", () => {
     );
     expect(THEME_SCRIPT.startsWith("(function(){try{")).toBe(true);
     expect(THEME_SCRIPT.endsWith("}catch(e){}})()")).toBe(true);
-    // The value P5-T01 puts in script-src. A change here means a CSP change too.
+    // For script-src once Next.js needs no inline scripts (docs/07 §7).
     const hash = createHash("sha256")
       .update(THEME_SCRIPT, "utf8")
       .digest("base64");

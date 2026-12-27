@@ -48,6 +48,7 @@ const RUN: Run = {
   rows_failed: 1,
   targets_total: 4,
   targets_failed: 1,
+  operations: null,
   error: "http_403",
   has_more: false,
 };
@@ -126,6 +127,29 @@ describe("/admin/sync-runs", () => {
     result = { data: null, error: { code: "57014" }, count: null };
     expect(await loadRunsSummary(now)).toBeNull();
     warn.mockRestore();
+  });
+
+  it("shows the requests that count against Google's daily limit", async () => {
+    result.data = [
+      { ...RUN, provider: "google_ads", operations: 1234 },
+      { ...RUN, id: "r2", provider: "google_ads" },
+      { ...RUN, id: "r3" },
+    ];
+    await renderAs("portal_admin");
+    expect(
+      screen.getByRole("columnheader", { name: "Requests" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "1,234" })).toBeInTheDocument();
+    // Not counted is not the same as a source without a limit, nor as 0 (G-10).
+    expect(
+      screen.getByRole("cell", { name: "Not counted" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("cell", { name: "No daily limit" }),
+    ).toBeInTheDocument();
+    expect(calls.find(([name]) => name === "select")?.[1]).toContain(
+      "operations",
+    );
   });
 
   it("missing counts are said to be missing", () => {

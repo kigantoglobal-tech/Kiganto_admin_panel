@@ -295,6 +295,29 @@ describe("/sales", () => {
     render(await SalesPage(search({ layout: "table" })));
     expect(screen.getByText("Not known yet")).toBeInTheDocument();
   });
+  it("?view=mine (Get started: your lead queue) shows only the person's deals, and stays while filtering", async () => {
+    requireMe.mockResolvedValue(meFor("sales_exec"));
+    loadPipeline.mockResolvedValue({ rows: [], names: {}, cut: false });
+    const { unmount } = render(await SalesPage(search({ view: "mine" })));
+    expect(loadPipeline).toHaveBeenLastCalledWith("open", true);
+    expect(screen.getByText("No deals of yours here")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Lost" }).getAttribute("href"),
+    ).toContain("view=mine");
+    expect(
+      screen
+        .getByRole("link", { name: "Show everyone's deals" })
+        .getAttribute("href"),
+    ).not.toContain("view=mine");
+    unmount();
+    render(await SalesPage(search()));
+    expect(loadPipeline).toHaveBeenLastCalledWith("open", false);
+    expect(
+      screen
+        .getByRole("link", { name: "Show only my deals" })
+        .getAttribute("href"),
+    ).toContain("view=mine");
+  });
   it("lists lost deals with their reason and stage", async () => {
     requireMe.mockResolvedValue(meFor("founder"));
     loadPipeline.mockResolvedValue({
@@ -310,7 +333,7 @@ describe("/sales", () => {
       cut: false,
     });
     render(await SalesPage(search({ show: "lost" })));
-    expect(loadPipeline).toHaveBeenCalledWith("lost");
+    expect(loadPipeline).toHaveBeenCalledWith("lost", false);
     expect(screen.getByText("Chose a rival")).toBeInTheDocument();
     expect(screen.getByText("Proposal")).toBeInTheDocument();
     // The Founder reads the pipeline and adds no leads.

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { type Option } from "@/app/(app)/tasks/_components/BlockerForms";
 import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
 import { NoAccess } from "@/components/data/NoAccess";
+import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { buttonVariants } from "@/components/ui/button";
 import type { ProjectRef } from "../_lib/data";
@@ -110,11 +111,9 @@ export function Table({
   children: ReactNode;
 }) {
   return (
-    <div
-      className="relative overflow-x-auto rounded-xl border"
-      tabIndex={0}
-      role="region"
-      aria-label={`${label}, scrolls sideways`}
+    <ScrollRegion
+      label={`${label}, scrolls sideways`}
+      className="rounded-xl border"
     >
       <table className="w-full text-[13px]" aria-label={label}>
         <thead className="bg-muted/40 text-muted-foreground text-left">
@@ -136,7 +135,7 @@ export function Table({
         </thead>
         <tbody>{children}</tbody>
       </table>
-    </div>
+    </ScrollRegion>
   );
 }
 export const CELL = "px-3 py-1.5";

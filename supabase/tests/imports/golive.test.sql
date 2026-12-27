@@ -2,7 +2,7 @@
 -- a company was loaded (20261227031000). The whole chain, from the files to the alerts of the first month, is
 -- supabase/tests/imports/golive/rehearsal.mjs. Fictional rows in a rolled-back transaction.
 begin;
-select plan(74);
+select plan(75);
 update public.people set auth_user_id = id where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create function pg_temp.p(n int) returns uuid language sql immutable as $$ select ('a0000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
 create function pg_temp.g(n int) returns uuid language sql immutable as $$ select ('c5300000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
@@ -287,5 +287,9 @@ update public.departments set lead_person_id = pg_temp.g(14) where code = 'studi
 select is(pg_temp.board(), (select board from lead_before), 'stay missing when somebody else leads who has just come');
 select is(pg_temp.kpi_studio(), (select kpi from lead_before), 'and the KPI counts them for the former one, as before');
 select is(work.lead_on((select id from public.departments where code = 'studio'), now() - interval '7 days'), pg_temp.g(11), 'who led then');
+
+-- S-1: whoever applies a sheet holds it until the end, so a second person's file sees what the first one wrote.
+select is(array(select x.sheet from (values ('people_private'), ('no_such_sheet')) x (sheet) where exists (select 1 from pg_locks l where l.locktype = 'advisory' and l.pid = pg_backend_pid() and l.granted
+  and ((l.classid::bigint << 32) | l.objid::bigint) = hashtextextended('kiganto.import_apply:' || x.sheet, 0))), '{people_private}', 'S-1: a sheet that is applied is held until the end');
 select * from finish();
 rollback;

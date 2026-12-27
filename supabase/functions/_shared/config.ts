@@ -14,7 +14,7 @@
 //   RESEND_API_KEY      Resend API key (Q-03 option A)
 //   VAPID_PUBLIC_KEY    Web Push key pair, base64url (one pair per environment, docs/07 §5)
 //   VAPID_PRIVATE_KEY
-//   VAPID_SUBJECT       mailto: contact for the push services, e.g. mailto:it@kigantoglobal.com
+//   VAPID_SUBJECT       mailto: contact for the push services, e.g. mailto:it@example.com
 // WhatsApp for staff is off (TODO(Q-27)). Client reports have their own sender, with its token in Vault: whatsapp.ts.
 
 import { createResendProvider, type EmailProvider } from "./email.ts";

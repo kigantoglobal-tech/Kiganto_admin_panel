@@ -627,7 +627,7 @@ approval_asker_ids: uuid[] @sys -- Who asked for the running approval, or change
 approved_by: uuid fk:people @sys -- Who approved the proposal (AI and Tech)
 approved_at: timestamptz @sys -- Approved; empties when the proposal changes or goes back to drafting (AI and Tech)
 proposal_version: int req def:1 @sys -- Goes up when the name, kind, brand, value or scope changes: an approval is for the version the approver saw
-needs_approval: boolean @sys -- True from proposal drafting until its first approval, then false; empty when it never had a proposal (AI and Tech)
+needs_approval: boolean @sys -- True while its proposal has no approval, also after an earlier one was dropped, and through a hold or a cancellation; false once approved; empty when it never had a proposal (AI and Tech)
 docs_complete: boolean def:false @tl -- Architecture, runbook, configuration, handover notes done (AI and Tech)
 description: text imp @tl -- Scope summary
 """, nk="code", when="When work is planned", rls="Brand visibility rules plus project_members; internal projects: unit and department.")

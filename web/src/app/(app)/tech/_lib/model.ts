@@ -90,8 +90,9 @@ const BEFORE_APPROVAL: readonly ProjectStatus[] = [
 
 /**
  * The steps offered now. Sending for approval has its own form (it names the
- * approver), and a proposal is sent only once it is approved. A proposal that
- * never was goes back to drafting from a hold or a cancellation.
+ * approver), and a proposal is sent only once it is approved. One without an
+ * approval (never given, or dropped by a change) goes back to drafting from a
+ * hold or a cancellation: projects.needs_approval says so.
  */
 export function projectSteps(
   status: ProjectStatus,

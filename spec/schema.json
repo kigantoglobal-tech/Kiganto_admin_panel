@@ -9588,7 +9588,7 @@
      "by": [
       "sys"
      ],
-     "desc": "True from proposal drafting until its first approval, then false; empty when it never had a proposal (AI and Tech)",
+     "desc": "True while its proposal has no approval, also after an earlier one was dropped, and through a hold or a cancellation; false once approved; empty when it never had a proposal (AI and Tech)",
      "imp": false,
      "pii": false
     },

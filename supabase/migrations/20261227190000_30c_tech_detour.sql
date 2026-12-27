@@ -10,21 +10,30 @@
 --   * Entering AI and Tech is as filing a new project there, wherever it stood and whatever was changed meanwhile: at
 --     proposal drafting or at planning, or parked (on hold, cancelled). Planning not for one whose proposal was never
 --     approved. The documentation is confirmed again, because in between the Team Lead of AI or Tech did not lead it.
--- Rows that exist are not touched, and imports, seeds and jobs are not bound, as before.
-create function pg_temp.patch_tech_detour(p_old text, p_new text) returns void language plpgsql as $$
+--
+-- And no way round a new approval (L-1, the second look): needs_approval was false for good after the first approval. So a
+-- proposal that changed after it, or came back to drafting, went on by a hold or a cancellation without a new one. Now
+-- private.tech_projects_track keeps it true for as long as the proposal has no approval: from drafting on, when the approval is
+-- dropped, and on through a hold or a cancellation. An approval that stands (sent, on hold, cancelled, planned again) is not
+-- asked for twice.
+--
+-- Rows that exist are not touched, and imports, seeds and jobs are not bound by the steps, as before. A project that was
+-- approved once and is at work without a current approval stays there and takes its next steps; only a proposal still at
+-- drafting, or waiting, needs its approval from its next change on, whatever was approved before.
+create function pg_temp.patch_tech_detour(p_fn regprocedure, p_old text, p_new text) returns void language plpgsql as $$
 declare
-  v_def text := replace(pg_get_functiondef('private.tech_projects_flow()'::regprocedure), chr(13), '');
+  v_def text := replace(pg_get_functiondef(p_fn), chr(13), '');
   v_old text := replace(p_old, chr(13), '');
 begin
   if length(v_def) - length(replace(v_def, v_old, '')) <> length(v_old) then
-    raise exception 'P5 detour: "%" was not found once in private.tech_projects_flow', v_old;
+    raise exception 'P5 detour: "%" was not found once in %', v_old, p_fn;
   end if;
   execute replace(v_def, v_old, replace(p_new, chr(13), ''));
 end $$;
 
 do $$
 begin
-  perform pg_temp.patch_tech_detour('  if tg_op = ''INSERT'' or not private.is_tech_unit(new.unit_id) then
+  perform pg_temp.patch_tech_detour('private.tech_projects_flow()'::regprocedure, '  if tg_op = ''INSERT'' or not private.is_tech_unit(new.unit_id) then
     return new;
   end if;
 ', '  if tg_op = ''INSERT'' or not (private.is_tech_unit(new.unit_id) or private.is_tech_unit(old.unit_id)) then
@@ -51,7 +60,18 @@ begin
   end if;
   -- From here on: a project of AI and Tech, also one that leaves with this change.
 ');
+  perform pg_temp.patch_tech_detour('private.tech_projects_track()'::regprocedure, '  if new.status in (''proposal_drafting'', ''awaiting_approval'') then
+    new.needs_approval := coalesce(new.needs_approval, true);
+  end if;
+', '  if new.status in (''proposal_drafting'', ''awaiting_approval'')
+     or (tg_op = ''UPDATE'' and old.status in (''proposal_drafting'', ''awaiting_approval'') and new.status in (''on_hold'', ''cancelled'')) then
+    new.needs_approval := new.approved_at is null;
+  end if;
+');
 end $$;
 
 comment on function private.tech_projects_flow() is
   'P4-T08 BEFORE INSERT OR UPDATE on projects: code for all; for signed-in callers the name, the text, a reason for amber and red, the dates and the owner (every project), and for AI and Tech units the steps, the internal approval and docs_complete by the lead side, also with the change that takes a project out; one that comes in starts as a new one (docs/02 F8, F26).';
+comment on function private.tech_projects_track() is
+  'P4-T08 round 2 BEFORE INSERT OR UPDATE on projects, for every caller: the proposal''s version, whether it needs an approval (true while the proposal has none, also after an earlier one was dropped), who may not approve it (owners since it was asked for, askers and changers), and the wait starting again.';
+comment on column public.projects.needs_approval is 'True while its proposal has no approval, also after an earlier one was dropped, and through a hold or a cancellation; false once approved; empty when it never had a proposal (AI and Tech) [filled by: sys]';

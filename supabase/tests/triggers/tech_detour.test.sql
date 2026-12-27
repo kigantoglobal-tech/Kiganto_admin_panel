@@ -2,7 +2,7 @@
 -- the steps or the documentation of an AI and Tech project, nor round who accepts a milestone. Through the tables, as the API.
 -- Seeded people: BH 02, AM 08 (brands b1 to b6). Fixture 91: the Tech Team Lead.
 begin;
-select plan(38);
+select plan(58);
 update public.people set auth_user_id = id where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create function pg_temp.p(n int) returns uuid language sql immutable as $$ select ('a0000000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid $$;
 create function pg_temp.i(n int) returns uuid language sql immutable as $$ select ('5b280000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid $$;
@@ -73,10 +73,10 @@ select is(pg_temp.st(1), 'tech proposal_drafting true not approved', '... where 
 -- ---- an approval does not outlive the way
 select matches(pg_temp.save(8, 2, 'social_media', 'status = ''planning'''), '^22023: projects.status: this is not a next step', 'approved, not sent: not planned elsewhere to skip the sending');
 select is(pg_temp.save(8, 2, 'social_media', 'status = ''cancelled'''), 'done 1', 'cancelled and out');
-select is(pg_temp.st(2), 'social_media cancelled false not approved', '... which ends the approval, as in Tech');
-update public.projects set approved_at = now(), approved_by = pg_temp.p(2), status = 'planning' where id = pg_temp.i(2);
+select is(pg_temp.st(2), 'social_media cancelled true not approved', '... which ends the approval, as in Tech');
+update public.projects set approved_at = now(), approved_by = pg_temp.p(2), needs_approval = false, status = 'planning' where id = pg_temp.i(2);
 select is(pg_temp.save(8, 2, 'tech', 'status = ''proposal_drafting'', name = ''Another proposal'''), 'done 1', 'one with an old approval comes in with a new proposal');
-select is(pg_temp.st(2), 'tech proposal_drafting false not approved', '... which has none');
+select is(pg_temp.st(2), 'tech proposal_drafting true not approved', '... which has none, and needs one');
 
 -- ---- the order of the steps
 select matches(pg_temp.save(8, 3, 'social_media', 'status = ''done'''), '^22023: projects.status: this is not a next step', 'planning is not done by leaving');
@@ -96,10 +96,47 @@ select is((select docs_complete from public.projects where id = pg_temp.i(4)), f
 
 -- ---- brand and kind: an approval is for what the approver saw
 select is(pg_temp.save(8, 5, null, 'brand_id = ''b0000000-0000-4000-8000-000000000002''') || ' ' || pg_temp.save(8, 5, null, 'brand_id = ''b0000000-0000-4000-8000-000000000001'''), 'done 1 done 1', 'approved, to another brand and back');
-select is(pg_temp.st(5), 'tech awaiting_approval false not approved', '... the approval is gone');
+select is(pg_temp.st(5), 'tech awaiting_approval true not approved', '... the approval is gone');
 update public.projects set approved_at = now(), approved_by = pg_temp.p(2) where id = pg_temp.i(5);
 select is(pg_temp.save(8, 5, null, 'kind = ''app''') || ' ' || pg_temp.save(8, 5, null, 'kind = ''website'''), 'done 1 done 1', 'approved again, the kind there and back');
 select matches(pg_temp.save(8, 5, null, 'status = ''proposal_sent'''), '^22023: projects.status: the proposal needs its internal approval', '... and it is not sent');
+
+-- ---- L-1: a proposal that lost its approval does not go to work by a hold or a cancellation
+create function pg_temp.way(m int, variadic s text[]) returns text language plpgsql as $$
+declare x text; r text := '';
+begin
+  foreach x in array s loop r := concat_ws(' ', nullif(r, ''), left(pg_temp.save(8, m, null, x), 6)); end loop;
+  return r;
+end $$;
+do $$ begin
+  perform pg_temp.make(n, 'tech', 'awaiting_approval', false, true) from unnest('{21,22,23,24}'::int[]) n;
+  perform pg_temp.make(25, 'tech', 'build', false);
+  perform pg_temp.make(26, 'tech', 'proposal_drafting', false);
+end $$;
+select is(pg_temp.st(21), 'tech awaiting_approval false approved', 'approved, not sent');
+select is(pg_temp.way(21, 'description = ''More pages''', 'status = ''proposal_drafting''', 'status = ''on_hold''', 'status = ''build'''), 'done 1 done 1 done 1 22023:', 'the scope changes, then drafting and on hold: not to build');
+select matches(pg_temp.save(8, 21, null, 'status = ''planning'''), '^22023: projects.status: its proposal was never approved', '... nor to planning');
+select is(pg_temp.st(21), 'tech on_hold true not approved', '... it needs its approval again');
+select is(pg_temp.way(22, 'name = ''Another name''', 'status = ''cancelled''', 'status = ''planning'''), 'done 1 done 1 22023:', 'the name changes, then cancelled: not to planning');
+select is(pg_temp.way(22, 'status = ''proposal_drafting''') || ' ' || pg_temp.act(8, format('update public.projects set status = ''awaiting_approval'', approver_id = %L where id = %L', pg_temp.p(2), pg_temp.i(22))), 'done 1 done 1', '... but to drafting, and it is asked for again');
+select is(pg_temp.act(2, format('select public.decide_project_proposal(%L, true, null, (select to_jsonb(x) from (select name, kind, brand_id, description, proposal_version from public.projects where id = %L) x))', pg_temp.i(22), pg_temp.i(22))), 'done 1', 'the Business Head approves the new one');
+select is(pg_temp.st(22), 'tech awaiting_approval false approved', '... and nothing is needed any more');
+select is(pg_temp.way(22, 'status = ''proposal_sent''', 'status = ''planning''', 'status = ''build'''), 'done 1 done 1 done 1', '... it is sent and goes to work');
+select is(pg_temp.way(23, 'status = ''cancelled''', 'status = ''planning'''), 'done 1 22023:', 'cancelled before it was sent, which ends the approval: the same without any change');
+-- What was approved and sent is not asked for twice.
+select is(pg_temp.way(24, 'status = ''proposal_sent''', 'status = ''on_hold''', 'status = ''planning''', 'status = ''cancelled''', 'status = ''planning''', 'status = ''build'''), 'done 1 done 1 done 1 done 1 done 1 done 1', 'sent, on hold, planned, cancelled, planned again, build');
+select is(pg_temp.st(24), 'tech build false approved', '... with the approval it had');
+select is(pg_temp.way(24, 'status = ''on_hold''', 'status = ''proposal_drafting''', 'status = ''on_hold''', 'status = ''build'''), 'done 1 done 1 done 1 22023:', 'back to drafting it is a new proposal');
+-- One that the approver sends back after an earlier approval.
+select is(pg_temp.way(24, 'status = ''proposal_drafting''') || ' ' || pg_temp.act(8, format('update public.projects set status = ''awaiting_approval'', approver_id = %L where id = %L', pg_temp.p(2), pg_temp.i(24)))
+          || ' ' || pg_temp.act(2, format('select public.decide_project_proposal(%L, false, ''Too few pages'')', pg_temp.i(24))), 'done 1 done 1 done 1', 'a second proposal is returned');
+select is(pg_temp.way(24, 'status = ''on_hold''', 'status = ''live'''), 'done 1 22023:', '... and does not go live by a hold');
+select is(pg_temp.save(8, 24, null, 'needs_approval = false'), 'done 1', 'typed: it needs none');
+select is(pg_temp.st(24), 'tech on_hold true not approved', '... which is not kept');
+-- Rows from before this rule: marked as needing none, without an approval.
+select is(pg_temp.way(25, 'status = ''uat''', 'status = ''on_hold''', 'status = ''live'''), 'done 1 done 1 done 1', 'one at work goes on as it did');
+select is(pg_temp.st(25), 'tech live false not approved', '... and is not asked for one');
+select is(pg_temp.way(26, 'status = ''on_hold''', 'status = ''build'''), 'done 1 22023:', 'one still at drafting needs it');
 
 -- ---- milestones: whoever handed one in does not accept it after any detour
 insert into public.milestones (id, project_id, name, due_on) values (pg_temp.i(61), pg_temp.i(6), 'Beta', '2027-01-15');

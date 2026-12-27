@@ -53,7 +53,7 @@ describe("steps", () => {
     expect(projectSteps("awaiting_approval", true)).toContain("proposal_sent");
   });
 
-  it("leads a proposal that was never approved back to drafting from a hold", () => {
+  it("leads a proposal without an approval back to drafting from a hold", () => {
     expect(projectSteps("on_hold", false, true)).toEqual([
       "proposal_drafting",
       "cancelled",
@@ -393,7 +393,7 @@ describe("refused writes in plain words", () => {
     ],
     [
       "projects.status: its proposal was never approved, so it goes back to proposal drafting",
-      /never approved/,
+      /has no approval/,
     ],
     [
       "defects: the Team Lead changes the severity, the fixer and the day it was reported",

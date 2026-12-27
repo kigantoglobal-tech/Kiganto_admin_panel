@@ -138,3 +138,25 @@ kdb summary: files=17 tests=1563 failed_files=0
 ```
 
 The state without the fix served as the mutant. Web typecheck, eslint and prettier on the spec: clean; no web code changed. Docs: 02 F26.
+
+## Fix round 3 (28 Dec 2026, on `84ac5a6f`): L-1 of the second look
+
+Right as written: after a first approval `needs_approval` was false for good, so a changed proposal went drafting, on hold, build, or cancelled, planning, without a new one. Fixed in `20261227190000_30c_tech_detour.sql` itself, in `private.tech_projects_track` (patched in place):
+
+- At drafting and while it waits, `needs_approval` is true exactly when the proposal has no approval. It goes along through a hold or a cancellation. So it is needed again after a change before the sending, a return to drafting, a second proposal that was sent back, and a cancellation before the sending (which already ended the approval).
+- Approved and sent, then held, cancelled or planned again: the approval stands and is not asked for twice.
+- The page needed no new rule: `projectSteps` already asks this column, so it now offers only drafting and cancel there. A unit test pins it. The refusal reads "This proposal has no approval" instead of "was never approved".
+- **Existing rows** are not rewritten. One that was approved once and is at work without a current approval does nothing new: it stays and takes its next steps (tested). One still at drafting or waiting needs its approval from its next change on (tested). One that had already gone round, and is on hold or cancelled now with the old mark, is not caught.
+- The pinned line in `tech_detour` changed as the reviewer said, and two more of the same kind.
+
+**Not changed, to know:** a change of the scope after the proposal was *sent* asks for no new approval. That is P4-T08's rule ("before it is sent"); docs/02 F26 now says so in words.
+
+```
+ok triggers/tech_detour 58 (20 new) · tech 118 · tech_approval 70 · milestone_acceptance 37 · milestone_moved 20 · projects_for_all 41
+ok rls/15_work 78 · 18_tech 24 · 27_column_guards 99 · 92_operations_head_units 22 · alerts/09_tech_rule 21 · access/03 459 · access/04 256
+ok handover/02 79 · helpers/00_search_path 9 · schema/00_spec_columns 2817
+without the fix (the old line put back)   FAIL triggers/tech_detour plan=58 ok=41 not_ok=17
+vitest, tech folder   Test Files 3 passed (3)   Tests 100 passed (100);  typecheck, eslint and prettier on the folder: clean
+```
+
+One fresh database, all 179 migrations, 16 files. After the run only a comment in the migration was reworded. Spec: the description of `projects.needs_approval` (docs/05 regenerated, no column changed). Docs: 02 F26.

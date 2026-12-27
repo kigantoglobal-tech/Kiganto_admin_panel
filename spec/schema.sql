@@ -1315,7 +1315,7 @@ comment on column public.projects.approval_asker_ids is 'Who asked for the runni
 comment on column public.projects.approved_by is 'Who approved the proposal (AI and Tech) [filled by: sys]';
 comment on column public.projects.approved_at is 'Approved; empties when the proposal changes or goes back to drafting (AI and Tech) [filled by: sys]';
 comment on column public.projects.proposal_version is 'Goes up when the name, kind, brand, value or scope changes: an approval is for the version the approver saw [filled by: sys]';
-comment on column public.projects.needs_approval is 'True from proposal drafting until its first approval, then false; empty when it never had a proposal (AI and Tech) [filled by: sys]';
+comment on column public.projects.needs_approval is 'True while its proposal has no approval, also after an earlier one was dropped, and through a hold or a cancellation; false once approved; empty when it never had a proposal (AI and Tech) [filled by: sys]';
 comment on column public.projects.docs_complete is 'Architecture, runbook, configuration, handover notes done (AI and Tech) [filled by: tl]';
 comment on column public.projects.description is 'Scope summary [filled by: tl]';
 comment on column public.projects.created_at is 'Created [filled by: sys]';

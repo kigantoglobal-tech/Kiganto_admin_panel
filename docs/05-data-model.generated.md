@@ -857,7 +857,7 @@ Any piece of delivery larger than a task: a retainer, campaign, website, AI agen
 | `approved_by` | uuid | → `people` | System (computed or set automatically) | Who approved the proposal (AI and Tech) |
 | `approved_at` | timestamptz |  | System (computed or set automatically) | Approved; empties when the proposal changes or goes back to drafting (AI and Tech) |
 | `proposal_version` | int | required, default `1` | System (computed or set automatically) | Goes up when the name, kind, brand, value or scope changes: an approval is for the version the approver saw |
-| `needs_approval` | boolean |  | System (computed or set automatically) | True from proposal drafting until its first approval, then false; empty when it never had a proposal (AI and Tech) |
+| `needs_approval` | boolean |  | System (computed or set automatically) | True while its proposal has no approval, also after an earlier one was dropped, and through a hold or a cancellation; false once approved; empty when it never had a proposal (AI and Tech) |
 | `docs_complete` | boolean | default `false` | Team Lead (department head) | Architecture, runbook, configuration, handover notes done (AI and Tech) |
 | `description` | text | imp | Team Lead (department head) | Scope summary |
 

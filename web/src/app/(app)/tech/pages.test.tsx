@@ -314,6 +314,23 @@ describe("/tech/projects/[code]", () => {
     ).toBeNull();
   });
 
+  it("offers no work on a hold whose proposal lost its approval, and does once it has one (L-1)", async () => {
+    data.loadRights.mockResolvedValue(LEAD);
+    const steps = async (needs_approval: boolean) => {
+      await project({ status: "on_hold", needs_approval });
+      const buttons = within(
+        screen.getByRole("form", { name: "Move the project" }),
+      ).getAllByRole("button");
+      cleanup();
+      return buttons.map((button) => button.textContent);
+    };
+    expect(await steps(true)).toEqual([
+      "Move to proposal drafting",
+      "Cancel the project",
+    ]);
+    expect(await steps(false)).toContain("Move to build");
+  });
+
   it("gives the approver the decision and nothing of the lead's", async () => {
     data.loadRights.mockResolvedValue({ ...NONE, can_decide: true });
     await project({ status: "awaiting_approval" });

@@ -21,7 +21,7 @@ const KNOWN: readonly [RegExp, string][] = [
   ],
   [
     /was never approved, so it goes back/,
-    "This proposal was never approved, so the project goes back to proposal drafting first.",
+    "This proposal has no approval, so the project goes back to proposal drafting first.",
   ],
   [
     /it changed after this page was opened/,

@@ -996,6 +996,7 @@ comment on column public.calls.created_at is 'Created [filled by: sys]';
 comment on column public.calls.created_by is 'Creator [filled by: sys]';
 comment on column public.calls.updated_at is 'Last change [filled by: sys]';
 comment on column public.calls.updated_by is 'Last changed by [filled by: sys]';
+create unique index on public.calls (meeting_id) where meeting_id is not null;
 
 create table public.growth_plans (
   id uuid default gen_random_uuid() primary key,

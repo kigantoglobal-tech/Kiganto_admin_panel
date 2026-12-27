@@ -254,6 +254,12 @@ export default async function MeetingPage({
               guests stay as they are.
             </p>
           ) : null}
+          {meeting.calls?.length ? (
+            <p className="max-w-2xl text-sm">
+              This is the meeting of a planned call. If you move or cancel it,
+              the call moves or is cancelled too.
+            </p>
+          ) : null}
           {options ? (
             <MeetingForm
               // Made anew once something is saved, so an old clash does not stay on the page.

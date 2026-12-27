@@ -211,6 +211,15 @@ describe("saveBrand", () => {
     await saveBrand({}, form({ ...typed, account_manager_id: ID, slug: "x" }));
     expect(writes[1][2]).toMatchObject({ account_manager_id: ID });
     expect(writes[1][2]).not.toHaveProperty("slug");
+    // How often a review is due, when the form has it.
+    await saveBrand({}, form({ ...typed, review_cadence_months: "6" }));
+    expect(writes.pop()?.[2]).toMatchObject({ review_cadence_months: 6 });
+    for (const months of ["0", "25", "1.5", ""])
+      expect(
+        await saveBrand({}, form({ ...typed, review_cadence_months: months })),
+      ).toMatchObject({
+        fields: { review_cadence_months: "Enter whole months, from 1 to 24." },
+      });
     // The brand's own status, when the form has it; never one that does not exist.
     await saveBrand({}, form({ ...typed, status: "notice" }));
     expect(writes[2][2]).toMatchObject({ status: "notice" });

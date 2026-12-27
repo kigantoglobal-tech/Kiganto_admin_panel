@@ -7,8 +7,11 @@ import {
   claimCall,
   createSow,
   draftCall,
+  draftSow,
   moveDeal,
+  planCall,
   saveCall,
+  saveContract,
   saveDeal,
   saveProposal,
   takeOffSowLine,
@@ -155,7 +158,7 @@ describe("calls", () => {
           { key: "budget", label: "Budget" },
         ],
       },
-      SAVED,
+      { data: { saved: true, id: "call", updated_at: "u2" } },
     ];
     const result = await saveCall(
       REF,
@@ -173,10 +176,76 @@ describe("calls", () => {
       ok: true,
       message: "Call saved. Still empty: Budget.",
     });
-    expect(step(2, "update")?.[0]).toMatchObject({
+    expect(calls[2].on).toBe("rpc:save_call");
+    const sent = step(2, "args")?.[0] as { p_call: object };
+    expect(sent).toMatchObject({ p_call_id: "call", p_version: "u1" });
+    expect(sent.p_call).toMatchObject({
       notes: { old: "kept", goals: "Grow", budget: "" },
     });
-    expect(step(2, "update")?.[0]).not.toHaveProperty("notes.invented");
+    expect(sent.p_call).not.toHaveProperty("notes.invented");
+  });
+  it("plans a call and its meeting in one step", async () => {
+    answers = [{ data: { saved: true, id: "k", updated_at: "u1" } }];
+    const values = {
+      kind: "c1",
+      scheduled_at: "2099-01-05T10:30",
+      minutes: "45",
+      owner_id: "",
+    };
+    expect(await planCall(REF, values)).toMatchObject({
+      ok: true,
+      message: "Call planned. It is in the calendar too.",
+    });
+    expect(calls.map((call) => call.on)).toEqual(["rpc:save_call"]);
+    expect(step(0, "args")?.[0]).toMatchObject({
+      p_version: null,
+      p_call: {
+        opportunity_id: REF.id,
+        kind: "c1",
+        status: "scheduled",
+        minutes: 45,
+        scheduled_at: "2099-01-05T05:00:00.000Z",
+      },
+    });
+    expect(revalidatePath).toHaveBeenCalledWith("/calendar");
+  });
+  it("says who is busy, saves nothing, and sends the reason with what was shown", async () => {
+    const clash = {
+      person_id: "a1",
+      busy_from: "2099-01-05T05:00:00Z",
+      busy_to: "2099-01-05T06:00:00Z",
+      meeting_id: null,
+      title: null,
+    };
+    const values = { kind: "c2", scheduled_at: "2099-01-05T10:30" };
+    const people = {
+      data: [{ id: "a1", full_name: "Harish T.", display_name: null }],
+    };
+    answers = [{ data: { saved: false, conflicts: [clash] } }, people];
+    const first = await planCall(REF, values);
+    expect(first).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("Not saved yet"),
+      clashes: { lines: [expect.stringMatching(/^Harish T\. is busy on/)] },
+    });
+    const seen = !first.ok ? (first.clashes?.seen ?? "") : "";
+    answers = [{ data: { saved: false, conflicts: [clash] } }, people];
+    expect(
+      await planCall(REF, { ...values, clash_reason: " ", clash_seen: seen }),
+    ).toMatchObject({
+      fields: { clash_reason: "Say why it is booked over this." },
+    });
+    calls = [];
+    answers = [{ data: { saved: true, id: "k", updated_at: "u1" } }];
+    await planCall(REF, {
+      ...values,
+      clash_reason: "Only then",
+      clash_seen: seen,
+    });
+    expect(step(0, "args")?.[0]).toMatchObject({
+      p_conflict_reason: "Only then",
+      p_seen: [clash],
+    });
   });
 });
 
@@ -190,7 +259,7 @@ describe("a call changed by someone else", () => {
       answers = [
         { data: { kind: "c1", notes: {} } },
         { data: [{ key: "goals", label: "Goals" }] },
-        { data: [] },
+        write === saveCall ? { data: { saved: false } } : { data: [] },
         { data: { updated_at: "u9" } },
       ];
       const values = {
@@ -287,6 +356,62 @@ describe("SOW lines that were taken off", () => {
     expect(await takeOffSowLine(REF, "line", "u1")).toMatchObject({
       ok: false,
       error: message,
+    });
+  });
+});
+
+describe("the draft of a SOW (docs/09 §6)", () => {
+  const values = { reporting_cadence: "Daily" };
+  it("is saved while the version is being written", async () => {
+    answers = [{ data: { status: "draft", approved_at: null } }, SAVED];
+    expect(await draftSow(REF, "sow", values, "u1")).toMatchObject({
+      ok: true,
+      base: "u2",
+    });
+    expect(calls[1].steps).toContainEqual(["eq", ["updated_at", "u1"]]);
+  });
+  it.each([
+    { status: "in_review", approved_at: null },
+    { status: "draft", approved_at: "2027-01-01" },
+    { status: "signed", approved_at: "2027-01-01" },
+  ])(
+    "never touches one that is $status, approved: $approved_at",
+    async (now) => {
+      answers = [{ data: now }];
+      expect(await draftSow(REF, "sow", values, "u1")).toMatchObject({
+        ok: false,
+      });
+      expect(calls).toHaveLength(1);
+    },
+  );
+});
+
+describe("the performance terms of a contract", () => {
+  it("are saved beside the other fields, in paise", async () => {
+    answers = [
+      { data: { pricing_model: "retainer", performance_terms: null } },
+      SAVED,
+    ];
+    await saveContract(
+      REF,
+      "k1",
+      {
+        pricing_model: "hybrid",
+        start_on: "2027-02-01",
+        perf_rate: "10",
+        perf_basis: "ad_spend_pct",
+        perf_cap: "5,00,000",
+      },
+      "u1",
+    );
+    expect(calls[0].on).toBe("contracts_public");
+    expect(step(1, "update")?.[0]).toMatchObject({
+      pricing_model: "hybrid",
+      performance_terms: {
+        basis: "ad_spend_pct",
+        rate: 10,
+        cap_paise: 50_000_000,
+      },
     });
   });
 });

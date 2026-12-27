@@ -102,6 +102,7 @@ function removeData() {
      delete from public.thread_messages where thread_id in (select id from public.threads where brand_id = :'client'::uuid);
      delete from public.thread_participants where thread_id in (select id from public.threads where brand_id = :'client'::uuid);
      delete from public.threads where brand_id = :'client'::uuid;
+     delete from public.calls where brand_id = :'client'::uuid;
      delete from public.brand_contacts where brand_id = :'client'::uuid;
      delete from public.brand_links where brand_id = :'client'::uuid;
      delete from public.brand_members where brand_id in (:'client'::uuid, :'internal'::uuid);
@@ -285,6 +286,50 @@ test.describe("F7: working a brand", () => {
     const alerts = page.getByRole("region", { name: "Alerts on this brand" });
     await expect(alerts).toContainText(`Brand turned red: ${CLIENT.name}`);
     await expect(alerts).not.toContainText("E2E31 client is unhappy");
+  });
+
+  test("an account review is recorded on the brand, and how often one is due is set there", async () => {
+    const { page } = am;
+    await page.goto(`/brands/${CLIENT.slug}`);
+    const panel = page.getByRole("region", { name: "Account reviews" });
+    await expect(panel).toContainText("No account review recorded yet.");
+    await panel
+      .getByRole("button", { name: "Record an account review" })
+      .click();
+    const form = panel.getByRole("form", { name: "Record an account review" });
+    const at = new Date(Date.now() - 60 * 60_000 + 330 * 60_000)
+      .toISOString()
+      .slice(0, 16);
+    await form.getByLabel("Held at (IST) (required)").fill(at);
+    await form.getByRole("button", { name: "Save review" }).click();
+    await expect(panel.getByRole("alert")).toContainText(
+      "Add what was said in the review.",
+    );
+    await expect(form.getByLabel("Held at (IST) (required)")).toHaveValue(at);
+    await form.getByLabel("Summary").fill("E2E31 spend goes up in spring");
+    await form.getByLabel("Next step").fill("E2E31 send the new plan");
+    await form.getByRole("button", { name: "Save review" }).click();
+    await expect(panel.getByText("Account review recorded.")).toBeVisible();
+    await expect(
+      panel.getByRole("list", { name: "Account reviews" }),
+    ).toContainText("E2E31 spend goes up in spring");
+    const next = (months: number) =>
+      localSql(
+        `select next_review_on = ((now() - interval '1 hour') at time zone 'Asia/Kolkata' + make_interval(months => :'months'::int))::date
+         from public.brands where id = :'client'::uuid;`,
+        { client: IDS.client, months: String(months) },
+      );
+    expect(next(3)).toBe("t");
+
+    // The review moved the brand's next one, so its form is filled anew.
+    await page.reload();
+    await page.getByText("Edit the brand", { exact: true }).click();
+    const edit = page.getByRole("form", { name: "Edit the brand" });
+    await edit.getByLabel("Months between account reviews").fill("6");
+    await edit.getByRole("button", { name: "Save brand" }).click();
+    await expect(edit.getByRole("status")).toHaveText("Saved.");
+    expect(next(6)).toBe("t");
+    await expect(panel).toContainText("One is due every 6 months");
   });
 
   test("contacts and links are added in place", async () => {

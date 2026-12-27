@@ -3,11 +3,15 @@ import { StatusChip } from "@/components/data/StatusChip";
 import { enumLabel } from "@/lib/enums";
 import { formatDate, formatRupees } from "@/lib/format";
 import { ActionButton } from "../../_components/ActionButton";
-import { enumOptions, money, words } from "../../_components/fields";
+import {
+  pricingFields,
+  pricingValues,
+} from "../../_components/contract-fields";
+import { money, words } from "../../_components/fields";
 import { type FieldSpec, RecordForm } from "../../_components/RecordForm";
 import { HIDDEN, type SalesAccess } from "../../_lib/access";
-import { performanceText } from "../../_lib/approval-values";
 import type { Contract, ContractLine, DealPage } from "../../_lib/data";
+import { earns, NO_TERMS, performanceText } from "../../_lib/performance";
 import {
   activateContract,
   type DealRef,
@@ -20,14 +24,9 @@ import { BelowMinimum } from "./Proposals";
 
 const NO_PRICE = "No price yet";
 
-const CONTRACT_FIELDS: FieldSpec[] = [
+const contractFields = (terms?: unknown): FieldSpec[] => [
   { name: "number", label: "Contract number" },
-  {
-    name: "pricing_model",
-    label: "Pricing model",
-    type: "select",
-    options: enumOptions("pricing_model"),
-  },
+  ...pricingFields(terms),
   { name: "start_on", label: "Start date", type: "date", required: true },
   {
     name: "end_on",
@@ -42,7 +41,7 @@ const CONTRACT_FIELDS: FieldSpec[] = [
 
 const contractValues = (row: Contract) => ({
   number: words(row.number),
-  pricing_model: row.pricing_model,
+  ...pricingValues(row),
   start_on: row.start_on,
   end_on: words(row.end_on),
   term_months: words(row.term_months),
@@ -170,9 +169,10 @@ export function Contracts({
                 <Fact label="Pricing model">
                   {enumLabel("pricing_model", row.pricing_model)}
                 </Fact>
-                {performanceText(row.performance_terms) ? (
+                {earns(row.pricing_model) ||
+                performanceText(row.performance_terms) ? (
                   <Fact label="Performance terms">
-                    {performanceText(row.performance_terms)}
+                    {performanceText(row.performance_terms) ?? NO_TERMS}
                   </Fact>
                 ) : null}
                 <Fact label="Monthly fee">
@@ -270,10 +270,11 @@ export function Contracts({
                   <RecordForm
                     title="Edit the contract"
                     openLabel="Edit the contract"
-                    fields={CONTRACT_FIELDS.map((field) =>
-                      field.name === "end_on"
-                        ? { ...field, hint: endHint(row) }
-                        : field,
+                    fields={contractFields(row.performance_terms).map(
+                      (field) =>
+                        field.name === "end_on"
+                          ? { ...field, hint: endHint(row) }
+                          : field,
                     )}
                     initial={contractValues(row)}
                     base={row.updated_at}
@@ -339,7 +340,7 @@ export function Contracts({
           <RecordForm
             title="New contract"
             openLabel="Add a contract"
-            fields={CONTRACT_FIELDS}
+            fields={contractFields()}
             initial={{ pricing_model: "retainer" }}
             adds
             action={saveContract.bind(null, dealRef, null)}

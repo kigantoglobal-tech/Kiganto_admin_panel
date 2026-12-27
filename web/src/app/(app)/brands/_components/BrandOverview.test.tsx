@@ -23,6 +23,7 @@ vi.mock("../actions", () => ({
   createBrand: vi.fn(),
 }));
 // It loads its own rows (P2-T07) and has its own tests.
+vi.mock("./AccountReviews", () => ({ AccountReviews: () => null }));
 vi.mock("../[slug]/_components/Issues", () => ({ IssuesSection: () => null }));
 vi.mock("../[slug]/_components/Deliverables", () => ({
   DeliverablesSection: () => null,

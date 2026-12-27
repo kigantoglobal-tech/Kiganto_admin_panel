@@ -44,7 +44,10 @@ export function MeetLink({
   meeting,
   status,
 }: {
-  meeting: MeetingRow;
+  meeting: Pick<
+    MeetingRow,
+    "title" | "status" | "meet_url" | "gcal_synced_at" | "gcal_error"
+  >;
   status: CalendarStatus | null;
 }) {
   if (

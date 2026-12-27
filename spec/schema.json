@@ -7349,7 +7349,14 @@
      "pii": false
     }
    ],
-   "keys": []
+   "keys": [
+    {
+     "kind": "where meeting_id is not null",
+     "columns": [
+      "meeting_id"
+     ]
+    }
+   ]
   },
   {
    "name": "growth_plans",

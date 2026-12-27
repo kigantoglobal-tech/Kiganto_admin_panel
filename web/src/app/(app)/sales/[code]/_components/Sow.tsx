@@ -20,6 +20,8 @@ import {
   askSowApproval,
   createSow,
   type DealRef,
+  draftSow,
+  draftSowLine,
   saveSow,
   saveSowLine,
   sendSow,
@@ -150,6 +152,8 @@ export function Sow({
         const isLatest = sow.id === latest?.id;
         const editable = access.editsSow && isLatest && open;
         const approved = editable && sow.approved_at !== null;
+        // Only while it is being written: a draft saved by itself must never clear an approval or change what waits for one.
+        const drafts = editable && sow.status === "draft" && !approved;
         return (
           <div
             key={sow.id}
@@ -262,6 +266,11 @@ export function Sow({
                           sow.id,
                           line.id,
                         )}
+                        draft={
+                          drafts
+                            ? draftSowLine.bind(null, dealRef, sow.id, line.id)
+                            : undefined
+                        }
                         submitLabel="Save line"
                       />
                     ) : null}
@@ -357,6 +366,9 @@ export function Sow({
                   }}
                   base={sow.updated_at}
                   action={saveSow.bind(null, dealRef, sow.id)}
+                  draft={
+                    drafts ? draftSow.bind(null, dealRef, sow.id) : undefined
+                  }
                   submitLabel="Save SOW"
                 />
                 {sow.status === "draft" ? (

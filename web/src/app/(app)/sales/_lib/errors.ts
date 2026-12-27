@@ -11,7 +11,13 @@ export type Saved =
       code?: string;
       fields?: Record<string, string>;
       next?: NextStep;
+      /** Who is busy then (docs/02 F16). Nothing was saved; the form asks for a reason. */
+      clashes?: { lines: string[]; seen: string };
     };
+
+/** The form fields that answer shown clashes: why it is booked anyway, and which ones were shown. */
+export const CLASH_REASON = "clash_reason";
+export const CLASH_SEEN = "clash_seen";
 
 export type Values = Record<string, string>;
 

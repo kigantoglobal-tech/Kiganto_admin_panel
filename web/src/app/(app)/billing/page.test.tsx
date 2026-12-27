@@ -573,6 +573,8 @@ describe("BrandBilling", () => {
     term_months: 12,
     monthly_fee: 4500000,
     one_time_fee: null,
+    pricing_model: "hybrid",
+    performance_terms: { rate: 10, basis: "ad_spend_pct" } as object | null,
     gst_rate: 18,
     payment_terms_days: 30,
     end_decided_at: null as string | null,
@@ -627,6 +629,7 @@ describe("BrandBilling", () => {
       ).toBe(
         "Its services add up to a monthly fee of ₹40,000, the contract says ₹45,000.",
       );
+      expect(screen.getByText(/Hybrid: 10% of ad spend/)).toBeInTheDocument();
       fireEvent.click(
         screen.getByRole("button", { name: "Correct contract KG-9" }),
       );
@@ -644,6 +647,8 @@ describe("BrandBilling", () => {
             ]
           : [
               "Contract number",
+              "Performance fee (percent)",
+              "Cap on the performance fee (rupees)",
               "Committed months",
               "Monthly fee (rupees)",
               "One-time fee (rupees)",

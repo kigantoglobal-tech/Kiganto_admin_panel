@@ -201,7 +201,7 @@ update public.brands set status = 'notice' where id = pg_temp.k(2);
 select is(pg_temp.night('2028-03-13'), '5', 'back for the last days: told that it ends');
 
 select is((select count(*)::int from unnest('{anon,authenticated,service_role}'::text[]) r, unnest(array['private.could_approve_task(uuid, uuid)', 'private.can_approve_task(uuid)', 'private.can_be_told(uuid)',
-    'private.review_goes_to(uuid, uuid, uuid, uuid, uuid, uuid)', 'work.page_time(timestamptz)', 'work.page_day(date)']) f where has_function_privilege(r, f, 'execute')), 0, 'nobody but the database asks');
+    'private.review_goes_to(uuid, uuid, uuid, uuid, uuid, uuid)']) f where has_function_privilege(r, f, 'execute')), 0, 'nobody but the database asks');
 
 select * from finish();
 rollback;

@@ -334,7 +334,7 @@ test.describe("imports", () => {
     await expect(problems.locator("tbody tr td")).toHaveText([
       "3",
       "joined_on",
-      "must be a date as YYYY-MM-DD",
+      "must be a date as YYYY-MM-DD, the year first, e.g. 2026-12-31",
     ]);
     await expect(page.getByRole("button", { name: /^Apply/ })).toHaveCount(0);
     expect(e2ePeople()).toBe("0");

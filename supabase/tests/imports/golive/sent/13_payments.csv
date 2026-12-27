@@ -1,0 +1,5 @@
+brand_slug,invoice_number,amount_inr,received_on,method,reference,tds_inr
+anvi-naturals,INV/26-27/201,"1,35,000.54",2026-11-20,bank_transfer,UTR2611200001,12500.05
+healio-clinics,INV/26-27/170,50000,05/10/2026,UPI,UPI 4410,
+chai-junction,INV/26-27/202,53100,2026-11-18,bank_transfer,2.6112E+13,
+chai-junction,INV/26-27/201,100,2026-11-18,,,

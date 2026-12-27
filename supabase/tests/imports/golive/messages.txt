@@ -1,0 +1,126 @@
+01_holidays: 2 of 5 rows pass
+  2 day must be a date as YYYY-MM-DD, the year first, e.g. 2026-12-31
+  5 day must be a date as YYYY-MM-DD, the year first, e.g. 2026-12-31
+  6 day must be a date as YYYY-MM-DD, the year first, e.g. 2026-12-31
+
+02_people: 16 of 36 rows pass
+  2 work_email already exists: another row has the same work_email
+  5 work_phone the spreadsheet cut this number short, and its last digits are gone; format the column as text, type the number again and save
+  7 joined_on must be a date as YYYY-MM-DD, the year first, e.g. 2026-12-31
+  8 manager_work_email this person stands in row 5 of this file, and that row has a problem: correct it first
+  10 manager_work_email this person stands in row 5 of this file, and that row has a problem: correct it first
+  10 probation_ends_on leave the cell empty when there is nothing to fill in
+  11 manager_work_email this person stands in row 7 of this file, and that row has a problem: correct it first
+  12 manager_work_email this person stands in row 5 of this file, and that row has a problem: correct it first
+  12 location leave the cell empty when there is nothing to fill in
+  13 manager_work_email this person stands in row 5 of this file, and that row has a problem: correct it first
+  14 manager_work_email this person stands in row 5 of this file, and that row has a problem: correct it first
+  15 manager_work_email this person stands in row 5 of this file, and that row has a problem: correct it first
+  17 employment_status must be one of: onboarding, active, on_leave, notice, exited
+  20 manager_work_email no person has this work email, or you may not see them; check the spelling
+  24 manager_work_email this person stands in row 17 of this file, and that row has a problem: correct it first
+  25 manager_work_email this person stands in row 17 of this file, and that row has a problem: correct it first
+  27 department_code is not one of the codes there are: account_management, ai, finance, hr, influencer, management, performance_ads, sales, sales_ops, seo, social_media, studio, talent, tech
+  29 joined_on is not a real date: that month has no such day (YYYY-MM-DD)
+  30 manager_work_email this person stands further down, in row 39 of this file: move that row above this one
+  31 manager_work_email this person stands further down, in row 39 of this file: move that row above this one
+  32 manager_work_email this person stands further down, in row 39 of this file: move that row above this one
+  37 manager_work_email the manager must work here and be the Founder, the Business Head, a head (Digital Marketing, Operations, Sales) or a Team Lead, and not somebody who reports to this person
+
+03_people_private_2: 1 of 5 rows pass
+  3 date_of_birth must be a date as YYYY-MM-DD, the year first, e.g. 2026-12-31
+  4 documents_complete must be true or false
+  5 personal_phone the spreadsheet cut this number short, and its last digits are gone; format the column as text, type the number again and save
+  6 person_work_email no person has this work email, or you may not see them; check the spelling
+
+03_people_private: 0 of 5 rows pass
+  1 bank_account Is not a column of the people_private template. Take the first row of the template as it is.
+
+04_brands_ansi: 0 of 0 rows pass
+  - - The file is not saved in UTF-8, so letters such as "é" or Hindi are lost. In Excel choose File, Save as, "CSV UTF-8 (Comma delimited)", and upload that file.
+
+04_brands: 16 of 25 rows pass
+  3 - The slug may have only small letters, digits and single hyphens between them, e.g. urban-threads
+  4 health must be one of: green, amber, red
+  8 website leave the cell empty when there is nothing to fill in
+  9 client_since must be a date as YYYY-MM-DD, the year first, e.g. 2026-12-31
+  12 account_manager_work_email is required
+  15 sector_code is not one of the codes there are: art_design, automotive, beauty, books, business, comedy, education, entertainment, fashion, finance, fitness_sports, food, gaming, health, home_decor, jewellery, lifestyle, music, parenting, pets, photography, real_estate, regional, sustainability, tech_gadgets, travel, weddings, wellness
+  18 slug already exists: another row has the same slug
+  19 status must be one of: onboarding, active, paused, notice, churned
+  20 review_cadence_months must be a whole number, e.g. 15 (digits only)
+
+05_brand_members: 52 of 56 rows pass
+  4 from_date must be a date as YYYY-MM-DD, the year first, e.g. 2026-12-31
+  5 role_on_brand must be one of: account_manager, team_lead, executor, reviewer, observer
+  7 person_work_email no person has this work email, or you may not see them; check the spelling
+  57 brand_slug already exists: another row has the same brand_slug, person_work_email, department_code
+
+06_contracts: 7 of 23 rows pass
+  2 monthly_fee_inr must be rupees, e.g. 35000 or 35000.50 (digits, at most two decimals, no commas, signs or symbols)
+  3 end_on must be a date as YYYY-MM-DD, the year first, e.g. 2026-12-31
+  5 monthly_fee_inr must be rupees, e.g. 35000 or 35000.50 (digits, at most two decimals, no commas, signs or symbols)
+  6 end_on The end date is before the start date.
+  7 monthly_fee_inr must be rupees, e.g. 35000 or 35000.50 (digits, at most two decimals, no commas, signs or symbols)
+  8 gst_rate must be a number, e.g. 12 or 12.5 (no commas, no percent sign, no words)
+  9 number is required: the sheet of services names the contract by it
+  10 payment_terms_days must be a whole number, e.g. 15 (digits only)
+  13 performance_terms must be written like {"rate": 10, "basis": "ad_spend_pct"}; if you are not sure, leave it empty and add it later
+  15 start_on must be a date as YYYY-MM-DD, the year first, e.g. 2026-12-31
+  17 end_on leave the cell empty when there is nothing to fill in
+  18 brand_slug no brand has this slug, or you may not see it; check it against the sheet of brands
+  21 end_on the term was over on <day>; give the end it has now, leave the end and the term empty for a rolling contract, or set the status to ended
+  22 status this client has left; set the status to ended, or put the client back to active first
+  23 start_on The start date must lie between 1 January 2010 and one year from today. Check the year.
+  24 brand_slug is required
+
+07_contract_services: 24 of 29 rows pass
+  2 monthly_fee_inr must be rupees, e.g. 35000 or 35000.50 (digits, at most two decimals, no commas, signs or symbols)
+  4 service_code is not one of the codes there are: ai_agents, ai_consulting, ai_creative, ai_websites, app_development, chatbots, content_creation, creative_design, creator_production, ecommerce, editing_animation, growth_retention, influencer_pr, integrations_infra, performance_marketing, photography, saas_software, seo_ai_search, social_media, strategy_analytics, video_production, web_development, workflow_automation
+  5 contract_number no contract has this number, or you may not see it; write it as in the sheet of contracts, and load that one first
+  7 contract_number already exists: another row has the same contract_number, service_code
+  10 start_on must be a date as YYYY-MM-DD, the year first, e.g. 2026-12-31
+
+08_sows: 16 of 21 rows pass
+  2 signed_on is required: the day the client signed it
+  3 signed_on must be a date as YYYY-MM-DD, the year first, e.g. 2026-12-31
+  4 start_on is required: the day this scope began
+  21 contract_number this contract is not running any more, so nothing is planned for it
+  22 contract_number no contract has this number, or you may not see it; write it as in the sheet of contracts, and load that one first
+
+09_sow_items: 19 of 25 rows pass
+  2 quantity_per_month must be a number, e.g. 12 or 12.5 (no commas, no percent sign, no words)
+  3 quantity_per_month is required: how many a month
+  4 quantity_per_month must be more than 0 and at most 10,000 a month
+  6 service_code is not a service of this contract; load it with contract_services.csv first
+  7 deliverable is required
+  26 sow_contract_number no scope was loaded for a contract with this number; load sows.csv first
+
+10_brand_contacts: 0 of 3 rows pass
+  2 phone the spreadsheet cut this number short, and its last digits are gone; format the column as text, type the number again and save
+  3 email must be one email address, e.g. name@example.com
+  4 is_primary must be true or false
+
+11_opportunities: 1 of 2 rows pass
+  3 source must be one of: website, referral, meta_ads, google_ads, outbound, event, partner, crm, import, other
+  3 expected_monthly_value_inr must be rupees, e.g. 35000 or 35000.50 (digits, at most two decimals, no commas, signs or symbols)
+
+12_invoices: 3 of 8 rows pass
+  2 amount_inr must be rupees, e.g. 35000 or 35000.50 (digits, at most two decimals, no commas, signs or symbols)
+  3 period_month must be a date as YYYY-MM-DD, the year first, e.g. 2026-12-31
+  4 total_inr the total must be the amount plus the GST
+  6 contract_number this contract belongs to another client; check the number and the client
+  9 brand_slug an internal brand is not invoiced
+
+13_payments: 0 of 4 rows pass
+  2 amount_inr must be rupees, e.g. 35000 or 35000.50 (digits, at most two decimals, no commas, signs or symbols)
+  3 received_on must be a date as YYYY-MM-DD, the year first, e.g. 2026-12-31
+  4 reference the spreadsheet cut this number short, and its last digits are gone; format the column as text, type the number again and save
+  5 invoice_number this invoice belongs to another client; check the number and the client
+
+14_people_costs_2: 1 of 3 rows pass
+  2 monthly_cost_inr must be rupees, e.g. 35000 or 35000.50 (digits, at most two decimals, no commas, signs or symbols)
+  3 effective_from must be a date as YYYY-MM-DD, the year first, e.g. 2026-12-31
+
+14_people_costs: 0 of 3 rows pass
+  1 monthly_cost Holds money: name the column monthly_cost_inr and give rupees, e.g. 35000.50.

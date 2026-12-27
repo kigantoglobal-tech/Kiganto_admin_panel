@@ -93,7 +93,7 @@ select is(pg_temp.load(5, 'contracts', (select c from h), array[
   || '3 term_months the term was over on 2025-04-01; give the end it has now, leave the end and the term empty for a rolling contract, or set the status to ended | '
   || '4 end_on the term was over on ' || (pg_temp.today() - 1) || '; give the end it has now, leave the end and the term empty for a rolling contract, or set the status to ended | '
   || '5 brand_slug this client''s contract came from a deal in the panel; change it on the deal''s page | '
-  || '6 brand_slug no brands row with this slug that you can see', 'every problem of the file is named, with its row and column');
+  || '6 brand_slug no brand has this slug, or you may not see it; check it against the sheet of brands', 'every problem of the file is named, with its row and column');
 select is((select count(*)::int from public.contracts where number like 'P5-_'), 0, 'and nothing was written');
 select matches(pg_temp.load(13, 'contracts', (select c from h), array['p5-old-one,P5-1,retainer,active,2024-04-01,,,45000']), 'sheet_not_allowed', 'Finance does not load contracts');
 
@@ -112,7 +112,7 @@ select is(pg_temp.load(5, 'contracts', (select c from h), (select rows from file
   'the same file twice: refused');
 
 select is(pg_temp.load(2, 'contract_services', (select s from h), array['P5-1,social_media,45000', 'P5-9,social_media,1', 'P5-DEAL,social_media,1']),
-  'failed 1: 3 contract_number no contracts row with this number that you can see | 4 contract_number this contract was not loaded from a file; change its services on the deal''s page',
+  'failed 1: 3 contract_number no contract has this number, or you may not see it; write it as in the sheet of contracts, and load that one first | 4 contract_number this contract was not loaded from a file; change its services on the deal''s page',
   'a service names its contract by number; a deal''s contract is not touched');
 select is(pg_temp.load(2, 'contract_services', (select s from h), array['P5-1,social_media,45000', 'P5-2,seo_ai_search,50000.50', 'P5-2,social_media,']), 'applied 3',
   'the Business Head loads the services');

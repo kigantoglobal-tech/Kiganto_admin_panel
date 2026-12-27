@@ -85,6 +85,8 @@ from (values ('lead', 'team_lead', 'agency', 'social_media', '{1,2,3,4,5,6}', fa
              ('anu', 'employee', 'agency', 'social_media', '{1,2,3,4,5,6}', true), ('ben', 'employee', 'agency', 'social_media', '{1,2,3,4,5}', true),
              ('chi', 'employee', 'agency', 'seo', '{1,2,3,4,5,6}', false), ('dev', 'employee', 'studio', 'studio', '{1,2,3,4,5,6}', false),
              ('eli', 'employee', 'ai_studio', 'ai', '{1,2,3,4,5,6}', false)) v(c, r, u, d, w, n);
+-- Everybody here has used the panel from the start: nothing is owed before a person first signed in (43_first_days).
+update public.people set first_sign_in_at = created_at where first_sign_in_at is null;
 update public.departments set lead_person_id = pg_temp.i('lead') where code = 'social_media';
 update public.departments set lead_person_id = pg_temp.i('lead2') where code in ('performance_ads', 'seo', 'influencer', 'studio', 'ai', 'tech');
 

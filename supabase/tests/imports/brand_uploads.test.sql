@@ -188,7 +188,7 @@ insert into answers select 'b_mixed', pg_temp.check_apply(pg_temp.uid('founder')
 select is(
   (select pg_temp.outcome(v) || ' :: ' || pg_temp.errs(v) || ' :: written ' ||
           (select count(*) from public.brands where slug in ('p1t24-new-mixed', 'p1t24-new-notam')) from answers where k = 'b_mixed'),
-  'failed ok=1 bad=2 :: 3 account_manager_work_email brands.account_manager_id: names only an Account Manager (docs/04 §1) | 4 slug already exists: another row has the same slug :: written 0',
+  'failed ok=1 bad=2 :: 3 account_manager_work_email names only an Account Manager | 4 slug already exists: another row has the same slug :: written 0',
   'B4: the Founder''s file with a good row, an owner who is no AM and a slug in use: each refused row named, and nothing written');
 -- The AM, DMH, Operations Head and Team Lead: an own-name owner, another AM, and no owner. Every row is
 -- refused: only the Founder, the Business Head and the Head of Sales set account_manager_id
@@ -198,8 +198,8 @@ select is(
             jsonb_build_array(pg_temp.brand(2, 'p1t24-new-' || u.who), pg_temp.brand(3, 'p1t24-new-other-' || u.who, 'am2.p1t24@kigantoglobal.test'),
                               pg_temp.brand(4, 'p1t24-new-none-' || u.who, ''), pg_temp.brand(5, 'p1t24-visible', '')))), ' || ' order by u.n)
    from users u where u.who in ('dmh', 'oh', 'am', 'tl')),
-  (select string_agg(w || ': 2 account_manager_work_email brands.account_manager_id: set only by the Founder, the Business Head or the Head of Sales (docs/04 §3)'
-                       || ' | 3 account_manager_work_email brands.account_manager_id: set only by the Founder, the Business Head or the Head of Sales (docs/04 §3)'
+  (select string_agg(w || ': 2 account_manager_work_email set only by the Founder, the Business Head or the Head of Sales'
+                       || ' | 3 account_manager_work_email set only by the Founder, the Business Head or the Head of Sales'
                        || ' | 4 - you may not add this row: it is outside what your role may write'
                        || ' | 5 - you may not add this row: it is outside what your role may write', ' || ' order by o)
    from unnest('{dmh,oh,am,tl}'::text[]) with ordinality x(w, o)),
@@ -235,7 +235,7 @@ insert into answers select 'am_mixed', pg_temp.check_apply(pg_temp.uid('am'), 'b
   jsonb_build_array(pg_temp.member(2, 'placeholder-fitness'), pg_temp.member(3, 'p1t24-visible'), pg_temp.member(4, 'p1t24-hidden')));
 select is(
   (select pg_temp.outcome(v) || ' :: ' || pg_temp.errs(v) from answers where k = 'am_mixed'),
-  'failed ok=1 bad=2 :: 3 - you may not add this row: it is outside what your role may write | 4 brand_slug no brands row with this slug that you can see',
+  'failed ok=1 bad=2 :: 3 - you may not add this row: it is outside what your role may write | 4 brand_slug no brand has this slug, or you may not see it; check it against the sheet of brands',
   'C5: the AM''s file with a row of its own brand, a brand it is only a member of, and a brand it cannot see: the two out-of-scope rows refused with their row and reason');
 select is(
   (select count(*) from public.brand_members m join public.brands b on b.id = m.brand_id
@@ -246,9 +246,9 @@ select is(
             jsonb_build_array(pg_temp.member(2, 'p1t24-visible', 'farhan.test@kigantoglobal.test'), pg_temp.member(3, 'p1t24-hidden', 'farhan.test@kigantoglobal.test')))),
           ' || ' order by u.n)
    from users u where u.who in ('dmh', 'oh', 'tl')),
-  'dmh: 2 - ' || pg_temp.no_line() || ' | 3 brand_slug no brands row with this slug that you can see || '
-  || 'oh: 2 - ' || pg_temp.no_line() || ' | 3 brand_slug no brands row with this slug that you can see || '
-  || 'tl: 2 - ' || pg_temp.no_line() || ' | 3 brand_slug no brands row with this slug that you can see',
+  'dmh: 2 - ' || pg_temp.no_line() || ' | 3 brand_slug no brand has this slug, or you may not see it; check it against the sheet of brands || '
+  || 'oh: 2 - ' || pg_temp.no_line() || ' | 3 brand_slug no brand has this slug, or you may not see it; check it against the sheet of brands || '
+  || 'tl: 2 - ' || pg_temp.no_line() || ' | 3 brand_slug no brand has this slug, or you may not see it; check it against the sheet of brands',
   'C7: the DMH, the Operations Head and the Team Lead load no brand_members.csv row on a brand with no service of their area, even one they are on');
 select is(
   (select count(*) from public.brand_members where person_id = 'a0000000-0000-4000-8000-000000000006'),
@@ -264,7 +264,7 @@ select is(
 select is(
   (select pg_temp.errs(pg_temp.check(pg_temp.uid('am'), 'brand_members', pg_temp.hd('members'),
             jsonb_build_array(pg_temp.member(2, 'p1t24-hidden'), pg_temp.member(3, 'p1t24-no-such-brand'))))),
-  '2 brand_slug no brands row with this slug that you can see | 3 brand_slug no brands row with this slug that you can see',
+  '2 brand_slug no brand has this slug, or you may not see it; check it against the sheet of brands | 3 brand_slug no brand has this slug, or you may not see it; check it against the sheet of brands',
   'C10: a brand the AM cannot see is refused with the same words as a brand that does not exist (no oracle)');
 -- The privacy concern behind the decision: after the uploads each person sees only the brands they are
 -- on. The Employee (jai) was added to p1t24-hidden (C1) and p1t24-visible (C2); the AM owns the brands
@@ -392,7 +392,7 @@ select is(
      pg_temp.mrow(7, 'p1t24-seo', 'chitra.test@kigantoglobal.test', 'reviewer', ''),
      pg_temp.mrow(8, 'p1t24-seo', 'bharat.test@kigantoglobal.test', 'observer', ''),
      pg_temp.mrow(9, 'p1t24-visible', 'jai.test@kigantoglobal.test', 'executor', 'social_media'))))),
-  '2 brand_slug no brands row with this slug that you can see'
+  '2 brand_slug no brand has this slug, or you may not see it; check it against the sheet of brands'
   || ' | 3 - you may not add this row: it is outside what your role may write'
   || ' | 4 - you may not add this row: it is outside what your role may write'
   || ' | 5 - you may not add this row: it is outside what your role may write'
@@ -441,7 +441,7 @@ select is(
      pg_temp.mrow(9, 'p1t24-tech', 'bharat.test@kigantoglobal.test', 'observer', ''),
      pg_temp.mrow(10, 'p1t24-visible', 'studio.p1t24@kigantoglobal.test', 'executor', 'studio'))))),
   '2 - you may not add this row: it is outside what your role may write'
-  || ' | 3 brand_slug no brands row with this slug that you can see'
+  || ' | 3 brand_slug no brand has this slug, or you may not see it; check it against the sheet of brands'
   || ' | 4 - you may not add this row: it is outside what your role may write'
   || ' | 5 - you may not add this row: it is outside what your role may write'
   || ' | 6 - you may not add this row: it is outside what your role may write'
@@ -478,8 +478,8 @@ select is(
   || ' | 7 - you may not add this row: it is outside what your role may write'
   || ' | 8 - you may not add this row: it is outside what your role may write'
   || ' | 9 - you may not add this row: it is outside what your role may write'
-  || ' | 10 brand_slug no brands row with this slug that you can see'
-  || ' | 11 brand_slug no brands row with this slug that you can see',
+  || ' | 10 brand_slug no brand has this slug, or you may not see it; check it against the sheet of brands'
+  || ' | 11 brand_slug no brand has this slug, or you may not see it; check it against the sheet of brands',
   'D8: the Team Lead is refused its person on a brand whose only live line is of another department it leads, or whose line of its department ended or sits on a cancelled contract; another department''s person; another or no department; the account_manager role; itself; the Founder; brands it cannot see');
 
 -- A read grant never becomes the right to staff (M-1), and nothing outlives it (H-1).

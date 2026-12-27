@@ -231,6 +231,15 @@ jobs:
           else
             echo "::notice::No migrations yet: supabase test db starts with P1-T01 (BUILD_PLAN rule 7)."
           fi
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        if: matrix.part == 'database tests'
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Load a whole fictional company as docs/12 part 10 has it, and look at its first days
+        # One transaction that is rolled back: it leaves the database as it was (supabase/tests/imports/golive).
+        if: matrix.part == 'database tests'
+        timeout-minutes: 3
+        run: node supabase/tests/imports/golive/rehearsal.mjs
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         if: startsWith(matrix.part, 'e2e')
         with:

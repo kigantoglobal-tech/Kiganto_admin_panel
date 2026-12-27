@@ -42,7 +42,7 @@ Deno.test("csv: damaged files are refused with the row", () => {
   assertEquals(parseCsv('a\n"x"y\n'), {
     ok: false,
     row: 2,
-    message: "a quoted value must be followed by a comma or the end of the row",
+    message: "a quoted value must be followed by the next column or the end of the row",
   });
 });
 

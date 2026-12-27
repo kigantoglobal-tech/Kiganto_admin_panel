@@ -217,8 +217,14 @@ async function checkAndApply(
   text: string,
   rows: number,
 ) {
-  await page.getByLabel("Sheet").selectOption(sheetName);
-  await page.getByLabel("CSV file").setInputFiles(csvFile(fileName, text));
+  await page
+    .getByLabel("Sheet")
+    .filter({ visible: true })
+    .selectOption(sheetName);
+  await page
+    .getByLabel("CSV file")
+    .filter({ visible: true })
+    .setInputFiles(csvFile(fileName, text));
   await page.getByRole("button", { name: "Check file" }).click();
   await expect(
     page.getByRole("heading", {
@@ -297,7 +303,7 @@ test.describe("imports", () => {
 
     // HR may load holidays, people, people_private and people_costs (round 2,
     // may_upload mirroring RLS). Never a finance sheet.
-    const sheet = page.getByLabel("Sheet");
+    const sheet = page.getByLabel("Sheet").filter({ visible: true });
     await expect(sheet.locator("option")).toHaveText([
       "Holidays (holidays.csv)",
       "People (people.csv)",
@@ -317,6 +323,7 @@ test.describe("imports", () => {
     // 1. One bad row: its row and column, and nothing written.
     await page
       .getByLabel("CSV file")
+      .filter({ visible: true })
       .setInputFiles(csvFile("people_bad.csv", BAD_CSV));
     await page.getByRole("button", { name: "Check file" }).click();
     await expect(
@@ -343,6 +350,7 @@ test.describe("imports", () => {
     // 2. The fixed file passes; nothing is written until Apply; then 2 rows.
     await page
       .getByLabel("CSV file")
+      .filter({ visible: true })
       .setInputFiles(csvFile("people_fixed.csv", FIXED_CSV));
     await page.getByRole("button", { name: "Check file" }).click();
     await expect(
@@ -427,12 +435,16 @@ test.describe("imports", () => {
          where p.work_email::text like 'e2e18.%';`,
       ),
     ).toBe(`e2e18.one@kigantoglobal.test 8500000 2026-12-01 ${HR.person}`);
-    await page.getByLabel("Sheet").selectOption("people");
+    await page
+      .getByLabel("Sheet")
+      .filter({ visible: true })
+      .selectOption("people");
 
     // 5. A ready import applied after a reload with a different file:
     // 409 file_changed, nothing written. Then cancel it.
     await page
       .getByLabel("CSV file")
+      .filter({ visible: true })
       .setInputFiles(csvFile("people_cancel.csv", CANCEL_CSV));
     await page.getByRole("button", { name: "Check file" }).click();
     await expect(
@@ -518,7 +530,7 @@ test.describe("imports", () => {
     test.setTimeout(90_000);
     await openImportsAs(page, request, FINANCE);
     // people_costs (round 2), invoices and payments, in load order; never people.
-    const sheet = page.getByLabel("Sheet");
+    const sheet = page.getByLabel("Sheet").filter({ visible: true });
     await expect(sheet.locator("option")).toHaveText([
       "People costs (people_costs.csv)",
       "Invoices (invoices.csv)",

@@ -248,7 +248,8 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   1. Request with brand, due date and brief.
   2. The receiving Team Lead accepts (a task is created for their person) or declines with a reason. Accepting asks for the person and the due time; the task gets the client, the receiving department and the words of the first remark, in the same step (`accept_handoff`). Without a person it is only accepted, and **Make the task** does the rest later. A handoff has one task, never two.
   3. Done is recorded with notes, links and the next action.
-- **An ad to replace** (`handoffs.ad_creative_id`): a handoff to Studio can name the running ad it is about, one the asking person reads and of the brand on the handoff. The ad, the brand and Studio then stay on it. One request per ad is open at a time; after a decline or when it is done the ad can be asked for again. `public.ad_replacements` tells whoever reads the handoff which ad it is (name, form, picture, platform), also somebody in Studio who does not read the ad account.
+- **An ad to replace** (`handoffs.ad_creative_id`): a handoff to Studio can name the running ad it is about, one the asking person reads and of the brand on the handoff. The ad, the brand and Studio then stay on it. One request per ad is open at a time; after a decline or when it is done the ad can be asked for again. `public.ad_replacements` tells whoever reads the handoff which ad it is (name, form, picture, platform), also somebody in Studio who does not read the ad account. A tired ad is replaced within the working days of the setting `creative_replacement_working_days` (5; user decision, 28 Dec 2026).
+  - **On `/studio`** the open requests stand first, with **Accept** for the receiving side. **Replacement delivered** closes one only with a finished item of the same brand: the item goes to the team that asked, as a handoff that carries it (F13), and then the request is done.
 - **Alerts:** `handoff_not_accepted`. A department without a lead (or whose lead has left): the head of its unit gets it, else the Operations Head, else the Business Head.
 - **KPIs:** BH-03, DMH-03, OPS-02, EMP-05.
 
@@ -337,6 +338,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - KPIs SEO-01 to SEO-06.
 - **Influencer:**
   - a creator database across the 28 sectors (Q-16), with an outreach log;
+  - the list is in order of views per follower, engagement, review score and number of campaigns; the page says the rule. A creator with a missing number is "Not rated" and comes after the others; one marked do not use comes last. "Top in sector" needs three rated creators and is shown only to who reads the whole database;
   - each campaign goes `shortlisted → submitted → accepted → contracted → content_due → content_received → approved → live → paid`;
   - disclosure and usage-rights expiry are tracked.
   - KPIs INF-01 to INF-06.
@@ -347,7 +349,8 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - client review and delivery need an internal approval of the current files by someone who neither owned the item nor put in the files (04 §3, note 8);
   - the client's answer is recorded by the Account Manager; it is optional before delivery, and the page says when it is missing;
   - handover means files named, organised and shared;
-  - the board shows who updated an item last.
+  - the board shows who updated an item last;
+  - `/studio` opens on the month: output by service and packages by brand, from the SOW lines Studio delivers (`department_deliverables`). Different units are never added up. There is no "+1": finished items count by themselves, and a Team Lead corrects a wrong count on the brand's page.
   - KPIs STU-01 to STU-06.
 - **Alert:** `studio_item_late`.
 

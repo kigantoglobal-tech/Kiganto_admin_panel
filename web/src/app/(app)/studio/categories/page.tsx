@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { ErrorState } from "@/components/data/ErrorState";
 import { EmptyState } from "@/components/data/EmptyState";
+import { Page, PageHead } from "@/components/data/Page";
+import { Card } from "@/components/data/Section";
 import { requireMe } from "@/lib/auth/require-me";
+import { BackToStudio } from "../_components/BackToStudio";
 import { AddCategoryForm, CategoryRow } from "../_components/CategoryForms";
 import { editsCategories, loadCategories } from "../_lib/data";
 
@@ -21,17 +23,16 @@ export default async function StudioCategoriesPage() {
     editsCategories(),
   ]);
   return (
-    <div className="flex flex-col gap-5">
-      <div>
-        <Link
-          href="/studio"
-          className="text-link text-sm underline-offset-4 hover:underline"
-        >
-          Back to Studio
-        </Link>
-        <h1 className="mt-1 text-2xl font-semibold">Studio categories</h1>
-      </div>
-      {edits ? <p className="max-w-xl text-sm">{DRAFT_NOTE}</p> : null}
+    <Page>
+      <PageHead
+        above={<BackToStudio />}
+        title="Studio categories"
+        lede={
+          edits
+            ? DRAFT_NOTE
+            : "What an item on the production board can be. The Studio Team Lead keeps the list."
+        }
+      />
       {categories === null ? (
         <ErrorState description="The categories could not be loaded. Try again in a moment." />
       ) : categories.length === 0 ? (
@@ -39,30 +40,33 @@ export default async function StudioCategoriesPage() {
           The Studio Team Lead adds them here.
         </EmptyState>
       ) : (
-        <ul
-          aria-label="Categories"
-          className="flex max-w-2xl flex-col divide-y rounded-xl border"
-        >
-          {categories.map((category) => (
-            <li key={category.id} className="px-3 py-2 text-sm">
-              {edits ? (
-                <CategoryRow category={category} />
-              ) : (
-                <>
-                  {category.name}
-                  {category.active ? null : (
-                    <span className="text-muted-foreground">
-                      {" "}
-                      (no longer used)
-                    </span>
-                  )}
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
+        <Card tight>
+          <ul aria-label="Categories" className="flex flex-col divide-y">
+            {categories.map((category) => (
+              <li key={category.id} className="py-2.5 text-sm">
+                {edits ? (
+                  <CategoryRow category={category} />
+                ) : (
+                  <>
+                    {category.name}
+                    {category.active ? null : (
+                      <span className="text-muted-foreground">
+                        {" "}
+                        (no longer used)
+                      </span>
+                    )}
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Card>
       )}
-      {edits ? <AddCategoryForm key={categories?.length} /> : null}
-    </div>
+      {edits ? (
+        <Card>
+          <AddCategoryForm key={categories?.length} />
+        </Card>
+      ) : null}
+    </Page>
   );
 }

@@ -25,8 +25,8 @@ Read [For everyone](everyone.md) first.
 | Social media     | **Social media**                 | **Add a post** or **New post**, **Edit the post**, **Send for review**; after QC and the client **Mark as scheduled**, then **Mark as published** with the link                    |
 | Performance ads  | **Performance ads**              | **Add an ad account**; after every change at the platform **Record a change** (what, why, what it should do) and later **Write the result**; **Record a tracking check** each week; **Ask Studio to replace** beside a tired ad |
 | SEO              | **SEO**                          | open a website: **Add a keyword**, **Add an issue**, **Change the issue** when it is fixed                                                                                         |
-| Influencers      | **Influencers**                  | **New creator**, **Log outreach**, move creators through a campaign                                                                                                                |
-| Studio           | **Kiganto Studio**               | **New item**, brief, stages, **Final files**                                                                                                                                       |
+| Influencers      | **Influencers**                  | **New creator**, **Log outreach** (in the row), move creators through a campaign                                                                                                                |
+| Studio           | **Kiganto Studio**               | **Production board**: **New item**, brief, stages, **Final files**                                                                                                                                  |
 | Kiganto AI, Tech | **Kiganto AI**, **Kiganto Tech** | defects, releases, incidents, evaluations; hand in milestones                                                                                                                      |
 
 A post or a Studio item is checked by someone who did not work on it. That is a rule, not distrust.

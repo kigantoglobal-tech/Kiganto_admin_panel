@@ -383,6 +383,20 @@ test.describe("F13 Influencers", () => {
       worker.getByRole("link", { name: CREATOR, exact: true }),
     ).toHaveCount(0);
 
+    // From the list, the same form opens in a window.
+    await worker.goto(`${BASE}?tab=creators&sector=${food}`);
+    await worker
+      .getByRole("button", { name: `Log outreach: ${CREATOR}`, exact: true })
+      .click();
+    const box = worker.getByRole("dialog");
+    await box
+      .getByLabel("How you contacted them", { exact: true })
+      .selectOption("email");
+    await expectNoAxeViolations(worker, "log outreach from the list");
+    await save(form(worker, "Log outreach"), "Log outreach");
+    await box.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(box).toHaveCount(0);
+
     // 4. The Team Lead opens the campaign and shortlists the creator.
     await lead.goto(`${BASE}/campaigns/new`);
     const campaign = form(lead, "New campaign");

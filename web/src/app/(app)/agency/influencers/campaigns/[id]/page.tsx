@@ -3,6 +3,8 @@ import { istToday, UUID } from "@/app/(app)/decisions/_lib/registers";
 import { brandText } from "@/app/(app)/tasks/_lib/access";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
+import { Page, PageHead } from "@/components/data/Page";
+import { Card, Section } from "@/components/data/Section";
 import { requireMe } from "@/lib/auth/require-me";
 import { formatDate, formatRupees } from "@/lib/format";
 import { AddCreatorForm, CampaignForm } from "../../_components/forms";
@@ -13,9 +15,7 @@ import {
   CampaignChip,
   Facts,
   NotAvailable,
-  PageTitle,
   RightsUnknown,
-  Section,
 } from "../../_components/parts";
 import { EntryTable } from "../../_components/tables";
 import {
@@ -76,25 +76,28 @@ export default async function CampaignPage({
   const today = istToday();
 
   return (
-    <div
-      className="flex flex-col gap-8"
+    <Page
       data-remark-anchor={brandAnchor(
         campaign.brand_id,
         `influencer_campaign:${id}`,
       )}
     >
-      <div className="flex flex-col gap-4">
-        <div>
+      <PageHead
+        above={
           <BackLink href="/agency/influencers?tab=campaigns">
             Back to campaigns
           </BackLink>
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            <PageTitle>{campaign.name}</PageTitle>
-            <CampaignChip status={campaign.status} />
-            <CampaignBadge campaign={campaign} />
-          </div>
+        }
+        title={campaign.name}
+        lede={`An influencer campaign for ${brandText(campaign.brand_id, campaign.brand?.name ?? null)}.`}
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <CampaignChip status={campaign.status} />
+          <CampaignBadge campaign={campaign} />
         </div>
-        {known ? null : <RightsUnknown />}
+      </PageHead>
+      {known ? null : <RightsUnknown />}
+      <Card>
         <Facts
           rows={[
             [
@@ -116,9 +119,9 @@ export default async function CampaignPage({
             ],
           ]}
         />
-      </div>
+      </Card>
 
-      <Section id="campaign-creators" title="Creators">
+      <Section id="campaign-creators" title="Creators" card={false}>
         {entries === null ? (
           <ErrorState description="The creators could not be loaded. Try again in a moment." />
         ) : entries.length === 0 ? (
@@ -132,14 +135,14 @@ export default async function CampaignPage({
         )}
         {rights.write && open && creators ? (
           creators.length > 0 ? (
-            <>
+            <Card>
               <h3 className="text-base font-semibold">Add a creator</h3>
               <AddCreatorForm
                 key={entries?.length}
                 campaignId={id}
                 creators={creators}
               />
-            </>
+            </Card>
           ) : (
             <p className="text-muted-foreground text-sm">
               There is no other creator you can add. The Influencer department
@@ -180,6 +183,6 @@ export default async function CampaignPage({
           )}
         </Section>
       ) : null}
-    </div>
+    </Page>
   );
 }

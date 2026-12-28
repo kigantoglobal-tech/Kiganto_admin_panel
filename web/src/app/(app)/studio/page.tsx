@@ -7,29 +7,38 @@ import {
   type SearchParams,
   UUID,
 } from "@/app/(app)/decisions/_lib/registers";
-import type { Option } from "@/app/(app)/tasks/_components/BlockerForms";
-import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
 import { loadAlertBadges } from "@/app/(app)/tasks/_shared/alert-badges";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
+import { FilterBar } from "@/components/data/FilterBar";
 import { NoAccess } from "@/components/data/NoAccess";
-import { PageRemarksBar } from "@/components/threads/PageRemarksBar";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Page, PageHead } from "@/components/data/Page";
+import { pillClass } from "@/components/data/pill";
+import { PageBar } from "@/components/layout/PageBar";
+import { buttonVariants } from "@/components/ui/button";
 import { SavedViews } from "@/components/views/SavedViews";
 import { requireMe } from "@/lib/auth/require-me";
 import { enumLabel, ENUM_VALUES, isEnumValue } from "@/lib/enums";
 import { StudioBoard } from "./_components/Board";
+import { StudioOverview } from "./_components/Overview";
 import {
   BOARD_LIMIT,
   canFile,
   DELIVERED_DAYS,
   loadBoard,
   loadOptions,
+  loadReadyItems,
+  loadReplacementDays,
+  loadReplacements,
+  loadStudioMonth,
   type StudioFilters,
 } from "./_lib/data";
 import { studioAccess } from "./_lib/model";
 
 export const metadata: Metadata = { title: "Kiganto Studio · Kiganto OS" };
+
+const LEDE =
+  "What each brand bought this month, what the production team has delivered, and which ads need replacing. The work itself is on the production board.";
 
 function readFilters(
   params: Record<string, string | string[] | undefined>,
@@ -50,44 +59,11 @@ function readFilters(
   };
 }
 
-function Filter({
-  name,
-  label,
-  all,
-  options,
-  value,
-}: {
-  name: string;
-  label: string;
-  all: string;
-  options: Option[];
-  value: string | null;
-}) {
-  return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={`filter-${name}`} className="text-xs font-medium">
-        {label}
-      </label>
-      <select
-        id={`filter-${name}`}
-        name={name}
-        defaultValue={value ?? ""}
-        className={`${INPUT} max-w-48`}
-      >
-        <option value="">{all}</option>
-        {options.map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-}
-
 /**
- * /studio (docs/02 F13, docs/09 §4): the production board by stage. Filters
- * live in the URL, so a view can be shared. RLS decides every row.
+ * /studio (docs/02 F13, docs/09 §4, prototype P:1391-1396): the month of
+ * Studio first, the production board under its own tab. A link with a filter
+ * opens the board: the brand page and saved views link that way. RLS decides
+ * every row.
  */
 export default async function StudioPage({
   searchParams,
@@ -97,18 +73,99 @@ export default async function StudioPage({
   const me = await requireMe();
   if (!studioAccess(me.role)) {
     return (
-      <div className="flex flex-col gap-6">
-        <h1 className="text-2xl font-semibold">Kiganto Studio</h1>
+      <Page>
+        <PageHead title="Kiganto Studio" lede={LEDE} />
         <NoAccess />
-      </div>
+      </Page>
     );
   }
-  const filters = readFilters(await searchParams);
+  const params = await searchParams;
+  const filters = readFilters(params);
+  const board =
+    one(params.tab) === "board" || Object.values(filters).some(Boolean);
+  const files = await canFile();
+  return (
+    <Page>
+      <PageHead
+        above={<PageBar pageKey="studio" />}
+        title="Kiganto Studio"
+        lede={LEDE}
+        actions={
+          <>
+            <Link
+              href="/studio/categories"
+              className={buttonVariants({ variant: "outline" })}
+            >
+              Categories
+            </Link>
+            {files ? (
+              <Link href="/studio/new" className={buttonVariants()}>
+                <Plus aria-hidden="true" />
+                New item
+              </Link>
+            ) : null}
+          </>
+        }
+      >
+        <nav aria-label="Studio views" className="flex flex-wrap gap-1">
+          {(
+            [
+              ["/studio", "Overview", !board],
+              ["/studio?tab=board", "Production board", board],
+            ] as const
+          ).map(([href, label, active]) => (
+            <Link
+              key={href}
+              href={href}
+              aria-current={active ? "page" : undefined}
+              className={pillClass(active)}
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
+      </PageHead>
+      {board ? await boardPart(filters, files) : await overviewPart(files)}
+    </Page>
+  );
+}
+
+async function overviewPart(files: boolean) {
   const today = istToday();
-  const [items, options, files] = await Promise.all([
+  const [month, replacements, days] = await Promise.all([
+    loadStudioMonth(today),
+    loadReplacements(),
+    loadReplacementDays(),
+  ]);
+  const [items, alerts] = await Promise.all([
+    loadReadyItems(
+      (replacements ?? [])
+        .filter((row) => row.status === "accepted" && row.may)
+        .map((row) => row.brand_id),
+    ),
+    loadAlertBadges(
+      "monthly_deliverable",
+      (month?.lines ?? []).map((line) => line.id),
+    ),
+  ]);
+  return (
+    <StudioOverview
+      month={month}
+      replacements={replacements}
+      items={items}
+      days={days}
+      alerts={alerts}
+      today={today}
+      files={files}
+    />
+  );
+}
+
+async function boardPart(filters: StudioFilters, files: boolean) {
+  const today = istToday();
+  const [items, options] = await Promise.all([
     loadBoard(filters, today),
     loadOptions(),
-    canFile(),
   ]);
   const alerts = items
     ? await loadAlertBadges(
@@ -117,107 +174,76 @@ export default async function StudioPage({
       )
     : new Map();
   const filtered = Object.values(filters).some(Boolean);
-
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Kiganto Studio</h1>
-        <div className="flex flex-wrap items-center gap-2">
-          <PageRemarksBar pageKey="studio" />
-          <SavedViews page="studio" />
-          <Link
-            href="/studio/categories"
-            className={buttonVariants({ variant: "outline" })}
-          >
-            Categories
-          </Link>
-          {files ? (
-            <Link href="/studio/new" className={buttonVariants()}>
-              <Plus aria-hidden="true" />
-              New item
-            </Link>
-          ) : null}
-        </div>
-      </div>
-
+    <div className="flex min-w-0 flex-col gap-4">
       {options ? (
-        <form
-          key={JSON.stringify(filters)}
-          method="get"
+        <FilterBar
           action="/studio"
-          aria-label="Filter the board"
-          className="flex flex-wrap items-end gap-3"
+          label="Filter the board"
+          keep={{ tab: "board" }}
+          filters={[
+            {
+              name: "brand",
+              label: "Brand",
+              all: "All brands",
+              options: options.brands,
+              value: filters.brand,
+            },
+            {
+              name: "category",
+              label: "Category",
+              all: "All categories",
+              options: options.categories.map((c) => ({
+                id: c.id,
+                label: c.name,
+              })),
+              value: filters.category,
+            },
+            {
+              name: "type",
+              label: "Type",
+              all: "All types",
+              options: ENUM_VALUES.studio_type.map((t) => ({
+                id: t,
+                label: enumLabel("studio_type", t),
+              })),
+              value: filters.type,
+            },
+            {
+              name: "owner",
+              label: "Owner",
+              all: "Everyone",
+              options: options.owners,
+              value: filters.owner,
+            },
+            {
+              name: "stage",
+              label: "Stage",
+              all: "Current work",
+              options: ENUM_VALUES.studio_stage.map((s) => ({
+                id: s,
+                label: enumLabel("studio_stage", s),
+              })),
+              value: filters.stage,
+            },
+            {
+              name: "late",
+              label: "Delivery",
+              all: "Late or not",
+              options: [{ id: "1", label: "Late only" }],
+              value: filters.late ? "1" : null,
+            },
+          ]}
         >
-          <Filter
-            name="brand"
-            label="Brand"
-            all="All brands"
-            options={options.brands}
-            value={filters.brand}
-          />
-          <Filter
-            name="category"
-            label="Category"
-            all="All categories"
-            options={options.categories.map((c) => ({
-              id: c.id,
-              label: c.name,
-            }))}
-            value={filters.category}
-          />
-          <Filter
-            name="type"
-            label="Type"
-            all="All types"
-            options={ENUM_VALUES.studio_type.map((t) => ({
-              id: t,
-              label: enumLabel("studio_type", t),
-            }))}
-            value={filters.type}
-          />
-          <Filter
-            name="owner"
-            label="Owner"
-            all="Everyone"
-            options={options.owners}
-            value={filters.owner}
-          />
-          <Filter
-            name="stage"
-            label="Stage"
-            all="Current work"
-            options={ENUM_VALUES.studio_stage.map((s) => ({
-              id: s,
-              label: enumLabel("studio_stage", s),
-            }))}
-            value={filters.stage}
-          />
-          <label className="flex h-9 items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              name="late"
-              value="1"
-              defaultChecked={filters.late}
-              className="size-4"
-            />
-            Late only
-          </label>
-          <Button type="submit" variant="outline">
-            Apply filters
-          </Button>
-          {filtered ? (
-            <Link
-              href="/studio"
-              className="text-link text-sm leading-9 underline-offset-4 hover:underline"
-            >
-              Clear filters
-            </Link>
-          ) : null}
-        </form>
+          <SavedViews page="studio" />
+        </FilterBar>
       ) : (
-        <p role="alert" className="text-muted-foreground text-sm">
-          The filters could not be loaded. Reload the page to try again.
-        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <p role="alert" className="text-muted-foreground text-sm">
+            The filters could not be loaded. Reload the page to try again.
+          </p>
+          <SavedViews page="studio" />
+        </div>
       )}
 
       {items === null ? (

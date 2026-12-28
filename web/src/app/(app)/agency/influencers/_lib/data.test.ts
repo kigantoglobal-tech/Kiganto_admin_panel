@@ -31,6 +31,7 @@ vi.mock("@/lib/supabase/server", () => ({
         "lt",
         "order",
         "limit",
+        "range",
       ])
         query[step] = (...args: unknown[]) => {
           calls.push([step, ...args]);
@@ -78,17 +79,14 @@ describe("loadContact (docs/04 §6)", () => {
 });
 
 describe("loadCreators", () => {
-  it("filters by band without counting a missing number as zero, and selects no contact detail", async () => {
-    await loadCreators({ sector: null, platform: null, reach: "under-10k" });
-    expect(calls).toContainEqual(["gte", "followers", 0]);
-    expect(calls).toContainEqual(["lt", "followers", 10_000]);
-    calls.length = 0;
-    await loadCreators({ sector: ID, platform: "x", reach: "unknown" });
-    expect(calls).toContainEqual(["is", "followers", null]);
-    expect(calls).toContainEqual(["eq", "sector_id", ID]);
-    expect(String(calls.find((c) => c[0] === "select")?.[1])).not.toMatch(
-      /contact|manager/,
-    );
+  it("reads every creator, in an order without ties, and never a fee", async () => {
+    expect(await loadCreators()).toEqual({ rows: [], cut: false });
+    expect(calls).toContainEqual(["order", "id"]);
+    expect(calls).toContainEqual(["range", 0, 999]);
+    const columns = String(calls.find(([step]) => step === "select")?.[1]);
+    expect(columns).not.toMatch(/rate_card|fee|contact|manager/);
+    broken = { code: "57014" };
+    expect(await loadCreators()).toBeNull();
   });
 });
 

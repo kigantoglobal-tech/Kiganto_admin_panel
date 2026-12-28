@@ -260,7 +260,7 @@ async function openHome(
 async function home(page: Page) {
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { level: 1, name: "Home" }),
+    page.locator("[data-home-page]").getByRole("heading", { level: 1 }),
   ).toBeVisible();
   await expect(page.locator("[data-home-loading]")).toHaveCount(0);
   await expect(page.locator("[data-not-loaded]")).toHaveCount(0);
@@ -318,8 +318,8 @@ const MUST_SHOW: Readonly<Record<AppRole, readonly string[]>> = {
   finance: ["invoices-unpaid"],
   portal_admin: ["people-setup"],
 };
-/** docs/04 §3: roles whose home has no amount of money at all. */
-const NO_MONEY: readonly AppRole[] = [
+/** docs/04 §3: roles whose home has no fee, deal or invoice. */
+const NO_FEES: readonly AppRole[] = [
   "digital_marketing_head",
   "operations_head",
   "team_lead",
@@ -375,9 +375,18 @@ test.describe("F1 homes: every number and its list", () => {
             `${who.role} has ${tile}`,
           ).toBe(true);
 
-        const main = page.getByRole("main");
-        if (NO_MONEY.includes(who.role))
-          await expect(main).not.toContainText("₹");
+        // Ad spend stands on brand cards and in alerts, for whoever reads the accounts.
+        if (NO_FEES.includes(who.role))
+          expect(
+            await page.getByRole("main").evaluate((main) => {
+              const copy = main.cloneNode(true) as HTMLElement;
+              for (const part of copy.querySelectorAll(
+                '[data-home-section="brands"], [data-home-section="alerts"]',
+              ))
+                part.remove();
+              return copy.textContent;
+            }),
+          ).not.toContain("₹");
 
         // The first number that is not 0 opens a list with as many records.
         const first = shown.find((s) => Number(s.value) > 0);
@@ -415,10 +424,14 @@ test.describe("F1 homes: every number and its list", () => {
     try {
       const cards = page.locator('[data-home-section="units"] [data-unit]');
       await expect(cards).toHaveCount(4);
-      const value = async (key: string) =>
-        (await page
+      // Overdue tasks stand on the card and again in the table of the branches.
+      const value = async (key: string) => {
+        const all = await page
           .locator(`[data-count="${key}"]`)
-          .getAttribute("data-value")) ?? "";
+          .evaluateAll((els) => els.map((el) => el.getAttribute("data-value")));
+        expect(new Set(all).size, key).toBe(1);
+        return all[0] ?? "";
+      };
       for (const unit of ["agency", "studio", "ai_studio", "tech"]) {
         expect(await value(`unit-overdue:${unit}`), unit).toBe(
           sqlAs(
@@ -435,10 +448,19 @@ test.describe("F1 homes: every number and its list", () => {
           ),
         );
       }
-      for (const unit of ["agency", "studio", "ai_studio", "tech"])
+      // The card is the way to its branch.
+      for (const [unit, path] of [
+        ["agency", "/departments"],
+        ["studio", "/studio"],
+        ["ai_studio", "/ai"],
+        ["tech", "/tech"],
+      ])
         await expect(
-          page.locator(`[data-unit="${unit}"] [data-unit-kpi]`),
-        ).toHaveCount(3);
+          page
+            .locator(`[data-unit="${unit}"]`)
+            .getByRole("heading", { level: 3 })
+            .getByRole("link"),
+        ).toHaveAttribute("href", path);
       // The contract's fee is all on its Agency line; the Studio line has none of its own.
       await page.goto("/home/unit-revenue?key=studio");
       await expect(

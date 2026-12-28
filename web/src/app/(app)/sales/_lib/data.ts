@@ -98,14 +98,33 @@ async function namesOf(ids: readonly (string | null)[]): Promise<Names> {
   return names;
 }
 
-export type CallWindow = "today" | "tomorrow" | "week";
+async function serviceNamesOf(codes: readonly string[]): Promise<Names> {
+  if (codes.length === 0) return {};
+  const db = await createClient();
+  const { data } = await db
+    .from("services")
+    .select("code, name")
+    .in("code", [...new Set(codes)]);
+  return Object.fromEntries((data ?? []).map((row) => [row.code, row.name]));
+}
+
+/** "soon" is today and tomorrow, for the home: without earlier calls nobody recorded. */
+export type CallWindow = "today" | "tomorrow" | "week" | "soon";
 
 export interface PlannedCall {
   id: string;
   kind: EnumValue<"call_kind">;
   scheduled_at: string;
   owner_id: string | null;
-  deal: { id: string; code: string; company_name: string } | null;
+  deal: {
+    id: string;
+    code: string;
+    company_name: string;
+    /** The lead's owner. */
+    owner_id: string | null;
+    /** services.code. */
+    services_interested: string[] | null;
+  } | null;
 }
 
 const DAY = 86_400_000;
@@ -120,6 +139,7 @@ export function callWindow(
   const iso = (ms: number) => new Date(ms).toISOString();
   if (which === "tomorrow")
     return { from: iso(start + DAY), to: iso(start + 2 * DAY) };
+  if (which === "soon") return { from: iso(start), to: iso(start + 2 * DAY) };
   // Today and this week also hold earlier calls nobody has recorded yet.
   return { from: null, to: iso(start + (which === "today" ? 1 : 7) * DAY) };
 }
@@ -127,14 +147,20 @@ export function callWindow(
 export async function loadPlannedCalls(
   which: CallWindow,
   now: Date,
-): Promise<{ calls: PlannedCall[]; names: Names; cut: boolean } | null> {
+): Promise<{
+  calls: PlannedCall[];
+  names: Names;
+  /** The names of the services asked for, by code. */
+  services: Names;
+  cut: boolean;
+} | null> {
   await requireMe();
   const { from, to } = callWindow(which, now);
   const db = await createClient();
   let query = db
     .from("calls")
     .select(
-      "id, kind, scheduled_at, owner_id, deal:opportunities(id, code, company_name)",
+      "id, kind, scheduled_at, owner_id, deal:opportunities(id, code, company_name, owner_id, services_interested)",
     )
     .not("opportunity_id", "is", null)
     .in("status", ["scheduled", "rescheduled"])
@@ -148,11 +174,13 @@ export async function loadPlannedCalls(
   const calls = (data as unknown as PlannedCall[])
     .slice(0, CALLS_LIMIT)
     .reverse();
-  return {
-    calls,
-    names: await namesOf(calls.map((call) => call.owner_id)),
-    cut: data.length > CALLS_LIMIT,
-  };
+  const [names, services] = await Promise.all([
+    namesOf(
+      calls.flatMap((call) => [call.owner_id, call.deal?.owner_id ?? null]),
+    ),
+    serviceNamesOf(calls.flatMap((c) => c.deal?.services_interested ?? [])),
+  ]);
+  return { calls, names, services, cut: data.length > CALLS_LIMIT };
 }
 
 export interface Deal extends PipelineRow {

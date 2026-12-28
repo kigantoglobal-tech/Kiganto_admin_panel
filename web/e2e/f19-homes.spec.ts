@@ -271,7 +271,7 @@ async function openHome(
   link(who);
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { level: 1, name: "Home" }),
+    page.locator("[data-home-page]").getByRole("heading", { level: 1 }),
   ).toBeVisible();
   return page;
 }
@@ -343,7 +343,7 @@ test.describe("P1-T19 role homes", () => {
         if (who.layout === "admin") {
           // No business records for the Portal Admin (docs/04 §1).
           await expect(
-            page.locator('[data-home-section="team-updates"]'),
+            page.locator('[data-home-section="updates"]'),
           ).toHaveCount(0);
         }
         if (who.layout === "leadership") {
@@ -409,18 +409,19 @@ test.describe("P1-T19 role homes", () => {
         ),
       );
       await expect(
-        page.getByRole("heading", {
-          level: 2,
-          name: "Updates today, everyone",
-        }),
+        page.getByRole("heading", { level: 3, name: "Daily updates today" }),
       ).toBeVisible();
-      expect(await shown(page, "board-missing")).toBe(
-        sqlAs(
-          hr,
-          `select count(*) from public.daily_update_board(work.local_date(now()), work.local_date(now()))
-           where person_id <> '${hr.person}' and status = 'missing';`,
-        ),
+      const missing = sqlAs(
+        hr,
+        `select count(*) from public.daily_update_board(work.local_date(now()), work.local_date(now()))
+         where person_id <> '${hr.person}' and status = 'missing';`,
       );
+      // A part that is 0 is left out of its line.
+      if (missing === "0")
+        await expect(page.locator('[data-count="board:missing"]')).toHaveCount(
+          0,
+        );
+      else expect(await shown(page, "board:missing")).toBe(missing);
       // Two weeks here and no update: whatever day of the week it is, some are missing.
       expect(Number(await shown(page, "board-missing-7d"))).toBeGreaterThan(0);
       // Whoever was added and never signed in is among them (user decision, 2026-12-27).
@@ -438,6 +439,79 @@ test.describe("P1-T19 role homes", () => {
       await page.context().close();
       unlink(hr);
       removeLongHere();
+    }
+  });
+
+  test("/departments: a Team Lead has their own with its people, a head theirs side by side, HR none", async ({
+    browser,
+    request,
+  }) => {
+    const lead = byRole("team_lead");
+    const page = await openHome(browser, request, lead);
+    try {
+      // Whoever leads a department is named on it (departments.lead_person_id), not by their role.
+      const own = sqlAs(
+        lead,
+        "select string_agg(name, ', ') from public.departments_overview();",
+      );
+      await page.goto("/departments");
+      await expect(
+        page.getByRole("heading", { level: 1 }).filter({ visible: true }),
+      ).toHaveText(
+        own === "" || own.includes(", ")
+          ? "Your departments"
+          : `${own} department`,
+      );
+      await expectNoAxeViolations(page, "/departments of a Team Lead");
+    } finally {
+      await page.context().close();
+      unlink(lead);
+    }
+
+    const head = byRole("digital_marketing_head");
+    const heads = await openHome(browser, request, head);
+    try {
+      const counted = sqlAs(
+        head,
+        "select string_agg(code || ' ' || overdue, ',') from public.departments_overview();",
+      );
+      expect(counted).toContain("seo ");
+      await heads.goto("/departments");
+      const rows = heads.locator("[data-department]").filter({ visible: true });
+      await expect(rows).toHaveCount(counted.split(",").length);
+      expect(
+        (
+          await rows.evaluateAll((all) =>
+            all.map(
+              (row) =>
+                `${row.getAttribute("data-department")} ${row.querySelector('[data-l="Overdue"]')?.textContent}`,
+            ),
+          )
+        ).join(","),
+      ).toBe(counted);
+      await heads.setViewportSize({ width: 375, height: 800 });
+      expect(
+        await heads.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+      ).toBe(true);
+      await expectNoAxeViolations(heads, "/departments at 375 px");
+    } finally {
+      await heads.context().close();
+      unlink(head);
+    }
+
+    const hr = byRole("hr");
+    const none = await openHome(browser, request, hr);
+    try {
+      await none.goto("/departments");
+      await expect(
+        none.getByRole("heading", { name: "You do not have access to this" }),
+      ).toBeVisible();
+      await expect(none.locator("[data-department]")).toHaveCount(0);
+    } finally {
+      await none.context().close();
+      unlink(hr);
     }
   });
 });

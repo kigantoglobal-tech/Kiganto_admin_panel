@@ -1,14 +1,13 @@
 import { requireMe } from "@/lib/auth/require-me";
-import { daysWaiting } from "./model";
+import { daysWaiting, type HomeContext } from "./model";
 import {
-  HomeSection,
   CountTile,
+  HomeSection,
   NotLoaded,
   RecordRows,
   TileRow,
 } from "./parts";
 import { loadSection, type TileAnswer, type TileNumbers } from "./data";
-import type { HomeContext } from "./sections";
 import {
   amountText,
   keyWords,
@@ -41,60 +40,26 @@ export function tileNote(
   return parts.length > 0 ? parts.join(", ") : null;
 }
 
-/** The numbers of one tile: one for each of its parts, or the whole. */
-function Numbers({
-  tile,
-  answer,
-  now,
-}: {
-  tile: TileId;
-  answer: TileAnswer;
-  now: Date;
-}) {
-  const words = wordsOf(tile);
-  if (!words.keys)
-    return (
-      <CountTile
-        label={words.title}
-        value={answer.n}
-        href={tileHref(tile)}
-        countKey={tile}
-        tone="attention"
-        note={tileNote(tile, answer, now)}
-      />
-    );
-  // Every part the tile knows, and any it does not know yet (a new enum value), so nothing counted is left out.
-  const keys = [
-    ...Object.keys(words.keys),
-    ...Object.keys(answer.keys).filter((key) => !(key in words.keys!)),
-  ];
-  // What waits for a decision has a dozen kinds: only those that wait.
-  const shown =
-    tile === "approvals" || tile === "changes"
-      ? keys.filter((key) => (answer.keys[key]?.n ?? 0) > 0)
-      : keys;
-  return shown.map((key) => {
-    const { label, tone } = keyWords(tile, key);
+/** The parts of a tile that are not 0, in order; one it does not know yet (a new enum value) too, so nothing counted is left out. */
+export function partsOf(
+  tile: TileId,
+  answer: TileAnswer,
+): { key: string; value: TileNumbers }[] {
+  const known = Object.keys(wordsOf(tile).keys ?? {});
+  return [
+    ...known,
+    ...Object.keys(answer.keys).filter((key) => !known.includes(key)),
+  ].flatMap((key) => {
     const value = answer.keys[key];
-    return (
-      <CountTile
-        key={key}
-        label={label}
-        value={value?.n ?? 0}
-        href={tileHref(tile, key)}
-        countKey={`${tile}:${key}`}
-        tone={tone}
-        note={value ? tileNote(tile, value, now) : null}
-      />
-    );
+    return value && value.n > 0 ? [{ key, value }] : [];
   });
 }
 
 /**
- * One section of a home (P4-T10): the numbers of its tiles, each opening the
- * list of exactly those records, and the first rows of one list. One call to
- * the database, which answers only the tiles of the person's role; a section
- * without any is left out.
+ * A section that stands in full (P4-T10): what waits for the person's
+ * decision, a number for each kind, and the first records. Every other
+ * section is a line of MoreForYou. One call to the database, which answers
+ * only the numbers of the person's role; without any it is left out.
  */
 export async function TileSection({
   ctx,
@@ -105,26 +70,24 @@ export async function TileSection({
 }) {
   await requireMe();
   const words = sectionOf(id);
-  const answer = await loadSection(
-    words.tiles,
-    words.list ? { tile: words.list, key: words.listKey } : undefined,
-  );
-  if (!answer) {
-    if (words.onlyWhenSome) return null;
-    return (
+  const [tile] = words.tiles;
+  const answer = await loadSection([tile], { tile });
+  if (!answer)
+    return words.onlyWhenSome ? null : (
       <HomeSection id={id} title={words.title}>
         <NotLoaded what="These numbers" />
       </HomeSection>
     );
-  }
-  const answered = words.tiles.flatMap((tile) => {
-    const numbers = answer.tiles[tile];
-    return numbers ? [{ tile, numbers }] : [];
-  });
-  const total = answered.reduce((sum, { numbers }) => sum + numbers.n, 0);
-  const parted = answered.filter(({ tile }) => wordsOf(tile).keys);
-  const plain = answered.filter(({ tile }) => !wordsOf(tile).keys);
-  if (answered.length === 0 || (total === 0 && words.onlyWhenSome)) return null;
+  const numbers = answer.tiles[tile];
+  if (!numbers || (numbers.n === 0 && words.onlyWhenSome)) return null;
+  if (numbers.n === 0)
+    return (
+      <HomeSection id={id} title={words.title}>
+        <p className="text-muted-foreground text-[13px]" data-empty={id}>
+          {words.empty}
+        </p>
+      </HomeSection>
+    );
   return (
     <HomeSection
       id={id}
@@ -132,50 +95,30 @@ export async function TileSection({
       description={words.description}
       card={false}
     >
-      {total === 0 ? (
-        <p className="text-muted-foreground text-sm" data-empty={id}>
-          {words.empty}
-        </p>
-      ) : (
-        <>
-          {plain.length > 0 ? (
-            <TileRow label={words.title}>
-              {plain.map(({ tile, numbers }) => (
-                <Numbers
-                  key={tile}
-                  tile={tile}
-                  answer={numbers}
-                  now={ctx.now}
-                />
-              ))}
-            </TileRow>
-          ) : null}
-          {parted.map(({ tile, numbers }) => (
-            <div key={tile} className="flex flex-col gap-1.5">
-              {/* A section of one tile already has its name. */}
-              {answered.length > 1 ? (
-                <h3 className="text-sm font-medium">{wordsOf(tile).title}</h3>
-              ) : null}
-              {numbers.n === 0 ? (
-                <p className="text-muted-foreground text-sm">None.</p>
-              ) : (
-                <TileRow label={wordsOf(tile).title}>
-                  <Numbers tile={tile} answer={numbers} now={ctx.now} />
-                </TileRow>
-              )}
-            </div>
-          ))}
-        </>
-      )}
-      {words.list && answer.rows.length > 0 ? (
+      <TileRow label={words.title}>
+        {partsOf(tile, numbers).map(({ key, value }) => {
+          const { label, tone } = keyWords(tile, key);
+          return (
+            <CountTile
+              key={key}
+              label={label}
+              value={value.n}
+              href={tileHref(tile, key)}
+              countKey={`${tile}:${key}`}
+              tone={tone}
+              note={tileNote(tile, value, ctx.now)}
+            />
+          );
+        })}
+      </TileRow>
+      {answer.rows.length > 0 ? (
         <div className="flex flex-col gap-1.5">
           <h3 className="text-sm font-medium">{words.listTitle}</h3>
           <RecordRows
-            tile={words.list}
+            tile={tile}
             rows={answer.rows}
             now={ctx.now}
             label={`${words.title}: ${words.listTitle?.toLowerCase()}`}
-            showKey={!words.listKey}
           />
         </div>
       ) : null}

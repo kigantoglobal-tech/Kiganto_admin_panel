@@ -267,7 +267,12 @@ function Drawing({
               />
             ))}
           </div>
-          <div className="relative flex gap-0.5">
+          <div
+            className={cn(
+              "relative flex",
+              series && !dense ? "gap-1.5 sm:gap-3" : "gap-0.5",
+            )}
+          >
             {columns.map((c) => (
               <div
                 key={c.key}
@@ -286,7 +291,7 @@ function Drawing({
                       data-height=""
                       className={cn(
                         "flex min-h-0.5 w-full flex-col-reverse gap-0.5",
-                        dense ? "max-w-6" : "max-w-12",
+                        dense ? "max-w-6" : "max-w-24",
                       )}
                       style={{ height: height(c.total) }}
                     >

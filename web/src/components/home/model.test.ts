@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { APP_ROLES } from "@/lib/enums";
+import { meFor } from "@/components/layout/testing";
+import { APP_ROLES, type AppRole } from "@/lib/enums";
 import {
   alertHref,
-  countBySeverity,
-  countTasks,
+  dayWords,
   HOME_PAGE_PATTERN,
   homeLayoutFor,
-  istDayEnd,
-  nextTasks,
-  sortAlerts,
+  homeLede,
+  homeTitle,
+  updateWords,
 } from "./model";
 
 describe("homeLayoutFor (role_profiles.home_page)", () => {
@@ -50,67 +50,62 @@ describe("homeLayoutFor (role_profiles.home_page)", () => {
   });
 });
 
-describe("countTasks", () => {
-  const now = new Date("2026-12-24T06:30:00Z"); // 12:00 IST
-  const today = "2026-12-24";
-  const rows = [
-    { status: "assigned", due_at: "2026-12-23T13:00:00Z" }, // overdue
-    { status: "submitted", due_at: "2026-12-22T13:00:00Z" }, // overdue and waiting approval
-    { status: "in_progress", due_at: "2026-12-24T13:00:00Z" }, // 18:30 IST today
-    { status: "under_review", due_at: "2026-12-26T13:00:00Z" }, // waiting approval
-    { status: "blocked", due_at: "2026-12-24T18:29:59Z" }, // 23:59:59 IST, still today
-    { status: "acknowledged", due_at: "2026-12-24T18:30:00Z" }, // midnight IST: tomorrow
-    { status: "approved", due_at: "2026-12-01T13:00:00Z" }, // finished
-    { status: "closed", due_at: "2026-12-01T13:00:00Z" },
-    { status: "cancelled", due_at: "2026-12-01T13:00:00Z" },
-  ];
+describe("the top of the page", () => {
+  const me = (role: AppRole, department: string | null = null) =>
+    meFor(role, department);
 
-  it("counts open, overdue, due later today, due later this week and waiting for approval", () => {
-    expect(countTasks(rows, now, today)).toEqual({
-      open: 6,
-      overdue: 2,
-      dueToday: 2,
-      dueWeek: 2,
-      waitingApproval: 2,
-    });
+  it("names the company, the role, or the role and its department", () => {
+    expect(homeTitle(me("founder"))).toBe("Company today");
+    expect(homeTitle(me("business_head"))).toBe("Company today");
+    expect(homeTitle(me("hr", "HR"))).toBe("HR");
+    expect(homeTitle(me("employee", "Studio"))).toBe("Employee · Studio");
+    expect(homeTitle(me("team_lead"))).toBe("Team Lead");
+    expect(homeTitle(me("portal_admin"))).toBe("Access administration");
   });
 
-  it("ends the IST day at 18:30 UTC", () => {
-    expect(istDayEnd("2026-12-24").toISOString()).toBe(
-      "2026-12-24T18:30:00.000Z",
+  it("says what each role sees, and never a number it does not know", () => {
+    for (const role of APP_ROLES) {
+      expect(homeLede(me(role, "SEO"))).toMatch(/^[A-Z].*\.$/);
+      expect(homeLede(me(role, "SEO"))).not.toMatch(/\d/);
+    }
+    expect(homeLede(me("employee", "SEO"), 1)).toBe(
+      "Your own tasks and the 1 brand you are assigned to in SEO.",
     );
-  });
-
-  it("lists open tasks nearest due first", () => {
-    expect(nextTasks(rows, 3).map((r) => r.status)).toEqual([
-      "submitted",
-      "assigned",
-      "in_progress",
-    ]);
+    expect(homeLede(me("employee", "SEO"), 0)).toBe(
+      homeLede(me("employee", "SEO")),
+    );
   });
 });
 
-describe("alerts", () => {
-  it("counts by severity and ignores unknown values", () => {
-    expect(
-      countBySeverity([
-        { severity: "high" },
-        { severity: "high" },
-        { severity: "low" },
-        { severity: "weird" },
-      ]),
-    ).toEqual({ critical: 0, high: 2, medium: 0, low: 1 });
+describe("days in words, in India", () => {
+  const now = new Date("2026-12-28T19:00:00Z"); // 29 Dec, 00:30 in India
+  it.each([
+    ["2026-12-28T18:29:00Z", "Yesterday"],
+    ["2026-12-28T18:31:00Z", "Today"],
+    ["2026-12-30", "Tomorrow"],
+    ["2026-12-31", "Thu 31 Dec"],
+    ["2026-12-16", "13 days ago"],
+    ["2026-12-15", "Tue 15 Dec"],
+  ])("%s is %s", (at, words) => {
+    expect(dayWords(at, now)).toBe(words);
   });
+});
 
-  it("sorts highest severity first, then oldest", () => {
-    const sorted = sortAlerts([
-      { id: "a", severity: "low", first_seen_at: "2026-12-01T00:00:00Z" },
-      { id: "b", severity: "critical", first_seen_at: "2026-12-03T00:00:00Z" },
-      { id: "c", severity: "critical", first_seen_at: "2026-12-02T00:00:00Z" },
-    ]);
-    expect(sorted.map((a) => a.id)).toEqual(["c", "b", "a"]);
+describe("the daily update of somebody", () => {
+  it("is red only when it is missing, and says when it is not shown", () => {
+    expect(updateWords("missing")).toEqual({
+      text: "Update not submitted",
+      late: true,
+    });
+    expect(updateWords("not_shown")).toEqual({
+      text: "Not shown to you",
+      late: false,
+    });
+    expect(updateWords(null).text).toBe("No lead yet");
   });
+});
 
+describe("the address of an alert", () => {
   it.each([
     ["/tasks/KG-1001", null, "/tasks/KG-1001"],
     ["/updates", "view=team", "/updates?view=team"],

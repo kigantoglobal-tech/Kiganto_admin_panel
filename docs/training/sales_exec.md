@@ -2,7 +2,7 @@
 
 Read [For everyone](everyone.md) first. You see your own leads and deals.
 
-**Your Overview:** **My tasks**, **Today's update**, **My open alerts**, **My leads and follow-ups** (your leads, follow-ups due, your calls, proposals waiting), **Remarks and meetings**, **My blockers**, **Handoffs waiting**, **Your KPIs**.
+**Your Overview:** your numbers, **Alerts**, **Calls today and tomorrow**, **My work, soonest first**, **Coming up** and your scorecard. Below, **More for you**: **My leads and deals**, **Follow-ups due**, **My calls**, **Proposals waiting for the client**, blockers and handoffs.
 
 ## Every day
 

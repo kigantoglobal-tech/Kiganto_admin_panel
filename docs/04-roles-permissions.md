@@ -27,20 +27,19 @@ A person has one role. Extra reach comes from `access_grants` (unit, department,
 
 What each number counts is in `private.home_facts`, and which role has it in `private.home_tiles()` (note ¹⁷).
 
-| Role | Home shows |
+Every home has the blocks of the prototype in its order (P5 L4, 2026-12-28; `components/home/WorkHome.tsx`): a title and one sentence on what the person sees, **Get started** as one line while a step is open, the line "daily update not submitted" while it is due, and the figures. Then, each only when the database gives the person something of it:
+
+| Role | Blocks, from top to bottom |
 |---|---|
-| Founder, Business Head | Symmetric four-unit grid (Kiganto Agency, Studio, AI, Tech): a few KPIs with the way to the unit's scorecard, health of its client brands, overdue tasks, alerts by severity, pipeline, monthly fees booked. Below: what waits for my decision, by kind; what changed in the last 7 days; work across the company; decisions past their date; weekly summaries |
-| Digital Marketing Head | Agency departments side by side, Agency brands by health, ad spend against cap today, reports due |
-| Operations Head | Delivery board across the four units: overdue, blockers by age, handoffs waiting, weekly summaries status |
-| Head of Sales | Pipeline by stage with days in stage, calls this week without owner, proposals waiting, SOWs not signed, invoices not sent |
-| Sales executive, Sales Ops | My leads and follow-ups today; routing queue (Sales Ops) |
-| Account Manager | My brands with health, this month's deliverables, client issues, reports due, renewals |
-| Team Lead | My team's work: overdue, reviews waiting, blockers, today's updates (submitted or missing), capacity |
-| Employee | My tasks today and this week, remarks assigned to me, my daily update, my meetings |
-| HR | People changes, joiners, leave waiting, HR requests, appraisal progress |
-| Talent | Requisitions and pipeline |
-| Finance | Invoices to send, unpaid, payments received |
-| Portal Admin | Integration health, sync runs, imports, people who never signed in or have no department (a user without a role cannot exist: `people.role` is required) |
+| Founder, Business Head | "Company today": the four branches (people, monthly fees, brands, overdue tasks), monthly fees by branch of six months beside the alerts, pitch next, sales calls today and tomorrow |
+| Digital Marketing Head, Operations Head, Team Lead, Head of Sales, Sales Ops, Account Manager, Employee | Brands with a button to every account (12 for an Employee or Account Manager, else 6), alerts. Whoever works in sales: calls today and tomorrow |
+| Sales executive, HR, Talent, Finance | Alerts; the Sales executive also calls. No brands |
+| All of these, then | Needs attention first (who leads work) or my work, beside the next meetings; decisions required or raised; what waits for my decision; department gaps (Founder, Business Head and the two heads); the scorecard, without a heading when a role has no KPI |
+| Portal Admin | "Access administration": people who never signed in beside the newest changes of the audit log, alerts, scorecard |
+
+Last, **More for you**: what the prototype does not have, one line for each matter with only the parts that are not 0. Which lines a role has: `ROLE_SECTIONS` in `components/home/tiles.ts`. The Founder and the Business Head also have the branches side by side there (alerts, brands by health, pipeline, the way to the scorecard), the two heads their departments. A user without a role cannot exist: `people.role` is required.
+
+`role_profiles.home_page` chooses the layout. It never widens anything: a role pointed at another layout gets the blocks the database answers for the role.
 
 **The figures and blocks of the prototype** (P5 L3, 2026-12-28; `20261228030000_50_home_figures`, `20261228031000_50_home_blocks`). No right is widened: they read as the person (RLS), and a part the role does not read is left out, not shown as 0.
 

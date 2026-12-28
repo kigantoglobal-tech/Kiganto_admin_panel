@@ -2,7 +2,7 @@
 
 Read [For everyone](everyone.md) first. You keep the panel running: connections, sign-in, files. You see no clients, deals or work, on purpose, and you write no daily update. Your big book is [the runbook](../runbook.md).
 
-**Your Overview:** **My tasks**, **My open alerts**, **Portal tools** (**Integration health**, **Sync runs**, **Open imports**), **People to set up** (never signed in, or without a department).
+**Your Overview:** **Access administration**: people with a sign-in, **Never signed in**, the connections, **Recent changes** (from the audit log) and **Alerts**. Below, **More for you**: **Sync runs**, **Open imports**, **People to set up** (also without a department) and your own tasks.
 
 ## Every day, two minutes
 

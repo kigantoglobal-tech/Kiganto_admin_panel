@@ -158,7 +158,8 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | Route | Page | Roles |
 |---|---|---|
 | `/login` | Google sign-in; domain error message | all |
-| `/` | Role home (04 §2): sections that load on their own; every number opens its list | all |
+| `/` | Role home (04 §2): the prototype's blocks in its order, each loading on its own; what it does not have stands last, one line each; every number opens its list | all |
+| `/departments` | The departments of my scope: lead, open, overdue, blocked, the lead's last update, health (overdue and blocked together: 3 or more red, 1 or 2 amber); for up to four of them, and for a Team Lead, the people too | Founder, BH, DMH, Operations Head, TL |
 | `/home/[tile]` | The records behind a number of the home: `?key=` one part of it (a severity, a stage, a unit), `?from=` a later page. 25 at a time, what waits longest first, with the total | whoever has the number |
 | `/inbox` | Inbox: conversation list, chat and details, like a messenger (03 §4) | all |
 | `/brands` | Brand list: health, AM, services, this month's delivery, alerts, badges | scoped |

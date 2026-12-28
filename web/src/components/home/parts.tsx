@@ -3,16 +3,12 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Figure, Figures } from "@/components/data/Figures";
 import { Section } from "@/components/data/Section";
-import { StatusChip } from "@/components/data/StatusChip";
-import { AlertLink } from "@/components/alerts/AlertLink";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
-import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
-import type { AlertBadgeCount } from "@/app/(app)/tasks/_shared/alert-badges";
+import { buttonVariants } from "@/components/ui/button";
 import { humanizeEnumValue } from "@/lib/enums";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { HomeAlertRow, HomeRecord, HomeTaskRow } from "./data";
-import { alertHref, isFinishedTask } from "./model";
+import type { HomeRecord } from "./data";
 import {
   amountText,
   hasRemarks,
@@ -41,7 +37,8 @@ export function HomeSection({
   id: string;
   title: string;
   description?: ReactNode;
-  seeAll?: { href: string; label: string };
+  /** `button`: as a small button, else as a link. */
+  seeAll?: { href: string; label: string; button?: boolean };
   children: ReactNode;
   /** false: what is inside brings its own card (the figures, a list of rows). */
   card?: boolean;
@@ -60,7 +57,11 @@ export function HomeSection({
         seeAll ? (
           <Link
             href={seeAll.href}
-            className="text-link text-sm underline-offset-4 hover:underline focus-visible:underline"
+            className={
+              seeAll.button
+                ? buttonVariants({ variant: "outline", size: "sm" })
+                : "text-link text-sm underline-offset-4 hover:underline focus-visible:underline"
+            }
           >
             {seeAll.label}
           </Link>
@@ -118,121 +119,6 @@ function RowList({ label, children }: { label: string; children: ReactNode }) {
     >
       {children}
     </ul>
-  );
-}
-
-export function taskLabel(row: Pick<HomeTaskRow, "key" | "title">): string {
-  return `${row.key} · ${row.title}`;
-}
-
-export function TaskRows({
-  rows,
-  alerts,
-  now,
-  label,
-  showAssignee = false,
-}: {
-  rows: HomeTaskRow[];
-  alerts: Map<string, AlertBadgeCount>;
-  now: Date;
-  label: string;
-  showAssignee?: boolean;
-}) {
-  return (
-    <RowList label={label}>
-      {rows.map((row) => {
-        const overdue =
-          !isFinishedTask(row.status) &&
-          new Date(row.due_at).getTime() < now.getTime();
-        return (
-          <li
-            key={row.id}
-            data-task={row.key}
-            className="group/badge flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm"
-          >
-            <Link
-              href={`/tasks/${encodeURIComponent(row.key)}`}
-              className="text-link min-w-0 flex-1 truncate font-medium underline-offset-4 hover:underline"
-            >
-              {taskLabel(row)}
-            </Link>
-            <StatusChip enumName="task_status" value={row.status} />
-            <span
-              className={cn(
-                "text-muted-foreground text-xs",
-                overdue && "text-status-critical font-medium",
-              )}
-            >
-              {overdue ? "Overdue, was due " : "Due "}
-              {formatDateTime(row.due_at, { now })}
-            </span>
-            {showAssignee ? (
-              <span className="text-muted-foreground text-xs">
-                {row.assignee ?? "No assignee you can see"}
-              </span>
-            ) : null}
-            <span className="inline-flex items-center gap-1">
-              <ThreadBadge
-                recordType="task"
-                recordId={row.id}
-                label={taskLabel(row)}
-                startPageKey="tasks"
-                goTo={`/tasks/${encodeURIComponent(row.key)}`}
-              />
-              <AlertBadge label={row.key} count={alerts.get(row.id)} />
-            </span>
-          </li>
-        );
-      })}
-    </RowList>
-  );
-}
-
-export function AlertRows({
-  rows,
-  now,
-  label,
-}: {
-  rows: HomeAlertRow[];
-  now: Date;
-  label: string;
-}) {
-  return (
-    <RowList label={label}>
-      {rows.map((row) => (
-        <li
-          key={row.id}
-          data-alert={row.id}
-          className="group/badge flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm"
-        >
-          <StatusChip enumName="severity" value={row.severity} />
-          <AlertLink
-            alertId={row.id}
-            href={alertHref(row.link_path, row.link_query)}
-            className="text-link min-w-0 flex-1 underline-offset-4 hover:underline"
-          >
-            <span className="font-medium">{row.title}</span>
-            <span className="text-muted-foreground block text-xs">
-              {row.detail}
-            </span>
-          </AlertLink>
-          {row.state !== "open" ? (
-            <StatusChip enumName="alert_state" value={row.state} />
-          ) : null}
-          <span className="text-muted-foreground text-xs">
-            Raised {formatDateTime(row.first_seen_at, { now })}
-          </span>
-          <ThreadBadge
-            recordType="alert"
-            recordId={row.id}
-            label={`Alert: ${row.title}`}
-            startPageKey="home"
-            goTo={alertHref(row.link_path, row.link_query)}
-            place="Alerts"
-          />
-        </li>
-      ))}
-    </RowList>
   );
 }
 
@@ -335,5 +221,3 @@ export function RecordRows({
     </RowList>
   );
 }
-
-export { RowList };

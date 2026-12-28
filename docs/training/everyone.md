@@ -5,7 +5,7 @@ Kiganto OS runs in the browser, on a computer or a phone. You need nothing but y
 ## Sign in
 
 1. Open the panel's address and click **Sign in with Google**. Choose your **company** account.
-2. The first time, **Overview** shows **Get started**: a few steps, each with a day. Do one, then **Mark done**. Some tick themselves. Finish them in the first two days: three working days after you signed in, at 10:00, an alert comes for whatever is open, "Get-started steps not done".
+2. The first time, **Overview** shows **Get started**, one line at the top: **Show the steps** opens a few steps, each with a day. Do one, then **Mark done**. Some tick themselves. Finish them in the first two days: three working days after you signed in, at 10:00, an alert comes for whatever is open, "Get-started steps not done".
 
 "This account cannot sign in to Kiganto OS": wrong Google account, or HR has not added you yet. Ask HR. To leave: the button with your initials, top right, **Sign out**.
 
@@ -52,7 +52,7 @@ An alert means: something is late or wrong, and you can fix it. It opens in a wi
 
 Everyone but the Founder, the Business Head and the Portal Admin, on each working day, once, at the latest at **6:30 pm** (reminder at 12:30 pm). It begins on the first working day after HR added you, **also when you have not signed in yet**: then it counts as missing, and in the first week the reminder comes by email.
 
-**Daily update**, or **Write today's update** on Overview. Fill **Completed**, **In progress**, **Pending** and **Tomorrow**; tick **No blocker** or say what blocks you. **Submit update**. **Keep as draft** does not count as submitted. **Time per task or client** is optional: tap a task you worked on, or **Add a line**, and give the hours, for example 1.5. Your managers read the update; HR sees only whether it came; a client's Account Manager sees only the lines of that client. On leave and on holidays nothing is due.
+**Daily update**, or **Write update** on Overview. Fill **Completed**, **In progress**, **Pending** and **Tomorrow**; tick **No blocker** or say what blocks you. **Submit update**. **Keep as draft** does not count as submitted. **Time per task or client** is optional: tap a task you worked on, or **Add a line**, and give the hours, for example 1.5. Your managers read the update; HR sees only whether it came; a client's Account Manager sees only the lines of that client. On leave and on holidays nothing is due.
 
 ## Phone notifications
 

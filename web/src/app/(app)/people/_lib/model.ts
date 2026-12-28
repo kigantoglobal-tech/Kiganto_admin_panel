@@ -58,6 +58,24 @@ export function filterDirectory(
   });
 }
 
+/** How many people work in each unit now; a unit nobody is in counts 0. */
+export function headcount(
+  rows: readonly Pick<DirectoryRow, "status" | "unit">[],
+  units: readonly Place[],
+): { id: string; name: string; people: number }[] {
+  const here = rows.filter((r) => r.status !== "exited");
+  const lost = here.filter((r) => !units.some((u) => u.id === r.unit?.id));
+  return [
+    ...units.map((u) => ({
+      ...u,
+      people: here.filter((r) => r.unit?.id === u.id).length,
+    })),
+    ...(lost.length > 0
+      ? [{ id: "none", name: "Unit not recorded", people: lost.length }]
+      : []),
+  ];
+}
+
 /** Roles that may list people who have left (UI only). */
 export function seesLeavers(role: AppRole): boolean {
   return keepsRecords(role);

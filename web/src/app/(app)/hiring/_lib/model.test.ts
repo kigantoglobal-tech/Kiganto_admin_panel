@@ -1,15 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { ENUM_VALUES, enumLabel } from "@/lib/enums";
+import { type AppRole, ENUM_VALUES, enumLabel } from "@/lib/enums";
 import {
   fromCapacity,
-  inProcess,
+  FUNNEL,
   type Interview,
   interviewWord,
   isMine,
   isOut,
   lastChange,
   moveNeeds,
+  nextStep,
+  openFor,
   owesFeedback,
+  type RequisitionStatus,
+  type Stage,
   STEPS,
   stageAge,
 } from "./model";
@@ -76,9 +80,6 @@ describe("stages", () => {
     });
     expect(moveNeeds("joined", "accepted").day).toBeNull();
     expect(moveNeeds("offer", "interview").day).toBeNull();
-  });
-  it("counts who is in process: not who joined or is out", () => {
-    expect(inProcess(["sourced", "offer", "joined", "rejected"])).toBe(2);
   });
   it("says how long, by Indian days", () => {
     const now = new Date(NOW);
@@ -203,4 +204,67 @@ describe("forms", () => {
       }),
     ).toBe("The change could not be saved. Try again in a moment.");
   });
+});
+
+describe("the next step in a list", () => {
+  const at = (stage: Stage, status: RequisitionStatus = "open") => ({
+    stage,
+    cleared_at: null,
+    requisition: { id: "r", role_title: "Editor", status },
+  });
+  const steps = (role: AppRole, status?: RequisitionStatus) =>
+    STEPS.map((stage) => nextStep(role, at(stage, status))?.to ?? null);
+
+  // As private.next_stages has it (20261226070000_31_hiring.sql), the way forward only.
+  it.each<[AppRole, (Stage | null)[]]>([
+    ["founder", [...STEPS.slice(1), null]],
+    ["business_head", [...STEPS.slice(1), null]],
+    ["talent", [...STEPS.slice(1, 7), null, null]],
+    ["team_lead", [...STEPS.slice(1, 5), null, null, null, null]],
+    ["hr", [null, null, null, null, null, "accepted", "joined", null]],
+    ["employee", STEPS.map(() => null)],
+  ])("%s", (role, expected) => {
+    expect(steps(role)).toEqual(expected);
+  });
+
+  it("on hold or filled: only an answer and a joining go on; cancelled: only a joining", () => {
+    const late = [null, null, null, null, null, "accepted", "joined", null];
+    expect(steps("founder", "on_hold")).toEqual(late);
+    expect(steps("founder", "filled")).toEqual(late);
+    expect(steps("founder", "cancelled")).toEqual([
+      ...STEPS.slice(1, 7).map(() => null),
+      "joined",
+      null,
+    ]);
+  });
+
+  it("none for who is out or cleared, and a step with a day asks for it", () => {
+    expect(nextStep("founder", at("rejected"))).toBeNull();
+    expect(
+      nextStep("founder", { ...at("sourced"), cleared_at: "2027-01-01" }),
+    ).toBeNull();
+    expect(
+      STEPS.map((stage) => nextStep("founder", at(stage))?.asks ?? null),
+    ).toEqual([false, false, false, true, true, true, true, null]);
+  });
+});
+
+it("every step stands in one column of the funnel, and nobody who is out", () => {
+  expect(FUNNEL.flatMap((column) => column.stages)).toEqual(STEPS);
+});
+
+it("open for: from the approval to the closing, or to now", () => {
+  const now = new Date("2027-01-10T06:00:00Z");
+  const r = {
+    status: "open" as RequisitionStatus,
+    approved_at: "2027-01-02T06:00:00Z" as string | null,
+    closed_at: null as string | null,
+  };
+  expect(openFor(r, now)).toBe("8 days");
+  expect(
+    openFor({ ...r, status: "filled", closed_at: "2027-01-03T06:00:00Z" }, now),
+  ).toBe("1 day");
+  expect(openFor({ ...r, status: "draft", approved_at: null }, now)).toBe(
+    "Not approved yet",
+  );
 });

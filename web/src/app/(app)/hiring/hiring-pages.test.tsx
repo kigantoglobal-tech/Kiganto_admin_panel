@@ -23,8 +23,8 @@ vi.mock("next/navigation", () => ({
   redirect: vi.fn(),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-vi.mock("@/components/threads/PageRemarksBar", () => ({
-  PageRemarksBar: ({ pageKey }: { pageKey: string }) => (
+vi.mock("@/components/layout/PageBar", () => ({
+  PageBar: ({ pageKey }: { pageKey: string }) => (
     <span data-page-remarks={pageKey} />
   ),
 }));
@@ -218,10 +218,77 @@ describe("who opens what", () => {
 });
 
 describe("requisitions", () => {
+  it("counts the people at each step, and lists them below with their next step", async () => {
+    tables.requisitions = [
+      requisition({
+        department: { id: DEPT, name: "Social media", lead: who("x", "Omar") },
+        candidates: [
+          "sourced",
+          "screened",
+          "screened",
+          "submitted",
+          "accepted",
+          "joined",
+          "rejected",
+        ].map((stage) => ({ stage })),
+      }),
+    ];
+    tables.candidates = [
+      candidate({ id: "c1", name: "Asha T407", stage: "sourced" }),
+      candidate({ id: "c2", name: "Ravi T407", stage: "submitted" }),
+      candidate({
+        id: "c3",
+        name: "Done T407",
+        stage: "joined",
+        requisition: { id: "r2", role_title: "Old", status: "filled" },
+      }),
+    ];
+    as("talent");
+    const { container } = await show(hiring());
+    const row = container.querySelector(`[data-requisition="${REQ}"]`);
+    expect(
+      [...(row?.querySelectorAll("[data-num]") ?? [])].map((td) => [
+        td.getAttribute("data-l"),
+        td.textContent,
+      ]),
+    ).toEqual([
+      ["Sourced", "3"],
+      ["Shortlisted", "1"],
+      ["Interview", "0"],
+      ["Offer", "1"],
+      ["Joined", "1"],
+    ]);
+    expect(row).toHaveTextContent("Omar T.");
+    expect(row).toHaveTextContent("raised by Isha T.");
+    const table = within(
+      screen.getByRole("table", { name: "Candidates and their stage" }),
+    );
+    // A step that asks for nothing is done here, from the stage that is shown.
+    const move = table.getByRole("button", {
+      name: "Move to Screened, Asha T407",
+    });
+    expect(move.closest("form")).toHaveFormValues({
+      id: "c1",
+      version: "sourced",
+    });
+    // A step with a day is done on the candidate's page.
+    expect(
+      table.getByRole("link", { name: "Move to Interview, Ravi T407" }),
+    ).toHaveAttribute("href", "/hiring/candidates/c2#candidate-next");
+    // Joined on a closed requisition: done, so not listed here.
+    expect(table.queryByText("Done T407")).toBeNull();
+    expect(container.innerHTML).not.toContain(EMAIL);
+    cleanup();
+    as("hr");
+    await show(hiring());
+    expect(screen.queryByRole("button", { name: /^Move to/ })).toBeNull();
+  });
   it("lists them, counting only who is in process", async () => {
     as("talent");
     await show(hiring());
-    const row = within(screen.getByRole("table", { name: "Requisitions" }));
+    const row = within(
+      screen.getByRole("table", { name: "Requisitions by step" }),
+    );
     expect(row.getByRole("link", { name: "Video editor" })).toHaveAttribute(
       "href",
       `/hiring/${REQ}`,

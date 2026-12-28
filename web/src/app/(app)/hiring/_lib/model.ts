@@ -40,6 +40,8 @@ export interface Requisition {
   reason: string | null;
   status: RequisitionStatus;
   department: Place | null;
+  /** Who leads the department now: they get the candidates (docs/02 F21). */
+  manager: Place | null;
   requester: Place | null;
   approver: Place | null;
   /** Raised by the reader, who may take a draft back. */
@@ -100,8 +102,34 @@ export const STEPS: readonly Stage[] = [
 ];
 export const isOut = (stage: Stage) =>
   stage === "rejected" || stage === "withdrawn";
-export const inProcess = (stages: readonly Stage[]) =>
-  stages.filter((s) => !isOut(s) && s !== "joined").length;
+
+/**
+ * The five columns of the page (P:1481): the steps in between count where the
+ * prototype has them. Rejected and withdrawn are in none.
+ */
+export const FUNNEL: readonly { label: string; stages: readonly Stage[] }[] = [
+  { label: "Sourced", stages: ["sourced", "screened"] },
+  { label: "Shortlisted", stages: ["shortlisted", "submitted"] },
+  { label: "Interview", stages: ["interview"] },
+  { label: "Offer", stages: ["offer", "accepted"] },
+  { label: "Joined", stages: ["joined"] },
+];
+
+/** For how long a requisition has been open: from its approval until it was closed, or until now. */
+export function openFor(
+  r: Pick<Requisition, "status" | "approved_at" | "closed_at">,
+  now = new Date(),
+): string {
+  if (!r.approved_at)
+    return r.status === "draft" ? "Not approved yet" : "Never approved";
+  const end = isClosed(r.status) ? r.closed_at : now;
+  if (end === null) return "Closing day not recorded";
+  const days = Math.max(
+    0,
+    daysBetween(istDateKey(r.approved_at), istDateKey(end)),
+  );
+  return days === 1 ? "1 day" : `${days} days`;
+}
 
 export interface MoveNeeds {
   why: boolean;
@@ -147,6 +175,32 @@ export interface Candidate extends CandidateRow {
   offer_issued_on: string | null;
   offer_accepted: boolean | null;
   created_at: string;
+}
+
+/**
+ * The next step of a candidate for the reader, to offer it in a list. It
+ * repeats private.next_stages for the way forward only; the database decides
+ * again when it is pressed (G-04). `asks`: the step has a day to fill in, so
+ * it is done on the candidate's page.
+ */
+export function nextStep(
+  role: AppRole,
+  c: Pick<CandidateRow, "stage" | "cleared_at" | "requisition">,
+): { to: Stage; asks: boolean } | null {
+  const to = isOut(c.stage) ? undefined : STEPS[STEPS.indexOf(c.stage) + 1];
+  if (!to || c.cleared_at !== null || !c.requisition) return null;
+  const late = to === "offer" || to === "accepted" || to === "joined";
+  const may =
+    isTop(role) ||
+    (role === "talent" && to !== "joined") ||
+    (role === "hr" && (to === "accepted" || to === "joined")) ||
+    (role === "team_lead" && !late);
+  const open =
+    to === "joined" ||
+    (to === "accepted"
+      ? c.requisition.status !== "cancelled"
+      : takesCandidates(c.requisition.status));
+  return may && open ? { to, asks: moveNeeds(c.stage, to).day !== null } : null;
 }
 
 /** How long at the stage, in Indian calendar days. */

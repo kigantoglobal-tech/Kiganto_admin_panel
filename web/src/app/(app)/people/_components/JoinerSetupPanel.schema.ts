@@ -90,6 +90,90 @@ export interface RoleDefaults {
   capacity_points_per_week: number | null;
   daily_update_required: boolean | null;
 }
+/** What Create makes from the role profile, for the preview: read only. */
+export interface RoleSheet extends RoleDefaults {
+  kpi_codes: string[];
+  items: { item: string; owner: string; days: number }[];
+  steps: string[];
+}
+export interface KpiOption {
+  code: string;
+  name: string;
+  role: AppRole;
+  department_code: string | null;
+}
+
+/**
+ * The names on the scorecard of this role and place, as setup.scorecard_codes
+ * picks them: the role profile's, and a Team Lead's those of the department.
+ * Null when the profile or the names could not be read.
+ */
+export function scorecardOf(
+  form: Pick<JoinerForm, "role" | "department_id">,
+  from: {
+    roleProfiles: readonly RoleSheet[];
+    kpis: readonly KpiOption[] | null;
+    departments: readonly { id: string; code: string }[];
+  },
+): string[] | null {
+  const profile = from.roleProfiles.find((p) => p.role === form.role);
+  if (!profile || from.kpis === null) return null;
+  const place = from.departments.find((d) => d.id === form.department_id)?.code;
+  return from.kpis
+    .filter(
+      (k) =>
+        profile.kpi_codes.includes(k.code) ||
+        (form.role === "team_lead" &&
+          k.role === "team_lead" &&
+          place !== undefined &&
+          k.department_code === place),
+    )
+    .map((k) => k.name);
+}
+
+/** When a checklist item is due, counted from the first day. */
+export function dueText(workingDays: number): string {
+  if (workingDays === 0) return "Joining day";
+  const n = Math.abs(workingDays);
+  return `${n} working ${n === 1 ? "day" : "days"} ${workingDays < 0 ? "before" : "after"}`;
+}
+
+export interface ChecklistLine {
+  item: string;
+  /** An owner code: manager, team_lead or a role (setup.owner_for). */
+  owner: string;
+  days: number;
+}
+
+/**
+ * The joiner checklist Create will make (setup.add_joiner_items and
+ * setup.make_person): the role's items, one for each tool, and the Google
+ * account when nothing else names it. Null when the profile is not known.
+ */
+export function checklistOf(
+  form: Pick<JoinerForm, "role" | "tools">,
+  from: {
+    roleProfiles: readonly RoleSheet[];
+    tools: readonly { code: string; label: string; owner: string }[];
+  },
+): ChecklistLine[] | null {
+  const profile = from.roleProfiles.find((p) => p.role === form.role);
+  if (!profile) return null;
+  const lines: ChecklistLine[] = [
+    ...profile.items,
+    ...from.tools
+      .filter((t) => form.tools.includes(t.code))
+      .map((t) => ({ item: `Access: ${t.label}`, owner: t.owner, days: -1 })),
+  ];
+  if (!lines.some((l) => /google workspace/i.test(l.item)))
+    lines.push({
+      item: "Confirm the Google Workspace account exists (IT asked)",
+      owner: "portal_admin",
+      days: -2,
+    });
+  return lines;
+}
+
 export function defaultsFor(
   role: AppRole | "",
   profiles: readonly RoleDefaults[],
@@ -140,27 +224,51 @@ export const REQUEST_LABEL: Readonly<Record<RequestKind, string>> = {
   project_member: "Projects to join",
 };
 
-/** One line on what a role sees and fills (docs/09 §8 step ③ role cards). */
-export const ROLE_CARD: Readonly<Record<AppRole, string>> = {
-  founder: "Sees everything. Fills: reviews.",
-  business_head: "Sees everything except private HR fields. Fills: approvals.",
-  digital_marketing_head:
-    "Sees the Agency unit: its departments, brands and KPIs. Fills: weekly summary.",
-  operations_head:
-    "Sees the work of every unit but Management and Shared functions. Fills: weekly summary.",
-  sales_head: "Sees sales and every brand. Fills: approvals, weekly summary.",
-  sales_exec: "Sees their own leads and deals. Fills: daily update, calls.",
-  sales_ops: "Sees sales operations. Fills: daily update, routing.",
-  account_manager:
-    "Sees their brands. Fills: daily update, client calls, reports.",
-  team_lead:
-    "Sees their department's people, tasks and brands. Fills: daily update, reviews.",
-  employee:
-    "Sees own tasks, brands and projects they join, their KPIs. Fills: daily update, tasks.",
-  hr: "Sees all people records. Fills: joiners, leave, HR requests.",
-  talent: "Sees hiring. Fills: candidates, requisitions.",
-  finance: "Sees billing. Fills: invoices, payments.",
-  portal_admin: "Looks after the system. Fills: settings, imports.",
+/** What a role sees and fills (docs/09 §8 step ③ role cards). */
+export const ROLE_CARD: Readonly<
+  Record<AppRole, { sees: string; fills: string }>
+> = {
+  founder: { sees: "Everything.", fills: "Reviews." },
+  business_head: {
+    sees: "Everything except private HR fields.",
+    fills: "Approvals.",
+  },
+  digital_marketing_head: {
+    sees: "The Agency unit: its departments, brands and KPIs.",
+    fills: "Weekly summary.",
+  },
+  operations_head: {
+    sees: "The work of every unit but Management and Shared functions.",
+    fills: "Weekly summary.",
+  },
+  sales_head: {
+    sees: "Sales and every brand.",
+    fills: "Approvals, weekly summary.",
+  },
+  sales_exec: {
+    sees: "Their own leads and deals.",
+    fills: "Daily update, calls.",
+  },
+  sales_ops: { sees: "Sales operations.", fills: "Daily update, routing." },
+  account_manager: {
+    sees: "Their brands.",
+    fills: "Daily update, client calls, reports.",
+  },
+  team_lead: {
+    sees: "Their department's people, tasks and brands.",
+    fills: "Daily update, reviews.",
+  },
+  employee: {
+    sees: "Own tasks, brands and projects they join, their KPIs.",
+    fills: "Daily update, tasks.",
+  },
+  hr: { sees: "All people records.", fills: "Joiners, leave, HR requests." },
+  talent: { sees: "Hiring.", fills: "Candidates, requisitions." },
+  finance: { sees: "Billing.", fills: "Invoices, payments." },
+  portal_admin: {
+    sees: "The pages that look after the system.",
+    fills: "Settings, imports.",
+  },
 };
 
 const uuid = z.guid();

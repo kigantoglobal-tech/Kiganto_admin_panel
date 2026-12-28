@@ -1,8 +1,12 @@
 "use client";
 
 import { Check, Circle } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
+import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
+import { Chip } from "@/components/data/Chip";
+import { Figure, Figures } from "@/components/data/Figures";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { Button } from "@/components/ui/button";
 import { formatDate, formatDateTime } from "@/lib/format";
@@ -56,7 +60,7 @@ export function JoinerProgressView({
 
   if (!progress || !progress.person) {
     return (
-      <p className="p-4 text-sm" role="status">
+      <p className="p-5 text-sm" role="status">
         The progress could not be loaded. Try again in a moment.
       </p>
     );
@@ -73,13 +77,43 @@ export function JoinerProgressView({
 
   return (
     <div
-      className="flex flex-1 flex-col gap-5 overflow-y-auto p-4 text-sm"
+      className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-5 text-sm"
       data-progress=""
     >
+      <Figures
+        label="How far they are"
+        className="shrink-0 grid-cols-2 sm:grid-cols-4"
+      >
+        <Figure
+          words={google?.done_at ? "Confirmed" : "Not yet"}
+          tone={google?.done_at ? "ok" : "neutral"}
+          label="Google account"
+          note={google?.done_at ? formatDate(google.done_at) : "IT is asked"}
+        />
+        <Figure
+          words={person.first_sign_in_at ? "Yes" : "Not yet"}
+          tone={person.first_sign_in_at ? "ok" : "neutral"}
+          label="Signed in"
+          note={
+            person.first_sign_in_at
+              ? formatDateTime(person.first_sign_in_at)
+              : null
+          }
+          data-signed-in={person.first_sign_in_at ? "yes" : "no"}
+        />
+        <Figure value={`${itemsDone}/${counted.length}`} label="Checklist" />
+        <Figure value={`${stepsDone}/${required.length}`} label="Get started" />
+      </Figures>
       <div className="flex items-center gap-2">
-        <p className="flex-1">
+        <p className="text-muted-foreground flex-1">
           Created {formatDateTime(sheet.createdPersonAt)}. Joins{" "}
-          {formatDate(person.joined_on, { missing: "on a date not set" })}.
+          {formatDate(person.joined_on, { missing: "on a date not set" })}.{" "}
+          <Link
+            href={`/people/${person.id}`}
+            className="text-link underline underline-offset-4"
+          >
+            Open their page
+          </Link>
         </p>
         <span className="group/badge">
           <ThreadBadge
@@ -93,91 +127,113 @@ export function JoinerProgressView({
         </span>
       </div>
 
-      <section aria-labelledby="pg-account" className="flex flex-col gap-1">
-        <h3 id="pg-account" className="font-medium">
-          Google account and sign-in
-        </h3>
-        <p>
-          Google account:{" "}
-          {google?.done_at
-            ? `confirmed ${formatDate(google.done_at)}`
-            : "not confirmed yet (IT is asked)"}
-        </p>
-        <p data-signed-in={person.first_sign_in_at ? "yes" : "no"}>
-          {person.first_sign_in_at
-            ? `Signed in ${formatDateTime(person.first_sign_in_at)}`
-            : "Not signed in yet"}
-        </p>
-      </section>
-
       {canAddPrivate ? <PrivateDetails setupId={sheet.id} /> : null}
 
-      <section aria-labelledby="pg-checklist" className="flex flex-col gap-1">
-        <h3 id="pg-checklist" className="font-medium">
-          Joiner checklist {itemsDone}/{counted.length}
-        </h3>
+      <Part id="pg-checklist" title="Joiner checklist">
         {error ? (
           <p role="alert" className="text-status-critical">
             {error}
           </p>
         ) : null}
-        <ul className="flex flex-col gap-1" aria-label="Joiner checklist">
+        <ul className="divide-y" aria-label="Joiner checklist">
           {progress.items.map((item) => (
-            <li key={item.id} className="flex items-center gap-2">
-              {canTick ? (
-                <input
-                  type="checkbox"
-                  checked={Boolean(item.done_at)}
-                  disabled={busy === item.id}
-                  aria-label={`${item.item}: ${item.done_at ? "done" : "not done"}`}
-                  onChange={async (e) => {
-                    setBusy(item.id);
-                    setError(null);
-                    const result = await answerOr(
-                      tickJoinerItem({ id: item.id, done: e.target.checked }),
-                      asMessage,
-                      "harmless",
-                    );
-                    setBusy(null);
-                    if (!result.ok) setError(result.message);
-                    else router.refresh();
-                  }}
-                />
-              ) : item.done_at ? (
-                <Check aria-label="Done" className="text-status-ok size-4" />
-              ) : (
-                <Circle aria-label="Not done" className="size-4" />
-              )}
-              <span className={cn("flex-1", item.done_at && "line-through")}>
-                {item.item}
-              </span>
-              <span className="text-muted-foreground text-xs">
-                {nameOf(item.owner_id)} · due{" "}
-                {formatDate(item.due_on, { missing: "no date" })}
-              </span>
+            <li key={item.id}>
+              <label className="flex items-start gap-2.5 py-2">
+                {canTick ? (
+                  <input
+                    type="checkbox"
+                    className="accent-primary mt-0.5 size-4 shrink-0"
+                    checked={Boolean(item.done_at)}
+                    disabled={busy === item.id}
+                    aria-label={`${item.item}: ${item.done_at ? "done" : "not done"}`}
+                    onChange={async (e) => {
+                      setBusy(item.id);
+                      setError(null);
+                      const result = await answerOr(
+                        tickJoinerItem({ id: item.id, done: e.target.checked }),
+                        asMessage,
+                        "harmless",
+                      );
+                      setBusy(null);
+                      if (!result.ok) setError(result.message);
+                      else router.refresh();
+                    }}
+                  />
+                ) : (
+                  <Mark done={Boolean(item.done_at)} open="Not done" />
+                )}
+                <span className="min-w-0 flex-1">
+                  <span
+                    className={cn(
+                      item.done_at && "text-muted-foreground line-through",
+                    )}
+                  >
+                    {item.item}
+                  </span>
+                  <span className="text-muted-foreground block text-xs">
+                    {nameOf(item.owner_id)} · due{" "}
+                    {formatDate(item.due_on, { missing: "no date" })}
+                  </span>
+                </span>
+              </label>
             </li>
           ))}
         </ul>
-      </section>
+      </Part>
 
-      <section aria-labelledby="pg-steps" className="flex flex-col gap-1">
-        <h3 id="pg-steps" className="font-medium">
-          Get-started steps {stepsDone}/{required.length}
-        </h3>
+      <Part id="pg-approvals" title="Approvals">
+        {progress.requests.length === 0 ? (
+          <p className="text-muted-foreground">
+            None. Their reach comes from the role.
+          </p>
+        ) : (
+          <ul className="divide-y" aria-label="Approvals">
+            {progress.requests.map((r) => (
+              <li
+                key={r.id}
+                data-request-status={r.status}
+                className="flex items-start justify-between gap-3 py-2"
+              >
+                <span className="min-w-0">
+                  {REQUEST_LABEL[r.kind as RequestKind] ?? r.kind}
+                  <span className="text-muted-foreground block text-xs">
+                    {r.status === "pending"
+                      ? `Waiting on ${nameOf(r.approver_id)}`
+                      : `By ${nameOf(r.approver_id)}${r.decision_note ? `: ${r.decision_note}` : ""}`}
+                  </span>
+                </span>
+                <Chip
+                  tone={
+                    r.status === "approved"
+                      ? "ok"
+                      : r.status === "pending"
+                        ? "attention"
+                        : "critical"
+                  }
+                >
+                  {r.status === "approved"
+                    ? "Approved"
+                    : r.status === "pending"
+                      ? "Pending"
+                      : "Declined"}
+                </Chip>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Part>
+
+      <Part id="pg-steps" title="Their get-started steps">
         {progress.steps.length === 0 ? (
           <p className="text-muted-foreground">
             No steps yet: they are made from the role profile.
           </p>
         ) : (
-          <ul className="flex flex-col gap-1">
+          <ul className="divide-y">
             {progress.steps.map((s) => (
-              <li key={s.id} className="flex items-center gap-2">
-                {s.done_at ? (
-                  <Check aria-label="Done" className="text-status-ok size-4" />
-                ) : (
-                  <Circle aria-label="Open" className="size-4" />
-                )}
-                <span className="flex-1">
+              <li key={s.id} className="flex items-start gap-2.5 py-2">
+                <Mark done={Boolean(s.done_at)} open="Open" />
+                <span className="min-w-0 flex-1">
                   {s.label}
                   {s.required ? "" : " (optional)"}
                 </span>
@@ -192,42 +248,39 @@ export function JoinerProgressView({
             ))}
           </ul>
         )}
-      </section>
-
-      <section aria-labelledby="pg-approvals" className="flex flex-col gap-1">
-        <h3 id="pg-approvals" className="font-medium">
-          Approvals
-        </h3>
-        {progress.requests.length === 0 ? (
-          <p className="text-muted-foreground">No setup requests.</p>
-        ) : (
-          <ul className="flex flex-col gap-1" aria-label="Approvals">
-            {progress.requests.map((r) => (
-              <li
-                key={r.id}
-                data-request-status={r.status}
-                className="flex items-center gap-2"
-              >
-                <span className="flex-1">
-                  {REQUEST_LABEL[r.kind as RequestKind] ?? r.kind}
-                </span>
-                <span
-                  className={cn(
-                    "text-xs",
-                    r.status === "approved" && "text-status-ok",
-                    r.status === "declined" && "text-status-critical",
-                  )}
-                >
-                  {r.status === "pending"
-                    ? `Waiting on ${nameOf(r.approver_id)}`
-                    : `${r.status === "approved" ? "Approved" : "Declined"} by ${nameOf(r.approver_id)}${r.decision_note ? `: ${r.decision_note}` : ""}`}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      </Part>
     </div>
+  );
+}
+
+function Mark({ done, open }: { done: boolean; open: string }) {
+  return done ? (
+    <Check
+      aria-label="Done"
+      className="text-status-ok mt-0.5 size-4 shrink-0"
+    />
+  ) : (
+    <Circle aria-label={open} className="mt-0.5 size-4 shrink-0" />
+  );
+}
+
+/** A titled part of the panel. */
+function Part({
+  id,
+  title,
+  children,
+}: {
+  id: string;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-1">
+      <h3 id={id} className="font-semibold">
+        {title}
+      </h3>
+      {children}
+    </section>
   );
 }
 
@@ -298,10 +351,10 @@ function PrivateDetails({ setupId }: { setupId: string }) {
   return (
     <section
       aria-labelledby="pg-private"
-      className="flex flex-col gap-2"
+      className="flex flex-col gap-2 rounded-[10px] border p-3.5"
       data-private-details=""
     >
-      <h3 id="pg-private" className="font-medium">
+      <h3 id="pg-private" className="font-semibold">
         Private details
       </h3>
       <p className="text-muted-foreground text-xs">
@@ -315,14 +368,14 @@ function PrivateDetails({ setupId }: { setupId: string }) {
             ? "All four are filled. Type a field again to replace it."
             : `Not filled yet: ${missing.map((f) => f.label.toLowerCase()).join(", ")}.`}
       </p>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {PRIVATE_FIELDS.map((f) => (
           <label key={f.key} className="flex flex-col gap-1 text-xs">
             {f.label}
             <input
               type={f.type}
               autoComplete="off"
-              className="bg-background h-9 rounded-lg border px-2.5 text-sm"
+              className={`${INPUT} w-full`}
               value={value[f.key]}
               onChange={(e) => setValue({ ...value, [f.key]: e.target.value })}
             />

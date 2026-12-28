@@ -236,9 +236,21 @@ test.describe("P4-T06 people (F21)", () => {
     await expect(
       employee.getByRole("heading", { level: 1, name: "People" }),
     ).toBeVisible();
-    const find = employee.getByRole("search", { name: "Find people" });
-    await find.getByRole("searchbox", { name: "Search" }).fill(LEAD.name);
-    await find.getByRole("button", { name: "Find" }).click();
+    const find = employee.getByRole("form", { name: "Find people" });
+    // Takes effect by itself; Enter at once. Filled again if the page was still waking up.
+    const search = find.getByRole("searchbox");
+    await expect(async () => {
+      await search.fill(LEAD.name);
+      await search.press("Enter");
+      await expect(employee).toHaveURL(/[?&]q=E2E66/, { timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
+    // Everybody sees how many work where; what waits for a decision is for who decides.
+    await expect(
+      employee.getByRole("heading", { name: "Headcount by unit", exact: true }),
+    ).toBeVisible();
+    await expect(
+      employee.getByRole("heading", { name: "Leave requests", exact: true }),
+    ).toHaveCount(0);
     await expect(employee).toHaveURL(/[?&]q=E2E66/);
     const table = employee.getByRole("table", { name: "People directory" });
     await expect(
@@ -295,6 +307,13 @@ test.describe("P4-T06 people (F21)", () => {
       ),
     ).toMatch(/^[1-9]\d* 0$/);
     const lead = await signInAs(browser, LEAD);
+    await lead.goto("/people");
+    await expect(
+      lead
+        .getByRole("region", { name: "Leave requests" })
+        .getByRole("button", { name: `Approve, ${EMPLOYEE.name}` }),
+    ).toBeVisible();
+    await fitsPhone(lead, "people with leave to decide");
     await lead.goto("/people?tab=leave");
     const row = lead
       .locator('[data-leave][data-status="pending"]')

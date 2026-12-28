@@ -1,6 +1,6 @@
 /** The tabs of /people. Holidays has its own address, with the same row of tabs. */
 export const PEOPLE_TABS = [
-  { id: "directory", label: "Directory", href: "/people" },
+  { id: "directory", label: "Employee master", href: "/people" },
   { id: "joiners", label: "Joiners", href: "/people?tab=joiners" },
   { id: "leave", label: "Leave", href: "/people?tab=leave" },
   { id: "reviews", label: "Reviews", href: "/people?tab=reviews" },

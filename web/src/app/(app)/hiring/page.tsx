@@ -7,12 +7,14 @@ import {
   UUID,
 } from "@/app/(app)/decisions/_lib/registers";
 import { Card, TabLinks } from "@/app/(app)/people/_components/PeopleParts";
-import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
-import { FormSelect } from "@/components/forms/FormSelect";
-import { PageRemarksBar } from "@/components/threads/PageRemarksBar";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { FilterBar } from "@/components/data/FilterBar";
+import { Page, PageHead } from "@/components/data/Page";
+import { Section } from "@/components/data/Section";
+import { SaidArea } from "@/components/forms/SaidArea";
+import { PageBar } from "@/components/layout/PageBar";
+import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
 import {
   CandidateBoard,
@@ -32,6 +34,7 @@ import {
 } from "./_lib/data";
 import {
   HIRING_ROLES,
+  isClosed,
   isMine,
   owesFeedback,
   raisesRequisitions,
@@ -41,13 +44,18 @@ export const metadata: Metadata = { title: "Hiring · Kiganto OS" };
 
 const TABS = [
   { id: "requisitions", label: "Requisitions", href: "/hiring" },
-  { id: "candidates", label: "Candidates", href: "/hiring?tab=candidates" },
+  {
+    id: "candidates",
+    label: "Candidate board",
+    href: "/hiring?tab=candidates",
+  },
   { id: "interviews", label: "Interviews", href: "/hiring?tab=interviews" },
 ] as const;
 
 /**
- * /hiring (P4-T07, docs/02 F21, docs/09 §4): requisitions, the candidate board
- * and list, and interviews. For the roles docs/04 §3 names; the database
+ * /hiring (P4-T07, docs/02 F21, docs/09 §4): requisitions with how many people
+ * are at which step and the candidates under them (P:1479-1482), the board, and
+ * interviews. For the roles docs/04 §3 names; the database
  * decides every row.
  */
 export default async function HiringPage({
@@ -61,24 +69,26 @@ export default async function HiringPage({
   const tab = TABS.find((t) => t.id === one(params.tab))?.id ?? "requisitions";
   const requisition = one(params.requisition) ?? "";
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Hiring</h1>
+    <Page>
+      <PageHead
+        above={allowed ? <PageBar pageKey="hiring" /> : null}
+        title="Hiring"
+        lede="Requests to hire, the people in process, their interviews and offers."
+        actions={
+          raisesRequisitions(me.role) ? (
+            <Link href="/hiring/new" className={buttonVariants()}>
+              <Plus aria-hidden="true" />
+              Raise a requisition
+            </Link>
+          ) : null
+        }
+      >
         {allowed ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <PageRemarksBar pageKey="hiring" />
-            {raisesRequisitions(me.role) ? (
-              <Link href="/hiring/new" className={buttonVariants()}>
-                <Plus aria-hidden="true" />
-                Raise a requisition
-              </Link>
-            ) : null}
-          </div>
+          <TabLinks label="Hiring tabs" tabs={TABS} current={tab} />
         ) : null}
-      </div>
+      </PageHead>
       {allowed ? (
         <>
-          <TabLinks label="Hiring tabs" tabs={TABS} current={tab} />
           {tab === "candidates" ? (
             <CandidatesTab
               requisition={UUID.test(requisition) ? requisition : ""}
@@ -93,7 +103,7 @@ export default async function HiringPage({
       ) : (
         <NoHiring />
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -105,11 +115,23 @@ function Failed({ what }: { what: string }) {
   );
 }
 
+const PRIVATE =
+  "Candidates are private: keep their names out of remarks on this page, which every Team Lead reads.";
+
 async function RequisitionsTab({ closed }: { closed: boolean }) {
-  const [list, gaps] = await Promise.all([
+  const me = await requireMe();
+  const [list, gaps, people] = await Promise.all([
     loadRequisitions(closed),
     closed ? [] : loadCapacityGaps(),
+    closed ? null : loadCandidates({ requisition: null, out: false }),
   ]);
+  const now = new Date();
+  // Who joined on a requisition that is closed is done; the board still has them.
+  const rows = (people?.rows ?? []).filter(
+    (c) =>
+      c.stage !== "joined" ||
+      (c.requisition !== null && !isClosed(c.requisition.status)),
+  );
   return (
     <>
       {gaps === null ? (
@@ -119,35 +141,88 @@ async function RequisitionsTab({ closed }: { closed: boolean }) {
           <CapacityGaps gaps={gaps} />
         </Card>
       ) : null}
-      <TabLinks
-        label="Which requisitions"
-        tabs={[
-          { id: "open", label: "Running", href: "/hiring" },
-          {
-            id: "closed",
-            label: "Filled or cancelled",
-            href: "/hiring?show=closed",
-          },
-        ]}
-        current={closed ? "closed" : "open"}
-      />
-      {list === null ? (
-        <Failed what="The requisitions" />
-      ) : list.rows.length === 0 ? (
-        <EmptyState
-          title={closed ? "Nothing closed yet" : "No requisition is running"}
+      <Section
+        id="requisitions"
+        title="Requisitions"
+        card={false}
+        action={
+          <TabLinks
+            label="Which requisitions"
+            tabs={[
+              { id: "open", label: "Running", href: "/hiring" },
+              {
+                id: "closed",
+                label: "Filled or cancelled",
+                href: "/hiring?show=closed",
+              },
+            ]}
+            current={closed ? "closed" : "open"}
+          />
+        }
+      >
+        {list === null ? (
+          <Failed what="The requisitions" />
+        ) : list.rows.length === 0 ? (
+          <EmptyState
+            headingLevel={3}
+            title={closed ? "Nothing closed yet" : "No requisition is running"}
+          >
+            {closed
+              ? "Filled and cancelled requisitions appear here."
+              : "A Team Lead, Talent, the Business Head or the Founder raises one, and the Founder or the Business Head approves it."}
+          </EmptyState>
+        ) : (
+          <>
+            {list.cut ? <Note>Showing the newest {LIST_LIMIT}.</Note> : null}
+            <RequisitionTable rows={list.rows} now={now} />
+            <p className="text-muted-foreground text-[13px]">
+              Screened counts as Sourced, submitted as Shortlisted, accepted as
+              Offer. Rejected and withdrawn are not counted.
+            </p>
+          </>
+        )}
+      </Section>
+      {closed ? null : (
+        <Section
+          id="candidates"
+          title="Candidates"
+          lede={PRIVATE}
+          card={false}
+          action={
+            <Link
+              href="/hiring?tab=candidates&view=out"
+              className="text-link text-sm underline underline-offset-4"
+            >
+              Rejected or withdrawn
+            </Link>
+          }
         >
-          {closed
-            ? "Filled and cancelled requisitions appear here."
-            : "A Team Lead, Talent, the Business Head or the Founder raises one, and the Founder or the Business Head approves it."}
-        </EmptyState>
-      ) : (
-        <>
-          {list.cut ? <Note>Showing the newest {LIST_LIMIT}.</Note> : null}
-          <RequisitionTable rows={list.rows} />
-        </>
+          <SaidArea place="hiring-candidates">
+            {people === null ? (
+              <Failed what="The candidates" />
+            ) : rows.length === 0 ? (
+              <EmptyState headingLevel={3} title="No candidates in process">
+                Candidates are added on an approved requisition.
+              </EmptyState>
+            ) : (
+              <>
+                {people.cut ? <Cut /> : null}
+                <CandidateTable rows={rows} now={now} viewer={me.role} />
+              </>
+            )}
+          </SaidArea>
+        </Section>
       )}
     </>
+  );
+}
+
+function Cut() {
+  return (
+    <Note>
+      Showing the {LIST_LIMIT} who moved last. Choose a requisition on the board
+      to see the others.
+    </Note>
   );
 }
 
@@ -158,6 +233,7 @@ async function CandidatesTab({
   requisition: string;
   view: string;
 }) {
+  const me = await requireMe();
   const shown = view === "list" || view === "out" ? view : "board";
   const [list, requisitions] = await Promise.all([
     loadCandidates({
@@ -181,43 +257,31 @@ async function CandidatesTab({
           ]}
           current={shown}
         />
-        <form
+        <FilterBar
           action="/hiring"
-          method="get"
-          aria-label="Choose a requisition"
-          className="flex w-full flex-wrap items-end gap-3 sm:w-auto"
-        >
-          <input type="hidden" name="tab" value="candidates" />
-          <input type="hidden" name="view" value={shown} />
-          <label className="flex w-full min-w-0 flex-col gap-1 text-sm font-medium sm:w-64">
-            Requisition
-            <FormSelect
-              name="requisition"
-              defaultValue={requisition}
-              className={`${INPUT} w-full font-normal`}
-            >
-              <option value="">Every requisition</option>
-              {(requisitions?.rows ?? []).map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.role_title}
-                  {r.department ? ` (${r.department.name})` : ""}
-                </option>
-              ))}
-              {requisition &&
-              !requisitions?.rows.some((r) => r.id === requisition) ? (
-                <option value={requisition}>The one you came from</option>
-              ) : null}
-            </FormSelect>
-          </label>
-          <Button type="submit" variant="outline">
-            Show
-          </Button>
-        </form>
+          label="Choose a requisition"
+          keep={{ tab: "candidates", view: shown }}
+          filters={[
+            {
+              name: "requisition",
+              label: "Requisition",
+              all: "Every requisition",
+              options: [
+                ...(requisitions?.rows ?? []).map((r) => ({
+                  id: r.id,
+                  label: `${r.role_title}${r.department ? ` (${r.department.name})` : ""}`,
+                })),
+                ...(requisition &&
+                !requisitions?.rows.some((r) => r.id === requisition)
+                  ? [{ id: requisition, label: "The one you came from" }]
+                  : []),
+              ],
+              value: requisition,
+            },
+          ]}
+        />
       </div>
-      <Note>
-        Candidates are private: keep their names out of remarks on this page,
-        which every Team Lead reads.
-      </Note>
+      <Note>{PRIVATE}</Note>
       {list === null ? (
         <Failed what="The candidates" />
       ) : list.rows.length === 0 ? (
@@ -228,16 +292,13 @@ async function CandidatesTab({
         </EmptyState>
       ) : (
         <>
-          {list.cut ? (
-            <Note>
-              Showing the {LIST_LIMIT} who moved last. Choose a requisition to
-              see the others.
-            </Note>
-          ) : null}
+          {list.cut ? <Cut /> : null}
           {shown === "board" ? (
             <CandidateBoard rows={list.rows} now={now} />
           ) : (
-            <CandidateTable rows={list.rows} now={now} />
+            <SaidArea place="hiring-candidates">
+              <CandidateTable rows={list.rows} now={now} viewer={me.role} />
+            </SaidArea>
           )}
         </>
       )}

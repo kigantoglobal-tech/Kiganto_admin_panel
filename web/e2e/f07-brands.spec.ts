@@ -23,8 +23,9 @@ import {
 // E2E_TEST_PASSWORD, E2E_DATABASE_URL (local only), E2E_PSQL (optional).
 //
 // Fixtures of this file (ids e2e31000-...): an Account Manager, an employee,
-// a client brand and an internal brand, so seeded rows other files use are
-// left alone. Identity ids start with "e2e31-".
+// an Operations Head and somebody of Tech (both have left once the file is
+// done), a client brand and an internal brand, so seeded rows other files use
+// are left alone. Identity ids start with "e2e31-".
 //
 // Ids, slugs, emails and titles must stay this file's own ("e2e31", and no
 // other spec's prefix): the rows below are deleted by those ids. A shared id
@@ -66,6 +67,21 @@ const WORKER = {
   department: "social_media",
   name: "E2E31 Brands Worker",
 };
+const OPS = {
+  person: "e2e31000-0000-4000-8000-000000000003",
+  email: "e2e31.ops@kigantoglobal.test",
+  role: "operations_head",
+  department: "management",
+  name: "E2E31 Brands Operations",
+};
+/** Of a unit the client buys nothing from; never signs in. */
+const TECH = {
+  person: "e2e31000-0000-4000-8000-000000000004",
+  email: "e2e31.tech@kigantoglobal.test",
+  role: "employee",
+  department: "tech",
+  name: "E2E31 Brands Tech",
+};
 const CLIENT = {
   id: "e2e31000-0000-4000-8000-0000000000b1",
   slug: "e2e31-client",
@@ -82,11 +98,18 @@ const IDS = {
   client: CLIENT.id,
   internal: INTERNAL.id,
 };
+const CONTRACT = "e2e31000-0000-4000-8000-0000000000d1";
 const OPP = "e2e31000-0000-4000-8000-0000000000c1";
 
 function removeData() {
   localSql(
-    `delete from public.notifications where recipient_id in (:'am'::uuid, :'worker'::uuid) or actor_id in (:'am'::uuid, :'worker'::uuid)
+    `delete from public.contract_services where contract_id = :'contract'::uuid;
+     delete from public.contracts where id = :'contract'::uuid;
+     delete from public.notifications where recipient_id in ('${OPS.person}', '${TECH.person}') or actor_id in ('${OPS.person}', '${TECH.person}');
+     delete from public.person_setup_steps where person_id in ('${OPS.person}', '${TECH.person}');
+     delete from public.employee_onboarding_items where person_id in ('${OPS.person}', '${TECH.person}');
+     update public.people set employment_status = 'exited', exit_on = current_date - 1 where id in ('${OPS.person}', '${TECH.person}');
+     delete from public.notifications where recipient_id in (:'am'::uuid, :'worker'::uuid) or actor_id in (:'am'::uuid, :'worker'::uuid)
         or record_id in (:'am'::uuid, :'worker'::uuid, :'client'::uuid, :'internal'::uuid, :'opp'::uuid)
         or record_id in (select id from public.decisions where brand_id = :'client'::uuid);
      delete from public.person_setup_steps where person_id in (:'am'::uuid, :'worker'::uuid);
@@ -107,7 +130,7 @@ function removeData() {
      delete from public.brand_links where brand_id = :'client'::uuid;
      delete from public.brand_members where brand_id in (:'client'::uuid, :'internal'::uuid);
      update public.brands set health = null, health_reason = null where id = :'client'::uuid;`,
-    { ...IDS, opp: OPP },
+    { ...IDS, opp: OPP, contract: CONTRACT },
   );
 }
 
@@ -122,7 +145,7 @@ function unlink(who: typeof AM) {
 }
 
 function addFixtures() {
-  for (const who of [AM, WORKER])
+  for (const who of [AM, WORKER, OPS, TECH])
     localSql(
       `insert into public.people (id, work_email, full_name, display_name, role, unit_id, department_id, employment_status)
        select :'person', :'email', :'name', :'name', :'role'::public.app_role, d.unit_id, d.id, 'active'
@@ -214,23 +237,24 @@ test.describe("F7: working a brand", () => {
 
   let am: Awaited<ReturnType<typeof signIn>>;
   let worker: Awaited<ReturnType<typeof signIn>>;
+  let ops: Awaited<ReturnType<typeof signIn>>;
 
   test.beforeAll(async ({ browser, request }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(150_000);
     removeData();
-    unlink(AM);
-    unlink(WORKER);
+    for (const who of [AM, WORKER, OPS]) unlink(who);
     addFixtures();
     am = await signIn(browser, request, AM);
     worker = await signIn(browser, request, WORKER);
+    ops = await signIn(browser, request, OPS);
   });
 
   test.afterAll(async () => {
     await am?.context.close();
     await worker?.context.close();
+    await ops?.context.close();
     removeData();
-    unlink(AM);
-    unlink(WORKER);
+    for (const who of [AM, WORKER, OPS]) unlink(who);
   });
 
   test("the list shows the Account Manager's brands, with Internal and not reviewed", async () => {
@@ -481,6 +505,62 @@ test.describe("F7: working a brand", () => {
         name: "You do not have access to this brand",
       }),
     ).toBeVisible();
+  });
+
+  test("the Operations Head puts people on the brand, by role, and changes nothing else", async () => {
+    // A service of the Agency, a unit nobody made them the head of.
+    localSql(
+      `insert into public.contracts (id, brand_id, pricing_model, status, start_on)
+       values (:'contract'::uuid, :'client'::uuid, 'retainer', 'draft', current_date - 30);
+       insert into public.contract_services (contract_id, service_id, start_on)
+       select :'contract'::uuid, s.id, current_date - 30 from public.services s where s.code = 'social_media';`,
+      { contract: CONTRACT, client: IDS.client },
+    );
+    const { page } = ops;
+    await page.goto(`/brands/${CLIENT.slug}`);
+    await expect(
+      page.getByRole("heading", { level: 1, name: CLIENT.name }),
+    ).toBeVisible();
+    for (const words of ["Edit the brand", "Review health", "Add a contact"])
+      await expect(page.getByText(words, { exact: true })).toHaveCount(0);
+
+    const members = page.locator("#brand-members");
+    await members.getByText(`End ${WORKER.name}`, { exact: true }).click();
+    await members
+      .getByRole("form", { name: `End ${WORKER.name}'s time on the brand` })
+      .getByRole("button", { name: "End", exact: true })
+      .click();
+    await expect(
+      members.getByText(`End ${WORKER.name}`, { exact: true }),
+    ).toHaveCount(0);
+
+    await page.reload();
+    await members.getByText("Add a person", { exact: true }).click();
+    const add = members.getByRole("form", {
+      name: "Add a person to the brand",
+    });
+    const names = await add
+      .getByLabel("Person", { exact: true })
+      .locator("option")
+      .allTextContents();
+    expect(names).toContain(WORKER.name);
+    // Nobody the database would refuse: another unit, or themselves.
+    for (const name of [TECH.name, OPS.name, AM.name])
+      expect(names).not.toContain(name);
+    await add
+      .getByLabel("Person", { exact: true })
+      .selectOption({ label: WORKER.name });
+    await add.getByRole("button", { name: "Add to the brand" }).click();
+    await expect(
+      members.getByText(`End ${WORKER.name}`, { exact: true }),
+    ).toHaveCount(1);
+    expect(
+      localSql(
+        `select count(*) from public.brand_members
+         where brand_id = :'client'::uuid and person_id = :'worker'::uuid and to_date is null and created_by = :'ops'::uuid;`,
+        { client: IDS.client, worker: IDS.worker, ops: OPS.person },
+      ),
+    ).toBe("1");
   });
 
   test("the list and every tab pass axe, at desktop and 375 px", async () => {

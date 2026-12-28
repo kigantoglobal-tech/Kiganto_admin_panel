@@ -45,6 +45,7 @@ const {
   loadContacts,
   loadHistory,
   loadLinks,
+  loadTeamChoices,
 } = await import("./brand-data");
 const me = meFor("account_manager");
 const failed = { data: null, error: { code: "XX000" } };
@@ -185,6 +186,18 @@ describe("the Account Managers to choose from", () => {
     ]);
     tables.people = failed;
     expect(await loadAccountManagers(me)).toBeNull();
+  });
+});
+
+describe("whom one may put on a brand", () => {
+  it("is what the database answers, and null when it does not", async () => {
+    answers.brand_team_choices = { people: ["p1"], members: ["m1", "m2"] };
+    expect(await loadTeamChoices(me, "b1")).toEqual({
+      people: new Set(["p1"]),
+      members: new Set(["m1", "m2"]),
+    });
+    tables.brand_team_choices = failed;
+    expect(await loadTeamChoices(me, "b1")).toBeNull();
   });
 });
 

@@ -4,6 +4,7 @@
 -- covers for the Founder (CF) and one who covers for the Business Head (CB) in everything, and undone. "top" says whether
 -- the Business Head and the Founder may (both, none); "others" are the others that may. The others were
 -- written by running this file on the database before 20261227000000_35_full_rights.sql: only the two gained.
+-- Since 20261228020000_49_operations_head_assigns.sql the Operations Head writes brand_members too; that was the only line it changed.
 -- "May" means that a row was written; a refusal by a policy, a grant, a guard or a definer check is not told apart
 -- here (tests/rls and tests/triggers do that). Fictional rows only (G-13), in a rolled-back transaction.
 begin;
@@ -95,6 +96,11 @@ values (pg_temp.f(53), 'task_overdue', 't211:1', 'brand', pg_temp.b(1), pg_temp.
 insert into public.decisions (id, title, decider_id, owner_id, required_by) values (pg_temp.f(52), 'T211 decision', pg_temp.p(2), pg_temp.p(9), pg_temp.today() + 3);
 insert into public.people (id, work_email, full_name, role, unit_id, department_id, manager_id, joined_on, employment_status)
 values (pg_temp.f(60), 't211.one@kigantoglobal.test', 'T211 One', 'employee', pg_temp.unit('agency'), pg_temp.dept('social_media'), pg_temp.p(9), pg_temp.today() - 400, 'active');
+insert into public.people (id, work_email, full_name, role, unit_id, department_id, manager_id, joined_on, employment_status)
+select pg_temp.f(x.n), 't211.' || x.d || '@kigantoglobal.test', 'T211 ' || x.d, 'employee', pg_temp.unit(x.u), pg_temp.dept(x.d), pg_temp.p(9), pg_temp.today() - 400, 'active'
+from (values (183, 'tech', 'tech'), (184, 'agency', 'social_media')) x (n, u, d);
+insert into public.brand_members (id, brand_id, person_id, role_on_brand, department_id, from_date)
+values (pg_temp.f(182), pg_temp.b(1), pg_temp.f(184), 'executor', pg_temp.dept('social_media'), pg_temp.today() - 30);
 insert into public.people_private (person_id, documents_complete) values (pg_temp.f(60), true) on conflict (person_id) do nothing;
 insert into public.people_costs (id, person_id, monthly_cost, effective_from) values (pg_temp.f(61), pg_temp.f(60), 100, pg_temp.today() - 60);
 insert into public.leave_requests (id, person_id, from_date, to_date, kind) values (pg_temp.f(62), pg_temp.f(60), pg_temp.today() + 20, pg_temp.today() + 24, 'earned');
@@ -131,7 +137,10 @@ insert into m (label, q, top, others) values
 --MATRIX
  ('brands add', 'insert into public.brands (name, account_manager_id) values (''T211 brand'', ''a0000000-0000-4000-8000-000000000008'')', 'both', 'SH'),
  ('brands change', 'update public.brands set notes = ''x'' where id = ''b0000000-0000-4000-8000-000000000001''', 'both', 'SH AM'),
- ('brand_members add', 'insert into public.brand_members (brand_id, person_id, role_on_brand, department_id) values (''b0000000-0000-4000-8000-000000000001'', ''71100000-0000-4000-8000-000000000060'', ''executor'', (select id from public.departments where code = ''social_media''))', 'both', 'DMH SH AM TL'),
+ ('brand_members add', 'insert into public.brand_members (brand_id, person_id, role_on_brand, department_id) values (''b0000000-0000-4000-8000-000000000001'', ''71100000-0000-4000-8000-000000000060'', ''executor'', (select id from public.departments where code = ''social_media''))', 'both', 'DMH OH SH AM TL'),
+ ('brand_members change the role on the brand', 'update public.brand_members set role_on_brand = ''reviewer'' where id = ''71100000-0000-4000-8000-000000000182''', 'both', 'DMH OH SH AM TL'),
+ ('brand_members change the last day', 'update public.brand_members set to_date = (now() at time zone ''Asia/Kolkata'')::date where id = ''71100000-0000-4000-8000-000000000182''', 'both', 'DMH OH SH AM TL'),
+ ('brand_members add someone to a brand without a service of their unit', 'insert into public.brand_members (brand_id, person_id, role_on_brand, department_id) select ''b0000000-0000-4000-8000-000000000001'', p.id, ''executor'', p.department_id from public.people p where p.id = ''71100000-0000-4000-8000-000000000183''', 'both', 'SH AM'),
  ('brand_contacts add', 'insert into public.brand_contacts (brand_id, name) values (''b0000000-0000-4000-8000-000000000001'', ''T211 b'')', 'both', 'SH AM'),
  ('brand_contacts change', 'update public.brand_contacts set name = ''x'' where id = ''71100000-0000-4000-8000-000000000013''', 'both', 'SH AM'),
  ('brand_links add', 'insert into public.brand_links (brand_id, kind, url) values (''b0000000-0000-4000-8000-000000000001'', ''website'', ''https://x.test'')', 'both', 'SH AM'),

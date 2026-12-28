@@ -6,9 +6,11 @@
 --   granted   the same, and the Operations Head has a grant for each of the four units
 --   now       the role gives them, and nobody has a unit granted
 -- Everybody but the Operations Head reads the same rows before and now. The Operations Head reads and writes now exactly what
--- they did with the four grants: not one row more, whatever the table. Rows for every table are made up here (G-13), rolled back.
+-- they did with the four grants: not one row more, whatever the table, but for the people on brands.
+-- Those came with 20261228020000_49_operations_head_assigns (user decision, 28 Dec 2026): a fourth world, "unassigned", is the
+-- database without that line. All 14 roles write the same in it, but for the Operations Head and brand_members. Rows for every table are made up here (G-13), rolled back.
 begin;
-select plan(22);
+select plan(29);
 set local statement_timeout = 0;
 
 -- =====================================================================================================
@@ -130,6 +132,11 @@ begin
     end;
   end loop;
 end $$;
+-- Somebody of each unit, on the brand of that unit.
+insert into public.people (id, work_email, full_name, role, unit_id, department_id, employment_status)
+select pg_temp.id('w' || code), 't92.w.' || code || '@kigantoglobal.test', 'T92 of ' || code, 'employee', id, dept, 'active' from un;
+insert into public.brand_members (id, brand_id, person_id, department_id, role_on_brand, from_date)
+select pg_temp.id('m' || code), pg_temp.id('b' || code), pg_temp.id('w' || code), dept, 'executor', '2026-01-01' from un;
 -- An Operations Head who left, and one whose last day was yesterday.
 insert into public.people (id, auth_user_id, work_email, full_name, role, unit_id, employment_status, exit_on)
 select pg_temp.id(x.n), pg_temp.id(x.n), 't92.' || x.n || '@kigantoglobal.test', x.n, 'operations_head', un.id, x.s::public.employment_status, private.today() - 1
@@ -163,8 +170,8 @@ begin
   end loop;
   execute 'reset role';
 end $$;
--- An update of every row and new rows for every table, each undone: allowed, or the reason it was refused.
-create function pg_temp.try(p_world text, p_uid uuid) returns void language plpgsql as $$
+-- An update of every row (or of the first p_max of a table) and new rows for every table, each undone: allowed, or the reason it was refused.
+create function pg_temp.try(p_world text, p_uid uuid, p_max int default null) returns void language plpgsql as $$
 declare r record; o record; a pg_attribute; i int; n int; v text; v_cols text; v_vals text;
 begin
   for r in select c.oid, c.relname as t,
@@ -172,7 +179,7 @@ begin
                      and has_column_privilege('authenticated', c.oid, x.attnum, 'update') order by x.attname <> 'updated_by', x.attnum desc limit 1) as col
            from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and c.relname <> 'access_grants' loop
     if r.col is not null then
-      for o in execute format('select ctid as at, md5(t::text) as key from public.%I t', r.t) loop
+      for o in execute format('select ctid as at, md5(t::text) as key from public.%I t order by ctid limit %L', r.t, case when r.t <> 'brand_members' then p_max end) loop
         begin
           perform pg_temp.sign_in(p_uid);
           execute 'set local role authenticated';
@@ -184,7 +191,7 @@ begin
         insert into wrote values (p_world, p_uid, r.t, 'update', o.key, v);
       end loop;
     end if;
-    for i in 101 .. 114 loop
+    for i in 101 .. 100 + coalesce(p_max, 14) loop
       v_cols := null; v_vals := null;
       for a in select x.* from pg_attribute x where x.attrelid = r.oid and x.attnum > 0 and not x.attisdropped and x.attgenerated = '' and x.attidentity = ''
                  and has_column_privilege('authenticated', r.oid, x.attnum, 'insert')
@@ -206,8 +213,25 @@ begin
   end loop;
 end $$;
 
+-- One person put on one brand, undone.
+create function pg_temp.put(p_uid uuid, p_brand uuid, p_person uuid, p_role text default 'reviewer') returns text language plpgsql as $$
+declare v text; d uuid := (select x.department_id from public.people x where x.id = p_person);
+begin
+  perform pg_temp.sign_in(p_uid);
+  execute 'set local role authenticated';
+  insert into public.brand_members (brand_id, person_id, role_on_brand, department_id, from_date) values (p_brand, p_person, p_role::public.member_role, d, '2026-02-01');
+  raise exception using errcode = 'T9200', message = 'added';
+exception when sqlstate 'T9200' then return sqlerrm; when others then return sqlstate;
+end $$;
+-- All 14 roles: everybody of the company on each of the six brands, in two roles.
+create function pg_temp.staff(p_world text) returns void language sql as $$
+  insert into wrote select p_world, w.id, 'brand_members', 'put', concat_ws(' ', u.code, x.id, r), pg_temp.put(w.id, pg_temp.id('b' || u.code), x.id, r)
+  from public.people w cross join un u cross join public.people x cross join unnest('{reviewer,account_manager}'::text[]) r
+  where w.id::text ~ '^a0000000' and w.auth_user_id is not null and (x.id::text ~ '^a0000000' or x.id in (select pg_temp.id('w' || code) from un))
+    and not exists (select 1 from public.brand_members m where m.brand_id = pg_temp.id('b' || u.code) and m.person_id = x.id) $$;
+
 -- =====================================================================================================
--- The three worlds
+-- The worlds
 -- =====================================================================================================
 create temp table fn on commit drop as select pg_get_functiondef('private.operations_unit_ids()'::regprocedure) as def;
 do $$
@@ -216,7 +240,18 @@ begin
   for w in select p.id from public.people p where p.auth_user_id is not null loop
     perform pg_temp.look('now', w.id);
   end loop;
-  perform pg_temp.try('now', pg_temp.ops());
+  for w in select p.id from public.people p where p.id::text ~ '^a0000000' and p.auth_user_id is not null loop
+    perform pg_temp.try('now', w.id, case when w.id <> pg_temp.ops() then 3 end);
+  end loop;
+  perform pg_temp.staff('now');
+  -- Without the line of 28 December 2026.
+  insert into fn select pg_get_functiondef('private.brand_member_scope()'::regprocedure);
+  execute (select replace(def, 'where me.role = ''operations_head''  -- by role (28 Dec 2026)', 'where false') from fn where def ~ 'by role \(28 Dec 2026\)');
+  for w in select p.id from public.people p where p.id::text ~ '^a0000000' and p.auth_user_id is not null loop
+    perform pg_temp.try('unassigned', w.id, case when w.id <> pg_temp.ops() then 3 end);
+  end loop;
+  perform pg_temp.staff('unassigned');
+  execute (select def from fn where def ~ 'by role \(28 Dec 2026\)');
   create or replace function private.operations_unit_ids() returns uuid[] language sql stable security definer set search_path = public, pg_temp as 'select ''{}''::uuid[]';
   for w in select p.id from public.people p where p.auth_user_id is not null loop
     perform pg_temp.look('before', w.id);
@@ -227,7 +262,7 @@ begin
   perform pg_temp.look('granted', pg_temp.ops());
   perform pg_temp.try('granted', pg_temp.ops());
   update public.access_grants set expires_at = '2026-01-01' where person_id = pg_temp.ops() and scope_type = 'unit';
-  execute (select def from fn);
+  execute (select def from fn where def !~ 'by role \(28 Dec 2026\)');
 end $$;
 create function pg_temp.reads_differ(a text, b text, p_ops boolean) returns setof text language sql stable as $$
   select format('%s, %s: %s', p.role, coalesce(x.tbl, y.tbl), case when x.key is null then 'only ' || b else 'only ' || a end)
@@ -256,9 +291,47 @@ select is_empty($$ select pg_temp.more() intersect select unnest('{people,people
   'none of it is contracts, bills, private data, HR requests, reviews, deals or hiring');
 select is_empty($$ select tbl, key from seen where world = 'now' and uid = pg_temp.ops() and tbl = 'contract_services_public'
                    and key ~ ',9200[,)]' $$, 'the fees of the lines they read stay hidden');
-select is_empty($$ select a.tbl, a.what, a.answer, b.answer from wrote a join wrote b using (uid, tbl, what, key) where a.world = 'granted' and b.world = 'now' and a.answer <> b.answer limit 20 $$,
-  'they write what four unit grants let them write, on every row of every table and with new ones');
+select is_empty($$ select a.tbl, a.what, a.answer, b.answer from wrote a join wrote b using (uid, tbl, what, key) where a.world = 'granted' and b.world = 'now' and a.answer <> b.answer and tbl <> 'brand_members' limit 20 $$,
+  'they write what four unit grants let them write, on every row of every table and with new ones, but for the people on brands');
 select ok((select count(*) > 10 and count(distinct tbl) > 3 from wrote where world = 'now' and answer in ('1', 'added')), 'and some of it is allowed');
+
+-- Before and after 28 December 2026, what all 14 roles may write: only the Operations Head, and only who works on a brand.
+create temp table changed on commit drop as
+select p.role::text as role, a.tbl, a.what, a.key, a.answer as before, b.answer as now
+from wrote a join wrote b using (uid, tbl, what, key) join public.people p on p.id = uid
+where a.world = 'unassigned' and b.world = 'now' and a.answer is distinct from b.answer;
+select is((select count(distinct p.role)::int || ' roles, ' || (count(distinct w.tbl) > 90)::text || ', the same tries: '
+                  || (count(*) filter (where w.world = 'now') = count(*) filter (where w.world = 'unassigned'))::text
+           from wrote w join public.people p on p.id = w.uid where w.world in ('now', 'unassigned')), '14 roles, true, the same tries: true',
+  'every role tried every table in both worlds, with the same rows (the Operations Head all of them)');
+select results_eq('select distinct role, tbl from changed', $$ values ('operations_head', 'brand_members') $$,
+  'what anybody may write changed for the Operations Head only, and only in brand_members');
+select set_eq($$ select what, case what when 'update' then '' else key end as key, before, now from changed $$,
+  $$ select 'update' as what, '' as key, '0' as before, '1' as now from un where client
+     union select 'put', concat_ws(' ', u.code, p.id, 'reviewer'), '42501', 'added' from un u join public.people p on p.unit_id = u.id
+     where u.client and (p.id::text ~ '^a0000000' or p.id = pg_temp.id('w' || u.code)) and p.id <> pg_temp.id('w' || u.code) $$,
+  'they put people of each of the four units on a brand with a service of that same unit, and change such a place: nobody of another unit, not themselves, not the top, nobody as Account Manager');
+
+-- What the brand page offers (public.brand_team_choices) is what the policies let through, for every role.
+create function pg_temp.choices(p_uid uuid, p_code text) returns jsonb language plpgsql as $$
+declare v jsonb;
+begin
+  perform pg_temp.sign_in(p_uid);
+  execute 'set local role authenticated';
+  v := public.brand_team_choices(pg_temp.id('b' || p_code));
+  execute 'reset role';
+  return v;
+end $$;
+create function pg_temp.assigns_in(p_uid uuid) returns text language sql as $$
+  select string_agg(code, ' ' order by code collate "C") from un where pg_temp.choices(p_uid, code) -> 'members' ? pg_temp.id('m' || code)::text $$;
+create temp table offered on commit drop as
+select p.id as uid, u.code, pg_temp.choices(p.id, u.code) as c from public.people p cross join un u where p.id::text ~ '^a0000000' and p.auth_user_id is not null;
+select is_empty($$ select w.uid, w.key, w.answer from wrote w join offered o on o.uid = w.uid and o.code = split_part(w.key, ' ', 1)
+                   where w.world = 'now' and w.what = 'put' and w.key ~ 'reviewer$' and (o.c -> 'people' ? split_part(w.key, ' ', 2)) <> (w.answer = 'added') $$,
+  'for all 14 roles the people offered for a brand are exactly those they may put on it');
+select is_empty($$ select o.uid, o.code from offered o join public.brand_members m on m.id = pg_temp.id('m' || o.code)
+                   join wrote w on w.world = 'now' and w.uid = o.uid and w.tbl = 'brand_members' and w.what = 'update' and w.key = md5(m::text)
+                   where (o.c -> 'members' ? m.id::text) <> (w.answer = '1') $$, 'and the places offered to end are exactly those they may change');
 
 -- =====================================================================================================
 -- Now: the four units, one by one
@@ -344,6 +417,11 @@ select ok((select count(*) = 1 and bool_and(s.unit_ids @> array(select id from u
                                             and s.department_ids @> array(select d.id from public.departments d join un on un.id = d.unit_id where un.code in ('agency', 'studio', 'tech')))
            from unnest(kpi.overseers(private.today() - 7, private.today())) s where s.subject_id = pg_temp.ops()),
   'their own KPIs count the units the role gives, with all departments');
+-- People on brands follow the units of the role, not the grants (docs/04 §3 note 4).
+select is(pg_temp.assigns_in(pg_temp.ops()), 'agency studio tech', 'people on brands: the units in use that the role gives, not the granted ones');
+update public.business_units set head_person_id = pg_temp.ops() where code = 'shared';
+select is(pg_temp.assigns_in(pg_temp.ops()), 'agency shared studio tech', 'and a unit they head, as before');
+update public.business_units set head_person_id = null where code = 'shared';
 select is(pg_temp.units_of('a0000000-0000-4000-8000-000000000010'), null, 'an employee has none');
 update public.people set role = 'operations_head' where id = 'a0000000-0000-4000-8000-000000000010';
 select is(pg_temp.units_of('a0000000-0000-4000-8000-000000000010'), 'agency studio tech', 'and has them the moment their role is Operations Head');

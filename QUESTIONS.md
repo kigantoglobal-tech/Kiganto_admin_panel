@@ -420,6 +420,8 @@ Who chases if it is late: the Head of Sales?
 
 **Answer:** All four units (user, 27 Dec 2026): Agency, Studio, AI Studio and Tech. The role gives them, nobody adds a grant. The Digital Marketing Head keeps the Agency as before. Management and Shared functions are not included. docs/04 §3 note 23.
 
+Second answer (user, 28 Dec 2026), to "Should the Operations Head choose which people work on which client, in all four branches?": yes, the Operations Head can do it for all of them; a Team Lead does it for their own branch. The limits are those of a Team Lead or unit head: the person and a service of the client's contract are of the same unit, nobody adds themselves, the Founder or the Business Head, and the brand itself and its money stay closed. docs/04 §3 note 4.
+
 ### Q-36 Departments for two Agency services
 
 **Question:** Which department delivers **growth and retention** (email, WhatsApp, CRM journeys) and **strategy and analytics**? Is it Performance Ads, or a separate team?

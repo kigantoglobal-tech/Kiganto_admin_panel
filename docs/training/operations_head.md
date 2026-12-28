@@ -24,7 +24,8 @@ Read [For everyone](everyone.md) first. You make sure that work flows between de
 
 - **Projects**, **New project**: for every department that works for clients. For an AI or Tech project with a proposal: **AI and Tech**, **New project**.
 - **KPIs**: your scorecard and those of your departments: handoffs, age of blockers, overdue work, updates.
-- **Handover** when somebody leaves; **Add a person** to a brand, for people of a unit you are the head of.
+- **Who works on which client.** You decide it for all four units; a Team Lead does it for their own department. On the brand, **People on this brand**, **Add a person**: the list shows only people whose unit has a service in the client's contract. **End** beside a name sets their last day; the history stays. You cannot add yourself. No contract yet, or the person is not in the list? Ask the Business Head.
+- **Handover** when somebody leaves; their places on brands can go to somebody of the same unit.
 
 ## What you cannot do, and who can
 

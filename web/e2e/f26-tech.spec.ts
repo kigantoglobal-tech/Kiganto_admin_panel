@@ -299,6 +299,19 @@ test.describe("F26 AI and Tech", () => {
     await expect(lead).toHaveURL(/\/tech\/projects\/PRJ-\d{4,}$/);
     const path = new URL(lead.url()).pathname;
     await expectNoAxeViolations(lead, "/tech/projects/[code]");
+    // The menu marks the branch the project is of; the other one is not theirs.
+    const menu = lead.getByRole("navigation", { name: "Main", exact: true });
+    await expect(
+      menu.getByRole("link", { name: "Kiganto Tech", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
+    await expect(
+      menu.getByRole("link", { name: "Kiganto AI", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      lead
+        .getByRole("link", { name: "Back to Kiganto Tech", exact: true })
+        .filter({ visible: true }),
+    ).toHaveAttribute("href", "/tech");
 
     // 3. A milestone, then the approval: returned with a reason, asked again.
     await lead.getByText("Add a milestone", { exact: true }).first().click();
@@ -439,6 +452,15 @@ test.describe("F26 AI and Tech", () => {
       .getByRole("button", { name: "Accept", exact: true })
       .click();
     await expect.poll(milestoneState).toBe(`accepted|${LEAD.person}|true`);
+
+    // Kiganto AI has the same lists of its own: a Tech project is not in them.
+    await lead.goto("/ai");
+    await expect(
+      lead.getByRole("heading", { level: 1, name: "Kiganto AI", exact: true }),
+    ).toBeVisible();
+    await expect(lead.locator(`tr[data-project-code="${code}"]`)).toHaveCount(
+      0,
+    );
 
     // 8. The lists take their filters from the address; at 375 px they fit.
     await lead.goto(`/tech?tab=defects&project=${code}&state=closed`);

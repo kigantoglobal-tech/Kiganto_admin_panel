@@ -19,6 +19,7 @@ import {
   isOverdue,
   restoreText,
   targetText,
+  techPlace,
 } from "../_lib/model";
 import {
   CELL,
@@ -29,7 +30,7 @@ import {
   Table,
 } from "./parts";
 
-/** The five lists of /tech. `scoped` leaves the project out: the page is about one. */
+/** The five lists of /ai and /tech. `scoped` leaves the project out: the page is about one. */
 
 export function ProjectTable({
   rows,
@@ -40,7 +41,7 @@ export function ProjectTable({
 }) {
   return (
     <Table
-      label="AI and Tech projects"
+      label="Projects"
       head={[
         "Project",
         "Step",
@@ -90,7 +91,7 @@ export function ProjectTable({
                 recordType="project"
                 recordId={row.id}
                 label={`${row.code} · ${row.name}`}
-                startPageKey="tech"
+                startPageKey={techPlace(row.unit?.code).key}
                 goTo={projectHref(row.code)}
               />
               <AlertBadge label={row.code} count={alerts.get(row.id)} />

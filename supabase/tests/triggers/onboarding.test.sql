@@ -442,9 +442,9 @@ update public.people set employment_status = 'exited', exit_on = private.sales_t
 select pg_temp.deal(51, 'Leads Who Left', '{seo_ai_search,influencer_pr}');
 select is(pg_temp.move(51, 'onboarding'), 'ok 1', 'two departments, one lead has left');
 select is((select string_agg(right(person_id::text, 1), ' ') from public.brand_members where brand_id = pg_temp.brand(51) and role_on_brand = 'team_lead'), '3', 'M-3: a lead who left is not added to the brand');
-select is(pg_temp.waits(51, 'owners_assigned'), 'Still missing: a Team Lead for SEO and AI search.', 'and the department shows as missing');
+select is(pg_temp.waits(51, 'owners_assigned'), 'Still missing: a Team Lead for SEO.', 'and the department shows as missing');
 update public.people set employment_status = 'exited', exit_on = private.sales_today() - 1 where id = 'a2050000-0000-4000-8000-000000000003';
-select is(pg_temp.waits(51, 'owners_assigned'), 'Still missing: a Team Lead for Influencer and PR, a Team Lead for SEO and AI search.', 'M-3: one who leaves later no longer counts');
+select is(pg_temp.waits(51, 'owners_assigned'), 'Still missing: a Team Lead for Influencers, a Team Lead for SEO.', 'M-3: one who leaves later no longer counts');
 -- M-3. A link that is not theirs to take off; a SOW that is not the brand's yet.
 update public.people set employment_status = 'active', exit_on = null, auth_user_id = id where id = 'a2050000-0000-4000-8000-000000000001';
 select pg_temp.deal(52, 'Linked By The Head', '{social_media}', 'am2');

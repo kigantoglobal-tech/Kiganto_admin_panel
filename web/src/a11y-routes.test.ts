@@ -126,6 +126,7 @@ describe("who opens them", () => {
     "/agency/influencers": influencerAccess,
     "/agency/influencers/campaigns/new": filesCampaigns,
     "/agency/seo": seoAccess,
+    "/ai": projectsAccess,
     "/billing": (role) => billingAccess(role) !== "none",
     "/billing/new": (role) => billingAccess(role) === "write",
     "/blockers": handoffsAccess,

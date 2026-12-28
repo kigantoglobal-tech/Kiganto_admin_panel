@@ -1,5 +1,6 @@
 import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
+import { inMenuOrder } from "@/lib/units";
 import {
   type DirectoryRow,
   type HrRequestRow,
@@ -77,12 +78,12 @@ export async function loadDirectory(): Promise<Directory | null> {
       .order("full_name")
       .limit(PEOPLE_LIMIT),
     supabase.from("business_units").select("id, name"),
-    supabase.from("departments").select("id, name").order("name"),
+    supabase.from("departments").select("id, code, name"),
   ]);
   if (people.error || units.error || departments.error || !people.data)
     return null;
   const unit = byName(units.data);
-  const department = byName(departments.data);
+  const department = byName(inMenuOrder(departments.data ?? []));
   const person = new Map(
     people.data.map((p) => [p.id as string, nameOf(p as NameRow)]),
   );

@@ -79,6 +79,7 @@ const MOVED =
 /** A project's page under /projects shows its milestones and members too. */
 function refresh(table: Table | "project_members"): void {
   revalidatePath("/tech", "layout");
+  revalidatePath("/ai");
   if (["projects", "milestones", "project_members"].includes(table))
     revalidatePath("/projects", "layout");
 }
@@ -253,6 +254,7 @@ export async function decideProposal(
     p_seen: seen,
   });
   revalidatePath("/tech", "layout");
+  revalidatePath("/ai");
   if (error) return { error: techErrorMessage(error), values: form.values };
   return { saved: true };
 }

@@ -44,7 +44,7 @@ export const GSC_SCOPE = "https://www.googleapis.com/auth/webmasters.readonly";
 export const GA4_SCOPE = "https://www.googleapis.com/auth/analytics.readonly";
 /**
  * Google's own channel. TODO(user question, 2026-12-26): visits from ChatGPT, Gemini and the like are its channel
- * "AI Assistant" and are not counted; the department is "SEO and AI search".
+ * "AI Assistant" and are not counted; the service is "SEO and AI search".
  */
 const CHANNEL = "Organic Search";
 const DAYS = 14;

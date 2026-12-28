@@ -29,7 +29,7 @@ import {
 } from "./_lib/data";
 import { studioAccess } from "./_lib/model";
 
-export const metadata: Metadata = { title: "Studio · Kiganto OS" };
+export const metadata: Metadata = { title: "Kiganto Studio · Kiganto OS" };
 
 function readFilters(
   params: Record<string, string | string[] | undefined>,
@@ -98,7 +98,7 @@ export default async function StudioPage({
   if (!studioAccess(me.role)) {
     return (
       <div className="flex flex-col gap-6">
-        <h1 className="text-2xl font-semibold">Studio</h1>
+        <h1 className="text-2xl font-semibold">Kiganto Studio</h1>
         <NoAccess />
       </div>
     );
@@ -121,7 +121,7 @@ export default async function StudioPage({
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Studio</h1>
+        <h1 className="text-2xl font-semibold">Kiganto Studio</h1>
         <div className="flex flex-wrap items-center gap-2">
           <PageRemarksBar pageKey="studio" />
           <SavedViews page="studio" />

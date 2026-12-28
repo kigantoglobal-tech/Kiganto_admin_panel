@@ -9,7 +9,9 @@ import {
 import { KpiRemarkButton } from "@/components/threads/KpiRemarkButton";
 import { keyId } from "@/components/threads/model";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
+import { BranchMark } from "@/components/layout/BranchMark";
 import { requireMe } from "@/lib/auth/require-me";
+import { type Branch, isBranch } from "@/lib/units";
 import {
   type HomeKpi,
   type HomePlace,
@@ -18,7 +20,7 @@ import {
   type SectionAnswer,
   type TileNumbers,
 } from "./data";
-import { type GridUnit, isGridUnit, SEVERITIES } from "./model";
+import { SEVERITIES } from "./model";
 import { CountTile, NotLoaded, TileRow } from "./parts";
 import type { HomeContext } from "./sections";
 import { type TileId, tileHref, wordsOf } from "./tiles";
@@ -26,7 +28,7 @@ import { tileNote } from "./TileSection";
 
 /**
  * The Founder and Business Head four-unit grid (docs/04 §2), the same card for
- * Agency, Studio, AI Studio and Tech: a few KPIs, the health of its client
+ * Kiganto Agency, Studio, AI and Tech, with the square of the menu: a few KPIs, the health of its client
  * brands, overdue work, open alerts by severity, pipeline and monthly fees.
  * Every number opens the list of exactly its records.
  *
@@ -46,7 +48,7 @@ interface Wanted {
  * for every unit, and one of the unit's own.
  * TODO(user question, 2026-12-26): which KPIs tell the Founder most.
  */
-export const UNIT_KPIS: Readonly<Record<GridUnit, readonly Wanted[]>> = {
+export const UNIT_KPIS: Readonly<Record<Branch, readonly Wanted[]>> = {
   agency: [
     { scope: "unit", of: "agency", code: "BH-01" },
     { scope: "unit", of: "agency", code: "FND-05" },
@@ -252,7 +254,7 @@ function UnitCard({
   const of = (tile: TileId) => ofUnit(answer, tile, unit.code);
   const alerts = answer.tiles["unit-alerts"]?.keys;
   const brands = answer.tiles["unit-brands"]?.keys;
-  const wanted = isGridUnit(unit.code) ? UNIT_KPIS[unit.code] : [];
+  const wanted = isBranch(unit.code) ? UNIT_KPIS[unit.code] : [];
   const own = (kpis ?? []).filter((item) =>
     wanted.some(
       (w) =>
@@ -285,7 +287,10 @@ function UnitCard({
       className="bg-card group/badge flex flex-col gap-3 rounded-xl border p-4"
     >
       <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
+        {isBranch(unit.code) ? (
+          <BranchMark branch={unit.code} className="mt-px" />
+        ) : null}
+        <div className="min-w-0 flex-1">
           <h3 className="text-base font-semibold wrap-anywhere">{unit.name}</h3>
           {unit.tagline ? (
             <p className="text-muted-foreground text-xs">{unit.tagline}</p>

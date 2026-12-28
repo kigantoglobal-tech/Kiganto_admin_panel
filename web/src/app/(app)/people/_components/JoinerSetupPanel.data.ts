@@ -1,6 +1,7 @@
 import type { AppRole } from "@/lib/enums";
 import { readAll } from "@/lib/supabase/read-all";
 import type { createClient } from "@/lib/supabase/server";
+import { inMenuOrder } from "@/lib/units";
 import {
   formFromRow,
   type JoinerChecks,
@@ -71,11 +72,10 @@ export async function loadPanelOptions(
       supabase
         .from("business_units")
         .select("id, name, head_person_id")
-        .order("name"),
+        .order("sort"),
       supabase
         .from("departments")
-        .select("id, name, unit_id, lead_person_id")
-        .order("name"),
+        .select("id, code, name, unit_id, lead_person_id"),
       supabase
         .from("people")
         .select(
@@ -107,7 +107,7 @@ export async function loadPanelOptions(
       name: u.name,
       head_person_id: u.head_person_id,
     })),
-    departments: (departments.data ?? []).map((d) => ({
+    departments: inMenuOrder(departments.data ?? []).map((d) => ({
       id: d.id,
       name: d.name,
       unit_id: d.unit_id,

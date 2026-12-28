@@ -9,6 +9,7 @@ import { requireMe } from "@/lib/auth/require-me";
 import type { EnumValue } from "@/lib/enums";
 import { createClient } from "@/lib/supabase/server";
 import { isTop, TOP_ROLES } from "@/lib/top";
+import { inMenuOrder } from "@/lib/units";
 import { filesStudioItems, type StudioStage, type StudioType } from "./model";
 
 /**
@@ -305,7 +306,7 @@ export async function loadOptions(): Promise<StudioOptions | null> {
       .neq("employment_status", "exited")
       .order("full_name")
       .limit(1000),
-    supabase.from("departments").select("id, code, name").order("name"),
+    supabase.from("departments").select("id, code, name"),
   ]);
   if (brands.error || !categories || owners.error || departments.error)
     return null;
@@ -316,7 +317,7 @@ export async function loadOptions(): Promise<StudioOptions | null> {
       id: p.id,
       label: p.display_name || p.full_name,
     })),
-    departments: (departments.data ?? []).map((d) => ({
+    departments: inMenuOrder(departments.data ?? []).map((d) => ({
       id: d.id,
       label: d.name,
       code: d.code,

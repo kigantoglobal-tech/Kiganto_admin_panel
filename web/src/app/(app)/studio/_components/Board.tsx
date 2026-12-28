@@ -84,7 +84,7 @@ function Card({
           label={item.title}
           startPageKey="studio"
           goTo={`/studio/${item.id}`}
-          place="Studio"
+          place="Kiganto Studio"
         />
         <AlertBadge label={item.title} count={alert} />
       </span>

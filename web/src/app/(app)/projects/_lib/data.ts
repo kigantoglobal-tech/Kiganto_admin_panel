@@ -42,7 +42,7 @@ export interface ProjectRow {
   owner: string | null;
   owner_id: string | null;
   unit: string | null;
-  /** AI Studio and Tech projects also have a page under /tech (P4-T08). */
+  /** Kiganto AI and Kiganto Tech projects also have a page under /tech (P4-T08). */
   tech: boolean;
   department: string | null;
 }

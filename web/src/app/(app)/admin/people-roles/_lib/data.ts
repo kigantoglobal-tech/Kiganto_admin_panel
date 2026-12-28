@@ -2,6 +2,7 @@ import { requireMe } from "@/lib/auth/require-me";
 import type { AppRole } from "@/lib/enums";
 import { istDateKey } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
+import { inMenuOrder } from "@/lib/units";
 import type { LeadChoice, LeadPost, LeadScope } from "./leads";
 import type { Unit } from "./model";
 
@@ -11,8 +12,8 @@ export async function loadUnits(): Promise<Unit[] | null> {
   await requireMe();
   const supabase = await createClient();
   const [units, departments] = await Promise.all([
-    supabase.from("business_units").select("id, code, name").order("name"),
-    supabase.from("departments").select("id, name, unit_id").order("name"),
+    supabase.from("business_units").select("id, code, name").order("sort"),
+    supabase.from("departments").select("id, code, name, unit_id"),
   ]);
   if (units.error || departments.error || !units.data || !departments.data)
     return null;
@@ -20,8 +21,8 @@ export async function loadUnits(): Promise<Unit[] | null> {
     id: u.id,
     code: u.code,
     name: u.name,
-    departments: departments
-      .data!.filter((d) => d.unit_id === u.id)
+    departments: inMenuOrder(departments.data!)
+      .filter((d) => d.unit_id === u.id)
       .map((d) => ({ id: d.id, name: d.name })),
   }));
 }

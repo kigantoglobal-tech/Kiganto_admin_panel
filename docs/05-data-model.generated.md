@@ -15,7 +15,7 @@
 | `app_role` | founder, business_head, digital_marketing_head, operations_head, sales_head, sales_exec, sales_ops, account_manager, team_lead, employee, hr, talent, finance, portal_admin | One role per person; extra reach comes from access_grants. |
 | `employment_status` | onboarding, active, on_leave, notice, exited |  |
 | `employment_type` | full_time, part_time, intern, contract, consultant |  |
-| `brand_kind` | client, internal | internal = Kiganto's own brands (Kiganto Agency, Kiganto AI Studio, Biganto EdTech): counted in workload, never in revenue. |
+| `brand_kind` | client, internal | internal = Kiganto's own brands, the company's own branches (Kiganto Agency, Kiganto Studio, Kiganto AI, Kiganto Tech): counted in workload, never in revenue. |
 | `brand_status` | onboarding, active, paused, notice, churned |  |
 | `health` | green, amber, red |  |
 | `member_role` | account_manager, team_lead, executor, reviewer, observer |  |
@@ -121,7 +121,7 @@ The four teams plus shared functions and management.
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
 | `code` | text | required, unique, imp | Portal Admin (IT) | agency, studio, ai_studio, tech, shared, management |
-| `name` | text | required, imp | Portal Admin (IT) | Kiganto Agency, Kiganto Studio, Kiganto AI Studio, Kiganto Tech, Shared functions, Management |
+| `name` | text | required, imp | Portal Admin (IT) | Kiganto Agency, Kiganto Studio, Kiganto AI, Kiganto Tech, Shared functions, Management |
 | `tagline` | text | imp | Portal Admin (IT) | e.g. Discover. Market. Grow. |
 | `head_person_id` | uuid | imp, → `people` | Founder, Business Head | Business-unit head where one exists (Digital Marketing Head for Agency) |
 | `active` | boolean | default `true` | Portal Admin (IT) | Hidden from pickers when false |

@@ -18,6 +18,7 @@ import type {
 import { rowVersion } from "./_lib/model";
 import NewRecordPage from "./[kind]/new/page";
 import RecordPage from "./[kind]/[id]/page";
+import AiPage from "../ai/page";
 import TechPage from "./page";
 import ProjectPage from "./projects/[code]/page";
 import NewProjectPage from "./projects/new/page";
@@ -47,6 +48,7 @@ vi.mock("./_lib/data", () => ({
   ...data,
   LIST_LIMIT: 200,
   NO_FILTERS: {
+    unit: null,
     project: null,
     severity: null,
     state: null,
@@ -165,7 +167,12 @@ const DEFECT: Defect = {
   resolved_on: null,
   owner_id: null,
   owner: null,
-  project: { id: ID, code: "PRJ-0001", name: "Store" },
+  project: {
+    id: ID,
+    code: "PRJ-0001",
+    name: "Store",
+    unit: { code: "tech" },
+  },
 };
 
 beforeEach(() => {
@@ -195,6 +202,93 @@ const defect = async (row: Partial<Defect> = {}) => {
 };
 const denied = () =>
   screen.getByRole("heading", { name: "You do not have access to this" });
+
+describe("Kiganto AI and Kiganto Tech, an entry each (28 Dec 2026)", () => {
+  const LISTS = [
+    ["/ai", "Kiganto AI", "ai_studio", "ai", AiPage],
+    ["/tech", "Kiganto Tech", "tech", "tech", TechPage],
+  ] as const;
+
+  it.each(LISTS)(
+    "%s shows only the records of %s, and its links stay there",
+    async (href, name, unit, key, Page) => {
+      requireMe.mockResolvedValue(meFor("operations_head"));
+      render(await Page({ searchParams: Promise.resolve({}) }));
+      expect(
+        screen.getByRole("heading", { level: 1, name }),
+      ).toBeInTheDocument();
+      expect(data.loadTechProjects).toHaveBeenCalledWith(
+        expect.objectContaining({ unit }),
+      );
+      // An empty list with no filter of the person's is not "no match".
+      expect(
+        screen.getByRole("heading", { name: "No projects yet" }),
+      ).toBeInTheDocument();
+      const lists = screen.getByRole("navigation", { name: `${name} lists` });
+      expect(
+        within(lists)
+          .getAllByRole("link")
+          .map((link) => link.getAttribute("href")),
+      ).toEqual([
+        href,
+        ...["defects", "releases", "incidents", "evaluations"].map(
+          (tab) => `${href}?tab=${tab}`,
+        ),
+      ]);
+      expect(screen.getByRole("link", { name: "New project" })).toHaveAttribute(
+        "href",
+        `/tech/projects/new?branch=${key}`,
+      );
+      expect(
+        screen.getByRole("form", { name: "Filter projects" }),
+      ).toHaveAttribute("action", href);
+
+      cleanup();
+      render(await Page({ searchParams: Promise.resolve({ tab: "defects" }) }));
+      expect(data.loadDefects).toHaveBeenCalledWith(
+        expect.objectContaining({ unit }),
+      );
+      expect(data.loadProjectOptions).toHaveBeenCalledWith(unit);
+      expect(screen.getByRole("link", { name: "New defect" })).toHaveAttribute(
+        "href",
+        `/tech/defects/new?branch=${key}`,
+      );
+    },
+  );
+
+  it("a project and a record of Kiganto AI lead back to Kiganto AI", async () => {
+    await project({ unit: { code: "ai_studio", name: "Kiganto AI" } });
+    expect(
+      screen.getByRole("link", { name: "Back to Kiganto AI" }),
+    ).toHaveAttribute("href", "/ai");
+    expect(
+      screen.getByRole("link", { name: "All defects of this project" }),
+    ).toHaveAttribute("href", "/ai?tab=defects&project=PRJ-0001");
+    cleanup();
+    await defect({
+      project: { ...DEFECT.project, unit: { code: "ai_studio" } },
+    });
+    expect(
+      screen.getByRole("link", { name: "Back to defects" }),
+    ).toHaveAttribute("href", "/ai?tab=defects");
+  });
+
+  it("a new record is chosen among the projects of the branch it was opened from", async () => {
+    render(
+      await NewRecordPage({
+        params: Promise.resolve({ kind: "defects" }),
+        searchParams: Promise.resolve({ branch: "ai" }),
+      }),
+    );
+    expect(data.loadProjectOptions).toHaveBeenCalledWith("ai_studio");
+    expect(
+      screen.getByText("There is no Kiganto AI project you can open yet."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Back to defects" }),
+    ).toHaveAttribute("href", "/ai?tab=defects");
+  });
+});
 
 describe("/tech", () => {
   it.each(["hr", "talent", "finance", "portal_admin"] as const)(
@@ -228,6 +322,7 @@ describe("/tech", () => {
       late: "1",
     });
     expect(data.loadDefects).toHaveBeenCalledWith({
+      unit: "tech",
       project: "PRJ-0001",
       severity: "high",
       state: null,
@@ -447,7 +542,12 @@ describe("records", () => {
 });
 
 describe("a form left open while the row changes (review Q-1)", () => {
-  const ref = { id: ID, code: "PRJ-0001", name: "Store" };
+  const ref = {
+    id: ID,
+    code: "PRJ-0001",
+    name: "Store",
+    unit: { code: "tech" },
+  };
   const RELEASE: Release = {
     id: ID,
     version: "1.0",
@@ -765,7 +865,7 @@ describe("what the project page says it leaves out (review Q-6)", () => {
   });
 });
 
-const AI = { code: "ai", name: "AI Studio", tech: true, needsBrand: false };
+const AI = { code: "ai", name: "Kiganto AI", tech: true, needsBrand: false };
 const TECH = { code: "tech", name: "Tech", tech: true, needsBrand: false };
 const AGENCY = { code: "seo", name: "SEO", tech: false, needsBrand: false };
 const CHOICES = {
@@ -779,10 +879,13 @@ const options = (label: string) =>
     .getAllByRole("option")
     .map((option) => option.textContent);
 
+const newProject = (params: Record<string, string> = {}) =>
+  NewProjectPage({ searchParams: Promise.resolve(params) });
+
 describe("/tech/projects/new", () => {
   it("is for the people who add projects", async () => {
     requireMe.mockResolvedValue(meFor("employee", "tech"));
-    render(await NewProjectPage());
+    render(await newProject());
     expect(denied()).toBeInTheDocument();
     expect(data.loadNewProjectChoices).not.toHaveBeenCalled();
   });
@@ -792,10 +895,21 @@ describe("/tech/projects/new", () => {
       ...CHOICES,
       departments: [AGENCY, AI, TECH],
     });
-    render(await NewProjectPage());
-    expect(options("Team")).toEqual(["Choose a team", "AI Studio", "Tech"]);
+    render(await newProject());
+    expect(options("Team")).toEqual(["Choose a team", "Kiganto AI", "Tech"]);
     expect(screen.getByLabelText("Team")).toHaveValue("tech");
     expect(screen.getByLabelText("Starts at")).toHaveValue("proposal_drafting");
+    cleanup();
+    // Opened from Kiganto AI by someone who has both; from elsewhere they choose.
+    requireMe.mockResolvedValue(meFor("operations_head"));
+    render(await newProject({ branch: "ai" }));
+    expect(screen.getByLabelText("Team")).toHaveValue("ai");
+    cleanup();
+    render(await newProject());
+    expect(screen.getByLabelText("Team")).toHaveValue("");
+    fireEvent.change(screen.getByLabelText("Team"), {
+      target: { value: "tech" },
+    });
     // A proposal has no days yet: the steps are offered, not ticked.
     expect(
       screen.getByRole("checkbox", { name: "Start with the five steps" }),

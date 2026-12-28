@@ -10,6 +10,7 @@ import {
 import { projectsAccess } from "@/app/(app)/tasks/_lib/access";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
+import { BranchPage } from "@/components/layout/branch-page";
 import { Button } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
 import {
@@ -33,12 +34,15 @@ import {
   loadRights,
   loadTechProject,
   NO_FILTERS,
+  type TechProjectDetail,
 } from "../../_lib/data";
 import {
   isRecordKind,
   KIND_ONE,
+  placeAsked,
   type RecordKind,
   TAB_LABEL,
+  techPlace,
 } from "../../_lib/model";
 import {
   createDefect,
@@ -68,13 +72,14 @@ const FIELDS = {
 async function recordForm({
   kind,
   code,
+  project,
   me,
 }: {
   kind: RecordKind;
   code: string;
+  project: TechProjectDetail | "missing" | null;
   me: { id: string; name: string };
 }) {
-  const project = await loadTechProject(code);
   if (project === null)
     return (
       <ErrorState description="The project could not be loaded. Try again in a moment." />
@@ -82,7 +87,7 @@ async function recordForm({
   if (project === "missing")
     return (
       <NoAccess title="Project not found">
-        There is no AI and Tech project {code} that you can see.
+        There is no Kiganto AI or Kiganto Tech project {code} that you can see.
       </NoAccess>
     );
   const rights = await loadRights(project.id);
@@ -156,12 +161,19 @@ export default async function NewRecordPage({
   if (!isRecordKind(kind)) notFound();
   const title = `New ${KIND_ONE[kind]}`;
   if (!projectsAccess(me.role)) return <TechNoAccess title={title} />;
-  const code = (one((await searchParams).project) ?? "").trim().slice(0, 40);
-  const projects = code ? [] : await loadProjectOptions();
+  const asked = await searchParams;
+  const code = (one(asked.project) ?? "").trim().slice(0, 40);
+  const project = code ? await loadTechProject(code) : null;
+  const branch =
+    project && project !== "missing"
+      ? techPlace(project.unit?.code)
+      : placeAsked(one(asked.branch), me.department?.code);
+  const projects = code ? [] : await loadProjectOptions(branch.unit);
   return (
     <div className="flex flex-col gap-6 wrap-anywhere">
       <div className="flex flex-col gap-2">
-        <Link href={`/tech?tab=${kind}`} className={`${LINK} text-sm`}>
+        <BranchPage branch={branch.unit} />
+        <Link href={`${branch.href}?tab=${kind}`} className={`${LINK} text-sm`}>
           Back to {TAB_LABEL[kind].toLowerCase()}
         </Link>
         <h1 className="text-2xl font-semibold">{title}</h1>
@@ -170,6 +182,7 @@ export default async function NewRecordPage({
         await recordForm({
           kind,
           code,
+          project,
           me: {
             id: me.person.id,
             name: me.person.display_name || me.person.full_name,
@@ -179,7 +192,7 @@ export default async function NewRecordPage({
         <ErrorState description="The projects could not be loaded. Try again in a moment." />
       ) : projects.length === 0 ? (
         <p className="text-muted-foreground text-sm">
-          There is no AI and Tech project you can open yet.
+          There is no {branch.name} project you can open yet.
         </p>
       ) : (
         <form

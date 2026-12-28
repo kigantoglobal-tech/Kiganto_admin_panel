@@ -3,6 +3,7 @@ import type { EnumValue } from "@/lib/enums";
 import type { Sort } from "@/lib/sort";
 import { readAll } from "@/lib/supabase/read-all";
 import { createClient } from "@/lib/supabase/server";
+import { inMenuOrder } from "@/lib/units";
 import type { TaskStatus } from "./moves";
 
 /**
@@ -516,7 +517,7 @@ export async function loadFormOptions(): Promise<FormOptions | null> {
   await requireMe();
   const supabase = await createClient();
   const [departments, people, brands] = await Promise.all([
-    supabase.from("departments").select("id, name").order("name"),
+    supabase.from("departments").select("id, code, name"),
     supabase
       .from("people")
       .select("id, full_name, display_name")
@@ -527,7 +528,7 @@ export async function loadFormOptions(): Promise<FormOptions | null> {
   ]);
   if (departments.error || people.error || brands.error) return null;
   return {
-    departments: (departments.data ?? []).map((row) => ({
+    departments: inMenuOrder(departments.data ?? []).map((row) => ({
       id: row.id,
       label: row.name,
     })),

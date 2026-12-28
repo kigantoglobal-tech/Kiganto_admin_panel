@@ -2,6 +2,7 @@ import { requireMe } from "@/lib/auth/require-me";
 import type { EnumValue } from "@/lib/enums";
 import { isUuid } from "@/lib/deeplink";
 import { createClient } from "@/lib/supabase/server";
+import { inMenuOrder } from "@/lib/units";
 import type { AlertBadgeCount } from "../../../tasks/_shared/alert-badges";
 import type { IssueRow, IssueRound, Option, OwnerOption } from "./IssuesModel";
 
@@ -146,7 +147,7 @@ export async function loadIssues(
       ? supabase.rpc("client_issue_owners", { p_brand_id: brandId })
       : { data: [], error: null },
     canWrite
-      ? supabase.from("departments").select("id, name").order("name")
+      ? supabase.from("departments").select("id, code, name")
       : { data: [], error: null },
     ids.length
       ? supabase.rpc("alert_badges_for", {
@@ -189,8 +190,8 @@ export async function loadIssues(
       label: o.person_name,
       hasLogin: o.has_login,
     })),
-    departments: (
-      (departments.data ?? []) as { id: string; name: string }[]
+    departments: inMenuOrder(
+      (departments.data ?? []) as { id: string; code: string; name: string }[],
     ).map((d) => ({ id: d.id, label: d.name })),
     alerts: alertMap,
   };

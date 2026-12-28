@@ -120,7 +120,7 @@ function databaseLinks(): Map<string, string> {
 
 /** Not pages: what the server and the browser fetch, and prefixes of those in proxy rules. */
 const NOT_PAGES =
-  /^[/](?:api|auth)(?:[/]|$)|^[/](?:sw|manifest|robots|sitemap|favicon|icons)\b/;
+  /^[/](?:api|auth)(?:[/]|$)|^[/](?:sw|manifest|robots|sitemap|favicon|icons|starter)\b/;
 
 describe("internal links", () => {
   const source = sourceLinks();

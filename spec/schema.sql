@@ -41,6 +41,7 @@ create type public.milestone_status as enum ('planned', 'in_progress', 'submitte
 create type public.task_status as enum ('draft', 'assigned', 'acknowledged', 'in_progress', 'blocked', 'submitted', 'under_review', 'changes_requested', 'approved', 'closed', 'cancelled');
 create type public.priority as enum ('low', 'normal', 'high', 'urgent');
 create type public.effort as enum ('xs', 's', 'm', 'l', 'xl');
+create type public.recurring_receiver as enum ('lead', 'person', 'role', 'brand_managers');
 create type public.task_source as enum ('manual', 'remark', 'alert', 'decision', 'template', 'recurring', 'improvement', 'import');
 create type public.review_decision as enum ('approved', 'changes_requested', 'rejected');
 create type public.blocker_status as enum ('open', 'resolved', 'cancelled');
@@ -1529,6 +1530,9 @@ create table public.task_templates (
   service_id uuid,
   items jsonb not null,
   recurrence text,
+  gives_to public.recurring_receiver default 'lead' not null,
+  person_id uuid,
+  for_role public.app_role,
   brand_id uuid,
   instructions text,
   due_time time,
@@ -1547,6 +1551,9 @@ comment on column public.task_templates.department_id is 'Department [filled by:
 comment on column public.task_templates.service_id is 'Service [filled by: tl]';
 comment on column public.task_templates.items is '[{title, effort, offset_days, reviewer_role}] [filled by: tl]';
 comment on column public.task_templates.recurrence is 'RRULE, e.g. FREQ=MONTHLY;BYMONTHDAY=25 [filled by: tl]';
+comment on column public.task_templates.gives_to is 'Who gets the tasks: lead, person, role or brand_managers [filled by: tl]';
+comment on column public.task_templates.person_id is 'With person: who; somebody of the department when there is one [filled by: tl]';
+comment on column public.task_templates.for_role is 'With role: everybody who has it, in the department when there is one [filled by: tl]';
 comment on column public.task_templates.brand_id is 'Client the tasks are for; one the writer may use [filled by: tl]';
 comment on column public.task_templates.instructions is 'What to do; every task it makes gets a copy [filled by: tl]';
 comment on column public.task_templates.due_time is 'Time of day the tasks are due, in India; empty is the end of the working day [filled by: tl]';
@@ -4758,6 +4765,7 @@ alter table public.task_events add foreign key (created_by) references public.pe
 alter table public.task_events add foreign key (updated_by) references public.people(id);
 alter table public.task_templates add foreign key (department_id) references public.departments(id);
 alter table public.task_templates add foreign key (service_id) references public.services(id);
+alter table public.task_templates add foreign key (person_id) references public.people(id);
 alter table public.task_templates add foreign key (brand_id) references public.brands(id);
 alter table public.task_templates add foreign key (created_by) references public.people(id);
 alter table public.task_templates add foreign key (updated_by) references public.people(id);
@@ -5198,6 +5206,7 @@ create index on public.task_events (task_id);
 create index on public.task_events (actor_id);
 create index on public.task_templates (department_id);
 create index on public.task_templates (service_id);
+create index on public.task_templates (person_id);
 create index on public.task_templates (brand_id);
 create index on public.blockers (task_id);
 create index on public.blockers (project_id);

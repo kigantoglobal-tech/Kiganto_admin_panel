@@ -24,7 +24,10 @@ const input = (over: Partial<TemplateInput> = {}): TemplateInput => ({
   id: null,
   seen: null,
   name: " Monthly report ",
+  gives: "lead",
   department: DEPT,
+  person: "",
+  role: "",
   service: "",
   when: "month",
   days: [],
@@ -40,6 +43,25 @@ const errors = (over: Partial<TemplateInput>) => {
   const parsed = templateSchema.safeParse(input(over));
   return parsed.success ? {} : fieldErrors(parsed.error);
 };
+
+describe("who gets the tasks", () => {
+  it("each way asks for what it needs", () => {
+    expect(errors({ department: "" })).toEqual({
+      department: "Choose the department.",
+    });
+    expect(errors({ gives: "person", department: "" })).toEqual({
+      person: "Choose who gets the tasks.",
+    });
+    expect(errors({ gives: "role" })).toEqual({ role: "Choose the role." });
+    expect(errors({ gives: "role", role: "finance", department: "" })).toEqual(
+      {},
+    );
+    expect(errors({ gives: "brand_managers", department: "" })).toEqual({});
+    expect(
+      Object.keys(errors({ gives: "role", role: "boss" as "finance" })),
+    ).toEqual(["role"]);
+  });
+});
 
 describe("what the form takes", () => {
   it("a whole template, trimmed", () => {
@@ -121,6 +143,9 @@ describe("filled from a stored row", () => {
     instructions: null,
     due_time: null,
     starts_on: null,
+    gives_to: "lead" as const,
+    person_id: null,
+    for_role: null,
   };
   const row = (recurrence: string | null, items: unknown = [], more = {}) =>
     startOf({
@@ -140,6 +165,9 @@ describe("filled from a stored row", () => {
       instructions: "Open the sheet.",
       due_time: "15:00:00",
       starts_on: "2027-03-01",
+      gives_to: "person" as const,
+      person_id: DEPT,
+      for_role: "hr",
     };
     expect(draftOf(row(null, [], more))).toMatchObject({
       brand: DEPT,

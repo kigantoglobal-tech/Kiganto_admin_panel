@@ -1062,6 +1062,9 @@ test.describe("remarks review (P1-T10 QA)", () => {
         expect(j.topic, "only one's own person channel").toBe(
           `realtime:person:${HARISH.id}`,
         );
+      } else if (j.topic.startsWith("realtime:live:")) {
+        // P5-LIVE: one empty hint for each kind of page, private as well.
+        expect(j.topic).toMatch(/^realtime:live:[a-z_]+$/);
       } else {
         expect(j.topic).toMatch(
           /^realtime:thread:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,

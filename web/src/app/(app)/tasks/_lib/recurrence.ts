@@ -106,6 +106,14 @@ const list = (parts: string[]) =>
     ? parts.join("")
     : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 
+/** "A, B and C"; of many the first six and a number. */
+export const namesText = (names: readonly string[]): string =>
+  list(
+    names.length > 7
+      ? [...names.slice(0, 6), `${names.length - 6} others`]
+      : [...names],
+  );
+
 /** "Every Monday", "Day 25 of every month". A rule the job skips says so. */
 export function recurrenceText(rule: string | null): string {
   if ((rule ?? "").trim() === "") return "Not repeated: no days are set";

@@ -69,7 +69,7 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 | Pitches²⁴ | RW | RW | — | — | R, own W | — | — | S, own W | — | — | — | — | R | — |
 | SOW⁷ | RW, approve | RW, approve | S | S | R | — | — | S W | S W | S | — | — | R | — |
 | Invoices and payments | RW | RW | — | — | R | — | — | S, mark sent⁶ | — | — | — | — | RW | — |
-| Tasks and projects | RW | RW | S W | S W | S | O | O | S W | S W | O W | — | — | — | — |
+| Tasks and projects²⁶ | RW | RW | S W | S W | S | O | O | S W | S W | O W | — | — | — | — |
 | Content¹², ads¹¹, SEO¹⁰, influencer, studio⁸ | RW | RW | S W | S | R | — | — | S | S W | S W | — | — | — | — |
 | Client reports¹³ | RW, send | RW, send | S, send | S | R | — | R | S W, send | S W | S | — | — | R | — |
 | Daily updates²² | R, O W | R, O W | S | S | S | O W | O W | O W, brand lines⁵ | S | O W | submitted or missing | O W | O W | — |
@@ -162,6 +162,8 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 - **It is in no table**, so nothing else can show it: no export, alert, digest, notification, audit entry, KPI value, target or remark. `performance_scores()` answers null to everybody else, and `performance_people()` has no column, order or count that hints at it.
 - **The sums it is made of** (closure, on time, updates, quality of the last 30 finished days) are as closed as the score, because the formula is known: `performance_people()` gives them only where `private.reads_score_of()` is true, else null. A Team Lead, a head or the Head of Sales sees of their people the open and overdue tasks, today's update and the review; the Business Head and HR see no more of each other. An employee's own KPIs EMP-01 to EMP-04, by month or quarter, stay on their scorecard, for whoever may open that.
 - **Open and overdue tasks** there are null, shown as "not visible to you", unless I read that person's work (`can_see_person_work`): HR has no row Tasks.
+
+²⁶ User decision, 28 Dec 2026 (Q-48): everybody gets their regular work as tasks (docs/02 F8), also the roles with "—" or "O" here. No right is widened: they open and hand in the tasks given to them, file none, and approve none. A Team Lead sets up recurring work for the people of the departments they lead; only the Business Head and the Founder for the whole company or for every Account Manager (`guard_task_templates`, asked again every night). Each task names a checker who may approve it: the nearest manager who does, else the Business Head. So the Business Head checks the work of Sales, HR, Talent, Finance, the Account Managers and the heads. TODO(user question, 2026-12-28): should the Head of Sales and HR check the recurring work of their own people?
 
 ## 4. How RLS is written
 

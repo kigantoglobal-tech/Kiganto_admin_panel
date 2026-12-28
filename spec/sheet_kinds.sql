@@ -27,7 +27,7 @@
     ('projects', 26, '{brand_slug,unit_code,department_code,name,kind,owner_work_email,start_on,target_end_on,value_inr,description}', '{status,health,health_reason}', '{code}', '{}'),
     ('milestones', 27, '{project_code,name,due_on,acceptance_criteria}', '{status}', '{}', '{}'),
     ('tasks', 28, '{title,description,acceptance_criteria,brand_slug,project_code,department_code,assignee_work_email,reviewer_work_email,priority,effort,due_at,meet_url}', '{status,deliverable_url,blocked_reason,blocked_needed_from,cancelled_reason}', '{key}', '{}'),
-    ('task_templates', 29, '{name,department_code,service_code,items,recurrence}', '{}', '{}', '{}'),
+    ('task_templates', 29, '{name,department_code,service_code,items,recurrence,gives_to,person_work_email,for_role,brand_slug,instructions,due_time,starts_on}', '{}', '{}', '{}'),
     ('ad_accounts', 30, '{brand_slug,platform,external_id,objective,daily_cap_inr,monthly_budget_inr,roas_floor,cpl_target_inr,cpa_target_inr,owner_work_email}', '{}', '{}', '{}'),
     ('social_accounts', 31, '{brand_slug,platform,handle,posts_per_month_target,owner_work_email}', '{}', '{}', '{}'),
     ('seo_sites', 32, '{brand_slug,domain,gsc_property,ga4_property_id,owner_work_email}', '{}', '{}', '{}'),

@@ -6,16 +6,19 @@ import { Page, PageHead } from "@/components/data/Page";
 import { buttonVariants } from "@/components/ui/button";
 import { addDays, istToday } from "@/app/(app)/updates/_lib/dates";
 import { requireMe } from "@/lib/auth/require-me";
-import type { AppRole } from "@/lib/enums";
+import { type AppRole, roleLabel } from "@/lib/enums";
 import { formatDate } from "@/lib/format";
 import { brandText } from "../_lib/access";
-import { recurrenceText } from "../_lib/recurrence";
+import { namesText, recurrenceText } from "../_lib/recurrence";
 import { tasksOf } from "../_lib/template-schema";
 import {
   loadOfficeHours,
   loadRecurringWork,
   loadServiceOptions,
   loadTemplateBrands,
+  loadTemplatePeople,
+  MON_TO_SAT,
+  type Receives,
   type RecurringWorkData,
   TEMPLATE_LIMIT,
   type TemplateRow,
@@ -24,6 +27,8 @@ import { WorkBar } from "./BlockerHandoffNav";
 import { NextDates, SwitchTemplate, TemplateForm } from "./TemplateForm";
 
 const HERE = "/tasks?tab=templates";
+/** The same file as templates/starter/task_templates.csv (scripts/starter-list.test.mjs). */
+const STARTER = "/starter/task_templates.csv";
 const LINK = "text-link w-fit text-sm underline-offset-4 hover:underline";
 
 /**
@@ -78,6 +83,26 @@ export async function RecurringWork({
               : "Its first tasks are created tonight, for the next 7 days."}
         </p>
       ) : null}
+      {work.company ? (
+        <p className="text-muted-foreground text-sm">
+          A list with the regular work of every role is ready:{" "}
+          <a
+            href={STARTER}
+            download="task_templates.csv"
+            className="text-link underline underline-offset-4"
+          >
+            download the starter list
+          </a>
+          , change what does not fit, and load it under{" "}
+          <Link
+            href="/admin/imports"
+            className="text-link underline underline-offset-4"
+          >
+            Imports
+          </Link>{" "}
+          as task_templates.csv.
+        </p>
+      ) : null}
       {work.rows.length === 0 ? (
         <EmptyState title="No recurring work yet" icon={Repeat}>
           Work that comes back every week or month, such as a report, shows here
@@ -113,11 +138,49 @@ function List({
       <PageHead
         above={<WorkBar role={role} current="/tasks?tab=templates" />}
         title="Recurring work"
-        lede="Every night, the tasks of the next 7 days are created from this list. They go to the lead of the department, who can hand them on."
+        lede="Every night, the tasks of the next 7 days are created from this list, for the people named on each. Somebody checks every task."
         actions={action}
       />
       <div className="flex min-w-0 flex-col gap-4">{children}</div>
     </Page>
+  );
+}
+
+/** "For everybody with the role Finance": who it is for, as it was chosen. Null: the lead, named below. */
+function forWhom({ start, people }: TemplateRow): string | null {
+  switch (start.gives_to) {
+    case "lead":
+      return null;
+    case "person":
+      return people[0] ? `For ${people[0].name}` : "For one person";
+    case "role":
+      return `For everybody with the role ${roleLabel(start.for_role as AppRole)}`;
+    case "brand_managers":
+      return "For the Account Manager of each client";
+  }
+}
+
+/** Who gets it tonight and who checks it, one line for each who checks. */
+function Receivers({ people }: { people: readonly Receives[] }) {
+  const byChecker = new Map<string | null, string[]>();
+  for (const { name, checker, brands } of people)
+    byChecker.set(checker, [
+      ...(byChecker.get(checker) ?? []),
+      brands
+        ? `${name} (${brands} ${brands === 1 ? "client" : "clients"})`
+        : name,
+    ]);
+  return (
+    <ul className="flex flex-col gap-1">
+      {[...byChecker].map(([checker, names]) => (
+        <li key={checker ?? ""}>
+          Goes to {namesText(names)}.{" "}
+          {checker
+            ? `${checker} checks it.`
+            : "Nobody is above to check it, so they approve it themselves."}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -130,7 +193,24 @@ function Template({
 }) {
   const { start } = row;
   const tasks = tasksOf(start.items);
-  const lead = start.department_id ? work.leads[start.department_id] : null;
+  const lead =
+    start.gives_to === "lead"
+      ? start.department_id
+        ? work.leads[start.department_id]
+        : null
+      : {
+          name: row.people.length === 1 ? row.people[0].name : "each of them",
+          // A client who stops it says so itself.
+          problem:
+            row.people.length > 0
+              ? null
+              : start.gives_to === "person"
+                ? "this person has left, or is not in the department any more"
+                : start.gives_to === "role"
+                  ? "nobody has this role there now"
+                  : "no active client has an Account Manager",
+          weekdays: MON_TO_SAT,
+        };
   return (
     <li
       data-template={start.id}
@@ -142,6 +222,7 @@ function Template({
         {recurrenceText(start.recurrence)}
         {" · "}
         {row.department ?? "The whole company"}
+        {forWhom(row) ? ` · ${forWhom(row)}` : ""}
         {start.brand_id ? ` · ${brandText(start.brand_id, row.brand)}` : ""}
         {start.starts_on && start.starts_on > istToday()
           ? ` · From ${formatDate(start.starts_on)}`
@@ -161,7 +242,10 @@ function Template({
       ) : (
         <p>No tasks in it, so it creates nothing.</p>
       )}
-      {!row.active ? null : row.department === null ? (
+      {row.active && !lead?.problem && !row.stop?.reason ? (
+        <Receivers people={row.people} />
+      ) : null}
+      {!row.active ? null : lead === null ? (
         <p>
           It belongs to no department, so it creates nothing. Choose one to
           start it.
@@ -203,10 +287,11 @@ async function OneTemplate({
 }) {
   await requireMe();
   const row = work.rows.find((r) => r.start.id === open) ?? null;
-  const [services, brands, hours] = await Promise.all([
+  const [services, brands, hours, people] = await Promise.all([
     loadServiceOptions(),
     loadTemplateBrands(),
     loadOfficeHours(),
+    loadTemplatePeople(),
   ]);
   const title = open === "new" ? "Add recurring work" : "Change recurring work";
   return (
@@ -224,6 +309,8 @@ async function OneTemplate({
         <TemplateForm
           template={null}
           teams={work.teams}
+          company={work.company}
+          people={people}
           services={services}
           brands={brands}
           hours={hours}
@@ -248,6 +335,8 @@ async function OneTemplate({
                   },
                 ]
           }
+          company={work.company}
+          people={people}
           services={services}
           brands={brands}
           hours={hours}

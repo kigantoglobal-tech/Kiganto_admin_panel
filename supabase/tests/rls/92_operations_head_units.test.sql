@@ -32,6 +32,7 @@ begin
     when 'link_path' then return '/';
     when 'approved_at' then return null; when 'approved_by' then return null;
     when 'removed_at' then return null; when 'archived_at' then return null;   -- still there
+    when 'gives_to' then return 'person'; when 'for_role' then return null;   -- recurring work for one person
     when 'channel' then return 'email';
     when 'platform' then if p_tbl = 'platform_access' then return 'google_ads'; end if;
     when 'status' then if p_tbl = 'budget_plans' then return 'draft'; end if;

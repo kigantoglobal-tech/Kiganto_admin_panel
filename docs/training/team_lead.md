@@ -22,7 +22,7 @@ Read [For everyone](everyone.md) first. You run a department: its people, its wo
 
 **7. Quality.** You do QC on posts (**Pass QC**) and the internal review of Studio items, but never on what you worked on yourself. Studio: an ad that must be replaced stands on top of **Kiganto Studio**. **Accept** it; when the new one is finished and its files are checked, **Replacement delivered** and choose it.
 
-**8. Work that comes back.** **Tasks**, **Recurring work**, **Add recurring work**: a monthly report, a weekly check. Give it the client, the instructions and a due time if you like, and a first day if it starts later. Every night the tasks of the next 7 days are made. They come to you without a message: open the task, **Hand the task to somebody else**, before you accept it. If the client is paused or leaves, no tasks are made, and you are told.
+**8. Work that comes back.** **Tasks**, **Recurring work**, **Add recurring work**: a monthly report, a weekly check. Give it the client, the instructions and a due time if you like, and a first day if it starts later. **Who gets the tasks**: you, one person of your department, or everybody there with a role. Every night the tasks of the next 7 days are made. What goes to your people comes to you for checking. Yours come without a message: open the task, **Hand the task to somebody else**, before you accept it. If the client is paused or leaves, no tasks are made, and you are told.
 
 ## Now and then
 

@@ -357,7 +357,7 @@ test.describe("F12: performance ads", () => {
     ).toBeVisible();
     // The brand's line of today, and its accounts below it.
     const line = page.locator(`[data-brand-today="${BRAND}"]`);
-    await expect(line).toContainText("₹10,000 / ₹20,000");
+    await expect(line).toContainText("₹10K / ₹20K");
     await expect(line).toContainText("Low ROAS");
     await line.getByRole("link", { name: "E2E54 Foods", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`open=${BRAND}#ads-brand$`));

@@ -341,6 +341,28 @@ select 'KG-' || (500 + row_number() over (order by p.work_email, g.n)), (array['
 from public.people p join public.departments d on d.id = p.department_id cross join generate_series(1, 26) g(n)
 cross join lateral (select pg_temp.look_at(-g.n, '18:30') as due, pg_temp.look_at(-g.n, '18:30') + make_interval(hours => case when pg_temp.dice(p.work_email || 'l' || g.n) < 0.85 then -5 else 20 end) as done) x
 where p.role in ('team_lead', 'employee') and g.n % 2 = 1;
+-- The regular work of everybody else (docs/02 F8), so that they have a score as well: two or three a week, checked by whoever checks it.
+insert into public.tasks (key, title, brand_id, unit_id, department_id, assigned_by, assignee_id, reviewer_id, priority, effort, status, due_at, created_at, acknowledged_at, started_at, submitted_at, reviewed_at, approved_at, closed_at, first_pass, source)
+select 'KG-' || (750 + row_number() over (order by p.work_email, g.n)), v.titles[1 + g.n % 3],
+       case when p.role = 'account_manager' then (select b.id from public.brands b where b.account_manager_id = p.id and b.kind = 'client' order by md5(b.slug || g.n) limit 1) end,
+       d.unit_id, d.id, c.id, p.id, c.id, 'normal', 's', 'closed', x.due, x.due - interval '7 days', x.due - interval '4 days', x.due - interval '2 days', x.done - interval '3 hours', x.done - interval '2 hours', x.done - interval '2 hours', x.done,
+       pg_temp.dice(p.work_email || 'f' || g.n) < 0.86, 'recurring'
+from (values ('finance', array['Send the monthly invoices', 'Follow up unpaid invoices', 'Check the payments of the month']), ('hr', array['Check the staff records', 'Check the papers and checklists of new joiners', 'Remind people of policies not yet acknowledged']),
+             ('talent', array['Go through offers and joinings', 'Bring the open positions up to date', 'Go through the shortlists with the hiring managers']), ('sales_exec', array['Complete the notes of your calls', 'Bring your deals up to date', 'Follow up proposals without an answer']),
+             ('sales_ops', array['Mark duplicate leads', 'Clean up the open leads and follow-ups', 'Check how leads were given out']), ('account_manager', array['Weekly client check-in', 'Weekly client check-in', 'Write and send the monthly report']),
+             ('sales_head', array['Look at how deals moved on last month', 'Go through the pipeline', 'Go through contracts that renew or end']), ('operations_head', array['Go through projects and late work', 'Go through handoffs and blockers', 'Go through projects and late work']),
+             ('digital_marketing_head', array['Check that the client reports went out', 'Go through the health of the Agency''s clients', 'Go through the budget plans for next month'])) v(role, titles)
+join public.people p on p.role = v.role::public.app_role and p.employment_status <> 'exited'
+join public.departments d on d.id = coalesce(p.department_id, pg_temp.dept('management')) join public.people c on c.id = private.task_checker(p.id, d.id, null) cross join generate_series(1, 29) g(n)
+cross join lateral (select pg_temp.look_at(-g.n, '18:30') as due, pg_temp.look_at(-g.n, '18:30') + make_interval(hours => case when pg_temp.dice(p.work_email || 'r' || g.n) < 0.88 then -4 else 20 end) as done) x
+where g.n % 7 in (1, 3, 6) or g.n = 14;
+insert into public.task_templates (name, items, recurrence, gives_to, for_role, instructions)
+select v.n, jsonb_build_array(jsonb_build_object('title', v.n, 'effort', 's', 'offset_days', 0)), v.r, v.g::public.recurring_receiver, v.f::public.app_role, v.i
+from (values ('Follow up unpaid invoices', 'FREQ=WEEKLY;BYDAY=TU', 'role', 'finance', 'Go through the invoices that are past their due day and ask for the payment.'),
+             ('Check the papers and checklists of new joiners', 'FREQ=WEEKLY;BYDAY=MO', 'role', 'hr', 'Are the papers in, and is every item of the checklist done by its day?'),
+             ('Bring your deals up to date', 'FREQ=WEEKLY;BYDAY=FR', 'role', 'sales_exec', 'Every open deal has a next action, a follow-up day, an expected value and the right stage.'),
+             ('Weekly client check-in', 'FREQ=WEEKLY;BYDAY=TU', 'brand_managers', null, 'Talk to the client, then set the health of the client.')) v(n, r, g, f, i);
+select count(*) from (select tasks.create_recurring()) x;
 insert into public.milestones (project_id, name, due_on, status, acceptance_criteria, accepted_by, accepted_at)
 select p.id, 'Step ' || g.n, pg_temp.look_day(-g.n * 6), 'accepted', 'Agreed with the client', p.owner_id, pg_temp.look_at(-g.n * 6 + case when g.n = 2 then 2 else -1 end, '16:00')
 from public.projects p cross join generate_series(1, 4) g(n) where p.code in ('AI-12', 'AI-14', 'TE-21');

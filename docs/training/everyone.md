@@ -19,6 +19,10 @@ Kiganto OS runs in the browser, on a computer or a phone. You need nothing but y
 - **A number on Overview** opens the list behind it. It counts only what you may see.
 - **"You do not have access"**: say why you need it, **Request access**. The answer comes to your bell.
 
+## Your regular work
+
+What you do every week or month comes to **Tasks** by itself, up to 7 days before it is due, with what to do and who checks it. Work on it, then **Submit for review**. It counts as closed in time when it is approved before it is due, so submit it the day before if you can. Nothing comes that is due on a day of your approved leave.
+
 ## Remarks: ask where the work is
 
 1. Open the thing and click its speech bubble. **Remarks on this page** is for the page as a whole.

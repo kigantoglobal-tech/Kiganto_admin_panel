@@ -10,6 +10,8 @@ Read [For everyone](everyone.md) first; you owe no daily update. You see and may
 
 **2. Approve SOWs** (what we promise a client, before they sign). Open the deal, read price, fee, services and dates, **Approve SOW**. If one changes later, you are asked again. Amounts of deals are never approved; you are told.
 
+**Check the regular work.** Finance, HR, Talent, everybody in Sales, the Account Managers and the heads get their weekly and monthly work as tasks, and you check it: **Tasks**, **Team tasks**, **In review**, then **Approve** or **Ask for changes**. You choose who gets what under **Tasks**, **Recurring work**; a starter list for every role is there to download.
+
 **3. Red and late.** Red brands, issues past their time, blockers older than a week.
 
 ## Every week

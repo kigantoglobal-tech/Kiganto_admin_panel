@@ -1865,6 +1865,10 @@ KPI catalogue (generated from spec/kpis.json; changes are audited).
 | `cadence` | enum period_type | required | System (computed or set automatically) | Review cadence |
 | `weight` | numeric(5,2) |  | Founder, Business Head | Weight in the role scorecard (to confirm) |
 | `active` | boolean | default `false` | Founder, Business Head | Activated after target and baseline are set |
+| `evidence` | text |  | System (computed or set automatically) | Where the evidence comes from, in plain words |
+| `cadence_text` | text |  | System (computed or set automatically) | How often it is looked at, in words (Weekly / monthly, Per campaign); cadence is the period it is counted in |
+| `sort` | int |  | System (computed or set automatically) | Place on the scorecard |
+| `retired` | boolean | required, default `false` | System (computed or set automatically) | On no scorecard any more; its old numbers stay |
 
 ### kpi_targets
 

@@ -174,6 +174,9 @@ export const VISITS: Readonly<Record<string, readonly Visit[]>> = {
 
   "/kpis": [
     { as: "team_lead" },
+    { as: "business_head" },
+    { as: "employee" },
+    { as: "portal_admin" },
     { as: "business_head", path: "/kpis?tab=targets" },
   ],
   "/kpis/[code]/[[...scorecard]]": [{ as: "team_lead", path: "/kpis/TL-01" }],

@@ -1267,6 +1267,10 @@ direction: text req @sys -- up or down is better
 cadence: enum:period_type req @sys -- Review cadence
 weight: numeric(5,2) @founder/bh -- Weight in the role scorecard (to confirm)
 active: boolean def:false @founder/bh -- Activated after target and baseline are set
+evidence: text @sys -- Where the evidence comes from, in plain words
+cadence_text: text @sys -- How often it is looked at, in words (Weekly / monthly, Per campaign); cadence is the period it is counted in
+sort: int @sys -- Place on the scorecard
+retired: boolean req def:false @sys -- On no scorecard any more; its old numbers stay
 """, bare=True, when="Monthly review in rollout, then quarterly", rls="Everyone reads definitions. Founder and Business Head activate and weigh.")
 
 T("kpi_targets", "Management", "Targets per person, department, unit, role or company.", """
@@ -1891,6 +1895,8 @@ KPIS = []
 def K(code, role, name, formula, inputs, cadence, unit="pct", direction="up", dept=None, note=""):
     KPIS.append({"code": code, "role": role, "department": dept, "name": name, "formula": formula,
                  "inputs": inputs.split(), "cadence": cadence, "unit": unit, "direction": direction, "note": note})
+# The KPIs, their names and their order are the prototype's (user decision, 28 Dec 2026). The order below is the order on
+# every scorecard. What only the panel has stands after the prototype's own; its note says why it is kept.
 
 # Founder (blueprint 4.1)
 K("FND-01","founder","Company project health","Active projects by health (green / amber / red), count and percent.","projects.health projects.status","week","count")
@@ -1928,7 +1934,7 @@ K("HR-02","hr","Onboarding checklist completion","Joiner checklist items done by
 K("HR-03","hr","Leave processing SLA","Leave requests decided within the SLA / requests due x 100.","leave_requests.created_at leave_requests.decided_at","month")
 K("HR-04","hr","Appraisal completion","Reviews completed by due_on / reviews scheduled x 100.","performance_reviews.due_on performance_reviews.completed_at","cycle")
 K("HR-05","hr","Employee query resolution","HR requests resolved by due_at / due x 100.","hr_requests.due_at hr_requests.resolved_at","month")
-K("HR-06","hr","Policy acknowledgement","Acknowledged / assigned x 100.","policy_acknowledgements.assigned_on policy_acknowledgements.acknowledged_at","month")
+K("HR-06","hr","Training / policy acknowledgement","Acknowledged / assigned x 100.","policy_acknowledgements.assigned_on policy_acknowledgements.acknowledged_at","month")
 # Sales (4.5)
 K("SAL-01","sales_head","Qualified leads","Opportunities qualified in the period.","opportunities.qualification opportunities.created_at","week","count")
 K("SAL-02","sales_head","First-response SLA","New leads with first_contacted_at within the SLA (settings, 4 working hours) / new leads x 100.","opportunities.created_at opportunities.first_contacted_at","week")
@@ -1937,13 +1943,13 @@ K("SAL-04","sales_head","C2 to proposal rate","Proposals sent / opportunities wi
 K("SAL-05","sales_head","Proposal win rate","Opportunities reaching payment / proposals sent, same cohort x 100.","opportunities.won_at proposals.sent_at","month")
 K("SAL-06","sales_head","Revenue booked","Sum of signed contract value in the period (monthly fee x term + one-time fee).","contracts.signed_on contracts.monthly_fee contracts.term_months contracts.one_time_fee","month","inr")
 K("SAL-07","sales_head","CRM completeness","Open opportunities with owner, next_action, expected value and follow_up_on / open x 100.","opportunities.owner_id opportunities.next_action opportunities.expected_monthly_value opportunities.follow_up_on","week")
-K("SAL-08","sales_exec","Own pipeline movement","Own opportunities that moved stage in the week / own open opportunities x 100.","opportunity_stage_history.changed_at opportunities.owner_id","week")
+K("SAL-08","sales_exec","Own pipeline movement","Own opportunities that moved stage in the week / own open opportunities x 100.","opportunity_stage_history.changed_at opportunities.owner_id","week", note="Only in the panel: the prototype has no Sales executive, who would have no scorecard without it.")
 # Sales Operations (4.5A)
 K("SOP-01","sales_ops","Lead assignment accuracy","Leads assigned within the routing SLA (settings, 2 working hours) and not reassigned for wrong owner / leads due x 100.","opportunities.created_at opportunities.owner_assigned_at","week")
 K("SOP-02","sales_ops","CRM completeness","Open leads with contact, source, owner, stage and next action / open leads x 100.","opportunities.contact_email opportunities.source opportunities.owner_id opportunities.next_action","week")
 K("SOP-03","sales_ops","Duplicate lead rate","Leads marked duplicate / new leads x 100.","opportunities.duplicate_of opportunities.created_at","month","pct","down")
 K("SOP-04","sales_ops","Follow-up queue accuracy","Due follow-ups with an owner and date / follow-ups due x 100.","opportunities.follow_up_on opportunities.owner_id","week")
-K("SOP-05","sales_ops","Sales reporting timeliness","Sales Operations weekly summary on time / weeks x 100.","department_summaries.is_late","week")
+K("SOP-05","sales_ops","Sales reporting timeliness","Sales Operations weekly summary on time / weeks x 100.","department_summaries.is_late","week", note="Off the scorecards since 28 Dec 2026: Sales Operations writes no weekly summary (user decision).")
 # Account Manager (4.6) + v1 additions
 K("AM-01","account_manager","Call logging compliance","Calls with notes submitted by end of the call day / calls held x 100.","calls.held_at calls.notes_submitted_at","week")
 K("AM-02","account_manager","C1 discovery completeness","Completed C1 calls with every required form field / C1 calls held x 100.","calls.kind calls.notes_complete","week")
@@ -1953,8 +1959,8 @@ K("AM-05","account_manager","Proposal follow-up discipline","Open proposals with
 K("AM-06","account_manager","Onboarding completeness","Onboarding items done or not applicable (with reason) / required items x 100.","onboarding_items.status onboarding_items.na_reason","cycle")
 K("AM-07","account_manager","Client query response SLA","Client issues responded by due_at / due x 100.","client_issues.responded_at client_issues.due_at","month")
 K("AM-08","account_manager","Client review completion","Account reviews held by next_review_on / reviews due x 100.","brands.next_review_on calls.kind calls.held_at","month")
-K("AM-09","account_manager","Invoices sent on time","Monthly invoices sent by the 5th / invoices due x 100.","invoices.period_month invoices.sent_on invoices.kind","month")
-K("AM-10","account_manager","SOW signed on time","SOWs signed within 3 days of payment / SOWs due x 100.","sows.signed_on opportunities.won_at","month")
+K("AM-09","account_manager","Invoices sent on time","Monthly invoices sent by the 5th / invoices due x 100.","invoices.period_month invoices.sent_on invoices.kind","month", note="Only in the panel: the Account Manager sends the monthly invoices, by the 5th.")
+K("AM-10","account_manager","SOW signed on time","SOWs signed within 3 days of payment / SOWs due x 100.","sows.signed_on opportunities.won_at","month", note="Only in the panel: the Account Manager gets the SOW signed after payment.")
 # Talent (4.7)
 K("TAL-01","talent","Requisition intake completeness","Open requisitions with role, skills, urgency, owner and approval / open x 100.","requisitions.role_title requisitions.skills requisitions.urgency requisitions.approved_by","week")
 K("TAL-02","talent","Time to shortlist","Days from approval to first shortlist (median).","requisitions.approved_at requisitions.first_shortlist_on","cycle","days","down")
@@ -1969,7 +1975,7 @@ K("TL-03","team_lead","First-pass quality","First-round reviews approved / first
 K("TL-04","team_lead","Department update completeness","Team daily updates on time / updates due (working days of people with daily_update_required) x 100.","daily_updates.work_date daily_updates.is_late people.daily_update_required people.working_days holidays.day","week")
 K("TL-05","team_lead","Blocker ownership","Open blockers with owner, impact, next action and review date / open blockers x 100.","blockers.owner_id blockers.impact blockers.next_action blockers.review_on","day")
 K("TL-06","team_lead","Review turnaround","Submissions reviewed within the review SLA (settings, 1 working day) / submissions due x 100.","reviews.submitted_at reviews.decided_at","week")
-K("TL-07","team_lead","Client and stakeholder feedback","Feedback threads and client issues for the department, open and closed (trend; not scored).","threads.type threads.department_id client_issues.department_id","month","count")
+K("TL-07","team_lead","Client / stakeholder feedback","Feedback threads and client issues for the department, open and closed (trend; not scored).","threads.type threads.department_id client_issues.department_id","month","count")
 # Social (4.9)
 K("SOC-01","team_lead","Content calendar adherence","Approved items published on the planned date / approved items due x 100.","content_items.planned_publish_at content_items.published_at content_items.status","week","pct","up","social_media")
 K("SOC-02","team_lead","Content delivery","Items approved by their deadline (planned_publish_at minus 1 day) / items due x 100.","content_items.status content_items.planned_publish_at","week","pct","up","social_media")
@@ -1979,18 +1985,18 @@ K("SOC-05","team_lead","Account reporting","Social client reports sent on time /
 K("SOC-06","team_lead","Publishing accuracy","Published items without a wrong copy, asset, tag or time / published x 100.","content_items.publish_correct content_items.published_at","month","pct","up","social_media")
 # Performance ads (4.10)
 K("ADS-01","team_lead","Campaign launch adherence","Campaigns launched by planned_launch_on / campaigns scheduled x 100.","ad_campaigns.planned_launch_on ad_campaigns.launched_on","week","pct","up","performance_ads")
-K("ADS-02","team_lead","Budget pacing","Month-to-date spend / (monthly_budget x days elapsed / days in month). Shown with reason when outside 80-110%.","ad_metrics_daily.spend ad_accounts.monthly_budget","week","ratio","up","performance_ads")
-K("ADS-03","team_lead","CPL","Spend / qualified leads (platform leads when the client CRM is not connected; marked as such).","ad_metrics_daily.spend ad_metrics_daily.qualified_leads ad_metrics_daily.leads","week","inr","down","performance_ads")
-K("ADS-04","team_lead","CPA","Spend / purchases or defined results.","ad_metrics_daily.spend ad_metrics_daily.purchases ad_metrics_daily.results","week","inr","down","performance_ads")
+K("ADS-02","team_lead","Budget pacing","Month-to-date spend / (monthly_budget x days elapsed / days in month). Beside it the last whole day against the approved daily caps. Shown with reason when outside 80-110%.","ad_metrics_daily.spend ad_accounts.monthly_budget ad_accounts.daily_cap","week","ratio","up","performance_ads")
+K("ADS-03","team_lead","CPL / CPR","Spend / qualified leads for accounts that want leads (platform leads when the client CRM is not connected; marked as such); spend / purchases or defined results for the others. Each platform and kind of result apart, never added.","ad_metrics_daily.spend ad_metrics_daily.qualified_leads ad_metrics_daily.leads ad_metrics_daily.purchases ad_metrics_daily.results","week","inr","down","performance_ads")
+K("ADS-04","team_lead","CPA","Spend / purchases or defined results.","ad_metrics_daily.spend ad_metrics_daily.purchases ad_metrics_daily.results","week","inr","down","performance_ads", note="Off the scorecards since 28 Dec 2026: it is one half of CPL / CPR (ADS-03), as in the prototype.")
 K("ADS-05","team_lead","ROAS","Sum of attributed revenue / sum of spend, for sales-objective accounts with reliable revenue.","ad_metrics_daily.revenue ad_metrics_daily.spend ad_accounts.objective","month","ratio","up","performance_ads")
 K("ADS-06","team_lead","Tracking health","Priority campaigns whose latest check has pixel, CAPI and events ok / priority campaigns checked x 100.","tracking_checks.pixel_ok tracking_checks.capi_ok tracking_checks.events_ok ad_campaigns.priority","week","pct","up","performance_ads")
-K("ADS-07","team_lead","Optimisation evidence","Change-log entries with reason and result per active account per week.","ad_change_log.reason ad_change_log.result ad_change_log.at","week","count","up","performance_ads")
+K("ADS-07","team_lead","Optimization evidence","Change-log entries with reason and result per active account per week.","ad_change_log.reason ad_change_log.result ad_change_log.at","week","count","up","performance_ads")
 # SEO (4.11)
 K("SEO-01","team_lead","Technical issue closure","Priority issues agreed for the month and fixed / agreed x 100.","seo_issues.priority seo_issues.agreed_for_month seo_issues.status seo_issues.fixed_on","month","pct","up","seo")
 K("SEO-02","team_lead","Organic clicks / sessions","Organic clicks and sessions vs baseline (same month last year where available, else trailing 3 months).","seo_metrics_daily.clicks seo_metrics_daily.organic_sessions","month","ratio","up","seo")
 K("SEO-03","team_lead","Organic conversions","Organic key events in the period.","seo_metrics_daily.organic_conversions","month","count","up","seo")
 K("SEO-04","team_lead","Keyword visibility","Tracked keywords at or above target_position / tracked keywords x 100.","seo_keywords.current_position seo_keywords.target_position","month","pct","up","seo")
-K("SEO-05","team_lead","SEO content delivery","SEO department content tasks closed by due_at / due x 100.","tasks.department_id tasks.due_at tasks.closed_at","week","pct","up","seo")
+K("SEO-05","team_lead","Content delivery","SEO department content tasks closed by due_at / due x 100.","tasks.department_id tasks.due_at tasks.closed_at","week","pct","up","seo")
 K("SEO-06","team_lead","SEO reporting","SEO client reports sent on time with summary / due x 100.","client_reports.service_code client_reports.sent_at client_reports.summary","month","pct","up","seo")
 # Influencer (4.12)
 K("INF-01","team_lead","Creator shortlist acceptance","Creators accepted by the client / creators submitted x 100.","campaign_creators.status","cycle","pct","up","influencer")
@@ -2000,33 +2006,186 @@ K("INF-04","team_lead","Content compliance","Live content with disclosure and ap
 K("INF-05","team_lead","Campaign outcome","Reach, engagements, clicks and leads vs the campaign objective.","campaign_creators.reach campaign_creators.engagements campaign_creators.clicks campaign_creators.leads influencer_campaigns.objective","cycle","count","up","influencer")
 K("INF-06","team_lead","Rights and usage completeness","Assets with usage_rights_until and rights_doc_url / assets needing rights x 100.","campaign_creators.usage_rights_until campaign_creators.rights_doc_url","cycle","pct","up","influencer")
 # Studio (4.13)
-K("STU-01","team_lead","Shoot schedule adherence","Shoots delivered past the shoot stage on shoot_date / shoots scheduled x 100.","studio_items.type studio_items.shoot_date studio_items.stage","week","pct","up","studio")
+K("STU-07","team_lead","Package delivery this month","Studio deliverables delivered this month / deliverables committed for the month in the SOWs x 100. More than was agreed on one line never makes up for another.","monthly_deliverables.month monthly_deliverables.planned_qty monthly_deliverables.delivered_qty monthly_deliverables.correction_qty sow_items.service_id services.unit_id","month","pct","up","studio")
 K("STU-02","team_lead","Production brief readiness","Shoots with brief_ready_at before shoot_date / shoots due x 100.","studio_items.brief_ready_at studio_items.shoot_date","cycle","pct","up","studio")
 K("STU-03","team_lead","Asset delivery turnaround","Median days from shoot_date to delivered_on.","studio_items.shoot_date studio_items.delivered_on","cycle","days","down","studio")
-K("STU-04","team_lead","First-pass asset approval","First-round studio reviews approved / first-round reviews x 100.","reviews.record_type reviews.round reviews.decision","month","pct","up","studio")
+K("STU-08","team_lead","Creative replacement turnaround","Tired ads paused or replaced within the agreed days (settings, 5 working days) / tired ads whose days are over x 100.","ad_creatives.fatigued ad_creatives.status alerts.first_seen_at alerts.resolved_at","week","pct","up","studio")
 K("STU-05","team_lead","Re-shoot / rework rate","Items with rework from internal error / items delivered x 100.","studio_items.rework studio_items.delivered_on","month","pct","down","studio")
 K("STU-06","team_lead","File handover completeness","Delivered items with handover_ok and asset_url / delivered x 100.","studio_items.handover_ok studio_items.asset_url","cycle","pct","up","studio")
+K("STU-01","team_lead","Shoot schedule adherence","Shoots delivered past the shoot stage on shoot_date / shoots scheduled x 100.","studio_items.type studio_items.shoot_date studio_items.stage","week","pct","up","studio", note="Only in the panel: shows shoots that slip before the delivery does.")
+K("STU-04","team_lead","First-pass asset approval","First-round studio reviews approved / first-round reviews x 100.","reviews.record_type reviews.round reviews.decision","month","pct","up","studio", note="Only in the panel: first internal review of Studio work; TL-03 counts all reviews of the department.")
 # AI (4.14)
 K("AI-01","team_lead","Milestone acceptance","AI milestones accepted / due x 100.","milestones.status milestones.due_on projects.department_id","week","pct","up","ai")
-K("AI-02","team_lead","Feature acceptance rate","AI department tasks approved first time / submitted for review x 100.","tasks.first_pass tasks.department_id","cycle","pct","up","ai")
+K("AI-07","team_lead","Proposal approval time","Longest wait, in days, of the department's proposals that wait for internal approval, and how many wait.","projects.waiting_since projects.status projects.department_id","week","days","down","ai")
 K("AI-03","team_lead","Evaluation quality","Latest evaluation value vs target per metric.","evaluations.metric evaluations.value evaluations.target","month","ratio","up","ai")
 K("AI-04","team_lead","Critical defect trend","Open critical and high defects by age.","defects.severity defects.status defects.reported_on","week","count","down","ai")
 K("AI-05","team_lead","Deployment reliability","Releases without rollback or incident / releases x 100.","releases.rolled_back releases.caused_incident","month","pct","up","ai")
 K("AI-06","team_lead","Documentation completeness","Projects with docs_complete at milestone / projects due x 100.","projects.docs_complete","cycle","pct","up","ai")
+K("AI-02","team_lead","Feature acceptance rate","AI department tasks approved first time / submitted for review x 100.","tasks.first_pass tasks.department_id","cycle","pct","up","ai", note="Only in the panel: AI work that needs no second round, from the same reviews.")
 # Tech (4.15)
 K("TEC-01","team_lead","Sprint / milestone completion","Accepted planned work items / planned items due x 100.","milestones.status tasks.status tasks.department_id","cycle","pct","up","tech")
 K("TEC-02","team_lead","Defect resolution SLA","Priority defects resolved by due_on / due x 100.","defects.due_on defects.resolved_on defects.severity","week","pct","up","tech")
 K("TEC-03","team_lead","Release success","Releases without rollback or critical incident / releases x 100.","releases.rolled_back releases.caused_incident","month","pct","up","tech")
-K("TEC-04","team_lead","Production incidents","Incidents by severity with median time to restore.","incidents.severity incidents.started_at incidents.restored_at","month","count","down","tech")
+K("TEC-07","team_lead","SaaS accounts live","Client brands with a running contract line for the SaaS product (Kiganto CRM).","contract_services.service_id contract_services.start_on contract_services.end_on contracts.status contracts.brand_id","month","count","up","tech")
 K("TEC-05","team_lead","Change failure rate","Releases causing rollback or incident / releases x 100.","releases.rolled_back releases.caused_incident","month","pct","down","tech")
 K("TEC-06","team_lead","Technical documentation","Projects with docs_complete / projects requiring docs x 100.","projects.docs_complete","cycle","pct","up","tech")
-# Every employee (4.16) + remark responsiveness
+K("TEC-04","team_lead","Production incidents","Incidents by severity with median time to restore.","incidents.severity incidents.started_at incidents.restored_at","month","count","down","tech", note="Only in the panel: incidents in production and the time to restore, which no other KPI counts.")
+# Every employee (4.16) + what they need for their own work
 K("EMP-01","employee","Assigned work closure","Own tasks approved or closed by due_at / own tasks due x 100, effort-weighted.","tasks.assignee_id tasks.due_at tasks.closed_at tasks.approved_at tasks.effort","week")
 K("EMP-02","employee","Delivery timeliness","Own tasks submitted by due_at / due x 100.","tasks.submitted_at tasks.due_at","month")
 K("EMP-03","employee","Work quality","First-pass rate on own reviewed work, plus average reviewer score where given.","tasks.first_pass reviews.score","month")
 K("EMP-04","employee","Update completeness","Daily updates submitted by the cut-off / working days due x 100.","daily_updates.work_date daily_updates.is_late people.working_days holidays.day","week")
 K("EMP-05","employee","Ownership and handoff","Handoffs and closed tasks with notes, links and next action / due x 100.","handoffs.notes_complete tasks.deliverable_url","month")
-K("EMP-06","employee","Remark response","Remarks assigned to the person answered or done before due_at / remarks assigned x 100.","threads.assignee_id threads.due_at threads.status thread_messages.created_at","week")
+K("EMP-07","employee","Late work","Own tasks past due and not finished.","tasks.assignee_id tasks.due_at tasks.status tasks.approved_at tasks.closed_at","week","count","down",note="Only in the panel. User decision, 28 Dec 2026: an employee sees what helps them in their own work.")
+K("EMP-08","employee","Open issues and blockers","Open blockers on own work or to resolve, own open defects and own open client issues, each by kind.","blockers.status blockers.owner_id blockers.raised_by blockers.task_id defects.owner_id defects.status client_issues.owner_id client_issues.status","week","count","down",note="Only in the panel. User decision, 28 Dec 2026: an employee sees what helps them in their own work.")
+K("EMP-09","employee","Health of my projects","Running projects the person owns, is a member of or has open tasks in: green / all of them, by health.","projects.health projects.status projects.owner_id project_members.person_id tasks.project_id tasks.assignee_id","week","count",note="Only in the panel. User decision, 28 Dec 2026: an employee sees what helps them in their own work.")
+K("EMP-06","employee","Remark response","Remarks assigned to the person answered or done before due_at / remarks assigned x 100.","threads.assignee_id threads.due_at threads.status thread_messages.created_at","week", note="Only in the panel: remarks that wait for this person.")
+# Portal Admin
+K("ADM-01","portal_admin","Login mapping coverage","Active people whose company account is linked to exactly one record and role (they signed in) / active people x 100.","people.auth_user_id people.role people.employment_status","week")
+K("ADM-02","portal_admin","Pending access requests","Requests for access that wait for a decision. A sign-in of an unknown account is refused and not kept.","access_requests.status access_requests.created_at","day","count","down")
+K("ADM-03","portal_admin","Platform connections healthy","Ad and social accounts with a working connection / accounts in use x 100.","ad_accounts.connection_status ad_accounts.archived_at social_accounts.connection_status","day")
+K("ADM-04","portal_admin","Access review completion","Role assignments reviewed this quarter / active assignments x 100. The panel has no register of access reviews yet, so there is no number.","people.role","quarter")
+K("ADM-05","portal_admin","Leaver access removal","People whose exit was recorded by the end of their last day, when the panel closes their access / people who left x 100.","people.exit_on people.employment_status","month")
+
+# Where the evidence comes from, and how often it is looked at, in the prototype's words (the tile shows the first of two
+# cadences; the numbers are worked out every night). Budget pacing is "Hourly / weekly" there: the panel counts whole days.
+KPI_WORDS = {
+    "FND-01": ("Project and milestone records", "Weekly"),
+    "FND-02": ("Project and deliverable records", "Weekly / monthly"),
+    "FND-03": ("Account Manager updates and issue records", "Weekly"),
+    "FND-04": ("Sales and Account Management CRM", "Weekly"),
+    "FND-05": ("Review and approval records", "Monthly"),
+    "FND-06": ("Decision and action register", "Weekly"),
+    "FND-07": ("Department update register", "Daily / weekly"),
+    "BH-01": ("Project milestones", "Weekly"),
+    "BH-02": ("Department summaries", "Weekly"),
+    "BH-03": ("Dependency and blocker register", "Weekly"),
+    "BH-04": ("Escalation records", "Weekly"),
+    "BH-05": ("Account Manager and project data", "Weekly"),
+    "BH-06": ("Management action register", "Weekly"),
+    "DMH-01": ("Agency project and client records", "Weekly"),
+    "DMH-02": ("Social, Ads, SEO and Influencer milestones", "Weekly"),
+    "DMH-03": ("Campaign and dependency records", "Weekly"),
+    "DMH-04": ("Account and reporting register", "Monthly"),
+    "DMH-05": ("Approval records", "Monthly"),
+    "DMH-06": ("Client issue and escalation log", "Weekly"),
+    "DMH-07": ("Platform insights, SEO reports, client records", "Monthly"),
+    "OPS-01": ("Project records", "Weekly"),
+    "OPS-02": ("Task dependency and handoff records", "Weekly"),
+    "OPS-03": ("Blocker register", "Daily"),
+    "OPS-04": ("Task records", "Daily / weekly"),
+    "OPS-05": ("Department update records", "Weekly"),
+    "OPS-06": ("Improvement register", "Monthly"),
+    "HR-01": ("Employee master", "Monthly"),
+    "HR-02": ("Employee onboarding records", "Per joining / monthly"),
+    "HR-03": ("Leave register", "Monthly"),
+    "HR-04": ("Performance review module", "Quarterly"),
+    "HR-05": ("HR request register", "Monthly"),
+    "HR-06": ("Training and policy records", "Monthly"),
+    "SAL-01": ("Lead and opportunity records", "Weekly"),
+    "SAL-02": ("Lead activity timestamps", "Daily / weekly"),
+    "SAL-03": ("Call and opportunity stages", "Monthly"),
+    "SAL-04": ("Opportunity stage history", "Monthly"),
+    "SAL-05": ("Proposal and contract records", "Monthly / quarterly"),
+    "SAL-06": ("Approved commercial records", "Monthly"),
+    "SAL-07": ("Opportunity records", "Weekly"),
+    "SAL-08": ("Opportunity stage history", "Weekly"),
+    "SOP-01": ("Lead assignment history", "Weekly"),
+    "SOP-02": ("CRM records", "Weekly"),
+    "SOP-03": ("CRM duplicate checks", "Monthly"),
+    "SOP-04": ("Follow-up scheduler", "Daily / weekly"),
+    "SOP-05": ("Sales reporting register", "Weekly"),
+    "AM-01": ("Call log and meeting records", "Weekly"),
+    "AM-02": ("C1 call form", "Weekly"),
+    "AM-03": ("Opportunity stage history", "Monthly"),
+    "AM-04": ("Proposal workflow", "Weekly"),
+    "AM-05": ("Proposal records", "Weekly"),
+    "AM-06": ("Client onboarding checklist", "Per new client"),
+    "AM-07": ("Client communication log", "Monthly"),
+    "AM-08": ("Client review records", "Monthly / quarterly"),
+    "AM-09": ("Invoices", "Monthly"),
+    "AM-10": ("SOW and payment records", "Monthly"),
+    "TAL-01": ("Hiring request records", "Weekly"),
+    "TAL-02": ("Recruitment pipeline", "Per requisition"),
+    "TAL-03": ("Candidate stage history", "Monthly"),
+    "TAL-04": ("Interview calendar", "Weekly"),
+    "TAL-05": ("Offer records", "Monthly"),
+    "TAL-06": ("Joining and onboarding records", "Monthly"),
+    "TL-01": ("Department projects and milestones", "Weekly"),
+    "TL-02": ("Department task board", "Weekly"),
+    "TL-03": ("Review and approval records", "Monthly"),
+    "TL-04": ("Daily and weekly updates", "Daily / weekly"),
+    "TL-05": ("Blocker register", "Daily"),
+    "TL-06": ("Deliverable review records", "Weekly"),
+    "TL-07": ("Client and internal feedback", "Monthly"),
+    "SOC-01": ("Content calendar and publishing status", "Weekly"),
+    "SOC-02": ("Task and deliverable records", "Weekly"),
+    "SOC-03": ("Approval history", "Monthly"),
+    "SOC-04": ("Platform insights import", "Monthly"),
+    "SOC-05": ("Client report register", "Monthly"),
+    "SOC-06": ("Publishing QA checklist", "Monthly"),
+    "ADS-01": ("Campaign launch checklist", "Weekly"),
+    "ADS-02": ("Meta and Google Ads APIs", "Daily / weekly"),
+    "ADS-03": ("Meta and Google Ads APIs, CRM", "Daily / weekly"),
+    "ADS-04": ("Meta and Google Ads APIs", "Weekly"),
+    "ADS-05": ("Ad platforms and store revenue", "Daily / monthly"),
+    "ADS-06": ("Tracking QA checklist", "Weekly"),
+    "ADS-07": ("Campaign change log", "Weekly"),
+    "SEO-01": ("SEO audit and issue tracker", "Monthly"),
+    "SEO-02": ("Search Console / Analytics", "Monthly"),
+    "SEO-03": ("Analytics and CRM", "Monthly"),
+    "SEO-04": ("Rank tracking report", "Monthly"),
+    "SEO-05": ("Content task board", "Weekly"),
+    "SEO-06": ("SEO report register", "Monthly"),
+    "INF-01": ("Creator pipeline", "Per campaign"),
+    "INF-02": ("Outreach log", "Weekly"),
+    "INF-03": ("Campaign deliverable tracker", "Per campaign"),
+    "INF-04": ("Content approval checklist", "Per campaign"),
+    "INF-05": ("Platform and campaign reports", "Per campaign"),
+    "INF-06": ("Creator agreements and asset records", "Per campaign"),
+    "STU-07": ("Studio package tracker", "Weekly"),
+    "STU-02": ("Production brief checklist", "Per shoot"),
+    "STU-03": ("Shoot and deliverable timestamps", "Per shoot"),
+    "STU-08": ("Ads creative flags and studio tasks", "Weekly"),
+    "STU-05": ("QA and issue records", "Monthly"),
+    "STU-06": ("File checklist and Drive links", "Per project"),
+    "STU-01": ("Shoot plan and stages", "Weekly"),
+    "STU-04": ("Approval history", "Monthly"),
+    "AI-01": ("Milestone and acceptance records", "Weekly"),
+    "AI-07": ("AI & Tech project log", "Weekly"),
+    "AI-03": ("Evaluation runs and test datasets", "Per release / monthly"),
+    "AI-04": ("Bug tracker", "Weekly"),
+    "AI-05": ("Deployment and incident logs", "Monthly"),
+    "AI-06": ("Documentation checklist", "Per milestone"),
+    "AI-02": ("Task reviews", "Per sprint"),
+    "TEC-01": ("Sprint and project tracker", "Per sprint"),
+    "TEC-02": ("Issue tracker", "Weekly"),
+    "TEC-03": ("Deployment records", "Monthly"),
+    "TEC-07": ("CRM subscription records", "Monthly"),
+    "TEC-05": ("Deployment log", "Monthly"),
+    "TEC-06": ("Repository documentation checklist", "Per release"),
+    "TEC-04": ("Incident log", "Monthly"),
+    "EMP-01": ("Task records", "Weekly / monthly"),
+    "EMP-02": ("Task and deliverable timestamps", "Monthly"),
+    "EMP-03": ("Review records", "Monthly"),
+    "EMP-04": ("Daily updates and task notes", "Weekly"),
+    "EMP-05": ("Task handoff checklist", "Monthly"),
+    "EMP-07": ("Task records", "Daily / weekly"),
+    "EMP-08": ("Blockers, defects and client issues", "Daily / weekly"),
+    "EMP-09": ("Project records", "Daily / weekly"),
+    "EMP-06": ("Remarks", "Weekly"),
+    "ADM-01": ("Identity provider and employee master", "Weekly"),
+    "ADM-02": ("Access requests in the panel", "Daily"),
+    "ADM-03": ("Connections of ad and social accounts", "Daily"),
+    "ADM-04": ("No register yet", "Quarterly"),
+    "ADM-05": ("Exit records", "Monthly"),
+}
+# On no scorecard any more. The definition and its old numbers stay (nothing is deleted).
+KPI_RETIRED = ("SOP-05", "ADS-04")
+for _n, _k in enumerate(KPIS, 1):
+    _k["evidence"], _k["cadence_text"] = KPI_WORDS[_k["code"]]
+    _k["sort"], _k["retired"] = _n * 10, _k["code"] in KPI_RETIRED
+KPIS_LIVE = [k for k in KPIS if not k["retired"]]
 
 # --------------------------------------------------------------------------------------
 # Alert rules. inputs are checked against the schema.
@@ -2295,13 +2454,13 @@ def write_sheets_and_kpis():
                 L.append(f"| [`{t['name']}`](05-data-model.generated.md#{t['name'].replace('_','-')}) | {esc(t['when'])} | {esc(cs)} |\n")
         else:
             L.append("This account does not type data into sheets; it reads dashboards, decides and raises remarks.\n")
-        ks = [k for k in KPIS if k["role"] == app]
+        ks = [k for k in KPIS_LIVE if k["role"] == app]
         if ks:
             L.append("\n### KPIs measured for this account\n\n| Code | KPI | Formula | Reads (who fills it) | Review |\n|---|---|---|---|---|\n")
             for k in ks:
                 reads = "; ".join(f"`{i}` ({', '.join(filler_name(b) for b in colmap[i][1]['by'])})" for i in k["inputs"])
                 dept = f" ({k['department']})" if k["department"] else ""
-                L.append(f"| {k['code']} | {esc(k['name'])}{dept} | {esc(k['formula'])} | {esc(reads)} | {k['cadence']} |\n")
+                L.append(f"| {k['code']} | {esc(k['name'])}{dept} | {esc(k['formula'])} | {esc(reads)} | {k['cadence_text']} |\n")
     L.append("\n## What the system and integrations fill\n\n| Source | Tables and columns |\n|---|---|\n")
     for src in list(SYSTEM_FILLERS) + list(INTEGRATIONS):
         items = []
@@ -2310,8 +2469,9 @@ def write_sheets_and_kpis():
             if cols: items.append(f"`{t['name']}`: {', '.join(cols)}")
         if items: L.append(f"| {filler_name(src)} | {esc('; '.join(items))} |\n")
     L.append("\n## KPI input check\n\nEvery KPI input above was checked by `spec/spec.py` against the schema when this file was generated: ")
-    L.append(f"{len(KPIS)} KPIs, {sum(len(k['inputs']) for k in KPIS)} inputs, 0 unknown columns. ")
+    L.append(f"{len(KPIS_LIVE)} KPIs, {sum(len(k['inputs']) for k in KPIS_LIVE)} inputs, 0 unknown columns. ")
     L.append(f"Every column has at least one named filler, so no KPI depends on a column nobody fills.\n")
+    L.append("\n**Kept beside the prototype's KPIs, and why**\n\n" + "".join(f"- {k['code']} {k['name']}: {k['note']}\n" for k in KPIS if k["note"]))
     with open(os.path.join(ROOT, "docs/06-role-data-sheets-and-kpis.generated.md"), "w", encoding="utf8", newline="\n") as f:
         f.write("".join(L))
 
@@ -2577,6 +2737,7 @@ SETTINGS = {  # key: (value, description). Values marked Q-xx are placeholders u
     "defect_sla_hours": ({"critical": 10, "high": 20, "medium": 50, "low": 100}, "Time to fix a defect in working hours, by severity; a day is 10 (P4-T08 default, not confirmed)"),
     "project_steps": (["Research", "Strategy", "Planning", "Execution", "Reporting"], "The steps a new project can start with, in order (Q-33)"),
     "review_sla_working_days": (1, "Review turnaround SLA"),
+    "creative_replacement_working_days": (5, "Working days to replace a tired ad (KPI STU-08; placeholder until it is agreed)"),
     "lead_routing_sla_working_hours": (2, "Lead assignment SLA"),
     "lead_first_response_sla_working_hours": (4, "First response SLA"),
     "working_hours": ({"start": "09:30", "end": "19:30"}, "Office hours used for working-hour SLAs (Q-12)"),
@@ -2696,7 +2857,7 @@ def role_profile_rows():
             c, l, lp, r, d = FIRST_UPDATE; steps.append(dict(code=c, label=l, link_path=lp, required=r, due_working_days=d))
         steps += [dict(code=c, label=l, link_path=lp, required=r, due_working_days=d) for c, l, lp, r, d in ROLE_STEPS.get(app, [])]
         joiner = [dict(item=i, category=c, owner=o, due_working_days=d) for i, c, o, d in COMMON_JOINER + ROLE_JOINER.get(app, [])]
-        kpis = [k["code"] for k in KPIS if k["role"] == app and not k["department"]]
+        kpis = [k["code"] for k in KPIS_LIVE if k["role"] == app and not k["department"]]
         rows.append(dict(role=app, home_page=f"home/{app}", daily_update_required=app not in NO_DAILY_UPDATE,
                          capacity=10 if app in HEAD_ROLES else 20, kpis=kpis, steps=steps, joiner=joiner))
     return rows
@@ -2731,7 +2892,7 @@ def write_reference_sql():
         L.append(f"insert into public.settings (key, value, description) values ({q(k)}, {q(json.dumps(v))}::jsonb, {q(desc)}) on conflict (key) do nothing;\n")
     L.append("\n")
     for k in KPIS:
-        L.append(f"insert into public.kpi_definitions (code, name, role, department_code, formula, unit, direction, cadence, active) values ({q(k['code'])}, {q(k['name'])}, {q(k['role'])}, {q(k['department']) if k['department'] else 'null'}, {q(k['formula'])}, {q(k['unit'])}, {q(k['direction'])}, {q(k['cadence'])}, false) on conflict (code) do update set name = excluded.name, formula = excluded.formula, unit = excluded.unit, direction = excluded.direction, cadence = excluded.cadence;\n")
+        L.append(f"insert into public.kpi_definitions (code, name, role, department_code, formula, unit, direction, cadence, evidence, cadence_text, sort, retired, active) values ({q(k['code'])}, {q(k['name'])}, {q(k['role'])}, {q(k['department']) if k['department'] else 'null'}, {q(k['formula'])}, {q(k['unit'])}, {q(k['direction'])}, {q(k['cadence'])}, {q(k['evidence'])}, {q(k['cadence_text'])}, {k['sort']}, {str(k['retired']).lower()}, false) on conflict (code) do update set name = excluded.name, formula = excluded.formula, unit = excluded.unit, direction = excluded.direction, cadence = excluded.cadence, evidence = excluded.evidence, cadence_text = excluded.cadence_text, sort = excluded.sort, retired = excluded.retired;\n")
     L.append("\n")
     sevmap = {"critical": "critical", "high": "high", "medium": "medium", "low": "low"}
     for a in ALERTS:

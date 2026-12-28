@@ -93,6 +93,7 @@ export async function targetChoices(
       supabase
         .from("kpi_definitions")
         .select("role, department_code")
+        .eq("retired", false)
         .limit(500),
       supabase.from("departments").select("code, name"),
     ]);
@@ -155,11 +156,12 @@ export async function loadTargets(
     let query = supabase
       .from("kpi_definitions")
       .select("code, name, formula, unit, direction, cadence, active, weight")
-      .eq("role", role[1] as AppRole);
+      .eq("role", role[1] as AppRole)
+      .eq("retired", false);
     query = role[2]
       ? query.eq("department_code", role[2])
       : query.is("department_code", null);
-    const { data, error } = await query.order("code");
+    const { data, error } = await query.order("sort");
     if (error || !data) return null;
     rows = data.map((d) => ({
       ...d,

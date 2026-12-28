@@ -22,7 +22,7 @@ You get a message whenever the amount of a deal changes or is below our minimum.
 
 ## Every month and quarter
 
-**6. KPIs.** **Targets and weights**: a KPI counts once it has a weight, a target and a baseline. The weights of a role add up to 100.
+**6. KPIs.** The first page is **Performance**: everybody in one table with a **score** out of 100 (30% tasks closed, 30% in time, 20% daily updates, 20% passed at the first review). Only you, the Business Head and HR see scores; the person and their manager do not. **Targets and weights**: a KPI counts once it has a weight, a target and a baseline. The weights of a role add up to 100.
 
 **7. Reviews.** **People**, **Reviews**: you review the Business Head and whoever reports to you.
 

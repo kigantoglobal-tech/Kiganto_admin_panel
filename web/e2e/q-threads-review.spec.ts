@@ -693,13 +693,13 @@ test.describe("remarks review (P1-T10 QA)", () => {
     });
     const kpis = Number(
       localSql(
-        `select count(*) from public.kpi_definitions where role = :'r'::public.app_role;`,
+        `select count(*) from public.kpi_definitions where role = :'r'::public.app_role and department_code is null and not retired;`,
         {
           r: role,
         },
       ),
     );
-    for (const where of ["/kpis", "/"]) {
+    for (const where of [`/kpis?person=${HARISH.id}`, "/"]) {
       await page.goto(where);
       const tiles = page.locator("[data-kpi-tile]");
       if (kpis === 0) {

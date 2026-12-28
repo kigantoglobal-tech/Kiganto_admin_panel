@@ -34,4 +34,4 @@ At the start the Business Head may load all open deals from a file. They all com
 
 The ones everyone gets, and **Deal stuck in a stage** when you own the deal: give it a next step.
 
-**Your KPIs:** leads assigned in time, complete records, doubles, follow-ups with an owner and a day, the weekly report in time.
+**Your KPIs:** leads assigned in time, complete records, doubles, follow-ups with an owner and a day.

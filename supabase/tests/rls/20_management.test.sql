@@ -1,6 +1,6 @@
 -- P1-T04: Management module RLS (decisions, kpi_definitions, kpi_targets, kpi_measurements,
 -- performance_reviews; docs/04 §3 "Decisions", "KPIs and targets", "Performance reviews"; docs/04 §6),
--- for the 14 seeded users. kpi_definitions is seeded (117 rows, seed/reference.sql); every other row is
+-- for the 14 seeded users. kpi_definitions is seeded (129 rows, seed/reference.sql); every other row is
 -- a fictional fixture in a rolled-back transaction. Expected counts are worked out in the comments.
 -- in_line_of(p) is true for p and everyone above p: emp -> tl -> dmh -> bh -> founder; exec -> hos -> bh
 -- -> founder; talent -> hr -> bh -> founder.
@@ -137,9 +137,9 @@ select is(
 -- =====================================================================================================
 -- Seeded rows
 -- =====================================================================================================
-select is((select count(*)::int from public.kpi_definitions), 117, 'seed: 117 KPI definitions (seed/reference.sql)');
-select is(pg_temp.matrix('select 1 from public.kpi_definitions'), pg_temp.everyone('117'),
-  'kpi_definitions: everyone signed in reads all 117');
+select is((select count(*)::int from public.kpi_definitions), 129, 'seed: 129 KPI definitions (seed/reference.sql)');
+select is(pg_temp.matrix('select 1 from public.kpi_definitions'), pg_temp.everyone('129'),
+  'kpi_definitions: everyone signed in reads all 129');
 select is(pg_temp.matrix($q$ insert into public.kpi_definitions (code, name, formula, unit, direction, cadence)
     values ('T04-01', 'x', 'x', 'count', 'up', 'month') $q$),
   pg_temp.everyone('42501'), 'kpi_definitions insert: nobody (spec/kpi_definitions is the source)');

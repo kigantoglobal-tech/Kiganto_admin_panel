@@ -62,7 +62,7 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 | People directory¹⁸ | RW | RW | R | R | R | R | R | R | R | R | RW | R | R | R |
 | People private | flag only | — | — | — | — | — | — | — | — | — | RW | — | — | — |
 | People costs | RW | RW | — | — | — | — | — | — | — | — | RW¹ | — | RW | — |
-| KPIs and targets | RW | RW | S | S | S | O | O | O | S W targets | O | R, no money⁹ | O | O | — |
+| KPIs and targets²⁴ | RW | RW | S | S | S | O | O | O | S W targets | O | R, no money⁹ | O | O | O |
 | Holidays | RW | RW | R | R | R | R | R | R | R | R | RW | R | R | R |
 | Performance reviews²⁰ | RW, not their own | RW, not their own | S | — | S | O | O | O | S W | O | RW | O | O | — |
 | Leave, HR requests | RW, not their own | RW, not their own | — | — | — | O | O | O | S decide | O | RW | O | O | — |
@@ -138,6 +138,12 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 
 ²³ User decision, 27 Dec 2026 (Q-35): the Operations Head oversees all four units, and nobody adds a grant for it. The role gives, for every unit in use but Management and Shared functions, exactly what a row in `access_grants` for that unit gives an Operations Head, reading and writing: `private.operations_unit_ids()` is asked by `private.unit_ids()` (what I reach), `private.unit_holders()` (who reaches a record) and `kpi.overseers()` (the role's own KPIs). So the ad spend and ad budgets of the Agency, creators' fees and client calls come with the work; contracts and fees, bills, deals, hiring, private data, HR requests, reviews and other people's daily updates do not. Since 28 Dec 2026 the role also assigns people to brands in these units, which a grant never gives (note ⁴). A unit added later is overseen from its first day, one no longer in use is not. Old grants go on working. Whoever covers for an Operations Head gets the units that person heads, as before, not these.
 
+²⁴ User decisions, 28 Dec 2026 (Q-47, Q-48).
+- **An employee** reads the KPIs of their own work and none of the department. The Portal Admin reads their own five, counts only: no client record opens behind them.
+- **The score of a person** is seen by three roles only. The Founder: everybody's (the Founder has none). The Business Head: the same without a Business Head's. HR: the same without a Business Head's and an HR person's, so not a colleague's either. **The person does not see their own**, and no Team Lead, head of a department, manager, Portal Admin or stand-in sees one: the rule reads `people.role`, so a cover, a grant or being the manager gives nothing.
+- **It is in no table**, so nothing else can show it: no export, alert, digest, notification, audit entry, KPI value, target or remark. `performance_scores()` answers null to everybody else, and `performance_people()` has no column, order or count that hints at it.
+- **The rates it is made of** (closure, on time, updates, quality) stay readable for whoever reads that person's scorecard anyway.
+
 ## 4. How RLS is written
 
 ### Helper functions
@@ -159,6 +165,8 @@ All are `security definer` with `search_path = public` and `stable`. They live i
 | `can_see_record(record_type, record_id)` | Dispatcher used by threads, alerts, notifications, attachments |
 | `can_see_kpi_scope(scope_type, scope_id)`, `can_see_kpi(code, scope_type, scope_id)` | True if I may see that scorecard; and this KPI on it (HR: none made of money, §3 note 9) |
 | `kpi_scorecards()`, `kpi_scorecard(scope_type, scope_id, finished, code)` | What `/kpis` reads: the scorecards I may open and whether I set targets for them; one of them, where a KPI not shown to me comes without any figure |
+| `performance_people()` | The Performance page: everybody whose scorecard I may open, but me, the Founder and the Portal Admin, with their rates. No score |
+| `performance_scores()`, `private.reads_score_of(id, role)` | The one score per person, for the Founder, the Business Head and HR; null for everybody else (§3 note 24) |
 | `private.runs_reviews()`, `performance_review_facts(ids)` | Who starts and cancels performance reviews; and what I may do with each one I read (§3 note 20) |
 | `delegated_to_me(person_id, what)` | Active delegation from that person to me covering `what` |
 
@@ -240,6 +248,7 @@ Channels are created with `config: { private: true }`. Public channels are not u
 | Who is away | The person's team (the same department, the others under the same manager, their direct manager, everyone below them) and HR, Founder, BH: the name and the days of approved leave, about a month back at most, never the kind or the reason (function `team_away`, P4-T06) |
 | On notice, on leave (`people.employment_status`) | On the People pages: HR, Founder, BH. Everyone else sees such a person as active. This is a rule of the pages: by a direct call to the API anyone signed in can still read the status, `exit_on` and `probation_ends_on` (TODO(user question, 2026-12-27): should it be closed there too?) (coordinator's decision, 2026-12-26, P4-T06 review S-4) |
 | `kpi_measurements.source_record_ids` | Nobody directly. `kpi_measurement_records(id)` gives a reader of the measurement the records they may open anyway; `kpi_measurement_record_page(id, from, limit)` also their names and how many others there are |
+| The score of a person (`performance_scores()`) | Founder, Business Head, HR, each by their own role; never one's own (§3 note 24). It is in no table. `kpi.people_work`, the sums behind it: nobody directly |
 | Who set a KPI's target or weight, and when | Whoever reads that KPI on that scorecard (function `kpi_changes`); the audit log itself is read by the Founder and the Business Head (and in part the Portal Admin) |
 | `milestones.accepted_at`, `accepted_by` | Read like the milestone; written only by the database when the project's lead side or the brand's AM accepts it, never by whoever handed it in or has owned the project since (Business Head and Founder excepted) |
 

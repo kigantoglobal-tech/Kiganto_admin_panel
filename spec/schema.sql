@@ -2956,7 +2956,11 @@ create table public.kpi_definitions (
   direction text not null,
   cadence public.period_type not null,
   weight numeric(5,2),
-  active boolean default false
+  active boolean default false,
+  evidence text,
+  cadence_text text,
+  sort int,
+  retired boolean default false not null
 );
 alter table public.kpi_definitions enable row level security;
 comment on table public.kpi_definitions is 'KPI catalogue (generated from spec/kpis.json; changes are audited).';
@@ -2970,6 +2974,10 @@ comment on column public.kpi_definitions.direction is 'up or down is better [fil
 comment on column public.kpi_definitions.cadence is 'Review cadence [filled by: sys]';
 comment on column public.kpi_definitions.weight is 'Weight in the role scorecard (to confirm) [filled by: founder, bh]';
 comment on column public.kpi_definitions.active is 'Activated after target and baseline are set [filled by: founder, bh]';
+comment on column public.kpi_definitions.evidence is 'Where the evidence comes from, in plain words [filled by: sys]';
+comment on column public.kpi_definitions.cadence_text is 'How often it is looked at, in words (Weekly / monthly, Per campaign); cadence is the period it is counted in [filled by: sys]';
+comment on column public.kpi_definitions.sort is 'Place on the scorecard [filled by: sys]';
+comment on column public.kpi_definitions.retired is 'On no scorecard any more; its old numbers stay [filled by: sys]';
 
 create table public.kpi_targets (
   id uuid default gen_random_uuid() primary key,

@@ -403,14 +403,19 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 
 ### F19. KPIs, targets and performance reviews
 
-1. The KPI catalogue (`spec/kpis.json`, 117 KPIs) is seeded into `kpi_definitions`, all inactive.
+1. The KPI catalogue (`spec/kpis.json`) is seeded into `kpi_definitions`, all inactive: 127 KPIs on the scorecards and 2 that left them.
+   - **It is the prototype's** (user decision, 28 Dec 2026, Q-46): its names, its order (`sort`), its evidence source and its words for how often a KPI is looked at (`cadence_text`; `cadence` is the period it is counted in). What only the panel has stands after the prototype's own, each with a reason in `docs/06`.
+   - **CPL / CPR** (ADS-03) is one KPI with each platform and kind of result apart, never added. **Budget pacing** also shows the last whole day against the daily caps.
+   - **Off every scorecard** (`retired`): SOP-05, because Sales Operations writes no weekly summary, and ADS-04, now half of CPL / CPR. The definition and old numbers stay.
+   - **No number yet:** ADM-04, access review completion. Nothing in the panel records such a review.
+   - **An employee** (Q-47) has nine KPIs about their own work: tasks closed, in time and late, quality, daily updates, handoffs, remarks, open issues and blockers, and the health of the projects they work on. No number of the department.
 2. The Founder or Business Head sets a weight, target and baseline (`kpi_targets`), then activates the KPI. **No target, no score.** The KPI shows as "tracking only".
    - **Where:** `/kpis?tab=targets`. A Team Lead sets targets there for their people and their department, not for themself, and no weights.
    - **A target** holds from a day on: from the running period at the earliest. One that already held in a finished period is not changed; a new one is added. A person's own target goes before the role's.
    - **Weights** belong to a role's KPIs or to a department's scorecard. The list adds up to 100, or is empty. They are saved together and hold from that day.
    - **Activating** needs a weight, a target and a baseline. A KPI that counts keeps a weight, and a target with its baseline for the running period; stop counting it first.
    - **A finished period keeps** its target, its weight and whether it counted. The database enforces all of this, and refuses a form that was filled in before somebody else's change.
-   - A weight is shown, not multiplied: unlike KPIs are never added up to one score. The one exception is the total score per person for the Founder, the Business Head and HR (user decision, 28 Dec 2026; package L5).
+   - A weight is shown, not multiplied: unlike KPIs are never added up to one score. The one exception is the score of a person, step 7.
 3. **Nightly compute (01:00 IST):**
    - `kpi.compute(code, period)` writes `kpi_measurements` with numerator, denominator, value, target and `source_record_ids`;
    - `data_complete` is false when an input was missing or stale;
@@ -430,6 +435,12 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
    - **Someone who left:** nothing is shared with them; HR cancels the draft.
    - The score is the reviewer's own judgement: nothing is worked out from the KPIs (G-11). Nobody gets a message about a review (docs/03 names none).
 6. During the first two months of rollout, KPIs are reviewed monthly, then quarterly (blueprint).
+7. **Performance** (`/kpis`, `performance_people()`): whoever has people in their scope sees them in one table: task closure, on time, daily updates, first-pass quality, overdue now and the review. A row opens in place with the person's scorecard. Whoever has nobody sees their own scorecard.
+   - **The rates** are sums over sums of the last 30 finished days, worked out every night for people of every role by the rules of EMP-01 to EMP-04 (`kpi.people_work`).
+   - **Not counted:** what fell due on leave, a day off, a holiday, before the joining day, on the day somebody was added or before the panel opened. A task belongs to whoever had it when it was due.
+   - **The score** (Q-48) = 30% task closure + 30% on time + 20% daily updates + 20% quality. Whoever owes no daily updates is scored on the other three in the same proportion. With fewer than 5 tasks due, 5 updates due or 3 first reviews there is **no score, never 0**: so a role without tasks has none. The arrow compares it with the 30 days before.
+   - **Who sees it:** the Founder, the Business Head and HR (docs/04 §3 note 24). For everybody else the table is the same without a trace of it. It is worked out when they ask and stored nowhere; nobody types one, sets a target for it or hangs a remark on it.
+   - It is not the score of a performance review, which the reviewer gives and the person reads (step 5).
 
 ### F20. Billing: invoices, payments, renewals
 

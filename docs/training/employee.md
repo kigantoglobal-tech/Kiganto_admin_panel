@@ -31,7 +31,7 @@ Read [For everyone](everyone.md) first.
 
 A post or a Studio item is checked by someone who did not work on it. That is a rule, not distrust.
 
-**7. Your numbers.** **KPIs**: closed on time, right the first time, updates sent, remarks answered.
+**7. Your numbers.** **KPIs**: your own work only. Tasks closed on time and late, right the first time, updates sent, open issues and blockers, the health of the projects you work on, remarks answered. A task that fell due while you were on leave or had a day off does not count.
 
 ## What you cannot do, and who can
 

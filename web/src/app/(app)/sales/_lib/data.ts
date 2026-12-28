@@ -7,6 +7,7 @@ import { requireMe } from "@/lib/auth/require-me";
 import type { AppRole, EnumValue } from "@/lib/enums";
 import { istDateKey } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
+import { inMenuOrder } from "@/lib/units";
 import type { Seen } from "./approval-values";
 import { salesAccess } from "./access";
 import {
@@ -443,7 +444,7 @@ export async function loadDeal(code: string): Promise<DealLoad> {
           .order("start_on", { ascending: false })
       : null,
     db.from("services").select("id, code, name").order("name"),
-    db.from("departments").select("id, code, name").order("name"),
+    db.from("departments").select("id, code, name"),
     db
       .from("people")
       .select("id, full_name, display_name, role")
@@ -585,7 +586,9 @@ export async function loadDeal(code: string): Promise<DealLoad> {
     invoices: list<Invoice>(invoices),
     names,
     services: list<DealPage["services"][number]>(services),
-    departments: list<DealPage["departments"][number]>(departments),
+    departments: inMenuOrder(
+      list<DealPage["departments"][number]>(departments),
+    ),
     people: peopleOf(list<PersonRow>(people)),
   };
 }

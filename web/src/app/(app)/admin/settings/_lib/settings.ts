@@ -430,7 +430,9 @@ const PARTS: Readonly<Record<string, string>> = {
   content: "Content calendar",
   seo: "SEO",
   creators: "Influencers",
-  ai: "AI",
+  studio: "Kiganto Studio",
+  ai: "Kiganto AI",
+  tech: "Kiganto Tech",
   sales: "Sales pipeline",
 };
 

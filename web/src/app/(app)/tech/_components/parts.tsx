@@ -7,7 +7,7 @@ import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { buttonVariants } from "@/components/ui/button";
 import type { ProjectRef } from "../_lib/data";
-import { KIND_ONE, type RecordKind } from "../_lib/model";
+import { KIND_ONE, type RecordKind, techPlace } from "../_lib/model";
 
 export const LINK = "text-link underline-offset-4 hover:underline";
 
@@ -32,14 +32,15 @@ export function RecordBadge({
   project: ProjectRef;
   label: string;
 }) {
+  const branch = techPlace(project.unit?.code);
   return (
     <ThreadBadge
       recordType="project"
       recordId={project.id}
       anchor={`${kind === "milestones" ? "milestone" : KIND_ONE[kind]}:${id}`}
       label={label}
-      place={`${project.code} · AI and Tech`}
-      startPageKey="tech"
+      place={`${project.code} · ${branch.name}`}
+      startPageKey={branch.key}
       goTo={
         kind === "milestones"
           ? projectHref(project.code)
@@ -220,7 +221,7 @@ export function TechNoAccess({
         }
       >
         {children ??
-          "AI and Tech is for the people who deliver, manage or sell its projects. Ask your manager if you need to see one."}
+          "Kiganto AI and Kiganto Tech are for the people who deliver, manage or sell their projects. Ask your manager if you need to see one."}
       </NoAccess>
     </div>
   );

@@ -10,7 +10,7 @@ import { AnnounceArea } from "./Filled";
 const TAG =
   "bg-card text-muted-foreground inline-flex h-5 shrink-0 items-center rounded-full border px-2 text-xs leading-none font-medium whitespace-nowrap";
 
-/** Kiganto's own brand (docs/02, TODO(Q-14)). Client brands show nothing. */
+/** Kiganto's own brand (docs/02, Q-14). Client brands show nothing. */
 export function InternalTag({ kind }: { kind: string }) {
   return isInternal(kind) ? (
     <span className={TAG} data-brand-internal="">

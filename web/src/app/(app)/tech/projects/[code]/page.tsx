@@ -10,6 +10,7 @@ import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
 import { loadAlertBadges } from "@/app/(app)/tasks/_shared/alert-badges";
 import { ErrorState } from "@/components/data/ErrorState";
 import { StatusChip } from "@/components/data/StatusChip";
+import { BranchPage } from "@/components/layout/branch-page";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
@@ -59,6 +60,7 @@ import {
   projectSteps,
   type RecordKind,
   TAB_LABEL,
+  techPlace,
 } from "../../_lib/model";
 import {
   askApproval,
@@ -78,7 +80,7 @@ export async function generateMetadata({
   await requireMe();
   const { code } = await params;
   return {
-    title: `${decodeURIComponent(code).slice(0, 40)} · AI and Tech · Kiganto OS`,
+    title: `${decodeURIComponent(code).slice(0, 40)} · Kiganto OS`,
   };
 }
 
@@ -132,7 +134,7 @@ export default async function TechProjectPage({ params }: { params: Params }) {
   if (project === "missing")
     return (
       <TechNoAccess title={`Project ${code}`} heading="Project not found">
-        There is no AI and Tech project {code} that you can see.{" "}
+        There is no Kiganto AI or Kiganto Tech project {code} that you can see.{" "}
         <Link
           href={`/projects/${encodeURIComponent(code)}`}
           className="text-link underline underline-offset-4"
@@ -143,6 +145,7 @@ export default async function TechProjectPage({ params }: { params: Params }) {
       </TechNoAccess>
     );
 
+  const branch = techPlace(project.unit?.code);
   const filters = { ...NO_FILTERS, project: project.code };
   const [
     mayDo,
@@ -239,8 +242,9 @@ export default async function TechProjectPage({ params }: { params: Params }) {
   return (
     <div className="flex flex-col gap-8 wrap-anywhere">
       <div className="flex flex-col gap-2">
-        <Link href="/tech" className={`${LINK} text-sm`}>
-          Back to AI and Tech
+        <BranchPage branch={branch.unit} />
+        <Link href={branch.href} className={`${LINK} text-sm`}>
+          Back to {branch.name}
         </Link>
         <div className="group/badge flex flex-wrap items-center gap-2">
           <h1 className="text-2xl font-semibold">
@@ -251,7 +255,7 @@ export default async function TechProjectPage({ params }: { params: Params }) {
             recordType="project"
             recordId={project.id}
             label={`${project.code} · ${project.name}`}
-            startPageKey="tech"
+            startPageKey={branch.key}
             goTo={projectHref(project.code)}
           />
           <AlertBadge label={project.code} count={alerts.get(project.id)} />
@@ -483,7 +487,7 @@ export default async function TechProjectPage({ params }: { params: Params }) {
           actions={
             <span className="flex flex-wrap items-center gap-3">
               <Link
-                href={`/tech?tab=${kind}&project=${encodeURIComponent(project.code)}`}
+                href={`${branch.href}?tab=${kind}&project=${encodeURIComponent(project.code)}`}
                 className={`${LINK} text-sm`}
               >
                 All {TAB_LABEL[kind].toLowerCase()} of this project

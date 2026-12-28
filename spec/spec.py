@@ -65,7 +65,7 @@ def E(name, values, note=""):
 E("app_role", " ".join(r[1] for r in ROLES), "One role per person; extra reach comes from access_grants.")
 E("employment_status", "onboarding active on_leave notice exited")
 E("employment_type", "full_time part_time intern contract consultant")
-E("brand_kind", "client internal", "internal = Kiganto's own brands (Kiganto Agency, Kiganto AI Studio, Biganto EdTech): counted in workload, never in revenue.")
+E("brand_kind", "client internal", "internal = Kiganto's own brands, the company's own branches (Kiganto Agency, Kiganto Studio, Kiganto AI, Kiganto Tech): counted in workload, never in revenue.")
 E("brand_status", "onboarding active paused notice churned")
 E("health", "green amber red")
 E("member_role", "account_manager team_lead executor reviewer observer")
@@ -164,7 +164,7 @@ def T(name, module, purpose, cols, nk=None, when="", rls="", bare=False):
 # ---------------- Organisation ----------------
 T("business_units", "Organisation", "The four teams plus shared functions and management.", """
 code: text req uniq imp @admin -- agency, studio, ai_studio, tech, shared, management
-name: text req imp @admin -- Kiganto Agency, Kiganto Studio, Kiganto AI Studio, Kiganto Tech, Shared functions, Management
+name: text req imp @admin -- Kiganto Agency, Kiganto Studio, Kiganto AI, Kiganto Tech, Shared functions, Management
 tagline: text imp @admin -- e.g. Discover. Market. Grow.
 head_person_id: uuid fk:people imp @founder/bh -- Business-unit head where one exists (Digital Marketing Head for Agency)
 active: boolean def:true @admin -- Hidden from pickers when false
@@ -2476,17 +2476,17 @@ def write_sql():
 UNITS = [  # code, name, tagline, sort
     ("agency", "Kiganto Agency", "Discover. Market. Grow.", 1),
     ("studio", "Kiganto Studio", "Imagine. Create. Inspire.", 2),
-    ("ai_studio", "Kiganto AI Studio", "Generate. Automate. Innovate.", 3),
+    ("ai_studio", "Kiganto AI", "Generate. Automate. Innovate.", 3),
     ("tech", "Kiganto Tech", "Design. Develop. Scale.", 4),
     ("shared", "Shared functions", None, 5),
     ("management", "Management", None, 6),
 ]
 ALLOWED_EMAIL_DOMAINS = ["kigantoglobal.com"]  # Q-01 answered 2026-12-22: the only Google Workspace domain allowed to sign in
 
-DEPARTMENTS = [  # unit, code, name
+DEPARTMENTS = [  # unit, code, name; the delivery ones in the order of the menu (private.menu_order, web lib/units.ts)
     ("agency", "social_media", "Social media"), ("agency", "performance_ads", "Performance ads"),
-    ("agency", "seo", "SEO and AI search"), ("agency", "influencer", "Influencer and PR"),
-    ("studio", "studio", "Studio"), ("ai_studio", "ai", "AI Studio"), ("tech", "tech", "Tech"),
+    ("agency", "seo", "SEO"), ("agency", "influencer", "Influencers"),
+    ("studio", "studio", "Studio"), ("ai_studio", "ai", "Kiganto AI"), ("tech", "tech", "Tech"),
     ("shared", "sales", "Sales"), ("shared", "sales_ops", "Sales operations"),
     ("shared", "account_management", "Account management"), ("shared", "hr", "HR"),
     ("shared", "talent", "Talent management"), ("shared", "finance", "Finance"),

@@ -3,7 +3,6 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { Ellipsis, Settings, X } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { SignOutButton } from "@/app/auth/signout/sign-out-button";
 import { useUnreadCount } from "@/components/notifications";
@@ -15,6 +14,9 @@ import {
   type NavLink,
 } from "@/lib/nav";
 import { cn } from "@/lib/utils";
+import { usePlacePath } from "./branch-page";
+import { BranchMark } from "./BranchMark";
+import { sumOf } from "./menu-counts";
 import { useMenuCounts, WaitingCount, WaitingWords } from "./MenuCounts";
 import { NAV_ICONS } from "./nav-icons";
 import { unreadText } from "./Sidebar";
@@ -53,8 +55,7 @@ export function MobileNav({
   entries: NavEntry[];
   person: ShellPerson;
 }) {
-  const pathname = usePathname();
-  const current = activeHref(pathname, entries);
+  const current = activeHref(usePlacePath(), entries);
   const [open, setOpen] = useState(false);
   // P1-T19 review I-6: the Inbox's unread count on the bar too (null while
   // unknown: nothing shows, never a 0, G-10).
@@ -131,14 +132,24 @@ export function MobileNav({
                 <div className="relative flex-1 overflow-y-auto px-2 py-2">
                   {entries.map((entry) => {
                     const links = isNavGroup(entry) ? entry.items : [entry];
+                    const inBranch = isNavGroup(entry) && entry.branch;
+                    const sum = inBranch ? sumOf(counts, links) : 0;
                     return (
                       <div key={entry.id} className="py-1">
                         {isNavGroup(entry) ? (
                           <div
                             id={`more-${entry.id}`}
-                            className="text-tertiary px-2.5 pt-2 pb-1 text-xs font-medium"
+                            className={
+                              entry.branch
+                                ? "flex h-11 items-center gap-3 px-2.5 text-sm"
+                                : "text-tertiary px-2.5 pt-2 pb-1 text-xs font-medium"
+                            }
                           >
+                            {entry.branch ? (
+                              <BranchMark branch={entry.branch} />
+                            ) : null}
                             {entry.label}
+                            {sum > 0 ? <WaitingCount count={sum} /> : null}
                           </div>
                         ) : null}
                         <ul
@@ -164,12 +175,23 @@ export function MobileNav({
                                   }
                                   className={cn(
                                     "flex h-11 items-center gap-3 rounded-md px-2.5 text-sm",
+                                    inBranch && "pl-7",
                                     link.href === current
                                       ? "bg-selected text-link font-medium"
                                       : "hover:bg-accent",
                                   )}
                                 >
-                                  <Icon aria-hidden="true" className="size-4" />
+                                  {link.branch ? (
+                                    <BranchMark
+                                      branch={link.branch}
+                                      current={link.href === current}
+                                    />
+                                  ) : (
+                                    <Icon
+                                      aria-hidden="true"
+                                      className="size-4"
+                                    />
+                                  )}
                                   {link.label}
                                   {waiting ? (
                                     <WaitingCount count={waiting} />

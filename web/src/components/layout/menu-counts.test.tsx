@@ -1,11 +1,18 @@
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   NotificationsContext,
   type NotificationsContextValue,
 } from "@/components/notifications/NotificationsProvider";
 import { navForRole } from "@/lib/nav";
-import { countByEntry } from "./menu-counts";
+import { countByEntry, sumOf } from "./menu-counts";
 import { MenuCountsProvider } from "./MenuCounts";
 import { Sidebar } from "./Sidebar";
 
@@ -37,6 +44,33 @@ describe("countByEntry", () => {
       "/agency/ads": 4,
       "/": 1,
     });
+  });
+
+  it("puts what waits in Kiganto AI and in Kiganto Tech each under its own entry", () => {
+    const founder = navForRole("founder");
+    const counts = countByEntry(
+      [
+        { place: "ai", open_count: 2 },
+        { place: "tech", open_count: 1 },
+        { place: "/agency/seo", open_count: 3 },
+        { place: "content", open_count: 1 },
+        { place: "task:KG-1001", open_count: 1 },
+        { place: "project:PRJ-0001", open_count: 1 },
+      ],
+      founder,
+    );
+    expect(Object.fromEntries(counts)).toEqual({
+      "/ai": 2,
+      "/tech": 1,
+      "/agency/seo": 3,
+      "/agency/content": 1,
+      "/tasks": 1,
+      "/projects": 1,
+    });
+    const agency = founder.find((entry) => entry.id === "agency");
+    expect(sumOf(counts, agency && "items" in agency ? agency.items : [])).toBe(
+      4,
+    );
   });
 
   it("leaves out what has no entry in this menu, and the Inbox", () => {
@@ -98,6 +132,32 @@ describe("the numbers in the menu", () => {
     await settle();
     expect(rpc).toHaveBeenCalledTimes(2);
     expect(link).toHaveAccessibleDescription("3 waiting for you");
+  });
+
+  it("a branch shows the sum of its parts, open and closed, and the parts their own", async () => {
+    rpc.mockResolvedValue({
+      data: [
+        { place: "/agency/ads", open_count: 2 },
+        { place: "content", open_count: 3 },
+        { place: "studio", open_count: 1 },
+      ],
+      error: null,
+    });
+    render(menu(1));
+    await settle();
+    const nav = within(screen.getByRole("navigation", { name: "Main" }));
+    const agency = nav.getByRole("button", { name: "Kiganto Agency" });
+    expect(agency).toHaveTextContent("Kiganto Agency5");
+    expect(agency).toHaveAccessibleDescription("5 waiting for you");
+    expect(
+      nav.getByRole("link", { name: "Social media" }),
+    ).toHaveAccessibleDescription("3 waiting for you");
+    expect(
+      nav.getByRole("link", { name: "Kiganto Studio" }),
+    ).toHaveAccessibleDescription("1 waiting for you");
+    fireEvent.click(agency);
+    expect(nav.queryByRole("link", { name: "Social media" })).toBeNull();
+    expect(agency).toHaveAccessibleDescription("5 waiting for you");
   });
 
   it("without news every 5 minutes, not every minute", async () => {

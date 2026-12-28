@@ -363,7 +363,7 @@ The daily report goes out by itself at the time in **Settings** (10:30 in the mo
    | The service did not take it                       | look at the address; then **Send to those who do not have it**                                                                                                                          |
 
 2. **A wrong report went out:** monthly: **Correct this report**, change the text, approve and send; it arrives marked as corrected. Daily: write to the client yourself.
-3. **An ad account we lost** holds the daily report up every morning. Get the access back, or archive the account (**Ads**, the account, **Archive the account**).
+3. **An ad account we lost** holds the daily report up every morning. Get the access back, or archive the account (**Performance ads**, the account, **Archive the account**).
 4. **A client wants no more reports:** take the tick off on the contact. "STOP" on WhatsApp does it by itself for that number.
 
 ## A wrong import

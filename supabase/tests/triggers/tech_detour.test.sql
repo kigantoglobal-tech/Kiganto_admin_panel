@@ -81,9 +81,9 @@ select is(pg_temp.st(2), 'tech proposal_drafting true not approved', '... which 
 -- ---- the order of the steps
 select matches(pg_temp.save(8, 3, 'social_media', 'status = ''done'''), '^22023: projects.status: this is not a next step', 'planning is not done by leaving');
 select is(pg_temp.save(8, 3, 'social_media') || ' ' || pg_temp.save(8, 3, null, 'status = ''active'''), 'done 1 done 1', 'out as it stands, and to work there');
-select matches(pg_temp.save(8, 3, 'ai', 'status = ''live'''), '^22023: projects.status: a project comes to AI and Tech', 'AI Studio does not take it in as live');
+select matches(pg_temp.save(8, 3, 'ai', 'status = ''live'''), '^22023: projects.status: a project comes to AI and Tech', 'Kiganto AI does not take it in as live');
 select is(pg_temp.save(8, 3, 'tech', 'status = ''planning''') || ' ' || pg_temp.save(8, 3, null, 'status = ''build'''), 'done 1 done 1', 'at planning it comes back, and goes on from there');
-select matches(pg_temp.save(8, 3, 'ai', 'status = ''live'''), '^22023: projects.status: this is not a next step', 'between Tech and AI Studio the steps hold too');
+select matches(pg_temp.save(8, 3, 'ai', 'status = ''live'''), '^22023: projects.status: this is not a next step', 'between Tech and Kiganto AI the steps hold too');
 select is(pg_temp.save(8, 3, 'ai'), 'done 1', '... and the move itself is fine');
 select is(pg_temp.act(8, format('insert into public.projects (code, brand_id, unit_id, department_id, name, kind, owner_id, status) select '''', %L, d.unit_id, d.id, ''Detour new'', ''website'', %L, ''active'' from public.departments d where d.code = ''social_media''',
   'b0000000-0000-4000-8000-000000000001', pg_temp.p(91))), 'done 1', 'one is filed in Social media as active');

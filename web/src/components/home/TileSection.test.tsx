@@ -257,7 +257,7 @@ describe("the four units", () => {
   const units = [
     unit("agency", "Kiganto Agency"),
     unit("studio", "Kiganto Studio"),
-    unit("ai_studio", "Kiganto AI Studio"),
+    unit("ai_studio", "Kiganto AI"),
     unit("tech", "Kiganto Tech"),
   ];
   const kpi = {
@@ -342,6 +342,18 @@ describe("the four units", () => {
       "studio",
       "ai_studio",
       "tech",
+    ]);
+    // The square of the menu beside each name.
+    expect(
+      cards.map((c) => [
+        c.querySelector("[data-branch]")?.getAttribute("data-branch"),
+        within(c).getByRole("heading", { level: 3 }).textContent,
+      ]),
+    ).toEqual([
+      ["agency", "Kiganto Agency"],
+      ["studio", "Kiganto Studio"],
+      ["ai_studio", "Kiganto AI"],
+      ["tech", "Kiganto Tech"],
     ]);
     expect(tile("unit-alerts:agency")).toHaveAttribute("data-value", "3");
     expect(tile("unit-alerts:agency")).toHaveTextContent(

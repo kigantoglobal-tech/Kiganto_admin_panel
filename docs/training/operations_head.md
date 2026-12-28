@@ -1,6 +1,6 @@
 # Operations Head
 
-Read [For everyone](everyone.md) first. You make sure that work flows between departments. You see the work of all four units: Agency, Studio, AI Studio and Tech, with every department and the brands they work for. Nobody has to open them for you. The step **See which units you oversee** in **Get started** opens **My access**, which lists them.
+Read [For everyone](everyone.md) first. You make sure that work flows between departments. You see the work of all four units: Kiganto Agency, Kiganto Studio, Kiganto AI and Kiganto Tech, with every department and the brands they work for. Nobody has to open them for you. The step **See which units you oversee** in **Get started** opens **My access**, which lists them.
 
 **Your Home:** **Delivery by department** (overdue, waiting for review, handoffs, alerts), **Blockers by age**, **Waiting for my decision**, **Weekly summaries**, **This month's deliverables**, **Client issues**, **Waiting for quality control**, **Team work**, updates, then your own tasks, alerts and KPIs.
 
@@ -16,13 +16,13 @@ Read [For everyone](everyone.md) first. You make sure that work flows between de
 
 **4. Weekly summaries**, Monday noon: who has not sent one, and what decisions do they need? **Raise decision** for what is above you.
 
-**5. Delivery.** **This month** on the brands; **Studio**, **Late only**; **AI and Tech**, projects that are amber or red.
+**5. Delivery.** **This month** on the brands; **Kiganto Studio**, **Late only**; **Kiganto AI** and **Kiganto Tech**, projects that are amber or red.
 
 **6. Quality.** **Waiting for quality control**: what stands there for days needs a second Team Lead.
 
 ## Now and then
 
-- **Projects**, **New project**: for every department that works for clients. For an AI or Tech project with a proposal: **AI and Tech**, **New project**.
+- **Projects**, **New project**: for every department that works for clients. For an AI or Tech project with a proposal: **Kiganto AI** or **Kiganto Tech**, **New project**.
 - **KPIs**: your scorecard and those of your departments: handoffs, age of blockers, overdue work, updates.
 - **Handover** when somebody leaves; **Add a person** to a brand, for people of a unit you are the head of.
 

@@ -8,6 +8,7 @@ import { roleLabel } from "@/lib/enums";
 import { formatDate } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { worksForClients } from "@/lib/units";
+import { inMenuOrder } from "@/lib/units";
 
 export const metadata: Metadata = { title: "My access · Kiganto OS" };
 
@@ -35,18 +36,17 @@ export default async function MyAccessPage() {
           .from("business_units")
           .select("code, name")
           .not("active", "is", false)
-          .order("name")
+          .order("sort")
       : null,
     supabase
       .from("business_units")
       .select("id, name")
       .eq("head_person_id", me.person.id)
-      .order("name"),
+      .order("sort"),
     supabase
       .from("departments")
-      .select("id, name")
-      .eq("lead_person_id", me.person.id)
-      .order("name"),
+      .select("id, code, name")
+      .eq("lead_person_id", me.person.id),
     Promise.all(
       me.grants.map(async (grant) => {
         const { data } = await supabase
@@ -75,7 +75,7 @@ export default async function MyAccessPage() {
         ]
       : []),
     ["Units you head", names(units.data)],
-    ["Departments you lead", names(departments.data)],
+    ["Departments you lead", names(inMenuOrder(departments.data ?? []))],
   ];
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6">

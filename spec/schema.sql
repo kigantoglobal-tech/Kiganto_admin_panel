@@ -103,7 +103,7 @@ alter table public.business_units enable row level security;
 comment on table public.business_units is 'The four teams plus shared functions and management.';
 comment on column public.business_units.id is 'Primary key [filled by: sys]';
 comment on column public.business_units.code is 'agency, studio, ai_studio, tech, shared, management [filled by: admin]';
-comment on column public.business_units.name is 'Kiganto Agency, Kiganto Studio, Kiganto AI Studio, Kiganto Tech, Shared functions, Management [filled by: admin]';
+comment on column public.business_units.name is 'Kiganto Agency, Kiganto Studio, Kiganto AI, Kiganto Tech, Shared functions, Management [filled by: admin]';
 comment on column public.business_units.tagline is 'e.g. Discover. Market. Grow. [filled by: admin]';
 comment on column public.business_units.head_person_id is 'Business-unit head where one exists (Digital Marketing Head for Agency) [filled by: founder, bh]';
 comment on column public.business_units.active is 'Hidden from pickers when false [filled by: admin]';

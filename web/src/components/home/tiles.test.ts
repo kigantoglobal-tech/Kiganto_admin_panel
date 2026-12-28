@@ -107,11 +107,11 @@ describe("the tiles of the home pages", () => {
 
   it("name a part of a unit, and a key they do not know, in words", () => {
     expect(keyWords("unit-alerts", "ai_studio:high")).toEqual({
-      label: "AI Studio, high",
+      label: "Kiganto AI, high",
       tone: "critical",
     });
     expect(keyWords("unit-brands", "agency:not_reviewed").label).toBe(
-      "Agency, not reviewed",
+      "Kiganto Agency, not reviewed",
     );
     expect(
       keyWords("dept-overdue", "social_media", {
@@ -122,7 +122,7 @@ describe("the tiles of the home pages", () => {
     // What every object has is not a word of ours (Q-10).
     expect(keyWords("unit-alerts", "constructor").label).toBe("constructor");
     expect(keyWords("unit-alerts", "agency:constructor").label).toBe(
-      "Agency, constructor",
+      "Kiganto Agency, constructor",
     );
     expect(keyWords("my-alerts", "valueOf").label).toBe("valueOf");
   });

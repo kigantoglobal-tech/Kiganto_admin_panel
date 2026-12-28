@@ -1,6 +1,6 @@
 # Kiganto OS: admin panel design and build package
 
-Kiganto OS is the internal admin panel for Kiganto Global Pvt. Ltd. (Kiganto Agency, Studio, AI Studio and Tech). It covers:
+Kiganto OS is the internal admin panel for Kiganto Global Pvt. Ltd. (Kiganto Agency, Kiganto Studio, Kiganto AI and Kiganto Tech). It covers:
 
 - clients and the sales pipeline, through SOW and onboarding;
 - delivery work and daily updates;

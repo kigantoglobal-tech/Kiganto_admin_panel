@@ -223,7 +223,7 @@ A remark opens as a **chat in the middle of the screen**, over a light backdrop.
 A page remark is about the page as a whole ("Content calendar this week"), not one item on it. The "Remarks on this page" button in the page bar opens the page's own conversation.
 
 - **Who gets it.** It goes to the page's owner unless the writer picks someone else (`settings.page_owners`):
-  - the department lead, for a department page (Ads, Content calendar, SEO, Creators, Studio, AI and Tech);
+  - the department lead, for a department page (Content calendar, Ads, SEO, Creators, Kiganto Studio, Kiganto AI, Kiganto Tech);
   - the Head of Sales, for the sales pipeline;
   - HR, for People and Performance;
   - Talent, for Hiring;
@@ -327,7 +327,7 @@ A toast appears for `high` and `critical` notifications that arrive while the pa
 
 ### Counts in the menu
 
-The sidebar, and the list of pages on a phone, show the unread count beside Inbox and, beside every other entry, how many remarks and alerts wait for me there (for example Ads 2, Sales 1):
+The sidebar, and the list of pages on a phone, show the unread count beside Inbox and, beside every other entry, how many remarks and alerts wait for me there (for example Performance ads 2, Sales 1):
 - remarks "Waiting for me", as in the Inbox: I have to answer, or I raised it and its owner says it is done;
 - alerts of the Alerts tab that are still open: mine, escalated to me, or of someone I cover.
 

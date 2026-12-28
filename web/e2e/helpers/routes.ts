@@ -227,6 +227,10 @@ export const VISITS: Readonly<Record<string, readonly Visit[]>> = {
   "/tasks/new": [{ as: "team_lead" }],
   "/tasks/[key]": [{ as: "team_lead", path: "/tasks/KG-1001" }],
 
+  "/ai": [
+    { as: "business_head" },
+    { as: "business_head", path: "/ai?tab=defects" },
+  ],
   "/tech": [
     { as: "business_head" },
     { as: "business_head", path: "/tech?tab=defects" },

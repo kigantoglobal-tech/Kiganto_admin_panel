@@ -20,6 +20,7 @@ import {
   type Rights,
   type Severity,
   TECH_UNITS,
+  type TechBranch,
 } from "./model";
 import { readSteps } from "./steps";
 
@@ -61,6 +62,8 @@ export interface ProjectRef {
   id: string;
   code: string;
   name: string;
+  /** Kiganto AI or Kiganto Tech. */
+  unit: { code: string } | null;
 }
 export interface TechProject extends ProjectRef {
   kind: EnumValue<"project_kind">;
@@ -154,7 +157,8 @@ const PROJECT_DETAIL: string =
   `${PROJECT}, description, owner_id, approver_id, proposal_version, needs_approval, ` +
   `approver:people!projects_approver_id_fkey(${PERSON_EMBED}), ` +
   `approved_by:people!projects_approved_by_fkey(${PERSON_EMBED})`;
-const OF_PROJECT = "project:projects!inner(id, code, name)";
+const OF_PROJECT =
+  "project:projects!inner(id, code, name, unit:business_units!inner(code))";
 const COLUMNS: Readonly<Record<keyof RecordOf, string>> = {
   defects: `id, title, severity, status, reported_on, due_on, resolved_on, owner_id, owner:people!defects_owner_id_fkey(${PERSON_EMBED}), ${OF_PROJECT}`,
   releases: `id, version, released_at, rolled_back, caused_incident, notes, ${OF_PROJECT}`,
@@ -177,6 +181,7 @@ function toDefect(raw: WithPeople<Defect, "owner">): Defect {
 }
 
 export interface ProjectFilters {
+  unit: TechBranch;
   status: ProjectStatus | null;
   health: EnumValue<"health"> | null;
   /** Only projects whose documentation is not confirmed. */
@@ -191,7 +196,7 @@ export async function loadTechProjects(
   let query = supabase
     .from("projects")
     .select(PROJECT)
-    .in("unit.code", TECH_UNITS);
+    .eq("unit.code", filters.unit);
   if (filters.status) query = query.eq("status", filters.status);
   if (filters.health) query = query.eq("health", filters.health);
   if (filters.docs)
@@ -204,14 +209,16 @@ export async function loadTechProjects(
 }
 
 /** The projects a list can be filtered by, or a record filed on. */
-export async function loadProjectOptions(): Promise<Option[] | null> {
+export async function loadProjectOptions(
+  unit: TechBranch,
+): Promise<Option[] | null> {
   await requireMe();
   const supabase = await createClient();
   const found = await readAll((from, to) =>
     supabase
       .from("projects")
       .select(`id, code, name, ${UNIT}`)
-      .in("unit.code", TECH_UNITS)
+      .eq("unit.code", unit)
       .order("code", { ascending: true })
       .order("id")
       .range(from, to),
@@ -225,6 +232,8 @@ export async function loadProjectOptions(): Promise<Option[] | null> {
 
 /** Each list shows newest first, except open defects: the earliest due first. */
 export interface RecordFilters {
+  /** One of the two branches; null: both, where the project is known. */
+  unit: TechBranch | null;
   /** A project code. */
   project: string | null;
   severity: Severity | null;
@@ -235,6 +244,7 @@ export interface RecordFilters {
   metric: string | null;
 }
 export const NO_FILTERS: RecordFilters = {
+  unit: null,
   project: null,
   severity: null,
   state: null,
@@ -249,6 +259,7 @@ export async function loadDefects(
   await requireMe();
   const supabase = await createClient();
   let query = supabase.from("defects").select(COLUMNS.defects);
+  if (f.unit) query = query.eq("project.unit.code", f.unit);
   if (f.project) query = query.eq("project.code", f.project);
   if (f.severity) query = query.eq("severity", f.severity);
   if (f.state) query = query.eq("status", f.state);
@@ -268,6 +279,7 @@ export async function loadReleases(
   await requireMe();
   const supabase = await createClient();
   let query = supabase.from("releases").select(COLUMNS.releases);
+  if (f.unit) query = query.eq("project.unit.code", f.unit);
   if (f.project) query = query.eq("project.code", f.project);
   if (f.state === "rolled_back") query = query.eq("rolled_back", true);
   if (f.state === "incident") query = query.eq("caused_incident", true);
@@ -284,6 +296,7 @@ export async function loadIncidents(
   await requireMe();
   const supabase = await createClient();
   let query = supabase.from("incidents").select(COLUMNS.incidents);
+  if (f.unit) query = query.eq("project.unit.code", f.unit);
   if (f.project) query = query.eq("project.code", f.project);
   if (f.severity) query = query.eq("severity", f.severity);
   if (f.state === "open") query = query.is("restored_at", null);
@@ -301,6 +314,7 @@ export async function loadEvaluations(
   await requireMe();
   const supabase = await createClient();
   let query = supabase.from("evaluations").select(COLUMNS.evaluations);
+  if (f.unit) query = query.eq("project.unit.code", f.unit);
   if (f.project) query = query.eq("project.code", f.project);
   if (f.metric)
     query = query.ilike("metric", f.metric.replace(/[\\%_]/g, "\\$&"));
@@ -469,7 +483,7 @@ export interface NewProjectDepartment {
   /** departments.code */
   code: string;
   name: string;
-  /** AI Studio or Tech: these have a proposal and its approval. */
+  /** Kiganto AI or Tech: these have a proposal and its approval. */
   tech: boolean;
   /** An Account Manager adds projects for a brand of theirs only. */
   needsBrand: boolean;

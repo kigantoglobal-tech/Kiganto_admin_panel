@@ -111,17 +111,17 @@ function recordOption(result: SearchResult): Option {
 }
 
 function pageOptions(pages: readonly NavLink[], needle: string): Option[] {
+  const says = (name: string | undefined) =>
+    name?.toLowerCase().includes(needle.toLowerCase()) ?? false;
   return pages
-    .filter(
-      (page) =>
-        needle === "" ||
-        page.label.toLowerCase().includes(needle.toLowerCase()),
-    )
+    .filter((page) => says(page.label) || says(page.also))
     .map((page) => ({
       key: `page:${page.id}`,
       group: "Pages",
       href: page.href,
       label: page.label,
+      // Found by its other name: say it, or the row looks wrong.
+      detail: says(page.label) ? null : page.also,
       icon: NAV_ICONS[page.icon],
     }));
 }

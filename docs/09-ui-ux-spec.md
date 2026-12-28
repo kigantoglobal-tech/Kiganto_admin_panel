@@ -20,8 +20,9 @@ The prototype (`prototype/index.html`) is the reference for layout and wording. 
   | `--acc2` | `#1a3fd1` | `#8ea8ff` | Accent text and links |
   | `--accs` | `#eaf0ff` | `#172040` | Accent tint: selected rows, current nav item |
   | `--ok` / `--red` / `--orn` / `--yel` / `--blu` | `#137a36` / `#d32535` / `#a8530a` / `#8a6700` / `#0a6fae` | `#2fb457` / `#f06060` / `#f2994a` / `#f2c94c` / `#4eb4fc` | Status only |
+  | `--agency` / `--studio` / `--ai` / `--tech` | `#2f5bff` / `#c8365c` / `#b35309` / `#1a7f35` | `#7391ff` / `#ee7090` / `#f2994a` / `#2fb457` | The square of a branch only |
 
-  Text on the accent is white. Text colours meet WCAG 2.2 AA (4.5:1) on every surface they sit on (`--bg`, `--s1`, `--s2`, `--s3` and `--accs`) in both themes. Lowest ratios, day / night: main text 15.9 / 14.6, secondary 5.3 / 5.4, tertiary 4.6 / 4.5, accent text 6.9 / 7.0, white on accent 5.9 / 5.0, status colours 4.5 / 5.0. The focus ring (`--acc`) is 3:1 or more on every surface. `web/src/components/layout/theme-contrast.test.ts` measures every pair from `globals.css` and checks this table. Tertiary grey `--ter` is `#656d7c` / `#81899b`. Unit colours: Agency cobalt `#2f5bff`, Studio rose `#e8577a`, AI orange `#f2994a`, Tech green `#27a644`.
+  Text on the accent is white. Text colours meet WCAG 2.2 AA (4.5:1) on every surface they sit on (`--bg`, `--s1`, `--s2`, `--s3` and `--accs`) in both themes. Lowest ratios, day / night: main text 15.9 / 14.6, secondary 5.3 / 5.4, tertiary 4.6 / 4.5, accent text 6.9 / 7.0, white on accent 5.9 / 5.0, status colours 4.5 / 5.0. The focus ring (`--acc`) is 3:1 or more on every surface. `web/src/components/layout/theme-contrast.test.ts` measures every pair from `globals.css` and checks this table. Tertiary grey `--ter` is `#656d7c` / `#81899b`. **Branches:** Kiganto Agency cobalt, Kiganto Studio rose, Kiganto AI orange, Kiganto Tech green, as in the prototype, darker by day where its colour was too light. A branch is a 22 px square with its icon in that colour on a 16 % tint, filled when it is the current page (`BranchMark.tsx`): in the menu and on the Founder and Business Head home. Icon and square are 3:1 or more on every surface (lowest: 3.5 on the tint, 4.4 filled), and the name always stands beside it.
 - **Type:** Inter (or the brand font, Q-22) at 14 px for the body and 13 px in tables. Numbers use tabular figures.
 - **Density:** table rows 36 px, sidebar 240 px (collapsible to 56 px), content max-width 1440 px.
 - **Status colours:**
@@ -66,9 +67,11 @@ The prototype (`prototype/index.html`) is the reference for layout and wording. 
 │  Tasks       │                                                          │                          │
 │  Updates     │                                                          │                          │
 │  Calendar    │                                                          │                          │
-│ Agency ▸     │                                                          │                          │
-│ Studio       │                                                          │                          │
-│ AI and Tech  │                                                          │                          │
+│ ■ Agency   ▾ │                                                          │                          │
+│    SEO …     │                                                          │                          │
+│ ■ Studio     │                                                          │                          │
+│ ■ AI         │                                                          │                          │
+│ ■ Tech       │                                                          │                          │
 │ KPIs         │                                                          │                          │
 │ People       │                                                          │                          │
 │ Decisions    │                                                          │                          │
@@ -76,7 +79,11 @@ The prototype (`prototype/index.html`) is the reference for layout and wording. 
 └──────────────┴─────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-The sidebar shows only the modules the role can open (04 §3). The number beside an entry is what waits for me there: remarks and alerts (03 §4, "Counts in the menu"). The breadcrumbs are the entry of the menu, as a link, and the record: its code, or what it is ("Site", "Details"). A page outside the menu has its own name there (Settings, Handoffs, Blockers).
+The sidebar shows only the modules the role can open (04 §3). The number beside an entry is what waits for me there: remarks and alerts (03 §4, "Counts in the menu").
+
+**The branches** (user decision, 28 Dec 2026) are entries of their own, each with its coloured square and icon (§1), in this order: **Kiganto Agency**, which opens and closes and has Social media (the content calendar), Performance ads, SEO and Influencers below it; **Kiganto Studio**; **Kiganto AI**; **Kiganto Tech**. The number of Kiganto Agency is the sum of its parts, which show their own. Who sees which entry is as before (04 §3). Every form, filter and report that offers a branch or a department has this order; the other departments follow by name.
+
+The breadcrumbs are the entry of the menu, as a link, and the record: its code, or what it is ("Site", "Details"). A page outside the menu has its own name there (Settings, Handoffs, Blockers).
 
 **The Inbox** uses the whole content area, with no page bar and no page padding:
 - the conversation list, 340 px;
@@ -119,7 +126,7 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/tasks/[key]` | Task detail, with **Edit the task** for the people who may assign it | scoped |
 | `/tasks/new` | New task; `?decision=<id>` a follow-up task of a decision | who files tasks (04 §3) |
 | `/handoffs`, `/blockers` | Work between departments, and what stops work; both under Work in the menu and linked from `/tasks` | the roles of "Tasks and projects" (04 §3) |
-| `/projects`, `/projects/[code]` | Projects (`?brand=`, `?person=` the owner, `?sort=`) with milestones; whoever may change one gets the forms here (step, details, members), for AI and Tech on its page under `/tech`. A closed project offers Request access (F17) | scoped |
+| `/projects`, `/projects/[code]` | Projects (`?brand=`, `?person=` the owner, `?sort=`) with milestones; whoever may change one gets the forms here (step, details, members), for Kiganto AI and Kiganto Tech on its page under `/tech`. A closed project offers Request access (F17) | scoped |
 | `/projects/new` | New project for every department that delivers work, with the five steps of Q-33 ticked | whoever may write a project (04 §3) |
 | `/updates` | My daily update form, with optional time per task or client; team view (TL): submitted, late or missing | all |
 | `/updates/weekly` | Weekly department summary | TL and above |
@@ -129,7 +136,8 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/agency/seo` | Sites, keywords, issues | SEO |
 | `/agency/influencers` | Creators, campaigns (`?tab=campaigns&brand=<id>` one brand's) | Influencer |
 | `/studio` | Production board by stage and category | Studio, AM, DMH |
-| `/tech` | AI and Tech projects, defects, releases, incidents, evaluations | AI, Tech |
+| `/ai` | Kiganto AI: its projects, defects, releases, incidents, evaluations | AI |
+| `/tech` | Kiganto Tech: the same lists of its own. A project, a record and the forms of both are under `/tech` (`?branch=ai` on a new one) | Tech |
 | `/billing` | Invoices to send, unpaid, payments. The brand's `billing` tab also ends, pauses and reopens contracts, with what that changes, and corrects contracts without a deal | Finance, AM, Sales head |
 | `/reports` | Client reports due and sent | AM, DMH |
 | `/kpis` | Scorecards (me, my team, unit, company): `?person=`, `?department=`, `?unit=`, `?company=1`; `?period=finished`; **Targets and weights** tab (`?tab=targets`) | all, scoped; targets: Founder, BH, TL |

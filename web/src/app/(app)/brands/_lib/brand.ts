@@ -9,7 +9,7 @@ import { SAVED_BEFORE_RULE } from "@/lib/once";
 
 export type BrandKind = "client" | "internal";
 
-/** An internal brand is Kiganto's own: tracked like a client, never billed. TODO(Q-14): default list and treatment. */
+/** An internal brand is Kiganto's own: tracked like a client, never billed. Q-14: the company's own branches. */
 export function isInternal(kind: string): boolean {
   return kind === "internal";
 }

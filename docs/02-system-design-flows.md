@@ -216,7 +216,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - **Where a task came from** is the system's, but for two things a person says when they file it: it follows from a decision that was made (F22), or it is a **process improvement** (KPI OPS-06).
 - **Projects** of every department that delivers work are added and changed in the panel (`/projects`, New project).
   - **Who:** whoever may write the project (04 §3): the Founder, the Business Head, the Operations Head, the Digital Marketing Head and the Team Lead for their departments, the Account Manager for a brand of theirs. The form offers only those departments and brands (`new_project_departments`, `new_project_brands`).
-  - **The five steps** (Q-33): Research, Strategy, Planning, Execution, Reporting. A new project starts with them as its first milestones, unless the tick is taken out. Under **AI and Tech** the tick is out at first: a proposal has no days yet. The names are the setting `project_steps`.
+  - **The five steps** (Q-33): Research, Strategy, Planning, Execution, Reporting. A new project starts with them as its first milestones, unless the tick is taken out. Under **Kiganto AI** and **Kiganto Tech** the tick is out at first: a proposal has no days yet. The names are the setting `project_steps`.
   - **Their due days:** every milestone needs one. With a start and a target end the form spreads the days evenly between them, for the person to check; without these it asks for each day.
   - The project and its steps are saved together or not at all (`create_project`).
   - **Changing it:** name, owner, dates, health, scope, members and the step on the project's page. AI and Tech projects have F26's steps and their page under `/tech`; the others go from planning to active to done, with a hold or a cancellation on the way.
@@ -534,6 +534,7 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 
 ### F26. AI and Tech delivery
 
+- **Two entries in the menu** (user decision, 28 Dec 2026): Kiganto AI (`/ai`) and Kiganto Tech (`/tech`), each with the lists of its own projects and records. The projects and records themselves open under `/tech` for both, and the menu marks the branch they are of. A new project starts with the team it was opened from.
 - **Projects** run `proposal_drafting → awaiting_approval → proposal_sent → planning → build → uat → live`, with milestones and acceptance.
 - **Internal approval** is required before a proposal is sent (`proposal_approval_waiting` after 3 days).
   - This is the internal check of an AI or Tech project. Sales proposals are not approved.

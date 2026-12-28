@@ -116,7 +116,7 @@ admin_panel/                          ← repository root (git init in P0-T02)
         │       ├── home/[tile]/      the records behind a number of the home (P4-T10)
         │       ├── inbox/  brands/[slug]/  sales/[code]/  tasks/[key]/  projects/[code]/
         │       ├── updates/weekly/  calendar/  agency/{content,ads,seo,influencers}/
-        │       ├── studio/  tech/  billing/  reports/  kpis/[code]/  people/[id]/
+        │       ├── studio/  ai/  tech/  billing/  reports/  kpis/[code]/  people/[id]/
         │       ├── hiring/  decisions/  handover/  settings/
         │       │   (people/_components/ holds JoinerSetupPanel, JoinersTable, SetupRequestCard; people/[id]/_components/ the performance reviews)
         │       └── admin/{settings,alert-rules,role-profiles,integrations,imports,sync-runs,audit,people-roles}/

@@ -98,6 +98,10 @@ interface Pair {
   min: 4.5 | 3;
 }
 
+/** The squares of the branches (BranchMark.tsx): an icon, not text, and a word always beside it. */
+const BRANCHES = ["agency", "studio", "ai", "tech"] as const;
+const BRANCH_TINT = 0.16;
+
 const PAIRS: readonly Pair[] = [
   { what: "main text", fg: "ink", on: SURFACES, min: 4.5 },
   { what: "sidebar links", fg: "ink2", on: SURFACES, min: 4.5 },
@@ -138,6 +142,27 @@ function measure(theme: Theme) {
     ratio: contrast(red, over(red, 0.05, rgb(colour(theme, "card")))),
     min: 3,
   });
+  for (const branch of BRANCHES) {
+    const mark = rgb(colour(theme, branch));
+    for (const surface of SURFACES) {
+      const below = rgb(colour(theme, surface));
+      rows.push({
+        pair: `icon of --${branch} on its tint over --${surface}`,
+        ratio: contrast(mark, over(mark, BRANCH_TINT, below)),
+        min: 3,
+      });
+      rows.push({
+        pair: `filled square of --${branch} on --${surface}`,
+        ratio: contrast(mark, below),
+        min: 3,
+      });
+    }
+    rows.push({
+      pair: `icon (--sidebar) on the filled square of --${branch}`,
+      ratio: contrast(rgb(colour(theme, "sidebar")), mark),
+      min: 3,
+    });
+  }
   return rows;
 }
 
@@ -165,13 +190,24 @@ describe("theme contrast (WCAG 2.2 AA)", () => {
     "%s: every text token reaches 4.5:1, and the focus ring and icons 3:1, on every surface",
     (theme) => {
       const rows = measure(theme);
-      expect(rows).toHaveLength(57);
+      expect(rows).toHaveLength(57 + 44);
       const failures = rows
         .filter((row) => row.ratio < row.min)
         .map((row) => `${row.pair}: ${row.ratio.toFixed(2)} < ${row.min}`);
       expect(failures).toEqual([]);
     },
   );
+
+  it("measures the branch squares as BranchMark paints them", () => {
+    const mark = readFileSync(join(here, "BranchMark.tsx"), "utf8");
+    for (const branch of BRANCHES) {
+      expect(mark).toContain(
+        `"bg-branch-${branch}/${BRANCH_TINT * 100} text-branch-${branch}"`,
+      );
+      expect(mark).toContain(`"bg-branch-${branch} text-sidebar"`);
+      expect(css).toContain(`--color-branch-${branch}: var(--${branch});`);
+    }
+  });
 
   it("match the docs/09 §1 token table", () => {
     const section = docs.slice(
@@ -203,6 +239,7 @@ describe("theme contrast (WCAG 2.2 AA)", () => {
         "acc2",
         "accs",
         "red",
+        ...BRANCHES,
       ]),
     );
     for (const [token, [day, night]] of listed) {

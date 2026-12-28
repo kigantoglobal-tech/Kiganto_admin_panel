@@ -9,7 +9,7 @@ The access rules are enforced in Postgres with row level security (RLS) on every
 | `founder` | Founder | Everything, reading and writing (§3 note 15), except `people_private` content (sees `documents_complete` only) |
 | `business_head` | Business Head | Everything, reading and writing (§3 note 15), except `people_private` |
 | `digital_marketing_head` | Head of the Agency unit | Agency unit: its departments, brands with an Agency service, Agency people |
-| `operations_head` | Operations Head | All four units that work for clients (Agency, Studio, AI Studio, Tech): their departments, tasks and projects, and the brands with a service of theirs (note ²³). Not Management and Shared functions |
+| `operations_head` | Operations Head | All four units that work for clients (Kiganto Agency, Studio, AI, Tech): their departments, tasks and projects, and the brands with a service of theirs (note ²³). Not Management and Shared functions |
 | `sales_head` | Head of Sales | All opportunities, all brands (commercial view), sales, sales ops and account management people |
 | `sales_exec` | Sales executive | Own opportunities and calls |
 | `sales_ops` | Sales Operations / CRM coordinator | All opportunities (no contract fees), lead routing |
@@ -29,7 +29,7 @@ What each number counts is in `private.home_facts`, and which role has it in `pr
 
 | Role | Home shows |
 |---|---|
-| Founder, Business Head | Symmetric four-unit grid (Agency, Studio, AI Studio, Tech): a few KPIs with the way to the unit's scorecard, health of its client brands, overdue tasks, alerts by severity, pipeline, monthly fees booked. Below: what waits for my decision, by kind; what changed in the last 7 days; work across the company; decisions past their date; weekly summaries |
+| Founder, Business Head | Symmetric four-unit grid (Kiganto Agency, Studio, AI, Tech): a few KPIs with the way to the unit's scorecard, health of its client brands, overdue tasks, alerts by severity, pipeline, monthly fees booked. Below: what waits for my decision, by kind; what changed in the last 7 days; work across the company; decisions past their date; weekly summaries |
 | Digital Marketing Head | Agency departments side by side, Agency brands by health, ad spend against cap today, reports due |
 | Operations Head | Delivery board across the four units: overdue, blockers by age, handoffs waiting, weekly summaries status |
 | Head of Sales | Pipeline by stage with days in stage, calls this week without owner, proposals waiting, SOWs not signed, invoices not sent |

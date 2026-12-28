@@ -44,7 +44,7 @@
     "client",
     "internal"
    ],
-   "note": "internal = Kiganto's own brands (Kiganto Agency, Kiganto AI Studio, Biganto EdTech): counted in workload, never in revenue."
+   "note": "internal = Kiganto's own brands, the company's own branches (Kiganto Agency, Kiganto Studio, Kiganto AI, Kiganto Tech): counted in workload, never in revenue."
   },
   "brand_status": {
    "values": [
@@ -947,7 +947,7 @@
      "by": [
       "admin"
      ],
-     "desc": "Kiganto Agency, Kiganto Studio, Kiganto AI Studio, Kiganto Tech, Shared functions, Management",
+     "desc": "Kiganto Agency, Kiganto Studio, Kiganto AI, Kiganto Tech, Shared functions, Management",
      "imp": true,
      "pii": false
     },

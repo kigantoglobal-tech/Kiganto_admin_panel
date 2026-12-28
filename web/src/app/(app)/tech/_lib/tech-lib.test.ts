@@ -34,7 +34,12 @@ import {
 import { readSteps, stepsOffer, suggestedDays } from "./steps";
 
 const ID = "d0000000-0000-4000-8000-000000000001";
-const PROJECT = { id: ID, code: "PRJ-0001", name: "Store" };
+const PROJECT = {
+  id: ID,
+  code: "PRJ-0001",
+  name: "Store",
+  unit: { code: "tech" },
+};
 const WORKER = { ...NO_RIGHTS, can_work: true };
 const LEAD = {
   can_edit: true,

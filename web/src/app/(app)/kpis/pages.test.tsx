@@ -304,7 +304,7 @@ describe("/kpis, the table of people", () => {
     await kpis();
     // Its rates neither: it is made of them. HR reads nobody's tasks, which is not 0.
     expect(rows()[1]).toBe(
-      `Bob T.HR · HR${"Not shown to you".repeat(5)}— not visible to youWrite review`,
+      `Bob T.HR${"Not shown to you".repeat(5)}— not visible to youWrite review`,
     );
   });
 
@@ -328,7 +328,7 @@ describe("/kpis, the table of people", () => {
       // Open and overdue tasks, today's update, the review; no empty columns of rates.
       expect(rows()).toEqual([
         "Ann T.Employee · SEO32SubmittedNot planned",
-        "Bob T.HR · HR30Not due todayWrite review",
+        "Bob T.HR30Not due todayWrite review",
       ]);
       expect(container).not.toHaveTextContent(/closure|on.time|quality|rates/i);
       expect(

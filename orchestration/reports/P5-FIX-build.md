@@ -1,8 +1,8 @@
 # P5-FIX build report: the findings of the two independent checks
 
-Branch `p5-fix`, from p5-design `fb0983dc`, 28 December 2026. Not committed. No dependency added, nothing remote. The findings: `P5-DESIGN-review-web.md` (M1-M4, 1-23) and `P5-DESIGN-review-db.md` (B1, M1, m1-m3; it stands on p5-design).
+Branch `p5-fix`, from p5-design `fb0983dc`, 28 December 2026; p5-design `3472bf39` (with p5-eyes, both rounds) is merged in. Committed on p5-fix as asked, not pushed. No dependency added, nothing remote. The findings: `P5-DESIGN-review-web.md` (M1-M4, 1-23) and `P5-DESIGN-review-db.md` (B1, M1, m1-m3; it stands on p5-design).
 
-I read the code behind every finding before changing it. **All of them were right**; none was refused. Three are done differently from the smallest fix named there: 5, 16 and database m1 (the reason stands with each).
+I read the code behind every finding before changing it. **All were right, but for one half-sentence:** database m2 says nobody is told, and the form did already show "The weights add up to 80 of 100." It did not say why. Three are done differently from the smallest fix named there: 5, 16 and database m1 (the reason stands with each).
 
 ## 1. The check of the pages
 
@@ -59,9 +59,14 @@ Not done, as nobody asked for it: the invoice list of a brand (read whole to sho
 | m2 | fixed | "Targets and weights" says "These weights add up to 80, not 100 …" above the form. They are not spread by themselves: how much a KPI matters is the Founder's to say |
 | m3 | fixed | No pitch to one of our own brands, none before the first contract or the day the brand was added (the earlier one), none after today |
 
-**One way round that is left, for the user to know.** The KPIs EMP-01 to EMP-04 of an **employee** stand on that employee's scorecard, by week and by month, and their manager may open it. They are the same four facts by the same rules. For a month of exactly 30 days a manager who knows the formula can put the monthly figures together; otherwise it is an estimate. I left this as you described it ("where the KPIs of a person stand: their scorecard"). Closing it means taking these four from managers, which is a decision.
+**One way round that is left, for the user to know.** The KPIs EMP-01 to EMP-04 of an **employee** stand on that employee's scorecard, EMP-01 and EMP-04 by week, EMP-02 and EMP-03 by month, and their manager may open it. They are the same facts by the same rules, over other days than the 30 of the score. So a manager who knows the formula can estimate a score of an employee from them, not read it. I left this as you described it ("where the KPIs of a person stand: their scorecard"). Closing it means taking these four from managers, which is a decision.
 
 Corrected: docs/02 F3, F9, F19; docs/04 §3 note 25 and the table of functions; docs/09 `/kpis`; training of HR and Team Lead.
+
+**Two more things you asked for on the way**
+
+- **Percents on Performance:** 99.6 is 99%, not 100% (`wholePercent`, as the KPI tiles).
+- **"Weekly summary missing"** (`20261228096000_53_summary_of_who_led_then`) asks who led the department when the summary was due, as the page does. A Team Lead appointed later gets no alert when nobody owed it. When their predecessor did, the alert stays, goes to today's lead, who can still write it, and names the predecessor.
 
 ## 3. Forms with typed text (21)
 
@@ -71,4 +76,37 @@ Corrected: docs/02 F3, F9, F19; docs/04 §3 note 25 and the table of functions; 
 
 ## 4. Tests
 
-DATABASE_AND_WEB
+**Database** (kdb, private, fresh from the final migrations but for the one line named below; removed afterwards). 111 files: all that name what I touched, and those that pin functions, grants and shapes. Not the whole suite.
+
+```
+kdb summary: files=111 tests=10223 failed_files=5
+FAIL alerts/15_live #2            two causes, see below
+FAIL auth/session_check #10       known gap of the stand-in
+FAIL imports/golive #60 #61 #63   mine, corrected: the test set the Team Lead after the day it asks about
+FAIL notifications/04 #23         a time limit, other databases ran beside it
+FAIL triggers/onboarding #75      passed in my run before the merge and again now; I did not look for the cause
+again, on a new database:
+ok alerts/04_update_rules 36/36, imports/golive 108/108, triggers/onboarding 139/139, notifications/04 47/47, look/03 11/11
+FAIL alerts/15_live 54/55
+```
+
+- `alerts/15_live` #2 fails on this branch without my work: the rules read `client_report_deliveries` and `notifications`, which are in neither list. **p5-ci has the correction** (`a0a49732`). My summary rule reads `audit_log` through `work.lead_on`; I added that one line to the same list in `20261229010000_52_live.sql`, so expect both sides there when p5-ci is merged.
+- New or changed: `look/03_lists_of_rights` (each list against the single question, 14 roles), `kpis/40_performance` (16 callers, every person: no sum and no score worked out without the right), `kpis/06_home_blocks`, `look/01_additions`, `delivery/10_brevo`, `alerts/04_update_rules`, `imports/golive` (its fixture).
+
+**Web**, after the merge:
+
+```
+pnpm test --maxWorkers=2   Test Files  1 failed | 298 passed (299)   Tests  2 failed | 4630 passed (4632)
+```
+
+The two were my expectations of the old role text ("HR · HR"), which p5-eyes had changed. Corrected; `kpis` again: 106 of 106. I did not run the whole a second time. Typecheck clean, lint 0 errors (6 warnings, none from here), format clean.
+
+**Mutants, 4 of 4 found:** the sums of `performance_people()` for everybody; accounts in another currency counted on the brand card; "accounts not read" taken off the ads board; `HeldForm` that always gives way.
+
+**e2e**, written and linted, not run: `f13-studio` (the handoff names the ad, has no "Mark done" and leads to Studio), `f19-kpis` (the Team Lead sees neither the score nor its rates).
+
+## 5. For the coordinator
+
+- **Types:** make `database.ts` again. Then the casts for `can_edit_brands_work`, `tech_projects_rights` and `onboarding_progress` can go.
+- **Shared files:** `components/live/busy.ts` has one more answer (`holds`); `PeopleParts.tsx` (`TabLinks` takes more than text as a label).
+- **Not seen in a browser:** the width of the brand card's longer ads line, 375 px, and the new states.

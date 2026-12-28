@@ -86,7 +86,7 @@ $$;
 select is((select string_agg(code || ' ' || bucket, ', ' order by code) from alerts.rules()),
           'access_request_pending hourly, ad_account_disconnected 15m, ad_spend_cap hourly, blocker_unowned hourly, '
           'brand_health_red 15m, budget_pacing_off daily, call_notes_missing hourly, call_unclaimed hourly, '
-          'capacity_overload daily, client_issue_sla 15m, client_report_not_sent 15m, creative_fatigue daily, '
+          'capacity_overload daily, client_issue_raised 15m, client_issue_sla 15m, client_report_not_sent 15m, creative_fatigue daily, '
           'daily_update_missing 15m, deal_stuck daily, decision_overdue daily, deliverables_behind daily, '
           'growth_plan_missing daily, handoff_not_accepted hourly, integration_stale 15m, invoice_not_sent daily, '
           'invoice_unpaid daily, joiner_not_signed_in daily, joiner_setup_stale daily, joining_documents_due daily, '
@@ -99,7 +99,7 @@ select is((select string_agg(code || ' ' || bucket, ', ' order by code) from ale
 select is((select count(*)::int from alerts.rules() r
            where to_regprocedure('alerts.rule_' || r.code || '(timestamptz)') is not null
              and (select p.prorettype = 'alerts.hit'::regtype and p.proretset
-                  from pg_proc p where p.oid = to_regprocedure('alerts.rule_' || r.code || '(timestamptz)'))), 43,
+                  from pg_proc p where p.oid = to_regprocedure('alerts.rule_' || r.code || '(timestamptz)'))), 44,
           'every registered rule is alerts.rule_<code>(timestamptz) returning setof alerts.hit');
 select is((select count(*)::int from alerts.rules() r where not exists (select 1 from public.alert_rules a where a.code = r.code)), 0,
           'every registered rule is a seeded alert rule');
@@ -111,7 +111,7 @@ select is((select count(*)::int from alerts.rules() r
 
 -- ---------------------------------------------------------------- the spec's parameters (R2-L4)
 select is((select count(*)::int from alerts.param_spec()), (select count(*)::int from public.alert_rules),
-          'alerts.param_spec covers every seeded rule (46)');
+          'alerts.param_spec covers every seeded rule (47)');
 select is((select count(*)::int from public.alert_rules a full join alerts.param_spec() s on s.code = a.code
            where a.code is null or s.code is null
               or array(select k from jsonb_object_keys(a.params) k order by 1) is distinct from array(select k from jsonb_object_keys(s.params) k order by 1)
@@ -122,8 +122,8 @@ select is((select count(*)::int from public.alert_rules a where alerts.params_pr
 
 -- ---------------------------------------------------------------- default ladders
 select is((select count(*)::int from alerts.rules() r where alerts.ladder_problem(alerts.ladder(r.code)) is not null
-             or (jsonb_array_length(alerts.ladder(r.code)) = 0 and r.code not in ('meeting_conflict', 'integration_stale', 'ad_spend_cap', 'roas_below_floor'))), 0,
-          'every rule has a valid default ladder, its parameters filled in (meeting_conflict raises its own alert for the Head of Sales, client calls only: P2-T08; integration_stale its own for the Digital Marketing Head, ads data only: P3-T01; ad_spend_cap and roas_below_floor tell the Digital Marketing Head at their second step: P3-T04)');
+             or (jsonb_array_length(alerts.ladder(r.code)) = 0 and r.code not in ('client_issue_raised', 'meeting_conflict', 'integration_stale', 'ad_spend_cap', 'roas_below_floor'))), 0,
+          'every rule has a valid default ladder, its parameters filled in (meeting_conflict raises its own alert for the Head of Sales, client calls only: P2-T08; integration_stale its own for the Digital Marketing Head, ads data only: P3-T01; ad_spend_cap and roas_below_floor tell the Digital Marketing Head at their second step: P3-T04; client_issue_raised gives way to client_issue_sla, which has one: P5 live)');
 select is(alerts.ladder('task_overdue'),
           '[{"to": ["team_lead"], "level": 1, "after_hours": 72}, {"to": ["business_head", "founder"], "level": 3, "after_hours": 168}]'::jsonb,
           'task_overdue: the Team Lead (round 3, QA note 6) after tl_after_days, the Business Head and the Founder after top_after_days');
@@ -179,8 +179,8 @@ select is((select array_agg(column_name::text order by column_name) from informa
 -- ---------------------------------------------------------------- triggers
 select is((select string_agg(tgname, ', ' order by tgname) from pg_trigger
            where tgrelid = 'public.alerts'::regclass and not tgisinternal),
-          '_stamp_actor, alerts_20_guard, alerts_21_guard_delegate, alerts_25_handover, alerts_30_after_update, alerts_40_tell_ads_head, audit_row_change, audit_truncate',
-          'alerts: the triggers (P1-T17 adds alerts_21_guard_delegate, P3-T04 alerts_40_tell_ads_head)');
+          '_stamp_actor, alerts_20_guard, alerts_21_guard_delegate, alerts_25_handover, alerts_30_after_update, alerts_40_tell_ads_head, audit_row_change, audit_truncate, zz_live_mark',
+          'alerts: the triggers (P1-T17 adds alerts_21_guard_delegate, P3-T04 alerts_40_tell_ads_head, P5 live zz_live_mark)');
 select is((select string_agg(tgname, ', ' order by tgname) from pg_trigger
            where tgrelid = 'public.alert_rules'::regclass and not tgisinternal and tgtype & 2 = 2),
           'guard_alert_rules, values_check', 'alert_rules: P1-T04''s guard, then the values check (BEFORE triggers fire in name order)');

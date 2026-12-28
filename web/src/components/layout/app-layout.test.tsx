@@ -62,6 +62,8 @@ vi.mock("@/components/notifications/NotificationsProvider", () => ({
 vi.mock("@/components/notifications/NotificationBell", () => ({
   NotificationBell: () => null,
 }));
+// Live pages (P5 live) likewise; tested in components/live.
+vi.mock("@/components/live/LiveUpdates", () => ({ LiveUpdates: () => null }));
 
 /** The layout is <Suspense><SignedInShell/></Suspense>: run the inner server component. */
 async function signedInShell(): Promise<ReactElement> {

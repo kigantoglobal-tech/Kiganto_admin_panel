@@ -387,7 +387,7 @@ An alert opens in the same place as a remark: a window in the middle of the scre
 | Inbox, Alerts tab | Everything I own or that was escalated to me, also by a rule that tells me at once (the daily cap, ROAS), and the alerts of someone I cover; highest first (`/inbox?tab=alerts`) |
 | Founder and Business Head home | Counts by unit and severity, oldest first |
 
-The full rule list (46 rules) with owner, escalation, schedule and auto-clear condition is generated in [`03a-alert-rules.generated.md`](03a-alert-rules.generated.md) from `spec/spec.py`.
+The full rule list (47 rules) with owner, escalation, schedule and auto-clear condition is generated in [`03a-alert-rules.generated.md`](03a-alert-rules.generated.md) from `spec/spec.py`.
 
 ### How the engine runs
 
@@ -396,6 +396,12 @@ The full rule list (46 rules) with owner, escalation, schedule and auto-clear co
   - every 15 minutes: work, remarks, client issues and staleness;
   - hourly: ads and access requests;
   - daily: sales, billing, SEO and studio.
+- **Alerts at once (Q-49).** The three schedules raise what comes from time passing. What somebody writes, in the panel, from a sheet or from a file, starts its rules within 5 seconds:
+  - a trigger on every table a rule reads notes the name of the table, once in a transaction (`private.live_mark`); it never stops or delays the write;
+  - `private.live_tick()` runs every 5 seconds and runs the rules that read those tables, each through `alerts.run`: one open episode per `dedupe_key`, closing and the ladder are the same;
+  - which rule reads which table is one list, `alerts.rule_tables()`. **A new rule needs its lines there**: `alerts/15_live.test.sql` reads the text of the rules and names what is missing;
+  - a rule that takes over half a second rests 20 times as long as it took. After a file of more than 50 rows the rules wait 30 seconds for the next file, 10 minutes at most.
+- **A client's problem** raises `client_issue_raised` when it is written down: to whoever answers, the Business Head and the Founder, as serious as the issue and at least medium. When the answer is late, `client_issue_sla` takes its place without another message. Whoever wrote it down, and an owner who was told by the assignment, get no second message.
 - **What `run` does:**
   1. opens new episodes;
   2. touches the ones still present;
@@ -425,7 +431,7 @@ The full rule list (46 rules) with owner, escalation, schedule and auto-clear co
 4. inserts one `notifications` row per recipient, with `link_path`, `link_query` and the reason;
 5. sends the change through Realtime, which updates the bell, toasts and badges. Nothing else is needed for in-app delivery.
 
-The **dispatch** edge function runs every minute (pg_cron calling `pg_net`). It picks up notifications that need push, email or WhatsApp, applies preferences, quiet hours and delays, sends them, and stamps `push_sent_at`, `email_sent_at` or `whatsapp_sent_at`. It is idempotent: a stamped row is never sent twice.
+The **dispatch** edge function runs every minute (pg_cron calling `pg_net`), and at once for a new message of priority high or critical and for a new alert, at most every 10 seconds. It picks up notifications that need push, email or WhatsApp, applies preferences, quiet hours and delays, sends them, and stamps `push_sent_at`, `email_sent_at` or `whatsapp_sent_at`. It is idempotent: a stamped row is never sent twice.
 
 ### Tasks and decisions
 

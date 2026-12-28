@@ -228,6 +228,9 @@ create policy thread_channel_read on realtime.messages for select to authenticat
           and public.can_read_thread( (split_part(realtime.topic(), ':', 2))::uuid ) );
 ```
 
+- **Live pages (Q-49)** use `live:<page>`, to receive only (`live_topic_select`, `can_join_live_topic`). A role may listen to the pages of its menu (`private.live_pages`; `web/src/components/live/pages.test.ts` compares the two). The message is empty: it says that something on pages of that kind changed, not what, who, or whether the listener may read it; the page then reads again under RLS. Tables where the time of a change alone would say something are left out: requests to HR, performance reviews, total scores, private details and costs of people, remarks.
+- **Latest changes** (`public.latest_changes`) answers the Founder and the Business Head only. It leaves the same tables out, and gives no value of a record but its new status.
+
 Channels are created with `config: { private: true }`. Public channels are not used anywhere.
 
 ### The day of access and the audit log (P5-T01)

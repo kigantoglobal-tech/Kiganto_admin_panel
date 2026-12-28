@@ -4,6 +4,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
 import { AlertPopover, AlertsProvider } from "@/components/alerts";
 import { NotificationsProvider } from "@/components/notifications/NotificationsProvider";
+import { LiveUpdates } from "@/components/live/LiveUpdates";
 import {
   PopoverProvider,
   type Viewer,
@@ -97,9 +98,12 @@ export function AppShell({
             className={
               fullBleed
                 ? "flex min-h-0 w-full flex-1 flex-col pb-16 outline-none md:pb-0"
-                : "mx-auto w-full max-w-[1320px] flex-1 px-[clamp(16px,3vw,40px)] pt-7 pb-24 outline-none md:pb-20"
+                : "relative mx-auto w-full max-w-[1320px] flex-1 px-[clamp(16px,3vw,40px)] pt-7 pb-24 outline-none md:pb-20"
             }
           >
+            {viewer ? (
+              <LiveUpdates role={viewer.role} personId={viewer.personId} />
+            ) : null}
             <Crumbs entries={entries} />
             {children}
           </main>

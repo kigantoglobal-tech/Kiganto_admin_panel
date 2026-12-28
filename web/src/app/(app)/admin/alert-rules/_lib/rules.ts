@@ -276,6 +276,11 @@ export const RULES: Readonly<Record<string, RuleWords>> = {
       "A contract ends soon, and there was no account review in the last 60 days.",
     owner: "The Account Manager",
   },
+  client_issue_raised: {
+    area: "Clients",
+    watches: "A client issue was written down and nobody has answered it yet.",
+    owner: "The owner of the issue",
+  },
   client_issue_sla: {
     area: "Clients",
     watches: "A client issue was not answered in time.",

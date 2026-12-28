@@ -43,4 +43,4 @@ You are the Founder's backup for deploys and data requests ([the runbook](../run
 
 ## Alerts you may get
 
-**SOW waiting for approval**, **Decision overdue**: today. **Setup approval waiting**, **Access request waiting**: approve or decline. **Call with no owner**, after 4 hours: name somebody. **Task blocked too long**, **Invoice unpaid** after 7 days: ask the manager. **Brand turned red**: ask for the plan, with a day. **Joining documents due**, **Joiner sheet still a draft**: ask HR.
+**New client issue**: somebody wrote down a problem of a client a moment ago; it says who answers, and by when. **SOW waiting for approval**, **Decision overdue**: today. **Setup approval waiting**, **Access request waiting**: approve or decline. **Call with no owner**, after 4 hours: name somebody. **Task blocked too long**, **Invoice unpaid** after 7 days: ask the manager. **Brand turned red**: ask for the plan, with a day. **Joining documents due**, **Joiner sheet still a draft**: ask HR.

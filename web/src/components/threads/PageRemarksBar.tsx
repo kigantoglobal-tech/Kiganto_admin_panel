@@ -2,6 +2,8 @@
 
 import { MessageSquare } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { useBadge } from "./BadgeProvider";
 import { canSeePage, loadDefaults } from "./data";
 import {
@@ -20,7 +22,8 @@ import { chatMeta } from "./ThreadBadge";
  * this page" opens the page's own conversation (record_type 'page'), shows
  * its count, and tells people who can start remarks who page remarks go to:
  * "Remarks here go to Bharat T. unless you pick someone else" (N21). The
- * owner comes from settings.page_owners through thread_defaults.
+ * owner comes from settings.page_owners through thread_defaults. It stands to
+ * the right above the title, in components/layout/PageBar.tsx.
  */
 export function PageRemarksBar({
   pageKey,
@@ -96,47 +99,48 @@ function PageRail({
   const button = useRef<HTMLButtonElement>(null);
 
   return (
-    <div className={className} data-remark-anchor={keyId(key)}>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <button
-          ref={button}
-          type="button"
-          data-page-remarks={pageKey}
-          onClick={() =>
-            openChat(
-              { key, meta: chatMeta(key, { label, startPageKey: pageKey }) },
-              button.current,
-            )
-          }
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-sm font-medium hover:bg-[var(--s3)]"
+    <div
+      className={cn(
+        "flex min-h-7.5 flex-wrap items-center justify-end gap-x-3 gap-y-1",
+        className,
+      )}
+      data-remark-anchor={keyId(key)}
+    >
+      {owner ? (
+        <p
+          className="text-muted-foreground text-[13px]"
+          data-testid="page-owner-line"
         >
-          <MessageSquare aria-hidden="true" className="size-4" />
-          Remarks on this page
-          {counts.open > 0 ? (
-            <span
-              className={
-                counts.unread > 0 || counts.overdue
-                  ? "text-status-critical font-semibold tabular-nums"
-                  : "text-tertiary tabular-nums"
-              }
-            >
-              {counts.open}
-            </span>
-          ) : null}
-          {/* The accessible name starts with the visible text (WCAG 2.5.3). */}
-          {counts.open > 0 ? (
-            <span className="sr-only">{`, ${badgeName(counts, label)}`}</span>
-          ) : null}
-        </button>
-        {owner ? (
-          <p
-            className="text-muted-foreground text-xs"
-            data-testid="page-owner-line"
+          Remarks here go to {owner} unless you pick someone else.
+        </p>
+      ) : null}
+      <button
+        ref={button}
+        type="button"
+        data-page-remarks={pageKey}
+        onClick={() =>
+          openChat(
+            { key, meta: chatMeta(key, { label, startPageKey: pageKey }) },
+            button.current,
+          )
+        }
+        className={buttonVariants({ variant: "outline", size: "sm" })}
+      >
+        <MessageSquare aria-hidden="true" />
+        Remarks on this page
+        {counts.open > 0 ? (
+          <span
+            data-overdue={counts.overdue ? "" : undefined}
+            className="bg-primary text-primary-foreground data-overdue:bg-destructive data-overdue:text-sidebar min-w-4.5 rounded-full px-1.5 text-center text-[11px] leading-4.5 font-semibold tabular-nums"
           >
-            Remarks here go to {owner} unless you pick someone else.
-          </p>
+            {counts.open}
+          </span>
         ) : null}
-      </div>
+        {/* The accessible name starts with the visible text (WCAG 2.5.3). */}
+        {counts.open > 0 ? (
+          <span className="sr-only">{`, ${badgeName(counts, label)}`}</span>
+        ) : null}
+      </button>
     </div>
   );
 }

@@ -2,7 +2,7 @@
 
 Read [For everyone](everyone.md) first. You run Kiganto Agency: Social media, Performance ads, SEO and Influencers.
 
-**Your Home:** **Agency departments** side by side, **Waiting for my decision**, **Client brands by health**, **Ad spend today against the cap**, **Client reports due**, **Client issues**, **Blockers by age**, **This month's deliverables**, **Weekly summaries**, **Team work**, updates, then your own tasks, alerts and KPIs.
+**Your Overview:** **Agency departments** side by side, **Waiting for my decision**, **Client brands by health**, **Ad spend today against the cap**, **Client reports due**, **Client issues**, **Blockers by age**, **This month's deliverables**, **Weekly summaries**, **Team work**, updates, then your own tasks, alerts and KPIs.
 
 ## Every day
 
@@ -26,7 +26,7 @@ Read [For everyone](everyone.md) first. You run Kiganto Agency: Social media, Pe
 
 ## Now and then
 
-- **KPIs**: your scorecard, the unit's and each department's.
+- **Performance**: your scorecard, the unit's and each department's.
 - **Projects**, **New project**: a campaign or a larger piece of work of an Agency department.
 - **People**, **Reviews**, **Reviews to write** for whoever reports to you.
 - **Add a person** to a brand, from your unit, when the brand has a contract with a service of it.

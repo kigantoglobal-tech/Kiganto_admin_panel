@@ -87,7 +87,7 @@ where p.work_email = '<address>';
 HR does this, on the last working day or the moment it is decided. When HR is away: the Business Head.
 
 1. **Hand over first.** **Handover** in the menu: choose the person, tick what moves, choose who takes it, **Check**, **Hand over**. If there is no time, do step 2 first: the list stays afterwards.
-2. **End the access.** **Admin**, **People and roles**, the person, **Set the last working day**. If they have already left, tick **They have already left: end their access now**. They are signed out at once and cannot sign in again.
+2. **End the access.** **Admin**, **Access mapping**, the person, **Set the last working day**. If they have already left, tick **They have already left: end their access now**. They are signed out at once and cannot sign in again.
    - With a last day in the future, access ends by itself at midnight (India) after that day.
    - Open work never stops an exit. What is still there shows under **Handover**, first in the list: "Can no longer sign in, with work still open".
 3. **Google Workspace:** IT suspends the account, moves the mailbox and the Drive files, and removes it from groups. Kiganto OS cannot do this.
@@ -116,7 +116,7 @@ where work_email = '<address>';
 An exit closes the account for good. Bringing someone back needs two things: the record, and the account.
 
 1. HR and the Business Head agree on role, department and manager. They may differ from before.
-2. In the panel: **Admin**, **People and roles**, the person, **They work here again**. This does both, and first ends whatever is left of old sessions. For a role with more reach the Business Head or the Founder does it.
+2. In the panel: **Admin**, **Access mapping**, the person, **They work here again**. This does both, and first ends whatever is left of old sessions. For a role with more reach the Business Head or the Founder does it.
 3. By SQL, only when the panel cannot be used. First end what is left of old sessions, then open the account:
 
    ```sql
@@ -346,7 +346,7 @@ In the panel first: **Admin**, **Alert rules** shows for each rule whether it ru
 2. **Silent:** `last_checked` is older than an hour: the jobs `kiganto-alerts-15m`, `-hourly` or `-daily` do not run: Background jobs. By hand, safe to repeat: `select alerts.run('15m');` (also `'hourly'`, `'daily'`).
 3. **One rule silent:** does the page say **Off** or **Not running yet**? Is its source out of date? Rules on ads data wait for fresh numbers. Does the person who should get it lead the department? Alerts go to the lead set in the panel, and to the next one up when there is none.
 4. **Too many:** the Founder or the Business Head decides. Most of the time the dates are wrong, not the rule. **Admin**, **Alert rules**, the rule: change its limit, its severity or who is told later, or take off **Switched on**. It counts from the next time the rule runs, and the page keeps the earlier values. Times such as the cut-off of the daily update are under **Settings**.
-5. **In the first weeks** these are normal: "Get-started steps not done" for everybody with open steps, on the third working day after signing in; "Invoice unpaid" for the old invoices that were loaded. **Not there by design:** nobody owes a daily update or a weekly summary for a day before the panel was opened, which is the day the first Employee signed in (**Admin**, **Settings**, **Day the panel was opened**; the Founder or the Business Head corrects it there if somebody looked in too early). From then on everybody who has to write one owes it, from the first working day after they were added, **also when they never signed in**. If one person gets "Daily update missing" every day, look first whether they ever signed in: the Portal Admin's Home names them under **People to set up**.
+5. **In the first weeks** these are normal: "Get-started steps not done" for everybody with open steps, on the third working day after signing in; "Invoice unpaid" for the old invoices that were loaded. **Not there by design:** nobody owes a daily update or a weekly summary for a day before the panel was opened, which is the day the first Employee signed in (**Admin**, **Settings**, **Day the panel was opened**; the Founder or the Business Head corrects it there if somebody looked in too early). From then on everybody who has to write one owes it, from the first working day after they were added, **also when they never signed in**. If one person gets "Daily update missing" every day, look first whether they ever signed in: the Portal Admin's Overview names them under **People to set up**.
 6. **One alert that nobody can solve now:** open it, **Snooze** (7 days in all for low and medium, 24 hours for high and critical) or **Hand over**. An alert clears itself when its cause is gone. Only a rule marked "A person must close it" shows **Resolve**.
 
 ## Client reports
@@ -677,11 +677,11 @@ Not faults: this is how the panel works today (27 December 2026).
 
 - Recurring tasks go to the lead of the department, without a reviewer. They have a client, instructions and a due time when these were set. A department that the Founder leads gets none.
 - Recurring work for a client who left, is paused or has no contract any more, or whom the lead of the department does not have, makes no tasks. **Tasks**, **Recurring work** says why, and the lead is told once. What was missed is not made later.
-- A department without a lead gets no weekly summary, no recurring work, and its handoffs wait for the head of the unit or the Operations Head. **Admin**, **People and roles**, **Who leads what** names each one.
+- A department without a lead gets no weekly summary, no recurring work, and its handoffs wait for the head of the unit or the Operations Head. **Admin**, **Access mapping**, **Who leads what** names each one.
 - A department may be led by somebody who is not a Team Lead, such as HR for HR. The weekly summary is asked of Team Leads only.
-- Somebody who worked here before the panel and never signs in gets no alert and never counts as "missing". Only **People to set up** on the Portal Admin's Home names them.
+- Somebody who worked here before the panel and never signs in gets no alert and never counts as "missing". Only **People to set up** on the Portal Admin's Overview names them.
 - HR, Finance and Account Managers cannot be anybody's manager. Their people report to the Business Head or a Team Lead in the panel.
-- The person who waits to become HR gets no message while they wait. **People and roles** says so.
+- The person who waits to become HR gets no message while they wait. **Access mapping** says so.
 - A request about the Business Head can be opened by the Founder only, in every list, search and number of the panel. Two limits: whoever holds the database itself (IT in Supabase, or whoever opens a backup) could still read it, so nobody opens the table of HR requests there without the Founder's yes. And it needs a Founder who can sign in; if requests to HR are switched off under **Settings**, this one cannot be sent in the panel either.
 - No message is sent for performance reviews: not when one starts, not when one is due, not when one is shared.
 - On notice and on leave show only to HR, the Founder and the Business Head on the pages. Somebody with technical knowledge can still read the status through the database's public door.

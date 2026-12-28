@@ -51,6 +51,12 @@ export function chatMeta(
   };
 }
 
+/** The corner button of a KPI tile: a 32 px square, its number on the corner (docs/09 §5). */
+const KPI =
+  "relative size-8 justify-center rounded-lg px-0 hover:border-line hover:text-link pointer-coarse:size-10";
+const KPI_COUNT =
+  "absolute -top-2 -right-2 min-w-4.5 rounded-full px-1 text-center text-[11px] leading-4.5 font-semibold";
+
 /**
  * The remark badge on a record (docs/03 §2, docs/09 §5): the count of open
  * remarks, red when something is unread for the person, "!" when one is
@@ -112,14 +118,33 @@ export function ThreadBadge({
           "border-status-critical text-status-critical bg-card font-semibold",
         empty &&
           "text-muted-foreground bg-card opacity-0 group-focus-within/badge:opacity-100 group-hover/badge:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100",
-        variant === "kpi" && "h-7 px-1.5",
+        variant === "kpi" && KPI,
+        variant === "kpi" &&
+          !empty &&
+          "text-link bg-selected border-[color-mix(in_srgb,var(--acc)_45%,var(--hl2))]",
         className,
       )}
     >
       <MessageSquare aria-hidden="true" className="size-3.5" />
-      {!empty ? <span aria-hidden="true">{counts.open}</span> : null}
-      {tone === "alert" ? <span aria-hidden="true">!</span> : null}
-      {tone === "unread" ? (
+      {!empty ? (
+        <span
+          aria-hidden="true"
+          className={cn(
+            variant === "kpi" && KPI_COUNT,
+            variant === "kpi" &&
+              (tone === "plain"
+                ? "bg-primary text-primary-foreground"
+                : "bg-destructive text-sidebar"),
+          )}
+        >
+          {counts.open}
+          {variant === "kpi" && tone === "alert" ? "!" : null}
+        </span>
+      ) : null}
+      {variant !== "kpi" && tone === "alert" ? (
+        <span aria-hidden="true">!</span>
+      ) : null}
+      {variant !== "kpi" && tone === "unread" ? (
         <span
           aria-hidden="true"
           className="bg-status-critical size-1.5 rounded-full"

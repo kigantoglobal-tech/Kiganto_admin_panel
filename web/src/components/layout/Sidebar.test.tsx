@@ -24,6 +24,12 @@ function sidebarHrefs() {
     .map((link) => link.getAttribute("href"));
 }
 
+/** Opens the "More" lines, which are closed until somebody needs them. */
+function openMore() {
+  for (const more of screen.queryAllByRole("button", { name: /^More in/ }))
+    if (more.getAttribute("aria-expanded") === "false") fireEvent.click(more);
+}
+
 beforeEach(() => {
   pathname = "/";
   unread = null;
@@ -38,6 +44,7 @@ describe("Sidebar", () => {
     (role) => {
       const entries = navForRole(role);
       render(<Sidebar entries={entries} />);
+      openMore();
       expect(sidebarHrefs()).toEqual(flattenNav(entries).map((l) => l.href));
     },
   );
@@ -47,6 +54,7 @@ describe("Sidebar", () => {
     (role) => {
       const entries = navForRole(role, { department: "social_media" });
       render(<Sidebar entries={entries} />);
+      openMore();
       const hrefs = sidebarHrefs();
       expect(hrefs).toEqual(flattenNav(entries).map((l) => l.href));
       expect(hrefs).toContain("/agency/content");
@@ -56,6 +64,7 @@ describe("Sidebar", () => {
 
   it("never shows a Portal Admin business modules", () => {
     render(<Sidebar entries={navForRole("portal_admin")} />);
+    expect(screen.queryByRole("button", { name: /^More in/ })).toBeNull();
     const hrefs = sidebarHrefs();
     // Tasks is My tasks for them (D9): their own assigned tasks only.
     for (const href of ["/brands", "/sales", "/projects", "/billing", "/kpis"])
@@ -71,13 +80,55 @@ describe("Sidebar", () => {
       "aria-current",
       "page",
     );
-    expect(within(nav).getByRole("link", { name: "Home" })).not.toHaveAttribute(
-      "aria-current",
-    );
-    expect(within(nav).getByRole("list", { name: "Work" })).toBeInTheDocument();
     expect(
-      within(nav).getByRole("list", { name: "Admin" }),
-    ).toBeInTheDocument();
+      within(nav).getByRole("link", { name: "Overview" }),
+    ).not.toHaveAttribute("aria-current");
+    for (const name of ["Workspace", "Clients", "Management", "Admin"])
+      expect(within(nav).getByRole("list", { name })).toBeInTheDocument();
+  });
+
+  it("keeps the pages one needs least behind More, open where the page is", () => {
+    const { unmount } = render(<Sidebar entries={navForRole("founder")} />);
+    const more = () =>
+      screen.getByRole("button", { name: "More in Workspace" });
+    expect(more()).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("link", { name: "Projects" })).toBeNull();
+    fireEvent.click(more());
+    expect(
+      within(screen.getByRole("list", { name: "More in Workspace" }))
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Projects", "Handoffs", "Blockers"]);
+    unmount();
+    pathname = "/projects/PRJ-0001";
+    render(<Sidebar entries={navForRole("founder")} />);
+    expect(screen.getByRole("link", { name: "Projects" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(
+      screen.getByRole("button", { name: "More in Management" }),
+    ).toHaveAttribute("aria-expanded", "false");
+    // Closed by hand it stays closed, and says that the page is in it.
+    fireEvent.click(more());
+    expect(more()).toHaveAttribute("aria-current", "true");
+  });
+
+  it("gives every entry its coloured square, and puts Meta and Google under Performance ads", () => {
+    pathname = "/agency/ads/meta";
+    render(<Sidebar entries={navForRole("founder", { without: [] })} />);
+    openMore();
+    for (const link of screen.getAllByRole("link"))
+      expect(
+        link.querySelector("[data-mark], [data-branch]"),
+        link.textContent ?? "",
+      ).not.toBeNull();
+    const meta = screen.getByRole("link", { name: "Meta Ads" });
+    expect(meta).toHaveAttribute("aria-current", "page");
+    expect(meta.querySelector("[data-mark]")).toHaveAttribute("data-small");
+    expect(
+      screen.getByRole("link", { name: "Performance ads" }),
+    ).not.toHaveAttribute("aria-current");
   });
 
   it("shows the four branches, each with its square, and opens Kiganto Agency to its four parts", () => {

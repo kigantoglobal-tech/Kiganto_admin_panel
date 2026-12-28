@@ -327,7 +327,7 @@ A toast appears for `high` and `critical` notifications that arrive while the pa
 
 ### Counts in the menu
 
-The sidebar, and the list of pages on a phone, show the unread count beside Inbox and, beside every other entry, how many remarks and alerts wait for me there (for example Performance ads 2, Sales 1):
+The sidebar, and the list of pages on a phone, show the unread count beside Inbox and, beside every other entry, how many remarks and alerts wait for me there (for example Performance ads 2, Sales pipeline 1):
 - remarks "Waiting for me", as in the Inbox: I have to answer, or I raised it and its owner says it is done;
 - alerts of the Alerts tab that are still open: mine, escalated to me, or of someone I cover.
 
@@ -380,9 +380,10 @@ An alert opens in the same place as a remark: a window in the middle of the scre
 
 | Place | What |
 |---|---|
+| Top of a list page | The open alerts of the page and of the records under it, in the page bar (09 §2) |
 | Top of a record page | Alert strip with the open alerts of that record: brand, ad account, task, project, deal, Studio item, post, client report, meeting |
 | Record rows and cards | Red or amber left border plus a ⚠ badge. Click it to open the alert window in the middle of the screen |
-| Home | "Needs attention" list, mine first |
+| Overview | "Needs attention" list, mine first |
 | Inbox, Alerts tab | Everything I own or that was escalated to me, also by a rule that tells me at once (the daily cap, ROAS), and the alerts of someone I cover; highest first (`/inbox?tab=alerts`) |
 | Founder and Business Head home | Counts by unit and severity, oldest first |
 

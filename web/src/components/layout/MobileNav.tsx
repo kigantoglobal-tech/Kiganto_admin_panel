@@ -19,13 +19,14 @@ import { BranchMark } from "./BranchMark";
 import { sumOf } from "./menu-counts";
 import { useMenuCounts, WaitingCount, WaitingWords } from "./MenuCounts";
 import { NAV_ICONS } from "./nav-icons";
+import { NavMark } from "./NavMark";
 import { unreadText } from "./Sidebar";
 import type { ShellPerson } from "./shell-types";
 import { ThemeToggle } from "./ThemeToggle";
 
-/** The bottom bar (docs/09 §3 Mobile): Home, Inbox, Tasks, Update, then More. */
+/** The bottom bar (docs/09 §3 Mobile): Overview, Inbox, Tasks, Update, then More. */
 const QUICK: readonly { id: string; label: string }[] = [
-  { id: "home", label: "Home" },
+  { id: "home", label: "Overview" },
   { id: "inbox", label: "Inbox" },
   { id: "tasks", label: "Tasks" },
   { id: "updates", label: "Update" },
@@ -87,7 +88,7 @@ export function MobileNav({
                     <span
                       data-unread={unreadText(unread)}
                       aria-hidden="true"
-                      className="bg-primary text-primary-foreground absolute -top-1.5 left-3 inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-medium tabular-nums"
+                      className="bg-destructive text-sidebar absolute -top-1.5 left-3 inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold whitespace-nowrap tabular-nums"
                     >
                       {unreadText(unread)}
                     </span>
@@ -141,7 +142,7 @@ export function MobileNav({
                             id={`more-${entry.id}`}
                             className={
                               entry.branch
-                                ? "flex h-11 items-center gap-3 px-2.5 text-sm"
+                                ? "flex h-11 items-center gap-3 px-2.5 text-sm font-medium"
                                 : "text-tertiary px-2.5 pt-2 pb-1 text-xs font-medium"
                             }
                           >
@@ -158,7 +159,6 @@ export function MobileNav({
                           }
                         >
                           {links.map((link) => {
-                            const Icon = NAV_ICONS[link.icon];
                             const waiting = counts.get(link.href);
                             return (
                               <li key={link.id}>
@@ -174,24 +174,19 @@ export function MobileNav({
                                     link.href === current ? "page" : undefined
                                   }
                                   className={cn(
-                                    "flex h-11 items-center gap-3 rounded-md px-2.5 text-sm",
+                                    "flex h-11 items-center gap-3 rounded-md px-2.5 text-sm font-medium",
                                     inBranch && "pl-7",
+                                    link.under && "pl-12 text-[13px]",
                                     link.href === current
-                                      ? "bg-selected text-link font-medium"
+                                      ? "bg-selected text-link"
                                       : "hover:bg-accent",
                                   )}
                                 >
-                                  {link.branch ? (
-                                    <BranchMark
-                                      branch={link.branch}
-                                      current={link.href === current}
-                                    />
-                                  ) : (
-                                    <Icon
-                                      aria-hidden="true"
-                                      className="size-4"
-                                    />
-                                  )}
+                                  <NavMark
+                                    link={link}
+                                    current={link.href === current}
+                                    small={Boolean(link.under)}
+                                  />
                                   {link.label}
                                   {waiting ? (
                                     <WaitingCount count={waiting} />

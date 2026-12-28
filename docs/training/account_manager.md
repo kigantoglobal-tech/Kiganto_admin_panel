@@ -2,7 +2,7 @@
 
 Read [For everyone](everyone.md) first. You are the bridge between a client and the company. You see everything about your own brands, prices included.
 
-**Your Home:** **Client brands by health**, **This month's deliverables**, **Client issues**, **Client reports due**, **Renewals**, **Waiting for my decision**, **Contracts and calls**, then your tasks, update, alerts and KPIs.
+**Your Overview:** **Client brands by health**, **This month's deliverables**, **Client issues**, **Client reports due**, **Renewals**, **Waiting for my decision**, **Contracts and calls**, then your tasks, update, alerts and KPIs.
 
 ## Every day
 
@@ -10,7 +10,7 @@ Read [For everyone](everyone.md) first. You are the bridge between a client and 
 
 **2. The client's answer.** On a post at client review, a Studio item or a creator: record what the client said. Only you do this.
 
-**3. Deals of yours.** **Sales**, the deal: **Plan a call** (it is in the calendar at once, for you and whoever takes it; the client is not invited) and its form, **Record growth plan**, **Write a proposal**, **Mark as sent**, **Log a follow-up**.
+**3. Deals of yours.** **Sales pipeline**, the deal: **Plan a call** (it is in the calendar at once, for you and whoever takes it; the client is not invited) and its form, **Record growth plan**, **Write a proposal**, **Mark as sent**, **Log a follow-up**.
 
 ## Every week
 

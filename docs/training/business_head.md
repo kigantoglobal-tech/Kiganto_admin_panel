@@ -2,7 +2,7 @@
 
 Read [For everyone](everyone.md) first; you owe no daily update. You see and may do everything, except: private details of staff (HR only), other people's updates, and your own leave.
 
-**Your Home:** **Business units** side by side, **Waiting for my decision**, **What changed in the last 7 days**, **Work across the company**, **Decisions past their date**, **Weekly summaries**, **Updates today, everyone**, **My open alerts**, **Remarks and meetings**, **My tasks**, **Your KPIs**. Every number opens its list.
+**Your Overview:** **Business units** side by side, **Waiting for my decision**, **What changed in the last 7 days**, **Work across the company**, **Decisions past their date**, **Weekly summaries**, **Updates today, everyone**, **My open alerts**, **Remarks and meetings**, **My tasks**, **Your KPIs**. Every number opens its list.
 
 ## Every day
 
@@ -16,7 +16,7 @@ Read [For everyone](everyone.md) first; you owe no daily update. You see and may
 
 **4. Weekly summaries** (Monday 11:00) and **Billing**: **To send**, **Unpaid**.
 
-**5. People.** A joiner sheet: **Approve and create**. A requisition: **Approve** or **Decline**. **Admin**, **People and roles**: role, department, manager, **Set the last working day**, and **Who leads what**: the lead of each department and the head of each unit.
+**5. People.** A joiner sheet: **Approve and create**. A requisition: **Approve** or **Decline**. **Admin**, **Access mapping**: role, department, manager, **Set the last working day**, and **Who leads what**: the lead of each department and the head of each unit.
 
 **Making somebody HR needs the Founder's approval**, because HR reads everyone's private details. You choose the role as always; the person keeps the role they had until the Founder has approved, and you are told. **Take back the HR role** if you change your mind.
 
@@ -26,7 +26,7 @@ Read [For everyone](everyone.md) first; you owe no daily update. You see and may
 
 **7. Many at once.** **Admin**, **Imports**: people, brands, people on brands, contracts, their services, and what existing clients have signed (`sows.csv`, `sow_items.csv`; only you and the Founder). You can also load contacts and deals (`brand_contacts.csv`, `opportunities.csv`); every deal comes in at the first stage. At the first load the Founder loads the people, so that new HR people do not wait. You have 12 checks in 10 minutes. How to save a sheet, and what the check says: [docs/12](../12-production-setup.md), part 10. A file adds; it does not correct. Correct in the panel.
 
-**8. Targets, rules and reviews.** **KPIs**, **Targets and weights**. **Admin**, **Settings** and **Alert rules**. **People**, **Reviews**, **Reviews to write** for whoever reports to you.
+**8. Targets, rules and reviews.** **Performance**, **Targets and weights**. **Admin**, **Settings** and **Alert rules**. **People**, **Reviews**, **Reviews to write** for whoever reports to you.
 
 You are the Founder's backup for deploys and data requests ([the runbook](../runbook.md)).
 

@@ -56,6 +56,9 @@ Answer under **Answer:** for each question. A short line is enough. Where a ques
 | Q-42 | People's Google Sheets: drive, service account, daily update, roles, columns | 🟠 P1 | P1-T22 |
 | Q-44 | Does the Founder approve whom the Business Head makes HR? | ✅ answered 27 Dec 2026 | — |
 | Q-45 | Who reads a request to HR about the Business Head? | ✅ answered 27 Dec 2026 | — |
+| Q-46 | Is the prototype the target for design and KPIs? | ✅ answered 28 Dec 2026 | — |
+| Q-47 | Which KPIs does an employee see? | ✅ answered 28 Dec 2026 | — |
+| Q-48 | One total score per person? | ✅ answered 28 Dec 2026 | — |
 
 ---
 
@@ -510,6 +513,24 @@ Second answer (user, 28 Dec 2026), to "Should the Operations Head choose which p
 **Question:** Requests to HR, complaints included, can be read by HR, the Business Head and the Founder. Who may read a complaint about the Business Head?
 
 **Answer:** Only the Founder (user, 2026-12-27), and the person who wrote it. The form asks who reads it before anything is typed. Other requests stay as they are: HR, the Business Head and the Founder read them. docs/04 §3 note 15.
+
+### Q-46 The prototype as the target
+
+**Question:** The build papers call `prototype/index.html` a reference for wording and layout only. Is it the target?
+
+**Answer:** Yes (user, 28 Dec 2026): the design and the KPIs of the panel are to be the same as the prototype. This replaces "wording and layout reference only" wherever it still stands. Later decisions in this file, docs/04 and the hard rules win over the prototype, and no number is invented.
+
+### Q-47 What an employee sees of the KPIs
+
+**Question:** In the prototype an employee also sees the KPIs of their department. Should they?
+
+**Answer:** No (user, 28 Dec 2026): only KPIs that help them in their own work: their tasks, issues and blockers, the green, amber or red of the projects they work on, their daily updates and the quality of their work.
+
+### Q-48 One total score per person
+
+**Question:** The prototype gives each person one score (30 % work finished, 30 % on time, 20 % daily updates, 20 % quality). G-11 says that unlike metrics are never combined into one score. Should there be one?
+
+**Answer:** Yes (user, 28 Dec 2026), for people only: an exception to G-11. Only the Founder, the Business Head and HR see it. The person does not see their own score, and nobody else does. Everything else in G-11 stays.
 
 ---
 

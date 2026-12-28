@@ -70,6 +70,7 @@ export const VISITS: Readonly<Record<string, readonly Visit[]>> = {
     { as: "business_head", path: "/admin/people-roles?view=leads" },
   ],
   "/admin/role-profiles": [{ as: "business_head" }],
+  "/admin/roles": [{ as: "founder" }],
   "/admin/settings": [{ as: "business_head" }],
   "/admin/sync-runs": [{ as: "portal_admin" }],
 

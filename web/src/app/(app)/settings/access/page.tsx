@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Card } from "@/app/(app)/people/_components/PeopleParts";
+import { Cols } from "@/components/data/Cols";
 import { ErrorState } from "@/components/data/ErrorState";
+import { Page, PageHead } from "@/components/data/Page";
 import { requireMe } from "@/lib/auth/require-me";
 import { roleLabel } from "@/lib/enums";
 import { formatDate } from "@/lib/format";
@@ -58,9 +60,18 @@ export default async function MyAccessPage() {
       }),
     ),
   ]);
+  const head = (
+    <PageHead
+      title="My access"
+      lede="What you see in the panel comes from your role, from what you head or lead, and from what was granted to you."
+    />
+  );
   if (overseen?.error || units.error || departments.error)
     return (
-      <ErrorState description="Your access could not be loaded. Try again in a moment." />
+      <Page>
+        {head}
+        <ErrorState description="Your access could not be loaded. Try again in a moment." />
+      </Page>
     );
   const facts: [string, ReactNode][] = [
     ["Role", roleLabel(me.role)],
@@ -78,54 +89,54 @@ export default async function MyAccessPage() {
     ["Departments you lead", names(inMenuOrder(departments.data ?? []))],
   ];
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold">My access</h1>
-        <p className="text-muted-foreground max-w-prose text-sm">
-          What you see in the panel comes from your role, from what you head or
-          lead, and from what was granted to you.
-        </p>
-      </div>
-      <Card id="my-place" title="Your place">
-        <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
-          {facts.map(([label, value]) => (
-            <div key={label}>
-              <dt className="text-muted-foreground">{label}</dt>
-              <dd className="break-words">{value}</dd>
-            </div>
-          ))}
-        </dl>
-      </Card>
-      <Card id="my-grants" title="Granted to you">
-        {granted.length === 0 ? (
-          <p className="text-sm">Nothing on top of your role.</p>
-        ) : (
-          <ul className="flex flex-col gap-1 text-sm">
-            {granted.map((grant) => (
-              <li key={grant.id}>
-                {grantText(grant)}
-                <span className="text-muted-foreground">
-                  {grant.expires_at
-                    ? `, until ${formatDate(grant.expires_at)}`
-                    : ", with no end date"}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <p className="max-w-prose text-sm">
-          Missing something, or seeing too much? Your requests, and the way to
-          ask for more, are on{" "}
-          <Link
-            href="/access-requests"
-            className="text-link underline underline-offset-4"
-          >
-            Access requests
-          </Link>
-          .
-        </p>
-      </Card>
-    </div>
+    <Page>
+      {head}
+      <Cols
+        main={
+          <Card id="my-place" title="Your place">
+            <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+              {facts.map(([label, value]) => (
+                <div key={label}>
+                  <dt className="text-muted-foreground">{label}</dt>
+                  <dd className="break-words">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </Card>
+        }
+        side={
+          <Card id="my-grants" title="Granted to you">
+            {granted.length === 0 ? (
+              <p className="text-sm">Nothing on top of your role.</p>
+            ) : (
+              <ul className="flex flex-col gap-1 text-sm">
+                {granted.map((grant) => (
+                  <li key={grant.id}>
+                    {grantText(grant)}
+                    <span className="text-muted-foreground">
+                      {grant.expires_at
+                        ? `, until ${formatDate(grant.expires_at)}`
+                        : ", with no end date"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="max-w-prose text-sm">
+              Missing something, or seeing too much? Your requests, and the way
+              to ask for more, are on{" "}
+              <Link
+                href="/access-requests"
+                className="text-link underline underline-offset-4"
+              >
+                Access requests
+              </Link>
+              .
+            </p>
+          </Card>
+        }
+      />
+    </Page>
   );
 }
 

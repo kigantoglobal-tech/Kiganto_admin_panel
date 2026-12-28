@@ -66,7 +66,7 @@ export function CloseForms({ id, started }: { id: string; started: boolean }) {
     {},
   );
   return (
-    <div className="flex max-w-2xl flex-col gap-4">
+    <div className="flex flex-col gap-4">
       {started ? (
         <form
           action={action}

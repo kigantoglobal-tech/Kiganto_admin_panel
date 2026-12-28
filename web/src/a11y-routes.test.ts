@@ -6,6 +6,7 @@ import { importsAccess } from "@/app/(app)/admin/imports/_lib/access";
 import { readsAudit } from "@/app/(app)/admin/audit/_lib/access";
 import { integrationsAccess } from "@/app/(app)/admin/integrations/_lib/integrations";
 import { peopleRolesAccess } from "@/app/(app)/admin/people-roles/_lib/model";
+import { rolesAccess } from "@/app/(app)/admin/roles/_lib/roles";
 import { roleProfilesAccess } from "@/app/(app)/admin/role-profiles/_lib/profile";
 import { readsAdminConfig } from "@/app/(app)/admin/settings/_lib/settings";
 import { readsSyncRuns } from "@/app/(app)/admin/sync-runs/_lib/runs";
@@ -116,6 +117,7 @@ describe("who opens them", () => {
     "/admin/imports": (role) => importsAccess(role) === "upload",
     "/admin/integrations": (role) => integrationsAccess(role) !== "none",
     "/admin/people-roles": (role) => peopleRolesAccess(role) !== "none",
+    "/admin/roles": rolesAccess,
     "/admin/role-profiles": (role) => roleProfilesAccess(role) !== "none",
     "/admin/settings": readsAdminConfig,
     "/admin/sync-runs": readsSyncRuns,

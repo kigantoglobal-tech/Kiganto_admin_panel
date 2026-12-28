@@ -5,26 +5,32 @@ import { meFor } from "@/components/layout/testing";
 import CalendarPage from "./page";
 
 const loadTeamAway = vi.hoisted(() => vi.fn());
+const loadWeek = vi.hoisted(() => vi.fn());
+const who = vi.hoisted(() => ({ role: "employee" as "employee" | "founder" }));
 vi.mock("./_lib/data", async (original) => ({
   ...(await original<typeof import("./_lib/data")>()),
-  loadWeek: async () => [],
+  loadWeek,
   loadCalendarStatus: async () => null,
   loadTeamAway,
 }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
-vi.mock("@/components/threads/PageRemarksBar", () => ({
-  PageRemarksBar: ({ pageKey }: { pageKey: string }) => (
+vi.mock("@/components/layout/PageBar", () => ({
+  PageBar: ({ pageKey }: { pageKey: string }) => (
     <p data-page-remarks={pageKey} />
   ),
 }));
 vi.mock("@/lib/auth/require-me", () => ({
-  requireMe: async () => meFor("employee", "social_media"),
+  requireMe: async () => meFor(who.role, "social_media"),
 }));
 vi.mock("@/app/(app)/tasks/_shared/alert-badges", () => ({
   loadAlertBadges: async () => new Map(),
 }));
 
-beforeEach(() => loadTeamAway.mockReset());
+beforeEach(() => {
+  who.role = "employee";
+  loadTeamAway.mockReset();
+  loadWeek.mockReset().mockResolvedValue([]);
+});
 afterEach(cleanup);
 
 const open = async (week: string) =>
@@ -62,4 +68,26 @@ it("a failed read is said", async () => {
   expect(
     screen.getByText("Who is away this week could not be loaded."),
   ).toBeVisible();
+});
+
+it("the Founder starts on every meeting and can go to their own; an employee has only their own", async () => {
+  loadTeamAway.mockResolvedValue([]);
+  const week = mondayOf(istToday());
+  await open(week);
+  expect(loadWeek).toHaveBeenLastCalledWith("mine", week);
+  expect(
+    screen.queryByRole("navigation", { name: "Which meetings" }),
+  ).toBeNull();
+  cleanup();
+  who.role = "founder";
+  await open(week);
+  expect(loadWeek).toHaveBeenLastCalledWith("team", week);
+  expect(screen.getByRole("link", { name: "Every meeting" })).toHaveAttribute(
+    "href",
+    "/calendar",
+  );
+  expect(screen.getByRole("link", { name: "My meetings" })).toHaveAttribute(
+    "href",
+    "/calendar?view=mine",
+  );
 });

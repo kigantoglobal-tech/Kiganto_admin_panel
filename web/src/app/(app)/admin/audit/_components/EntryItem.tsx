@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Td } from "@/components/data/Table";
 import { roleLabel } from "@/lib/enums";
 import { formatDateTime } from "@/lib/format";
 import { entryLink, type Known } from "../_lib/load";
@@ -11,10 +12,10 @@ import {
   recordName,
 } from "../_lib/words";
 
-/** So many changed fields are shown at once; an entry with more folds the rest. */
-const SHOWN = 4;
+/** So many changed fields stand in the row (P:1498); the others open under it. */
+const SHOWN = 1;
 
-/** One entry of the log: the sentence, what changed, and the way to the record. */
+/** One entry of the log as a row: when, who, and what with its first change and the way to the record. */
 export function EntryItem({
   entry,
   known,
@@ -43,74 +44,82 @@ export function EntryItem({
   const folded = own ? [] : changes.slice(shown.length);
   const what = recordName(entry) ?? `entry ${entry.id}`;
 
+  const act = actionText(entry);
+  const rest = folded.length + hidden.length + also.length > 0;
+  const address =
+    typeof entry.ip === "string"
+      ? `from the address ${entry.ip.replace(/\/(32|128)$/, "")}`
+      : null;
+
   return (
-    <li
-      data-entry={entry.id}
-      className="bg-card flex min-w-0 flex-col gap-2 rounded-xl border p-3 text-sm"
-    >
-      <p className="break-words">
-        <span className="font-medium">{actor}</span>
-        {entry.actor_role ? (
-          <span className="text-muted-foreground">
-            {" "}
-            ({roleLabel(entry.actor_role)})
-          </span>
-        ) : null}{" "}
-        {actionText(entry)}
-      </p>
-      <p className="text-muted-foreground break-words">
+    <tr data-entry={entry.id}>
+      <Td l="When" className="whitespace-nowrap tabular-nums">
         {formatDateTime(entry.at, { now })}
-        {typeof entry.ip === "string"
-          ? ` · from the address ${entry.ip.replace(/\/(32|128)$/, "")}`
-          : ""}
-        {link ? (
-          <>
-            {" · "}
-            <Link
-              href={link.href}
-              className="text-link underline underline-offset-4"
-            >
-              Open {link.name}
-            </Link>
-          </>
+      </Td>
+      <Td l="Who">
+        <span className="block font-medium wrap-anywhere">{actor}</span>
+        {entry.actor_role ? (
+          <span className="text-muted-foreground block text-[13px]">
+            {roleLabel(entry.actor_role)}
+          </span>
         ) : null}
-      </p>
-      {own ? (
-        <ul className="flex flex-col gap-1">
-          {own.map((line) => (
-            <li key={line} className="break-words">
-              {line}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {shown.length > 0 ? <Fields fields={shown} /> : null}
-      {folded.length > 0 ? (
-        <details>
-          <summary className="cursor-pointer">
-            {isUpdate
-              ? `${folded.length} more ${folded.length === 1 ? "field" : "fields"}`
-              : entry.after
-                ? "What was entered"
-                : "What it held"}
-            <span className="sr-only"> of {what}</span>
-          </summary>
-          <div className="mt-2">
-            <Fields fields={folded} />
-          </div>
-        </details>
-      ) : null}
-      {hidden.length > 0 ? (
-        <p className="text-muted-foreground break-words">
-          Hidden here: {hidden.join(", ")}.
-        </p>
-      ) : null}
-      {also.length > 0 ? (
-        <p className="text-muted-foreground break-words">
-          Changed along, and not recorded by itself: {also.join(", ")}.
-        </p>
-      ) : null}
-    </li>
+      </Td>
+      <Td l="What">
+        <div className="flex min-w-0 flex-col gap-1 wrap-anywhere">
+          <p>{act.charAt(0).toUpperCase() + act.slice(1)}</p>
+          {own ? (
+            <ul className="flex flex-col gap-1">
+              {own.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          ) : null}
+          {shown.length > 0 ? <Fields fields={shown} /> : null}
+          {address || link ? (
+            <p className="text-muted-foreground text-[13px]">
+              {address}
+              {address && link ? " · " : null}
+              {link ? (
+                <Link
+                  href={link.href}
+                  className="text-link underline underline-offset-4"
+                >
+                  Open {link.name}
+                </Link>
+              ) : null}
+            </p>
+          ) : null}
+          {rest ? (
+            <details>
+              <summary className="text-muted-foreground cursor-pointer text-[13px]">
+                {folded.length === 0
+                  ? "What is not shown"
+                  : isUpdate
+                    ? `${folded.length} more ${folded.length === 1 ? "field" : "fields"}`
+                    : entry.after
+                      ? "What was entered"
+                      : "What it held"}
+                <span className="sr-only"> of {what}</span>
+              </summary>
+              <div className="mt-2 flex flex-col gap-2">
+                {folded.length > 0 ? <Fields fields={folded} /> : null}
+                {hidden.length > 0 ? (
+                  <p className="text-muted-foreground">
+                    Hidden here: {hidden.join(", ")}.
+                  </p>
+                ) : null}
+                {also.length > 0 ? (
+                  <p className="text-muted-foreground">
+                    Changed along, and not recorded by itself: {also.join(", ")}
+                    .
+                  </p>
+                ) : null}
+              </div>
+            </details>
+          ) : null}
+        </div>
+      </Td>
+    </tr>
   );
 }
 

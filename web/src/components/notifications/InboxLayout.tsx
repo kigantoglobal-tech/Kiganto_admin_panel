@@ -533,63 +533,54 @@ export function InboxLayout({
 
   return (
     <div className="flex h-[calc(100dvh-3.5rem-4rem)] min-h-[420px] flex-col md:h-[calc(100dvh-3.5rem)]">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2">
-        <h1
-          ref={headingRef}
-          tabIndex={-1}
-          className="text-lg font-semibold outline-none"
-        >
-          Inbox
-        </h1>
-        <p
-          className="text-muted-foreground text-sm"
-          data-inbox-summary={
-            countsFailed ? "failed" : countsReady ? "ready" : "loading"
-          }
-          role={countsFailed ? "status" : undefined}
-        >
-          {countsFailed
-            ? "Counts could not be loaded"
-            : countsReady
-              ? `${unreadChats + unreadUpdates} unread · ${waiting} waiting for you`
-              : "Loading counts…"}
-        </p>
-        <div className="ml-auto flex items-center gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={!countsReady || unreadChats + unreadUpdates === 0}
-            onClick={() => {
-              // The button is disabled once nothing is unread: the focus goes to the heading.
-              window.requestAnimationFrame(() => headingRef.current?.focus());
-              void notifications.markAll("read").finally(() => void load());
-            }}
-          >
-            Mark all read
-          </Button>
-          {wide && tab === "chats" ? (
-            <button
-              type="button"
-              aria-pressed={details}
-              onClick={toggleDetails}
-              className="hover:bg-accent flex size-8 items-center justify-center rounded-lg"
-            >
-              <Info aria-hidden="true" className="size-4" />
-              <span className="sr-only">Details</span>
-            </button>
-          ) : null}
-        </div>
-      </div>
+      {/* On a phone the chat takes the whole screen, and the title is still said. */}
+      {showList ? null : <h1 className="sr-only">Inbox</h1>}
       <div className="flex min-h-0 flex-1">
         {showList ? (
           <div
             ref={listRef}
-            className="flex min-h-0 w-full flex-col border-r md:w-[340px] md:shrink-0"
+            className="bg-card flex min-h-0 w-full flex-col border-r md:w-[340px] md:shrink-0"
           >
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 px-4 pt-4 pb-2">
+              <h1
+                ref={headingRef}
+                tabIndex={-1}
+                className="text-[22px] leading-tight font-semibold outline-none"
+              >
+                Inbox
+              </h1>
+              <p
+                className="text-muted-foreground min-w-0 flex-1 text-[13px]"
+                data-inbox-summary={
+                  countsFailed ? "failed" : countsReady ? "ready" : "loading"
+                }
+                role={countsFailed ? "status" : undefined}
+              >
+                {countsFailed
+                  ? "Counts could not be loaded"
+                  : countsReady
+                    ? `${unreadChats + unreadUpdates} unread · ${waiting} waiting for you`
+                    : "Loading counts…"}
+              </p>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!countsReady || unreadChats + unreadUpdates === 0}
+                onClick={() => {
+                  // The button is disabled once nothing is unread: the focus goes to the heading.
+                  window.requestAnimationFrame(() =>
+                    headingRef.current?.focus(),
+                  );
+                  void notifications.markAll("read").finally(() => void load());
+                }}
+              >
+                Mark all read
+              </Button>
+            </div>
             <div
               role="tablist"
               aria-label="Inbox"
-              className="flex gap-1 px-3 pt-3"
+              className="flex gap-1 border-b px-2.5"
             >
               {(
                 [
@@ -607,15 +598,17 @@ export function InboxLayout({
                   aria-controls={`inbox-panel-${id}`}
                   onClick={() => setTab(id)}
                   className={cn(
-                    "h-8 rounded-lg px-3 text-sm font-medium",
+                    "-mb-px inline-flex min-h-[42px] items-center gap-1.5 border-b-2 px-2.5 text-sm font-medium",
                     tab === id
-                      ? "bg-selected text-foreground"
-                      : "text-muted-foreground hover:bg-accent",
+                      ? "border-primary text-foreground"
+                      : "text-muted-foreground hover:text-foreground border-transparent",
                   )}
                 >
                   {label}
                   {count > 0 ? (
-                    <span className="ml-1.5 tabular-nums">{count}</span>
+                    <span className="bg-primary text-primary-foreground min-w-[19px] rounded-full px-1.5 text-center text-[11px] leading-[19px] font-semibold tabular-nums">
+                      {count}
+                    </span>
                   ) : null}
                 </button>
               ))}
@@ -705,6 +698,19 @@ export function InboxLayout({
                 variant="pane"
                 focusThreadId={focusThreadId}
                 onBack={phone ? backToList : undefined}
+                headActions={
+                  wide ? (
+                    <button
+                      type="button"
+                      aria-pressed={details}
+                      onClick={toggleDetails}
+                      className="hover:bg-accent aria-pressed:bg-selected aria-pressed:text-link flex size-9 shrink-0 items-center justify-center rounded-lg"
+                    >
+                      <Info aria-hidden="true" className="size-4" />
+                      <span className="sr-only">Details</span>
+                    </button>
+                  ) : null
+                }
               />
             ) : openRow && tab === "chats" && chatFailed ? (
               <div className="p-6">
@@ -724,6 +730,7 @@ export function InboxLayout({
                   title="Pick a conversation"
                   icon={MessagesSquare}
                   headingLevel={2}
+                  className="max-w-[420px] border-transparent"
                   action={
                     waiting > 0 ? (
                       <Button
@@ -733,20 +740,22 @@ export function InboxLayout({
                           setFilter("waiting");
                         }}
                       >
-                        Show the ones waiting for you
+                        Show the {waiting} waiting for you
                       </Button>
                     ) : undefined
                   }
                 >
-                  The chat opens here, beside the list. Use J and K to move and
-                  Enter to open.
+                  Every remark you can see is here as a chat: on KPIs, pages,
+                  brands and tasks. Your messages are on the right, everyone
+                  else&apos;s on the left. Use J and K to move and Enter to
+                  open.
                 </EmptyState>
               </div>
             )}
           </section>
         ) : null}
         {showDetails && openRow ? (
-          <div className="w-[290px] shrink-0 border-l">
+          <div className="bg-card w-[290px] shrink-0 border-l">
             <ConversationDetails
               key={openRow.id}
               row={openRow}

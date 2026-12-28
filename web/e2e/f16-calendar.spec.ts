@@ -295,6 +295,17 @@ test.describe("P2-T08 calendar (F16)", () => {
     await expect(clash).toHaveCount(0);
     await expect(save).toBeVisible();
 
+    // The card of the day says the clash, and of the other meeting nothing but that they are busy.
+    await am.goto(`/calendar?week=${DAY}`);
+    const day = am
+      .locator("[data-meeting-id]")
+      .filter({ has: am.getByRole("link", { name: TITLE }) });
+    await expect(day.getByText("Clash", { exact: true })).toBeVisible();
+    await expect(day.locator("[data-clash]")).toHaveText(
+      `${TALENT.display} also busy with something else at this time`,
+    );
+    await expect(am.getByText(SECRET)).toHaveCount(0);
+
     // 5. HR's meeting does not open for the Account Manager.
     await am.goto(`/calendar/${PRIVATE_MEETING}`);
     await expect(am.getByText("This meeting is not available")).toBeVisible();
@@ -326,6 +337,12 @@ test.describe("P2-T08 calendar (F16)", () => {
     await am.goto(`/calendar?week=${DAY}`);
     const title = am.getByRole("link", { name: TITLE }).first();
     await expect(title).toBeVisible();
+    // Cancelled, so it clashes with nothing any more.
+    const card = am
+      .locator("[data-meeting-id]")
+      .filter({ has: am.getByRole("link", { name: TITLE }) })
+      .first();
+    await expect(card.locator("[data-clash]")).toHaveCount(0);
     const box = await title.locator("xpath=..").boundingBox();
     expect(box?.width ?? 0).toBeGreaterThanOrEqual(150);
     expect(

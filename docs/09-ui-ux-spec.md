@@ -129,7 +129,7 @@ The prototype (`prototype/index.html`) is the **target for design and KPIs** (us
 **Before somebody is in** (`SplitPage`): `/login` has the button on the left and on the right, in four steps, how the panel decides who one is; it never says whether an address is known. An account without a person sees the same frame with what happens next. Below 960 px the halves stand under each other.
 
 **The Inbox** uses the whole content area, with no page bar and no page padding:
-- the conversation list, 340 px;
+- the conversation list, 340 px, with the title, the counts and **Mark all read** on top and underlined tabs;
 - the chat, filling the rest;
 - the details panel, 290 px, on screens 1200 px and wider.
 
@@ -172,9 +172,9 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/handoffs`, `/blockers` | Work between departments, and what stops work; both under Workspace, More in the menu and linked from `/tasks` | the roles of "Tasks and projects" (04 §3) |
 | `/projects`, `/projects/[code]` | Projects (`?brand=`, `?person=` the owner, `?sort=`) with milestones; whoever may change one gets the forms here (step, details, members), for Kiganto AI and Kiganto Tech on its page under `/tech`. A closed project offers Request access (F17) | scoped |
 | `/projects/new` | New project for every department that delivers work, with the five steps of Q-33 ticked | whoever may write a project (04 §3) |
-| `/updates` | My daily update form, with optional time per task or client; team view (TL): submitted, late or missing | all |
+| `/updates` | Daily update: one a day with two times, the reminder and the latest time (both from settings, F10). My form, with optional time per task or client; beside it my open tasks, my last 7 days and, for a Team Lead, who of the team is in today. Team view (TL and above): submitted, late or missing; HR sees the status only | all |
 | `/updates/weekly` | Weekly department summary | TL and above |
-| `/calendar` | Meetings, shoots, interviews; conflicts | all |
+| `/calendar` | A week as cards, one for each day with a meeting or somebody away: time, title, kind, people, Google Meet. A clash is a chip and a sentence; of a meeting the reader may not open it says only that the person is busy (`meeting_conflicts`). The Founder and the Business Head start on every meeting, everybody else on their own | all |
 | `/agency/content` | **Social media**: this month planned against published for each brand, a short form, then the next 10 days as day cards with the next step of each post and what is late on top; month, week, list (`?view=`; a `?day=` without a view opens its month); `/[id]` one post; `/accounts` social accounts; `/checklists` QC checklists | Social, Studio, AM |
 | `/agency/ads` | Today in numbers, a tile for each platform, one line a brand (`?open=<brand>` opens it below: links, accounts, spend of 14 days), then all accounts with the results of a period (`?period=`, `?platform=`, `?brand=`, `?show=`) | Ads, DMH, AM |
 | `/agency/ads/meta`, `/agency/ads/google` | Every account of one platform today, its connection and what to do about it, the way into the platform; `?show=fix`, `sales` or `leads`, `?q=` brand or number | Ads, DMH, AM |
@@ -196,11 +196,13 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/settings` | My notifications, quiet hours, push, keyboard shortcuts on or off | all |
 | `/settings/profile`, `/settings/calendar`, `/settings/access` | To read, for Get started: what the panel has about me and who changes it; whether Google Calendar is connected (the company does that once); my role, units, departments and grants | all |
 | `/people/me` | Goes to my own page in People (`?tab=policies`: to where I acknowledge policies) | all |
-| `/admin/*` | `settings`, `alert-rules`, `role-profiles`, `integrations`, `imports`, `sync-runs`, `audit`, `people-roles` | Admin, Founder, BH; HR opens `role-profiles` and `people-roles` too |
+| `/admin/*` | `settings`, `alert-rules`, `role-profiles`, `integrations`, `imports`, `sync-runs`, `audit`, `people-roles`, `roles` | Admin, Founder, BH; HR opens `role-profiles` and `people-roles` too; `roles` Founder and BH only |
+| `/admin/roles` | Roles and visibility, only read: who sees and does what (the table of 04 §3 in plain words; `matrix.test.ts` fails when the two differ), and a card for each role with what it does, sees and may do, its overview, pages and KPIs | Founder, BH |
+| `/admin/people-roles` | Access mapping: who never signed in, the rules of sign-in, and everybody with email, role, place, manager and status. A person's page changes role, place, manager and last day | Founder, BH, HR change; Admin read |
 | `/admin/people-roles?view=leads` | Who leads what: every unit and department in use, who leads it, the last change, and what is wrong in words (nobody, left, does not fit). `&department=<id>` or `&unit=<id>` opens one: who could lead it, what follows the new lead and what stays with the former one | Founder, BH change; HR, Admin read |
 | `/admin/settings` | Every key of `settings` by subject, read from the database: meaning, a field that fits, limits, what it affects, the last change and earlier ones. A key without words of its own shows under Other, with its description and fields made from its value | Admin, Founder, BH |
 | `/admin/alert-rules` | Every rule: what it watches, whether it runs, on or off, severity, thresholds, a sentence saying who is told and when, open alerts, changes. `?rule=<code>` opens one | Admin, Founder, BH |
-| `/admin/audit` | Read only: who, what, from, to, newest first, 50 on a page. The search (`record`, `person`, `table`, `action`, `from`, `to`, days in India) is in the URL | Admin, Founder, BH |
+| `/admin/audit` | Read only: a table of when, who and what, newest first, 50 on a page; what is the sentence with its first change, and the other fields open under it. The search (`record`, `person`, `table`, `action`, `from`, `to`, days in India) is in the URL | Admin, Founder, BH |
 | `/no-access` | Request access panel (F17) | all |
 
 ## 5. Key components

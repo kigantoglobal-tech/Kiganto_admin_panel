@@ -5,6 +5,7 @@ import {
   FilledNotice,
   useFilled,
 } from "@/app/(app)/brands/_components/Filled";
+import { INPUT as FIELD } from "@/app/(app)/tasks/_components/fieldStyle";
 import { Button } from "@/components/ui/button";
 import { saveWeeklySummary, type FormState } from "../actions";
 import { useTextForm } from "./form-state";
@@ -68,7 +69,7 @@ const DONE_TEXT: Record<NonNullable<FormState["done"]>, string> = {
   saved: "Changes saved. The submission time stays the same.",
 };
 
-const INPUT = "bg-background w-full rounded-lg border px-3 py-2 text-sm";
+const INPUT = `${FIELD} w-full`;
 
 /**
  * A department's weekly summary (docs/02 F10): milestones, deliverables,
@@ -101,7 +102,7 @@ function Fields({ departmentId, weekStart, filled, submitted }: FieldsProps) {
     <form
       {...form}
       aria-label="Weekly summary"
-      className="flex max-w-2xl flex-col gap-4"
+      className="flex flex-col gap-4"
       noValidate
     >
       <input type="hidden" name="department_id" value={departmentId} />

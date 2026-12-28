@@ -120,7 +120,7 @@ admin_panel/                          ← repository root (git init in P0-T02)
         │       ├── studio/  ai/  tech/  billing/  reports/  kpis/[code]/  people/[id]/
         │       ├── hiring/  decisions/  handover/  settings/
         │       │   (people/_components/ holds JoinerSetupPanel, JoinersTable, SetupRequestCard; people/[id]/_components/ the performance reviews)
-        │       └── admin/{settings,alert-rules,role-profiles,integrations,imports,sync-runs,audit,people-roles}/
+        │       └── admin/{settings,alert-rules,role-profiles,integrations,imports,sync-runs,audit,people-roles,roles}/
         │           each route: page.tsx (server), _components/*.tsx, actions.ts, queries.ts
         ├── components/
         │   ├── ui/                   🔒-ish: shadcn generated; change via `pnpm dlx shadcn add`

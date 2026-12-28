@@ -1,8 +1,10 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { axeFindings } from "@/app/(app)/admin/axe-testing";
 import { meFor } from "@/components/layout/testing";
 import type { MeetingRow } from "../_lib/data";
 import { meetNote, toRow, viewsFor } from "../_lib/data";
+import type { Conflict } from "../_lib/schema";
 import { MeetingForm } from "./MeetingForm";
 import { GoogleNotice, WeekAgenda } from "./WeekAgenda";
 
@@ -15,9 +17,9 @@ vi.mock("../actions", () => ({ saveMeeting: vi.fn() }));
 vi.mock("@/app/(app)/blockers/actions", () => ({}));
 vi.mock("@/lib/auth/require-me", () => ({ requireMe: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
-vi.mock("@/components/threads/ThreadBadge", () => ({
-  ThreadBadge: ({ label }: { label: string }) => (
-    <button type="button" aria-label={`Remarks on ${label}`} />
+vi.mock("@/components/home/RemarkButton", () => ({
+  RemarkButton: ({ label }: { label: string }) => (
+    <button type="button">Remark, {label}</button>
   ),
 }));
 afterEach(() => {
@@ -46,6 +48,7 @@ const M: MeetingRow = {
 const agenda = (
   m: Partial<MeetingRow>,
   status = OFF as typeof OFF | typeof ON,
+  busy: Conflict[] = [],
 ) =>
   render(
     <WeekAgenda
@@ -54,6 +57,7 @@ const agenda = (
       rows={[{ ...M, ...m }]}
       alerts={new Map()}
       status={status}
+      busy={busy}
     />,
   );
 
@@ -108,20 +112,94 @@ describe("who is away (P4-T06)", () => {
 describe("WeekAgenda", () => {
   it("puts a meeting on its India day, with its remarks", () => {
     agenda({});
-    const day = screen.getByRole("region", { name: /5 Jan.*today/ });
+    const day = screen.getByRole("region", { name: /5 Jan.*Today/ });
     expect(within(day).getByText("Demo Foods review")).toBeVisible();
     expect(
-      within(day).getByRole("button", { name: "Remarks on Demo Foods review" }),
+      within(day).getByRole("button", { name: "Remark, Demo Foods review" }),
     ).toBeVisible();
-    expect(screen.getAllByText("No meetings")).toHaveLength(6);
+    expect(screen.getAllByRole("region")).toHaveLength(1);
+    expect(
+      screen.getByText(
+        "Nothing on Mon 4 Jan, Wed 6 Jan, Thu 7 Jan, Fri 8 Jan, Sat 9 Jan, Sun 10 Jan.",
+      ),
+    ).toBeVisible();
   });
 
-  it("no link without Google: says why instead", () => {
+  it("no link without Google; a refusal of Google is said in the card", () => {
     agenda({});
     expect(screen.queryByRole("link", { name: /Google Meet/ })).toBeNull();
+    cleanup();
+    agenda({ gcal_error: "http_400" }, ON);
+    expect(screen.getByText(/did not accept this meeting/)).toBeVisible();
+  });
+
+  it("names four people, the organiser first, and counts the rest", () => {
+    const on = (id: string, name: string | null) => ({
+      id: `mp-${id}`,
+      person: name ? { id, name } : null,
+      response: "accepted" as const,
+      required: true,
+    });
+    agenda({
+      participants: [
+        on("p2", "Asha T."),
+        on("p1", "Harish T."),
+        on("p3", "Lokesh T."),
+        on("p4", "Mina T."),
+        on("p5", "Omar T."),
+        on("g1", null),
+      ],
+    });
     expect(
-      screen.getByText("No Meet link: Google Calendar is not connected"),
+      screen.getByText(
+        "Until 1:30 am · Client call · Demo Foods · Harish T. (organiser), Asha T., Lokesh T., Mina T., +2 more",
+      ),
     ).toBeVisible();
+  });
+
+  it("a clash names the other meeting only when the database gave its title", async () => {
+    const p = (id: string, name: string, over = {}) => ({
+      id: `mp-${id}`,
+      person: { id, name },
+      response: "accepted" as const,
+      required: true,
+      ...over,
+    });
+    const at = (person_id: string, meeting_id: string | null, over = {}) => ({
+      person_id,
+      busy_from: "2027-01-04T19:30:00Z",
+      busy_to: "2027-01-04T20:30:00Z",
+      meeting_id,
+      title: meeting_id ? "Follow-up" : null,
+      ...over,
+    });
+    const participants = [
+      p("p1", "Harish T."),
+      p("p2", "Asha T."),
+      p("p3", "Lokesh T.", { response: "declined" }),
+      p("p4", "Mina T.", { required: false }),
+    ];
+    const { container } = agenda({ participants }, OFF, [
+      at("p1", M.id, { title: M.title }), // the meeting itself
+      at("p1", "m2"),
+      at("p2", "m2"),
+      at("p2", null),
+      at("p3", "m2"),
+      at("p4", "m2"),
+      // Starts when this one ends.
+      at("p1", "m3", { title: "Next", busy_from: M.ends_at }),
+    ]);
+    expect(screen.getByText("Clash")).toBeVisible();
+    expect(await axeFindings(container)).toEqual([]);
+    expect(
+      [...container.querySelectorAll("[data-clash]")].map((e) => e.textContent),
+    ).toEqual([
+      "Harish T., Asha T. also in “Follow-up” at 1:00 am",
+      "Asha T. also busy with something else at this time",
+    ]);
+    cleanup();
+    agenda({ participants, status: "cancelled" }, OFF, [at("p1", "m2")]);
+    expect(screen.queryByText("Clash")).toBeNull();
   });
 
   it("links only to a Google Meet address", () => {

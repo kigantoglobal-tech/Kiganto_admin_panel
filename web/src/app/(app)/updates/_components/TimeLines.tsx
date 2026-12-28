@@ -2,6 +2,7 @@
 
 import { Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
 import { Button } from "@/components/ui/button";
 import {
   dayTotal,
@@ -14,7 +15,7 @@ import {
   toDrafts,
 } from "../_lib/lines";
 
-const FIELD = "bg-background h-10 w-full rounded-lg border px-3 text-sm";
+const FIELD = `${INPUT} w-full`;
 
 /**
  * The optional time lines of my daily update: a task or a client, and the

@@ -183,10 +183,10 @@ describe("what is not known is never 0 (G-10)", () => {
 describe("exact numbers", () => {
   it("cuts ROAS, so 1.999 does not look like 2.00", () => {
     expect(roasText(roas(sums({ spend: 1000000, revenue: 1999900 })))).toBe(
-      "1.99",
+      "1.99×",
     );
     expect(roasText(roas(sums({ spend: 1000000, revenue: 1150000 })))).toBe(
-      "1.15",
+      "1.15×",
     );
   });
 

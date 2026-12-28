@@ -176,7 +176,9 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/updates/weekly` | Weekly department summary | TL and above |
 | `/calendar` | Meetings, shoots, interviews; conflicts | all |
 | `/agency/content` | Content calendar with QC: month, week, list; `/[id]` one post; `/accounts` social accounts; `/checklists` QC checklists | Social, Studio, AM |
-| `/agency/ads` | Ad accounts: today's spend against cap, pacing, ROAS, alerts; change log; tracking checks | Ads, DMH, AM |
+| `/agency/ads` | Today in numbers, a tile for each platform, one line a brand (`?open=<brand>` opens it below: links, accounts, spend of 14 days), then all accounts with the results of a period (`?period=`, `?platform=`, `?brand=`, `?show=`) | Ads, DMH, AM |
+| `/agency/ads/meta`, `/agency/ads/google` | Every account of one platform today, its connection and what to do about it, the way into the platform; `?show=fix`, `sales` or `leads`, `?q=` brand or number | Ads, DMH, AM |
+| `/agency/ads/[id]` | One account: limits, spend of 14 days, ads with **Ask Studio to replace**, results by period, campaigns, change log, tracking checks, settings | Ads, DMH, AM |
 | `/agency/seo` | Sites, keywords, issues | SEO |
 | `/agency/influencers` | Creators, campaigns (`?tab=campaigns&brand=<id>` one brand's) | Influencer |
 | `/studio` | Production board by stage and category | Studio, AM, DMH |

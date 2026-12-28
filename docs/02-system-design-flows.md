@@ -295,7 +295,11 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - Once it was read, its platform, number and time zone stay. An account that is no longer used is archived, not deleted: it is not read any more, raises no alerts, and keeps its figures. Brought back, it is read again from 35 days back, and shows no sums until that is done.
   - Caps, budget and targets are in rupees. An account in another currency has none, and its money is not shown.
   - **Monthly budget:** the account's own; when it is empty, the platform's share of the brand's approved budget plan of the month (F23, channel "Meta" or "Google"), as long as the brand has one account there.
-- **Pages:** `/agency/ads`, `/agency/ads/[id]` and the brand's Ads tab: today against the cap, the month against its pace, yesterday, the last 7 and 30 days and the month.
+- **Pages:** `/agency/ads`, `/agency/ads/meta` and `/agency/ads/google`, `/agency/ads/[id]` and the brand's Ads tab: today against the cap, the month against its pace, yesterday, the last 7 and 30 days and the month.
+  - **Today:** one line a brand, or an account on the page of a platform. An account counts only when it is connected and was read in the last 3 hours; the others are counted out in words. Spend is added over both platforms, results and ratios stand beside each other. "Near cap" and "Over cap" follow the limits of `ad_spend_cap`; "Low ROAS" is a sales account under its floor over the last 7 whole days, because the sales of today are counted late.
+  - **Spend, last 14 days**, of an account or of a brand's accounts together, with today so far and the cap. A day that was not read for every account is a gap.
+  - Results by hour and by place are not read yet; the page says so.
+  - An account that is not connected says what to do. The panel cannot reconnect one; a payment problem leads to the brand's client issues.
   - Ratios are sum over sum. Platforms and currencies are never added together. ROAS and cost per purchase count sales accounts only, cost per lead the lead accounts.
   - A period counts whole days in the account's own time zone. When a day of it was not read, there is no sum, and the page says why (G-10).
 - **Sync:**
@@ -304,7 +308,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - **Cap protection:** `ad_spend_cap` fires at 85% and 100% of the daily cap. The panel **does not pause campaigns by itself** in phase 3; it shows a direct link to the campaign in Ads Manager. Automatic pause is a phase 6 option (Q-25).
 - **Change log:** every optimisation is recorded with what, why, the expected effect, and the result after 3 to 7 days. Only the person who recorded a change can correct it; everyone who works on the account can add the result.
 - **Tracking QA:** a weekly check of pixel, CAPI and events on priority campaigns: who checked when, what works, and when the next one is due (7 days later). The Team Lead marks the priority campaigns.
-- **Creative fatigue:** computed from 7-day frequency and the week-on-week CTR change, and sent as a replacement brief to Studio (F9).
+- **Creative fatigue:** computed from 7-day frequency and the week-on-week CTR change, and sent as a replacement brief to Studio (F9): **Ask Studio to replace** in the row of the tired ad, with the day it is needed by. The row then says when Studio was asked. Heads ask in the name of Performance ads, everybody else in that of their own department.
 - **Alerts:** `ad_spend_cap`, `roas_below_floor`, `budget_pacing_off`, `ad_account_disconnected`, `creative_fatigue`, `tracking_check_due`, `integration_stale`.
 - **KPIs:** ADS-01 to ADS-07.
 - **API notes:**

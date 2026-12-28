@@ -363,11 +363,7 @@ async function deeper(page: Page, folder: string, menu: readonly string[]) {
   for (const [from, name, selector] of [
     [tasks, "task-open", 'main a[href^="/tasks/KG-"]'],
     ["/sales", "deal-open", 'main a[href^="/sales/OPP-"]'],
-    [
-      "/agency/ads",
-      "ads-brand",
-      'main a[href^="/agency/ads/"]:not([href*="/new"])',
-    ],
+    ["/agency/ads", "ads-brand", '#ads-brand a[href^="/agency/ads/"]'],
     ["/hiring", "role-open", 'main a[href^="/hiring/"]:not([href*="/new"])'],
     [
       "/projects",
@@ -385,12 +381,7 @@ async function deeper(page: Page, folder: string, menu: readonly string[]) {
   }
   if (menu.includes("/agency/ads"))
     for (const platform of ["meta", "google"])
-      await page1440(
-        page,
-        folder,
-        `/agency/ads?platform=${platform}`,
-        platform,
-      );
+      await page1440(page, folder, `/agency/ads/${platform}`, platform);
   if (["founder", "business-head", "hr"].includes(folder)) {
     await page1440(page, folder, "/people?tab=joiners", "joiners");
     await attempt(folder, "new-joiner-1440", async () => {

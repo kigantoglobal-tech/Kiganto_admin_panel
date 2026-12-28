@@ -6,7 +6,7 @@ Read [For everyone](everyone.md) first. You run Kiganto Agency: Social media, Pe
 
 ## Every day
 
-**1. Money first.** **Performance ads**, **With an open alert**. The panel never stops a campaign: **Open in Ads Manager**, act there, then **Record a change**.
+**1. Money first.** **Performance ads**: the red box on top and the **Status** of each brand. **Meta Ads** and **Google Ads**, **Needs fixing**, show the accounts that are not connected. The panel never stops a campaign: **Open in Ads Manager**, act there, then **Record a change**.
 
 **2. Decide what waits.** The box **Waiting for my decision**: budget plans, access, work to review.
 

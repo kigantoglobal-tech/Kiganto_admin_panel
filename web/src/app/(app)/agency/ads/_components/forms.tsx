@@ -15,8 +15,9 @@ import {
   INPUT,
   type Option,
 } from "@/app/(app)/tasks/_components/BlockerForms";
+import { FormGrid } from "@/components/data/FormCard";
 import { FormSelect } from "@/components/forms/FormSelect";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { enumLabel, ENUM_VALUES } from "@/lib/enums";
 import { toRupeesString } from "@/lib/format";
 import { keepTyped } from "@/lib/keep-typed";
@@ -26,6 +27,7 @@ import {
   addAccount,
   addChange,
   addCheck,
+  askStudio,
   saveCampaign,
   saveChange,
   saveDetails,
@@ -179,13 +181,21 @@ const MONEY = [
   ["cpa_target", "Target cost per purchase (₹)", undefined],
 ] as const;
 
-/** Caps, budget, targets, objective and owner: the Team Lead's and the Digital Marketing Head's. */
+/** The names in the first part of the limits, which stands open; the rest is behind "More limits". */
+const FIRST = ["daily_cap", "monthly_budget", "roas_floor"];
+
+/**
+ * Caps, budget, targets, objective and owner: the Team Lead's and the Digital
+ * Marketing Head's. On the account's page (`folded`) the cap, the budget and
+ * the floor stand open, as they change most (P:1335).
+ */
 function LimitFields({
   id,
   owners,
   start,
   errors,
   rupees = true,
+  folded = false,
 }: {
   id: string;
   /** null: chosen later, on the account's own page. */
@@ -194,84 +204,118 @@ function LimitFields({
   errors: Fields;
   /** Rupee limits are for accounts in rupees; the stored ones go back unchanged. */
   rupees?: boolean;
+  folded?: boolean;
 }) {
+  const money = (some: typeof MONEY | readonly (typeof MONEY)[number][]) =>
+    some.map(([name, label, hint]) =>
+      rupees ? (
+        <Field
+          key={name}
+          id={`${id}-${name}`}
+          label={label}
+          hint={hint}
+          error={errors[name]}
+        >
+          <input
+            id={`${id}-${name}`}
+            name={name}
+            inputMode="decimal"
+            autoComplete="off"
+            defaultValue={start[name]}
+            className={WIDE}
+          />
+        </Field>
+      ) : (
+        <input key={name} type="hidden" name={name} value={start[name]} />
+      ),
+    );
+  const objective = (
+    <Field
+      id={`${id}-objective`}
+      label="Main objective"
+      hint="ROAS is judged for sales accounts only."
+      error={errors.objective}
+    >
+      <FormSelect
+        id={`${id}-objective`}
+        name="objective"
+        defaultValue={start.objective ?? ""}
+        className={WIDE}
+      >
+        <Options of={OBJECTIVES} none="Not set" />
+      </FormSelect>
+    </Field>
+  );
+  const owner = owners ? (
+    <Field
+      id={`${id}-owner`}
+      label="Ads owner"
+      hint="Gets the alerts of this account. Only people on the brand are listed."
+      error={errors.owner_id}
+    >
+      <FormSelect
+        id={`${id}-owner`}
+        name="owner_id"
+        defaultValue={start.owner_id ?? ""}
+        className={WIDE}
+      >
+        <Options of={owners} none="Nobody: the Team Lead gets them" />
+      </FormSelect>
+    </Field>
+  ) : null;
+  const floor = (
+    <Field
+      id={`${id}-floor`}
+      label="ROAS floor"
+      hint="An alert is raised under it. Empty means 2.0."
+      error={errors.roas_floor}
+    >
+      <input
+        id={`${id}-floor`}
+        name="roas_floor"
+        inputMode="decimal"
+        autoComplete="off"
+        defaultValue={start.roas_floor}
+        className={WIDE}
+      />
+    </Field>
+  );
+  const noMoney = rupees ? null : (
+    <p className="text-muted-foreground text-sm">
+      Caps, budgets and cost targets are in rupees, so this account has none.
+    </p>
+  );
+  if (!folded)
+    return (
+      <>
+        {objective}
+        {owner}
+        {money(MONEY)}
+        {noMoney}
+        {floor}
+      </>
+    );
+  const first = MONEY.filter(([name]) => FIRST.includes(name));
+  const rest = MONEY.filter(([name]) => !FIRST.includes(name));
+  // A refused field may not be hidden.
+  const refused = Object.keys(errors).some((name) => !FIRST.includes(name));
   return (
     <>
-      <Field
-        id={`${id}-objective`}
-        label="Main objective"
-        hint="ROAS is judged for sales accounts only."
-        error={errors.objective}
-      >
-        <FormSelect
-          id={`${id}-objective`}
-          name="objective"
-          defaultValue={start.objective ?? ""}
-          className={WIDE}
-        >
-          <Options of={OBJECTIVES} none="Not set" />
-        </FormSelect>
-      </Field>
-      {owners ? (
-        <Field
-          id={`${id}-owner`}
-          label="Ads owner"
-          hint="Gets the alerts of this account. Only people on the brand are listed."
-          error={errors.owner_id}
-        >
-          <FormSelect
-            id={`${id}-owner`}
-            name="owner_id"
-            defaultValue={start.owner_id ?? ""}
-            className={WIDE}
-          >
-            <Options of={owners} none="Nobody: the Team Lead gets them" />
-          </FormSelect>
-        </Field>
-      ) : null}
-      {MONEY.map(([name, label, hint]) =>
-        rupees ? (
-          <Field
-            key={name}
-            id={`${id}-${name}`}
-            label={label}
-            hint={hint}
-            error={errors[name]}
-          >
-            <input
-              id={`${id}-${name}`}
-              name={name}
-              inputMode="decimal"
-              autoComplete="off"
-              defaultValue={start[name]}
-              className={WIDE}
-            />
-          </Field>
-        ) : (
-          <input key={name} type="hidden" name={name} value={start[name]} />
-        ),
-      )}
-      {rupees ? null : (
-        <p className="text-muted-foreground text-sm">
-          Caps, budgets and cost targets are in rupees, so this account has
-          none.
-        </p>
-      )}
-      <Field
-        id={`${id}-floor`}
-        label="ROAS floor"
-        hint="An alert is raised under it. Empty means 2.0."
-        error={errors.roas_floor}
-      >
-        <input
-          id={`${id}-floor`}
-          name="roas_floor"
-          inputMode="decimal"
-          autoComplete="off"
-          defaultValue={start.roas_floor}
-          className={WIDE}
-        />
-      </Field>
+      {noMoney}
+      <FormGrid>
+        {money(first)}
+        {floor}
+      </FormGrid>
+      <details open={refused || undefined} className="text-sm">
+        <summary className="text-link w-fit cursor-pointer rounded py-0.5 font-medium">
+          Objective, owner and cost targets
+        </summary>
+        <FormGrid className="mt-3">
+          {objective}
+          {owner}
+          {money(rest)}
+        </FormGrid>
+      </details>
     </>
   );
 }
@@ -426,11 +470,12 @@ function LimitsFields({
     <form
       action={action}
       aria-label="Change the cap, budget and targets"
-      className={FORM}
+      className="flex flex-col gap-4"
     >
       <Seen id={start.id} seen={start.version} />
       <LimitFields
         id="limits"
+        folded
         owners={owners}
         rupees={start.currency === "INR"}
         start={
@@ -656,6 +701,65 @@ function StudioLinkFields({
       </Field>
       <Save filled={filled} state={state} pending={pending} label="Save link" />
     </form>
+  );
+}
+
+/**
+ * Asks Studio to replace a tired ad (P:1344), as a handoff that names it. The
+ * day is the person's to say: a handoff has an agreed date. When it is sent,
+ * the form goes and the row says when Studio was asked.
+ */
+export function AskStudioForm({
+  ad,
+  today,
+}: {
+  ad: { id: string; brand_id: string; label: string };
+  today: string;
+}) {
+  const [state, action, pending] = useAnnouncedAction(
+    askStudio,
+    `Studio is asked to replace ${ad.label}. The handoff's remarks are the place for the brief.`,
+  );
+  const id = `ask-${ad.id}`;
+  return (
+    <details>
+      <summary
+        className={buttonVariants({
+          variant: "outline",
+          size: "sm",
+          className:
+            "cursor-pointer list-none [&::-webkit-details-marker]:hidden",
+        })}
+      >
+        Ask Studio to replace
+        <span className="sr-only">: {ad.label}</span>
+      </summary>
+      <form
+        action={action}
+        aria-label={`Ask Studio to replace ${ad.label}`}
+        className="mt-3 flex w-52 max-w-full flex-col gap-3 text-left whitespace-normal"
+      >
+        <input type="hidden" name="ad_creative_id" value={ad.id} />
+        <input type="hidden" name="brand_id" value={ad.brand_id} />
+        <Field id={id} label="Needed by" error={state.fields?.due_on}>
+          <input
+            id={id}
+            type="date"
+            name="due_on"
+            min={today}
+            required
+            defaultValue={state.values?.due_on}
+            className={WIDE}
+          />
+        </Field>
+        <FormMessage state={state} />
+        <div>
+          <Button type="submit" size="sm" disabled={pending}>
+            {pending ? "Sending" : "Send to Studio"}
+          </Button>
+        </div>
+      </form>
+    </details>
   );
 }
 

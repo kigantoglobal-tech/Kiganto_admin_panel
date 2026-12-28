@@ -79,8 +79,6 @@ export type NavIcon =
  * internal-links.test.ts fails while a page is there and its line is too.
  */
 export const STILL_TO_COME: readonly string[] = [
-  "/agency/ads/meta",
-  "/agency/ads/google",
   "/admin/roles",
 ];
 

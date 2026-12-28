@@ -154,7 +154,14 @@ describe("Sidebar", () => {
       within(parts)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Social media", "Performance ads", "SEO", "Influencers"]);
+    ).toEqual([
+      "Social media",
+      "Performance ads",
+      "Meta Ads",
+      "Google Ads",
+      "SEO",
+      "Influencers",
+    ]);
     expect(nav.getByRole("link", { name: "SEO" })).toHaveAttribute(
       "aria-current",
       "page",

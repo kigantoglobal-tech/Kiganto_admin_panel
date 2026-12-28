@@ -131,7 +131,7 @@ E("notif_priority", "low normal high critical")
 E("alert_state", "open acknowledged snoozed resolved auto_resolved")
 E("access_status", "pending approved declined expired revoked withdrawn")
 E("scope_type", "unit department brand project")
-E("provider", "meta google_ads ga4 search_console google_calendar google_drive google_sheets gmail whatsapp youtube linkedin kiganto_crm finance_invoice resend web_push")
+E("provider", "meta google_ads ga4 search_console google_calendar google_drive google_sheets gmail whatsapp youtube linkedin kiganto_crm finance_invoice resend web_push brevo")
 E("run_status", "running ok partial failed")
 E("delivery_state", "waiting sending sent skipped failed provider_off",
   "One channel of one notification (dispatch, P1-T12). Empty until dispatch decides; waiting = a retry is due at *_next_at; provider_off = it was due while that channel had no live provider, so it was never sent and never will be.")
@@ -1247,7 +1247,7 @@ attempts: int req def:0 @sys -- Tries so far
 next_at: timestamptz @sys -- Earliest next look, or until when the run that is sending holds it
 address_key: text @sys -- SHA-256 of the address or number it goes to, so that one address gets a report once
 detail: text @sys -- Why it was skipped or failed; a short code, never personal data
-provider: text @sys -- The service that took it: gmail, resend or whatsapp_cloud
+provider: text @sys -- The service that took it: brevo, gmail, resend or whatsapp_cloud
 message_key: text @sys -- SHA-256 of WhatsApp's message id (the id itself holds the number), to match its delivery status
 sent_at: timestamptz @sys -- Handed to the service
 delivered_at: timestamptz @sys -- WhatsApp says it arrived
@@ -2242,7 +2242,7 @@ A("budget_pacing_off","Performance ads","Budget pacing off","Month-to-date spend
 A("ad_account_disconnected","Performance ads","Ad account disconnected","connection_status is token_expired, access_removed, payment_issue or disconnected.","Ads owner and Portal Admin","Digital Marketing Head","high","On sync","Status back to connected.","ad_accounts.connection_status")
 A("creative_fatigue","Performance ads","Creative fatigued","Frequency above 3.5 in 7 days and CTR down more than 30% week on week.","Ads owner","Performance Ads Team Lead. Studio gets the replacement brief as a handoff.","low","Daily 08:00","Ad paused or replaced.","ad_creatives.fatigued ad_creatives.status")
 A("tracking_check_due","Performance ads","Tracking check due","An account with a priority campaign that is running has had no tracking check for 7 days.","Ads owner","Performance Ads Team Lead","medium","Daily 08:00","A tracking check is recorded, or no priority campaign is running.","tracking_checks.checked_on ad_campaigns.priority ad_campaigns.status",{"days":7})
-A("integration_stale","Platform","Data out of date","Hourly sources older than 3 hours, daily sources older than 30 hours.","Portal Admin","Digital Marketing Head for ads data.","high","Every 15 min","A successful sync.","sync_runs.finished_at sync_runs.status ad_accounts.last_synced_at")
+A("integration_stale","Platform","Data out of date","Hourly sources older than 3 hours, daily sources older than 30 hours. Also when email stops: its service refuses us, the plan's daily limit is used up, or a colleague's address does not take email.","Portal Admin","Digital Marketing Head for ads data.","high","Every 15 min","A successful sync.","sync_runs.finished_at sync_runs.status ad_accounts.last_synced_at")
 A("posts_behind_plan","Social media","Posts behind plan","Per account and month: posts that went out below those planned until yesterday by 2 or more. Planned: the calendar, or the monthly plan since the account was entered if that is higher. The month before counts for 7 more days.","Social owner","Social Team Lead after 1 day; Digital Marketing Head after 3.","medium","Daily 10:00","Back on plan.","content_items.status content_items.planned_publish_at content_items.published_at social_accounts.posts_per_month_target",{"gap":2})
 A("qc_skipped","Social media","Published without QC","A post is live, scheduled or published without a passed QC.","Social Team Lead","Digital Marketing Head after 1 day","high","On change","QC recorded after the fact with a reason.","content_items.qc_passed_at content_items.status content_items.published_at")
 A("client_report_not_sent","Insight","Client report not sent","Daily report not sent 15 minutes after due_at, or monthly report past due.","Account Manager","Digital Marketing Head","high","Every 15 min","Sent.","client_reports.due_at client_reports.sent_at")

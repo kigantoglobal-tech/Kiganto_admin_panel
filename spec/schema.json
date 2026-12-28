@@ -733,7 +733,8 @@
     "kiganto_crm",
     "finance_invoice",
     "resend",
-    "web_push"
+    "web_push",
+    "brevo"
    ],
    "note": ""
   },
@@ -20809,7 +20810,7 @@
      "by": [
       "sys"
      ],
-     "desc": "The service that took it: gmail, resend or whatsapp_cloud",
+     "desc": "The service that took it: brevo, gmail, resend or whatsapp_cloud",
      "imp": false,
      "pii": false
     },

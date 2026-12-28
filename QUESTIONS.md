@@ -98,7 +98,7 @@ Answer under **Answer:** for each question. A short line is enough. Where a ques
 
 **Answer:** B, Gmail API, from `admin@kigantoglobal.com` (user, 2026-12-23: the mailbox is created; the Google OAuth verification step is still in progress). Recorded by the coordinator from the user's message, which spelled the domain `kantglobal.com`; the user confirmed `admin@kigantoglobal.com` for notifications on 2026-12-24. Still open: the Gmail refresh token (Google OAuth Playground step), needed only before real email is switched on; until then email stays off or mocked.
 
-**Changed (user, 28 Dec 2026):** email goes out through **Brevo** instead of the Gmail API. The user says the Google side is done (OAuth clients for sign-in, local and staging, and the mail client with its Playground step); the Gmail way stays in the code as a second choice. Needed for Brevo: an account, the sender address and the DNS records of the domain, and an API key, which goes only into the Edge Function secrets.
+**Changed (user, 28 Dec 2026):** email goes out through **Brevo** instead of the Gmail API. The user says the Google side is done (OAuth clients for sign-in, local and staging, and the mail client with its Playground step); the Gmail way stays in the code as a second choice. Needed for Brevo: an account, the sender address and the DNS records of the domain, and an API key, which goes only into the Edge Function secrets. Built (P5-BREVO); the steps are in docs/12, part 11. **Still open for the user:** the plan (the free one sends 300 emails a day and writes "Sent with Brevo" under each, also under clients' reports), and whether clients' reports come from the same address.
 
 ### Q-04 Account owners
 

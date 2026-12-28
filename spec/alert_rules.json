@@ -532,7 +532,7 @@
   "code": "integration_stale",
   "module": "Platform",
   "name": "Data out of date",
-  "condition": "Hourly sources older than 3 hours, daily sources older than 30 hours.",
+  "condition": "Hourly sources older than 3 hours, daily sources older than 30 hours. Also when email stops: its service refuses us, the plan's daily limit is used up, or a colleague's address does not take email.",
   "first_to": "Portal Admin",
   "escalation": "Digital Marketing Head for ads data.",
   "severity": "high",

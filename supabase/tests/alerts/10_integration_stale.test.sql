@@ -96,7 +96,7 @@ insert into public.sync_runs (provider, job, connection_id, status, started_at, 
   ('meta', 't.meta.daily', 'c3020000-0000-4000-8000-000000000001', 'partial', pg_temp.t(61), pg_temp.t(61));
 select pg_temp.run(61);
 select is((select string_agg(distinct state || ' ' || resolution_note, ', ') from public.alerts
-           where dedupe_key like 'integration_stale:c3020000-0000-4000-8000-000000000001%'), 'auto_resolved Cleared: the data is up to date, or the connection was changed or taken off.', 'both alerts clear when every job works');
+           where dedupe_key like 'integration_stale:c3020000-0000-4000-8000-000000000001%'), 'auto_resolved Cleared: the data is up to date and email arrives, or the connection was changed or taken off.', 'both alerts clear when every job works');
 
 -- One ad account that is not being read while the others are.
 insert into public.ad_accounts (id, brand_id, platform, external_id, connection_status, last_synced_at, created_at)

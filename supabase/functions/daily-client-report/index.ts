@@ -15,7 +15,7 @@ import { type ClaimedReport, handle, whatsAppLine } from "./handler.ts";
 const env = (name: string) => Deno.env.get(name);
 const url = env("SUPABASE_URL") ?? "";
 const serviceKey = env("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-const { email } = channelsFromEnv(env, fetch);
+const { email, emailDailyLimit } = channelsFromEnv(env, fetch);
 
 Deno.serve((req) => {
   if (!url || !serviceKey) {
@@ -31,7 +31,11 @@ Deno.serve((req) => {
     whatsapp: liveFromEnv(env) ? whatsAppLine(createSyncStore(db as unknown as RpcClient), fetch) : null,
     // Not repeated on failure: a lost answer leaves its messages held until the lease ends, then given up.
     claim: async (channels, limit) => {
-      const { data, error } = await db.rpc("client_report_claim", { p_channels: channels, p_limit: limit })
+      const { data, error } = await db.rpc("client_report_claim", {
+        p_channels: channels,
+        p_limit: limit,
+        p_email_daily: emailDailyLimit,
+      })
         .abortSignal(AbortSignal.timeout(15_000));
       if (error) throw new Error(`client_report_claim failed (${error.code ?? "?"})`);
       return (Array.isArray(data) ? data : []) as ClaimedReport[];

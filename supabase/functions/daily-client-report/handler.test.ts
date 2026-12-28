@@ -158,11 +158,13 @@ Deno.test("a message nobody answered for is not tried again, except where the se
   assertEquals([busy.results[0].retry, busy.results[0].detail], [true, "http_429"]);
 });
 
-Deno.test("a gateway's 502 or 504 is no answer, except with Resend", async () => {
+Deno.test("a gateway's 502 or 504 is no answer, except with Resend (Brevo was asked twice by then)", async () => {
   for (const [name, status, retry, detail] of [
     ["gmail", 502, false, "no_answer"],
     ["gmail", 504, false, "no_answer"],
     ["gmail", 503, true, "http_503"],
+    ["brevo", 502, false, "no_answer"],
+    ["brevo", 503, true, "http_503"],
     ["resend", 502, true, "http_502"],
     ["resend", 504, true, "http_504"],
   ] as const) {

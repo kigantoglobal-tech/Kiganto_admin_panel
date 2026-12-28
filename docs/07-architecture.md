@@ -15,7 +15,7 @@
 | UI | Tailwind CSS, **shadcn/ui** (Radix primitives), zod, lucide icons, Recharts | Accessible components we own the code of; dense tables |
 | Data access | `@supabase/ssr` (cookie sessions), generated TypeScript types (`supabase gen types`) | Type-safe queries; RLS applies because every query runs as the user |
 | PWA and push | Web App Manifest, service worker, Web Push (VAPID) | Install on phones, push notifications |
-| Email | Resend **or** Gmail API from a Workspace sender (Q-03) | Transactional emails and digest |
+| Email | **Brevo** (Q-03); Gmail API or Resend stay possible | Transactional emails and digest |
 | WhatsApp | WhatsApp Business **Cloud API** (Meta), utility templates | Critical alerts to staff and daily reports to opted-in client contacts |
 | Monitoring | Sentry (web and edge), Supabase logs, a `sync_runs` dashboard in the panel | Errors and failed syncs visible to Portal Admin |
 | Tests | Vitest (units), **pgTAP** (RLS, rules, KPIs), Playwright (end-to-end) | RLS and alerts are where bugs hurt most |
@@ -46,7 +46,7 @@ flowchart TB
     GA[GA4 Data API, Search Console]
     GC[Google Calendar / Meet, Drive]
     WA[WhatsApp Cloud API]
-    MAIL[Resend or Gmail API]
+    MAIL[Brevo]
     CRM[Kiganto CRM + Finance Invoice]
     YT[YouTube, LinkedIn]
   end
@@ -192,7 +192,7 @@ Prices change. Check each vendor's page before committing (Q-31).
 | Docker Desktop | Personal (free) | 0 | Free under 250 employees and US$10 million revenue; above either, a paid plan |
 | Web host, staging | Netlify Free | 0 | Company use allowed. 300 credits a month, 15 per publish; the site pauses when they run out, until the next month (docs/11) |
 | Web host, production | not chosen (P5-T06) | paid | Vercel Pro (per seat; Vercel Hobby is not for commercial use) or a paid Netlify plan (Pro is US$20 a month, 25 Dec 2026). Check both price pages then |
-| Email | Resend, or Gmail API on Workspace | 0 to 20 | Depends on volume (digest × people per day) |
+| Email | Brevo: free up to 300 a day, with its name under each email; paid before clients get reports | see Brevo's price page | Depends on volume (digest × people per day) |
 | WhatsApp Cloud API | per message | variable | Utility template rates for India on Meta's rate card |
 | Sentry | Team, or the free Developer plan | 0 to 26 | |
 | Google Ads API, Meta API, GA4, GSC, Calendar | free | 0 | Google Ads access level on the Cloud project; Basic needs an application (Q-23) |
@@ -207,7 +207,7 @@ Only the free accounts in the first three rows are needed to start (gate G-0). T
 | GitHub organisation and repository | Founder or IT | Code, CI | **P0**, Free. Public for now. GitHub Team only if it becomes private; it then loses the approval before a deploy (§11) |
 | Supabase organisation, project `kiganto-os-staging` | Founder or IT | Database, auth, functions | **P0**, Free plan (below) |
 | Google Cloud project, Internal consent screen, sign-in clients for local and staging | Workspace super admin (Q-02) | Google sign-in; later Ads API access, Calendar, GA4, GSC | **P0** |
-| Email sender (Resend and 3 DNS records, or the Gmail API) | IT | Notification email | P1-T12, week 2 to 3 (Q-03) |
+| Brevo account, sender and DNS records of the domain | IT | Notification email, client reports | before go-live (Q-03, docs/12 part 11) |
 | Netlify account and staging project | Founder or IT | Hosting staging | P1-T27, Free plan (docs/11 step 2) |
 | Production web host account | Founder or IT | Hosting production | P5-T06, before go-live; separate from the staging account |
 | Google Ads manager account (MCC), API Basic access | Ads lead | Client account access | Apply by week 4; used in P3 (Q-23) |

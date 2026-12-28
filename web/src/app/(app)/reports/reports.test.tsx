@@ -271,6 +271,21 @@ describe("/reports/[id]", () => {
       deliveries,
     });
     expect(screen.getByText("WhatsApp cannot reach this number")).toBeTruthy();
+    cleanup();
+    await page({
+      status: "sent",
+      sent_at: "2026-12-04T05:00:00Z",
+      summary: "x",
+      deliveries: [
+        deliveries[0],
+        { ...deliveries[1], channel: "email", detail: "bounced" },
+      ],
+    });
+    expect(
+      screen.getByText(
+        "The email came back: this address does not exist or refuses it",
+      ),
+    ).toBeTruthy();
     expect(button("Send to those who do not have it")).toBeTruthy();
     expect(button("Correct this report")).toBeTruthy();
     cleanup();

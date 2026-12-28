@@ -76,7 +76,7 @@ create type public.notif_priority as enum ('low', 'normal', 'high', 'critical');
 create type public.alert_state as enum ('open', 'acknowledged', 'snoozed', 'resolved', 'auto_resolved');
 create type public.access_status as enum ('pending', 'approved', 'declined', 'expired', 'revoked', 'withdrawn');
 create type public.scope_type as enum ('unit', 'department', 'brand', 'project');
-create type public.provider as enum ('meta', 'google_ads', 'ga4', 'search_console', 'google_calendar', 'google_drive', 'google_sheets', 'gmail', 'whatsapp', 'youtube', 'linkedin', 'kiganto_crm', 'finance_invoice', 'resend', 'web_push');
+create type public.provider as enum ('meta', 'google_ads', 'ga4', 'search_console', 'google_calendar', 'google_drive', 'google_sheets', 'gmail', 'whatsapp', 'youtube', 'linkedin', 'kiganto_crm', 'finance_invoice', 'resend', 'web_push', 'brevo');
 create type public.run_status as enum ('running', 'ok', 'partial', 'failed');
 create type public.delivery_state as enum ('waiting', 'sending', 'sent', 'skipped', 'failed', 'provider_off');
 create type public.import_status as enum ('validating', 'ready', 'applied', 'failed', 'cancelled');
@@ -2935,7 +2935,7 @@ comment on column public.client_report_deliveries.attempts is 'Tries so far [fil
 comment on column public.client_report_deliveries.next_at is 'Earliest next look, or until when the run that is sending holds it [filled by: sys]';
 comment on column public.client_report_deliveries.address_key is 'SHA-256 of the address or number it goes to, so that one address gets a report once [filled by: sys]';
 comment on column public.client_report_deliveries.detail is 'Why it was skipped or failed; a short code, never personal data [filled by: sys]';
-comment on column public.client_report_deliveries.provider is 'The service that took it: gmail, resend or whatsapp_cloud [filled by: sys]';
+comment on column public.client_report_deliveries.provider is 'The service that took it: brevo, gmail, resend or whatsapp_cloud [filled by: sys]';
 comment on column public.client_report_deliveries.message_key is 'SHA-256 of WhatsApp''s message id (the id itself holds the number), to match its delivery status [filled by: sys]';
 comment on column public.client_report_deliveries.sent_at is 'Handed to the service [filled by: sys]';
 comment on column public.client_report_deliveries.delivered_at is 'WhatsApp says it arrived [filled by: sys]';

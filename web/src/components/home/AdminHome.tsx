@@ -2,54 +2,17 @@ import Link from "next/link";
 import {
   healthSummary,
   integrationsAccess,
-  type Tone,
 } from "@/app/(app)/admin/integrations/_lib/integrations";
 import { loadIntegrations } from "@/app/(app)/admin/integrations/_lib/load";
 import { loadRunsSummary } from "@/app/(app)/admin/sync-runs/_lib/load";
 import { readsSyncRuns } from "@/app/(app)/admin/sync-runs/_lib/runs";
 import { requireMe } from "@/lib/auth/require-me";
-import { cn } from "@/lib/utils";
+import { Figure } from "@/components/data/Figures";
 import { HomeSection, TileRow } from "./parts";
 import { type HomeContext, MyAlertsSection, MyTasksSection } from "./sections";
 import { Slot } from "./Slot";
 import { ROLE_SECTIONS } from "./tiles";
 import { TileSection } from "./TileSection";
-
-const TONES: Readonly<Record<Tone, string>> = {
-  ok: "text-status-ok",
-  attention: "text-status-attention",
-  critical: "text-status-critical",
-  neutral: "text-muted-foreground",
-};
-
-/** A state in words with its page: the same words and data as the page itself. */
-function StateTile({
-  label,
-  href,
-  text,
-  note,
-  tone,
-}: {
-  label: string;
-  href: string;
-  text: string;
-  note?: string;
-  tone: Tone;
-}) {
-  return (
-    <Link
-      href={href}
-      data-tile={label}
-      className="hover:bg-muted focus-visible:ring-ring/50 flex min-w-[7.5rem] flex-1 flex-col gap-0.5 rounded-lg border px-3 py-2 outline-none focus-visible:ring-3"
-    >
-      <span className={cn("text-base font-medium", TONES[tone])}>{text}</span>{" "}
-      <span className="text-sm">{label}</span>{" "}
-      {note ? (
-        <span className="text-muted-foreground text-xs">{note}</span>
-      ) : null}
-    </Link>
-  );
-}
 
 const NOT_LOADED = { text: "Not loaded", tone: "neutral" } as const;
 
@@ -74,8 +37,8 @@ export async function AdminHome({ ctx }: { ctx: HomeContext }) {
     ? healthSummary(integrations.connections, integrations.health)
     : NOT_LOADED;
   return (
-    <div className="flex flex-col gap-4" data-home="admin">
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+    <div className="flex flex-col gap-9" data-home="admin">
+      <div className="grid grid-cols-1 gap-x-5 gap-y-9 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Slot>
           <MyTasksSection ctx={ctx} />
         </Slot>
@@ -83,14 +46,15 @@ export async function AdminHome({ ctx }: { ctx: HomeContext }) {
           <MyAlertsSection ctx={ctx} />
         </Slot>
       </div>
-      <HomeSection id="admin-tools" title="Portal tools">
+      <HomeSection id="admin-tools" title="Portal tools" card={false}>
         {integrations !== undefined || runs !== undefined ? (
           <TileRow label="Integrations and sync runs">
             {integrations !== undefined ? (
-              <StateTile
+              <Figure
+                data-tile="Integration health"
                 label="Integration health"
                 href="/admin/integrations"
-                text={health.text}
+                words={health.text}
                 tone={health.tone}
                 note={
                   "connected" in health && health.connected > 0
@@ -100,20 +64,21 @@ export async function AdminHome({ ctx }: { ctx: HomeContext }) {
               />
             ) : null}
             {runs !== undefined ? (
-              <StateTile
+              <Figure
+                data-tile="Sync runs"
                 label="Sync runs"
                 href="/admin/sync-runs"
                 {...(runs === null
-                  ? NOT_LOADED
+                  ? { words: NOT_LOADED.text, tone: NOT_LOADED.tone }
                   : !runs.any
-                    ? { text: "No sync has run yet", tone: "neutral" }
+                    ? { words: "No sync has run yet", tone: "neutral" }
                     : runs.failed > 0
                       ? {
-                          text: `${runs.failed} failed in the last 24 hours`,
+                          words: `${runs.failed} failed in the last 24 hours`,
                           tone: "attention",
                         }
                       : {
-                          text: "None failed in the last 24 hours",
+                          words: "None failed in the last 24 hours",
                           tone: "ok",
                         })}
               />

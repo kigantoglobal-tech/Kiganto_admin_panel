@@ -1,6 +1,8 @@
 import { CircleAlert } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Figure, Figures } from "@/components/data/Figures";
+import { Section } from "@/components/data/Section";
 import { StatusChip } from "@/components/data/StatusChip";
 import { AlertLink } from "@/components/alerts/AlertLink";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
@@ -33,6 +35,7 @@ export function HomeSection({
   description,
   seeAll,
   children,
+  card,
   className,
 }: {
   id: string;
@@ -40,36 +43,32 @@ export function HomeSection({
   description?: ReactNode;
   seeAll?: { href: string; label: string };
   children: ReactNode;
+  /** false: what is inside brings its own card (the figures, a list of rows). */
+  card?: boolean;
   className?: string;
 }) {
-  const headingId = `home-${id}`;
   return (
-    <section
-      aria-labelledby={headingId}
+    <Section
+      id={`home-${id}-section`}
+      headingId={`home-${id}`}
       data-home-section={id}
-      className={cn(
-        "bg-card flex flex-col gap-3 rounded-xl border p-4",
-        className,
-      )}
-    >
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id={headingId} className="text-base font-semibold">
-          {title}
-        </h2>
-        {seeAll ? (
+      title={title}
+      lede={description}
+      card={card}
+      className={className}
+      action={
+        seeAll ? (
           <Link
             href={seeAll.href}
             className="text-link text-sm underline-offset-4 hover:underline focus-visible:underline"
           >
             {seeAll.label}
           </Link>
-        ) : null}
-      </div>
-      {description ? (
-        <p className="text-muted-foreground -mt-1 text-sm">{description}</p>
-      ) : null}
+        ) : null
+      }
+    >
       {children}
-    </section>
+    </Section>
   );
 }
 
@@ -86,71 +85,18 @@ export function NotLoaded({ what }: { what: string }) {
   );
 }
 
-/**
- * One number with its label, linking to the list it counts. The accessible
- * name is the visible text ("3 Overdue"). `value` null: not loaded, shown as
- * "Not loaded", never 0.
- */
-export function CountTile({
-  label,
-  value,
-  href,
-  countKey,
-  tone = "neutral",
-  more = false,
-  note,
-}: {
+/** A number of a home: the shared Figure, with its key for the tests and the QA check. */
+export function CountTile(props: {
   label: string;
   value: number | null;
-  /** The list it counts; none when there is no page for it yet (a plain tile). */
+  /** The list it counts; none when there is no page for it yet. */
   href?: string;
-  /** data-count, for tests and the QA SQL check. */
   countKey: string;
   tone?: TileTone;
-  /** The rows read hit their limit: the real number is at least this. */
   more?: boolean;
-  /** A line under the label: the money, the longest wait, what is missing. */
   note?: string | null;
 }) {
-  const strong = value !== null && value > 0 && tone !== "neutral";
-  const className = cn(
-    "flex min-w-[7.5rem] flex-1 flex-col gap-0.5 rounded-lg border px-3 py-2",
-    href &&
-      "hover:bg-muted focus-visible:ring-ring/50 outline-none focus-visible:ring-3",
-    strong && tone === "critical" && "border-status-critical/40",
-    strong && tone === "attention" && "border-status-attention/40",
-  );
-  const body = (
-    <>
-      <span
-        className={cn(
-          "text-2xl font-semibold tabular-nums",
-          value === null && "text-muted-foreground text-base font-medium",
-          strong && tone === "critical" && "text-status-critical",
-          strong && tone === "attention" && "text-status-attention",
-        )}
-      >
-        {value === null ? "Not loaded" : `${value}${more ? "+" : ""}`}
-      </span>{" "}
-      <span className="text-muted-foreground text-sm">{label}</span>
-      {note ? (
-        <>
-          {" "}
-          <span className="text-muted-foreground text-xs">{note}</span>
-        </>
-      ) : null}
-    </>
-  );
-  const data = { "data-count": countKey, "data-value": value ?? "" };
-  return href ? (
-    <Link href={href} className={className} {...data}>
-      {body}
-    </Link>
-  ) : (
-    <div className={className} {...data}>
-      {body}
-    </div>
-  );
+  return <Figure {...props} />;
 }
 
 export function TileRow({
@@ -160,16 +106,16 @@ export function TileRow({
   label: string;
   children: ReactNode;
 }) {
-  return (
-    <div role="group" aria-label={label} className="flex flex-wrap gap-2">
-      {children}
-    </div>
-  );
+  return <Figures label={label}>{children}</Figures>;
 }
 
 function RowList({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <ul aria-label={label} className="divide-y rounded-lg border">
+    // A card of its own; inside a card it has no second frame.
+    <ul
+      aria-label={label}
+      className="bg-card divide-y rounded-xl border in-data-card:rounded-none in-data-card:border-0 in-data-card:shadow-none in-data-card:*:px-0"
+    >
       {children}
     </ul>
   );

@@ -3,22 +3,9 @@ import {
   enumTone,
   type EnumName,
   type EnumValue,
-  type Tone,
 } from "@/lib/enums";
 import { cn } from "@/lib/utils";
-
-/**
- * Text and border in the status colour on the chip's own card background
- * (--s1), so a chip looks the same on any surface. Every status colour is
- * 4.5:1 or more on every surface in both themes (theme-contrast.test.ts).
- */
-const TONE_CLASSES: Readonly<Record<Tone, string>> = {
-  ok: "text-status-ok border-status-ok/40",
-  attention: "text-status-attention border-status-attention/40",
-  critical: "text-status-critical border-status-critical/40",
-  info: "text-status-info border-status-info/40",
-  neutral: "text-muted-foreground border-border",
-};
+import { Chip, Dot } from "./Chip";
 
 export interface StatusChipProps<N extends EnumName> {
   /** The database enum, e.g. "task_status". */
@@ -30,6 +17,7 @@ export interface StatusChipProps<N extends EnumName> {
 /**
  * One chip for every enum (docs/09 §5): the label and colour come from
  * lib/enums.ts. Colour is never the only signal: the word is always there.
+ * The health of a brand or project is a dot and its word, without a pill.
  */
 export function StatusChip<N extends EnumName>({
   enumName,
@@ -37,17 +25,26 @@ export function StatusChip<N extends EnumName>({
   className,
 }: StatusChipProps<N>) {
   const tone = enumTone(enumName, value);
+  const label = enumLabel(enumName, value);
+  if (enumName === "health")
+    return (
+      <span
+        data-tone={tone}
+        className={cn(
+          "inline-flex shrink-0 items-center gap-1.5 text-sm whitespace-nowrap",
+          className,
+        )}
+      >
+        <Dot
+          tone={tone}
+          className={cn("size-2", value === "amber" && "bg-[var(--yel)]")}
+        />
+        {label}
+      </span>
+    );
   return (
-    <span
-      data-tone={tone}
-      className={cn(
-        "bg-card inline-flex h-5 shrink-0 items-center gap-1.5 rounded-full border px-2 text-xs leading-none font-medium whitespace-nowrap",
-        TONE_CLASSES[tone],
-        className,
-      )}
-    >
-      <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
-      {enumLabel(enumName, value)}
-    </span>
+    <Chip tone={tone} alarm={value === "critical"} className={className}>
+      {label}
+    </Chip>
   );
 }

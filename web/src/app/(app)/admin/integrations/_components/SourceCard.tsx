@@ -1,3 +1,4 @@
+import { Chip } from "@/components/data/Chip";
 import Link from "next/link";
 import { enumLabel } from "@/lib/enums";
 import { formatDate, formatDateTime } from "@/lib/format";
@@ -11,16 +12,8 @@ import {
   nextStep,
   type Source,
   tokenText,
-  type Tone,
 } from "../_lib/integrations";
 import { ConnectionForm } from "./ConnectionForm";
-
-const TONES: Readonly<Record<Tone, string>> = {
-  ok: "text-status-ok border-status-ok/40",
-  attention: "text-status-attention border-status-attention/40",
-  critical: "text-status-critical border-status-critical/40",
-  neutral: "text-muted-foreground border-border",
-};
 
 /** One source: its state, whether a token is stored (never the token), and the last sync. */
 export function SourceCard({
@@ -47,19 +40,7 @@ export function SourceCard({
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h2 className="text-base font-semibold">{name}</h2>
-        <span
-          data-tone={state.tone}
-          className={cn(
-            "inline-flex h-5 items-center gap-1.5 rounded-full border px-2 text-xs font-medium",
-            TONES[state.tone],
-          )}
-        >
-          <span
-            aria-hidden="true"
-            className="size-1.5 rounded-full bg-current"
-          />
-          {state.label}
-        </span>
+        <Chip tone={state.tone}>{state.label}</Chip>
       </div>
       <p className="text-muted-foreground text-sm">{source.reads}</p>
       {connection ? (

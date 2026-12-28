@@ -1,5 +1,7 @@
 "use client";
 
+import type { Tone } from "@/lib/enums";
+import { Chip } from "@/components/data/Chip";
 import { CalendarX2, UserRoundCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
@@ -41,10 +43,10 @@ const STATE_LABEL: Readonly<Record<DelegationState, string>> = {
   ended: "Ended",
 };
 
-const STATE_CLASS: Readonly<Record<DelegationState, string>> = {
-  running: "text-status-ok border-status-ok/40",
-  upcoming: "text-status-info border-status-info/40",
-  ended: "text-muted-foreground border-border",
+const STATE_TONE: Readonly<Record<DelegationState, Tone>> = {
+  running: "ok",
+  upcoming: "info",
+  ended: "neutral",
 };
 
 /** "approvals, remarks" -> "Approvals and remarks". */
@@ -123,11 +125,7 @@ function DelegationCard({ row, today }: { row: DelegationRow; today: string }) {
         <h3 id={headingId} className="font-semibold">
           {title}
         </h3>
-        <span
-          className={`bg-card inline-flex h-5 items-center rounded-full border px-2 text-xs font-medium ${STATE_CLASS[state]}`}
-        >
-          {STATE_LABEL[state]}
-        </span>
+        <Chip tone={STATE_TONE[state]}>{STATE_LABEL[state]}</Chip>
       </div>
       <p>
         {formatDate(row.startsOn)} to {formatDate(row.endsOn)} ·{" "}

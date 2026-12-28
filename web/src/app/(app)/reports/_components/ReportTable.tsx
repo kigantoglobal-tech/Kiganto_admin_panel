@@ -1,3 +1,4 @@
+import { Chip } from "@/components/data/Chip";
 import Link from "next/link";
 import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
 import type { AlertBadgeCount } from "@/app/(app)/tasks/_shared/alert-badges";
@@ -5,22 +6,8 @@ import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { keyId } from "@/components/threads/model";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { formatDateTime } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import type { ReportRow } from "../_lib/data";
-import {
-  type ReportRef,
-  reportTitle,
-  statusWords,
-  type Tone,
-} from "../_lib/model";
-
-const TONES: Record<Tone, string> = {
-  ok: "text-status-ok border-status-ok/40",
-  attention: "text-status-attention border-status-attention/40",
-  critical: "text-status-critical border-status-critical/40",
-  info: "text-status-info border-status-info/40",
-  neutral: "text-muted-foreground border-border",
-};
+import { type ReportRef, reportTitle, statusWords } from "../_lib/model";
 
 /** Where the report is, and why when something holds it up. */
 export function ReportState({
@@ -33,16 +20,9 @@ export function ReportState({
   const { label, tone, reason, late } = statusWords(report, now);
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-      <span
-        data-report-status={report.status}
-        className={cn(
-          "bg-card inline-flex h-5 shrink-0 items-center gap-1.5 rounded-full border px-2 text-xs leading-none font-medium whitespace-nowrap",
-          TONES[tone],
-        )}
-      >
-        <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+      <Chip data-report-status={report.status} tone={tone}>
         {label}
-      </span>
+      </Chip>
       {reason || late ? (
         <span className="text-muted-foreground text-xs">
           {[late ? "late" : null, reason].filter(Boolean).join(", ")}

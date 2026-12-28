@@ -16,7 +16,29 @@ describe("StatusChip", () => {
     render(<StatusChip enumName="task_status" value="changes_requested" />);
     const chip = screen.getByText("Changes requested");
     expect(chip).toHaveAttribute("data-tone", "attention");
-    expect(chip.className).toContain("text-status-attention");
+    expect(chip.querySelector("[data-dot]")).toHaveAttribute(
+      "data-dot",
+      "attention",
+    );
+    // The colour is the dot's alone; the word has the same ink in every chip.
+    expect(chip.className).not.toContain("attention");
+  });
+
+  it("makes only the word Critical a red pill, and health a dot with its word", () => {
+    render(
+      <>
+        <StatusChip enumName="severity" value="critical" />
+        <StatusChip enumName="severity" value="high" />
+        <StatusChip enumName="health" value="red" />
+      </>,
+    );
+    expect(screen.getByText("Critical").className).toContain(
+      "bg-status-critical/13",
+    );
+    expect(screen.getByText("High").className).not.toContain("critical");
+    const health = screen.getByText("Red");
+    expect(health).toHaveAttribute("data-tone", "critical");
+    expect(health.className).not.toContain("border");
   });
 
   it("keeps categories grey", () => {

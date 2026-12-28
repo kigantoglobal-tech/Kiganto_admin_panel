@@ -1,3 +1,4 @@
+import { pillClass } from "@/components/data/pill";
 import { Plus, SquareCheckBig } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -11,7 +12,6 @@ import { requireMe } from "@/lib/auth/require-me";
 import { PageRemarksBar } from "@/components/threads/PageRemarksBar";
 import { isUuid } from "@/lib/deeplink";
 import { sortOf, sortText } from "@/lib/sort";
-import { cn } from "@/lib/utils";
 import { BlockerHandoffNav } from "./_components/BlockerHandoffNav";
 import { RecurringWork } from "./_components/RecurringWork";
 import { TaskBoard, TaskTable } from "./_components/TaskList";
@@ -172,36 +172,25 @@ export default async function TasksPage({
             key={item.id}
             href={href({ view: item.id })}
             aria-current={item.id === view ? "page" : undefined}
-            className={cn(
-              "h-8 rounded-full border px-3 text-sm leading-8",
-              item.id === view
-                ? "bg-selected text-link border-transparent font-medium"
-                : "hover:bg-muted",
-            )}
+            className={pillClass(item.id === view)}
           >
             {item.label}
           </Link>
         ))}
         {access === "own" ? null : (
-          <Link
-            href="/tasks?tab=templates"
-            className="hover:bg-muted h-8 rounded-full border px-3 text-sm leading-8"
-          >
+          <Link href="/tasks?tab=templates" className={pillClass()}>
             Recurring work
           </Link>
         )}
         <span aria-hidden="true" className="bg-border mx-1 h-5 w-px" />
         <Link
           href={href({ layout: layout === "board" ? "table" : "board" })}
-          className="hover:bg-muted h-8 rounded-full border px-3 text-sm leading-8"
+          className={pillClass()}
         >
           {layout === "board" ? "Show as table" : "Show as board"}
         </Link>
         {view !== "review" ? (
-          <Link
-            href={href({ finished: !finished })}
-            className="hover:bg-muted h-8 rounded-full border px-3 text-sm leading-8"
-          >
+          <Link href={href({ finished: !finished })} className={pillClass()}>
             {finished
               ? "Hide closed and cancelled"
               : "Show closed and cancelled"}

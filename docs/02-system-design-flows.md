@@ -410,7 +410,7 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
    - **Weights** belong to a role's KPIs or to a department's scorecard. The list adds up to 100, or is empty. They are saved together and hold from that day.
    - **Activating** needs a weight, a target and a baseline. A KPI that counts keeps a weight, and a target with its baseline for the running period; stop counting it first.
    - **A finished period keeps** its target, its weight and whether it counted. The database enforces all of this, and refuses a form that was filled in before somebody else's change.
-   - A weight is shown, not multiplied: unlike KPIs are never added up to one score.
+   - A weight is shown, not multiplied: unlike KPIs are never added up to one score. The one exception is the total score per person for the Founder, the Business Head and HR (user decision, 28 Dec 2026; package L5).
 3. **Nightly compute (01:00 IST):**
    - `kpi.compute(code, period)` writes `kpi_measurements` with numerator, denominator, value, target and `source_record_ids`;
    - `data_complete` is false when an input was missing or stale;

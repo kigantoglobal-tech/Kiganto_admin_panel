@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { ErrorState } from "@/components/data/ErrorState";
+import { Page, PageHead } from "@/components/data/Page";
 import { AdminHome } from "@/components/home/AdminHome";
 import { GetStarted } from "@/components/home/GetStarted";
 import { loadHomePage } from "@/components/home/data";
@@ -44,32 +45,34 @@ export default async function HomePage() {
 
   if (!homePage.ok) {
     return (
-      <div className="flex flex-col gap-6">
-        <h1 className="text-2xl font-semibold">Home</h1>
+      <Page>
+        <PageHead
+          title="Home"
+          lede={`${name}, ${roleLabel(me.role)}. ${formatDate(now, { now })}.`}
+        />
         <ErrorState description="Your home page could not be loaded. Nothing that was saved is lost. Try again in a moment, or use the menu to open a page." />
-      </div>
+      </Page>
     );
   }
   const choice = homeLayoutFor(homePage.value);
   const Home = HOMES[choice.layout];
 
   return (
-    <div className="flex flex-col gap-5" data-home-page={homePage.value ?? ""}>
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold">Home</h1>
-        <p className="text-muted-foreground text-sm">
-          {name}, {roleLabel(me.role)}. {formatDate(now, { now })}.
-        </p>
+    <Page data-home-page={homePage.value ?? ""}>
+      <PageHead
+        title="Home"
+        lede={`${name}, ${roleLabel(me.role)}. ${formatDate(now, { now })}.`}
+      >
         {choice.fallback ? (
           <p className="text-muted-foreground text-xs" data-home-fallback="">
             Your role&apos;s home layout is not set, so this shows your own
             work. Ask the Portal Admin to set it in Role profiles.
           </p>
         ) : null}
-      </div>
+      </PageHead>
       {/* P1-T20 (F27 row 8): the person's own get-started steps, while any is open. */}
       <GetStarted today={ctx.today} />
       <Home ctx={ctx} />
-    </div>
+    </Page>
   );
 }

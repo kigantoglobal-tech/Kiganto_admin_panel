@@ -1,3 +1,4 @@
+import { Chip } from "@/components/data/Chip";
 import { CalendarOff, Video } from "lucide-react";
 import Link from "next/link";
 import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
@@ -80,9 +81,9 @@ export function MeetLink({
 export function StatusWord({ status }: { status: MeetingRow["status"] }) {
   if (status === "scheduled") return null;
   return (
-    <span className="rounded-full border px-2 text-xs leading-5 font-medium">
+    <Chip tone={status === "done" ? "ok" : "neutral"}>
       {status === "done" ? "Done" : "Cancelled"}
-    </span>
+    </Chip>
   );
 }
 

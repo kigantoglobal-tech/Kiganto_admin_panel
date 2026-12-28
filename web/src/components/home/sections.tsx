@@ -101,6 +101,7 @@ export async function MyTasksSection({ ctx }: { ctx: HomeContext }) {
   );
   return (
     <HomeSection
+      card={false}
       id="my-tasks"
       title="My tasks"
       seeAll={{ href: "/tasks?view=mine", label: "All my tasks" }}
@@ -261,6 +262,7 @@ export async function MyAlertsSection({ ctx }: { ctx: HomeContext }) {
   const rows = sortAlerts(loaded.rows).slice(0, LIST_ROWS);
   return (
     <HomeSection
+      card={false}
       id="my-alerts"
       title="My open alerts"
       description="Alerts the alert engine raised for you that are open, acknowledged or snoozed. They clear themselves when the cause is fixed."
@@ -354,6 +356,7 @@ export async function BlockersSection({
   );
   return (
     <HomeSection
+      card={false}
       id={`blockers-${scope}`}
       title={title}
       seeAll={{ href, label: "All blockers" }}
@@ -429,6 +432,7 @@ export async function HandoffsSection({ ctx }: { ctx: HomeContext }) {
   );
   return (
     <HomeSection
+      card={false}
       id="handoffs"
       title="Handoffs waiting"
       seeAll={{ href: "/handoffs", label: "All handoffs" }}
@@ -517,6 +521,7 @@ export async function DecisionsSection({
   ]);
   return (
     <HomeSection
+      card={false}
       id={`decisions-${who}`}
       title={title}
       seeAll={{ href, label: "All decisions" }}
@@ -610,6 +615,7 @@ export async function TeamUpdatesSection({
   const from = addDays(ctx.today, -6);
   return (
     <HomeSection
+      card={false}
       id="team-updates"
       title={title}
       seeAll={{
@@ -688,6 +694,7 @@ export async function TeamWorkSection({
   const alerts = await loadAlertBadges("task", ids);
   return (
     <HomeSection
+      card={false}
       id="team-work"
       title={title}
       description="Tasks of other people that you can see, in your scope."

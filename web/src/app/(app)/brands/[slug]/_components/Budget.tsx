@@ -1,3 +1,4 @@
+import { Chip } from "@/components/data/Chip";
 import { Wallet } from "lucide-react";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
@@ -104,16 +105,9 @@ function PlanItem({
     >
       <div className="flex flex-wrap items-center gap-3">
         <h3 className="text-base font-medium">{month}</h3>
-        <span
-          className={cn(
-            "bg-card inline-flex h-5 shrink-0 items-center rounded-full border px-2 text-xs leading-none font-medium",
-            approved
-              ? "text-status-ok border-status-ok/40"
-              : "text-status-attention border-status-attention/40",
-          )}
-        >
+        <Chip tone={approved ? "ok" : "attention"}>
           {approved ? "Approved" : "Draft"}
-        </span>
+        </Chip>
         <span className="flex-1 basis-56 font-medium tabular-nums">
           {formatRupees(plan.total)}
         </span>

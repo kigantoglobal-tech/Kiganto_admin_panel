@@ -6,6 +6,7 @@ import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
 import type { AlertBadgeCount } from "@/app/(app)/tasks/_shared/alert-badges";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ScrollRegion } from "@/components/data/ScrollRegion";
+import { Section } from "@/components/data/Section";
 import { StatusChip } from "@/components/data/StatusChip";
 import { FormSelect } from "@/components/forms/FormSelect";
 import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
@@ -38,6 +39,7 @@ import {
 const TH = "px-3 py-2 font-medium";
 const TD = "px-3 py-1.5 align-top";
 
+/** A titled part of a page: the heading above, a white card below. */
 export function Card({
   title,
   id,
@@ -48,15 +50,9 @@ export function Card({
   children: ReactNode;
 }) {
   return (
-    <section
-      aria-labelledby={id}
-      className="bg-card flex flex-col gap-3 rounded-xl border p-4"
-    >
-      <h2 id={id} className="text-base font-semibold">
-        {title}
-      </h2>
+    <Section id={`${id}-section`} headingId={id} title={title}>
       {children}
-    </section>
+    </Section>
   );
 }
 
@@ -70,7 +66,7 @@ export function TabLinks({
   current: string;
 }) {
   return (
-    <nav aria-label={label} className="flex flex-wrap gap-2">
+    <nav aria-label={label} className="flex flex-wrap gap-1">
       {tabs.map((t) => (
         <FilterLink key={t.id} href={t.href} active={t.id === current}>
           {t.label}

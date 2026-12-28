@@ -26,6 +26,7 @@ export function EmptyState({
   const Heading = headingLevel === 2 ? "h2" : "h3";
   return (
     <div
+      data-plain=""
       className={cn(
         "flex flex-col items-center gap-3 rounded-xl border border-dashed px-6 py-10 text-center",
         className,

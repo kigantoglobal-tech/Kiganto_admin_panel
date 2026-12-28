@@ -177,6 +177,7 @@ export async function UnitGrid({ ctx }: { ctx: HomeContext }) {
     <section
       aria-labelledby="home-units"
       data-home-section="units"
+      data-section=""
       className="flex flex-col gap-3"
     >
       <div className="flex flex-col gap-1">

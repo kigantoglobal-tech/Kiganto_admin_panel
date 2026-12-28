@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { cn } from "@/lib/utils";
+import { pillClass } from "@/components/data/pill";
 
 const LINKS = [
   { href: "/tasks", label: "Tasks" },
@@ -14,18 +14,13 @@ export function BlockerHandoffNav({
   current: "/tasks" | "/handoffs" | "/blockers";
 }) {
   return (
-    <nav aria-label="Work registers" className="flex flex-wrap gap-2 text-sm">
+    <nav aria-label="Work registers" className="flex flex-wrap gap-1">
       {LINKS.map((link) => (
         <Link
           key={link.href}
           href={link.href}
           aria-current={link.href === current ? "page" : undefined}
-          className={cn(
-            "h-8 rounded-full border px-3 leading-8",
-            link.href === current
-              ? "bg-selected text-link border-transparent font-medium"
-              : "hover:bg-muted",
-          )}
+          className={pillClass(link.href === current)}
         >
           {link.label}
         </Link>
@@ -48,12 +43,7 @@ export function FilterLink({
     <Link
       href={href}
       aria-current={active ? "true" : undefined}
-      className={cn(
-        "h-8 rounded-full border px-3 text-sm leading-8",
-        active
-          ? "bg-selected text-link border-transparent font-medium"
-          : "hover:bg-muted",
-      )}
+      className={pillClass(active)}
     >
       {children}
     </Link>

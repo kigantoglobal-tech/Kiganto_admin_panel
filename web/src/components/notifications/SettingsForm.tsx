@@ -1,5 +1,6 @@
 "use client";
 
+import { Chip } from "@/components/data/Chip";
 import { MonitorSmartphone } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { ErrorState } from "@/components/data/ErrorState";
@@ -431,16 +432,12 @@ export function SettingsForm({ personId }: { personId: string }) {
                       : ""}
                   </span>
                 </span>
-                <span
+                <Chip
                   data-device-state={d.expired_at ? "expired" : "active"}
-                  className={
-                    d.expired_at
-                      ? "text-muted-foreground rounded-full border px-2 text-xs"
-                      : "rounded-full border border-current px-2 text-xs text-emerald-700 dark:text-emerald-400"
-                  }
+                  tone={d.expired_at ? "neutral" : "ok"}
                 >
                   {d.expired_at ? "Expired" : "Active"}
-                </span>
+                </Chip>
               </li>
             ))}
           </ul>

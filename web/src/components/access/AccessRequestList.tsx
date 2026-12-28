@@ -1,5 +1,6 @@
 "use client";
 
+import { Chip } from "@/components/data/Chip";
 import { Check, KeyRound, ShieldOff, Undo2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -151,9 +152,9 @@ function RequestCard({
         </h3>
         <StatusChip enumName="access_status" value={statusValue(row)} />
         {row.on_behalf_of_name ? (
-          <span className="text-muted-foreground rounded-full border px-2 text-xs">
-            For {row.on_behalf_of_name}, whom you cover
-          </span>
+          <Chip className="max-w-full shrink whitespace-normal">
+            <span>For {row.on_behalf_of_name}, whom you cover</span>
+          </Chip>
         ) : null}
       </div>
       {row.why_not ? (

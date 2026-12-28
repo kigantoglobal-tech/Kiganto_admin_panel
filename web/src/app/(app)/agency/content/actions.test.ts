@@ -60,7 +60,7 @@ describe("every action", () => {
       string,
       (state: object, data: FormData) => Promise<unknown>,
     ][];
-    expect(all).toHaveLength(16);
+    expect(all).toHaveLength(17);
     for (const [name, action] of all)
       await expect(action({}, form({ id: ID })), name).rejects.toThrow(
         "signed out",
@@ -85,6 +85,38 @@ describe("posts", () => {
       designer_id: null,
       planned_publish_at: "2026-12-24T12:30:00.000Z",
     });
+  });
+
+  it("from the short form join the day and the time, in India", async () => {
+    result = { data: { id: ID }, error: null };
+    const values = {
+      brand_id: BRAND,
+      title: "Soup",
+      format: "reel",
+      social_account_id: TEMPLATE,
+      day: "2026-12-24",
+      time: "21:00",
+      owner_id: "somebody",
+    };
+    await actions.createShortPost({}, form(values));
+    expect(sent("insert")).toEqual([
+      [
+        {
+          brand_id: BRAND,
+          title: "Soup",
+          format: "reel",
+          social_account_id: TEMPLATE,
+          owner_id: "p1",
+          planned_publish_at: "2026-12-24T15:30:00.000Z",
+        },
+      ],
+    ]);
+    const state = await actions.createShortPost(
+      {},
+      form({ ...values, day: "2026-02-30", time: "25:00" }),
+    );
+    expect(state.fields).toEqual({ day: "Pick a day.", time: "Pick a time." });
+    expect(sent("insert")).toHaveLength(1);
   });
 
   it("move only from the status the page showed", async () => {

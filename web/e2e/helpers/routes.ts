@@ -80,6 +80,7 @@ export const VISITS: Readonly<Record<string, readonly Visit[]>> = {
   ],
   "/agency/content": [
     { as: "team_lead" },
+    { as: "team_lead", path: "/agency/content?view=month" },
     { as: "team_lead", path: "/agency/content?view=list" },
   ],
   "/agency/content/accounts": [{ as: "team_lead" }],
@@ -115,7 +116,11 @@ export const VISITS: Readonly<Record<string, readonly Visit[]>> = {
       path: `/agency/influencers/creators/${ID.creator}`,
     },
   ],
-  "/agency/seo": [{ as: "digital_marketing_head" }],
+  "/agency/seo": [
+    { as: "digital_marketing_head" },
+    { as: "digital_marketing_head", path: "/agency/seo?tab=keywords" },
+    { as: "digital_marketing_head", path: "/agency/seo?tab=issues" },
+  ],
   "/agency/seo/sites/new": [{ as: "digital_marketing_head" }],
   "/agency/seo/sites/[id]": [
     { as: "digital_marketing_head", path: `/agency/seo/sites/${ID.site}` },

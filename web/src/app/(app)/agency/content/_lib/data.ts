@@ -14,6 +14,11 @@ import {
   type ContentFormat,
   type ContentStatus,
   dayStart,
+  type MonthPlan,
+  monthPlans,
+  type PlanAccount,
+  type PlanLine,
+  type PlanPost,
   type PostState,
   type SocialPlatform,
 } from "./model";
@@ -105,11 +110,8 @@ export interface ContentFilters {
 /** Posts of one month's grid, or of a brand's page, at most. */
 export const POST_LIMIT = 500;
 
-export async function loadPosts(
-  filters: ContentFilters,
-  range: Pick<CalendarRange, "from" | "to">,
-): Promise<Post[] | null> {
-  await requireMe();
+/** What every list of posts asks for; the caller adds the days. */
+async function postQuery(filters: ContentFilters) {
   const supabase = await createClient();
   // Only a platform filter leaves out posts without an account.
   const account = filters.platform
@@ -117,9 +119,7 @@ export async function loadPosts(
     : "social_accounts";
   let query = supabase
     .from("content_items")
-    .select(`${LIST}, account:${account}(${ACCOUNT})`)
-    .gte("planned_publish_at", dayStart(range.from))
-    .lt("planned_publish_at", dayStart(addDays(range.to, 1)));
+    .select(`${LIST}, account:${account}(${ACCOUNT})`);
   if (filters.brand) query = query.eq("brand_id", filters.brand);
   if (filters.account) query = query.eq("social_account_id", filters.account);
   if (filters.owner) query = query.eq("owner_id", filters.owner);
@@ -128,15 +128,112 @@ export async function loadPosts(
   query = filters.status
     ? query.eq("status", filters.status)
     : query.neq("status", "cancelled");
+  // In an object: a query is a promise, and await would send it.
+  return { query };
+}
+
+const asPosts = (data: unknown): Post[] =>
+  (data as RawPost[]).map((raw) => ({ ...raw, owner: person(raw.owner) }));
+
+export async function loadPosts(
+  filters: ContentFilters,
+  range: Pick<CalendarRange, "from" | "to">,
+): Promise<Post[] | null> {
+  await requireMe();
+  const { query } = await postQuery(filters);
   const { data, error } = await query
+    .gte("planned_publish_at", dayStart(range.from))
+    .lt("planned_publish_at", dayStart(addDays(range.to, 1)))
     .order("planned_publish_at")
     .order("created_at")
     .limit(POST_LIMIT);
-  if (error || !data) return null;
-  return (data as unknown as RawPost[]).map((raw) => ({
-    ...raw,
-    owner: person(raw.owner),
-  }));
+  return error || !data ? null : asPosts(data);
+}
+
+export const LATE_LIMIT = 30;
+
+/** Planned for a day before this one and not out, the longest wait first. */
+export async function loadLatePosts(
+  filters: ContentFilters,
+  today: string,
+): Promise<Post[] | null> {
+  await requireMe();
+  if (filters.status === "cancelled") return [];
+  const { query } = await postQuery(filters);
+  const { data, error } = await query
+    .is("published_at", null)
+    .lt("planned_publish_at", dayStart(today))
+    .order("planned_publish_at")
+    .order("created_at")
+    .limit(LATE_LIMIT);
+  return error || !data ? null : asPosts(data);
+}
+
+/** Of these brands, the ones whose posts this person works on, as the database answers it (G-04). None when it does not. */
+export async function loadWritable(
+  brandIds: readonly string[],
+): Promise<Set<string>> {
+  await requireMe();
+  const supabase = await createClient();
+  const answers = await Promise.all(
+    [...new Set(brandIds)].map(async (id) => {
+      const { data, error } = await supabase.rpc("can_edit_brand_work", {
+        p_brand_id: id,
+        p_department_code: "social_media",
+      });
+      return !error && data === true ? [id] : [];
+    }),
+  );
+  return new Set(answers.flat());
+}
+
+const PAGE = 1000;
+
+/** Every brand's month: what was planned, what is out, and what is on the calendar. null: could not be read. */
+export async function loadMonthPlans(
+  today: string,
+): Promise<MonthPlan[] | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const first = `${today.slice(0, 7)}-01`;
+  const next = `${addDays(first, 31).slice(0, 7)}-01`;
+  const posts = async (): Promise<PlanPost[] | null> => {
+    const all: PlanPost[] = [];
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await supabase
+        .from("content_items")
+        .select(
+          "brand_id, status, published_at, sow_item_id, brand:brands(slug, name)",
+        )
+        .neq("status", "cancelled")
+        .gte("planned_publish_at", dayStart(first))
+        .lt("planned_publish_at", dayStart(next))
+        .order("id")
+        .range(from, from + PAGE - 1);
+      if (error || !data) return null;
+      all.push(...(data as unknown as PlanPost[]));
+      if (data.length < PAGE) return all;
+    }
+  };
+  const [lines, accounts, month] = await Promise.all([
+    // Not in the generated types yet (P5-A1); the casts go when they are made again.
+    supabase.rpc(
+      "department_deliverables" as never,
+      { p_department: "social_media", p_month: first } as never,
+    ) as unknown as PromiseLike<{ data: PlanLine[] | null; error: unknown }>,
+    supabase
+      .from("social_accounts")
+      .select("brand_id, posts_per_month_target, brand:brands(slug, name)")
+      .limit(PAGE),
+    posts(),
+  ]);
+  if (lines.error || !lines.data || accounts.error || !accounts.data || !month)
+    return null;
+  return monthPlans(
+    lines.data,
+    accounts.data as unknown as PlanAccount[],
+    month,
+  );
 }
 
 export async function loadPost(
@@ -277,6 +374,28 @@ export async function loadOptions(): Promise<ContentOptions | null> {
 
 export const accountLabel = (account: AccountRef) =>
   `${enumLabel("social_platform", account.platform)}, ${account.handle}`;
+
+export interface AccountChoice extends Option {
+  brandId: string;
+}
+
+/** The accounts of every brand the reader sees, for a form where the brand is chosen first. */
+export async function loadAccountChoices(): Promise<AccountChoice[] | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("social_accounts")
+    .select(`${ACCOUNT}, brand_id`)
+    .order("platform")
+    .order("handle")
+    .limit(PAGE);
+  if (error || !data) return null;
+  return (data as (AccountRef & { brand_id: string })[]).map((a) => ({
+    id: a.id,
+    brandId: a.brand_id,
+    label: accountLabel(a),
+  }));
+}
 
 /** What a post of this brand can be linked to: its accounts and the Studio items the reader sees. */
 export async function loadBrandChoices(

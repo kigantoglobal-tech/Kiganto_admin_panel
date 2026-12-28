@@ -3,15 +3,15 @@ import Link from "next/link";
 import { UUID } from "@/app/(app)/decisions/_lib/registers";
 import { brandText } from "@/app/(app)/tasks/_lib/access";
 import { ErrorState } from "@/components/data/ErrorState";
+import { Page, PageHead } from "@/components/data/Page";
+import { Card, Section } from "@/components/data/Section";
 import { requireMe } from "@/lib/auth/require-me";
 import { formatDate } from "@/lib/format";
 import {
   BackLink,
   Facts,
   LINK,
-  PageTitle,
   RightsUnknown,
-  Section,
   TextChip,
 } from "../../../influencers/_components/parts";
 import { KeywordForm } from "../../_components/forms";
@@ -48,29 +48,25 @@ export default async function KeywordPage({
   const rights = await loadSiteRights(site.id);
 
   return (
-    <div
-      className="flex flex-col gap-8"
-      data-remark-anchor={seoAnchor("keyword", id, site)}
-    >
-      <div className="flex flex-col gap-4">
-        <div>
+    <Page data-remark-anchor={seoAnchor("keyword", id, site)}>
+      <PageHead
+        above={
           <BackLink href={`${BASE}?tab=keywords`}>Back to keywords</BackLink>
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            <PageTitle>{keyword.keyword}</PageTitle>
-            {keyword.active ? (
-              <TargetChip keyword={keyword} />
-            ) : (
-              <TextChip tone="neutral">Taken off the list</TextChip>
-            )}
-            <SeoBadge
-              kind="keyword"
-              id={id}
-              label={keyword.keyword}
-              on={site}
-            />
-          </div>
+        }
+        title={keyword.keyword}
+        lede={`A search ${site.domain} should be found with, and where it stands in Google.`}
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          {keyword.active ? (
+            <TargetChip keyword={keyword} />
+          ) : (
+            <TextChip tone="neutral">Taken off the list</TextChip>
+          )}
+          <SeoBadge kind="keyword" id={id} label={keyword.keyword} on={site} />
         </div>
-        {rights ? null : <RightsUnknown />}
+      </PageHead>
+      {rights ? null : <RightsUnknown />}
+      <Card>
         <Facts
           rows={[
             [
@@ -102,7 +98,7 @@ export default async function KeywordPage({
               : "Google has not shown this website for this search in the days that were read, or Search Console has not been read yet."}
           </p>
         ) : null}
-      </div>
+      </Card>
       {rights?.write ? (
         <Section id="keyword-details" title="Change the keyword">
           <KeywordForm
@@ -118,6 +114,6 @@ export default async function KeywordPage({
           />
         </Section>
       ) : null}
-    </div>
+    </Page>
   );
 }

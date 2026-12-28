@@ -7,14 +7,19 @@ import {
 } from "@/app/(app)/decisions/_lib/registers";
 import { FilterLink } from "@/app/(app)/tasks/_components/BlockerHandoffNav";
 import { brandText } from "@/app/(app)/tasks/_lib/access";
+import { BarChart } from "@/components/data/BarChart";
 import { ErrorState } from "@/components/data/ErrorState";
+import { Figure, Figures } from "@/components/data/Figures";
+import { FormCard } from "@/components/data/FormCard";
+import { LinkChips } from "@/components/data/LinkChips";
+import { Page, PageHead } from "@/components/data/Page";
+import { Card, Section } from "@/components/data/Section";
 import { requireMe } from "@/lib/auth/require-me";
+import { formatDate } from "@/lib/format";
 import {
   BackLink,
   Facts,
-  PageTitle,
   RightsUnknown,
-  Section,
 } from "../../../influencers/_components/parts";
 import { loadCampaignOptions as loadBrandsAndOwners } from "../../../influencers/_lib/data";
 import { withCurrent } from "../../../influencers/_lib/model";
@@ -26,31 +31,63 @@ import {
 import { IssueList, KeywordList } from "../../_components/lists";
 import {
   DataUntil,
-  Figure,
   NotAvailable,
   NumbersNote,
   SeoBadge,
   seoAnchor,
   SourceChip,
 } from "../../_components/parts";
-import { TargetCount } from "../../_components/tables";
 import {
+  loadClicks,
   loadIssues,
   loadKeywords,
   loadSiteRights,
   loadSites,
 } from "../../_lib/data";
 import {
+  addDays,
   BASE,
+  type Better,
+  change,
   countText,
+  DAYS,
   partsText,
   positionText,
   seoAccess,
   sourceState,
+  toolLinks,
 } from "../../_lib/model";
 import { siteStart } from "../../_lib/start";
 
 export const metadata: Metadata = { title: "Website · Kiganto OS" };
+
+const CHANGED = { better: "Better", worse: "Worse", same: "The same" } as const;
+
+/** One number of the 28 days with what it was in the 28 before. No number is "No data yet", never 0 (G-10). */
+function Count({
+  label,
+  now,
+  before,
+  better = "higher",
+  text,
+}: {
+  label: string;
+  now: number | null | undefined;
+  before: number | null | undefined;
+  better?: Better;
+  text: (n: number) => string;
+}) {
+  if (now === null || now === undefined)
+    return <Figure words="No data yet" label={label} />;
+  const move = change(now, before ?? null, better);
+  return (
+    <Figure
+      value={text(now)}
+      label={label}
+      note={move ? `${CHANGED[move]}, was ${text(before!)}` : null}
+    />
+  );
+}
 
 /** One website: its numbers, its keywords and its issues (docs/02 F13). */
 export default async function SitePage({
@@ -83,6 +120,10 @@ export default async function SitePage({
   const rights = known ?? { write: false, lead: false };
   const options = rights.lead ? await loadBrandsAndOwners() : null;
   const n = site.numbers;
+  const from = n?.search_to ? addDays(n.search_to, 1 - DAYS) : null;
+  const clicks =
+    from && n?.search_to ? await loadClicks(id, from, n.search_to) : null;
+  const links = toolLinks(site);
   const visits = sourceState(
     site.ga4_property_id,
     site.ga4_synced_at,
@@ -95,19 +136,19 @@ export default async function SitePage({
   );
 
   return (
-    <div
-      className="flex flex-col gap-8"
-      data-remark-anchor={seoAnchor("site", id, site)}
-    >
-      <div className="flex flex-col gap-4">
-        <div>
-          <BackLink href={BASE}>Back to websites</BackLink>
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            <PageTitle>{site.domain}</PageTitle>
-            <SeoBadge kind="site" id={id} label={site.domain} on={site} />
-          </div>
+    <Page data-remark-anchor={seoAnchor("site", id, site)}>
+      <PageHead
+        above={<BackLink href={BASE}>Back to websites</BackLink>}
+        title={site.domain}
+        lede="How the website is found in Google, the searches it should be found with, and what is wrong on it."
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <SeoBadge kind="site" id={id} label={site.domain} on={site} />
+          <LinkChips label={`Tools of ${site.domain}`} links={links} />
         </div>
-        {known ? null : <RightsUnknown />}
+      </PageHead>
+      {known ? null : <RightsUnknown />}
+      <Card>
         <Facts
           rows={[
             ["Brand", brandText(site.brand_id, site.brand?.name ?? null)],
@@ -130,46 +171,57 @@ export default async function SitePage({
             ["Google Analytics", <SourceChip key="ga4" state={visits} />],
           ]}
         />
-      </div>
+      </Card>
 
-      <Section id="site-numbers" title="Last 28 days">
-        <NumbersNote />
-        {n && !n.visits_to && visits === "read" ? (
-          <p className="text-sm">
-            Google Analytics answers, but shows no search visits to{" "}
-            {site.domain}. Check that the property ID is this website&apos;s.
-          </p>
-        ) : null}
+      <Section id="site-numbers" title="Last 28 days" card={false}>
+        <Figures label={`Numbers of ${site.domain}`}>
+          <Count
+            label="Clicks"
+            now={n?.clicks}
+            before={n?.clicks_before}
+            text={countText}
+          />
+          <Count
+            label="Impressions"
+            now={n?.impressions}
+            before={n?.impressions_before}
+            text={countText}
+          />
+          <Count
+            label="Average position"
+            now={n?.avg_position}
+            before={n?.avg_position_before}
+            better="lower"
+            text={positionText}
+          />
+          <Count
+            label="Organic sessions"
+            now={n?.sessions}
+            before={n?.sessions_before}
+            text={countText}
+          />
+          <Count
+            label="Key events"
+            now={n?.conversions}
+            before={n?.conversions_before}
+            text={partsText}
+          />
+          {n && n.keywords === 0 ? (
+            <Figure words="No keywords yet" label="Keywords at target" />
+          ) : (
+            <Figure
+              value={n ? `${n.keywords_at_target} of ${n.keywords}` : null}
+              label="Keywords at target"
+              note={
+                n && n.keywords_unknown > 0
+                  ? `${n.keywords_unknown} without a position`
+                  : null
+              }
+            />
+          )}
+        </Figures>
         <Facts
           rows={[
-            [
-              "Clicks",
-              <Figure
-                key="c"
-                now={n?.clicks}
-                before={n?.clicks_before}
-                text={countText}
-              />,
-            ],
-            [
-              "Impressions",
-              <Figure
-                key="i"
-                now={n?.impressions}
-                before={n?.impressions_before}
-                text={countText}
-              />,
-            ],
-            [
-              "Average position",
-              <Figure
-                key="p"
-                now={n?.avg_position}
-                before={n?.avg_position_before}
-                better="lower"
-                text={positionText}
-              />,
-            ],
             [
               "Search data to",
               <DataUntil
@@ -177,24 +229,6 @@ export default async function SitePage({
                 day={n?.search_to}
                 days={n?.search_days}
                 property={site.gsc_property}
-              />,
-            ],
-            [
-              "Organic sessions",
-              <Figure
-                key="s"
-                now={n?.sessions}
-                before={n?.sessions_before}
-                text={countText}
-              />,
-            ],
-            [
-              "Key events",
-              <Figure
-                key="k"
-                now={n?.conversions}
-                before={n?.conversions_before}
-                text={partsText}
               />,
             ],
             [
@@ -206,13 +240,45 @@ export default async function SitePage({
                 property={site.ga4_property_id}
               />,
             ],
-            ["Keywords at target", <TargetCount key="t" numbers={n} />],
           ]}
         />
+        {n && !n.visits_to && visits === "read" ? (
+          <p className="text-sm">
+            Google Analytics answers, but shows no search visits to{" "}
+            {site.domain}. Check that the property ID is this website&apos;s.
+          </p>
+        ) : null}
+        <NumbersNote />
       </Section>
 
-      <Section id="site-keywords" title="Keywords">
-        <nav aria-label="Filter keywords" className="flex flex-wrap gap-2">
+      {from ? (
+        <Section id="site-clicks" title="Clicks, day by day">
+          {clicks === null ? (
+            <p role="alert" className="text-sm">
+              The clicks of each day could not be loaded. Reload the page to try
+              again.
+            </p>
+          ) : (
+            <BarChart
+              label={`Clicks on ${site.domain}, the ${DAYS} days up to the last one with data`}
+              heads={["Day", "Clicks"]}
+              bars={Array.from({ length: DAYS }, (_, i) => {
+                const day = addDays(from, i);
+                return {
+                  key: day,
+                  label: formatDate(day),
+                  value: clicks.get(day) ?? null,
+                  missing: "Not read",
+                };
+              })}
+              format={countText}
+            />
+          )}
+        </Section>
+      ) : null}
+
+      <Section id="site-keywords" title="Keywords" card={false}>
+        <nav aria-label="Filter keywords" className="flex flex-wrap gap-1">
           <FilterLink href={`${here}#site-keywords`} active={!off}>
             Tracked
           </FilterLink>
@@ -226,15 +292,14 @@ export default async function SitePage({
             : "Add the searches this website should be found with."}
         </KeywordList>
         {rights.write ? (
-          <>
-            <h3 className="text-base font-semibold">Add a keyword</h3>
+          <FormCard title="Add a keyword">
             <AddKeywordForm siteId={id} lead={rights.lead} />
-          </>
+          </FormCard>
         ) : null}
       </Section>
 
-      <Section id="site-issues" title="Issues">
-        <nav aria-label="Filter issues" className="flex flex-wrap gap-2">
+      <Section id="site-issues" title="Issues" card={false}>
+        <nav aria-label="Filter issues" className="flex flex-wrap gap-1">
           <FilterLink href={`${here}#site-issues`} active={!closed}>
             Open
           </FilterLink>
@@ -253,10 +318,9 @@ export default async function SitePage({
             : "Technical problems found on the website show here until they are fixed."}
         </IssueList>
         {rights.write ? (
-          <>
-            <h3 className="text-base font-semibold">Add an issue</h3>
+          <FormCard title="Add an issue">
             <AddIssueForm siteId={id} lead={rights.lead} owners={owners} />
-          </>
+          </FormCard>
         ) : null}
       </Section>
 
@@ -269,6 +333,6 @@ export default async function SitePage({
           )}
         </Section>
       ) : null}
-    </div>
+    </Page>
   );
 }

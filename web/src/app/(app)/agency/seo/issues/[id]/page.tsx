@@ -3,6 +3,8 @@ import Link from "next/link";
 import { istToday, UUID } from "@/app/(app)/decisions/_lib/registers";
 import { brandText } from "@/app/(app)/tasks/_lib/access";
 import { ErrorState } from "@/components/data/ErrorState";
+import { Page, PageHead } from "@/components/data/Page";
+import { Card, Section } from "@/components/data/Section";
 import { StatusChip } from "@/components/data/StatusChip";
 import { requireMe } from "@/lib/auth/require-me";
 import { formatDate } from "@/lib/format";
@@ -10,9 +12,7 @@ import {
   BackLink,
   Facts,
   LINK,
-  PageTitle,
   RightsUnknown,
-  Section,
 } from "../../../influencers/_components/parts";
 import { loadCampaignOptions as loadBrandsAndOwners } from "../../../influencers/_lib/data";
 import { withCurrent } from "../../../influencers/_lib/model";
@@ -46,23 +46,22 @@ export default async function IssuePage({
   const options = rights?.lead ? await loadBrandsAndOwners() : null;
 
   return (
-    <div
-      className="flex flex-col gap-8"
-      data-remark-anchor={seoAnchor("issue", id, site)}
-    >
-      <div className="flex flex-col gap-4">
-        <div>
-          <BackLink href={`${BASE}?tab=issues`}>Back to issues</BackLink>
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            <PageTitle>{issue.title}</PageTitle>
-            <StatusChip
-              enumName="seo_issue_status"
-              value={issue.status ?? "open"}
-            />
-            <SeoBadge kind="issue" id={id} label={issue.title} on={site} />
-          </div>
+    <Page data-remark-anchor={seoAnchor("issue", id, site)}>
+      <PageHead
+        above={<BackLink href={`${BASE}?tab=issues`}>Back to issues</BackLink>}
+        title={issue.title}
+        lede={`A technical problem on ${site.domain}: who fixes it, by when, and where it stands.`}
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusChip
+            enumName="seo_issue_status"
+            value={issue.status ?? "open"}
+          />
+          <SeoBadge kind="issue" id={id} label={issue.title} on={site} />
         </div>
-        {rights ? null : <RightsUnknown />}
+      </PageHead>
+      {rights ? null : <RightsUnknown />}
+      <Card>
         <Facts
           rows={[
             [
@@ -100,7 +99,7 @@ export default async function IssuePage({
             ["Fixed", formatDate(issue.fixed_on, { missing: "Not fixed yet" })],
           ]}
         />
-      </div>
+      </Card>
       {rights?.write ? (
         <Section id="issue-details" title="Change the issue">
           {rights.lead && !options ? (
@@ -121,6 +120,6 @@ export default async function IssuePage({
           )}
         </Section>
       ) : null}
-    </div>
+    </Page>
   );
 }

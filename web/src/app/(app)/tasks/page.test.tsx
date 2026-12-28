@@ -63,9 +63,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
 }));
 vi.mock("@/components/layout/PageBar", () => ({
-  PageBar: ({ pageKey }: { pageKey: string }) => (
-    <p>Remarks on {pageKey}</p>
-  ),
+  PageBar: ({ pageKey }: { pageKey: string }) => <p>Remarks on {pageKey}</p>,
 }));
 // P1-T10's ThreadBadge needs the signed-in shell's PopoverProvider; its own
 // tests cover it. Here it is the same button with the same accessible name.

@@ -49,9 +49,7 @@ vi.mock("./_lib/data", async (original) => ({
   loadDeciders: async () => [{ id: "bh", label: "Meera R. (Business Head)" }],
 }));
 vi.mock("@/components/layout/PageBar", () => ({
-  PageBar: ({ pageKey }: { pageKey: string }) => (
-    <p>Remarks on {pageKey}</p>
-  ),
+  PageBar: ({ pageKey }: { pageKey: string }) => <p>Remarks on {pageKey}</p>,
 }));
 vi.mock("@/components/threads/ThreadBadge", () => ({
   ThreadBadge: () => null,

@@ -12,7 +12,11 @@
   "cadence": "week",
   "unit": "count",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Project and milestone records",
+  "cadence_text": "Weekly",
+  "sort": 10,
+  "retired": false
  },
  {
   "code": "FND-02",
@@ -28,7 +32,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Project and deliverable records",
+  "cadence_text": "Weekly / monthly",
+  "sort": 20,
+  "retired": false
  },
  {
   "code": "FND-03",
@@ -48,7 +56,11 @@
   "cadence": "week",
   "unit": "count",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Account Manager updates and issue records",
+  "cadence_text": "Weekly",
+  "sort": 30,
+  "retired": false
  },
  {
   "code": "FND-04",
@@ -66,7 +78,11 @@
   "cadence": "week",
   "unit": "inr",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Sales and Account Management CRM",
+  "cadence_text": "Weekly",
+  "sort": 40,
+  "retired": false
  },
  {
   "code": "FND-05",
@@ -82,7 +98,11 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Review and approval records",
+  "cadence_text": "Monthly",
+  "sort": 50,
+  "retired": false
  },
  {
   "code": "FND-06",
@@ -98,7 +118,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Decision and action register",
+  "cadence_text": "Weekly",
+  "sort": 60,
+  "retired": false
  },
  {
   "code": "FND-07",
@@ -113,7 +137,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Department update register",
+  "cadence_text": "Daily / weekly",
+  "sort": 70,
+  "retired": false
  },
  {
   "code": "BH-01",
@@ -129,7 +157,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Project milestones",
+  "cadence_text": "Weekly",
+  "sort": 80,
+  "retired": false
  },
  {
   "code": "BH-02",
@@ -144,7 +176,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Department summaries",
+  "cadence_text": "Weekly",
+  "sort": 90,
+  "retired": false
  },
  {
   "code": "BH-03",
@@ -160,7 +196,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Dependency and blocker register",
+  "cadence_text": "Weekly",
+  "sort": 100,
+  "retired": false
  },
  {
   "code": "BH-04",
@@ -176,7 +216,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Escalation records",
+  "cadence_text": "Weekly",
+  "sort": 110,
+  "retired": false
  },
  {
   "code": "BH-05",
@@ -193,7 +237,11 @@
   "cadence": "week",
   "unit": "count",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Account Manager and project data",
+  "cadence_text": "Weekly",
+  "sort": 120,
+  "retired": false
  },
  {
   "code": "BH-06",
@@ -209,7 +257,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Management action register",
+  "cadence_text": "Weekly",
+  "sort": 130,
+  "retired": false
  },
  {
   "code": "DMH-01",
@@ -226,7 +278,11 @@
   "cadence": "week",
   "unit": "count",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Agency project and client records",
+  "cadence_text": "Weekly",
+  "sort": 140,
+  "retired": false
  },
  {
   "code": "DMH-02",
@@ -242,7 +298,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Social, Ads, SEO and Influencer milestones",
+  "cadence_text": "Weekly",
+  "sort": 150,
+  "retired": false
  },
  {
   "code": "DMH-03",
@@ -259,7 +319,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Campaign and dependency records",
+  "cadence_text": "Weekly",
+  "sort": 160,
+  "retired": false
  },
  {
   "code": "DMH-04",
@@ -275,7 +339,11 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Account and reporting register",
+  "cadence_text": "Monthly",
+  "sort": 170,
+  "retired": false
  },
  {
   "code": "DMH-05",
@@ -291,7 +359,11 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Approval records",
+  "cadence_text": "Monthly",
+  "sort": 180,
+  "retired": false
  },
  {
   "code": "DMH-06",
@@ -307,7 +379,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Client issue and escalation log",
+  "cadence_text": "Weekly",
+  "sort": 190,
+  "retired": false
  },
  {
   "code": "DMH-07",
@@ -322,7 +398,11 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Platform insights, SEO reports, client records",
+  "cadence_text": "Monthly",
+  "sort": 200,
+  "retired": false
  },
  {
   "code": "OPS-01",
@@ -339,7 +419,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Project records",
+  "cadence_text": "Weekly",
+  "sort": 210,
+  "retired": false
  },
  {
   "code": "OPS-02",
@@ -354,7 +438,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Task dependency and handoff records",
+  "cadence_text": "Weekly",
+  "sort": 220,
+  "retired": false
  },
  {
   "code": "OPS-03",
@@ -370,7 +458,11 @@
   "cadence": "day",
   "unit": "count",
   "direction": "down",
-  "note": ""
+  "note": "",
+  "evidence": "Blocker register",
+  "cadence_text": "Daily",
+  "sort": 230,
+  "retired": false
  },
  {
   "code": "OPS-04",
@@ -387,7 +479,11 @@
   "cadence": "week",
   "unit": "count",
   "direction": "down",
-  "note": ""
+  "note": "",
+  "evidence": "Task records",
+  "cadence_text": "Daily / weekly",
+  "sort": 240,
+  "retired": false
  },
  {
   "code": "OPS-05",
@@ -402,7 +498,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Department update records",
+  "cadence_text": "Weekly",
+  "sort": 250,
+  "retired": false
  },
  {
   "code": "OPS-06",
@@ -418,7 +518,11 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Improvement register",
+  "cadence_text": "Monthly",
+  "sort": 260,
+  "retired": false
  },
  {
   "code": "HR-01",
@@ -436,7 +540,11 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Employee master",
+  "cadence_text": "Monthly",
+  "sort": 270,
+  "retired": false
  },
  {
   "code": "HR-02",
@@ -451,7 +559,11 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Employee onboarding records",
+  "cadence_text": "Per joining / monthly",
+  "sort": 280,
+  "retired": false
  },
  {
   "code": "HR-03",
@@ -466,7 +578,11 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Leave register",
+  "cadence_text": "Monthly",
+  "sort": 290,
+  "retired": false
  },
  {
   "code": "HR-04",
@@ -481,7 +597,11 @@
   "cadence": "cycle",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Performance review module",
+  "cadence_text": "Quarterly",
+  "sort": 300,
+  "retired": false
  },
  {
   "code": "HR-05",
@@ -496,13 +616,17 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "HR request register",
+  "cadence_text": "Monthly",
+  "sort": 310,
+  "retired": false
  },
  {
   "code": "HR-06",
   "role": "hr",
   "department": null,
-  "name": "Policy acknowledgement",
+  "name": "Training / policy acknowledgement",
   "formula": "Acknowledged / assigned x 100.",
   "inputs": [
    "policy_acknowledgements.assigned_on",
@@ -511,7 +635,11 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Training and policy records",
+  "cadence_text": "Monthly",
+  "sort": 320,
+  "retired": false
  },
  {
   "code": "SAL-01",
@@ -526,7 +654,11 @@
   "cadence": "week",
   "unit": "count",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Lead and opportunity records",
+  "cadence_text": "Weekly",
+  "sort": 330,
+  "retired": false
  },
  {
   "code": "SAL-02",
@@ -541,7 +673,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Lead activity timestamps",
+  "cadence_text": "Daily / weekly",
+  "sort": 340,
+  "retired": false
  },
  {
   "code": "SAL-03",
@@ -557,7 +693,11 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Call and opportunity stages",
+  "cadence_text": "Monthly",
+  "sort": 350,
+  "retired": false
  },
  {
   "code": "SAL-04",
@@ -573,7 +713,11 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Opportunity stage history",
+  "cadence_text": "Monthly",
+  "sort": 360,
+  "retired": false
  },
  {
   "code": "SAL-05",
@@ -588,7 +732,11 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Proposal and contract records",
+  "cadence_text": "Monthly / quarterly",
+  "sort": 370,
+  "retired": false
  },
  {
   "code": "SAL-06",
@@ -605,7 +753,11 @@
   "cadence": "month",
   "unit": "inr",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Approved commercial records",
+  "cadence_text": "Monthly",
+  "sort": 380,
+  "retired": false
  },
  {
   "code": "SAL-07",
@@ -622,7 +774,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Opportunity records",
+  "cadence_text": "Weekly",
+  "sort": 390,
+  "retired": false
  },
  {
   "code": "SAL-08",
@@ -637,7 +793,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "Only in the panel: the prototype has no Sales executive, who would have no scorecard without it.",
+  "evidence": "Opportunity stage history",
+  "cadence_text": "Weekly",
+  "sort": 400,
+  "retired": false
  },
  {
   "code": "SOP-01",
@@ -652,7 +812,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Lead assignment history",
+  "cadence_text": "Weekly",
+  "sort": 410,
+  "retired": false
  },
  {
   "code": "SOP-02",
@@ -669,7 +833,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "CRM records",
+  "cadence_text": "Weekly",
+  "sort": 420,
+  "retired": false
  },
  {
   "code": "SOP-03",
@@ -684,7 +852,11 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "down",
-  "note": ""
+  "note": "",
+  "evidence": "CRM duplicate checks",
+  "cadence_text": "Monthly",
+  "sort": 430,
+  "retired": false
  },
  {
   "code": "SOP-04",
@@ -699,7 +871,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Follow-up scheduler",
+  "cadence_text": "Daily / weekly",
+  "sort": 440,
+  "retired": false
  },
  {
   "code": "SOP-05",
@@ -713,7 +889,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "Off the scorecards since 28 Dec 2026: Sales Operations writes no weekly summary (user decision).",
+  "evidence": "Sales reporting register",
+  "cadence_text": "Weekly",
+  "sort": 450,
+  "retired": true
  },
  {
   "code": "AM-01",
@@ -728,7 +908,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Call log and meeting records",
+  "cadence_text": "Weekly",
+  "sort": 460,
+  "retired": false
  },
  {
   "code": "AM-02",
@@ -743,7 +927,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "C1 call form",
+  "cadence_text": "Weekly",
+  "sort": 470,
+  "retired": false
  },
  {
   "code": "AM-03",
@@ -759,7 +947,11 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Opportunity stage history",
+  "cadence_text": "Monthly",
+  "sort": 480,
+  "retired": false
  },
  {
   "code": "AM-04",
@@ -774,7 +966,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Proposal workflow",
+  "cadence_text": "Weekly",
+  "sort": 490,
+  "retired": false
  },
  {
   "code": "AM-05",
@@ -790,7 +986,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Proposal records",
+  "cadence_text": "Weekly",
+  "sort": 500,
+  "retired": false
  },
  {
   "code": "AM-06",
@@ -805,7 +1005,11 @@
   "cadence": "cycle",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Client onboarding checklist",
+  "cadence_text": "Per new client",
+  "sort": 510,
+  "retired": false
  },
  {
   "code": "AM-07",
@@ -820,7 +1024,11 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Client communication log",
+  "cadence_text": "Monthly",
+  "sort": 520,
+  "retired": false
  },
  {
   "code": "AM-08",
@@ -836,7 +1044,11 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Client review records",
+  "cadence_text": "Monthly / quarterly",
+  "sort": 530,
+  "retired": false
  },
  {
   "code": "AM-09",
@@ -852,7 +1064,11 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "Only in the panel: the Account Manager sends the monthly invoices, by the 5th.",
+  "evidence": "Invoices",
+  "cadence_text": "Monthly",
+  "sort": 540,
+  "retired": false
  },
  {
   "code": "AM-10",
@@ -867,7 +1083,11 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "Only in the panel: the Account Manager gets the SOW signed after payment.",
+  "evidence": "SOW and payment records",
+  "cadence_text": "Monthly",
+  "sort": 550,
+  "retired": false
  },
  {
   "code": "TAL-01",
@@ -884,7 +1104,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Hiring request records",
+  "cadence_text": "Weekly",
+  "sort": 560,
+  "retired": false
  },
  {
   "code": "TAL-02",
@@ -899,7 +1123,11 @@
   "cadence": "cycle",
   "unit": "days",
   "direction": "down",
-  "note": ""
+  "note": "",
+  "evidence": "Recruitment pipeline",
+  "cadence_text": "Per requisition",
+  "sort": 570,
+  "retired": false
  },
  {
   "code": "TAL-03",
@@ -914,7 +1142,11 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Candidate stage history",
+  "cadence_text": "Monthly",
+  "sort": 580,
+  "retired": false
  },
  {
   "code": "TAL-04",
@@ -930,7 +1162,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Interview calendar",
+  "cadence_text": "Weekly",
+  "sort": 590,
+  "retired": false
  },
  {
   "code": "TAL-05",
@@ -945,7 +1181,11 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Offer records",
+  "cadence_text": "Monthly",
+  "sort": 600,
+  "retired": false
  },
  {
   "code": "TAL-06",
@@ -960,7 +1200,11 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Joining and onboarding records",
+  "cadence_text": "Monthly",
+  "sort": 610,
+  "retired": false
  },
  {
   "code": "TL-01",
@@ -976,7 +1220,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Department projects and milestones",
+  "cadence_text": "Weekly",
+  "sort": 620,
+  "retired": false
  },
  {
   "code": "TL-02",
@@ -994,7 +1242,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Department task board",
+  "cadence_text": "Weekly",
+  "sort": 630,
+  "retired": false
  },
  {
   "code": "TL-03",
@@ -1009,7 +1261,11 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Review and approval records",
+  "cadence_text": "Monthly",
+  "sort": 640,
+  "retired": false
  },
  {
   "code": "TL-04",
@@ -1027,7 +1283,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Daily and weekly updates",
+  "cadence_text": "Daily / weekly",
+  "sort": 650,
+  "retired": false
  },
  {
   "code": "TL-05",
@@ -1044,7 +1304,11 @@
   "cadence": "day",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Blocker register",
+  "cadence_text": "Daily",
+  "sort": 660,
+  "retired": false
  },
  {
   "code": "TL-06",
@@ -1059,13 +1323,17 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Deliverable review records",
+  "cadence_text": "Weekly",
+  "sort": 670,
+  "retired": false
  },
  {
   "code": "TL-07",
   "role": "team_lead",
   "department": null,
-  "name": "Client and stakeholder feedback",
+  "name": "Client / stakeholder feedback",
   "formula": "Feedback threads and client issues for the department, open and closed (trend; not scored).",
   "inputs": [
    "threads.type",
@@ -1075,7 +1343,11 @@
   "cadence": "month",
   "unit": "count",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Client and internal feedback",
+  "cadence_text": "Monthly",
+  "sort": 680,
+  "retired": false
  },
  {
   "code": "SOC-01",
@@ -1091,7 +1363,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Content calendar and publishing status",
+  "cadence_text": "Weekly",
+  "sort": 690,
+  "retired": false
  },
  {
   "code": "SOC-02",
@@ -1106,7 +1382,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Task and deliverable records",
+  "cadence_text": "Weekly",
+  "sort": 700,
+  "retired": false
  },
  {
   "code": "SOC-03",
@@ -1122,7 +1402,11 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Approval history",
+  "cadence_text": "Monthly",
+  "sort": 710,
+  "retired": false
  },
  {
   "code": "SOC-04",
@@ -1140,7 +1424,11 @@
   "cadence": "month",
   "unit": "ratio",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Platform insights import",
+  "cadence_text": "Monthly",
+  "sort": 720,
+  "retired": false
  },
  {
   "code": "SOC-05",
@@ -1155,7 +1443,11 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Client report register",
+  "cadence_text": "Monthly",
+  "sort": 730,
+  "retired": false
  },
  {
   "code": "SOC-06",
@@ -1170,7 +1462,11 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Publishing QA checklist",
+  "cadence_text": "Monthly",
+  "sort": 740,
+  "retired": false
  },
  {
   "code": "ADS-01",
@@ -1185,38 +1481,53 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Campaign launch checklist",
+  "cadence_text": "Weekly",
+  "sort": 750,
+  "retired": false
  },
  {
   "code": "ADS-02",
   "role": "team_lead",
   "department": "performance_ads",
   "name": "Budget pacing",
-  "formula": "Month-to-date spend / (monthly_budget x days elapsed / days in month). Shown with reason when outside 80-110%.",
+  "formula": "Month-to-date spend / (monthly_budget x days elapsed / days in month). Beside it the last whole day against the approved daily caps. Shown with reason when outside 80-110%.",
   "inputs": [
    "ad_metrics_daily.spend",
-   "ad_accounts.monthly_budget"
+   "ad_accounts.monthly_budget",
+   "ad_accounts.daily_cap"
   ],
   "cadence": "week",
   "unit": "ratio",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Meta and Google Ads APIs",
+  "cadence_text": "Daily / weekly",
+  "sort": 760,
+  "retired": false
  },
  {
   "code": "ADS-03",
   "role": "team_lead",
   "department": "performance_ads",
-  "name": "CPL",
-  "formula": "Spend / qualified leads (platform leads when the client CRM is not connected; marked as such).",
+  "name": "CPL / CPR",
+  "formula": "Spend / qualified leads for accounts that want leads (platform leads when the client CRM is not connected; marked as such); spend / purchases or defined results for the others. Each platform and kind of result apart, never added.",
   "inputs": [
    "ad_metrics_daily.spend",
    "ad_metrics_daily.qualified_leads",
-   "ad_metrics_daily.leads"
+   "ad_metrics_daily.leads",
+   "ad_metrics_daily.purchases",
+   "ad_metrics_daily.results"
   ],
   "cadence": "week",
   "unit": "inr",
   "direction": "down",
-  "note": ""
+  "note": "",
+  "evidence": "Meta and Google Ads APIs, CRM",
+  "cadence_text": "Daily / weekly",
+  "sort": 770,
+  "retired": false
  },
  {
   "code": "ADS-04",
@@ -1232,7 +1543,11 @@
   "cadence": "week",
   "unit": "inr",
   "direction": "down",
-  "note": ""
+  "note": "Off the scorecards since 28 Dec 2026: it is one half of CPL / CPR (ADS-03), as in the prototype.",
+  "evidence": "Meta and Google Ads APIs",
+  "cadence_text": "Weekly",
+  "sort": 780,
+  "retired": true
  },
  {
   "code": "ADS-05",
@@ -1248,7 +1563,11 @@
   "cadence": "month",
   "unit": "ratio",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Ad platforms and store revenue",
+  "cadence_text": "Daily / monthly",
+  "sort": 790,
+  "retired": false
  },
  {
   "code": "ADS-06",
@@ -1265,13 +1584,17 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Tracking QA checklist",
+  "cadence_text": "Weekly",
+  "sort": 800,
+  "retired": false
  },
  {
   "code": "ADS-07",
   "role": "team_lead",
   "department": "performance_ads",
-  "name": "Optimisation evidence",
+  "name": "Optimization evidence",
   "formula": "Change-log entries with reason and result per active account per week.",
   "inputs": [
    "ad_change_log.reason",
@@ -1281,7 +1604,11 @@
   "cadence": "week",
   "unit": "count",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Campaign change log",
+  "cadence_text": "Weekly",
+  "sort": 810,
+  "retired": false
  },
  {
   "code": "SEO-01",
@@ -1298,7 +1625,11 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "SEO audit and issue tracker",
+  "cadence_text": "Monthly",
+  "sort": 820,
+  "retired": false
  },
  {
   "code": "SEO-02",
@@ -1313,7 +1644,11 @@
   "cadence": "month",
   "unit": "ratio",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Search Console / Analytics",
+  "cadence_text": "Monthly",
+  "sort": 830,
+  "retired": false
  },
  {
   "code": "SEO-03",
@@ -1327,7 +1662,11 @@
   "cadence": "month",
   "unit": "count",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Analytics and CRM",
+  "cadence_text": "Monthly",
+  "sort": 840,
+  "retired": false
  },
  {
   "code": "SEO-04",
@@ -1342,13 +1681,17 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Rank tracking report",
+  "cadence_text": "Monthly",
+  "sort": 850,
+  "retired": false
  },
  {
   "code": "SEO-05",
   "role": "team_lead",
   "department": "seo",
-  "name": "SEO content delivery",
+  "name": "Content delivery",
   "formula": "SEO department content tasks closed by due_at / due x 100.",
   "inputs": [
    "tasks.department_id",
@@ -1358,7 +1701,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Content task board",
+  "cadence_text": "Weekly",
+  "sort": 860,
+  "retired": false
  },
  {
   "code": "SEO-06",
@@ -1374,7 +1721,11 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "SEO report register",
+  "cadence_text": "Monthly",
+  "sort": 870,
+  "retired": false
  },
  {
   "code": "INF-01",
@@ -1388,7 +1739,11 @@
   "cadence": "cycle",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Creator pipeline",
+  "cadence_text": "Per campaign",
+  "sort": 880,
+  "retired": false
  },
  {
   "code": "INF-02",
@@ -1402,7 +1757,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Outreach log",
+  "cadence_text": "Weekly",
+  "sort": 890,
+  "retired": false
  },
  {
   "code": "INF-03",
@@ -1417,7 +1776,11 @@
   "cadence": "cycle",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Campaign deliverable tracker",
+  "cadence_text": "Per campaign",
+  "sort": 900,
+  "retired": false
  },
  {
   "code": "INF-04",
@@ -1432,7 +1795,11 @@
   "cadence": "cycle",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Content approval checklist",
+  "cadence_text": "Per campaign",
+  "sort": 910,
+  "retired": false
  },
  {
   "code": "INF-05",
@@ -1450,7 +1817,11 @@
   "cadence": "cycle",
   "unit": "count",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Platform and campaign reports",
+  "cadence_text": "Per campaign",
+  "sort": 920,
+  "retired": false
  },
  {
   "code": "INF-06",
@@ -1465,7 +1836,131 @@
   "cadence": "cycle",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Creator agreements and asset records",
+  "cadence_text": "Per campaign",
+  "sort": 930,
+  "retired": false
+ },
+ {
+  "code": "STU-07",
+  "role": "team_lead",
+  "department": "studio",
+  "name": "Package delivery this month",
+  "formula": "Studio deliverables delivered this month / deliverables committed for the month in the SOWs x 100. More than was agreed on one line never makes up for another.",
+  "inputs": [
+   "monthly_deliverables.month",
+   "monthly_deliverables.planned_qty",
+   "monthly_deliverables.delivered_qty",
+   "monthly_deliverables.correction_qty",
+   "sow_items.service_id",
+   "services.unit_id"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": "",
+  "evidence": "Studio package tracker",
+  "cadence_text": "Weekly",
+  "sort": 940,
+  "retired": false
+ },
+ {
+  "code": "STU-02",
+  "role": "team_lead",
+  "department": "studio",
+  "name": "Production brief readiness",
+  "formula": "Shoots with brief_ready_at before shoot_date / shoots due x 100.",
+  "inputs": [
+   "studio_items.brief_ready_at",
+   "studio_items.shoot_date"
+  ],
+  "cadence": "cycle",
+  "unit": "pct",
+  "direction": "up",
+  "note": "",
+  "evidence": "Production brief checklist",
+  "cadence_text": "Per shoot",
+  "sort": 950,
+  "retired": false
+ },
+ {
+  "code": "STU-03",
+  "role": "team_lead",
+  "department": "studio",
+  "name": "Asset delivery turnaround",
+  "formula": "Median days from shoot_date to delivered_on.",
+  "inputs": [
+   "studio_items.shoot_date",
+   "studio_items.delivered_on"
+  ],
+  "cadence": "cycle",
+  "unit": "days",
+  "direction": "down",
+  "note": "",
+  "evidence": "Shoot and deliverable timestamps",
+  "cadence_text": "Per shoot",
+  "sort": 960,
+  "retired": false
+ },
+ {
+  "code": "STU-08",
+  "role": "team_lead",
+  "department": "studio",
+  "name": "Creative replacement turnaround",
+  "formula": "Tired ads paused or replaced within the agreed days (settings, 5 working days) / tired ads whose days are over x 100.",
+  "inputs": [
+   "ad_creatives.fatigued",
+   "ad_creatives.status",
+   "alerts.first_seen_at",
+   "alerts.resolved_at"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": "",
+  "evidence": "Ads creative flags and studio tasks",
+  "cadence_text": "Weekly",
+  "sort": 970,
+  "retired": false
+ },
+ {
+  "code": "STU-05",
+  "role": "team_lead",
+  "department": "studio",
+  "name": "Re-shoot / rework rate",
+  "formula": "Items with rework from internal error / items delivered x 100.",
+  "inputs": [
+   "studio_items.rework",
+   "studio_items.delivered_on"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "down",
+  "note": "",
+  "evidence": "QA and issue records",
+  "cadence_text": "Monthly",
+  "sort": 980,
+  "retired": false
+ },
+ {
+  "code": "STU-06",
+  "role": "team_lead",
+  "department": "studio",
+  "name": "File handover completeness",
+  "formula": "Delivered items with handover_ok and asset_url / delivered x 100.",
+  "inputs": [
+   "studio_items.handover_ok",
+   "studio_items.asset_url"
+  ],
+  "cadence": "cycle",
+  "unit": "pct",
+  "direction": "up",
+  "note": "",
+  "evidence": "File checklist and Drive links",
+  "cadence_text": "Per project",
+  "sort": 990,
+  "retired": false
  },
  {
   "code": "STU-01",
@@ -1481,37 +1976,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
- },
- {
-  "code": "STU-02",
-  "role": "team_lead",
-  "department": "studio",
-  "name": "Production brief readiness",
-  "formula": "Shoots with brief_ready_at before shoot_date / shoots due x 100.",
-  "inputs": [
-   "studio_items.brief_ready_at",
-   "studio_items.shoot_date"
-  ],
-  "cadence": "cycle",
-  "unit": "pct",
-  "direction": "up",
-  "note": ""
- },
- {
-  "code": "STU-03",
-  "role": "team_lead",
-  "department": "studio",
-  "name": "Asset delivery turnaround",
-  "formula": "Median days from shoot_date to delivered_on.",
-  "inputs": [
-   "studio_items.shoot_date",
-   "studio_items.delivered_on"
-  ],
-  "cadence": "cycle",
-  "unit": "days",
-  "direction": "down",
-  "note": ""
+  "note": "Only in the panel: shows shoots that slip before the delivery does.",
+  "evidence": "Shoot plan and stages",
+  "cadence_text": "Weekly",
+  "sort": 1000,
+  "retired": false
  },
  {
   "code": "STU-04",
@@ -1527,37 +1996,11 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
- },
- {
-  "code": "STU-05",
-  "role": "team_lead",
-  "department": "studio",
-  "name": "Re-shoot / rework rate",
-  "formula": "Items with rework from internal error / items delivered x 100.",
-  "inputs": [
-   "studio_items.rework",
-   "studio_items.delivered_on"
-  ],
-  "cadence": "month",
-  "unit": "pct",
-  "direction": "down",
-  "note": ""
- },
- {
-  "code": "STU-06",
-  "role": "team_lead",
-  "department": "studio",
-  "name": "File handover completeness",
-  "formula": "Delivered items with handover_ok and asset_url / delivered x 100.",
-  "inputs": [
-   "studio_items.handover_ok",
-   "studio_items.asset_url"
-  ],
-  "cadence": "cycle",
-  "unit": "pct",
-  "direction": "up",
-  "note": ""
+  "note": "Only in the panel: first internal review of Studio work; TL-03 counts all reviews of the department.",
+  "evidence": "Approval history",
+  "cadence_text": "Monthly",
+  "sort": 1010,
+  "retired": false
  },
  {
   "code": "AI-01",
@@ -1573,22 +2016,31 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Milestone and acceptance records",
+  "cadence_text": "Weekly",
+  "sort": 1020,
+  "retired": false
  },
  {
-  "code": "AI-02",
+  "code": "AI-07",
   "role": "team_lead",
   "department": "ai",
-  "name": "Feature acceptance rate",
-  "formula": "AI department tasks approved first time / submitted for review x 100.",
+  "name": "Proposal approval time",
+  "formula": "Longest wait, in days, of the department's proposals that wait for internal approval, and how many wait.",
   "inputs": [
-   "tasks.first_pass",
-   "tasks.department_id"
+   "projects.waiting_since",
+   "projects.status",
+   "projects.department_id"
   ],
-  "cadence": "cycle",
-  "unit": "pct",
-  "direction": "up",
-  "note": ""
+  "cadence": "week",
+  "unit": "days",
+  "direction": "down",
+  "note": "",
+  "evidence": "AI & Tech project log",
+  "cadence_text": "Weekly",
+  "sort": 1030,
+  "retired": false
  },
  {
   "code": "AI-03",
@@ -1604,7 +2056,11 @@
   "cadence": "month",
   "unit": "ratio",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Evaluation runs and test datasets",
+  "cadence_text": "Per release / monthly",
+  "sort": 1040,
+  "retired": false
  },
  {
   "code": "AI-04",
@@ -1620,7 +2076,11 @@
   "cadence": "week",
   "unit": "count",
   "direction": "down",
-  "note": ""
+  "note": "",
+  "evidence": "Bug tracker",
+  "cadence_text": "Weekly",
+  "sort": 1050,
+  "retired": false
  },
  {
   "code": "AI-05",
@@ -1635,7 +2095,11 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Deployment and incident logs",
+  "cadence_text": "Monthly",
+  "sort": 1060,
+  "retired": false
  },
  {
   "code": "AI-06",
@@ -1649,7 +2113,30 @@
   "cadence": "cycle",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Documentation checklist",
+  "cadence_text": "Per milestone",
+  "sort": 1070,
+  "retired": false
+ },
+ {
+  "code": "AI-02",
+  "role": "team_lead",
+  "department": "ai",
+  "name": "Feature acceptance rate",
+  "formula": "AI department tasks approved first time / submitted for review x 100.",
+  "inputs": [
+   "tasks.first_pass",
+   "tasks.department_id"
+  ],
+  "cadence": "cycle",
+  "unit": "pct",
+  "direction": "up",
+  "note": "Only in the panel: AI work that needs no second round, from the same reviews.",
+  "evidence": "Task reviews",
+  "cadence_text": "Per sprint",
+  "sort": 1080,
+  "retired": false
  },
  {
   "code": "TEC-01",
@@ -1665,7 +2152,11 @@
   "cadence": "cycle",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Sprint and project tracker",
+  "cadence_text": "Per sprint",
+  "sort": 1090,
+  "retired": false
  },
  {
   "code": "TEC-02",
@@ -1681,7 +2172,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Issue tracker",
+  "cadence_text": "Weekly",
+  "sort": 1100,
+  "retired": false
  },
  {
   "code": "TEC-03",
@@ -1696,7 +2191,70 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Deployment records",
+  "cadence_text": "Monthly",
+  "sort": 1110,
+  "retired": false
+ },
+ {
+  "code": "TEC-07",
+  "role": "team_lead",
+  "department": "tech",
+  "name": "SaaS accounts live",
+  "formula": "Client brands with a running contract line for the SaaS product (Kiganto CRM).",
+  "inputs": [
+   "contract_services.service_id",
+   "contract_services.start_on",
+   "contract_services.end_on",
+   "contracts.status",
+   "contracts.brand_id"
+  ],
+  "cadence": "month",
+  "unit": "count",
+  "direction": "up",
+  "note": "",
+  "evidence": "CRM subscription records",
+  "cadence_text": "Monthly",
+  "sort": 1120,
+  "retired": false
+ },
+ {
+  "code": "TEC-05",
+  "role": "team_lead",
+  "department": "tech",
+  "name": "Change failure rate",
+  "formula": "Releases causing rollback or incident / releases x 100.",
+  "inputs": [
+   "releases.rolled_back",
+   "releases.caused_incident"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "down",
+  "note": "",
+  "evidence": "Deployment log",
+  "cadence_text": "Monthly",
+  "sort": 1130,
+  "retired": false
+ },
+ {
+  "code": "TEC-06",
+  "role": "team_lead",
+  "department": "tech",
+  "name": "Technical documentation",
+  "formula": "Projects with docs_complete / projects requiring docs x 100.",
+  "inputs": [
+   "projects.docs_complete"
+  ],
+  "cadence": "cycle",
+  "unit": "pct",
+  "direction": "up",
+  "note": "",
+  "evidence": "Repository documentation checklist",
+  "cadence_text": "Per release",
+  "sort": 1140,
+  "retired": false
  },
  {
   "code": "TEC-04",
@@ -1712,36 +2270,11 @@
   "cadence": "month",
   "unit": "count",
   "direction": "down",
-  "note": ""
- },
- {
-  "code": "TEC-05",
-  "role": "team_lead",
-  "department": "tech",
-  "name": "Change failure rate",
-  "formula": "Releases causing rollback or incident / releases x 100.",
-  "inputs": [
-   "releases.rolled_back",
-   "releases.caused_incident"
-  ],
-  "cadence": "month",
-  "unit": "pct",
-  "direction": "down",
-  "note": ""
- },
- {
-  "code": "TEC-06",
-  "role": "team_lead",
-  "department": "tech",
-  "name": "Technical documentation",
-  "formula": "Projects with docs_complete / projects requiring docs x 100.",
-  "inputs": [
-   "projects.docs_complete"
-  ],
-  "cadence": "cycle",
-  "unit": "pct",
-  "direction": "up",
-  "note": ""
+  "note": "Only in the panel: incidents in production and the time to restore, which no other KPI counts.",
+  "evidence": "Incident log",
+  "cadence_text": "Monthly",
+  "sort": 1150,
+  "retired": false
  },
  {
   "code": "EMP-01",
@@ -1759,7 +2292,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Task records",
+  "cadence_text": "Weekly / monthly",
+  "sort": 1160,
+  "retired": false
  },
  {
   "code": "EMP-02",
@@ -1774,7 +2311,11 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Task and deliverable timestamps",
+  "cadence_text": "Monthly",
+  "sort": 1170,
+  "retired": false
  },
  {
   "code": "EMP-03",
@@ -1789,7 +2330,11 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Review records",
+  "cadence_text": "Monthly",
+  "sort": 1180,
+  "retired": false
  },
  {
   "code": "EMP-04",
@@ -1806,7 +2351,11 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Daily updates and task notes",
+  "cadence_text": "Weekly",
+  "sort": 1190,
+  "retired": false
  },
  {
   "code": "EMP-05",
@@ -1821,7 +2370,81 @@
   "cadence": "month",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "",
+  "evidence": "Task handoff checklist",
+  "cadence_text": "Monthly",
+  "sort": 1200,
+  "retired": false
+ },
+ {
+  "code": "EMP-07",
+  "role": "employee",
+  "department": null,
+  "name": "Late work",
+  "formula": "Own tasks past due and not finished.",
+  "inputs": [
+   "tasks.assignee_id",
+   "tasks.due_at",
+   "tasks.status",
+   "tasks.approved_at",
+   "tasks.closed_at"
+  ],
+  "cadence": "week",
+  "unit": "count",
+  "direction": "down",
+  "note": "Only in the panel. User decision, 28 Dec 2026: an employee sees what helps them in their own work.",
+  "evidence": "Task records",
+  "cadence_text": "Daily / weekly",
+  "sort": 1210,
+  "retired": false
+ },
+ {
+  "code": "EMP-08",
+  "role": "employee",
+  "department": null,
+  "name": "Open issues and blockers",
+  "formula": "Open blockers on own work or to resolve, own open defects and own open client issues, each by kind.",
+  "inputs": [
+   "blockers.status",
+   "blockers.owner_id",
+   "blockers.raised_by",
+   "blockers.task_id",
+   "defects.owner_id",
+   "defects.status",
+   "client_issues.owner_id",
+   "client_issues.status"
+  ],
+  "cadence": "week",
+  "unit": "count",
+  "direction": "down",
+  "note": "Only in the panel. User decision, 28 Dec 2026: an employee sees what helps them in their own work.",
+  "evidence": "Blockers, defects and client issues",
+  "cadence_text": "Daily / weekly",
+  "sort": 1220,
+  "retired": false
+ },
+ {
+  "code": "EMP-09",
+  "role": "employee",
+  "department": null,
+  "name": "Health of my projects",
+  "formula": "Running projects the person owns, is a member of or has open tasks in: green / all of them, by health.",
+  "inputs": [
+   "projects.health",
+   "projects.status",
+   "projects.owner_id",
+   "project_members.person_id",
+   "tasks.project_id",
+   "tasks.assignee_id"
+  ],
+  "cadence": "week",
+  "unit": "count",
+  "direction": "up",
+  "note": "Only in the panel. User decision, 28 Dec 2026: an employee sees what helps them in their own work.",
+  "evidence": "Project records",
+  "cadence_text": "Daily / weekly",
+  "sort": 1230,
+  "retired": false
  },
  {
   "code": "EMP-06",
@@ -1838,6 +2461,106 @@
   "cadence": "week",
   "unit": "pct",
   "direction": "up",
-  "note": ""
+  "note": "Only in the panel: remarks that wait for this person.",
+  "evidence": "Remarks",
+  "cadence_text": "Weekly",
+  "sort": 1240,
+  "retired": false
+ },
+ {
+  "code": "ADM-01",
+  "role": "portal_admin",
+  "department": null,
+  "name": "Login mapping coverage",
+  "formula": "Active people whose company account is linked to exactly one record and role (they signed in) / active people x 100.",
+  "inputs": [
+   "people.auth_user_id",
+   "people.role",
+   "people.employment_status"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": "",
+  "evidence": "Identity provider and employee master",
+  "cadence_text": "Weekly",
+  "sort": 1250,
+  "retired": false
+ },
+ {
+  "code": "ADM-02",
+  "role": "portal_admin",
+  "department": null,
+  "name": "Pending access requests",
+  "formula": "Requests for access that wait for a decision. A sign-in of an unknown account is refused and not kept.",
+  "inputs": [
+   "access_requests.status",
+   "access_requests.created_at"
+  ],
+  "cadence": "day",
+  "unit": "count",
+  "direction": "down",
+  "note": "",
+  "evidence": "Access requests in the panel",
+  "cadence_text": "Daily",
+  "sort": 1260,
+  "retired": false
+ },
+ {
+  "code": "ADM-03",
+  "role": "portal_admin",
+  "department": null,
+  "name": "Platform connections healthy",
+  "formula": "Ad and social accounts with a working connection / accounts in use x 100.",
+  "inputs": [
+   "ad_accounts.connection_status",
+   "ad_accounts.archived_at",
+   "social_accounts.connection_status"
+  ],
+  "cadence": "day",
+  "unit": "pct",
+  "direction": "up",
+  "note": "",
+  "evidence": "Connections of ad and social accounts",
+  "cadence_text": "Daily",
+  "sort": 1270,
+  "retired": false
+ },
+ {
+  "code": "ADM-04",
+  "role": "portal_admin",
+  "department": null,
+  "name": "Access review completion",
+  "formula": "Role assignments reviewed this quarter / active assignments x 100. The panel has no register of access reviews yet, so there is no number.",
+  "inputs": [
+   "people.role"
+  ],
+  "cadence": "quarter",
+  "unit": "pct",
+  "direction": "up",
+  "note": "",
+  "evidence": "No register yet",
+  "cadence_text": "Quarterly",
+  "sort": 1280,
+  "retired": false
+ },
+ {
+  "code": "ADM-05",
+  "role": "portal_admin",
+  "department": null,
+  "name": "Leaver access removal",
+  "formula": "People whose exit was recorded by the end of their last day, when the panel closes their access / people who left x 100.",
+  "inputs": [
+   "people.exit_on",
+   "people.employment_status"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": "",
+  "evidence": "Exit records",
+  "cadence_text": "Monthly",
+  "sort": 1290,
+  "retired": false
  }
 ]

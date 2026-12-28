@@ -41,7 +41,7 @@ export interface BreakdownPart {
   unit?: string;
 }
 
-/** One row of public.kpi_scorecard (20261226040000). */
+/** One row of public.kpi_scorecard (20261228040000). */
 export interface KpiRow {
   code: string;
   name: string;
@@ -74,6 +74,11 @@ export interface KpiRow {
   /** For a person: the target their role has now. */
   role_target: number | null;
   past: PastPeriod[];
+  /** Where the evidence comes from, in plain words. */
+  evidence: string | null;
+  /** How often it is looked at: "Weekly / monthly", "Per campaign". */
+  cadence_text: string | null;
+  sort: number | null;
 }
 
 export interface Scorecard {
@@ -212,6 +217,21 @@ export const CADENCE_WORD: Readonly<Record<Cadence, string>> = {
   quarter: "Quarter",
   cycle: "Quarter",
 };
+
+const HOW_OFTEN: Readonly<Record<Cadence, string>> = {
+  day: "Daily",
+  week: "Weekly",
+  month: "Monthly",
+  quarter: "Quarterly",
+  cycle: "Quarterly",
+};
+
+/** The word in the corner of a tile: the first of the KPI's cadences. */
+export function howOften(
+  row: Pick<KpiRow, "cadence" | "cadence_text">,
+): string {
+  return row.cadence_text?.split(" / ")[0] || HOW_OFTEN[row.cadence];
+}
 
 // ------------------------------------------------------------------ values
 
@@ -412,6 +432,57 @@ export function targetText(row: Pick<KpiRow, "target" | "unit" | "direction">) {
     : `Target ${row.direction === "down" ? "at most" : "at least"} ${formatKpiValue(row.target, row.unit)}`;
 }
 
+/** How far a rate has come, for the bar of a tile. Anything that is no percentage has none. */
+export function barPercent(row: KpiRow): number | null {
+  return row.unit === "pct" && row.actual !== null ? row.actual : null;
+}
+
+/**
+ * The small line under the number of a tile: what it is made of, else how it
+ * splits, else what it was before.
+ */
+export function footText(row: KpiRow): string | null {
+  if (row.hidden || row.actual === null) return null;
+  const day = (by: string) => row.breakdown?.find((part) => part.by === by);
+  const [spend, caps] = [day("day_spend"), day("day_caps")];
+  if (spend && caps && caps.num > 0)
+    return `Last day: ${formatKpiValue(spend.num, "inr")} of ${formatKpiValue(caps.num, "inr")} in daily caps`;
+  if (row.unit === "pct" && row.numerator !== null && row.denominator !== null)
+    return `${formatKpiValue(row.numerator, "count")} of ${formatKpiValue(row.denominator, "count")}`;
+  const group = breakdownGroups(
+    (row.breakdown ?? []).filter((p) => p.num > 0 && !LEFT_OUT.has(p.by)),
+  )[0];
+  if (row.unit === "count" && group)
+    return group.rows
+      .slice(0, 3)
+      .map((part) => `${part.value} ${part.label.toLowerCase()}`)
+      .join(" · ");
+  if (row.unit === "days" && row.denominator !== null)
+    return `${formatKpiValue(row.denominator, "count")} counted`;
+  return trendText(row);
+}
+
+/** On the right of that line: still counting, over, or not to be trusted as it is. */
+export function tileState(row: KpiRow): {
+  label: string;
+  tone: "live" | "final" | "attention";
+} | null {
+  const state = stateOf(row);
+  if (state === "hidden" || state === "not_measured") return null;
+  // Without a number the words in its place say it already.
+  if (state === "failed")
+    return row.actual === null
+      ? null
+      : { label: NO_VALUE.failed, tone: "attention" };
+  if (isIncomplete(row))
+    return row.actual === null && state !== "split"
+      ? null
+      : { label: NO_VALUE.incomplete, tone: "attention" };
+  return row.running
+    ? { label: "Live", tone: "live" }
+    : { label: "Final", tone: "final" };
+}
+
 // ------------------------------------------------------------------ breakdown
 
 /** Breakdown entries about what was not counted, not parts of the number. */
@@ -422,6 +493,9 @@ const BY_LABEL: Readonly<Record<string, string>> = {
   lost_at: "Lost at stage",
   escalations_open: "Open escalations",
   issues_past_due: "Client issues past due",
+  day_spend: "Spend on the last day",
+  day_caps: "Daily caps on the last day",
+  kind: "What is open",
 };
 
 /** "days_0_2" is "0 to 2 days", "days_8_more" is "8 days or more"; any other key is written out. */

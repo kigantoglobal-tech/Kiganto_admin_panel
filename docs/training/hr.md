@@ -24,6 +24,8 @@ Read [For everyone](everyone.md) first. You look after people: joining, details,
 
 **7. Reviews.** **People**, **Reviews**, **Start reviews**: the quarter, the day, everyone or one person. The panel names the nearest manager as reviewer and tells you who was left out. **No reminder is sent**, so look at **Appraisals** on Overview and ask. You can change the reviewer.
 
+**Performance.** **KPIs** shows everybody in one table: tasks closed and in time, daily updates, first reviews passed, what is overdue, the review. Click a person for their KPIs. The **score** is worked out from these four; nobody types it. You see it for everybody but HR and the Business Head. **The person does not see it, nor does their manager: do not pass it on.** "No score yet" means too little to go by, not a bad result.
+
 **8. Holidays.** **People**, **Holidays**, **Add a holiday**, or the whole year with `holidays.csv` in **Imports**. Do this before the year begins: without it, due times count those days as working days.
 
 **9. Policies.** **People**, **Policies**, **Assign a policy**. **Who has acknowledged** shows what is missing. A new version needs a new name.

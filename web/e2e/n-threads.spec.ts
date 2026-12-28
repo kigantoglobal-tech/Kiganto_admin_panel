@@ -784,7 +784,7 @@ test.describe("remarks (P1-T10)", () => {
       "no KPI is defined for the Business Head role in the seed",
     );
     const { context, page } = await as(browser, BHARAT);
-    await page.goto("/kpis");
+    await page.goto(`/kpis?person=${BHARAT.id}`);
     const tile = page.locator(`[data-kpi-tile="${bharatKpiCode}"]`);
     await expect(tile).toBeVisible();
     await tile.locator("[data-badge]").click();
@@ -807,8 +807,12 @@ test.describe("remarks (P1-T10)", () => {
       ),
     ).toBe(`kpi ${BHARAT.id} kpi:${bharatKpiCode}`);
 
-    await tile.getByRole("button", { expanded: false }).click();
-    await expect(tile.getByText("How it is measured")).toBeVisible();
+    await tile.locator('button[aria-haspopup="dialog"]').click();
+    const how = page.locator(`[data-kpi-window="${bharatKpiCode}"]`);
+    await expect(
+      how.getByRole("heading", { name: "How it is measured" }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
     await page.goto("/");

@@ -2,10 +2,13 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { meFor } from "@/components/layout/testing";
 import type { ScorecardChoice } from "./_lib/model";
-import { kpiRow } from "./_lib/testing";
+import type { PersonWork, Scores } from "./_lib/performance";
+import { kpiRow, personWork } from "./_lib/testing";
 
 const requireMe = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn(), replace: vi.fn() }),
+}));
 vi.mock("@/lib/auth/require-me", () => ({ requireMe: () => requireMe() }));
 const data = {
   loadScorecard: vi.fn(),
@@ -13,7 +16,11 @@ const data = {
   loadRecords: vi.fn(),
   loadChanges: vi.fn(),
   scopeOfOwner: vi.fn(),
+  loadPerformance: vi.fn(),
 };
+vi.mock("./_components/performance-data", () => ({
+  loadPerformance: () => data.loadPerformance(),
+}));
 vi.mock("./_components/scorecard-data", () => ({
   RECORDS_PER_PAGE: 25,
   loadScorecard: (...a: unknown[]) => data.loadScorecard(...a),
@@ -187,6 +194,207 @@ describe("/kpis", () => {
     data.loadChoices.mockResolvedValue([choice({ can_set: true })]);
     await kpis({ tab: "targets", for: "role:founder" });
     expect(screen.getByText("targets for role:founder")).toBeInTheDocument();
+  });
+});
+
+const ANN = "a0000000-0000-4000-8000-0000000000a1";
+const BOB = "a0000000-0000-4000-8000-0000000000b2";
+const PEOPLE: PersonWork[] = [
+  personWork({ person_id: ANN, name: "Ann T.", overdue_now: 2 }),
+  personWork({
+    person_id: BOB,
+    name: "Bob T.",
+    role: "hr",
+    department_id: OTHER,
+    department: "HR",
+    tasks_due: 0,
+    closure_num: 0,
+    closure_den: 0,
+    on_time_num: 0,
+    updates_num: 0,
+    updates_den: 0,
+    owes_updates: false,
+    quality_num: 0,
+    quality_den: 0,
+    review_state: "draft",
+    review_id: ANN,
+    review_due_on: "2020-01-31",
+    review_is_mine: true,
+  }),
+];
+const SCORES: Scores = {
+  rule: {
+    closure: 30,
+    on_time: 30,
+    updates: 20,
+    quality: 20,
+    min_tasks: 5,
+    min_updates: 5,
+    min_reviews: 3,
+    low: 75,
+  },
+  people: [
+    { id: ANN, score: 84, before: 81, lacks: [] },
+    { id: BOB, score: null, before: null, lacks: ["tasks", "reviews"] },
+  ],
+};
+
+describe("/kpis, the table of people", () => {
+  beforeEach(() => {
+    data.loadChoices.mockResolvedValue([
+      choice({}),
+      choice({ scope_id: ANN, name: "Ann T.", detail: "employee" }),
+      choice({ scope_type: "department", scope_id: OTHER, name: "HR" }),
+    ]);
+    data.loadPerformance.mockResolvedValue({
+      people: PEOPLE,
+      scores: SCORES,
+      failed: false,
+    });
+  });
+  const rows = () =>
+    screen
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => row.textContent);
+
+  it("is what whoever has people in their scope sees first", async () => {
+    await kpis();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Performance" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "People" })).toHaveAttribute(
+      "aria-current",
+    );
+    expect(data.loadScorecard).not.toHaveBeenCalled();
+    expect(
+      screen
+        .getByRole("group", { name: "Performance in numbers" })
+        .textContent?.replace(/\s+/g, " "),
+    ).toBe(
+      "2 People84 Average score of 1 with a score90% On-time delivery1 Updated today0 Below 751 Reviews due",
+    );
+  });
+
+  it("shows the score with its trend, says why somebody has none, and nothing due as such", async () => {
+    await kpis();
+    const [ann, bob] = rows();
+    expect(ann).toMatch(
+      /^Ann T\.Employee · SEO84Up 3 points80%90%18 of 2075%2/,
+    );
+    expect(bob).toMatch(
+      /^Bob T\.HR · HRNo score yetToo few tasks due and first reviewsNone dueNone dueNot askedNo reviews0Write review$/,
+    );
+    expect(screen.getByRole("link", { name: /^Write review/ })).toHaveAttribute(
+      "href",
+      `/people/${BOB}?tab=reviews&review=${ANN}`,
+    );
+    expect(screen.getByText(/^Score = 30% task closure/)).toBeInTheDocument();
+  });
+
+  it("says of a score the viewer may not read that it is not shown, and nothing else", async () => {
+    data.loadPerformance.mockResolvedValue({
+      people: PEOPLE,
+      scores: { ...SCORES, people: [SCORES.people[0]] },
+      failed: false,
+    });
+    await kpis();
+    expect(rows()[1]).toMatch(/Not shown to you/);
+  });
+
+  it("has no trace of a score for whoever may not see one, whatever the address asks for", async () => {
+    requireMe.mockResolvedValue(meFor("team_lead"));
+    data.loadPerformance.mockResolvedValue({
+      people: PEOPLE,
+      scores: null,
+      failed: false,
+    });
+    for (const query of [{}, { sort: "-score" }, { sort: "score" }]) {
+      const { container } = await kpis(query as Record<string, string>);
+      expect(container.innerHTML).not.toMatch(
+        /scores?\b|average|below|75\b(?!%)|trend|points?\b/i,
+      );
+      expect(rows()[0]).toMatch(/^Ann/);
+      expect(screen.getAllByRole("columnheader")).toHaveLength(7);
+      cleanup();
+    }
+  });
+
+  it("says when records of somebody were left out", async () => {
+    data.loadPerformance.mockResolvedValue({
+      people: [personWork({ unknown: 2 })],
+      scores: null,
+      failed: false,
+    });
+    await kpis();
+    expect(rows()[0]).toMatch(/Data incomplete: 2 without a time left out/);
+  });
+
+  it("opens a person's scorecard under the row", async () => {
+    await kpis({ open: ANN });
+    expect(data.loadScorecard).toHaveBeenLastCalledWith({
+      type: "person",
+      id: ANN,
+    });
+    const open = screen.getByRole("link", { name: "Ann T.", expanded: true });
+    expect(open).toHaveAttribute("href", `/kpis?sort=-score#person-${ANN}`);
+    expect(
+      screen.getByRole("heading", { level: 3, name: "Founder scorecard" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/3 open tasks · manager Lead T\./)).toBeVisible();
+    cleanup();
+    // Somebody who is not in the list opens nothing.
+    data.loadScorecard.mockClear();
+    await kpis({ open: OTHER });
+    expect(data.loadScorecard).not.toHaveBeenCalled();
+  });
+
+  it("filters by department and sorts by a column, in the address", async () => {
+    await kpis({ department_of: OTHER });
+    expect(rows()).toHaveLength(1);
+    expect(screen.getByLabelText("Department")).toHaveValue(OTHER);
+    cleanup();
+    await kpis({ sort: "-name" });
+    expect(rows()[0]).toMatch(/^Bob/);
+    expect(
+      screen.getByRole("columnheader", { name: "Person" }),
+    ).toHaveAttribute("aria-sort", "descending");
+  });
+
+  it("keeps the scorecards one link away: departments, one's own, a finished period", async () => {
+    await kpis({ view: "department" });
+    expect(data.loadScorecard).toHaveBeenLastCalledWith(
+      { type: "department", id: OTHER },
+      { finished: false },
+    );
+    expect(
+      screen.getByRole("link", { name: "Departments and units" }),
+    ).toHaveAttribute("aria-current");
+    cleanup();
+    await kpis({ person: me.person.id });
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Your scorecard" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Your scorecard" }),
+    ).toHaveAttribute("aria-current");
+  });
+
+  it("says when the people or, to the three, the scores could not be read", async () => {
+    data.loadPerformance.mockResolvedValue(null);
+    await kpis();
+    expect(screen.getByText(/people could not be loaded/)).toBeInTheDocument();
+    cleanup();
+    data.loadPerformance.mockResolvedValue({
+      people: PEOPLE,
+      scores: null,
+      failed: true,
+    });
+    await kpis();
+    expect(
+      screen.getByRole("heading", { name: "The scores could not be loaded" }),
+    ).toBeInTheDocument();
+    expect(rows()).toHaveLength(2);
   });
 });
 

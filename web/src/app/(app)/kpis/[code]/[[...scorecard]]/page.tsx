@@ -281,6 +281,12 @@ export default async function KpiPage({
             What the number is: {countedText(row.counted)}
           </p>
         ) : null}
+        {row.evidence ? (
+          <p className="text-muted-foreground max-w-2xl text-sm">
+            Evidence source: {row.evidence}
+            {row.cadence_text ? `. Review: ${row.cadence_text}` : ""}
+          </p>
+        ) : null}
         <p className="text-muted-foreground text-sm">
           {row.direction === "down" ? "Lower is better." : "Higher is better."}
         </p>

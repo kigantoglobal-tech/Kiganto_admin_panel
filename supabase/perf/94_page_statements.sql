@@ -68,6 +68,9 @@ insert into pg_what (name, q) values
   -- updates
   ('updates board 7 days', $q$select b.* from public.daily_update_board(current_date - 6, current_date) b$q$),
   ('updates weekly', $q$select b.* from public.weekly_summary_board(4) b$q$),
+  -- the Performance page (its sums are worked out at night: kpi.compute_people())
+  ('performance people', $q$select t.* from public.performance_people() t$q$),
+  ('performance scores', $q$select public.performance_scores()$q$),
   -- access requests
   ('access requests page', $q$select t.* from public.access_requests_overview() t$q$),
   ('access requests table', $q$select t.id, t.person_id, t.status from public.access_requests t where t.status = 'pending'$q$),

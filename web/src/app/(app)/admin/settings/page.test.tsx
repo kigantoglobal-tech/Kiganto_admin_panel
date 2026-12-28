@@ -462,7 +462,7 @@ describe("the words and the values", () => {
   it("reads the seed, and has words for the keys of today", () => {
     // Not every key: one that a later task adds shows by its description.
     expect(seeded.length).toBeGreaterThanOrEqual(25);
-    expect(seeded.filter(({ key }) => key in KEYS)).toHaveLength(28);
+    expect(seeded.filter(({ key }) => key in KEYS)).toHaveLength(29);
   });
 
   it.each(seeded)("$key: the fields give back the stored value", (item) => {

@@ -19,7 +19,7 @@ export type { Scorecard } from "../_lib/model";
 type Client = Awaited<ReturnType<typeof createClient>>;
 
 /**
- * The functions of 20261226040000_32_kpi_pages.sql, with the type of their answer.
+ * The functions of 20261226040000_32_kpi_pages.sql and 20261228041000_50_performance.sql, with the type of their answer.
  */
 export async function kpiRpc<T>(
   supabase: Client,
@@ -29,7 +29,9 @@ export async function kpiRpc<T>(
     | "kpi_measurement_record_page"
     | "kpi_changes"
     | "set_kpi_target"
-    | "set_kpi_weights",
+    | "set_kpi_weights"
+    | "performance_people"
+    | "performance_scores",
   args: Record<string, unknown> = {},
 ): Promise<{
   data: T | null;

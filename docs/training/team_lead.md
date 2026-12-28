@@ -26,7 +26,7 @@ Read [For everyone](everyone.md) first. You run a department: its people, its wo
 
 ## Now and then
 
-- **Performance**, **Targets and weights**: targets for your people and your department.
+- **Performance**: your people in one table: tasks closed and in time, daily updates, first reviews passed, what is overdue. Click a person for their KPIs. **Your scorecard**: yours and your department's. **Targets and weights**: targets for your people and your department.
 - **People**, **Reviews**, **Reviews to write**: score, what went well, what to improve, goals. It saves by itself. **Share the review** fixes it, with the KPI numbers of the period. HR starts the reviews.
 - **Projects**, **New project**: for work larger than a task. It starts with five steps (Research, Strategy, Planning, Execution, Reporting); give a start and a target end, then check the day of each step; later, **Change** at a milestone moves its day. On the project's page you move it, say how it stands (**Health**) and add members. An AI or Tech project with a proposal: **Kiganto AI** or **Kiganto Tech**, **New project**.
 - **Hiring**, **Raise a requisition**; later the interviews and your feedback.

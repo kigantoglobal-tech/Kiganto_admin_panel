@@ -216,6 +216,7 @@ export function PipelineTable({
                     >
                       {row.company_name}
                     </Link>{" "}
+                    <span aria-hidden="true">·</span>{" "}
                     <Link
                       href={dealHref(row.code)}
                       className="text-link text-[13px] tabular-nums underline-offset-4 hover:underline"

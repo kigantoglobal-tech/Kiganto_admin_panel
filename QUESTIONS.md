@@ -545,6 +545,8 @@ Second answer (user, 28 Dec 2026), to "Should the Operations Head choose which p
 
 **Client problems (answered 28 December 2026).** The Founder is told at once about **every** new client problem, a small one too, together with whoever answers it and the Business Head (alert rule `client_issue_raised`).
 
+**Daily updates (answered 28 December 2026).** Not from a sheet: everybody writes the daily update in the panel themselves, because it counts for the score. There is no connected sheet for daily updates.
+
 ---
 
 ## 🟢 Later

@@ -1,0 +1,82 @@
+name: Look
+
+# Pictures of every page for every role, on a throwaway database with made-up data (web/e2e/look.spec.ts), to compare the
+# panel with prototype/index.html. Only on branches made for it; it checks nothing, uses no secrets and deploys nothing.
+#
+# The setup steps are those of ci.yml ("Local Supabase"); change them together.
+
+on:
+  push:
+    branches: ["look/**"]
+
+concurrency:
+  group: look-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "26"
+  SUPABASE_CLI_VERSION: "3.7.0"
+
+jobs:
+  look:
+    name: Pictures of the panel
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1.7.3
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+      - name: Start local Supabase
+        run: |
+          sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+          supabase start -x studio,imgproxy || { supabase stop --no-backup; sleep 10; supabase start -x studio,imgproxy; }
+      - name: Settings for the browser (local values only)
+        run: |
+          supabase status -o json > /tmp/status.json
+          url=$(jq -er .API_URL /tmp/status.json)
+          key=$(jq -er .PUBLISHABLE_KEY /tmp/status.json)
+          db=$(jq -er .DB_URL /tmp/status.json)
+          rm /tmp/status.json
+          echo "::add-mask::$db"
+          password="$(openssl rand -hex 16)Aa1"
+          echo "::add-mask::$password"
+          {
+            echo "NEXT_PUBLIC_SUPABASE_URL=$url"
+            echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$key"
+            echo "E2E_DATABASE_URL=$db"
+            echo "E2E_TEST_PASSWORD=$password"
+            echo "KIGANTO_TEST_SIGN_IN=on"
+          } >> "$GITHUB_ENV"
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Install web dependencies
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+      - name: Install Playwright Chromium
+        working-directory: web
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Take the pictures (production build)
+        working-directory: web
+        env:
+          LOOK: "1"
+        run: pnpm e2e e2e/look.spec.ts
+      - name: Keep the pictures
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: look
+          path: web/test-results/look
+          retention-days: 7
+          if-no-files-found: error

@@ -243,6 +243,28 @@ export const STATUS_TONES: ToneMap = {
     done: "ok",
     not_applicable: "neutral",
   },
+  sheet_file_status: {
+    looking: "attention",
+    connected: "ok",
+    failed: "critical",
+    off: "neutral",
+  },
+  sheet_tab_status: {
+    found: "neutral",
+    checking: "attention",
+    ready: "attention",
+    first: "attention",
+    live: "ok",
+    stopped: "critical",
+    off: "neutral",
+  },
+  sheet_row_status: {
+    saved: "ok",
+    incomplete: "attention",
+    waiting: "attention",
+    refused: "critical",
+    gone: "neutral",
+  },
   connection_status: {
     connected: "ok",
     request_sent: "info",

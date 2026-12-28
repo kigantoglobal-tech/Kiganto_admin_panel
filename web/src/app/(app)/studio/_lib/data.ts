@@ -7,10 +7,18 @@ import {
 import type { Option } from "@/app/(app)/tasks/_components/BlockerForms";
 import { requireMe } from "@/lib/auth/require-me";
 import type { EnumValue } from "@/lib/enums";
+import { readAll } from "@/lib/supabase/read-all";
 import { createClient } from "@/lib/supabase/server";
 import { isTop, TOP_ROLES } from "@/lib/top";
 import { inMenuOrder } from "@/lib/units";
 import { filesStudioItems, type StudioStage, type StudioType } from "./model";
+import {
+  type ReadyItem,
+  type Replacement,
+  type StudioLine,
+  type StudioPackage,
+  studioPackages,
+} from "./overview";
 
 /**
  * Studio reads, as the signed-in person (G-04, G-05): the studio policies
@@ -336,4 +344,143 @@ export async function loadSowLines(brandId: string): Promise<Option[]> {
     .order("deliverable")
     .limit(200);
   return (data ?? []).map((row) => ({ id: row.id, label: row.deliverable }));
+}
+
+// ---------------------------------------------------------------- overview
+
+export interface StudioMonth {
+  lines: StudioLine[];
+  packages: StudioPackage[];
+}
+
+/** What was bought from Studio this month and what is delivered, for every brand the reader opens. */
+export async function loadStudioMonth(
+  today: string,
+): Promise<StudioMonth | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const [lines, services, contracts, closed] = await Promise.all([
+    readAll((from, to) =>
+      supabase
+        .rpc("department_deliverables", { p_department: "studio" })
+        .order("id")
+        .range(from, to),
+    ),
+    supabase
+      .from("services")
+      .select("code, name, department:departments!inner(code)")
+      .eq("department.code", "studio")
+      .eq("active", true)
+      .order("name"),
+    readAll((from, to) =>
+      supabase
+        .from("contract_services_public")
+        .select("brand_id, service_code, contract_id")
+        .or(`end_on.is.null,end_on.gte.${today}`)
+        .order("id")
+        .range(from, to),
+    ),
+    // Read by whoever reads the contracts; for the others a closed one still counts as taken.
+    readAll((from, to) =>
+      supabase
+        .from("contracts_public")
+        .select("id")
+        .in("status", ["ended", "cancelled"])
+        .order("id")
+        .range(from, to),
+    ),
+  ]);
+  if (!lines) return null;
+  const shut = new Set((closed?.rows ?? []).map((c) => c.id));
+  const known = !services.error && contracts !== null && closed !== null;
+  const rows = lines.rows as StudioLine[];
+  return {
+    lines: rows,
+    packages: studioPackages(
+      rows,
+      known ? services.data : null,
+      (contracts?.rows ?? []).filter((c) => !shut.has(c.contract_id)),
+    ),
+  };
+}
+
+/** Working days to replace a tired ad, from the settings; null: not set, or not a number. */
+export async function loadReplacementDays(): Promise<number | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("settings")
+    .select("value")
+    .eq("key", "creative_replacement_working_days")
+    .maybeSingle();
+  return typeof data?.value === "number" ? data.value : null;
+}
+
+/** The roles the receiving side can be; the database decides for each request. */
+const RECEIVERS = [
+  ...TOP_ROLES,
+  "digital_marketing_head",
+  "operations_head",
+  "team_lead",
+] as const;
+
+/** The open requests to replace an ad that the reader sees, soonest due first. */
+export async function loadReplacements(): Promise<Replacement[] | null> {
+  const me = await requireMe();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("ad_replacements");
+  if (error || !data) return null;
+  const rows = data as unknown as Omit<Replacement, "may">[];
+  if (rows.length === 0) return [];
+  if (!(RECEIVERS as readonly string[]).includes(me.role))
+    return rows.map((row) => ({ ...row, may: false }));
+  const { data: handoffs } = await supabase
+    .from("handoffs")
+    .select(
+      "id, from_department_id, to_department_id, brand_id, task_id, requested_by, accepted_by, accepted_at",
+    )
+    .not("ad_creative_id", "is", null)
+    .in("status", ["requested", "accepted"]);
+  return Promise.all(
+    rows.map(async (row) => {
+      const h = handoffs?.find(({ id }) => id === row.handoff_id);
+      if (!h) return { ...row, may: null };
+      const { data: may, error: unsaid } = await supabase.rpc(
+        "can_write_handoff",
+        {
+          p_id: h.id,
+          p_from: h.from_department_id,
+          p_to: h.to_department_id,
+          // The types say string; null is what the function takes for "none".
+          p_brand_id: h.brand_id as string,
+          p_task_id: h.task_id as string,
+          p_requested_by: h.requested_by as string,
+          p_status: row.status === "requested" ? "accepted" : "done",
+          p_accepted_by: h.accepted_by as string,
+          p_accepted_at: h.accepted_at as string,
+        },
+      );
+      return { ...row, may: unsaid ? null : may === true };
+    }),
+  );
+}
+
+/** Finished items of these brands with checked files, the newest first: what a new ad can be. */
+export async function loadReadyItems(
+  brandIds: readonly string[],
+): Promise<ReadyItem[] | null> {
+  await requireMe();
+  const ids = [...new Set(brandIds)];
+  if (ids.length === 0) return [];
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("studio_items")
+    .select("id, title, brand_id, delivered_on")
+    .in("brand_id", ids)
+    .eq("stage", "delivered")
+    .eq("handover_ok", true)
+    .not("asset_url", "is", null)
+    .order("delivered_on", { ascending: false })
+    .limit(300);
+  return error ? null : data;
 }

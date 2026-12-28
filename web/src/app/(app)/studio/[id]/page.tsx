@@ -7,6 +7,8 @@ import { loadAlertBadges } from "@/app/(app)/tasks/_shared/alert-badges";
 import { RecordAlerts } from "@/components/alerts/RecordAlerts";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
+import { Page, PageHead } from "@/components/data/Page";
+import { Card, Section } from "@/components/data/Section";
 import { StatusChip } from "@/components/data/StatusChip";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { buttonVariants } from "@/components/ui/button";
@@ -14,6 +16,7 @@ import { requireMe } from "@/lib/auth/require-me";
 import { enumLabel } from "@/lib/enums";
 import { formatDateTime } from "@/lib/format";
 import { isTop } from "@/lib/top";
+import { BackToStudio } from "../_components/BackToStudio";
 import { DueText } from "../_components/Board";
 import {
   BriefForm,
@@ -49,8 +52,8 @@ export const metadata: Metadata = { title: "Studio item · Kiganto OS" };
 
 function NotFound() {
   return (
-    <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">Studio item</h1>
+    <Page>
+      <PageHead title="Studio item" lede="One item of the production board." />
       <NoAccess
         title="This studio item is not available"
         actions={
@@ -65,7 +68,7 @@ function NotFound() {
         It does not exist, or it is for a brand that is not shared with you. Ask
         your team lead if you need it.
       </NoAccess>
-    </div>
+    </Page>
   );
 }
 
@@ -80,25 +83,6 @@ function FileLink({ url, children }: { url: string | null; children: string }) {
     >
       {children}
     </a>
-  );
-}
-
-function Section({
-  id,
-  title,
-  children,
-}: {
-  id: string;
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section aria-labelledby={id} className="flex flex-col gap-3">
-      <h2 id={id} className="text-lg font-semibold">
-        {title}
-      </h2>
-      {children}
-    </section>
   );
 }
 
@@ -189,39 +173,7 @@ export default async function StudioItemPage({
   ];
 
   return (
-    <div className="flex flex-col gap-8" data-studio-item={item.id}>
-      <div className="flex flex-col gap-4">
-        <div>
-          <Link
-            href="/studio"
-            className="text-link text-sm underline-offset-4 hover:underline"
-          >
-            Back to Studio
-          </Link>
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-semibold">{item.title}</h1>
-            <StatusChip enumName="studio_stage" value={item.stage} />
-            <ThreadBadge
-              recordType="studio_item"
-              recordId={item.id}
-              label={item.title}
-              startPageKey="studio"
-              goTo={`/studio/${item.id}`}
-              place="Kiganto Studio"
-            />
-            <AlertBadge label={item.title} count={alerts.get(item.id)} />
-          </div>
-        </div>
-        <dl className="grid max-w-2xl grid-cols-[8rem_1fr] gap-x-4 gap-y-2 text-sm">
-          {facts.map(([label, value]) => (
-            <div key={label} className="contents">
-              <dt className="text-muted-foreground">{label}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
-
+    <Page data-studio-item={item.id}>
       {alerts.has(item.id) ? (
         <RecordAlerts
           recordType="studio_item"
@@ -231,6 +183,34 @@ export default async function StudioItemPage({
           pageKey="studio"
         />
       ) : null}
+      <PageHead
+        above={<BackToStudio />}
+        title={item.title}
+        lede={`${item.category?.name ?? enumLabel("studio_type", item.type)} for ${brandText(item.brand_id, item.brand?.name ?? null)}.`}
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusChip enumName="studio_stage" value={item.stage} />
+          <ThreadBadge
+            recordType="studio_item"
+            recordId={item.id}
+            label={item.title}
+            startPageKey="studio"
+            goTo={`/studio/${item.id}`}
+            place="Kiganto Studio"
+          />
+          <AlertBadge label={item.title} count={alerts.get(item.id)} />
+        </div>
+      </PageHead>
+      <Card>
+        <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+          {facts.map(([label, value]) => (
+            <div key={label} className="contents">
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd className="min-w-0 wrap-anywhere">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </Card>
       {loadedRights === null ? (
         <ErrorState description="What you may do with this item could not be loaded, so no forms are shown. Reload the page to try again." />
       ) : !rights.write &&
@@ -317,12 +297,12 @@ export default async function StudioItemPage({
             ) : (
               <ul
                 aria-label="Reviews"
-                className="flex max-w-2xl flex-col divide-y rounded-xl border"
+                className="flex max-w-2xl flex-col divide-y"
               >
                 {reviews.map((review) => (
                   <li
                     key={review.id}
-                    className="flex flex-col gap-1 px-3 py-2 text-sm"
+                    className="flex flex-col gap-1 py-2.5 text-sm first:pt-0"
                   >
                     <span className="flex flex-wrap items-center gap-2">
                       {review.client ? "Client answer" : "Internal review"}
@@ -423,7 +403,7 @@ export default async function StudioItemPage({
             reworkReason={item.rework_reason}
           />
         ) : null}
-        <h3 className="font-medium">Handed to the next team</h3>
+        <h3 className="text-base font-semibold">Handed to the next team</h3>
         {handoffs === null ? (
           <p role="alert" className="text-sm">
             The handoffs could not be loaded. Reload the page to try again.
@@ -515,6 +495,6 @@ export default async function StudioItemPage({
           )}
         </Section>
       ) : null}
-    </div>
+    </Page>
   );
 }

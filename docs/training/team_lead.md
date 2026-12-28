@@ -20,7 +20,7 @@ Read [For everyone](everyone.md) first. You run a department: its people, its wo
 
 **6. Keep the month's promise.** On a brand, **Services and scope**, **This month**: promised and delivered; press a line for its details. The count comes from finished work; only if it is wrong, **Correct the count** with a reason.
 
-**7. Quality.** You do QC on posts (**Pass QC**) and the internal review of Studio items, but never on what you worked on yourself.
+**7. Quality.** You do QC on posts (**Pass QC**) and the internal review of Studio items, but never on what you worked on yourself. Studio: an ad that must be replaced stands on top of **Kiganto Studio**. **Accept** it; when the new one is finished and its files are checked, **Replacement delivered** and choose it.
 
 **8. Work that comes back.** **Tasks**, **Recurring work**, **Add recurring work**: a monthly report, a weekly check. Give it the client, the instructions and a due time if you like, and a first day if it starts later. Every night the tasks of the next 7 days are made. They come to you without a message: open the task, **Hand the task to somebody else**, before you accept it. If the client is paused or leaves, no tasks are made, and you are told.
 

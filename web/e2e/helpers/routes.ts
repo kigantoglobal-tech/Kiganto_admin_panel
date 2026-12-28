@@ -237,7 +237,10 @@ export const VISITS: Readonly<Record<string, readonly Visit[]>> = {
   "/settings/delegation": [{ as: "team_lead" }],
   "/settings/profile": [{ as: "employee" }],
 
-  "/studio": [{ as: "team_lead" }],
+  "/studio": [
+    { as: "team_lead" },
+    { as: "team_lead", path: "/studio?tab=board" },
+  ],
   "/studio/categories": [{ as: "team_lead" }],
   "/studio/new": [{ as: "team_lead" }],
   "/studio/[id]": [{ as: "team_lead", path: `/studio/${ID.studioItem}` }],

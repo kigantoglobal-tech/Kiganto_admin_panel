@@ -61,7 +61,7 @@ vi.mock("./actions", () => {
   );
 });
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
 }));
 vi.mock("@/components/threads/ThreadBadge", () => ({
   ThreadBadge: (props: {
@@ -77,8 +77,8 @@ vi.mock("@/components/threads/ThreadBadge", () => ({
     />
   ),
 }));
-vi.mock("@/components/threads/PageRemarksBar", () => ({
-  PageRemarksBar: ({ pageKey }: { pageKey: string }) => (
+vi.mock("@/components/layout/PageBar", () => ({
+  PageBar: ({ pageKey }: { pageKey: string }) => (
     <button type="button">Remarks on this page: {pageKey}</button>
   ),
 }));
@@ -240,13 +240,32 @@ describe("/agency/influencers", () => {
     for (const load of Object.values(data)) expect(load).not.toHaveBeenCalled();
   });
 
+  /** What loadCreators answers. */
+  const pool = (rows: object[]) =>
+    data.loadCreators.mockResolvedValue({
+      rows: rows.map((row) => ({ ...CREATOR, campaigns: [], ...row })),
+      cut: false,
+    });
+  const RATED = {
+    followers: 50_000,
+    avg_views: 25_000,
+    engagement_rate: 5,
+    internal_score: 4,
+  };
+  const names = () =>
+    within(screen.getByRole("table", { name: "Creators" }))
+      .getAllByRole("link")
+      .map((a) => a.textContent);
+
   it("shows creators with missing numbers as missing, their campaigns and their badge", async () => {
-    data.loadCreators.mockResolvedValue([
+    const at = { campaign: { brand: { name: "Demo Foods" } } };
+    pool([
       {
-        ...CREATOR,
         campaigns: [
-          { id: "1", campaign: { brand: { name: "Demo Foods" } } },
-          { id: "2", campaign: { brand: { name: "Demo Foods" } } },
+          { id: "1", status: "live", ...at },
+          { id: "2", status: "paid", ...at },
+          // Turned down: not a campaign with Kiganto.
+          { id: "3", status: "rejected", campaign: { brand: { name: "X" } } },
         ],
       },
     ]);
@@ -257,17 +276,16 @@ describe("/agency/influencers", () => {
     const cells = within(row)
       .getAllByRole("cell")
       .map((c) => c.textContent);
-    expect(cells.slice(0, 10)).toEqual([
-      "Fixture creator @fixture · City not recorded",
+    expect(cells.slice(0, 9)).toEqual([
+      "Fixture creator Not rated@fixture · Instagram · City not recorded",
       "Food",
-      "Instagram",
       "Not recorded",
       "45,000",
       "Not recorded",
       "2",
       "Demo Foods",
       "Not scored",
-      "Not contacted",
+      "Not contactedLog outreach: Fixture creator",
     ]);
     expect(
       within(row).getByRole("button", { name: "Remarks on Fixture creator" }),
@@ -275,24 +293,86 @@ describe("/agency/influencers", () => {
     expect(screen.getByRole("link", { name: "New creator" })).toBeVisible();
   });
 
-  it("reads the filters from the URL and ignores bad values", async () => {
-    data.loadCreators.mockResolvedValue([]);
-    await list({ sector: SECTOR, platform: "youtube", reach: "10k-1l" });
-    expect(data.loadCreators).toHaveBeenLastCalledWith({
-      sector: SECTOR,
-      platform: "youtube",
-      reach: "10k-1l",
+  it("puts the best first and says the rule; only who reads every creator sees who is top", async () => {
+    const rows = [
+      { id: "c1", name: "No numbers", followers: 9_000_000 },
+      { id: "c2", name: "Second", ...RATED },
+      { id: "c3", name: "First", ...RATED, internal_score: 5 },
+      { id: "c4", name: "Third", ...RATED, engagement_rate: 1 },
+      { id: "c5", name: "Not wanted", ...RATED, status: "do_not_use" },
+    ];
+    pool(rows);
+    await list();
+    expect(names()).toEqual([
+      "First",
+      "Second",
+      "Third",
+      "No numbers",
+      "Not wanted",
+    ]);
+    expect(screen.getAllByText("Top in sector")).toHaveLength(1);
+    expect(
+      screen.getByText("Top in sector").closest("[data-creator]"),
+    ).toHaveAttribute("data-creator", "c3");
+    expect(screen.getByText(/^Order: average views divided by/)).toBeVisible();
+    cleanup();
+    data.loadPoolRights.mockResolvedValue(NO_POOL);
+    await list({ tab: "creators" });
+    expect(screen.queryByText("Top in sector")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Log outreach/ })).toBeNull();
+    expect(data.loadAboutOptions).toHaveBeenCalledTimes(1);
+  });
+
+  it("logs outreach from the row, in a window with the same form", async () => {
+    pool([{}]);
+    data.loadAboutOptions.mockResolvedValue([
+      { id: `brand:${BRAND}`, label: "Demo Foods" },
+    ]);
+    await list();
+    expect(screen.queryByRole("form", { name: "Log outreach" })).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Log outreach: Fixture creator" }),
+    );
+    const box = within(await screen.findByRole("dialog"));
+    fireEvent.change(box.getByLabelText("How you contacted them"), {
+      target: { value: "email" },
     });
+    fireEvent.click(box.getByRole("button", { name: "Log outreach" }));
+    await waitFor(() => expect(server.sent).toHaveLength(1));
+    expect(server.sent[0]).toMatchObject({ creator_id: ID, channel: "email" });
+    // Refused: what was chosen is still there.
+    await box.findByText("Refused");
+    expect(box.getByLabelText("How you contacted them")).toHaveValue("email");
+  });
+
+  it("filters by the address, counts every sector and ignores bad values", async () => {
+    pool([
+      { id: "c1", name: "Fits", platform: "youtube", followers: 45_000 },
+      { id: "c2", name: "Other platform", followers: 45_000 },
+      { id: "c3", name: "Too many", platform: "youtube", followers: 100_000 },
+      {
+        id: "c4",
+        name: "Travels",
+        platform: "youtube",
+        followers: 45_000,
+        sector_id: "s2",
+      },
+    ]);
+    await list({ sector: SECTOR, platform: "youtube", reach: "10k-1l" });
+    expect(names()).toEqual(["Fits"]);
     expect(screen.getByLabelText("Sector")).toHaveValue(SECTOR);
     expect(screen.getByLabelText("Reach (followers)")).toHaveValue("10k-1l");
+    for (const name of ["All sectors (4 creators)", "Food (3)", "Travel (1)"])
+      expect(screen.getByRole("option", { name })).toBeInTheDocument();
+    cleanup();
+    await list({ platform: "tiktok-x", reach: "9", sector: "x' or 1=1" });
+    expect(names()).toHaveLength(4);
+    cleanup();
+    await list({ reach: "10l-plus" });
     expect(screen.getByText("No creators match these filters")).toBeVisible();
     cleanup();
-    await list({ sector: "x' or 1=1", platform: "orkut", reach: "9" });
-    expect(data.loadCreators).toHaveBeenLastCalledWith({
-      sector: null,
-      platform: null,
-      reach: null,
-    });
+    await list({ reach: "unknown" });
+    expect(screen.getByText("No creators match these filters")).toBeVisible();
   });
 
   it("opens on campaigns, without outreach or New creator, for who does not read the database", async () => {
@@ -596,7 +676,10 @@ describe("what the person may not do here", () => {
   it("shows a creator's badge only to who reads that conversation (L-2)", async () => {
     data.loadCreator.mockResolvedValue(CREATOR);
     data.loadContact.mockResolvedValue("hidden");
-    data.loadCreators.mockResolvedValue([{ ...CREATOR, campaigns: [] }]);
+    data.loadCreators.mockResolvedValue({
+      rows: [{ ...CREATOR, campaigns: [] }],
+      cut: false,
+    });
     const badge = () =>
       screen.queryByRole("button", { name: "Remarks on Fixture creator" });
     for (const remarks of [true, false]) {
@@ -669,7 +752,10 @@ describe("what the person may not do here", () => {
 describe("every table", () => {
   it("keeps its read-out text inside the scrolling frame, or a phone scrolls sideways (M-2)", async () => {
     const entry = { ...ENTRY, status: "live", campaign: CAMPAIGN };
-    data.loadCreators.mockResolvedValue([{ ...CREATOR, campaigns: [] }]);
+    data.loadCreators.mockResolvedValue({
+      rows: [{ ...CREATOR, campaigns: [] }],
+      cut: false,
+    });
     data.loadOutreach.mockResolvedValue([CONTACTED]);
     data.loadCampaigns.mockResolvedValue([{ ...CAMPAIGN, creators: [] }]);
     data.loadRights.mockResolvedValue([entry]);

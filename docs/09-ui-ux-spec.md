@@ -180,8 +180,8 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/agency/ads/meta`, `/agency/ads/google` | Every account of one platform today, its connection and what to do about it, the way into the platform; `?show=fix`, `sales` or `leads`, `?q=` brand or number | Ads, DMH, AM |
 | `/agency/ads/[id]` | One account: limits, spend of 14 days, ads with **Ask Studio to replace**, results by period, campaigns, change log, tracking checks, settings | Ads, DMH, AM |
 | `/agency/seo` | Websites (clicks with their change, keywords at target, priority issues, next action, Search Console and Google Analytics), keywords, issues (`?tab=`); `/sites/[id]` all numbers and the clicks of each day | SEO |
-| `/agency/influencers` | Creators, campaigns (`?tab=campaigns&brand=<id>` one brand's) | Influencer |
-| `/studio` | Production board by stage and category | Studio, AM, DMH |
+| `/agency/influencers` | Creators, the best first by the rule under the table (it orders, it gives no mark), sector with counts, **Log outreach** in the row; outreach, campaigns (`?tab=campaigns&brand=<id>` one brand's), usage rights | Influencer |
+| `/studio` | Overview: output this month by service, ads to replace, packages by brand. `?tab=board`, or any filter in the address: the production board by stage and category | Studio, AM, DMH |
 | `/ai` | Kiganto AI: its projects, defects, releases, incidents, evaluations | AI |
 | `/tech` | Kiganto Tech: the same lists of its own. A project, a record and the forms of both are under `/tech` (`?branch=ai` on a new one) | Tech |
 | `/billing` | Invoices to send, unpaid, payments. The brand's `billing` tab also ends, pauses and reopens contracts, with what that changes, and corrects contracts without a deal | Finance, AM, Sales head |

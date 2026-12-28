@@ -60,7 +60,7 @@ function Card({
   return (
     <li
       data-studio-item={item.id}
-      className="bg-card flex flex-col gap-1 rounded-lg border p-2 text-[13px]"
+      className="bg-card flex flex-col gap-1 rounded-lg border p-3 text-[13px]"
     >
       <Link
         href={`/studio/${item.id}`}
@@ -117,7 +117,7 @@ export function StudioBoard({
           <section
             key={column}
             aria-label={`${label}, ${cards.length}`}
-            className="bg-muted/30 flex w-64 shrink-0 flex-col gap-2 rounded-xl p-2"
+            className="bg-surface-2 flex w-64 shrink-0 flex-col gap-2 rounded-xl border p-2.5"
           >
             <h2 className="text-muted-foreground px-1 text-xs font-semibold">
               {label} <span className="tabular-nums">{cards.length}</span>

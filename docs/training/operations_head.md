@@ -16,7 +16,7 @@ Read [For everyone](everyone.md) first. You make sure that work flows between de
 
 **4. Weekly summaries**, Monday noon: who has not sent one, and what decisions do they need? **Raise decision** for what is above you.
 
-**5. Delivery.** **Services and scope**, **This month** on the brands; **Kiganto Studio**, **Late only**; **Kiganto AI** and **Kiganto Tech**, projects that are amber or red.
+**5. Delivery.** **Services and scope**, **This month** on the brands; **Kiganto Studio**: what is delivered of each package and which ads wait to be replaced; **Production board**, **Filters**, **Late only** for what is late; **Kiganto AI** and **Kiganto Tech**, projects that are amber or red.
 
 **6. Quality.** **Waiting for quality control**: what stands there for days needs a second Team Lead.
 

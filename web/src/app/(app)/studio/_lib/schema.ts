@@ -145,6 +145,15 @@ export const handoverSchema = z.object({
   due_on: z.string().regex(DATE, "Pick the agreed date."),
 });
 
+/** A request to replace an ad: accepted, or closed with the finished item that is the new ad. */
+export const acceptReplacementSchema = z.object({ id });
+export const deliverReplacementSchema = z.object({
+  id,
+  studio_item_id: z.string().regex(UUID, "Choose the finished item."),
+  due_on: z.string().regex(DATE, "Pick the agreed date."),
+  notes_complete: checkbox,
+});
+
 const name = z
   .string()
   .trim()

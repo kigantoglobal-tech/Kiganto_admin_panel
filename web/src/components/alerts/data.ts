@@ -6,6 +6,11 @@ import {
   alertErrorMessage,
   type AlertDetails,
 } from "./model";
+import {
+  type AlertSubject,
+  readSubjectsOfIds,
+  wholeTitle,
+} from "./subject-names";
 
 /**
  * Every read and write of the alert window, in the browser, as the signed-in
@@ -31,13 +36,34 @@ async function call<T>(name: string, args: Record<string, unknown>) {
   return { data: data as T, error };
 }
 
+/** The name of a brand never keeps an alert from showing: without it the alert has its own title. */
+async function subjects(
+  ids: readonly string[],
+): Promise<ReadonlyMap<string, AlertSubject>> {
+  try {
+    return await readSubjectsOfIds(createClient(), ids);
+  } catch {
+    return new Map();
+  }
+}
+
+/** With its brand and task in the title, as the lists have it. */
+async function named(alert: AlertDetails | null): Promise<AlertDetails | null> {
+  if (!alert) return null;
+  const title = wholeTitle(
+    alert.title,
+    (await subjects([alert.id])).get(alert.id),
+  );
+  return { ...alert, title };
+}
+
 /** Everything the window shows, or null: not shared with this person, or it does not exist (the same answer). */
 export async function loadAlert(id: string): Promise<AlertDetails | null> {
   const { data, error } = await call<AlertDetails | null>("alert_window", {
     p_alert_id: id,
   });
   if (error) throw new AlertsError("This alert could not be loaded.");
-  return data ?? null;
+  return named(data ?? null);
 }
 
 /** `done` is false when someone else changed the alert since `seen`: nothing was done. */
@@ -61,7 +87,7 @@ export async function actOnAlert(input: {
     p_owner: input.ownerId ?? null,
   });
   if (error || !data) throw new AlertsError(alertErrorMessage(error));
-  return data;
+  return { ...data, alert: await named(data.alert) };
 }
 
 export interface HandoverPerson {
@@ -127,5 +153,9 @@ export interface MyAlertRow {
 export async function loadMyAlertRows(): Promise<MyAlertRow[]> {
   const { data, error } = await call<MyAlertRow[] | null>("my_alerts", {});
   if (error) throw new AlertsError("Your alerts could not be loaded.");
-  return data ?? [];
+  const names = await subjects((data ?? []).map((row) => row.id));
+  return (data ?? []).map((row) => ({
+    ...row,
+    title: wholeTitle(row.title, names.get(row.id)),
+  }));
 }

@@ -660,6 +660,20 @@ describe("breadcrumbs (docs/09 §2)", () => {
     expect(way(path).join("")).toBe(want);
   });
 
+  it("takes the page's own name where the address holds only an id", () => {
+    const named = (path: string) =>
+      breadcrumbs(path, navForRole("founder"), "Demo Foods").at(-1)?.label;
+    expect(named("/brands/demo-foods")).toBe("Demo Foods");
+    expect(named("/people/a0000000-0000-4000-8000-000000000001")).toBe(
+      "Demo Foods",
+    );
+    expect(named("/home/tasks_overdue")).toBe("Demo Foods");
+    // A code, a word of the address and a list say it better themselves.
+    expect(named("/tasks/KG-1091")).toBe("KG-1091");
+    expect(named("/tasks/new")).toBe("New");
+    expect(named("/brands")).toBe("Brands");
+  });
+
   it("the way back from a list behind a number is the home itself", () => {
     expect(breadcrumbs("/home/x", entries)[0].href).toBe("/");
   });

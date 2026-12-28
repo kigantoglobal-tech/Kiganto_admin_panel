@@ -29,7 +29,12 @@ import {
   useThreads,
 } from "@/components/threads/PopoverProvider";
 import { Button } from "@/components/ui/button";
-import { formatDateTime, formatRelative, formatTime } from "@/lib/format";
+import {
+  formatDateTime,
+  formatRelative,
+  formatTime,
+  ruleText,
+} from "@/lib/format";
 import { AlertForm, type FormKind } from "./AlertForms";
 import { useAlertsOptional } from "./AlertsProvider";
 import { actOnAlert, AlertsError, loadAlert } from "./data";
@@ -229,7 +234,7 @@ export function AlertView({
         <BellRing aria-hidden="true" className="size-4" />
       </span>
       <TitleAs className="line-clamp-3 min-w-0 flex-1 text-sm leading-tight font-semibold break-words">
-        {title}
+        {ruleText(title)}
       </TitleAs>
       {action}
       <button
@@ -361,7 +366,9 @@ export function AlertView({
               {alert.live ? ` (${formatRelative(alert.first_seen_at)})` : ""}
             </span>
           </p>
-          <p className="break-words whitespace-pre-line">{alert.detail}</p>
+          <p className="break-words whitespace-pre-line">
+            {ruleText(alert.detail)}
+          </p>
         </div>
 
         <div aria-live="polite" className="empty:hidden">
@@ -459,7 +466,7 @@ export function AlertView({
                     onClick={() => onOpenOther(o.id)}
                     className="text-link min-w-0 text-left break-words underline underline-offset-4"
                   >
-                    {o.title}
+                    {ruleText(o.title)}
                   </button>
                 </li>
               ))}

@@ -18,7 +18,11 @@ import { BEHIND_TEXT } from "@/components/threads/behind-text";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { buttonVariants } from "@/components/ui/button";
 import { enumLabel } from "@/lib/enums";
-import { formatRupeesCompact } from "@/lib/format";
+import {
+  formatRupees,
+  formatRupeesCompact,
+  formatRupeesShort,
+} from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Day } from "../_lib/data";
 import {
@@ -283,12 +287,20 @@ export function VerdictCell({ verdict: v }: { verdict: Verdict }) {
   );
 }
 
+/** "₹52.8K / ₹60K". Two that look alike when short stand in full: nearly the cap is not the cap. */
+export function ofText(spent: number, cap: number): string {
+  const [a, b] = [formatRupeesShort(spent), formatRupeesShort(cap)];
+  return a === b && spent !== cap
+    ? `${formatRupees(spent, { paise: "never" })} / ${formatRupees(cap, { paise: "never" })}`
+    : `${a} / ${b}`;
+}
+
 /** Spent and allowed today, with a bar in the colour of the alerts' limits. */
 export function SpendOfCap({ rows }: { rows: readonly Now[] }) {
   const today = todayOf(rows);
   if (today.spent === null)
     return <>{today.accounts === 0 ? "Not in rupees" : "Not read today"}</>;
-  const spent = formatRupeesCompact(today.spent);
+  const spent = formatRupeesShort(today.spent);
   if (!today.cap || today.cap.spent !== today.spent)
     return (
       <>
@@ -306,7 +318,7 @@ export function SpendOfCap({ rows }: { rows: readonly Now[] }) {
   return (
     <>
       <span className="whitespace-nowrap">
-        {spent} / {formatRupeesCompact(today.cap.amount)}
+        {ofText(today.cap.spent, today.cap.amount)}
       </span>
       <span className="sr-only">, {pct}% of the cap</span>
       <Bar
@@ -431,7 +443,7 @@ export function BrandsTable({
               ? found.today.accounts === 0
                 ? "Not in rupees"
                 : "Not read"
-              : formatRupeesCompact(found.today.spent);
+              : formatRupeesShort(found.today.spent);
           };
           return (
             <tr
@@ -493,7 +505,7 @@ export function BrandsTable({
                 <VerdictCell verdict={verdict(brand.rows)} />
               </Td>
               <Td l="Open">
-                <span className="flex flex-wrap items-center gap-1.5 sm:flex-nowrap">
+                <span className="flex flex-wrap items-center gap-1.5">
                   {by.map(({ platform, rows }) => (
                     <OpenAt
                       key={platform}

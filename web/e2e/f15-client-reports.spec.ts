@@ -235,7 +235,8 @@ const press = (page: Page, name: string) =>
 const box = (page: Page) =>
   page.getByLabel("What this means and what comes next", { exact: true });
 const saveState = (page: Page) => page.locator("[data-summary-state]");
-const status = (page: Page) => page.locator("header [data-report-status]");
+const status = (page: Page) =>
+  page.getByRole("main").locator("[data-report-status]");
 
 test.describe("F15: client reports", () => {
   test.skip(

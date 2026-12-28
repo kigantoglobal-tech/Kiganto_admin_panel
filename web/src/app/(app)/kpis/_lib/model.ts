@@ -248,6 +248,46 @@ export function formatKpiValue(value: number, unit: string): string {
   return n;
 }
 
+/**
+ * A percentage without decimals, for a tile. It is never rounded to what was
+ * not reached: 99.6 is 99 and not 100, 0.4 is 1 and not 0, and 84.6 with a
+ * target of 85 is 84.
+ */
+export function wholePercent(
+  value: number,
+  target: number | null = null,
+  direction: KpiRow["direction"] = "up",
+): number {
+  const near = Math.round(value);
+  if (
+    near > value &&
+    (near === 100 ||
+      (target !== null &&
+        direction !== "down" &&
+        value < target &&
+        near >= target))
+  )
+    return Math.floor(value);
+  if (
+    near < value &&
+    (near === 0 ||
+      (target !== null &&
+        direction === "down" &&
+        value > target &&
+        near <= target))
+  )
+    return Math.ceil(value);
+  return near;
+}
+
+/** The number on a tile. Its window, the KPI's own page and an export have it to the last decimal. */
+export function tileText(row: KpiRow): string | null {
+  if (row.actual === null) return null;
+  return row.unit === "pct"
+    ? `${wholePercent(row.actual, row.target, row.direction)}%`
+    : measuredText(row.actual, row.unit, row.numerator, row.denominator);
+}
+
 /** "4 of 6" for a count out of a population; the value otherwise. */
 export function measuredText(
   value: number,
@@ -387,10 +427,16 @@ export function beforeThis(row: KpiRow): PastPeriod | null {
 }
 
 /** "Up from 72%": against the period before, in words. */
-export function trendText(row: KpiRow): string | null {
+export function trendText(row: KpiRow, onTile = false): string | null {
   const before = beforeThis(row);
   if (row.actual === null || before?.value == null) return null;
-  const was = measuredText(before.value, row.unit, before.num, before.den);
+  const whole = onTile && row.unit === "pct" && row.actual !== before.value;
+  const short = whole ? `${wholePercent(before.value)}%` : null;
+  // Two that look alike without decimals keep them: "Up from 90%" under 90% says nothing.
+  const was =
+    short && short !== tileText(row)
+      ? short
+      : measuredText(before.value, row.unit, before.num, before.den);
   if (row.actual === before.value) return `Same as before: ${was}`;
   return `${row.actual > before.value ? "Up" : "Down"} from ${was}`;
 }
@@ -459,7 +505,7 @@ export function footText(row: KpiRow): string | null {
       .join(" · ");
   if (row.unit === "days" && row.denominator !== null)
     return `${formatKpiValue(row.denominator, "count")} counted`;
-  return trendText(row);
+  return trendText(row, true);
 }
 
 /** On the right of that line: still counting, over, or not to be trusted as it is. */

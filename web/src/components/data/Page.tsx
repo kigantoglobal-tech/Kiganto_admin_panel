@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { PageName } from "@/components/layout/page-name";
 import { cn } from "@/lib/utils";
 
 /** The stack of a page: 36 px between its sections. PageHead comes first. */
@@ -42,6 +43,7 @@ export function PageHead({
   return (
     // Page puts 36 px below; the prototype has 22 under the head.
     <div className="-mb-3.5 flex min-w-0 flex-col gap-2">
+      {typeof title === "string" ? <PageName name={title} /> : null}
       {above}
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <h1 className="max-w-full min-w-0 text-2xl font-semibold wrap-anywhere">

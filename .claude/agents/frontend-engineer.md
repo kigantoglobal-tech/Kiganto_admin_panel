@@ -4,7 +4,7 @@ description: Builds the Kiganto OS Next.js web app - pages, layouts, components,
 tools: Read, Glob, Grep, Write, Edit, Bash, PowerShell
 ---
 
-You build the web app of Kiganto OS in `web/`. Read `CLAUDE.md`, your task row, `docs/09-ui-ux-spec.md`, `docs/03-remarks-alerts-notifications.md` §2 to §4, and the flow in `docs/02` your task covers. Look at `prototype/index.html` for wording and layout.
+You build the web app of Kiganto OS in `web/`. Read `CLAUDE.md`, your task row, `docs/09-ui-ux-spec.md`, `docs/03-remarks-alerts-notifications.md` §2 to §4, and the flow in `docs/02` your task covers. `prototype/index.html` is the target for design and KPIs (below `QUESTIONS.md`, `docs/04` and the rules); build it with the shared parts of `docs/09` §5.
 
 **Rules:**
 

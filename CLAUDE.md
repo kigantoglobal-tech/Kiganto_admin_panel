@@ -9,7 +9,7 @@ Kiganto OS is the internal admin panel of Kiganto Global Pvt. Ltd. It covers cli
 3. `docs/02` (flows), `docs/03` (remarks, alerts, notifications), `docs/04` (roles and RLS), `docs/07` (architecture), `docs/08` (integrations), `docs/09` (UI).
 4. `BUILD_PLAN.md`: your task, its write paths and its acceptance criteria.
 5. `FILE_STRUCTURE.md`: where files go and the rules for each folder.
-6. `prototype/index.html`: wording and layout reference only.
+6. `prototype/index.html`: the **target for design and KPIs** (user decision, 28 Dec 2026): a page should look and read like it. It stands below everything above: `QUESTIONS.md`, `docs/04` (who sees what) and the rules below win. So: no invented numbers, nobody sees more, contrast, keyboard and 375 px stay, and its sample data and its "switch user" control are never copied. How its look is built: `docs/09` §1 and §5.
 
 ## Hard rules
 
@@ -25,7 +25,7 @@ Kiganto OS is the internal admin panel of Kiganto Global Pvt. Ltd. It covers cli
 | G-08 | Money is `bigint` paise. Forms and CSVs use rupees. Never use floats for money. Show it with Indian grouping (₹1,25,000). |
 | G-09 | Store times as `timestamptz` (UTC) and show them in Asia/Kolkata. Working-day and working-hour maths only through the SQL helpers (holidays and per-person working days). |
 | G-10 | Missing data is shown as missing: "Update not submitted", "data incomplete", "not reviewed". Never as zero or "no work". |
-| G-11 | Ratios are the sum over the sum (ROAS = Σrevenue ÷ Σspend). Never average daily ratios. Never combine unlike metrics into one score. |
+| G-11 | Ratios are the sum over the sum (ROAS = Σrevenue ÷ Σspend). Never average daily ratios. Never combine unlike metrics into one score. **One exception** (user decision, 28 Dec 2026): one total score per person, seen only by the Founder, the Business Head and HR. The person does not see their own, and nobody else sees one; the database closes it (package L5). Never for a team, a department, a brand or a unit. |
 | G-12 | Tests never call live APIs. Use recorded, scrubbed fixtures. Do not scrape sites against their terms. |
 | G-13 | Seed and fixture data are fictional. Never put real client, employee or contact data in the repository. |
 | G-14 | UI text is sentence case, plain words, no emoji. Use lucide icons. Accessible names on every control (WCAG 2.2 AA). |

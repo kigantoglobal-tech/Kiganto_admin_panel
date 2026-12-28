@@ -16,7 +16,7 @@ Read [For everyone](everyone.md) first.
 
 **4. Plan your own work.** **Tasks**, **New task**, with yourself as assignee. For others, ask your Team Lead.
 
-**5. Ask another department.** **Handoffs**, **Request handoff**: which department, which brand, by when. Their Team Lead accepts or declines.
+**5. Ask another department.** **Handoffs**, **Request handoff**: which department, which brand, by when. Their Team Lead accepts or declines. You need a brand you cannot open: **Brands**, **Request access to a brand**.
 
 **6. Your department's page**
 

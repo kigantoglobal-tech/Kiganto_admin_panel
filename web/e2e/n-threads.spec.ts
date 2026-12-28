@@ -447,13 +447,14 @@ test.describe("remarks (P1-T10)", () => {
     await page.setViewportSize({ width: 1280, height: 420 });
     await page.goto("/brands");
     await badgesLoaded(page);
-    const filter = page.getByRole("searchbox", { name: "Filter brands" });
+    const filter = page.getByRole("searchbox", { name: "Search brands" });
     await filter.fill("o");
-    await page.evaluate(() => window.scrollTo(0, 80));
+    // The cards stand below the matrix: bring the badge in sight first, so the click itself does not scroll.
+    const badge = badgeOf(page, "brand", BRAND.demoFoods.id);
+    await badge.evaluate((el) => el.scrollIntoView({ block: "center" }));
     const scrollY = await page.evaluate(() => window.scrollY);
     const url = page.url();
 
-    const badge = badgeOf(page, "brand", BRAND.demoFoods.id);
     await badge.click();
     const chat = chatWindow(page, BRAND.demoFoods.name);
     await expect(chat).toBeVisible();

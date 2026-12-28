@@ -14,7 +14,7 @@ Read [For everyone](everyone.md) first. You keep invoices and payments right.
 
 **3. The invoices, by the 5th.** **Billing**, **To send** lists every contract without an invoice for the month. **Add invoice**: contract or brand, kind, month, dates, amount and GST in rupees, for example 1,25,000. When it has gone to the client, **Mark sent**; the Account Manager can do that too.
 
-**4. Check the contracts.** **Renewals** shows what ends soon. On a brand's **Billing** tab you see running, paused and ended contracts and their **History**. A paused contract asks for no invoice. When a contract ends, the month of its last day is still invoiced, also when the client has left: **To send** keeps it in the list until it is sent.
+**4. Check the contracts.** **Renewals** shows what ends soon. On a brand's **Billing** tab you see running, paused and ended contracts and their **History**. A paused contract asks for no invoice. When a contract ends, the month of its last day is still invoiced, also when the client has left: **To send** keeps it in the list until it is sent. **Brands**, **Cross-sell matrix** shows what each brand buys and pays a month, and what is under the minimum.
 
 ## When it comes
 

@@ -103,7 +103,8 @@ const OPP = "e2e31000-0000-4000-8000-0000000000c1";
 
 function removeData() {
   localSql(
-    `delete from public.contract_services where contract_id = :'contract'::uuid;
+    `delete from public.service_pitches where brand_id = :'client'::uuid;
+     delete from public.contract_services where contract_id = :'contract'::uuid;
      delete from public.contracts where id = :'contract'::uuid;
      delete from public.notifications where recipient_id in ('${OPS.person}', '${TECH.person}') or actor_id in ('${OPS.person}', '${TECH.person}');
      delete from public.person_setup_steps where person_id in ('${OPS.person}', '${TECH.person}');
@@ -275,6 +276,52 @@ test.describe("F7: working a brand", () => {
     await client.getByRole("link", { name: CLIENT.name }).click();
     await expect(
       page.getByRole("heading", { level: 1, name: CLIENT.name }),
+    ).toBeVisible();
+  });
+
+  test("the Account Manager pitches from the matrix and answers in the log; an employee sees neither", async () => {
+    const { page } = am;
+    await page.goto("/brands");
+    const row = page.locator(`[data-matrix="${CLIENT.slug}"]`);
+    // Only the client brand: an internal one buys nothing.
+    await expect(page.locator(`[data-matrix="${INTERNAL.slug}"]`)).toHaveCount(
+      0,
+    );
+    const cell = row.locator('[data-column="seo"]');
+    await cell
+      .getByRole("button", { name: `Pitch: SEO to ${CLIENT.name}` })
+      .click();
+    await expect(cell).toContainText("Waiting");
+    await expect(cell.getByRole("button")).toHaveCount(0);
+    const log = page.getByRole("region", { name: "Pitch log", exact: true });
+    await log
+      .getByRole("button", { name: `Declined: SEO to ${CLIENT.name}` })
+      .click();
+    await expect(log.locator('[data-said="brands-pitches"]')).toHaveText(
+      `SEO to ${CLIENT.name}: declined.`,
+    );
+    await expect(cell).toContainText("Declined");
+    await expect(
+      cell.getByRole("button", { name: /^Pitch again/ }),
+    ).toBeVisible();
+    expect(
+      localSql(
+        `select string_agg(outcome::text || ' ' || (pitched_by = :'am'::uuid) || ' ' || (outcome_by = :'am'::uuid), ',')
+         from public.service_pitches where brand_id = :'client'::uuid;`,
+        { client: IDS.client, am: IDS.am },
+      ),
+    ).toBe("declined true true");
+
+    await worker.page.goto("/brands");
+    await expect(
+      worker.page.locator(`[data-brand-row="${CLIENT.slug}"]`),
+    ).toBeVisible();
+    for (const name of ["Cross-sell matrix", "Pitch log", "Billing rules"])
+      await expect(
+        worker.page.getByRole("heading", { name, exact: true }),
+      ).toHaveCount(0);
+    await expect(
+      worker.page.getByRole("form", { name: "Request access to a brand" }),
     ).toBeVisible();
   });
 

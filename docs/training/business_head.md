@@ -14,7 +14,7 @@ Read [For everyone](everyone.md) first; you owe no daily update. You see and may
 
 ## Every week
 
-**4. Weekly summaries** (Monday 11:00) and **Billing**: **To send**, **Unpaid**.
+**4. Weekly summaries** (Monday 11:00) and **Billing**: **To send**, **Unpaid**. **Brands**, **Cross-sell matrix**: which brand buys what, what it pays, and what was offered (**Pitch log**). **Billing rules** beside it are the minimums; you can change them there.
 
 **5. People.** A joiner sheet: **Approve and create**. A requisition: **Approve** or **Decline**. **Admin**, **Access mapping**: role, department, manager, **Set the last working day**, and **Who leads what**: the lead of each department and the head of each unit.
 

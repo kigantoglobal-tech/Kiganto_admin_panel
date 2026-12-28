@@ -386,7 +386,7 @@ test.describe("F13 Influencers", () => {
     // From the list, the same form opens in a window.
     await worker.goto(`${BASE}?tab=creators&sector=${food}`);
     await worker
-      .getByRole("button", { name: `Log outreach: ${CREATOR}`, exact: true })
+      .getByRole("button", { name: new RegExp(`^Log outreach ?: ${CREATOR}$`) })
       .click();
     const box = worker.getByRole("dialog");
     await box

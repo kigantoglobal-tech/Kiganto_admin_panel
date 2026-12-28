@@ -171,8 +171,9 @@ try {
   const first = monthOf(go, 1);
   const days = [...new Set([0, 1, 2, 3].map((n) => day(n, go)).concat(monday, first, day(4, first), day(5, first)))].sort();
   is(await db.sql(`select kpi.compute_all('${p.today}') is not null`), "t", "the KPIs of the day of the load are worked out");
-  // A true 0: nobody has called the two new deals yet, none is there twice, and no contract was signed this month.
-  const NEW_WORK = ["SAL-01", "SAL-02", "SAL-06", "SAL-07", "SAL-08", "SOP-02", "SOP-03"];
+  // A true 0: nobody has called the two new deals yet, none is there twice, and no contract was signed this month. No request
+  // for access waits (they are made in the panel), and no client has the SaaS product: every contract line is loaded.
+  const NEW_WORK = ["SAL-01", "SAL-02", "SAL-06", "SAL-07", "SAL-08", "SOP-02", "SOP-03", "ADM-02", "TEC-07"];
   is((await rows("select distinct kpi_code from public.kpi_measurements where actual_value = 0 order by 1")).filter((k) => !NEW_WORK.includes(k)), [], "a KPI without data says so and is not 0");
   for (const d of days) {
     const t = (time) => `timestamptz '${d} ${time}+05:30'`;

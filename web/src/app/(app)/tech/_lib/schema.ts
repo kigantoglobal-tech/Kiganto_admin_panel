@@ -184,7 +184,10 @@ export const decisionSchema = z
     id,
     seen: shown,
     decision: z.enum(["approve", "return"], "Choose approve or return."),
-    note: text(2000),
+    /** The window in the list approves only, so it has no such field. */
+    note: text(2000)
+      .optional()
+      .transform((v) => v ?? null),
   })
   .refine((v) => v.decision === "approve" || v.note !== null, {
     path: ["note"],

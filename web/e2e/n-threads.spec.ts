@@ -749,7 +749,9 @@ test.describe("remarks (P1-T10)", () => {
     await page.getByRole("button", { name: "Keep the dock as it is" }).click();
 
     // A client-side move to another page: the dock stays, and stays live.
+    // The brand is linked twice: in the matrix and on its card.
     await page
+      .getByRole("list", { name: "Brands", exact: true })
       .getByRole("link", { name: BRAND.demoFoods.name, exact: true })
       .click();
     await expect(page).toHaveURL(
@@ -904,6 +906,14 @@ test.describe("remarks (P1-T10)", () => {
       eshaKpiCode === "",
       "no KPI is defined for the Head of Sales role in the seed",
     );
+    // The instruction to her on Placeholder Fitness waits no more: she answered
+    // it (N6 does that too, but not when this test runs without it).
+    reply(ESHA, seeded.fitness, "N20 the numbers are sent");
+    expect(
+      localSql(`select status from public.threads where id = :'t'::uuid;`, {
+        t: seeded.fitness,
+      }),
+    ).toBe("answered");
     // What RLS shows Esha: one conversation per record (a KPI: per tile; a page: per page).
     const expected = sqlAs(
       ESHA,

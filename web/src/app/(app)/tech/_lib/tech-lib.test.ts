@@ -265,6 +265,15 @@ describe("what the forms send", () => {
         note: "",
       }).success,
     ).toBe(true);
+    // The window in the list approves only: it sends no note at all.
+    expect(
+      decisionSchema.safeParse({ id: ID, seen: "{}", decision: "approve" })
+        .data,
+    ).toMatchObject({ decision: "approve", note: null });
+    expect(
+      decisionSchema.safeParse({ id: ID, seen: "{}", decision: "return" })
+        .success,
+    ).toBe(false);
     const project = {
       id: ID,
       seen: "{}",

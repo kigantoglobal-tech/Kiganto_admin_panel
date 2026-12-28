@@ -485,6 +485,8 @@ function JoinerForm({
       setSetupId(result.id);
       onFirstSave(result.id);
       window.history.replaceState(null, "", `/people?joiner=${result.id}`);
+      // The list behind the panel has a new joiner now.
+      router.refresh();
     }
     setChecks(result.checks);
     setSavedEmail(value.work_email);
@@ -496,7 +498,7 @@ function JoinerForm({
     // Something changed while saving: save again.
     setSave({ kind: "waiting" });
     return runSaveRef.current();
-  }, [onFirstSave, refuse]);
+  }, [onFirstSave, refuse, router]);
   const runSaveRef = useRef(runSave);
 
   useEffect(() => {

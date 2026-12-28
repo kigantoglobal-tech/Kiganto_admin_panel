@@ -591,8 +591,8 @@ test.describe("P1-T16 handoffs, blockers and decisions", () => {
       ),
     ).toBe(`decision ${decisionId}`);
 
-    // 3. The AM sees the answer.
-    await am.reload();
+    // 3. The AM sees the answer on the decision's page.
+    await am.goto(`/decisions/${decisionId}`);
     await expect(
       am.getByText("Quarterly report from April, monthly one-page note."),
     ).toBeVisible();

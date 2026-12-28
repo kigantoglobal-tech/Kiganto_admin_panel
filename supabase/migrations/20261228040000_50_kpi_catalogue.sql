@@ -279,7 +279,7 @@ create function kpi.registry_prototype()
   returns table (code text, snapshot boolean, records text[], measures text)
   language sql immutable set search_path = public, pg_temp as $$
   values
-    ('STU-07', true,  '{monthly_deliverable}'::text[], 'Studio deliverables delivered this month, each line up to what was agreed, out of those agreed. The Team Lead''s corrections count.'),
+    ('STU-07', true,  '{monthly_deliverable}'::text[], 'Studio deliverables delivered this month, each line up to what was agreed, out of those agreed. The Team Lead''s corrections count. A scope that was loaded from a file during the month is incomplete until the Team Lead has corrected its line: what was delivered before the load is not in the panel.'),
     ('STU-08', false, '{ad_creative}', 'Tired ads paused or replaced within the working days of the setting, out of tired ads whose days ran out in the week.'),
     ('AI-07',  false, '{project}', 'The longest wait of a proposal for its internal approval, in days, at the end of the period (denominator: how many wait).'),
     ('TEC-07', true,  '{brand}', 'Client brands with a running contract line for the SaaS product.'),
@@ -293,13 +293,16 @@ create function kpi.registry_prototype()
 $$;
 
 -- STU-07. Lines of a Studio service, in the month of the last day counted. A line that is not counted from any work yet is
--- missing input. Each line counts up to what was agreed, so more of one thing never hides less of another.
+-- missing input. So is one whose scope was loaded in the course of the month (sows.imported_on), until the Team Lead has
+-- corrected it: what was delivered before the load is not in the panel, and is not 0 (G-10). Each line counts up to what
+-- was agreed, so more of one thing never hides less of another.
 create function kpi.stu_07(p_from date, p_to date) returns setof kpi.result
   language sql stable set search_path = public, pg_temp as $$
   select r.* from kpi.rollup(
     (select array_agg(row(least(greatest(coalesce(m.delivered_qty, 0) + coalesce(m.correction_qty, 0), 0), m.planned_qty), m.planned_qty,
-                          m.delivered_qty is null and m.correction_qty is null, null, (select kpi.delivery_dept('studio')), null, array[m.id], null)::kpi.fact)
-     from public.monthly_deliverables m join public.sow_items i on i.id = m.sow_item_id and i.archived_at is null
+                          m.correction_qty is null and (m.delivered_qty is null or coalesce(s.imported_on > m.month, false)), null,
+                          (select kpi.delivery_dept('studio')), null, array[m.id], null)::kpi.fact)
+     from public.monthly_deliverables m join public.sow_items i on i.id = m.sow_item_id and i.archived_at is null join public.sows s on s.id = i.sow_id
      join public.services sv on sv.id = i.service_id join public.business_units u on u.id = sv.unit_id
      where u.code = 'studio' and m.month = date_trunc('month', p_to::timestamp)::date and m.planned_qty > 0),
     'pct', exists (select 1 from public.monthly_deliverables x where x.created_at < (select kpi.day_end(p_to))),

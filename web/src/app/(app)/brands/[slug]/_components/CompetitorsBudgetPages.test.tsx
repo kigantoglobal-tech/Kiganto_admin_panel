@@ -420,6 +420,18 @@ describe("the Budget plan tab", () => {
     add.getByText("₹30,000 for the month");
   });
 
+  it("saves the month that stands in the field, also when it was typed before the page was ready", async () => {
+    render(await budgetTab(budget({ plans: [] })));
+    const add = form("Add a plan");
+    const month = add.getByLabelText("Month") as HTMLInputElement;
+    // As a browser does it before React listens: a value, and nobody is told.
+    month.value = "2031-01";
+    change(add.getByLabelText("Budget for the month (₹)"), "1000");
+    expect(month).toHaveValue("2031-01");
+    await press(add.getByText("Add plan"));
+    expect(sent[0].get("month")).toBe("2031-01");
+  });
+
   it("keeps every row after a refusal, with the mistake at its own row", async () => {
     render(await budgetTab(budget({ plans: [] })));
     const add = form("Add a plan");

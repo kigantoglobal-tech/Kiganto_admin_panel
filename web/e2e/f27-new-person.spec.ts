@@ -296,6 +296,7 @@ test.describe("P1-T20 a new person", () => {
 
     // Ticking a step: the database stamps it.
     await page.goto("/");
+    await list.getByText("Show the steps").click();
     await list
       .getByRole("button", { name: `Mark done: ${profile[0]}` })
       .click();

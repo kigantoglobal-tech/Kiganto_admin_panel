@@ -317,6 +317,8 @@ describe("navForRole", () => {
       "/tasks",
       "/calendar",
       "/people",
+      // Their own five KPIs (ADM-01 to ADM-05), counts only (P5-GLUE).
+      "/kpis",
       "/admin/people-roles",
       "/admin/audit",
       "/admin/settings",
@@ -405,7 +407,8 @@ describe("navForRole", () => {
 
 /**
  * What each role saw before the menu got the prototype's groups and names
- * (28 Dec 2026): nobody gained or lost an entry. The order has its own test.
+ * (28 Dec 2026): nobody gained or lost an entry, but the Portal Admin, who has
+ * KPIs since that day. The order has its own test.
  */
 const WORK = "/tasks /handoffs /blockers /projects /updates";
 const AGENCY = "/agency/content /agency/ads /agency/seo /agency/influencers";
@@ -427,7 +430,7 @@ const BEFORE: Readonly<Record<AppRole, string>> = {
   hr: `/ /inbox /tasks /updates /calendar /kpis /people /hiring /handover ${MINE} /admin/role-profiles /admin/people-roles /admin/imports`,
   talent: `/ /inbox /tasks /updates /calendar /kpis /people /hiring ${MINE}`,
   finance: `/ /inbox /brands /sales /billing /tasks /updates /calendar /kpis /people ${MINE} /admin/imports`,
-  portal_admin: `/ /inbox /tasks /calendar /people ${ADMIN}`,
+  portal_admin: `/ /inbox /tasks /calendar /people /kpis ${ADMIN}`,
 };
 const sorted = (list: string) => list.split(" ").sort();
 

@@ -442,7 +442,9 @@ const NAV: readonly (LinkSpec | GroupSpec)[] = [
         also: "KPIs",
         href: "/kpis",
         icon: "ChartLine",
-        roles: NOT_ADMIN,
+        // The Portal Admin has five KPIs of their own (ADM-01 to ADM-05) and sees
+        // no other scorecard there.
+        roles: ALL,
       },
       {
         id: "hiring",

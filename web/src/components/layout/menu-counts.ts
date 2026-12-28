@@ -11,7 +11,6 @@ export interface PlaceCount {
 const OTHER: Readonly<Record<string, string>> = {
   home: "/",
   brand: "/brands",
-  projects: "/projects",
   billing: "/billing",
   reports: "/reports",
   task: "/tasks",

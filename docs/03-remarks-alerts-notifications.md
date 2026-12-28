@@ -227,7 +227,9 @@ A page remark is about the page as a whole ("Content calendar this week"), not o
   - the Head of Sales, for the sales pipeline;
   - HR, for People and Performance;
   - Talent, for Hiring;
-  - the Operations Head, for the work pages.
+  - the Operations Head, for the work pages;
+  - the Business Head, for Brands and for Departments;
+  - the Founder, for Reviews and decisions, and for the Overview of the Founder and the Business Head.
 
   The page bar says this to people who can start remarks: "Remarks here go to Vikram J. unless you pick someone else".
 - **What they see.**
@@ -236,6 +238,8 @@ A page remark is about the page as a whole ("Content calendar this week"), not o
   - On the page itself, the "Remarks on this page" button shows the count.
   - They reply in the chat, and everyone who can open the page sees the conversation.
 - **Shown before sending.** The new-remark composer spells this out for the chosen person and shows a live preview of the notification line they will get. For an escalation it also names their manager.
+- **Reviews and decisions** (`decisions`), **Departments** (`depts`) and **Projects** (`projects`) are read by whoever opens those pages (04 §2 and §3). What was written on the decisions page before 28 December 2026 has the key `reviews`: only the Founder and the Business Head read it, now on their Overview, and so are the remarks on a branch card and on a decision without a brand.
+- **The Overview of everybody else has no page remarks.** It is another page for each role, with the person's own work on it, but a page has one conversation: what one person writes there would be read by the whole company. A remark about something on it starts from that task, brand or KPI.
 - **For one item, use the item.** A remark about one KPI, brand, task or row starts from that item's badge, so the person lands right on it.
 
 ### Deep links

@@ -187,7 +187,7 @@ select throws_ok($$ select private.schedule_due_soon_job() $$, '55000', null, 't
 select set_config('app.environment', 'staging', true) as _ \g /dev/null
 select private.schedule_due_soon_job() as _ \g /dev/null
 select results_eq($$ select schedule::text, command::text from cron.job where jobname = 'kiganto-tasks-due-soon' $$,
-  $$ values ('*/15 * * * *', 'select private.tell_tasks_due_soon()') $$, 'there: every 15 minutes');
+  $$ values ('*/15 * * * *', 'set client_min_messages = error; set statement_timeout = ''15min''; select private.tell_tasks_due_soon()') $$, 'there: every 15 minutes');
 select set_config('app.environment', '', true) as _ \g /dev/null
 
 -- ======== decisions ========

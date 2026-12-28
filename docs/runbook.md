@@ -249,6 +249,30 @@ end $$;
 
 If it says the jobs run only on staging or production, the environment mark is missing. Look: `select name from kiganto_environment.mark;` In production the answer must be `production`. No row: write it as in docs/12 part 2, line 3, then run the block again. A wrong word: tell the coordinator before you touch anything, because on production nobody ever changes this row.
 
+**A job that was cut off.** A job may run for 15 minutes; then the database stops it. It keeps nothing of that run, and the next run starts from the beginning. This shows the ones of the last week, and what still runs or never ended:
+
+```sql
+select j.jobname, d.start_time at time zone 'Asia/Kolkata' as started, d.status,
+       extract(epoch from coalesce(d.end_time, now()) - d.start_time)::int as seconds, d.return_message
+from cron.job_run_details d join cron.job j using (jobid)
+where d.start_time > now() - interval '7 days'
+  and (d.return_message ~* 'statement timeout|server restarted|job canceled' or (d.status = 'running' and d.start_time < now() - interval '1 minute'))
+order by d.start_time desc limit 50;
+```
+
+- `canceling statement due to statement timeout` after about 900 seconds: it needed more than its 15 minutes. After about 120 seconds: its command has lost its own limit, and the 2 minutes Supabase gives everybody counted. Look with `select jobname, command from cron.job;` for `set statement_timeout = '15min'` (only jobs that call an edge function have none), and put every job back with the block under Repair.
+- `server restarted`: the database was started again in the middle of it. `job canceled`: somebody turned the job off while it ran. Nothing to repair; run it by hand if the list below says so.
+- `running` is normal up to 15 minutes.
+- For the KPIs: `select day, finished_at from kpi.runs order by started_at desc limit 3;` A night without a row was cut off or did not start.
+- Twice in a week, or more than 10 minutes (`seconds`): tell the coordinator before it stops being enough.
+
+**Running a long job by hand.** The SQL Editor stops after 60 seconds, so let the database start it: this runs one job in 2 minutes from now. When it is through, the block under Repair puts its usual time back (forgotten: it goes on running once a day at that minute).
+
+```sql
+select cron.alter_job(jobid, schedule := to_char(now() at time zone 'UTC' + interval '2 minutes', 'FMMI FMHH24 * * *'))
+from cron.job where jobname = 'kiganto-kpi-compute';
+```
+
 **What runs when, and what to do when one failed.** "Catches up" means: the next run does what was missed, so usually nothing is to do. "By hand" is safe to repeat.
 
 | Job (`kiganto-...`)                                                                                   | India time                                | If it failed                                                                                                                                                                                                               |
@@ -265,7 +289,7 @@ If it says the jobs run only on staging or production, the environment mark is m
 | `tasks-due-soon`                                                                                      | every 15 minutes                          | catches up. What is past its due time by then has the alert "Task overdue"                                                                                                                                                        |
 | `contracts-end`                                                                                       | 0:05                                      | a contract whose last day is over still says "active", so its fee still counts. By hand `select private.end_due_contracts();`. A warning "contract ... was not ended" names one that is stuck: the coordinator             |
 | `deliverables-open-month`                                                                             | 0:30                                      | on the 1st **This month** stays empty. Catches up the next night; by hand `select deliverables.open_month();`                                                                                                              |
-| `kpi-compute`                                                                                         | 1:00                                      | yesterday's numbers are missing; the pages say so. By hand `select kpi.compute_all();`, a few minutes. One KPI that fails does not stop the others: `select day, failures from kpi.runs order by started_at desc limit 3;` |
+| `kpi-compute`                                                                                         | 1:00                                      | yesterday's numbers are missing; the pages say so. By hand: Running a long job by hand, above; `select kpi.compute_all();` alone takes a few minutes. One KPI that fails does not stop the others: `select day, failures from kpi.runs order by started_at desc limit 3;` |
 | `kpi-late-ads`                                                                                        | 1:15                                      | ads KPIs of an earlier period miss late sales. By hand `select kpi.delivery_late_ads();`                                                                                                                                   |
 | the nightly syncs (`meta-...`, `google_ads-...`, `gsc-...`, `ga4-...`, `youtube-...`, `linkedin-...`) | between 1:30 and 9:30, each several times | the next run goes on where it stopped: Data is out of date                                                                                                                                                                 |
 | `hiring-retention`                                                                                    | 2:45                                      | catches up                                                                                                                                                                                                                 |

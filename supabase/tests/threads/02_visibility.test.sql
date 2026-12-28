@@ -3,7 +3,7 @@
 -- record types a remark may live on, that is P1-T04's private.can_read_record_content (through
 -- can_see_record for the app); 'person' is people_private's content readers, HR only (P1-T04 H-2).
 begin;
-select plan(26);
+select plan(32);
 
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -133,6 +133,19 @@ select is(pg_temp.matrix($q$ select 1 where public.can_see_thread_record('page',
   pg_temp.want('1 1 1 1 1 1 1 1 1 1 0 0 0 0'), 'page tasks: the roles with Tasks and projects in docs/04 §3 (round 2, QA I-3: not HR, Talent, Finance or the Portal Admin)');
 select is(pg_temp.matrix($q$ select 1 where public.can_see_thread_record('page', null, 'reviews') $q$),
   pg_temp.want('1 1 0 0 0 0 0 0 0 0 0 0 0 0'), 'page reviews: the Founder and the Business Head');
+-- P5-GLUE: /decisions and /departments have their own; what was written under reviews before is read by nobody more.
+select is(pg_temp.matrix($q$ select 1 where public.can_see_thread_record('page', null, 'decisions') $q$),
+  pg_temp.want('1 1 1 1 1 0 0 1 1 0 0 0 0 0'), 'page decisions: whoever opens /decisions (docs/04 §3 Decisions), nobody else');
+select is(pg_temp.matrix($q$ select 1 where public.can_see_thread_record('page', null, 'depts') $q$),
+  pg_temp.want('1 1 1 1 0 0 0 0 1 0 0 0 0 0'), 'page depts: whoever opens /departments (docs/04 §2), nobody else');
+select is(pg_temp.matrix($q$ select 1 where public.can_see_thread_record('page', null, 'projects') $q$),
+  pg_temp.want('1 1 1 1 1 1 1 1 1 1 0 0 0 0'), 'page projects: whoever opens /projects (docs/04 §3 Tasks and projects), nobody else');
+select is(pg_temp.matrix($q$ select public.start_thread(p_record_type => 'page', p_record_id => null, p_page_key => 'decisions', p_anchor => null, p_type => 'note', p_body => 'GLUE') $q$),
+  pg_temp.want('1 1 1 1 1 42501 42501 1 1 42501 42501 42501 42501 42501'), 'and they write there, nobody else');
+select is((select string_agg(page_key || ' ' || label || ' ' || link_path, ', ' order by page_key) from threads.pages() where page_key in ('reviews', 'decisions', 'depts', 'projects', 'home')),
+  'decisions Reviews and decisions /decisions, depts Departments /departments, projects Projects /projects, reviews Overview /', 'where they lead; the home of everybody is no page for remarks');
+select is((select array_agg(k order by k) from public.settings s, jsonb_object_keys(s.value) k where s.key = 'page_owners'),
+  (select array_agg(page_key order by page_key) from threads.pages()), 'each page has its owner in the settings');
 select is(pg_temp.matrix($q$ select 1 where public.can_see_thread_record('page', null, 'no_such_page')
                               or public.can_see_thread_record('page', 'b0000000-0000-4000-8000-000000000001', 'sales') $q$),
   pg_temp.everyone('0'), 'unknown pages, and a page remark with a record id: nobody');

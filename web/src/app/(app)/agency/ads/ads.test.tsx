@@ -28,6 +28,7 @@ const load = vi.hoisted(() => ({
   loadToday: vi.fn(),
   loadLinks: vi.fn(),
   loadAsked: vi.fn(),
+  loadReplacementDue: vi.fn(),
   loadDays: vi.fn(),
   loadCampaigns: vi.fn(),
   loadAds: vi.fn(),
@@ -239,6 +240,7 @@ beforeEach(() => {
     { id: "l1", kind: "website", label: null, url: "https://demo.test" },
   ]);
   load.loadAsked.mockResolvedValue(new Map());
+  load.loadReplacementDue.mockResolvedValue(null);
   daily.loadDailySetup.mockResolvedValue({
     time: "10:30",
     recipients: [
@@ -755,6 +757,35 @@ describe("/agency/ads/[id]", () => {
     expect(
       screen.getByText(/^Studio is asked to replace Soup reel/),
     ).toBeInTheDocument();
+  });
+
+  it("fills in the day of the settings, and nothing when it is not known", async () => {
+    const day = () =>
+      within(
+        screen.getByRole("form", {
+          name: "Ask Studio to replace Soup reel",
+          hidden: true,
+        }),
+      ).getByLabelText("Needed by");
+    load.loadReplacementDue.mockResolvedValue("2999-01-06");
+    await one();
+    expect(day()).toHaveValue("2999-01-06");
+    expect(day()).toHaveAccessibleDescription(/You can choose another day/);
+    // Another day stays the person's to say, also after a no.
+    fireEvent.change(day(), { target: { value: "2999-01-03" } });
+    answer.now = {
+      error: "Not saved.",
+      values: { due_on: "2999-01-03" },
+    };
+    await flush(async () => {
+      fireEvent.submit(day().closest("form")!);
+    });
+    expect(sent[0]).toMatchObject({ due_on: "2999-01-03" });
+    expect(day()).toHaveValue("2999-01-03");
+    cleanup();
+    load.loadReplacementDue.mockResolvedValue(null);
+    await one();
+    expect(day()).toHaveValue("");
   });
 
   it("says when Studio was asked, and asks again only after a no or when it is done", async () => {

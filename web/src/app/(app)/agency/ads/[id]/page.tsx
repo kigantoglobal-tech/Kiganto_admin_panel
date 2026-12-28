@@ -65,6 +65,7 @@ import {
   loadAccount,
   loadAds,
   loadAsked,
+  loadReplacementDue,
   loadBrands,
   loadCampaigns,
   loadChanges,
@@ -195,13 +196,15 @@ export default async function AdAccountPage({
       loadDailySetup(a.brand_id),
     ]);
   const tired = (ads?.rows ?? []).filter((ad) => ad.fatigued);
-  const [adAlerts, asked, studioItems] = await Promise.all([
+  const asks = open && asksStudio(me.role);
+  const [adAlerts, asked, studioItems, due] = await Promise.all([
     loadAlertBadges(
       "ad_creative",
       tired.map((ad) => ad.id),
     ),
     loadAsked((ads?.rows ?? []).map((ad) => ad.id)),
     writes && (ads?.rows ?? []).length > 0 ? loadStudioItems(a.brand_id) : null,
+    asks && tired.length > 0 ? loadReplacementDue() : null,
   ]);
   const label = accountLabel(a);
   const why = whyNoTotal(
@@ -382,7 +385,7 @@ export default async function AdAccountPage({
                 alerts={adAlerts}
                 asked={asked}
                 ask={
-                  open && asksStudio(me.role)
+                  asks
                     ? (ad) => (
                         <AskStudioForm
                           ad={{
@@ -391,6 +394,7 @@ export default async function AdAccountPage({
                             label: ad.name ?? ad.external_ad_id,
                           }}
                           today={istToday()}
+                          due={due}
                         />
                       )
                     : null

@@ -12,6 +12,7 @@ import { StatusChip } from "@/components/data/StatusChip";
 import { Table, Td, Th } from "@/components/data/Table";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { buttonVariants } from "@/components/ui/button";
+import { PageBar } from "@/components/layout/PageBar";
 import { requireMe } from "@/lib/auth/require-me";
 import { ENUM_VALUES, enumLabel } from "@/lib/enums";
 import { formatDate, formatRupees, MISSING } from "@/lib/format";
@@ -158,6 +159,7 @@ export default async function ProjectsPage({
   return (
     <Page>
       <PageHead
+        above={<PageBar pageKey="projects" />}
         title="Projects"
         lede={LEDE}
         actions={

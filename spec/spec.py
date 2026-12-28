@@ -2754,7 +2754,7 @@ SETTINGS = {  # key: (value, description). Values marked Q-xx are placeholders u
     "defect_sla_hours": ({"critical": 10, "high": 20, "medium": 50, "low": 100}, "Time to fix a defect in working hours, by severity; a day is 10 (P4-T08 default, not confirmed)"),
     "project_steps": (["Research", "Strategy", "Planning", "Execution", "Reporting"], "The steps a new project can start with, in order (Q-33)"),
     "review_sla_working_days": (1, "Review turnaround SLA"),
-    "creative_replacement_working_days": (5, "Working days to replace a tired ad (KPI STU-08; placeholder until it is agreed)"),
+    "creative_replacement_working_days": (5, "Working days to replace a tired ad (KPI STU-08; user decision, 28 Dec 2026)"),
     "lead_routing_sla_working_hours": (2, "Lead assignment SLA"),
     "lead_first_response_sla_working_hours": (4, "First response SLA"),
     "working_hours": ({"start": "09:30", "end": "19:30"}, "Office hours used for working-hour SLAs (Q-12)"),
@@ -2785,7 +2785,7 @@ SETTINGS = {  # key: (value, description). Values marked Q-xx are placeholders u
     "page_owners": ({"ads": "department_lead", "content": "department_lead", "seo": "department_lead", "creators": "department_lead",
                      "studio": "department_lead", "ai": "department_lead", "tech": "department_lead", "sales": "sales_head",
                      "people": "hr", "performance": "hr", "hiring": "talent", "tasks": "ops", "updates": "ops", "calendar": "ops",
-                     "brands": "bh", "reviews": "founder"},
+                     "brands": "bh", "reviews": "founder", "decisions": "founder", "depts": "bh", "projects": "ops"},
                     "Who a page remark goes to unless the writer picks someone else (03 §2)"),
 }
 

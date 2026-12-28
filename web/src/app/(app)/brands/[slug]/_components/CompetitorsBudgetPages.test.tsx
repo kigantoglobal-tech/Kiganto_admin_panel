@@ -8,6 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { meFor } from "@/components/layout/testing";
 import type { BrandFormState } from "../../actions";
 import type { BudgetLoad } from "./BudgetData";
 import type { BudgetPlan } from "./BudgetModel";
@@ -25,6 +26,16 @@ const loads = vi.hoisted(() => ({ competitors: vi.fn(), budget: vi.fn() }));
 vi.mock("./CompetitorsData", () => ({
   WEEKS: 13,
   loadCompetitors: loads.competitors,
+}));
+vi.mock("./ChannelsData", () => ({
+  loadChannels: async () => [],
+  loadOwnRow: async () => ({
+    meta: 3,
+    google: null,
+    formats: ["Reel"],
+    channels: null,
+    posts: 2.5,
+  }),
 }));
 vi.mock("./BudgetData", () => ({ PLAN_LIMIT: 24, loadBudget: loads.budget }));
 const { act, sent, answer } = vi.hoisted(() => {
@@ -126,7 +137,7 @@ const budget = (over: Partial<BudgetLoad> = {}): BudgetLoad => ({
 });
 const competitorsTab = (load: CompetitorsLoad | null) => {
   loads.competitors.mockResolvedValue(load);
-  return CompetitorsTab({ brand: BRAND });
+  return CompetitorsTab({ me: meFor("account_manager"), brand: BRAND });
 };
 const budgetTab = (load: BudgetLoad | null) => {
   loads.budget.mockResolvedValue(load);
@@ -157,8 +168,8 @@ describe("the Competitors tab", () => {
   it("says what is not counted, never 0, and keeps a counted 0", async () => {
     const { rerender } = render(await competitorsTab(competitors()));
     const week = () => document.querySelector("[data-week]") as HTMLElement;
-    expect(week()).toHaveTextContent("Active Meta adsNot counted yet");
-    expect(week()).toHaveTextContent("Main formatsNot noted");
+    expect(week()).toHaveTextContent("Meta: not counted yet");
+    expect(within(week()).getAllByText("Not noted")).toHaveLength(4);
     expect(week().textContent).not.toMatch(/\b0\b/);
     rerender(
       await competitorsTab(
@@ -183,23 +194,28 @@ describe("the Competitors tab", () => {
         }),
       ),
     );
-    expect(week()).toHaveTextContent("Active Meta ads0");
-    expect(week()).toHaveTextContent("Active Google adsNot counted yet");
-    expect(week()).toHaveTextContent("Jai T.");
-    const lines = document.querySelectorAll("tbody tr");
+    expect(week()).toHaveTextContent("Meta: 0");
+    expect(week()).toHaveTextContent("Google: not counted yet");
+    expect(document.querySelector("[data-counted]")).toHaveTextContent(
+      "Jai T.",
+    );
+    const lines = document.querySelectorAll("[data-competitor] table tbody tr");
     expect(lines[0]).toHaveTextContent("0Not counted4.5");
     expect(lines[1]).toHaveTextContent(/^Mon 7 Dec.*Not counted$/);
   });
 
   it("links to both ad libraries and has the remark badge", async () => {
     render(await competitorsTab(competitors()));
+    const rival = within(
+      document.querySelector("[data-competitor]") as HTMLElement,
+    );
     expect(
-      screen.getByRole("link", { name: /^Meta Ad Library/ }),
+      rival.getByRole("link", { name: /^Meta Ad Library/ }),
     ).toHaveAttribute(
       "href",
       expect.stringContaining("view_all_page_id=123456789"),
     );
-    screen.getByRole("link", { name: /^Google Ads Transparency Center/ });
+    rival.getByRole("link", { name: /^Google Ads Transparency Center/ });
     expect(
       screen.getByRole("button", {
         name: "Remarks on Demo Foods · competitor: Rival Snacks",
@@ -207,15 +223,26 @@ describe("the Competitors tab", () => {
     ).toHaveAttribute("data-a", "competitor:c1");
   });
 
+  it("has the brand itself as the first row, with what is known of it", async () => {
+    render(await competitorsTab(competitors()));
+    const first = screen
+      .getByRole("table", { name: "Demo Foods and its competitors" })
+      .querySelector("tbody");
+    expect(first).toHaveAttribute("data-own-row");
+    expect(first).toHaveTextContent("Demo Foods This brand");
+    expect(first).toHaveTextContent("Meta: 3Google: not known");
+    expect(first).toHaveTextContent("2.5");
+  });
+
   it("offers each form only to who may use it", async () => {
     const { rerender } = render(
       await competitorsTab(competitors({ mayEdit: false })),
     );
-    screen.getByText("Count this week for Rival Snacks");
+    screen.getByLabelText("Count this week: Rival Snacks");
     for (const words of [
       "Add a competitor",
-      "Edit Rival Snacks",
-      "Archive Rival Snacks",
+      "Edit",
+      "Archive",
       "Add a recommendation",
     ])
       expect(screen.queryByText(words)).toBeNull();
@@ -299,10 +326,7 @@ describe("the Competitors tab", () => {
 
   it("breaks a very long word in the line that opens a form (L-4)", async () => {
     render(await competitorsTab(competitors()));
-    expect(screen.getByText("Edit Rival Snacks")).toHaveClass(
-      "break-words",
-      "max-w-full",
-    );
+    expect(screen.getByText("Edit")).toHaveClass("break-words", "max-w-full");
   });
 
   it("says where a recommendation went when it is done", async () => {

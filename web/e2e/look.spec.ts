@@ -332,16 +332,20 @@ async function deeper(page: Page, folder: string, menu: readonly string[]) {
       await visit(page, BRAND);
       await shot(page, folder, "brand-1440");
       if (!["founder", "account-manager"].includes(folder)) return;
-      const tabs = await page
-        .locator('main a[href*="tab="]')
-        .evaluateAll((all) => [
-          ...new Set(
+      const tabs = new Set<string>();
+      // The parts of a tab show under it only.
+      for (const from of ["overview", "scope", "history"]) {
+        await visit(page, `${BRAND}?tab=${from}`);
+        const found = await page
+          .locator('main nav a[href*="tab="]')
+          .evaluateAll((all) =>
             all
               .map((a) => a.getAttribute("href") ?? "")
               .filter((h) => /^(\/brands\/[a-z-]+)?\?tab=[a-z]+$/.test(h))
               .map((h) => h.split("tab=")[1] ?? ""),
-          ),
-        ]);
+          );
+        for (const tab of found) tabs.add(tab);
+      }
       for (const tab of tabs)
         await page1440(page, folder, `${BRAND}?tab=${tab}`, `brand-${tab}`);
     });

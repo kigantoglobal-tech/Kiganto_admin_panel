@@ -16,7 +16,7 @@ Read [For everyone](everyone.md) first. You are the bridge between a client and 
 
 **4. Health.** On each brand, **Review health**: green, amber or red. Amber and red need a reason that everyone on the brand reads. After 8 days it says "not reviewed".
 
-**5. The brand's page.** **Overview**: contacts, people (**Add a person**), **Edit the brand** with its **Status** (a client leaves: the Head of Sales ends the contracts first, then you change the status). **Files and links**. **Work**: who did what on your brand. **History** is the story for whoever comes after you.
+**5. The brand's page.** **Overview**: the links (**Edit links**), the team (**Change the team**, **Add a person**), contacts, **Edit the brand** with its **Status** (a client leaves: the Head of Sales ends the contracts first, then you change the status). **Services and scope**: what the client bought and what was delivered this month; under it **Work**: who did what on your brand, and **Billing**. **History** is the story for whoever comes after you.
 
 **6. Account reviews.** Every three months, or as set under **Edit the brand**. On the brand's **Overview**, **Record an account review**: when it was held, the summary, the next step. A time still to come plans it and puts it in the calendar; open it again afterwards and add the summary.
 
@@ -32,7 +32,7 @@ After payment you write the **SOW** on the deal: file, dates, one line per deliv
 
 A larger piece of work for a brand of yours: **Projects**, **New project**. Choose the department that does it, and the brand.
 
-Also yours: **Budget plan** (you or the Digital Marketing Head approve it) and **Competitors**.
+Also yours: **Budget plan** (you or the Digital Marketing Head approve it) and **Competitors and channels**.
 
 ## What you cannot do, and who can
 

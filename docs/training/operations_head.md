@@ -16,7 +16,7 @@ Read [For everyone](everyone.md) first. You make sure that work flows between de
 
 **4. Weekly summaries**, Monday noon: who has not sent one, and what decisions do they need? **Raise decision** for what is above you.
 
-**5. Delivery.** **This month** on the brands; **Kiganto Studio**, **Late only**; **Kiganto AI** and **Kiganto Tech**, projects that are amber or red.
+**5. Delivery.** **Services and scope**, **This month** on the brands; **Kiganto Studio**, **Late only**; **Kiganto AI** and **Kiganto Tech**, projects that are amber or red.
 
 **6. Quality.** **Waiting for quality control**: what stands there for days needs a second Team Lead.
 
@@ -24,7 +24,7 @@ Read [For everyone](everyone.md) first. You make sure that work flows between de
 
 - **Projects**, **New project**: for every department that works for clients. For an AI or Tech project with a proposal: **Kiganto AI** or **Kiganto Tech**, **New project**.
 - **Performance**: your scorecard and those of your departments: handoffs, age of blockers, overdue work, updates.
-- **Who works on which client.** You decide it for all four units; a Team Lead does it for their own department. On the brand, **People on this brand**, **Add a person**: the list shows only people whose unit has a service in the client's contract. **End** beside a name sets their last day; the history stays. You cannot add yourself. No contract yet, or the person is not in the list? Ask the Business Head.
+- **Who works on which client.** You decide it for all four units; a Team Lead does it for their own department. On the brand, **Change the team**, **Add a person**: the list shows only people whose unit has a service in the client's contract. **End** beside a name sets their last day; the history stays. You cannot add yourself. No contract yet, or the person is not in the list? Ask the Business Head.
 - **Handover** when somebody leaves; their places on brands can go to somebody of the same unit.
 
 ## What you cannot do, and who can

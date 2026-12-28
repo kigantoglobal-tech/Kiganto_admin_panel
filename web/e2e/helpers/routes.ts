@@ -157,8 +157,10 @@ export const VISITS: Readonly<Record<string, readonly Visit[]>> = {
   "/brands": [{ as: "account_manager" }],
   "/brands/[slug]": [
     { as: "account_manager", path: "/brands/demo-foods" },
+    { as: "account_manager", path: "/brands/demo-foods?tab=scope" },
     { as: "account_manager", path: "/brands/demo-foods?tab=work" },
     { as: "account_manager", path: "/brands/demo-foods?tab=ads" },
+    { as: "account_manager", path: "/brands/demo-foods?tab=competitors" },
     { as: "account_manager", path: "/brands/demo-foods?tab=budget" },
     { as: "account_manager", path: "/brands/demo-foods?tab=billing" },
     { as: "account_manager", path: "/brands/demo-foods?tab=history" },

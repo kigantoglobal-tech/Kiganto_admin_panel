@@ -1,8 +1,12 @@
+import { Bar } from "@/components/data/Bar";
 import { Chip } from "@/components/data/Chip";
+import { Cols } from "@/components/data/Cols";
 import { Wallet } from "lucide-react";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
+import { FormCard } from "@/components/data/FormCard";
 import { ScrollRegion } from "@/components/data/ScrollRegion";
+import { Card } from "@/components/data/Section";
 import { keyId } from "@/components/threads/model";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { formatDate, formatDateTime, formatRupees } from "@/lib/format";
@@ -22,7 +26,9 @@ interface Brand {
 /**
  * The Budget plan tab (P3-T10, docs/02 F23): for each month, how the brand's
  * advertising budget is split across channels, with the reason for each
- * share, and who approved it. A changed plan is a draft again.
+ * share, and who approved it: this month with its form beside it, the others
+ * below. A changed plan is a draft again. No shares are suggested: nobody has
+ * decided any (look-pages.md, question 1).
  */
 export async function BudgetTab({ brand }: { brand: Brand }) {
   const load = await loadBudget(brand.id);
@@ -31,45 +37,76 @@ export async function BudgetTab({ brand }: { brand: Brand }) {
       <ErrorState description="The budget plans could not be loaded. Try again in a moment." />
     );
   const { plans, thisMonth, mayEdit } = load;
-  const planned = plans.some((p) => p.month === thisMonth);
+  const now = plans.find((plan) => plan.month === thisMonth);
+  const others = plans.filter((plan) => plan !== now);
+  const month = monthName(thisMonth);
   return (
-    <Panel id="brand-budget" title="Budget plan" announces>
-      <p className="text-muted-foreground max-w-2xl text-sm">
-        How the advertising budget of {brand.name} is split across channels each
-        month, with the reason for each share. The Account Manager or the
-        Digital Marketing Head approves a plan; a change needs a new approval.
-      </p>
-      {plans.length === 0 ? (
-        <EmptyState title="No budget plan yet" headingLevel={3} icon={Wallet}>
-          {mayEdit
-            ? "Add the first month below."
-            : "Plans appear here when the brand's Account Manager or Team Lead adds one."}
-        </EmptyState>
-      ) : (
+    <Panel
+      id="brand-budget"
+      title={now ? `Budget plan, ${month}` : "Budget plan"}
+      announces
+      lede={`How the advertising budget of ${brand.name} is split across channels each month, with the reason for each share. The Account Manager or the Digital Marketing Head approves a plan; a change needs a new approval.`}
+    >
+      <Cols
+        main={
+          now ? (
+            <ul aria-label={`Budget plan of ${month}`}>
+              <PlanItem brand={brand} plan={now} load={load} />
+            </ul>
+          ) : plans.length === 0 ? (
+            <EmptyState
+              title="No budget plan yet"
+              headingLevel={3}
+              icon={Wallet}
+            >
+              {mayEdit
+                ? "Add the first month here."
+                : "Plans appear here when the brand's Account Manager or Team Lead adds one."}
+            </EmptyState>
+          ) : (
+            <Card>
+              <p className="text-sm" data-month-missing="">
+                There is no plan for {month} yet.
+              </p>
+            </Card>
+          )
+        }
+        side={
+          !mayEdit ? null : now ? (
+            <FormCard title={`Change the plan for ${month}`}>
+              <PlanForm key={now.id} brandId={brand.id} plan={now} />
+            </FormCard>
+          ) : (
+            <FormCard title="Add a plan">
+              <PlanForm brandId={brand.id} startMonth={thisMonth.slice(0, 7)} />
+            </FormCard>
+          )
+        }
+      />
+      {others.length > 0 ? (
         <>
-          {planned ? null : (
-            <p className="text-sm" data-month-missing="">
-              There is no plan for {monthName(thisMonth)} yet.
-            </p>
-          )}
+          <h3 className="pt-3 text-base font-semibold">Other months</h3>
           <ul aria-label="Budget plans" className="flex flex-col gap-4">
-            {plans.map((plan) => (
-              <PlanItem key={plan.id} brand={brand} plan={plan} load={load} />
+            {others.map((plan) => (
+              <PlanItem
+                key={plan.id}
+                brand={brand}
+                plan={plan}
+                load={load}
+                changes
+              />
             ))}
           </ul>
         </>
-      )}
+      ) : null}
       {load.cut ? (
         <p className="text-muted-foreground text-sm">
           Only the newest {PLAN_LIMIT} months are shown.
         </p>
       ) : null}
-      {mayEdit ? (
+      {mayEdit && now ? (
         <Disclosure label="Add a plan">
-          <PlanForm
-            brandId={brand.id}
-            startMonth={planned ? "" : thisMonth.slice(0, 7)}
-          />
+          <PlanForm brandId={brand.id} startMonth="" />
         </Disclosure>
       ) : null}
     </Panel>
@@ -82,10 +119,13 @@ function PlanItem({
   brand,
   plan,
   load,
+  changes = false,
 }: {
   brand: Brand;
   plan: BudgetPlan;
   load: BudgetLoad;
+  /** Its form opens in place; this month's stands beside the plan. */
+  changes?: boolean;
 }) {
   const month = monthName(plan.month);
   const approved = plan.status === "approved";
@@ -147,6 +187,10 @@ function PlanItem({
                 </th>
                 <td className={cn(CELL, "text-right tabular-nums")}>
                   {split.share_pct}%
+                  <Bar
+                    percent={split.share_pct}
+                    className="mt-1 ml-auto w-20"
+                  />
                 </td>
                 <td className={cn(CELL, "text-right tabular-nums")}>
                   {formatRupees(split.amount_paise)}
@@ -173,7 +217,7 @@ function PlanItem({
       {load.mayApprove && !approved ? (
         <ApprovePlanForm id={plan.id} month={month} version={plan.updated_at} />
       ) : null}
-      {load.mayEdit ? (
+      {changes && load.mayEdit ? (
         <Disclosure label={`Change the plan for ${month}`}>
           <PlanForm brandId={brand.id} plan={plan} />
         </Disclosure>

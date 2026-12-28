@@ -389,6 +389,24 @@
   }
  },
  {
+  "code": "client_issue_raised",
+  "module": "Clients",
+  "name": "New client issue",
+  "condition": "A client issue is written down, or opened again, and nobody has answered it.",
+  "first_to": "Issue owner, Business Head and Founder",
+  "escalation": "None: when the answer is late, client_issue_sla takes its place.",
+  "severity": "medium",
+  "schedule": "At once; every 15 min",
+  "clears_when": "The client is answered, the issue is cancelled, or the answer is late.",
+  "inputs": [
+   "client_issues.status",
+   "client_issues.severity",
+   "client_issues.due_at",
+   "client_issues.responded_at"
+  ],
+  "params": {}
+ },
+ {
   "code": "client_issue_sla",
   "module": "Clients",
   "name": "Client issue past SLA",

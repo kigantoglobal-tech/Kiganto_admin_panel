@@ -42,4 +42,4 @@ Change or delete the audit log. Delete a record. Change a signed SOW: write a ne
 
 ## Alerts you may get
 
-**SOW waiting for approval**: the Business Head did not decide for 3 days. **Decision overdue**: decide, or **Defer** with a new day. **Invoice unpaid**, after 30 days: your call may help. **Brand turned red**: ask for the plan, not the reason. **Task overdue**, after 7 days: ask the manager.
+**New client issue**: somebody wrote down a problem of a client a moment ago; it says who answers, and by when. **SOW waiting for approval**: the Business Head did not decide for 3 days. **Decision overdue**: decide, or **Defer** with a new day. **Invoice unpaid**, after 30 days: your call may help. **Brand turned red**: ask for the plan, not the reason. **Task overdue**, after 7 days: ask the manager.

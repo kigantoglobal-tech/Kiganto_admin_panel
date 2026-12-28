@@ -70,7 +70,8 @@ flowchart TB
 | Page load | Next.js server component reads with the user's session (`createServerClient`). RLS filters the rows. Badge counts come in one RPC |
 | Form save | A Server Action validates with zod, then inserts or updates as the user. Triggers write the audit log and notifications. `revalidatePath` refreshes the page |
 | Remark send | Insert into `thread_messages` from the browser (RLS allows it). Trigger runs `notify()`. Realtime pushes the new row to open remark windows, docked mini windows, the Remarks list and bells |
-| Alert raised | pg_cron runs `alerts.run()`, which inserts `alerts` and calls `notify()`. Realtime updates bells. `dispatch` sends push, email and WhatsApp |
+| Record changed | A trigger notes the table; `private.live_tick()` (pg_cron, every 5 seconds) runs the alert rules that read it and sends an empty hint on `live:<page>`; open pages of that kind read themselves again (`web/src/components/live`) |
+| Alert raised | `private.live_tick()` or the regular pg_cron runs call `alerts.run()`, which inserts `alerts` and calls `notify()`. Realtime updates bells. `dispatch` sends push, email and WhatsApp |
 | Sync | pg_cron calls `pg_net.http_post` to the edge function with a shared secret. The function reads its token from Vault, calls the API, upserts rows and writes `sync_runs`. Dependent alert rules run afterwards |
 | File upload | The server issues a signed upload URL for the private bucket. The browser uploads directly. An `attachments` row is written with the path |
 | Import | Upload the CSV, then the `import` edge function validates every row and stores the errors. The user clicks Apply and the function applies everything in one transaction |
@@ -175,10 +176,14 @@ Business logic in TypeScript is limited to formatting, forms and integration map
 | Page first load (India, 4G) | under 2.5 s LCP |
 | Remark window open | under 300 ms (data prefetched on hover) |
 | Remark delivered to an open bell | under 2 s |
-| Alert raised after the condition becomes true | under 15 min (under 1 h for ads) |
+| Alert raised after somebody wrote what causes it | under 10 s |
+| Change of somebody else on an open page | under 10 s; under 20 s on a list that changes all the time |
+| Alert raised after time made it true | under 15 min (under 1 h for ads) |
 | Badges per page | 1 RPC call |
 | Each statement of a page, for each role, after some months of data (`supabase/perf/93_volume.sql`) | under 300 ms, none over 1 s |
 | KPI compute nightly | under 10 min |
+
+**What live pages cost (Q-49).** Supabase counts a hint as one message, and one more for each open page that gets it. The Pro plan includes 5 million a month, then US$2.50 for each further million (docs read 28 Dec 2026). A visible page gets at most one hint in 15 seconds (the overview of the heads one in 5), half as many after 1,500 in a day; a tab that is hidden for a minute gets none. An estimate: with 2.5 hours of visible panel a day for each person and a change in 6 of 10 intervals, about 0.4 million a month for 50 people and 1.6 million for 200, before the bell's own messages. The most it can be, with 200 pages open in front of somebody 10 hours a day and changes without a pause: about 8.6 million, US$10 more. `private.live_sent` counts the hints of the day. Each hint also makes each open page load once more on the web host; on Netlify's free plan (staging) that uses credits, so close tabs there.
 
 ## 11. Expected running costs
 

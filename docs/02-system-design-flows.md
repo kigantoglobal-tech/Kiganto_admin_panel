@@ -362,7 +362,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - Reopening an answered issue starts a new response time from that moment; the times of the round before stay in its history.
 - Reopening a cancelled issue that was never answered undoes the cancelling: it keeps its due time, and its alert goes on where it was.
 - Once `due_at` has passed, changing the severity or the time it was raised cannot give the issue more time. The time it was raised is never later than when it was logged.
-- **Alerts:** `client_issue_sla`.
+- **Alerts:** `client_issue_raised` at once when it is written down or opened again (the one who answers, the Business Head, the Founder); `client_issue_sla` takes its place when the answer is late.
 - **KPIs:** AM-07, DMH-06, TL-07.
 
 ### F15. Client reporting
@@ -642,6 +642,8 @@ All times IST. The jobs run as pg_cron in Postgres, on staging and production on
 
 | Job | When | What |
 |---|---|---|
+| `private.live_tick()` | every 5 seconds | What changed since the last run: starts the alert rules that read it, tells the open pages that show it to read again, and calls `dispatch` for a new urgent message (Q-49, docs/03 §5 Alerts at once) |
+| `private.remove_old_job_runs()` | 04:20 | The history of background jobs: 2 days of runs that went well, 14 days of the others. Not a business record |
 | `alerts.run('15m')` | every 15 min | Work, remarks, client issues, staleness rules |
 | `private.send_update_reminders()` | every 15 min, all day | The daily update reminder: from `settings.daily_update_reminder` until the cut-off (12:30 to 18:30), once a day for each person; by email to whoever never signed in, on their first five working days (P4-T11; before, only from 15:30 to 19:15) |
 | `alerts.run('hourly')` | hourly :05 | Ads, access, blockers, handoffs |

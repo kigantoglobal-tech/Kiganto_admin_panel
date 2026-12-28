@@ -643,7 +643,8 @@ select is(
         'brand_members_scope_message 23 private.brand_members_scope_message',
         'import_twice 5 private.import_twice',  -- only while a file of members is loaded (P5 go-live)
         'last_day_stays_past 19 private.last_day_stays_past',
-        'onboarding_follows 21 private.onboarding_records_changed'],
+        'onboarding_follows 21 private.onboarding_records_changed',
+        'zz_live_mark 28 private.live_mark'],  -- alerts at once and live pages (Q-49)
   'D21: the helpers: definer with a fixed search_path, anon runs none; the scope itself only inside them; the message trigger is an invoker BEFORE INSERT OR UPDATE row trigger');
 select is(
   array(select policyname || ' ' || cmd || ' ' || coalesce(qual, '-') || ' / ' || coalesce(with_check, '-')

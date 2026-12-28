@@ -102,6 +102,8 @@ The prototype (`prototype/index.html`) is the **target for design and KPIs** (us
 └──────────────┴────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
+**Live line** (Q-49): at the top right of a page, in the empty strip above the title, 12 px, quiet: "Live · updated 3:42 pm". Without a connection for changes "Not live · updated ...". While somebody has unsaved text or an open window the page is not read again, and the line adds "changes show when you are done". People, Hiring, Inbox and Admin have none. It is part of the frame (`web/src/components/live`); a page does nothing for it.
+
 **Top bar:** 56 px, over the whole width, always there. The product at the left is the one link home. At the right: the search, name and role, the account menu (Settings, Sign out), the theme, the Remarks list and the bell; icon buttons are 34 px with a border (40 px on touch), the number on the corner is blue for remarks and red for the bell.
 
 **The menu** is 232 px, below the top bar, and folds to 56 px on request (kept on the device). It shows only the modules the role can open (04 §3). Names, groups, order and colours are the prototype's (user decision, 28 Dec 2026):

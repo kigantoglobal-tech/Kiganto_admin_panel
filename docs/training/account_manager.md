@@ -6,7 +6,7 @@ Read [For everyone](everyone.md) first. You are the bridge between a client and 
 
 ## Every day
 
-**1. Client issues.** On the brand, **Log an issue**: what, how serious, who answers. The panel works out by when. Then **Mark answered**, later **Resolve**.
+**1. Client issues.** On the brand, **Log an issue**: what, how serious, who answers. The panel works out by when, and tells the one who answers, the Business Head and the Founder within seconds. Then **Mark answered**, later **Resolve**.
 
 **2. The client's answer.** On a post at client review, a Studio item or a creator: record what the client said. Only you do this.
 
@@ -45,4 +45,4 @@ Also yours: **Budget plan** (you or the Digital Marketing Head approve it) and *
 
 ## Alerts you may get
 
-**Client issue past SLA**: answer now, then **Mark answered**. **Proposal not followed up**, **Deal stuck in a stage**: call, and log it. **SOW not signed**, **Onboarding incomplete**: the deal shows what is missing. **Invoice not sent**, **Invoice unpaid**: send it, or call. **Renewal due**: hold the account review, then **Record an account review** on the brand. **Client report not sent**: open it, it says what it waits for. **Brand turned red**: write what you do, with a day.
+**New client issue**: answer the client in time. **Client issue past SLA**: answer now, then **Mark answered**. **Proposal not followed up**, **Deal stuck in a stage**: call, and log it. **SOW not signed**, **Onboarding incomplete**: the deal shows what is missing. **Invoice not sent**, **Invoice unpaid**: send it, or call. **Renewal due**: hold the account review, then **Record an account review** on the brand. **Client report not sent**: open it, it says what it waits for. **Brand turned red**: write what you do, with a day.

@@ -9,6 +9,7 @@ import {
 import { FilterLink } from "@/app/(app)/tasks/_components/BlockerHandoffNav";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
+import { PageHead } from "@/components/data/Page";
 import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
 import { InvoiceTable } from "./_components/InvoiceTable";
@@ -36,6 +37,9 @@ import {
 } from "./_lib/model";
 
 export const metadata: Metadata = { title: "Billing · Kiganto OS" };
+
+const LEDE =
+  "What each client owes: invoices to send this month, what is unpaid, what came in, and contracts that end soon.";
 
 const TABS = [
   { id: "to-send", label: "To send" },
@@ -71,44 +75,50 @@ export default async function BillingPage({
   const month = pickMonth(one(params.month), today);
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Billing</h1>
-        {access === "write" ? (
-          <div className="flex flex-wrap gap-2">
-            <Link
-              href="/admin/imports"
-              className={buttonVariants({ variant: "outline" })}
+    <div className="flex flex-col gap-9">
+      <PageHead
+        title="Billing"
+        lede={LEDE}
+        actions={
+          access === "write" ? (
+            <>
+              <Link
+                href="/admin/imports"
+                className={buttonVariants({ variant: "outline" })}
+              >
+                Import from CSV
+              </Link>
+              <Link href="/billing/new" className={buttonVariants()}>
+                <Plus aria-hidden="true" />
+                Add invoice
+              </Link>
+            </>
+          ) : null
+        }
+      >
+        <nav aria-label="Billing lists" className="flex flex-wrap gap-1">
+          {TABS.map((t) => (
+            <FilterLink
+              key={t.id}
+              href={t.id === "to-send" ? "/billing" : `/billing?tab=${t.id}`}
+              active={t.id === tab}
             >
-              Import from CSV
-            </Link>
-            <Link href="/billing/new" className={buttonVariants()}>
-              <Plus aria-hidden="true" />
-              Add invoice
-            </Link>
-          </div>
-        ) : null}
+              {t.label}
+            </FilterLink>
+          ))}
+        </nav>
+      </PageHead>
+      <div className="flex min-w-0 flex-col gap-5">
+        {tab === "to-send" ? (
+          <ToSend month={month} today={today} canWrite={access === "write"} />
+        ) : tab === "payments" ? (
+          <Payments month={month} />
+        ) : tab === "renewals" ? (
+          <Renewals today={today} />
+        ) : (
+          <Invoices tab={tab} today={today} />
+        )}
       </div>
-      <nav aria-label="Billing lists" className="flex flex-wrap gap-2">
-        {TABS.map((t) => (
-          <FilterLink
-            key={t.id}
-            href={t.id === "to-send" ? "/billing" : `/billing?tab=${t.id}`}
-            active={t.id === tab}
-          >
-            {t.label}
-          </FilterLink>
-        ))}
-      </nav>
-      {tab === "to-send" ? (
-        <ToSend month={month} today={today} canWrite={access === "write"} />
-      ) : tab === "payments" ? (
-        <Payments month={month} />
-      ) : tab === "renewals" ? (
-        <Renewals today={today} />
-      ) : (
-        <Invoices tab={tab} today={today} />
-      )}
     </div>
   );
 }

@@ -283,7 +283,7 @@ describe("/kpis, the table of people", () => {
       /^Ann T\.Employee · SEO84Up 3 points80%90%18 of 2075%2/,
     );
     expect(bob).toMatch(
-      /^Bob T\.HR · HRNo score yetToo few tasks due and first reviewsNone dueNone dueNot askedNo reviews0Write review$/,
+      /^Bob T\.HRNo score yetToo few tasks due and first reviewsNone dueNone dueNot askedNo reviews0Write review$/,
     );
     expect(screen.getByRole("link", { name: /^Write review/ })).toHaveAttribute(
       "href",

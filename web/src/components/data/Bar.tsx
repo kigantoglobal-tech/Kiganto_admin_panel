@@ -44,18 +44,26 @@ export function BarLine({
   percent,
   text,
   tone,
+  words = false,
 }: {
   label: ReactNode;
   percent: number | null;
   /** The number in words: "₹4.2L", "12 of 18", "Not measured yet". */
   text: string;
   tone?: keyof typeof FILL;
+  /** Some lines of the list say more than a number ("12 of 18, behind"): then all bars end at one place. */
+  words?: boolean;
 }) {
   return (
-    <div className="grid grid-cols-[minmax(0,11em)_minmax(0,1fr)_auto] items-center gap-2.5 py-[5px] text-sm">
+    <div className="grid grid-cols-[minmax(0,11em)_minmax(60px,1fr)_auto] items-center gap-2.5 py-[5px] text-sm">
       <span className="min-w-0">{label}</span>
       <Bar percent={percent} tone={tone} className="h-2.5" />
-      <span className="min-w-[2.5em] text-right font-medium tabular-nums">
+      <span
+        className={cn(
+          "min-w-[2.5em] text-right font-medium tabular-nums",
+          words && "min-w-[7.75em]",
+        )}
+      >
         {text}
       </span>
     </div>

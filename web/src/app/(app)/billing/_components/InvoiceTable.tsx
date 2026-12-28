@@ -4,9 +4,11 @@ import type { AlertBadgeCount } from "@/app/(app)/tasks/_shared/alert-badges";
 import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { StatusChip } from "@/components/data/StatusChip";
 import { keyId } from "@/components/threads/model";
+import { BEHIND_TEXT } from "@/components/threads/behind-text";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { enumLabel } from "@/lib/enums";
 import { formatDate, formatRupees } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import {
   amountDue,
   balance,
@@ -26,13 +28,21 @@ const NUM = "text-right tabular-nums whitespace-nowrap";
 export function InvoiceBadges({
   row,
   alert,
+  follows = false,
 }: {
   row: InvoiceRow;
   alert?: AlertBadgeCount;
+  /** Right behind the number, not in a column of their own. */
+  follows?: boolean;
 }) {
   const label = `${invoiceName(row)}, ${row.brand.name}`;
   return (
-    <span className="group/badge inline-flex items-center gap-1">
+    <span
+      className={cn(
+        "group/badge inline-flex items-center gap-1",
+        follows && BEHIND_TEXT,
+      )}
+    >
       <ThreadBadge
         recordType="invoice"
         recordId={row.id}
@@ -40,6 +50,7 @@ export function InvoiceBadges({
         startPageKey="billing"
         goTo={`/billing/${row.id}`}
         place="Billing"
+        follows={follows}
       />
       <AlertBadge label={label} count={alert} />
     </span>

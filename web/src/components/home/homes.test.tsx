@@ -263,7 +263,7 @@ describe("the blocks", () => {
     const [first, , third, fourth] =
       section("work").querySelectorAll("tbody tr");
     expect(text(first)).toBe(
-      "KG-1071Collect usage-rights forms from 6 creatorsInfluencers · Aurum Jewels · High priorityOmar H.3 days ago, overdueBlocked",
+      "KG-1071Collect usage-rights forms from 6 creators Influencers · Aurum Jewels · High priorityOmar H.3 days ago, overdueBlocked",
     );
     expect(text(third)).toContain("Influencers · High priority");
     expect(text(third)).toContain("Yesterday");

@@ -372,7 +372,7 @@ export function StudioOverview({
             delivers.
           </EmptyState>
         ) : (
-          <CardGrid label="Packages by brand">
+          <CardGrid label="Packages by brand" size="wide">
             {month.packages.map((brand) => (
               <PackageCard key={brand.brand_id} brand={brand} alerts={alerts} />
             ))}

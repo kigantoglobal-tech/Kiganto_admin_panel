@@ -11,6 +11,7 @@ import {
   TONES,
   enumLabel,
   enumTone,
+  roleWithDepartment,
   humanizeEnumValue,
   isEnumValue,
   roleLabel,
@@ -148,5 +149,16 @@ describe("status colours", () => {
     expect(enumTone("social_platform", "instagram")).toBe("neutral");
     expect(enumTone("app_role", "founder")).toBe("neutral");
     expect(enumTone("task_status", "unknown" as never)).toBe("neutral");
+  });
+});
+
+describe("roleWithDepartment", () => {
+  it("names the department only where the role does not say it", () => {
+    expect(roleWithDepartment("team_lead", "SEO")).toBe("Team Lead · SEO");
+    expect(roleWithDepartment("hr", "HR")).toBe("HR");
+    expect(roleWithDepartment("employee", null, "No department")).toBe(
+      "Employee · No department",
+    );
+    expect(roleWithDepartment("employee", null)).toBe("Employee");
   });
 });

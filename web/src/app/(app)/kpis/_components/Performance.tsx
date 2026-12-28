@@ -8,7 +8,7 @@ import { FilterBar } from "@/components/data/FilterBar";
 import { Section } from "@/components/data/Section";
 import { SortHead } from "@/components/data/SortHead";
 import { Table, Td } from "@/components/data/Table";
-import { roleLabel } from "@/lib/enums";
+import { roleWithDepartment } from "@/lib/enums";
 import { formatDate, istDateKey } from "@/lib/format";
 import { type Sort, sortText } from "@/lib/sort";
 import { cn } from "@/lib/utils";
@@ -213,8 +213,7 @@ export function Performance({
                         {p.name}
                       </Link>
                       <div className="text-muted-foreground pl-5 text-[13px]">
-                        {roleLabel(p.role)}
-                        {p.department ? ` · ${p.department}` : ""}
+                        {roleWithDepartment(p.role, p.department)}
                       </div>
                       {p.unknown ? (
                         <div className="text-muted-foreground pl-5 text-[13px]">
@@ -230,14 +229,14 @@ export function Performance({
                         />
                       </Td>
                     ) : null}
-                    <Td l="Task closure" num>
+                    <Td l="Task closure" num className="whitespace-nowrap">
                       <Rate
                         num={p.closure_num}
                         den={p.closure_den}
                         none="None due"
                       />
                     </Td>
-                    <Td l="On time" num>
+                    <Td l="On time" num className="whitespace-nowrap">
                       <Rate
                         num={p.on_time_num}
                         den={p.tasks_due}
@@ -257,7 +256,7 @@ export function Performance({
                         </Words>
                       )}
                     </Td>
-                    <Td l="Quality" num>
+                    <Td l="Quality" num className="whitespace-nowrap">
                       <Rate
                         num={p.quality_num}
                         den={p.quality_den}

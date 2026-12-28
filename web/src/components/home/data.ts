@@ -1,3 +1,4 @@
+import { subjectsOfIds } from "@/components/alerts/subjects";
 import { requireMe } from "@/lib/auth/require-me";
 import type { EnumValue } from "@/lib/enums";
 import { createClient } from "@/lib/supabase/server";
@@ -238,6 +239,12 @@ export interface HomeAlerts {
 /** Block 9: open alerts I may read, the critical first. */
 export const loadHomeAlerts = (rows = 8) =>
   readBlock<HomeAlerts>("home_alerts", rows);
+
+/** Whose the alerts of the home are: the function gives only their titles. */
+export async function loadAlertSubjects(ids: readonly string[]) {
+  await requireMe();
+  return subjectsOfIds(await createClient(), ids);
+}
 
 export interface HomeWork {
   /** "attention": blocked, overdue or to review in my scope. "mine": my open tasks. */

@@ -52,7 +52,9 @@ export function PageHead({
         ) : null}
       </div>
       <div className="text-muted-foreground max-w-[72ch] text-base">{lede}</div>
-      {children}
+      {children ? (
+        <div className="flex min-w-0 flex-col gap-2 pt-2">{children}</div>
+      ) : null}
     </div>
   );
 }

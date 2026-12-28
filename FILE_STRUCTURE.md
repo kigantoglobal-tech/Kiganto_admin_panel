@@ -128,7 +128,7 @@ admin_panel/                          ← repository root (git init in P0-T02)
         │   ├── threads/              ThreadBadge, RemarkWindow, RemarksList, KpiRemarkButton, Composer,
         │   │                         MentionPopover, BadgeProvider, PopoverProvider,
         │   │                         MiniWindowDock, useThread
-        │   ├── alerts/               AlertStrip, PageAlerts, AlertPopover, AlertBadge
+        │   ├── alerts/               AlertStrip, AlertLine, PageAlerts, AlertPopover, AlertBadge
         │   ├── notifications/        NotificationBell, InboxLayout, ConversationList,
         │   │                         ConversationDetails, Toasts, PushPrompt
         │   ├── data/                 DataTable, StatusChip, KpiTile, FreshnessTag,

@@ -6,19 +6,16 @@ import { salesAccess } from "@/app/(app)/sales/_lib/access";
 import { loadPlannedCalls } from "@/app/(app)/sales/_lib/data";
 import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
 import { loadAlertBadges } from "@/app/(app)/tasks/_shared/alert-badges";
-import { AlertLink } from "@/components/alerts/AlertLink";
+import { AlertLine } from "@/components/alerts/AlertLine";
 import { CardGrid } from "@/components/data/Cols";
-import { Dot } from "@/components/data/Chip";
 import { StatusChip } from "@/components/data/StatusChip";
 import { Table, Td, Th } from "@/components/data/Table";
-import { keyId } from "@/components/threads/model";
+import { BEHIND_TEXT } from "@/components/threads/behind-text";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
-import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
 import {
   type AppRole,
   enumLabel,
-  enumTone,
   humanizeEnumValue,
   roleLabel,
 } from "@/lib/enums";
@@ -26,6 +23,7 @@ import { formatDateTime, formatTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { BrandCard } from "./BrandCard";
 import {
+  loadAlertSubjects,
   loadBrandCards,
   loadHomeAlerts,
   loadHomeMeetings,
@@ -63,6 +61,9 @@ export async function AlertsSection({
   const loaded = await loadHomeAlerts(rows);
   if (loaded && loaded !== "none" && loaded.total === 0 && !always) return null;
   const more = loaded && loaded !== "none" ? loaded.total - rows : 0;
+  const subjects = await loadAlertSubjects(
+    loaded && loaded !== "none" ? loaded.rows.map((row) => row.id) : [],
+  );
   return (
     <HomeSection id="alerts" title="Alerts" className={GROWS}>
       {!loaded || loaded === "none" ? (
@@ -78,60 +79,23 @@ export async function AlertsSection({
             aria-label="Open alerts, the critical first"
             className="-my-2.5 divide-y"
           >
-            {loaded.rows.map((alert) => {
-              const href = alertHref(alert.path ?? "/", null);
-              return (
-                <li
-                  key={alert.id}
-                  data-alert={alert.id}
-                  data-remark-anchor={keyId({
-                    recordType: "alert",
-                    recordId: alert.id,
-                    pageKey: null,
-                    anchor: null,
-                  })}
-                  className="group/badge flex items-center gap-2 py-2.5"
-                >
-                  {/* One link for the whole line; "Open" is its look, not a second way in. */}
-                  <AlertLink
-                    alertId={alert.id}
-                    href={href}
-                    className="flex min-w-0 flex-1 items-center gap-3 rounded-md"
-                  >
-                    <span className="min-w-0 flex-1 wrap-anywhere">
-                      <Dot
-                        tone={enumTone("severity", alert.severity)}
-                        className="mr-2 inline-block size-2 align-middle"
-                      />
-                      <span className="text-sm font-medium">{alert.title}</span>{" "}
-                      <span className="text-muted-foreground text-[13px]">
-                        {alert.detail ? `${alert.detail} ` : ""}
-                        {enumLabel("severity", alert.severity)}
-                        {alert.state === "open"
-                          ? ""
-                          : `, ${enumLabel("alert_state", alert.state).toLowerCase()}`}
-                      </span>
-                    </span>{" "}
-                    <span
-                      className={buttonVariants({
-                        variant: "outline",
-                        size: "sm",
-                      })}
-                    >
-                      Open
-                    </span>
-                  </AlertLink>
-                  <ThreadBadge
-                    recordType="alert"
-                    recordId={alert.id}
-                    label={`Alert: ${alert.title}`}
-                    startPageKey="home"
-                    goTo={href}
-                    place="Alerts"
-                  />
-                </li>
-              );
-            })}
+            {loaded.rows.map((alert) => (
+              <AlertLine
+                key={alert.id}
+                id={alert.id}
+                title={alert.title}
+                {...subjects.get(alert.id)}
+                detail={alert.detail}
+                severity={alert.severity}
+                end={
+                  alert.state === "open"
+                    ? undefined
+                    : `, ${enumLabel("alert_state", alert.state).toLowerCase()}`
+                }
+                href={alertHref(alert.path ?? "/", null)}
+                pageKey="home"
+              />
+            ))}
           </ul>
           {more > 0 ? (
             <p className="text-muted-foreground mt-2 text-[13px]">
@@ -187,7 +151,7 @@ export async function BrandsSection({ ctx }: { ctx: HomeContext }) {
         <NotLoaded what="Your brands" />
       ) : (
         <>
-          <CardGrid label="Brands">
+          <CardGrid label="Brands" size="wide">
             {loaded.rows.map((brand) => (
               <BrandCard key={brand.id} brand={brand} />
             ))}
@@ -298,21 +262,24 @@ export async function WorkSection({ ctx }: { ctx: HomeContext }) {
                   </span>
                 </Td>
                 <Td l="Task">
-                  <span className="flex flex-wrap items-center gap-x-2">
+                  <span className="block">
                     <Link
                       href={`/tasks/${encodeURIComponent(row.key)}`}
-                      className="min-w-0 font-medium wrap-anywhere underline-offset-4 hover:underline"
+                      className="font-medium wrap-anywhere underline-offset-4 hover:underline"
                     >
                       {row.title}
-                    </Link>
-                    <ThreadBadge
-                      recordType="task"
-                      recordId={row.id}
-                      label={`${row.key} · ${row.title}`}
-                      startPageKey="tasks"
-                      goTo={`/tasks/${encodeURIComponent(row.key)}`}
-                    />
-                    <AlertBadge label={row.key} count={alerts.get(row.id)} />
+                    </Link>{" "}
+                    <span className={BEHIND_TEXT}>
+                      <ThreadBadge
+                        recordType="task"
+                        recordId={row.id}
+                        label={`${row.key} · ${row.title}`}
+                        startPageKey="tasks"
+                        goTo={`/tasks/${encodeURIComponent(row.key)}`}
+                        follows
+                      />
+                      <AlertBadge label={row.key} count={alerts.get(row.id)} />
+                    </span>
                   </span>
                   <span className="text-muted-foreground block text-[13px]">
                     {[
@@ -324,8 +291,10 @@ export async function WorkSection({ ctx }: { ctx: HomeContext }) {
                       .join(" · ")}
                   </span>
                 </Td>
-                <Td l="Owner">{row.assignee ?? "Not shown to you"}</Td>
-                <Td l="Due">
+                <Td l="Owner" className="whitespace-nowrap">
+                  {row.assignee ?? "Not shown to you"}
+                </Td>
+                <Td l="Due" className="whitespace-nowrap">
                   <span
                     className={cn(row.overdue && "text-status-critical")}
                     title={formatDateTime(row.due_at, { now: ctx.now })}
@@ -391,7 +360,7 @@ export async function MeetingsSection({ ctx }: { ctx: HomeContext }) {
                   {formatTime(row.starts_at)}
                 </span>
               </div>
-              <div className="text-muted-foreground flex min-h-7 items-center gap-2 text-[13px]">
+              <div className="text-muted-foreground flex min-h-6 items-center gap-2 text-[13px]">
                 {enumLabel("meeting_kind", row.kind)} ·{" "}
                 {plural(row.people, "person", "people")}
                 <ThreadBadge
@@ -400,6 +369,7 @@ export async function MeetingsSection({ ctx }: { ctx: HomeContext }) {
                   label={row.title}
                   startPageKey="calendar"
                   goTo={row.path}
+                  follows
                 />
               </div>
             </li>

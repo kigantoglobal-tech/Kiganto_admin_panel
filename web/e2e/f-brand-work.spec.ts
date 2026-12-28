@@ -327,7 +327,7 @@ test.describe("P1-T26 work on this brand", () => {
       name: "People assigned to the brand, current and past",
     });
     await expect(members.getByRole("row")).toHaveCount(4);
-    await expect(members).toContainText("Executor");
+    await expect(members).toContainText("Employee");
     await expect(
       section.getByRole("heading", { name: "No tasks on this brand yet" }),
     ).toBeVisible();

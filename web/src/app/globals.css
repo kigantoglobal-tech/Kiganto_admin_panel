@@ -221,6 +221,10 @@
   fieldset {
     min-width: 0;
   }
+  /* A grid without columns of its own (on a phone: "grid sm:grid-cols-3") is as wide as the page, not as its longest option. */
+  .grid {
+    grid-auto-columns: minmax(0, auto);
+  }
   /* A label or form around a list with a long option, in a row that wraps. */
   label,
   form {
@@ -253,6 +257,12 @@
   }
   .flex-col.gap-6 > [data-section]:not(:first-child) {
     margin-top: 12px;
+  }
+  /* Beside each other: a heading without a button is as high as one with, so the cards start on one line. */
+  @media (min-width: 1024px) {
+    [data-cols] [data-section] > :first-child {
+      min-height: 30px;
+    }
   }
 }
 
@@ -360,6 +370,10 @@
       text-align: right;
       font-variant-numeric: tabular-nums;
     }
+    /* A link in a row can be pressed over 24 px (WCAG 2.5.8). In a line of text this moves nothing. */
+    & :is(td, th) a:not(.flex, .inline-flex, .block) {
+      padding-block: 4px;
+    }
   }
   /* The frame of a table is a card; inside a card it has no second frame. */
   & [role="region"].border:has(> table:not([data-plain])) {
@@ -413,13 +427,14 @@
         display: none;
       }
       & > tbody > tr > :is(td, th)[data-l] {
-        padding-left: 7.5em;
+        padding-left: 105px;
       }
       & > tbody > tr > :is(td, th)[data-l]::before {
         content: attr(data-l);
+        white-space: normal;
         float: left;
-        width: 7em;
-        margin-left: -7.5em;
+        width: 98px;
+        margin-left: -105px;
         color: var(--sub);
         font-size: 12px;
         font-weight: 400;

@@ -314,6 +314,7 @@ function Line({
             label={`${brand.name} · SOW line: ${row.deliverable.slice(0, 80)}`}
             startPageKey={`brand:${brand.slug}`}
             goTo={`/brands/${encodeURIComponent(brand.slug)}?line=${row.sow_item_id}`}
+            follows="left"
           />
         ) : null}
       </span>

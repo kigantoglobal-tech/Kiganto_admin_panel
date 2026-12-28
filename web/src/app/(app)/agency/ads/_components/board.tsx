@@ -14,6 +14,7 @@ import {
 import { Card, Section } from "@/components/data/Section";
 import { StatusChip } from "@/components/data/StatusChip";
 import { Table, Td, Th } from "@/components/data/Table";
+import { BEHIND_TEXT } from "@/components/threads/behind-text";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { buttonVariants } from "@/components/ui/button";
 import { enumLabel } from "@/lib/enums";
@@ -304,7 +305,9 @@ export function SpendOfCap({ rows }: { rows: readonly Now[] }) {
     rows.some((row) => row.spent !== null && row.state?.cap_state === state);
   return (
     <>
-      {spent} / {formatRupeesCompact(today.cap.amount)}
+      <span className="whitespace-nowrap">
+        {spent} / {formatRupeesCompact(today.cap.amount)}
+      </span>
       <span className="sr-only">, {pct}% of the cap</span>
       <Bar
         percent={pct}
@@ -325,13 +328,21 @@ export function SpendOfCap({ rows }: { rows: readonly Now[] }) {
 function Lines({
   by,
   text,
+  named = false,
 }: {
   by: readonly { platform: Platform; today: Today }[];
   text: (today: Today) => string | null;
+  /** The first of the columns: the lines beside it are in the same order, so there the names are only read out (and shown on a phone). */
+  named?: boolean;
 }) {
   return by.map(({ platform, today }) => (
     <span key={platform} className="block whitespace-nowrap">
-      <span className="text-muted-foreground text-xs">
+      <span
+        className={cn(
+          "text-muted-foreground text-xs",
+          !named && "min-[601px]:sr-only",
+        )}
+      >
         {platform === "meta" ? "Meta" : "Google"}
       </span>{" "}
       {text(today) ?? "—"}
@@ -435,7 +446,20 @@ export function BrandsTable({
                   className="text-link font-medium underline-offset-4 hover:underline"
                 >
                   {brand.name}
-                </Link>
+                </Link>{" "}
+                {brand.slug ? (
+                  <span className={BEHIND_TEXT}>
+                    <ThreadBadge
+                      recordType="brand"
+                      recordId={brand.id}
+                      label={brand.name}
+                      startPageKey="ads"
+                      goTo={`/brands/${encodeURIComponent(brand.slug)}?tab=ads`}
+                      place="Performance ads"
+                      follows
+                    />
+                  </span>
+                ) : null}
                 <span className={NOTE}>{objectiveWords(brand.rows)}</span>
               </th>
               <Td num l="Spend / cap" className="min-w-32">
@@ -448,7 +472,7 @@ export function BrandsTable({
                 {spent("google")}
               </Td>
               <Td num l="Results">
-                <Lines by={by} text={resultsOf} />
+                <Lines by={by} text={resultsOf} named />
               </Td>
               <Td num l="Cost per result">
                 <Lines by={by} text={costOf} />
@@ -478,16 +502,6 @@ export function BrandsTable({
                       rows={rows}
                     />
                   ))}
-                  {brand.slug ? (
-                    <ThreadBadge
-                      recordType="brand"
-                      recordId={brand.id}
-                      label={brand.name}
-                      startPageKey="ads"
-                      goTo={`/brands/${encodeURIComponent(brand.slug)}?tab=ads`}
-                      place="Performance ads"
-                    />
-                  ) : null}
                 </span>
               </Td>
             </tr>

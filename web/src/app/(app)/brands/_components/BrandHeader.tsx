@@ -27,7 +27,7 @@ export function BrandHeader({ brand }: { brand: BrandRecord }) {
   ].filter(Boolean);
   return (
     <header
-      className="flex min-w-0 flex-col rounded-xl"
+      className="mb-2.5 flex min-w-0 flex-col rounded-xl"
       data-remark-anchor={keyId({
         recordType: "brand",
         recordId: brand.id,

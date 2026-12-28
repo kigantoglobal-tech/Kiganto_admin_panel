@@ -35,6 +35,8 @@ const ROUTES = new Set([
   "/calendar",
   "/agency/content",
   "/agency/ads",
+  "/agency/ads/meta",
+  "/agency/ads/google",
   "/agency/seo",
   "/agency/influencers",
   "/studio",
@@ -504,8 +506,15 @@ describe("the menu of the prototype (user decision, 28 Dec 2026)", () => {
 });
 
 describe("the branches of the company (user decision, 28 Dec 2026)", () => {
+  /** Built since (P5 B4): the pages of Meta Ads and Google Ads, for whoever has Performance ads. */
+  const now = (before: string) =>
+    before.replace(
+      /\/agency\/ads\b/,
+      "/agency/ads /agency/ads/meta /agency/ads/google",
+    );
+
   it.each(APP_ROLES)("%s sees the entries they saw before", (role) => {
-    expect(hrefs(role).sort()).toEqual(sorted(BEFORE[role]));
+    expect(hrefs(role).sort()).toEqual(sorted(now(BEFORE[role])));
   });
 
   it("a Team Lead and an employee see their own department's page on top, no one else does", () => {
@@ -522,7 +531,9 @@ describe("the branches of the company (user decision, 28 Dec 2026)", () => {
       for (const department of DELIVERY_DEPARTMENTS) {
         const widens = role === "team_lead" || role === "employee";
         expect(hrefs(role, department).sort(), `${role} ${department}`).toEqual(
-          sorted(widens ? `${BEFORE[role]} ${own[department]}` : BEFORE[role]),
+          sorted(
+            now(widens ? `${BEFORE[role]} ${own[department]}` : BEFORE[role]),
+          ),
         );
       }
   });
@@ -541,6 +552,8 @@ describe("the branches of the company (user decision, 28 Dec 2026)", () => {
           "Kiganto Agency",
           "Social media",
           "Performance ads",
+          "Meta Ads",
+          "Google Ads",
           "SEO",
           "Influencers",
         ],

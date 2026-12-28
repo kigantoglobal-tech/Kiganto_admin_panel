@@ -74,6 +74,11 @@ export const VISITS: Readonly<Record<string, readonly Visit[]>> = {
   "/admin/sync-runs": [{ as: "portal_admin" }],
 
   "/agency/ads": [{ as: "digital_marketing_head" }],
+  "/agency/ads/google": [{ as: "digital_marketing_head" }],
+  "/agency/ads/meta": [
+    { as: "digital_marketing_head" },
+    { as: "digital_marketing_head", path: "/agency/ads/meta?show=fix" },
+  ],
   "/agency/ads/new": [{ as: "digital_marketing_head" }],
   "/agency/ads/[id]": [
     { as: "digital_marketing_head", path: `/agency/ads/${ID.adAccount}` },

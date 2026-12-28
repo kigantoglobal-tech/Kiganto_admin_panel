@@ -5,6 +5,7 @@ import {
   type PersonEmbed,
 } from "@/app/(app)/decisions/_lib/registers";
 import type { Option } from "@/app/(app)/tasks/_components/BlockerForms";
+import type { ChipLink } from "@/components/data/LinkChips";
 import { requireMe } from "@/lib/auth/require-me";
 import type { EnumValue } from "@/lib/enums";
 import { formatDate } from "@/lib/format";
@@ -18,13 +19,14 @@ import {
   type Sums,
   type Total,
 } from "./model";
+import { type DayNumbers, type Now, nowOf } from "./today";
 
 /** Reads of the Ads pages (P3-T04), as the signed-in person (G-04, G-05). null: could not be loaded. */
 
 const ACCOUNT =
   "id, brand_id, platform, external_id, name, currency, time_zone, connection_status, objective, daily_cap, " +
   "monthly_budget, roas_floor, cpl_target, cpa_target, owner_id, last_synced_at, last_error, history_read_at, " +
-  "archived_at, brand:brands!ad_accounts_brand_id_fkey(slug, name), " +
+  `archived_at, brand:brands!ad_accounts_brand_id_fkey(slug, name, manager:people!brands_account_manager_id_fkey(${PERSON_EMBED})), ` +
   `owner:people!ad_accounts_owner_id_fkey(${PERSON_EMBED})`;
 
 type Stored = Omit<Account, "owner"> & { owner: PersonEmbed | null };
@@ -116,27 +118,121 @@ export async function loadAccount(
   };
 }
 
+/** Accounts asked for in one address, so that it does not become too long. */
+const PER_READ = 100;
+
+/**
+ * What the board of today needs beside loadAccounts: the numbers of today so
+ * far and of the last 7 whole days, of the accounts in use.
+ */
+export async function loadToday(rows: readonly Row[]): Promise<Now[]> {
+  await requireMe();
+  const used = rows.filter((row) => row.account.archived_at === null);
+  if (used.length === 0) return [];
+  const supabase = await createClient();
+  // Each account has a today of its own, by its time zone.
+  const dates = [...new Set(used.flatMap((row) => row.state?.today ?? []))];
+  const parts = Array.from(
+    { length: Math.ceil(used.length / PER_READ) },
+    (_, i) => used.slice(i * PER_READ, (i + 1) * PER_READ),
+  );
+  const [week, ...days] = await Promise.all([
+    supabase.rpc("ads_totals", {}).eq("period", "last_7"),
+    ...parts.map((part) =>
+      supabase
+        .from("ad_metrics_daily")
+        .select(
+          "ad_account_id, date, spend, impressions, clicks, results, leads, purchases, revenue",
+        )
+        .in(
+          "ad_account_id",
+          part.map((row) => row.account.id),
+        )
+        .in("date", dates)
+        .is("campaign_id", null),
+    ),
+  ]);
+  const totals = new Map(
+    ((week.data ?? []) as Total[]).map((t) => [t.ad_account_id, t]),
+  );
+  const read = days.every((part) => !part.error);
+  const today = new Map(
+    days
+      .flatMap((part) => (part.data ?? []) as DayNumbers[])
+      .map((day) => [`${day.ad_account_id} ${day.date}`, day]),
+  );
+  return used.map((row) =>
+    nowOf(
+      row,
+      read
+        ? (today.get(`${row.account.id} ${row.state?.today}`) ?? null)
+        : "failed",
+      totals.get(row.account.id) ?? null,
+    ),
+  );
+}
+
 export interface Day {
+  ad_account_id: string;
   date: string;
   spend: number | null;
 }
 
-/** The account's own totals of the days between two dates. A day without a row did not run. */
+/** The accounts' own totals of the days between two dates. A day without a row did not run. */
 export async function loadDays(
-  id: string,
+  ids: readonly string[],
   from: string,
   to: string,
 ): Promise<Day[] | null> {
   await requireMe();
+  if (ids.length === 0) return [];
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("ad_metrics_daily")
-    .select("date, spend")
-    .eq("ad_account_id", id)
+    .select("ad_account_id, date, spend")
+    .in("ad_account_id", ids)
     .is("campaign_id", null)
     .gte("date", from)
     .lte("date", to);
   return error ? null : ((data ?? []) as Day[]);
+}
+
+/** The brand's own addresses, for the row of link buttons; none when they cannot be read. */
+export async function loadLinks(brandId: string): Promise<ChipLink[]> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("brand_links")
+    .select("id, kind, label, url")
+    .eq("brand_id", brandId)
+    .is("archived_at", null)
+    .order("created_at");
+  return (data ?? []) as ChipLink[];
+}
+
+export interface Asked {
+  id: string;
+  ad_creative_id: string;
+  status: EnumValue<"handoff_status">;
+  created_at: string;
+}
+
+/** The newest request to Studio for each of these ads, of those this person reads. */
+export async function loadAsked(
+  ads: readonly string[],
+): Promise<Map<string, Asked>> {
+  await requireMe();
+  if (ads.length === 0) return new Map();
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("handoffs")
+    .select("id, ad_creative_id, status, created_at")
+    .in("ad_creative_id", ads)
+    .order("created_at", { ascending: true });
+  // The later one takes the place of the one before.
+  return new Map(
+    ((data ?? []) as Asked[]).map((asked) => [asked.ad_creative_id, asked]),
+  );
 }
 
 export interface Campaign {
@@ -361,18 +457,6 @@ export async function loadStudioItems(
           label: `${item.title}, due ${formatDate(item.due_on)}`,
         }),
       );
-}
-
-/** Studio's department, which gets the replacement of a tired ad as a handoff (docs/02 F9). */
-export async function loadStudioId(): Promise<string | null> {
-  await requireMe();
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("departments")
-    .select("id")
-    .eq("code", "studio")
-    .maybeSingle();
-  return (data as { id: string } | null)?.id ?? null;
 }
 
 /** Brands an account can be entered on: those this person opens and that have not left. */

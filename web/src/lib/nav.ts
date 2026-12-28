@@ -80,8 +80,6 @@ export type NavIcon =
  */
 export const STILL_TO_COME: readonly string[] = [
   "/departments",
-  "/agency/ads/meta",
-  "/agency/ads/google",
   "/admin/roles",
 ];
 

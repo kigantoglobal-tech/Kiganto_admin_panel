@@ -1,17 +1,19 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { TextChip } from "@/app/(app)/agency/influencers/_components/parts";
 import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
 import type { AlertBadgeCount } from "@/app/(app)/tasks/_shared/alert-badges";
 import { addDays } from "@/app/(app)/updates/_lib/dates";
+import { Bar } from "@/components/data/Bar";
+import { Chip } from "@/components/data/Chip";
 import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { StatusChip } from "@/components/data/StatusChip";
+import { Table, Td, Th } from "@/components/data/Table";
 import { keyId } from "@/components/threads/model";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { enumLabel } from "@/lib/enums";
 import { formatDate, formatDateTime, formatRupees } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { Ad, Day } from "../_lib/data";
+import type { Ad, Asked, Day } from "../_lib/data";
 import {
   type Account,
   type AccountState,
@@ -24,6 +26,7 @@ import {
   countText,
   ctr,
   fatigueText,
+  floorOf,
   type Group,
   groups,
   inRupees,
@@ -89,34 +92,6 @@ export function Frame({
   );
 }
 
-type Tone = "ok" | "attention" | "critical" | "neutral";
-const BAR: Record<Tone, string> = {
-  ok: "text-status-ok",
-  attention: "text-status-attention",
-  critical: "text-status-critical",
-  neutral: "text-status-info",
-};
-
-/** The number is always written beside it, so the bar itself is not read out. */
-export function Bar({ pct, tone }: { pct: number; tone: Tone }) {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 100 6"
-      preserveAspectRatio="none"
-      className={cn("mt-1 h-1.5 w-full min-w-24", BAR[tone])}
-    >
-      <rect width="100" height="6" rx="1" className="fill-muted" />
-      <rect
-        width={Math.max(0, Math.min(100, pct))}
-        height="6"
-        rx="1"
-        fill="currentColor"
-      />
-    </svg>
-  );
-}
-
 // ------------------------------------------------------------------ an account now
 
 /** Whether what is shown can be trusted, and up to when (docs/08 rule 5). */
@@ -164,14 +139,15 @@ export function CapCell({
     <span data-cap={pct}>
       {spent} of {formatRupees(a.daily_cap)}
       <Bar
-        pct={pct}
+        percent={pct}
         tone={
           state.cap_state === "over"
             ? "critical"
             : state.cap_state
               ? "attention"
-              : "ok"
+              : "accent"
         }
+        className="mt-1"
       />
       <span className={NOTE}>
         {pct}% of the cap
@@ -228,8 +204,9 @@ export function PaceCell({
     <span data-pace={pct}>
       {spent} of {budget}
       <Bar
-        pct={(state.month_spend / state.budget) * 100}
-        tone={state.pace_state ? "attention" : "ok"}
+        percent={(state.month_spend / state.budget) * 100}
+        tone={state.pace_state ? "attention" : "accent"}
+        className="mt-1"
       />
       <span className={NOTE}>
         {pct}% of its pace to {formatDate(state.last_day)}
@@ -275,9 +252,12 @@ function SumCells({
   sums,
   account: a,
   why,
+  best,
 }: {
   sums: Sums | null;
   account: Account;
+  /** The best ROAS in the table, in hundredths: then each one has a bar against it. */
+  best?: number;
   /** Why there are none. */
   why: string | null;
 }) {
@@ -294,7 +274,7 @@ function SumCells({
     );
   const shows = measures(a.objective);
   const ratio = shows.sales ? roas(sums) : null;
-  const floor = Math.round((a.roas_floor ?? 2) * 100);
+  const floor = floorOf(a);
   const purchase = shows.sales ? costPer(sums.spend, sums.purchases) : null;
   const lead = shows.leads ? costPer(sums.spend, sums.leads) : null;
   const target = (paise: number | null, value: number | null) =>
@@ -322,6 +302,15 @@ function SumCells({
         >
           {roasText(ratio)}
         </Against>
+        {best && ratio !== null ? (
+          <Bar
+            percent={(ratio / best) * 100}
+            tone={
+              a.objective === "sales" && ratio < floor ? "critical" : "accent"
+            }
+            className="mt-1"
+          />
+        ) : null}
       </td>
       <td className={NUM}>
         <Against {...target(a.cpa_target, purchase)}>
@@ -520,7 +509,7 @@ export function AccountBadge({ account: a }: { account: Account }) {
       label={accountLabel(a)}
       startPageKey="ads"
       goTo={`${BASE}/${a.id}`}
-      place="Ads"
+      place="Performance ads"
     />
   );
 }
@@ -602,9 +591,7 @@ export function DaysTable({
                 {formatDate(day)}
               </th>
               <td className="w-full px-3 py-1">
-                {spend ? (
-                  <Bar pct={(spend / most) * 100} tone="neutral" />
-                ) : null}
+                {spend ? <Bar percent={(spend / most) * 100} /> : null}
               </td>
               <td className="px-3 py-1 text-right whitespace-nowrap tabular-nums">
                 {spend === undefined
@@ -651,6 +638,10 @@ export function CampaignsTable({
   /** The form for the launch plan, for who may set it. */
   plan: ((campaign: CampaignRow) => ReactNode) | null;
 }) {
+  const best = Math.max(
+    0,
+    ...rows.map((c) => (c.sums ? (roas(c.sums) ?? 0) : 0)),
+  );
   return (
     <Frame
       label={`Campaigns, ${periodLabel(period).toLowerCase()}`}
@@ -679,7 +670,7 @@ export function CampaignsTable({
             <th scope="row" className={cn(TD, NAME, "font-medium")}>
               {label}
               <span className="mt-1 flex flex-wrap items-center gap-2 font-normal">
-                {c.priority ? <TextChip tone="info">Priority</TextChip> : null}
+                {c.priority ? <Chip tone="info">Priority</Chip> : null}
                 <ThreadBadge
                   recordType="ad_account"
                   recordId={a.id}
@@ -687,7 +678,7 @@ export function CampaignsTable({
                   label={`Campaign ${label}`}
                   startPageKey="ads"
                   goTo={`${BASE}/${a.id}`}
-                  place="Ads"
+                  place="Performance ads"
                 />
                 {/* Google's own link would need a number we do not have. */}
                 {a.platform === "meta" ? (
@@ -720,6 +711,7 @@ export function CampaignsTable({
             <SumCells
               sums={c.sums}
               account={a}
+              best={best}
               why={why ?? (c.sums ? null : "Did not run")}
             />
           </tr>
@@ -729,97 +721,141 @@ export function CampaignsTable({
   );
 }
 
+/** Its row says when Studio was asked, or what became of it (docs/02 F9). */
+function AskedLine({ asked }: { asked: Asked }) {
+  const day = formatDate(asked.created_at);
+  return (
+    <Link
+      href={`/handoffs/${asked.id}`}
+      data-asked={asked.status}
+      className={cn(TEXT_LINK, "text-[13px]")}
+    >
+      {asked.status === "declined"
+        ? `Studio declined the request of ${day}`
+        : asked.status === "done"
+          ? `Studio finished the request of ${day}`
+          : asked.status === "accepted"
+            ? `Asked ${day}, accepted`
+            : `Asked ${day}`}
+    </Link>
+  );
+}
+
+/** The ads that ran lately: what they cost, what they brought, and whether people are tired of them (P:1344). */
 export function AdsTable({
   account: a,
   rows,
   alerts,
   link,
+  asked,
+  ask,
 }: {
   account: Account;
   rows: Ad[];
   alerts: ReadonlyMap<string, AlertBadgeCount>;
   /** The form that links an ad to its Studio item; null for who may not. */
   link?: ((ad: Ad) => ReactNode) | null;
+  /** The newest request to Studio for an ad. */
+  asked: ReadonlyMap<string, Asked>;
+  /** The form that asks Studio for a new ad; null for who may not. */
+  ask?: ((ad: Ad) => ReactNode) | null;
 }) {
   return (
-    <Frame
-      label="Ads"
-      heads={[
-        ["Ad", "text"],
-        ["Status", "text"],
-        ["Signs of fatigue, last 7 days", "text"],
-        ["Spend, 28 days", "number"],
-        ["Results, 28 days", "number"],
-        ["CTR, 28 days", "number"],
-      ]}
-    >
-      {rows.map((ad) => {
-        const label = ad.name ?? ad.external_ad_id;
-        return (
-          <tr
-            key={ad.id}
-            data-ad={ad.id}
-            data-remark-anchor={keyId({
-              recordType: "ad_creative",
-              recordId: ad.id,
-              pageKey: null,
-              anchor: null,
-            })}
-          >
-            <th scope="row" className={cn(TD, NAME, "font-medium")}>
-              {label}
-              <span className="mt-1 flex flex-wrap items-center gap-2 font-normal">
-                {ad.format ? (
-                  <span className={NOTE}>
-                    {enumLabel("creative_format", ad.format)}
-                  </span>
-                ) : null}
-                <AlertBadge label={label} count={alerts.get(ad.id)} />
-              </span>
-              <span className={NOTE}>
-                {ad.studio_item ? (
-                  <>
-                    Made from{" "}
-                    <Link
-                      href={`/studio/${ad.studio_item.id}`}
-                      className={TEXT_LINK}
-                    >
-                      {ad.studio_item.title}
-                    </Link>
-                  </>
-                ) : ad.studio_item_id ? (
-                  "Made from a Studio item hidden from you"
-                ) : (
-                  "Not linked to a Studio item"
-                )}
-              </span>
-              {link ? <div className="font-normal">{link(ad)}</div> : null}
-            </th>
-            <td className={cn(TD, "whitespace-nowrap")}>
-              {statusWords(ad.status)}
-            </td>
-            <td
-              className={cn(TD, "min-w-44")}
-              data-fatigued={ad.fatigued ?? ""}
+    <Table label="Ads" stack>
+      <thead>
+        <tr>
+          <Th>Ad</Th>
+          <Th>Format</Th>
+          <Th num>Spend, 28 days</Th>
+          <Th num>Results, 28 days</Th>
+          <Th num>Cost per result</Th>
+          <Th num>CTR, 28 days</Th>
+          <Th>Signs of fatigue, last 7 days</Th>
+          <Th>Status</Th>
+          <Th>
+            <span className="sr-only">Replacement</span>
+          </Th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((ad) => {
+          const label = ad.name ?? ad.external_ad_id;
+          const request = asked.get(ad.id);
+          const open =
+            request?.status === "requested" || request?.status === "accepted";
+          return (
+            <tr
+              key={ad.id}
+              data-ad={ad.id}
+              data-remark-anchor={keyId({
+                recordType: "ad_creative",
+                recordId: ad.id,
+                pageKey: null,
+                anchor: null,
+              })}
             >
-              <span
-                className={
-                  ad.fatigued ? "text-status-critical font-medium" : undefined
-                }
+              <th scope="row" className={cn(NAME, "text-left font-medium")}>
+                {label} <AlertBadge label={label} count={alerts.get(ad.id)} />
+                <span className={NOTE}>
+                  {ad.studio_item ? (
+                    <>
+                      Made from{" "}
+                      <Link
+                        href={`/studio/${ad.studio_item.id}`}
+                        className={TEXT_LINK}
+                      >
+                        {ad.studio_item.title}
+                      </Link>
+                    </>
+                  ) : ad.studio_item_id ? (
+                    "Made from a Studio item hidden from you"
+                  ) : (
+                    "Not linked to a Studio item"
+                  )}
+                </span>
+                {link ? <div className="font-normal">{link(ad)}</div> : null}
+              </th>
+              <Td l="Format">
+                {ad.format
+                  ? enumLabel("creative_format", ad.format)
+                  : "Not known"}
+              </Td>
+              <Td num l="Spend">
+                {moneyText(a, ad.spend_28d)}
+              </Td>
+              <Td num l="Results">
+                {countText(ad.results_28d)}
+              </Td>
+              <Td num l="Cost per result">
+                {costText(costPer(ad.spend_28d, ad.results_28d))}
+              </Td>
+              <Td num l="CTR">
+                {ad.ctr_28d === null ? "—" : `${ad.ctr_28d.toFixed(2)}%`}
+              </Td>
+              <Td
+                l="Fatigue"
+                className="min-w-40"
+                data-fatigued={`${ad.fatigued ?? ""}`}
               >
-                {fatigueText(ad)}
-              </span>
-            </td>
-            <td className={cn(NUM, "whitespace-normal")}>
-              {moneyText(a, ad.spend_28d)}
-            </td>
-            <td className={NUM}>{countText(ad.results_28d)}</td>
-            <td className={NUM}>
-              {ad.ctr_28d === null ? "—" : `${ad.ctr_28d.toFixed(2)}%`}
-            </td>
-          </tr>
-        );
-      })}
-    </Frame>
+                <span
+                  className={
+                    ad.fatigued ? "text-status-critical font-medium" : undefined
+                  }
+                >
+                  {fatigueText(ad)}
+                </span>
+              </Td>
+              <Td l="Status">{statusWords(ad.status)}</Td>
+              <Td className="min-w-40">
+                {request ? <AskedLine asked={request} /> : null}
+                {ask && ad.fatigued && !open ? (
+                  <div className={request ? "mt-2" : undefined}>{ask(ad)}</div>
+                ) : null}
+              </Td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </Table>
   );
 }

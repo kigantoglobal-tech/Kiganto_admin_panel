@@ -85,6 +85,8 @@ describe("the branches on a phone", () => {
     expect(parts.getAllByRole("link").map((link) => link.textContent)).toEqual([
       "Social media",
       "Performance ads",
+      "Meta Ads",
+      "Google Ads",
       "SEO",
       "Influencers",
     ]);

@@ -12,12 +12,13 @@ import {
   type Words,
 } from "@/app/(app)/brands/_lib/insight-form";
 import type { BrandFormState } from "@/app/(app)/brands/actions";
-import { isIsoDay } from "@/app/(app)/updates/_lib/dates";
+import { isIsoDay, istToday } from "@/app/(app)/updates/_lib/dates";
 import { requireMe } from "@/lib/auth/require-me";
 import { isUuid } from "@/lib/deeplink";
-import { ENUM_VALUES } from "@/lib/enums";
+import { type AppRole, ENUM_VALUES } from "@/lib/enums";
 import { parseRupees } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
+import { TOP_ROLES } from "@/lib/top";
 import {
   DETAILS,
   LIMITS,
@@ -306,6 +307,64 @@ export async function saveStudioLink(
     { studio_item_id: item || null },
     values,
   );
+}
+
+/** Heads of more than one department ask in the name of Performance ads; the others in that of their own. */
+const FOR_ADS: readonly AppRole[] = [
+  ...TOP_ROLES,
+  "digital_marketing_head",
+  "operations_head",
+];
+
+const ASK_WORDS: Words = [
+  [
+    /handoffs_ad_creative_id/,
+    "Studio has already been asked to replace this ad, and has not finished yet.",
+  ],
+];
+
+/**
+ * A handoff to Studio that names the tired ad (docs/02 F9). Who may file it,
+ * and that the ad is of this brand, the database decides.
+ */
+export async function askStudio(
+  _previous: BrandFormState,
+  formData: FormData,
+): Promise<BrandFormState> {
+  const me = await requireMe();
+  const values = readValues(formData);
+  if (!isIsoDay(values.due_on) || values.due_on < istToday())
+    return { fields: { due_on: "Pick today or a later day." }, values };
+  if (!isUuid(values.ad_creative_id) || !isUuid(values.brand_id))
+    return refused(values);
+  const supabase = await createClient();
+  const { data: found, error: lost } = await supabase
+    .from("departments")
+    .select("id, code")
+    .in("code", ["studio", "performance_ads"]);
+  if (lost) return { error: errorWords(lost, ASK_WORDS), values };
+  const place = (code: string) =>
+    (found as { id: string; code: string }[]).find((d) => d.code === code)?.id;
+  const from = FOR_ADS.includes(me.role)
+    ? place("performance_ads")
+    : me.department?.id;
+  if (!from || !place("studio")) return refused(values);
+  const { data, error } = await supabase
+    .from("handoffs")
+    .insert({
+      from_department_id: from,
+      to_department_id: place("studio"),
+      brand_id: values.brand_id,
+      ad_creative_id: values.ad_creative_id,
+      due_on: values.due_on,
+      requested_by: me.person.id,
+      status: "requested",
+    })
+    .select("id");
+  if (error) return { error: errorWords(error, ASK_WORDS), values };
+  if (!data?.length) return refused(values);
+  revalidatePath("/handoffs");
+  return done();
 }
 
 const change = {

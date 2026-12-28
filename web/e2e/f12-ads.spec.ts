@@ -70,6 +70,8 @@ function removeData() {
      delete from public.notifications where recipient_id::text like 'e2e54000-%' or alert_id in (select id from raised) or record_id = :'brand'::uuid;
      delete from public.alert_events where alert_id in (select id from raised);
      delete from public.alerts where id in (select id from raised);
+     delete from public.notifications where record_id in (select id from public.handoffs where brand_id = :'brand'::uuid);
+     delete from public.handoffs where brand_id = :'brand'::uuid;
      delete from public.ad_change_log where ad_account_id in (select id from mine);
      delete from public.tracking_checks where ad_account_id in (select id from mine);
      delete from public.ad_creatives where ad_account_id in (select id from mine);
@@ -276,8 +278,8 @@ test.describe("F12: performance ads", () => {
   test("the Team Lead sets the owner while the sync writes the same row", async () => {
     const { page } = lead;
     await page.goto(path);
-    await open(page, "Change the cap, budget and targets");
     const edit = form(page, "Change the cap, budget and targets");
+    await open(page, "Objective, owner and cost targets");
     read(849900);
     await edit.getByLabel("Ads owner").selectOption(WORKER.person);
     await edit.getByRole("button", { name: "Save cap and targets" }).click();
@@ -329,13 +331,12 @@ test.describe("F12: performance ads", () => {
     ).toBeVisible();
     // The Employee does not raise the cap.
     await page.goto(path);
-    await expect(
-      page.getByText("Change the cap, budget and targets", { exact: true }),
-    ).toHaveCount(0);
+    await expect(form(page, "Change the cap, budget and targets")).toHaveCount(
+      0,
+    );
 
     // The Team Lead does, and the alert clears.
     await lead.page.goto(path);
-    await open(lead.page, "Change the cap, budget and targets");
     const edit = form(lead.page, "Change the cap, budget and targets");
     await edit.getByLabel("Daily cap (₹)").fill("20000");
     await edit.getByRole("button", { name: "Save cap and targets" }).click();
@@ -352,8 +353,25 @@ test.describe("F12: performance ads", () => {
     // Days of 5.00 and 1.00: together 14,000 for 10,000, so 1.40 and not 3.00.
     await expect(account(page)).toContainText("₹10,000");
     await expect(
-      account(page).getByText("1.40", { exact: true }),
+      account(page).getByText("1.40×", { exact: true }),
     ).toBeVisible();
+    // The brand's line of today, and its accounts below it.
+    const line = page.locator(`[data-brand-today="${BRAND}"]`);
+    await expect(line).toContainText("₹10,000 / ₹20,000");
+    await expect(line).toContainText("Low ROAS");
+    await line.getByRole("link", { name: "E2E54 Foods" }).click();
+    await expect(page).toHaveURL(new RegExp(`open=${BRAND}#ads-brand$`));
+    await expect(
+      page
+        .getByRole("region", { name: "E2E54 Foods", exact: true })
+        .getByRole("img", { name: /^Spend, last 14 days/ }),
+    ).toBeVisible();
+    // The page of the platform, by the number of the account.
+    await page.goto(`/agency/ads/meta?q=${NUMBER}`);
+    await expect(page.locator("[data-account-today]")).toHaveCount(1);
+    await page.goto(`/agency/ads/google?q=${NUMBER}`);
+    await expect(page.locator("[data-account-today]")).toHaveCount(0);
+    await page.goto("/agency/ads");
     await expect(page.locator('[data-last-sync="meta"]')).toContainText(
       "last read",
     );
@@ -374,8 +392,37 @@ test.describe("F12: performance ads", () => {
     await expect(page.locator("[data-fatigued=true]")).toContainText(
       "Fatigued: seen 3.6 times, CTR down 41%",
     );
-    // The Account Manager reads and changes nothing.
-    await expect(page.locator("main form")).toHaveCount(0);
+    // Two whole days and today; the others did not run or are not known.
+    await expect(page.locator("[data-bar]")).toHaveCount(14);
+    // The Account Manager changes nothing here, and can ask Studio for a new ad.
+    await expect(page.locator("main form")).toHaveCount(1);
+  });
+
+  test("Studio is asked once to replace a tired ad", async () => {
+    const { page } = am;
+    await page.goto(path);
+    const ad = page.locator("tr[data-ad]").filter({ hasText: "soup reel" });
+    await ad.getByText("Ask Studio to replace").first().click();
+    await ad.getByLabel("Needed by").fill("2099-01-05");
+    await ad.getByRole("button", { name: "Send to Studio" }).click();
+    await expect(ad.locator('[data-asked="requested"]')).toContainText("Asked");
+    await expect(ad.getByLabel("Needed by")).toHaveCount(0);
+    expect(
+      localSql(
+        `select count(*) from public.handoffs h join public.ad_creatives c on c.id = h.ad_creative_id
+         where h.brand_id = :'brand'::uuid and c.external_ad_id = '5411' and h.status = 'requested';`,
+        { brand: BRAND },
+      ),
+    ).toBe("1");
+    // The Team Lead reads the ad, not the Account Manager's handoff: the database refuses a second one.
+    await lead.page.goto(path);
+    const same = lead.page
+      .locator("tr[data-ad]")
+      .filter({ hasText: "soup reel" });
+    await same.getByText("Ask Studio to replace").first().click();
+    await same.getByLabel("Needed by").fill("2099-01-06");
+    await same.getByRole("button", { name: "Send to Studio" }).click();
+    await expect(same.getByRole("alert")).toContainText("already been asked");
   });
 
   test("a change, its result, and a tracking check", async () => {
@@ -459,11 +506,12 @@ test.describe("F12: performance ads", () => {
       await page.setViewportSize(viewport);
       for (const [url, ...forms] of [
         ["/agency/ads"],
+        ["/agency/ads/meta"],
         ["/agency/ads/new"],
         [TAB, "Add an ad account"],
         [
           path,
-          "Change the cap, budget and targets",
+          "Objective, owner and cost targets",
           "Spend day by day",
           "Record a change",
           "Write the result",

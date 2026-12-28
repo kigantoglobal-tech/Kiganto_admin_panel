@@ -1,5 +1,12 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { axeFindings } from "@/app/(app)/admin/axe-testing";
 import { meFor } from "@/components/layout/testing";
 import TasksPage from "./page";
 import ProjectsPage from "../projects/page";
@@ -7,9 +14,27 @@ import ProjectsPage from "../projects/page";
 const requireMe = vi.fn();
 vi.mock("@/lib/auth/require-me", () => ({ requireMe: () => requireMe() }));
 const loadTaskList = vi.fn();
+const loadTaskCounts = vi.fn();
+const loadTaskSearch = vi.fn();
+const loadOpenedTask = vi.fn();
+vi.mock("./_lib/opened", () => ({
+  loadOpenedTask: (key: string) => loadOpenedTask(key),
+}));
+vi.mock("./actions", () => ({ createTask: vi.fn(), moveTask: vi.fn() }));
 vi.mock("./_lib/data", () => ({
   LIST_LIMIT: 3,
-  loadTaskList: (...args: unknown[]) => loadTaskList(...args),
+  loadTaskList: (view: string, show: string, filters: object, sort: object) =>
+    loadTaskList(view, show, filters, sort),
+  loadTaskCounts: (view: string, filters: object) =>
+    loadTaskCounts(view, filters),
+  loadTaskSearch: (text: string) => loadTaskSearch(text),
+  loadFormOptions: async () => ({
+    departments: [{ id: "c1", label: "Social media" }],
+    people: [{ id: "a1", label: "Jai T." }],
+    brands: [],
+  }),
+  loadSowLines: async () => [],
+  loadProjectOptions: async () => [],
   loadTaskFilterOptions: async (view: string) => ({
     brands: [
       { id: "b0000000-0000-4000-8000-000000000001", label: "Demo Foods" },
@@ -35,7 +60,7 @@ vi.mock("next/navigation", () => ({
   redirect: (to: string) => {
     throw new Error(`redirect ${to}`);
   },
-  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
 }));
 vi.mock("@/components/threads/PageRemarksBar", () => ({
   PageRemarksBar: ({ pageKey }: { pageKey: string }) => (
@@ -50,7 +75,7 @@ vi.mock("@/components/threads/ThreadBadge", () => ({
   ),
 }));
 
-const NO_FILTERS = { brand: null, person: null, sort: null };
+const NO_FILTERS = { brand: null, person: null, search: null };
 const ROW = {
   id: "d0000000-0000-4000-8000-000000000001",
   key: "KG-1001",
@@ -69,6 +94,16 @@ const ROW = {
 beforeEach(() => {
   requireMe.mockReset();
   loadTaskList.mockReset();
+  loadTaskCounts.mockReset().mockResolvedValue({
+    open: 12,
+    overdue: 3,
+    blocked: 1,
+    review: 2,
+    done: 40,
+    all: 52,
+  });
+  loadTaskSearch.mockReset();
+  loadOpenedTask.mockReset();
   loadProjects.mockReset();
 });
 afterEach(cleanup);
@@ -99,14 +134,17 @@ describe("/tasks", () => {
       requireMe.mockResolvedValue(meFor(role));
       loadTaskList.mockResolvedValue([ROW]);
       render(await TasksPage(params({ view: "team" })));
-      expect(loadTaskList).toHaveBeenCalledWith("mine", false, NO_FILTERS);
-      expect(screen.getByRole("link", { name: "KG-1001" })).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: "My tasks" })).toHaveAttribute(
-        "aria-current",
-        "page",
+      expect(loadTaskList).toHaveBeenCalledWith(
+        "mine",
+        "open",
+        NO_FILTERS,
+        null,
       );
+      expect(screen.getByRole("link", { name: "KG-1001" })).toBeInTheDocument();
+      expect(
+        screen.getByRole("table", { name: "My tasks" }),
+      ).toBeInTheDocument();
       expect(screen.queryByRole("link", { name: "Team tasks" })).toBeNull();
-      expect(screen.queryByRole("link", { name: "Review queue" })).toBeNull();
       expect(screen.queryByRole("link", { name: "New task" })).toBeNull();
     },
   );
@@ -161,7 +199,14 @@ describe("/tasks", () => {
       screen.getByText("Only the 3 tasks due first are shown."),
     ).toBeInTheDocument();
     cleanup();
+    // The old address of "Show closed and cancelled".
     render(await TasksPage(params({ view: "team", finished: "1" })));
+    expect(loadTaskList).toHaveBeenLastCalledWith(
+      "team",
+      "all",
+      NO_FILTERS,
+      null,
+    );
     expect(
       screen.getByText("Only the 3 tasks due last are shown."),
     ).toBeInTheDocument();
@@ -184,21 +229,32 @@ describe("/tasks", () => {
       },
     ]);
     render(await TasksPage(params({ view: "team" })));
-    expect(screen.getByText("Brand hidden")).toBeInTheDocument();
-    expect(screen.getByText("Internal")).toBeInTheDocument();
+    expect(
+      screen.getByText("Social media · Brand hidden · High priority"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Social media · Internal · High priority"),
+    ).toBeInTheDocument();
   });
 
   it("lists my tasks with the key, status, overdue word, badges and a New task link", async () => {
     requireMe.mockResolvedValue(meFor("employee", "social_media"));
     loadTaskList.mockResolvedValue([ROW]);
     render(await TasksPage(params()));
-    expect(loadTaskList).toHaveBeenCalledWith("mine", false, NO_FILTERS);
+    expect(loadTaskList).toHaveBeenCalledWith("mine", "open", NO_FILTERS, null);
     expect(screen.getByRole("link", { name: "KG-1001" })).toHaveAttribute(
       "href",
       "/tasks/KG-1001",
     );
+    expect(
+      screen
+        .getAllByRole("columnheader")
+        .map((head) => head.textContent?.trim()),
+    ).toEqual(["ID", "Task", "Owner", "Due", "Status"]);
     expect(screen.getByText("In progress")).toBeInTheDocument();
-    expect(screen.getByText(/overdue/)).toBeInTheDocument();
+    expect(screen.getByText(/overdue/, { selector: "span" })).toHaveTextContent(
+      "overdue",
+    );
     expect(
       screen.getByRole("button", {
         name: "Remarks on KG-1001 · Draft the January content calendar",
@@ -206,11 +262,7 @@ describe("/tasks", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "New task" })).toHaveAttribute(
       "href",
-      "/tasks/new",
-    );
-    expect(screen.getByRole("link", { name: "New task" })).toHaveAttribute(
-      "aria-keyshortcuts",
-      "N",
+      "/tasks?view=mine&new=1",
     );
     expect(screen.getByRole("link", { name: "My tasks" })).toHaveAttribute(
       "aria-current",
@@ -218,11 +270,215 @@ describe("/tasks", () => {
     );
   });
 
+  it("opens on the team's open work, for an employee on their own (P:1434)", async () => {
+    loadTaskList.mockResolvedValue([ROW]);
+    for (const [role, view] of [
+      ["founder", "team"],
+      ["team_lead", "team"],
+      ["employee", "mine"],
+      ["hr", "mine"],
+    ] as const) {
+      requireMe.mockResolvedValue(meFor(role));
+      render(await TasksPage(params()));
+      expect(loadTaskList, role).toHaveBeenLastCalledWith(
+        view,
+        "open",
+        NO_FILTERS,
+        null,
+      );
+      cleanup();
+    }
+  });
+
+  it("has a tab for every state, with how many there are, and keeps the rest of the address", async () => {
+    requireMe.mockResolvedValue(meFor("team_lead", "social_media"));
+    loadTaskList.mockResolvedValue([ROW]);
+    render(await TasksPage(params({ view: "team", show: "overdue" })));
+    expect(loadTaskList).toHaveBeenCalledWith(
+      "team",
+      "overdue",
+      NO_FILTERS,
+      null,
+    );
+    const tabs = within(
+      screen.getByRole("navigation", { name: "Task views" }),
+    ).getAllByRole("link");
+    expect(tabs.map((tab) => tab.textContent)).toEqual([
+      "Open 12",
+      "Overdue 3",
+      "Blocked 1",
+      "In review 2",
+      "Done 40",
+      "All 52",
+    ]);
+    expect(tabs[1]).toHaveAttribute("aria-current", "page");
+    expect(tabs[2]).toHaveAttribute("href", "/tasks?view=team&show=blocked");
+    // Not counted: the tabs stay, without a number (G-10).
+    cleanup();
+    loadTaskCounts.mockResolvedValue(null);
+    render(await TasksPage(params({ view: "team" })));
+    expect(screen.getByRole("link", { name: "Overdue" })).toBeInTheDocument();
+  });
+
+  it("searches on the server, and says when it could not", async () => {
+    requireMe.mockResolvedValue(meFor("team_lead", "social_media"));
+    loadTaskSearch.mockResolvedValue({ filter: "title.ilike.x", cut: true });
+    loadTaskList.mockResolvedValue([]);
+    render(await TasksPage(params({ view: "team", q: " demo " })));
+    expect(loadTaskSearch).toHaveBeenCalledWith("demo");
+    const searched = { ...NO_FILTERS, search: "title.ilike.x" };
+    expect(loadTaskList).toHaveBeenCalledWith("team", "open", searched, null);
+    expect(loadTaskCounts).toHaveBeenCalledWith("team", searched);
+    expect(
+      screen.getByRole("searchbox", { name: "Search task, brand or person" }),
+    ).toHaveValue("demo");
+    expect(screen.getByText(/Type more of the name/)).toBeInTheDocument();
+    cleanup();
+    loadTaskList.mockClear();
+    loadTaskSearch.mockResolvedValue(null);
+    render(await TasksPage(params({ view: "team", q: "demo" })));
+    // Never the whole list as if it were the answer.
+    expect(loadTaskList).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "The tasks could not be loaded",
+    );
+  });
+
+  const OPENED = {
+    state: "found",
+    task: {
+      ...ROW,
+      status: "blocked",
+      blocked_reason: "No logo yet",
+      blocked_needed_from: { id: "p2", name: "Isha T." },
+      assigner: { id: "p3", name: "Kabir N." },
+      created_at: "2020-01-01T04:30:00Z",
+      description: null,
+      deliverable_url: null,
+      cancelled_reason: null,
+    },
+    events: [
+      {
+        id: "e1",
+        kind: "status",
+        from_value: "in_progress",
+        to_value: "blocked",
+        at: "2020-01-03T04:30:00Z",
+        note: null,
+        actor: { id: "a1", name: "Jai T." },
+      },
+    ],
+    older: 0,
+    names: new Map(),
+    moves: [
+      { to: "in_progress", label: "Resume work", need: "none", primary: true },
+    ],
+    people: [],
+    links: [
+      {
+        id: "l1",
+        kind: "instagram",
+        label: null,
+        url: "https://example.com/ig",
+      },
+    ],
+  };
+
+  it("opens a row in its place: facts, blocker, brand links, buttons, history (P:1235)", async () => {
+    requireMe.mockResolvedValue(meFor("team_lead", "social_media"));
+    loadTaskList.mockResolvedValue([ROW]);
+    render(await TasksPage(params({ view: "team", brand: "x" })));
+    const title = screen.getByRole("link", { name: ROW.title });
+    expect(title).toHaveAttribute("href", "/tasks?view=team&open=KG-1001");
+    expect(title).toHaveAttribute("aria-expanded", "false");
+    // A click anywhere on the row presses that link; one on a button does not.
+    const pressed = vi.fn((event: Event) => event.preventDefault());
+    title.addEventListener("click", pressed);
+    fireEvent.click(screen.getByText("Jai T.", { selector: "td" }));
+    expect(pressed).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: /^Remarks on/ }));
+    expect(pressed).toHaveBeenCalledTimes(1);
+    cleanup();
+
+    loadOpenedTask.mockResolvedValue(OPENED);
+    render(
+      <main>{await TasksPage(params({ view: "team", open: "KG-1001" }))}</main>,
+    );
+    expect(loadOpenedTask).toHaveBeenCalledWith("KG-1001");
+    expect(screen.getByRole("link", { name: ROW.title })).toHaveAttribute(
+      "href",
+      "/tasks?view=team",
+    );
+    const box = screen
+      .getByRole("heading", { name: ROW.title })
+      .closest("[data-task-opened]") as HTMLElement;
+    expect(screen.getByRole("table")).toContainElement(box);
+    expect(box).toHaveTextContent(
+      "Assigned by Kabir N. · Reviewer not named yet · Due Sun 5 Jan 2020, 6:30 pm",
+    );
+    expect(box).toHaveTextContent("Blocker: No logo yet. Needed from Isha T..");
+    expect(
+      within(box).getByRole("link", { name: /^Instagram/ }),
+    ).toHaveAttribute("href", "https://example.com/ig");
+    expect(
+      within(box).getByRole("button", { name: "Resume work" }),
+    ).toBeInTheDocument();
+    expect(box).toHaveTextContent("Status: In progress to Blocked");
+    expect(
+      within(box).getByRole("link", { name: "Open the task" }),
+    ).toHaveAttribute("href", "/tasks/KG-1001");
+    expect(await axeFindings(document.body)).toEqual([]);
+  });
+
+  it("keeps an opened task in view when it left the list, and says so of one that is not there", async () => {
+    requireMe.mockResolvedValue(meFor("team_lead", "social_media"));
+    loadTaskList.mockResolvedValue([]);
+    loadOpenedTask.mockResolvedValue(OPENED);
+    render(
+      await TasksPage(params({ view: "team", show: "done", open: "KG-1001" })),
+    );
+    expect(
+      screen.getByText("KG-1001 is not in the list below as it is now."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Close" })).toHaveAttribute(
+      "href",
+      "/tasks?view=team&show=done",
+    );
+    cleanup();
+    loadOpenedTask.mockResolvedValue({ state: "missing", key: "KG-9" });
+    render(await TasksPage(params({ open: "KG-9" })));
+    expect(
+      screen.getByText("KG-9 is not a task that you can see."),
+    ).toBeInTheDocument();
+  });
+
+  it("has the New task form above the list, for who files tasks", async () => {
+    loadTaskList.mockResolvedValue([ROW]);
+    requireMe.mockResolvedValue(meFor("team_lead", "social_media"));
+    render(await TasksPage(params({ view: "team", new: "1" })));
+    const card = screen.getByRole("region", { name: "New task" });
+    expect(within(card).getByLabelText("Title (required)")).toBeVisible();
+    expect(within(card).getByRole("link", { name: "Cancel" })).toHaveAttribute(
+      "href",
+      "/tasks?view=team",
+    );
+    cleanup();
+    requireMe.mockResolvedValue(meFor("hr", "hr"));
+    render(await TasksPage(params({ new: "1" })));
+    expect(screen.queryByRole("region", { name: "New task" })).toBeNull();
+  });
+
   it("says what will appear when the list is empty", async () => {
     requireMe.mockResolvedValue(meFor("team_lead", "social_media"));
     loadTaskList.mockResolvedValue([]);
     render(await TasksPage(params({ view: "review" })));
-    expect(loadTaskList).toHaveBeenCalledWith("review", false, NO_FILTERS);
+    // The old address of the review queue.
+    expect(loadTaskList).toHaveBeenCalledWith(
+      "team",
+      "review",
+      NO_FILTERS,
+      null,
+    );
     expect(
       screen.getByRole("heading", { name: "Nothing is waiting for review" }),
     ).toBeInTheDocument();
@@ -389,21 +645,27 @@ describe("the filters and the order of /tasks and /projects", () => {
         params({ view: "team", brand: BRAND, person: PERSON, sort: "-due" }),
       ),
     );
-    expect(loadTaskList).toHaveBeenCalledWith("team", false, {
-      brand: BRAND,
-      person: PERSON,
-      sort: { key: "due", down: true },
-    });
-    const kept = `/tasks?view=team&brand=${BRAND}&person=${PERSON}`;
-    expect(hrefOf("Due (IST)")).toBe(`${kept}&sort=due`);
-    expect(hrefOf("Priority")).toBe(`${kept}&sort=priority`);
-    expect(hrefOf("Clear filters")).toBe("/tasks?view=team&sort=-due");
-    expect(
-      screen.getByRole("columnheader", { name: "Due (IST)" }),
-    ).toHaveAttribute("aria-sort", "descending");
-    expect(screen.getByRole("combobox", { name: "Assignee" })).toHaveValue(
-      PERSON,
+    expect(loadTaskList).toHaveBeenCalledWith(
+      "team",
+      "open",
+      { brand: BRAND, person: PERSON, search: null },
+      { key: "due", down: true },
     );
+    const kept = `/tasks?view=team&brand=${BRAND}&person=${PERSON}`;
+    expect(hrefOf("Due")).toBe(`${kept}&sort=due`);
+    expect(hrefOf("Status")).toBe(`${kept}&sort=status`);
+    expect(hrefOf("Clear filters")).toBe("/tasks?view=team");
+    expect(screen.getByRole("columnheader", { name: "Due" })).toHaveAttribute(
+      "aria-sort",
+      "descending",
+    );
+    // Behind "Filters (3)", so not in the tree of what is shown.
+    const field = (name: string) =>
+      screen.getByRole("combobox", { name, hidden: true });
+    expect(field("Owner")).toHaveValue(PERSON);
+    // The priority has no column: its order is chosen here.
+    expect(field("Order")).toHaveValue("-due");
+    expect(field("Order")).toHaveTextContent("Priority: urgent first");
   });
 
   it("drops what is no id and no column, and has no person on My tasks", async () => {
@@ -412,8 +674,10 @@ describe("the filters and the order of /tasks and /projects", () => {
     render(
       await TasksPage(params({ brand: "x", person: PERSON, sort: "owner" })),
     );
-    expect(loadTaskList).toHaveBeenCalledWith("mine", false, NO_FILTERS);
-    expect(screen.queryByRole("combobox", { name: "Assignee" })).toBeNull();
+    expect(loadTaskList).toHaveBeenCalledWith("mine", "open", NO_FILTERS, null);
+    expect(
+      screen.queryByRole("combobox", { name: "Owner", hidden: true }),
+    ).toBeNull();
   });
 
   it("narrows and sorts the projects it has read", async () => {

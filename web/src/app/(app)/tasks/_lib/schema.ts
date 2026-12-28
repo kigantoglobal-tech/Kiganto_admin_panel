@@ -52,6 +52,12 @@ export function isoToIstLocal(value: Date): string {
   return ist.toISOString().slice(0, 16);
 }
 
+/** What a new task is due by: the next day, when the office closes (IST). */
+export function defaultDue(now: Date): string {
+  const tomorrow = isoToIstLocal(new Date(now.getTime() + 24 * 60 * 60 * 1000));
+  return `${tomorrow.slice(0, 10)}T${OFFICE_CLOSES}`;
+}
+
 const taskFields = {
   title: z
     .string()
@@ -99,6 +105,9 @@ export const newTaskSchema = z
       .transform((value) => value === "on"),
   })
   .refine(reviewedByAnother, OWN_REVIEWER);
+
+/** The form field that says the form stands above the list of tasks, which then opens the new one. */
+export const FROM_LIST = "from_list";
 
 /** The form field with the tasks of the same title the person was told about: this is none of them. */
 export const NOT_THESE = "not_these";

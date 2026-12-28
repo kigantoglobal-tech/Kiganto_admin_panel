@@ -144,7 +144,11 @@ export const VISITS: Readonly<Record<string, readonly Visit[]>> = {
   "/handoffs": [{ as: "team_lead" }],
   "/handoffs/new": [{ as: "team_lead" }],
   "/handoffs/[id]": [{ as: "team_lead", path: `/handoffs/${ID.handoff}` }],
-  "/decisions": [{ as: "business_head" }],
+  "/decisions": [
+    { as: "business_head" },
+    { as: "business_head", path: `/decisions?decide=${ID.decision}` },
+    { as: "team_lead" },
+  ],
   "/decisions/new": [{ as: "team_lead" }],
   "/decisions/[id]": [
     { as: "business_head", path: `/decisions/${ID.decision}` },
@@ -219,6 +223,8 @@ export const VISITS: Readonly<Record<string, readonly Visit[]>> = {
 
   "/tasks": [
     { as: "team_lead", path: "/tasks?view=team" },
+    { as: "team_lead", path: "/tasks?view=team&show=all&open=KG-1001" },
+    { as: "team_lead", path: "/tasks?new=1" },
     { as: "team_lead", path: "/tasks?view=team&layout=board" },
     { as: "team_lead", path: "/tasks?tab=templates" },
     { as: "team_lead", path: "/tasks?tab=templates&open=new" },

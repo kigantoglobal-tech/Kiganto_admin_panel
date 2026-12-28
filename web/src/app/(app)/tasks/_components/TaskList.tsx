@@ -1,16 +1,19 @@
 import Link from "next/link";
-import { ScrollRegion } from "@/components/data/ScrollRegion";
+import { Fragment, type ReactNode } from "react";
 import { SortHead } from "@/components/data/SortHead";
 import { StatusChip } from "@/components/data/StatusChip";
+import { Table, Td, Th } from "@/components/data/Table";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
-import type { EnumValue } from "@/lib/enums";
+import { enumLabel, type EnumValue } from "@/lib/enums";
 import { formatDateTime, MISSING } from "@/lib/format";
 import type { Sort } from "@/lib/sort";
 import { AlertBadge } from "../_shared/AlertBadge";
 import type { AlertBadgeCount } from "../_shared/alert-badges";
 import { brandText } from "../_lib/access";
-import type { TaskListRow, TaskSort } from "../_lib/data";
+import type { TaskListRow } from "../_lib/data";
+import { dueWords, type TaskSort } from "../_lib/list";
 import { isOpenStatus, type TaskStatus } from "../_lib/moves";
+import { OpenRow } from "./OpenRow";
 
 /** Effort as docs and the spec name it, with its KPI weight (spec enum effort: 1, 2, 3, 5, 8). */
 export const EFFORT_LABEL: Readonly<Record<EnumValue<"effort">, string>> = {
@@ -25,14 +28,31 @@ export function taskLabel(row: Pick<TaskListRow, "key" | "title">): string {
   return `${row.key} · ${row.title}`;
 }
 
-function Due({ row, now }: { row: TaskListRow; now: Date }) {
+/** Due in words. The word "overdue" is read out, and written where the day alone does not say it. */
+export function Due({
+  row,
+  now,
+}: {
+  row: Pick<TaskListRow, "status" | "due_at">;
+  now: Date;
+}) {
   const overdue =
     isOpenStatus(row.status) && new Date(row.due_at).getTime() < now.getTime();
+  const words = dueWords(row.due_at, now);
   return (
-    <span className={overdue ? "text-status-critical font-medium" : undefined}>
-      {formatDateTime(row.due_at, { now })}
-      {overdue ? " · overdue" : ""}
-    </span>
+    <time
+      dateTime={row.due_at}
+      title={`${formatDateTime(row.due_at, { now })} IST`}
+      className={overdue ? "text-status-critical font-medium" : undefined}
+    >
+      {words}
+      {overdue ? (
+        <span className={words.startsWith("Today") ? undefined : "sr-only"}>
+          {" "}
+          · overdue
+        </span>
+      ) : null}
+    </time>
   );
 }
 
@@ -64,75 +84,111 @@ export interface TaskListProps {
   caption: string;
 }
 
-/** The task table (docs/09 §5 DataTable layout: 36 px rows, a badge column). */
+/**
+ * The task table (P:1231): ID, task with department, brand and priority under
+ * it, owner, due and status. On a phone every row is a block. A click opens
+ * the row in its place (`openHref`), the ID leads to the task's page.
+ */
 export function TaskTable({
   rows,
   alerts,
   now,
   caption,
-  sort,
+  sort = null,
   sortHref,
+  openHref,
+  openKey = null,
+  opened,
 }: TaskListProps & {
-  sort: Sort<TaskSort> | null;
-  sortHref: (sort: string) => string;
+  sort?: Sort<TaskSort> | null;
+  /** Without it the heads do not sort. */
+  sortHref?: (sort: string) => string;
+  /** The address with this row open; null: with none. Without it the title leads to the task's page. */
+  openHref?: (key: string | null) => string;
+  openKey?: string | null;
+  /** What stands under the open row (TaskOpened). */
+  opened?: ReactNode;
 }) {
-  const head = (label: string, column: TaskSort) => (
-    <SortHead label={label} column={column} sort={sort} href={sortHref} />
-  );
+  const head = (label: string, column: TaskSort) =>
+    sortHref ? (
+      <SortHead label={label} column={column} sort={sort} href={sortHref} />
+    ) : (
+      <Th>{label}</Th>
+    );
   return (
-    <ScrollRegion label={caption} className="rounded-xl border">
-      <table className="w-full text-[13px]" aria-label={caption}>
-        <thead className="bg-muted/40 text-muted-foreground text-left">
-          <tr>
-            {head("Key", "key")}
-            {head("Task", "title")}
-            {head("Status", "status")}
-            <th scope="col" className="px-3 py-2 font-medium">
-              Assignee
-            </th>
-            {head("Due (IST)", "due")}
-            {head("Priority", "priority")}
-            <th scope="col" className="px-3 py-2 font-medium">
-              Brand
-            </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              <span className="sr-only">Remarks and alerts</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.id} data-task-key={row.key} className="h-9 border-t">
-              <td className="px-3 py-1.5 font-medium whitespace-nowrap tabular-nums">
+    <Table label={caption} stack>
+      <thead>
+        <tr>
+          {head("ID", "key")}
+          {head("Task", "title")}
+          <Th>Owner</Th>
+          {head("Due", "due")}
+          {head("Status", "status")}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => {
+          const page = `/tasks/${encodeURIComponent(row.key)}`;
+          const isOpen = openKey === row.key && Boolean(opened);
+          const cells = (
+            <>
+              <Td l="ID" className="whitespace-nowrap">
                 <Link
-                  href={`/tasks/${encodeURIComponent(row.key)}`}
-                  className="text-link underline-offset-4 hover:underline"
+                  href={page}
+                  className="text-muted-foreground font-mono text-[12.5px] underline-offset-4 hover:underline"
                 >
                   {row.key}
                 </Link>
-              </td>
-              <td className="max-w-md px-3 py-1.5">{row.title}</td>
-              <td className="px-3 py-1.5">
-                <StatusChip enumName="task_status" value={row.status} />
-              </td>
-              <td className="px-3 py-1.5">{row.assignee?.name ?? MISSING}</td>
-              <td className="px-3 py-1.5 whitespace-nowrap tabular-nums">
+              </Td>
+              <Td l="Task">
+                <span className="group/badge flex flex-wrap items-center gap-x-2">
+                  <Link
+                    href={openHref ? openHref(isOpen ? null : row.key) : page}
+                    scroll={!openHref}
+                    data-open-row={openHref ? "" : undefined}
+                    aria-expanded={openHref ? isOpen : undefined}
+                    className="min-w-0 font-medium wrap-anywhere underline-offset-4 hover:underline"
+                  >
+                    {row.title}
+                  </Link>
+                  <Badges row={row} alerts={alerts} />
+                </span>
+                <span className="text-muted-foreground block text-xs">
+                  {[
+                    row.department,
+                    brandText(row.brand_id, row.brand),
+                    `${enumLabel("priority", row.priority)} priority`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              </Td>
+              <Td l="Owner">{row.assignee?.name ?? MISSING}</Td>
+              <Td l="Due">
                 <Due row={row} now={now} />
-              </td>
-              <td className="px-3 py-1.5">
-                <StatusChip enumName="priority" value={row.priority} />
-              </td>
-              <td className="px-3 py-1.5">
-                {brandText(row.brand_id, row.brand)}
-              </td>
-              <td className="px-3 py-1.5">
-                <Badges row={row} alerts={alerts} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </ScrollRegion>
+              </Td>
+              <Td l="Status">
+                <StatusChip enumName="task_status" value={row.status} />
+              </Td>
+            </>
+          );
+          return (
+            <Fragment key={row.id}>
+              {openHref ? (
+                <OpenRow data-task-key={row.key}>{cells}</OpenRow>
+              ) : (
+                <tr data-task-key={row.key}>{cells}</tr>
+              )}
+              {isOpen ? (
+                <tr>
+                  <td colSpan={5}>{opened}</td>
+                </tr>
+              ) : null}
+            </Fragment>
+          );
+        })}
+      </tbody>
+    </Table>
   );
 }
 

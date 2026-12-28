@@ -7,7 +7,16 @@
 export const VIEW_PAGES = {
   tasks: {
     path: "/tasks",
-    keys: ["view", "layout", "finished", "brand", "person", "sort"],
+    keys: [
+      "view",
+      "show",
+      "layout",
+      "finished",
+      "brand",
+      "person",
+      "q",
+      "sort",
+    ],
   },
   sales: { path: "/sales", keys: ["show", "calls", "layout", "view"] },
   studio: {

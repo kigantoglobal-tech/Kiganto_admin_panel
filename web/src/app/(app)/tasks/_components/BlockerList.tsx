@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { StatusChip } from "@/components/data/StatusChip";
+import { Table, Td, Th } from "@/components/data/Table";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import {
   type AlertBadgeCount,
@@ -121,98 +121,76 @@ export function BlockerTable({
   caption: string;
 }) {
   return (
-    <ScrollRegion label={caption} className="rounded-xl border">
-      <table className="w-full text-[13px]" aria-label={caption}>
-        <thead className="bg-muted/40 text-muted-foreground text-left">
-          <tr>
-            <th scope="col" className="px-3 py-2 font-medium">
-              What it stops
-            </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              On
-            </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              Status
-            </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              Severity
-            </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              Owner
-            </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              Age
-            </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              Needed by
-            </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              State
-            </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              <span className="sr-only">Remarks and alerts</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => {
-            const state = blockerState(row, today);
-            return (
-              <tr
-                key={row.id}
-                data-blocker-id={row.id}
-                className="h-9 border-t align-top"
-              >
-                <td className="max-w-sm px-3 py-1.5">
-                  <Link
-                    href={`/blockers/${row.id}`}
-                    className="text-link font-medium underline-offset-4 hover:underline"
-                  >
-                    {row.impact?.trim() || "Blocker with no impact written"}
-                  </Link>
-                  <span className="text-muted-foreground block text-xs">
-                    Raised by {row.raised_by?.name ?? "someone"}
+    <Table label={caption} stack>
+      <thead>
+        <tr>
+          <Th>What it stops</Th>
+          <Th>On</Th>
+          <Th>Status</Th>
+          <Th>Severity</Th>
+          <Th>Owner</Th>
+          <Th>Age</Th>
+          <Th>Needed by</Th>
+          <Th>State</Th>
+          <Th>
+            <span className="sr-only">Remarks and alerts</span>
+          </Th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => {
+          const state = blockerState(row, today);
+          return (
+            <tr key={row.id} data-blocker-id={row.id}>
+              <Td l="What it stops">
+                <Link
+                  href={`/blockers/${row.id}`}
+                  className="text-link font-medium underline-offset-4 hover:underline"
+                >
+                  {row.impact?.trim() || "Blocker with no impact written"}
+                </Link>
+                <span className="text-muted-foreground block text-xs">
+                  Raised by {row.raised_by?.name ?? "someone"}
+                </span>
+              </Td>
+              <Td l="On" className="whitespace-nowrap">
+                <BlockerScope row={row} />
+              </Td>
+              <Td l="Status">
+                <StatusChip enumName="blocker_status" value={row.status} />
+              </Td>
+              <Td l="Severity">
+                <StatusChip enumName="severity" value={row.severity} />
+              </Td>
+              <Td l="Owner">
+                {row.owner ? (
+                  row.owner.name
+                ) : (
+                  <span className="text-status-critical font-medium">
+                    No owner
                   </span>
-                </td>
-                <td className="px-3 py-1.5 whitespace-nowrap">
-                  <BlockerScope row={row} />
-                </td>
-                <td className="px-3 py-1.5">
-                  <StatusChip enumName="blocker_status" value={row.status} />
-                </td>
-                <td className="px-3 py-1.5">
-                  <StatusChip enumName="severity" value={row.severity} />
-                </td>
-                <td className="px-3 py-1.5">
-                  {row.owner ? (
-                    row.owner.name
-                  ) : (
-                    <span className="text-status-critical font-medium">
-                      No owner
-                    </span>
-                  )}
-                </td>
-                <td className="px-3 py-1.5 whitespace-nowrap tabular-nums">
-                  {state.ageDays === 0
-                    ? "Today"
-                    : state.ageDays === 1
-                      ? "1 day"
-                      : `${state.ageDays} days`}
-                </td>
-                <td className="px-3 py-1.5 whitespace-nowrap">
-                  {dayText(row.required_by)}
-                </td>
-                <td className="px-3 py-1.5">
-                  <BlockerStateText row={row} today={today} />
-                </td>
-                <td className="px-3 py-1.5">
-                  <BlockerBadges row={row} alerts={alerts} />
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </ScrollRegion>
+                )}
+              </Td>
+              <Td l="Age" className="whitespace-nowrap tabular-nums">
+                {state.ageDays === 0
+                  ? "Today"
+                  : state.ageDays === 1
+                    ? "1 day"
+                    : `${state.ageDays} days`}
+              </Td>
+              <Td l="Needed by" className="whitespace-nowrap">
+                {dayText(row.required_by)}
+              </Td>
+              <Td l="State">
+                <BlockerStateText row={row} today={today} />
+              </Td>
+              <Td>
+                <BlockerBadges row={row} alerts={alerts} />
+              </Td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </Table>
   );
 }

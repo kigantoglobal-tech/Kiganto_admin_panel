@@ -2,9 +2,11 @@ import { Repeat } from "lucide-react";
 import Link from "next/link";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
+import { Page, PageHead } from "@/components/data/Page";
 import { buttonVariants } from "@/components/ui/button";
 import { addDays, istToday } from "@/app/(app)/updates/_lib/dates";
 import { requireMe } from "@/lib/auth/require-me";
+import type { AppRole } from "@/lib/enums";
 import { formatDate } from "@/lib/format";
 import { brandText } from "../_lib/access";
 import { recurrenceText } from "../_lib/recurrence";
@@ -18,6 +20,7 @@ import {
   TEMPLATE_LIMIT,
   type TemplateRow,
 } from "../_lib/templates";
+import { WorkBar } from "./BlockerHandoffNav";
 import { NextDates, SwitchTemplate, TemplateForm } from "./TemplateForm";
 
 const HERE = "/tasks?tab=templates";
@@ -36,27 +39,30 @@ export async function RecurringWork({
   open?: string;
   added?: string;
 }) {
-  await requireMe();
+  const me = await requireMe();
   const work = await loadRecurringWork();
   if (work === null)
     return (
-      <Page>
+      <List role={me.role}>
         <ErrorState description="The recurring work could not be loaded. Try again in a moment." />
-      </Page>
+      </List>
     );
   const mayAdd = work.teams.length > 0;
   const fresh = added ? work.rows.find((row) => row.start.id === added) : null;
   if (open && (mayAdd || work.rows.some((row) => row.writes)))
     return <OneTemplate work={work} open={open} />;
   return (
-    <Page>
-      {mayAdd ? (
-        <div>
+    <List
+      role={me.role}
+      action={
+        mayAdd ? (
           <Link href={`${HERE}&open=new`} className={buttonVariants()}>
             Add recurring work
           </Link>
-        </div>
-      ) : (
+        ) : null
+      }
+    >
+      {mayAdd ? null : (
         <p className="text-muted-foreground text-sm">
           The Team Lead of the department, the Business Head and the Founder set
           this up.
@@ -89,25 +95,29 @@ export async function RecurringWork({
           Only the first {TEMPLATE_LIMIT} are shown.
         </p>
       ) : null}
-    </Page>
+    </List>
   );
 }
 
-function Page({ children }: { children: React.ReactNode }) {
+function List({
+  role,
+  action,
+  children,
+}: {
+  role: AppRole;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-1">
-        <Link href="/tasks" className={LINK}>
-          Back to tasks
-        </Link>
-        <h1 className="text-2xl font-semibold">Recurring work</h1>
-        <p className="text-muted-foreground max-w-prose text-sm">
-          Every night, the tasks of the next 7 days are created from this list.
-          They go to the lead of the department, who can hand them on.
-        </p>
-      </div>
-      {children}
-    </div>
+    <Page>
+      <PageHead
+        above={<WorkBar role={role} current="/tasks?tab=templates" />}
+        title="Recurring work"
+        lede="Every night, the tasks of the next 7 days are created from this list. They go to the lead of the department, who can hand them on."
+        actions={action}
+      />
+      <div className="flex min-w-0 flex-col gap-4">{children}</div>
+    </Page>
   );
 }
 
@@ -200,13 +210,16 @@ async function OneTemplate({
   ]);
   const title = open === "new" ? "Add recurring work" : "Change recurring work";
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-1">
-        <Link href={HERE} className={LINK}>
-          Back to recurring work
-        </Link>
-        <h1 className="text-2xl font-semibold">{title}</h1>
-      </div>
+    <Page>
+      <PageHead
+        above={
+          <Link href={HERE} className={LINK}>
+            Back to recurring work
+          </Link>
+        }
+        title={title}
+        lede="Work that comes back every week or month. Its tasks are created 7 days ahead."
+      />
       {open === "new" ? (
         <TemplateForm
           template={null}
@@ -248,6 +261,6 @@ async function OneTemplate({
           This is not there any more, or it is not yours to change.
         </p>
       )}
-    </div>
+    </Page>
   );
 }

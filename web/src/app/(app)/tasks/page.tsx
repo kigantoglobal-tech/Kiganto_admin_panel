@@ -1,58 +1,91 @@
 import { pillClass } from "@/components/data/pill";
-import { Plus, SquareCheckBig } from "lucide-react";
+import { SquareCheckBig } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
-import { FilterSelect } from "@/components/data/FilterSelect";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { FilterBar } from "@/components/data/FilterBar";
+import { FormCard } from "@/components/data/FormCard";
+import { Page, PageHead } from "@/components/data/Page";
+import { Card } from "@/components/data/Section";
+import { buttonVariants } from "@/components/ui/button";
 import { SavedViews } from "@/components/views/SavedViews";
 import { requireMe } from "@/lib/auth/require-me";
-import { PageRemarksBar } from "@/components/threads/PageRemarksBar";
-import { isUuid } from "@/lib/deeplink";
+import type { AppRole } from "@/lib/enums";
 import { sortOf, sortText } from "@/lib/sort";
-import { BlockerHandoffNav } from "./_components/BlockerHandoffNav";
+import { WorkBar } from "./_components/BlockerHandoffNav";
+import { NewTaskForm } from "./_components/NewTaskForm";
 import { RecurringWork } from "./_components/RecurringWork";
 import { TaskBoard, TaskTable } from "./_components/TaskList";
-import { handoffsAccess, tasksAccess } from "./_lib/access";
+import { TaskOpened } from "./_components/TaskOpened";
+import { tasksAccess } from "./_lib/access";
 import {
   LIST_LIMIT,
+  loadFormOptions,
+  loadProjectOptions,
+  loadSowLines,
+  loadTaskCounts,
   loadTaskFilterOptions,
   loadTaskList,
-  type TaskFilters,
+  loadTaskSearch,
+} from "./_lib/data";
+import {
+  readAddress,
+  TASK_ORDERS,
+  TASK_SHOWS,
+  TASK_SORTS,
+  type TaskAddress,
+  taskAddress,
+  type TaskShow,
   type TaskSort,
   type TaskView,
-} from "./_lib/data";
+} from "./_lib/list";
+import { loadOpenedTask } from "./_lib/opened";
+import { defaultDue } from "./_lib/schema";
 import { loadAlertBadges } from "./_shared/alert-badges";
 
 export const metadata: Metadata = { title: "Tasks · Kiganto OS" };
 
-const VIEWS: readonly {
-  id: TaskView;
-  label: string;
-  empty: string;
-  hint: string;
-}[] = [
-  {
-    id: "mine",
-    label: "My tasks",
-    empty: "No open tasks for you",
-    hint: "Tasks assigned to you show here, nearest due first. Use New task to plan your own work.",
-  },
-  {
-    id: "team",
-    label: "Team tasks",
-    empty: "No open team tasks you can see",
-    hint: "Tasks of the people and brands in your scope show here once they are assigned.",
-  },
-  {
-    id: "review",
-    label: "Review queue",
-    empty: "Nothing is waiting for review",
-    hint: "Submitted tasks you can see show here until someone approves them or asks for changes.",
-  },
+const VIEWS: readonly { id: TaskView; label: string }[] = [
+  { id: "mine", label: "My tasks" },
+  { id: "team", label: "Team tasks" },
 ];
+
+const EMPTY: Readonly<Record<TaskView, Readonly<Record<TaskShow, string>>>> = {
+  mine: {
+    open: "No open tasks for you",
+    overdue: "None of your tasks is overdue",
+    blocked: "None of your tasks is blocked",
+    review: "None of your tasks is waiting for review",
+    done: "None of your tasks is done yet",
+    all: "No tasks for you yet",
+  },
+  team: {
+    open: "No open team tasks you can see",
+    overdue: "No team task you can see is overdue",
+    blocked: "No team task you can see is blocked",
+    review: "Nothing is waiting for review",
+    done: "No team task you can see is done yet",
+    all: "No team tasks you can see yet",
+  },
+};
+
+/** The first half of the line under the title: what this person finds here (P:1161). */
+function scopeLine(role: AppRole): string {
+  if (tasksAccess(role) === "own") return "The tasks given to you.";
+  switch (role) {
+    case "founder":
+    case "business_head":
+      return "Your own tasks, and those of every branch and department.";
+    case "employee":
+      return "Your own tasks, and those of the brands and projects you work on.";
+    case "account_manager":
+      return "Your own tasks, and those of the brands you look after.";
+    default:
+      return "Your own tasks, and those of the departments and brands you look after.";
+  }
+}
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -60,33 +93,13 @@ function one(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
-const SORTS: readonly TaskSort[] = [
-  "key",
-  "title",
-  "status",
-  "due",
-  "priority",
-];
-
-/** The address of this list with one thing changed. */
-function address(
-  now: { view: TaskView; layout: string; finished: boolean } & TaskFilters,
-) {
-  const params = new URLSearchParams({ view: now.view });
-  if (now.layout === "board") params.set("layout", "board");
-  if (now.finished) params.set("finished", "1");
-  if (now.brand) params.set("brand", now.brand);
-  if (now.person) params.set("person", now.person);
-  if (now.sort) params.set("sort", sortText(now.sort));
-  return `/tasks?${params.toString()}`;
-}
-
 /**
- * /tasks (docs/09 §4): my tasks, team tasks, the review queue; table or
- * board, by brand and person, sorted by a column head. Filters live in the URL so every view is shareable (docs/09 §3).
- * Who files tasks (docs/04 §3 W) gets New task (N on every page, docs/09 §3); everyone
- * else sees My tasks only, the tasks assigned to them (decision D9 (a), P1-T14
- * round 2b). RLS decides every row.
+ * /tasks (docs/09 §4, prototype P:1434-1451): my tasks or the team's, a tab
+ * for what stands how, a search, and a table whose rows open in place; or a
+ * board. All of it is in the address, so every view is shareable (docs/09 §3).
+ * Who files tasks (docs/04 §3 W) gets New task; everyone else sees My tasks
+ * only, the tasks assigned to them (decision D9 (a), P1-T14 round 2b). RLS
+ * decides every row.
  */
 export default async function TasksPage({
   searchParams,
@@ -95,44 +108,36 @@ export default async function TasksPage({
 }) {
   const me = await requireMe();
   const access = tasksAccess(me.role);
-  // "own": the tasks assigned to them only (no team view, no review queue).
-  const views = access === "own" ? VIEWS.filter((v) => v.id === "mine") : VIEWS;
-
   const params = await searchParams;
   // Get started "Review handoffs and blockers waiting" (spec ROLE_STEPS): they have pages of their own.
   if (one(params.view) === "blockers") redirect("/blockers");
   // Get started "Set up your department's recurring tasks".
   if (access !== "own" && one(params.tab) === "templates")
     return <RecurringWork open={one(params.open)} added={one(params.added)} />;
-  const view: TaskView = views.some((item) => item.id === one(params.view))
-    ? (one(params.view) as TaskView)
-    : "mine";
-  const layout = one(params.layout) === "board" ? "board" : "table";
-  const finished = one(params.finished) === "1";
-  const current = views.find((item) => item.id === view) ?? views[0];
-  // The empty-state hint fits the reader (QA D14, P1-T14 round 2c).
-  const hint =
-    access === "work"
-      ? current.hint
-      : "Tasks assigned to you show here, nearest due first.";
 
-  const id = (name: string) => {
-    const value = one(params[name]);
-    return isUuid(value) ? value : null;
-  };
-  const filters: TaskFilters = {
-    brand: id("brand"),
-    // My tasks are mine already.
-    person: view === "mine" ? null : id("person"),
-    sort: sortOf(one(params.sort), SORTS),
-  };
-  const filtered = filters.brand !== null || filters.person !== null;
-  const now = { view, layout, finished, ...filters };
-  const href = (change: Partial<typeof now>) => address({ ...now, ...change });
+  const at = readAddress(me.role, (name) => one(params[name]));
+  const { view, show, layout } = at;
+  // A row that is open stays only where it is: every other step closes it.
+  const href = (change: Partial<TaskAddress>) =>
+    taskAddress({ ...at, open: null, ...change });
+  const time = new Date();
 
-  const [rows, options] = await Promise.all([
-    loadTaskList(view, finished, filters),
+  const search = at.q ? await loadTaskSearch(at.q) : null;
+  const unsearched = at.q !== null && search === null;
+  const filters = {
+    brand: at.brand,
+    person: at.person,
+    search: search?.filter ?? null,
+  };
+  const filtered = Boolean(at.brand ?? at.person ?? at.q);
+  const [rows, counts, options, opened, form] = await Promise.all([
+    unsearched ? null : loadTaskList(view, show, filters, at.sort, time),
+    unsearched ? null : loadTaskCounts(view, filters, time),
     loadTaskFilterOptions(view),
+    at.open ? loadOpenedTask(at.open) : null,
+    at.adding
+      ? Promise.all([loadFormOptions(), loadSowLines(), loadProjectOptions()])
+      : null,
   ]);
   const alerts = rows
     ? await loadAlertBadges(
@@ -140,159 +145,245 @@ export default async function TasksPage({
         rows.map((row) => row.id),
       )
     : new Map();
-  const time = new Date();
+  const found = opened?.state === "found" ? opened : null;
+  const inTable =
+    layout === "table" &&
+    Boolean(rows?.some((row) => row.key === found?.task.key));
+  const label = VIEWS.find((item) => item.id === view)?.label ?? "";
+  const caption =
+    show === "open"
+      ? label
+      : `${label}: ${TASK_SHOWS.find((tab) => tab.id === show)?.label}`;
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Tasks</h1>
-        <div className="flex flex-wrap items-center gap-2">
-          <SavedViews page="tasks" />
+    <Page>
+      <PageHead
+        above={<WorkBar role={me.role} current="/tasks" pageKey="tasks" />}
+        title="Tasks"
+        lede={`${scopeLine(me.role)} Every change of status is kept in the task's history, with its time.`}
+      >
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+          {access === "own" ? null : (
+            <nav
+              aria-label="Whose tasks"
+              className="bg-card flex rounded-full border p-0.5"
+            >
+              {VIEWS.map((item) => (
+                <Link
+                  key={item.id}
+                  href={href({ view: item.id })}
+                  aria-current={item.id === view ? "page" : undefined}
+                  className={pillClass(item.id === view)}
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </nav>
+          )}
+          <nav aria-label="Task views" className="flex flex-wrap gap-1">
+            {TASK_SHOWS.map((tab) => (
+              <Link
+                key={tab.id}
+                href={href({ show: tab.id })}
+                aria-current={tab.id === show ? "page" : undefined}
+                className={pillClass(tab.id === show, "gap-1.5")}
+              >
+                {tab.label}{" "}
+                {counts ? (
+                  <span className="text-xs tabular-nums">{counts[tab.id]}</span>
+                ) : null}
+              </Link>
+            ))}
+          </nav>
+        </div>
+      </PageHead>
+
+      <div className="flex min-w-0 flex-col gap-4">
+        <FilterBar
+          action="/tasks"
+          label="Filter the tasks"
+          keep={{
+            view,
+            show: show === "open" ? null : show,
+            layout: layout === "board" ? "board" : null,
+            new: at.adding ? "1" : null,
+            // Without their lists there is no field for them.
+            ...(options ? {} : { brand: at.brand, person: at.person }),
+          }}
+          search={{ label: "Search task, brand or person", value: at.q }}
+          filters={[
+            ...(options
+              ? [
+                  {
+                    name: "brand",
+                    label: "Brand",
+                    all: "All brands",
+                    options: options.brands,
+                    value: at.brand,
+                  },
+                ]
+              : []),
+            ...(options && view === "team"
+              ? [
+                  {
+                    name: "person",
+                    label: "Owner",
+                    all: "Everyone",
+                    options: options.people,
+                    value: at.person,
+                  },
+                ]
+              : []),
+            {
+              name: "sort",
+              label: "Order",
+              all: "Nearest due first",
+              options: TASK_ORDERS,
+              value: at.sort ? sortText(at.sort) : null,
+            },
+          ]}
+          found={
+            rows
+              ? `${rows.length >= LIST_LIMIT ? `${LIST_LIMIT}+` : rows.length} ${rows.length === 1 ? "task" : "tasks"}`
+              : undefined
+          }
+        >
           {access === "work" ? (
             <Link
-              href="/tasks/new"
+              href={href({ adding: !at.adding })}
+              scroll={false}
+              aria-expanded={at.adding}
               className={buttonVariants()}
-              aria-keyshortcuts="N"
             >
-              <Plus aria-hidden="true" />
               New task
             </Link>
           ) : null}
-        </div>
-      </div>
-      <PageRemarksBar pageKey="tasks" />
-      {handoffsAccess(me.role) ? <BlockerHandoffNav current="/tasks" /> : null}
-
-      <nav
-        aria-label="Task views"
-        className="flex flex-wrap items-center gap-2"
-      >
-        {views.map((item) => (
           <Link
-            key={item.id}
-            href={href({ view: item.id })}
-            aria-current={item.id === view ? "page" : undefined}
-            className={pillClass(item.id === view)}
+            href={href({ layout: layout === "board" ? "table" : "board" })}
+            scroll={false}
+            className={buttonVariants({ variant: "outline" })}
           >
-            {item.label}
+            {layout === "board" ? "Show as table" : "Show as board"}
           </Link>
-        ))}
-        {access === "own" ? null : (
-          <Link href="/tasks?tab=templates" className={pillClass()}>
-            Recurring work
-          </Link>
+          <SavedViews page="tasks" />
+        </FilterBar>
+        {options ? null : (
+          <p role="alert" className="text-muted-foreground text-sm">
+            The brands and people to filter by could not be loaded. Reload the
+            page to try again.
+          </p>
         )}
-        <span aria-hidden="true" className="bg-border mx-1 h-5 w-px" />
-        <Link
-          href={href({ layout: layout === "board" ? "table" : "board" })}
-          className={pillClass()}
-        >
-          {layout === "board" ? "Show as table" : "Show as board"}
-        </Link>
-        {view !== "review" ? (
-          <Link href={href({ finished: !finished })} className={pillClass()}>
-            {finished
-              ? "Hide closed and cancelled"
-              : "Show closed and cancelled"}
-          </Link>
+        {search?.cut ? (
+          <p className="text-muted-foreground text-sm">
+            Many brands or people have this in their name, and not all of them
+            are searched. Type more of the name.
+          </p>
         ) : null}
-      </nav>
 
-      {options ? (
-        <form
-          key={address(now)}
-          method="get"
-          action="/tasks"
-          aria-label="Filter the tasks"
-          className="flex flex-wrap items-end gap-3"
-        >
-          <input type="hidden" name="view" value={view} />
-          {layout === "board" ? (
-            <input type="hidden" name="layout" value="board" />
-          ) : null}
-          {finished ? <input type="hidden" name="finished" value="1" /> : null}
-          {filters.sort ? (
-            <input type="hidden" name="sort" value={sortText(filters.sort)} />
-          ) : null}
-          <FilterSelect
-            name="brand"
-            label="Brand"
-            all="All brands"
-            options={options.brands}
-            value={filters.brand}
-          />
-          {view === "mine" ? null : (
-            <FilterSelect
-              name="person"
-              label="Assignee"
-              all="Everyone"
-              options={options.people}
-              value={filters.person}
-            />
-          )}
-          <Button type="submit" variant="outline">
-            Apply filters
-          </Button>
-          {filtered ? (
-            <Link
-              href={href({ brand: null, person: null })}
-              className="text-link text-sm leading-9 underline-offset-4 hover:underline"
-            >
-              Clear filters
-            </Link>
-          ) : null}
-        </form>
-      ) : (
-        <p role="alert" className="text-muted-foreground text-sm">
-          The filters could not be loaded. Reload the page to try again.
-        </p>
-      )}
+        {form ? (
+          <FormCard
+            id="new-task"
+            title="New task"
+            headingLevel={2}
+            lede="Say the action to take, who does it and by when. The task gets its ID when it is saved."
+          >
+            {form[0] ? (
+              <NewTaskForm
+                short
+                cancelHref={href({ adding: false })}
+                options={form[0]}
+                sowLines={form[1]}
+                projects={form[2]}
+                meId={me.person.id}
+                defaultDue={defaultDue(time)}
+                defaultDepartment={me.department?.id ?? null}
+              />
+            ) : (
+              <p role="alert" className="text-sm">
+                The form could not be loaded. Try again in a moment.
+              </p>
+            )}
+          </FormCard>
+        ) : null}
 
-      {rows === null ? (
-        <ErrorState description="The tasks could not be loaded. Nothing that was saved is lost. Try again in a moment." />
-      ) : rows.length === 0 ? (
-        <EmptyState
-          title={filtered ? "No tasks match these filters" : current.empty}
-          icon={SquareCheckBig}
-          action={
-            access === "work" ? (
+        {opened && !found ? (
+          <p
+            role="status"
+            className="bg-card rounded-xl border px-4 py-3 text-sm"
+          >
+            {at.open}{" "}
+            {opened.state === "missing"
+              ? "is not a task that you can see."
+              : "could not be loaded. Try again in a moment."}
+          </p>
+        ) : null}
+        {found && !inTable ? (
+          // Not in this list (any more), for example after its status changed.
+          <Card tight className="py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-muted-foreground text-sm">
+                {found.task.key} is not in the list below as it is now.
+              </p>
               <Link
-                href="/tasks/new"
-                className={buttonVariants({ variant: "outline" })}
+                href={href({})}
+                scroll={false}
+                className={buttonVariants({ variant: "ghost", size: "sm" })}
               >
-                New task
+                Close
               </Link>
-            ) : undefined
-          }
-        >
-          {filtered ? "Clear a filter to see more." : hint}
-        </EmptyState>
-      ) : layout === "board" ? (
-        <TaskBoard
-          rows={rows}
-          alerts={alerts}
-          now={time}
-          caption={current.label}
-        />
-      ) : (
-        <TaskTable
-          rows={rows}
-          alerts={alerts}
-          now={time}
-          caption={current.label}
-          sort={filters.sort}
-          sortHref={(sort) => href({ sort: sortOf(sort, SORTS) })}
-        />
-      )}
-      {rows && rows.length >= LIST_LIMIT ? (
-        <p className="text-muted-foreground text-xs">
-          {filters.sort
-            ? `Only the first ${LIST_LIMIT} tasks in this order are shown.`
-            : finished
-              ? `Only the ${LIST_LIMIT} tasks due last are shown.`
-              : `Only the ${LIST_LIMIT} tasks due first are shown.`}
-        </p>
-      ) : null}
-    </div>
+            </div>
+            <TaskOpened opened={found} now={time} />
+          </Card>
+        ) : null}
+
+        {rows === null ? (
+          <ErrorState description="The tasks could not be loaded. Nothing that was saved is lost. Try again in a moment." />
+        ) : rows.length === 0 ? (
+          <EmptyState
+            title={
+              filtered ? "No tasks match these filters" : EMPTY[view][show]
+            }
+            icon={SquareCheckBig}
+          >
+            {filtered
+              ? "Clear a filter to see more, or look in another tab."
+              : view === "team"
+                ? "Tasks of the people and brands in your scope show here once they are assigned."
+                : access === "work"
+                  ? "Tasks assigned to you show here, nearest due first. Use New task to plan your own work."
+                  : "Tasks assigned to you show here, nearest due first."}
+          </EmptyState>
+        ) : layout === "board" ? (
+          <TaskBoard rows={rows} alerts={alerts} now={time} caption={caption} />
+        ) : (
+          <TaskTable
+            rows={rows}
+            alerts={alerts}
+            now={time}
+            caption={caption}
+            sort={at.sort}
+            sortHref={(sort) =>
+              href({
+                sort: sortOf(sort, Object.keys(TASK_SORTS) as TaskSort[]),
+              })
+            }
+            openHref={(open) => href({ open })}
+            openKey={found?.task.key ?? null}
+            opened={
+              found && inTable ? <TaskOpened opened={found} now={time} /> : null
+            }
+          />
+        )}
+        {rows && rows.length >= LIST_LIMIT ? (
+          <p className="text-muted-foreground text-xs">
+            {at.sort
+              ? `Only the first ${LIST_LIMIT} tasks in this order are shown.`
+              : show === "done" || show === "all"
+                ? `Only the ${LIST_LIMIT} tasks due last are shown.`
+                : `Only the ${LIST_LIMIT} tasks due first are shown.`}
+          </p>
+        ) : null}
+      </div>
+    </Page>
   );
 }

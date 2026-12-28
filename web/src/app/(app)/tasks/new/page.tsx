@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
+import { Page, PageHead } from "@/components/data/Page";
+import { Card } from "@/components/data/Section";
 import { buttonVariants } from "@/components/ui/button";
 import { loadDecision } from "@/app/(app)/decisions/_lib/data";
 import {
@@ -17,15 +19,9 @@ import {
   loadProjectOptions,
   loadSowLines,
 } from "../_lib/data";
-import { isoToIstLocal, OFFICE_CLOSES } from "../_lib/schema";
+import { defaultDue } from "../_lib/schema";
 
 export const metadata: Metadata = { title: "New task · Kiganto OS" };
-
-/** The next day, when the office closes (IST). */
-function defaultDue(now: Date): string {
-  const tomorrow = isoToIstLocal(new Date(now.getTime() + 24 * 60 * 60 * 1000));
-  return `${tomorrow.slice(0, 10)}T${OFFICE_CLOSES}`;
-}
 
 /**
  * /tasks/new (docs/02 F8 "assign"; docs/09 §3 "N" new task). Who may assign
@@ -45,8 +41,11 @@ export default async function NewTaskPage({
   const me = await requireMe();
   if (tasksAccess(me.role) !== "work") {
     return (
-      <div className="flex flex-col gap-6">
-        <h1 className="text-2xl font-semibold">New task</h1>
+      <Page>
+        <PageHead
+          title="New task"
+          lede="A task has one owner and a due time."
+        />
         <NoAccess
           actions={
             <Link href="/" className={buttonVariants({ variant: "outline" })}>
@@ -57,7 +56,7 @@ export default async function NewTaskPage({
           Your role does not file tasks. Your own tasks are in My tasks; ask
           your lead to add one for you.
         </NoAccess>
-      </div>
+      </Page>
     );
   }
   const asked = one((await searchParams)?.decision);
@@ -72,20 +71,19 @@ export default async function NewTaskPage({
       ? decision
       : null;
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <Link
-          href="/tasks"
-          className="text-link text-sm underline-offset-4 hover:underline"
-        >
-          Back to tasks
-        </Link>
-        <h1 className="text-2xl font-semibold">New task</h1>
-        <p className="text-muted-foreground text-sm">
-          Say the action to take and when it is due. The task gets its key when
-          it is saved.
-        </p>
-      </div>
+    <Page>
+      <PageHead
+        above={
+          <Link
+            href="/tasks"
+            className="text-link w-fit text-sm underline-offset-4 hover:underline"
+          >
+            Back to tasks
+          </Link>
+        }
+        title="New task"
+        lede="Say the action to take and when it is due. The task gets its ID when it is saved."
+      />
       {asked && !decided ? (
         <p role="status" className="rounded-lg border px-3 py-2 text-sm">
           That decision is not made yet, or you cannot open it. What you add
@@ -95,25 +93,27 @@ export default async function NewTaskPage({
       {options === null ? (
         <ErrorState description="The form could not be loaded. Try again in a moment." />
       ) : (
-        <NewTaskForm
-          options={options}
-          sowLines={sowLines}
-          projects={projects}
-          decision={
-            decided
-              ? {
-                  id: decided.id,
-                  title: decided.title,
-                  text: (decided.decision ?? "").slice(0, 2000),
-                  brandId: decided.brand?.id ?? null,
-                }
-              : null
-          }
-          meId={me.person.id}
-          defaultDue={defaultDue(new Date())}
-          defaultDepartment={me.department?.id ?? null}
-        />
+        <Card>
+          <NewTaskForm
+            options={options}
+            sowLines={sowLines}
+            projects={projects}
+            decision={
+              decided
+                ? {
+                    id: decided.id,
+                    title: decided.title,
+                    text: (decided.decision ?? "").slice(0, 2000),
+                    brandId: decided.brand?.id ?? null,
+                  }
+                : null
+            }
+            meId={me.person.id}
+            defaultDue={defaultDue(new Date())}
+            defaultDepartment={me.department?.id ?? null}
+          />
+        </Card>
       )}
-    </div>
+    </Page>
   );
 }

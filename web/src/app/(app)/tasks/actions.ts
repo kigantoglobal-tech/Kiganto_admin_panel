@@ -14,6 +14,7 @@ import {
   editFieldsOf,
   type EditFields,
   editTaskSchema,
+  FROM_LIST,
   istLocalToIso,
   moveSchema,
   newTaskSchema,
@@ -96,6 +97,11 @@ export async function createTask(
     return { fields: fieldErrors(parsed.error.issues), values };
   }
   const input = parsed.data;
+  // Filed above the list: back to the list, with the new task open in it.
+  const pageOf = (key: string) =>
+    values[FROM_LIST]
+      ? `/tasks?view=${input.assignee_id === me.person.id ? "mine" : "team"}&open=${encodeURIComponent(key)}`
+      : `/tasks/${encodeURIComponent(key)}`;
   const supabase = await createClient();
   const { data: department, error: departmentError } = await supabase
     .from("departments")
@@ -148,7 +154,7 @@ export async function createTask(
     const same = made.find((other) => sameTask(other, task));
     if (same) {
       revalidatePath("/tasks");
-      redirect(`/tasks/${encodeURIComponent(same.key)}`);
+      redirect(pageOf(same.key));
     }
     // Only the title is the same. The person says which it is, once for each.
     const told = (values[NOT_THESE] ?? "").split(" ");
@@ -183,7 +189,7 @@ export async function createTask(
   }
   revalidatePath("/tasks");
   if (input.decision_id) revalidatePath(`/decisions/${input.decision_id}`);
-  redirect(`/tasks/${encodeURIComponent(data.key)}`);
+  redirect(pageOf(data.key));
 }
 
 const EDITED =

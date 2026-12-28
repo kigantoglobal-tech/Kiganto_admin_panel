@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
+import { Page, PageHead } from "@/components/data/Page";
+import { Card } from "@/components/data/Section";
 import { requireMe } from "@/lib/auth/require-me";
 import {
   one,
@@ -15,6 +17,9 @@ import { loadFormOptions } from "@/app/(app)/tasks/_lib/data";
 
 export const metadata: Metadata = { title: "Raise blocker · Kiganto OS" };
 
+const LEDE =
+  "Say what the work is waiting for. The Team Lead names an owner, a next action and a review date.";
+
 /** /blockers/new: raise a blocker on a task the person can see (?task=<id> preselects it). */
 export default async function NewBlockerPage({
   searchParams,
@@ -24,10 +29,10 @@ export default async function NewBlockerPage({
   const me = await requireMe();
   if (!handoffsAccess(me.role)) {
     return (
-      <div className="flex flex-col gap-6">
-        <h1 className="text-2xl font-semibold">Raise blocker</h1>
+      <Page>
+        <PageHead title="Raise blocker" lede={LEDE} />
         <NoAccess />
-      </div>
+      </Page>
     );
   }
   const params = await searchParams;
@@ -37,20 +42,19 @@ export default async function NewBlockerPage({
     loadFormOptions(),
   ]);
   return (
-    <div className="flex flex-col gap-5">
-      <div>
-        <Link
-          href="/blockers"
-          className="text-link text-sm underline-offset-4 hover:underline"
-        >
-          Back to blockers
-        </Link>
-        <h1 className="mt-1 text-2xl font-semibold">Raise blocker</h1>
-        <p className="text-muted-foreground text-sm">
-          Say what the work is waiting for. The Team Lead names an owner, a next
-          action and a review date.
-        </p>
-      </div>
+    <Page>
+      <PageHead
+        above={
+          <Link
+            href="/blockers"
+            className="text-link w-fit text-sm underline-offset-4 hover:underline"
+          >
+            Back to blockers
+          </Link>
+        }
+        title="Raise blocker"
+        lede={LEDE}
+      />
       {tasks === null || options === null ? (
         <ErrorState description="The form could not be loaded. Try again in a moment." />
       ) : tasks.length === 0 ? (
@@ -58,12 +62,14 @@ export default async function NewBlockerPage({
           There are no open tasks you can see. A blocker is raised on a task.
         </p>
       ) : (
-        <BlockerRaiseForm
-          tasks={tasks}
-          people={options.people}
-          defaultTask={task && UUID.test(task) ? task : null}
-        />
+        <Card>
+          <BlockerRaiseForm
+            tasks={tasks}
+            people={options.people}
+            defaultTask={task && UUID.test(task) ? task : null}
+          />
+        </Card>
       )}
-    </div>
+    </Page>
   );
 }

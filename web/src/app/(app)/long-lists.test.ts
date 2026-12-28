@@ -156,9 +156,9 @@ it("Tasks shows the nearest due first, and with the finished ones not only the o
       assignee_id: me.person.id,
     })),
   });
-  const open = await loadTaskList("mine", false);
+  const open = await loadTaskList("mine", "open");
   expect(open?.map((t) => t.key).slice(0, 2)).toEqual(["KG-00400", "KG-00401"]);
-  const all = await loadTaskList("mine", true);
+  const all = await loadTaskList("mine", "all");
   expect(all).toHaveLength(LIST_LIMIT);
   expect(all?.[0].key).toBe("KG-00500");
   expect(all?.at(-1)?.key).toBe("KG-00699");

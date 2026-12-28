@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Cols } from "@/components/data/Cols";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
+import { Page, PageHead } from "@/components/data/Page";
+import { Card, Section } from "@/components/data/Section";
 import { StatusChip } from "@/components/data/StatusChip";
 import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
@@ -32,8 +35,8 @@ export const metadata: Metadata = { title: "Handoff · Kiganto OS" };
 
 function NotFound() {
   return (
-    <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">Handoff</h1>
+    <Page>
+      <PageHead title="Handoff" lede="Work one department asks of another." />
       <NoAccess
         title="This handoff is not available"
         actions={
@@ -48,7 +51,7 @@ function NotFound() {
         It does not exist, or it is between departments that are not yours. Ask
         your team lead if you need it.
       </NoAccess>
-    </div>
+    </Page>
   );
 }
 
@@ -139,41 +142,51 @@ export default async function HandoffPage({
       : []),
   ];
   return (
-    <div className="flex flex-col gap-5" data-handoff-id={row.id}>
-      <div>
-        <Link
-          href="/handoffs"
-          className="text-link text-sm underline-offset-4 hover:underline"
-        >
-          Back to handoffs
-        </Link>
-        <div className="mt-1 flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-semibold">{handoffLabel(row)}</h1>
+    <Page data-handoff-id={row.id}>
+      <PageHead
+        above={
+          <Link
+            href="/handoffs"
+            className="text-link w-fit text-sm underline-offset-4 hover:underline"
+          >
+            Back to handoffs
+          </Link>
+        }
+        title={handoffLabel(row)}
+        lede={`Asked by ${row.requested_by?.name ?? "someone"}. Next to act: ${state.nextOwner}.`}
+      >
+        <div className="flex flex-wrap items-center gap-2">
           <StatusChip enumName="handoff_status" value={row.status} />
           <HandoffBadges row={row} alerts={alerts} />
         </div>
-      </div>
-      <dl className="grid max-w-2xl grid-cols-[10rem_1fr] gap-x-4 gap-y-2 text-sm">
-        {facts.map(([label, value]) => (
-          <div key={label} className="contents">
-            <dt className="text-muted-foreground">{label}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
-      <section aria-labelledby="handoff-move" className="flex flex-col gap-3">
-        <h2 id="handoff-move" className="text-lg font-semibold">
-          Next step
-        </h2>
-        <HandoffMoveForm id={row.id} status={row.status} start={start} />
-        {row.status === "accepted" && start ? (
-          <HandoffTaskForm
-            id={row.id}
-            start={start}
-            made={row.task_id !== null}
-          />
-        ) : null}
-      </section>
-    </div>
+      </PageHead>
+      <Cols
+        className="gap-9 lg:gap-x-5"
+        main={
+          <Section id="handoff-move" title="Next step">
+            <HandoffMoveForm id={row.id} status={row.status} start={start} />
+            {row.status === "accepted" && start ? (
+              <HandoffTaskForm
+                id={row.id}
+                start={start}
+                made={row.task_id !== null}
+              />
+            ) : null}
+          </Section>
+        }
+        side={
+          <Card>
+            <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+              {facts.map(([label, value]) => (
+                <div key={label} className="contents">
+                  <dt className="text-muted-foreground">{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </Card>
+        }
+      />
+    </Page>
   );
 }

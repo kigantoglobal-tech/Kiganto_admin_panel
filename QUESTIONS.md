@@ -59,6 +59,7 @@ Answer under **Answer:** for each question. A short line is enough. Where a ques
 | Q-46 | Is the prototype the target for design and KPIs? | ✅ answered 28 Dec 2026 | — |
 | Q-47 | Which KPIs does an employee see? | ✅ answered 28 Dec 2026 | — |
 | Q-48 | One total score per person? | ✅ answered 28 Dec 2026 | — |
+| Q-49 | Google Sheets connected live? | ✅ answered 28 Dec 2026 | — |
 
 ---
 
@@ -531,6 +532,12 @@ Second answer (user, 28 Dec 2026), to "Should the Operations Head choose which p
 **Question:** The prototype gives each person one score (30 % work finished, 30 % on time, 20 % daily updates, 20 % quality). G-11 says that unlike metrics are never combined into one score. Should there be one?
 
 **Answer:** Yes (user, 28 Dec 2026), for people only: an exception to G-11. Only the Founder, the Business Head and HR see it. The person does not see their own score, and nobody else does. Everything else in G-11 stays.
+
+### Q-49 Google Sheets, live
+
+**Question:** On 24 December 2026 the user decided "panel only", with no Google Sheets. Is loading CSV files enough, or should Google Sheets be connected live?
+
+**Answer:** Connected live (user, 28 Dec 2026). The team fills in sheets at any time of the day; the panel takes each change in real time, open pages show it, and an issue written in a sheet raises its alert at once, not when somebody uploads a file. This replaces the decision of 24 December (docs/02 F28, Q-42). Entering data in the panel and loading CSV files stay possible.
 
 ---
 

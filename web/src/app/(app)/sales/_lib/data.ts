@@ -43,13 +43,15 @@ export interface PipelineRow {
   lost_at_stage: Stage | null;
   lost_reason: string | null;
   nurture_until: string | null;
+  follow_up_on: string | null;
+  brand_id: string | null;
 }
 
 export const PIPELINE_LIMIT = 500;
 
 const PIPELINE_COLUMNS =
   "id, code, company_name, stage, stage_entered_at, owner_id, account_manager_id, services_interested, " +
-  "expected_monthly_value, next_action, next_action_due_on, lost_at_stage, lost_reason, nurture_until";
+  "expected_monthly_value, next_action, next_action_due_on, lost_at_stage, lost_reason, nurture_until, follow_up_on, brand_id";
 
 export async function loadPipeline(
   show: Show,
@@ -82,7 +84,9 @@ export async function loadPipeline(
   return { rows, names, cut: all.length > PIPELINE_LIMIT };
 }
 
-async function namesOf(ids: readonly (string | null)[]): Promise<Names> {
+/** Names by id. Someone the reader may not see is left out. */
+export async function namesOf(ids: readonly (string | null)[]): Promise<Names> {
+  await requireMe();
   const unique = [...new Set(ids.filter((id): id is string => id !== null))];
   const names: Names = {};
   const db = await createClient();
@@ -164,12 +168,10 @@ export interface Deal extends PipelineRow {
   city: string | null;
   qualification: EnumValue<"qualification"> | null;
   expected_term_months: number | null;
-  follow_up_on: string | null;
   first_contacted_at: string | null;
   won_at: string | null;
   competitor_context: string | null;
   duplicate_of: string | null;
-  brand_id: string | null;
   updated_at: string;
 }
 
@@ -363,7 +365,7 @@ export type DealLoad =
 const DEAL_COLUMNS =
   PIPELINE_COLUMNS +
   ", contact_name, contact_email, contact_phone, source, source_detail, city, qualification, " +
-  "expected_term_months, follow_up_on, first_contacted_at, won_at, competitor_context, duplicate_of, brand_id, updated_at";
+  "expected_term_months, first_contacted_at, won_at, competitor_context, duplicate_of, updated_at";
 
 /** A deal by code with everything its page shows. "missing" covers both "no such deal" and "not yours to see". */
 export async function loadDeal(code: string): Promise<DealLoad> {

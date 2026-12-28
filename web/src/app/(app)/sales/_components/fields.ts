@@ -39,6 +39,34 @@ export function peopleOptions(
   return [{ value: "", label: none }, ...options];
 }
 
+/** One chase of a sent proposal: on the deal, and on /sales beside the ones that wait. */
+export const FOLLOW_UP_FIELDS: FieldSpec[] = [
+  {
+    name: "at",
+    label: "When (IST)",
+    type: "datetime-local",
+    required: true,
+  },
+  {
+    name: "channel",
+    label: "How",
+    type: "select",
+    options: enumOptions("contact_channel"),
+  },
+  {
+    name: "outcome",
+    label: "What the client said",
+    type: "textarea",
+    required: true,
+  },
+  {
+    name: "next_follow_up_on",
+    label: "Follow up again on",
+    type: "date",
+    hint: "Empty means 3 days later.",
+  },
+];
+
 /** The people who take calls and present plans. */
 export const CALLERS: readonly AppRole[] = [
   "founder",
@@ -91,7 +119,7 @@ export function dealFields(
       // Disqualifying needs a reason, so it has its own form (P2-T09).
       hint:
         deal && isLead(deal.stage)
-          ? "To disqualify the lead, use the Lead section above."
+          ? "To disqualify the lead, use the Lead section."
           : undefined,
       options: enumOptions("qualification").filter(
         (option) =>

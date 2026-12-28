@@ -12,9 +12,9 @@ Read [For everyone](everyone.md) first. You see every deal and every brand with 
 
 ## Every week
 
-**3. The pipeline.** **Sales pipeline**, as board or table. Look for deals that stand still and deals without a next step. Write a remark to the owner.
+**3. The pipeline.** **Sales pipeline**: **Proposals waiting for a reply**, **Growth plans**, **Where clients drop**, then **Every opportunity**, as table or board. A click on a row opens it there. Look for deals that stand still and deals without a next step. Write a remark to the owner.
 
-**4. Move a deal.** Open it, **Move deal**. The panel says what is missing. **Lost** needs a reason.
+**4. Move a deal.** Open its row or its page, **Move deal**. The panel says what is missing. **Lost** needs a reason.
 
 ## When it comes
 

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ErrorState } from "@/components/data/ErrorState";
+import { Section } from "@/components/data/Section";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { enumLabel } from "@/lib/enums";
 import { formatDateTime } from "@/lib/format";
@@ -75,7 +76,7 @@ function Lead({
           </span>
         )}
       </div>
-      <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+      <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
         <Detail label="Arrived (IST)">
           {formatDateTime(lead.created_at, { now })}
         </Detail>
@@ -156,14 +157,13 @@ export function RoutingQueue({
   now: Date;
 }) {
   return (
-    <section
+    <Section
       id="routing"
-      aria-labelledby="routing-title"
-      className="flex scroll-mt-20 flex-col gap-3"
+      title="Leads to assign"
+      headingId="routing-title"
+      card={false}
+      className="scroll-mt-20"
     >
-      <h2 id="routing-title" className="text-base font-semibold">
-        Leads to assign
-      </h2>
       {routing === null ? (
         <ErrorState description="The leads could not be loaded. Try again in a moment." />
       ) : (
@@ -179,7 +179,7 @@ export function RoutingQueue({
               Every lead has an owner.
             </p>
           ) : (
-            <ul aria-label="Leads to assign" className="grid gap-3">
+            <ul aria-label="Leads to assign" className="grid grid-cols-1 gap-3">
               {routing.leads.map((lead) => (
                 <Lead
                   key={lead.id}
@@ -193,6 +193,6 @@ export function RoutingQueue({
           )}
         </LeadNotices>
       )}
-    </section>
+    </Section>
   );
 }

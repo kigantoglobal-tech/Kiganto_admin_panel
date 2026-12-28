@@ -1,3 +1,4 @@
+import { Chip } from "@/components/data/Chip";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { StatusChip } from "@/components/data/StatusChip";
@@ -7,16 +8,9 @@ import { cn } from "@/lib/utils";
 import { type BrandTab, isHealthStale, isInternal } from "../_lib/brand";
 import { AnnounceArea } from "./Filled";
 
-const TAG =
-  "bg-card text-muted-foreground inline-flex h-5 shrink-0 items-center rounded-full border px-2 text-xs leading-none font-medium whitespace-nowrap";
-
 /** Kiganto's own brand (docs/02, Q-14). Client brands show nothing. */
 export function InternalTag({ kind }: { kind: string }) {
-  return isInternal(kind) ? (
-    <span className={TAG} data-brand-internal="">
-      Internal
-    </span>
-  ) : null;
+  return isInternal(kind) ? <Chip data-brand-internal="">Internal</Chip> : null;
 }
 
 /** The health colour, and "not reviewed" when the call is over 8 days old or was never made (F7). */
@@ -31,9 +25,7 @@ export function HealthChips({
     <>
       {health ? <StatusChip enumName="health" value={health} /> : null}
       {!health || isHealthStale(updatedAt) ? (
-        <span className={TAG} data-health-stale="">
-          {MISSING_LABEL.notReviewed}
-        </span>
+        <Chip data-health-stale="">{MISSING_LABEL.notReviewed}</Chip>
       ) : null}
     </>
   );
@@ -93,6 +85,7 @@ export function Panel({
     <section
       id={id}
       aria-labelledby={`${id}-heading`}
+      data-section=""
       className="flex flex-col gap-3"
     >
       <h2

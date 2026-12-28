@@ -31,7 +31,7 @@ export async function Departments({ title }: { title: string }) {
     );
   if (!answer.departments) return null;
   return (
-    <HomeSection id="departments" title={title}>
+    <HomeSection id="departments" title={title} card={false}>
       {answer.departments.length === 0 ? (
         <p className="text-muted-foreground text-sm">
           No unit you oversee has a department in use yet.
@@ -45,7 +45,7 @@ export async function Departments({ title }: { title: string }) {
             <li
               key={department.code}
               data-department={department.code}
-              className="flex flex-col gap-3 rounded-lg border p-3"
+              className="bg-card flex flex-col gap-3 rounded-xl border p-4"
             >
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h3 className="min-w-0 text-sm font-semibold wrap-anywhere">

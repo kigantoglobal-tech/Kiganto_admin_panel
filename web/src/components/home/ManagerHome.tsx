@@ -35,7 +35,7 @@ export async function ManagerHome({ ctx }: { ctx: HomeContext }) {
   const teamWork = tasksAccess(role) !== "own";
   const handoffs = handoffsAccess(role);
   return (
-    <div className="flex flex-col gap-4" data-home="manager">
+    <div className="flex flex-col gap-9" data-home="manager">
       {oversees ? (
         <Slot>
           <Departments
@@ -57,7 +57,7 @@ export async function ManagerHome({ ctx }: { ctx: HomeContext }) {
           <TeamWorkSection ctx={ctx} />
         </Slot>
       ) : null}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-x-5 gap-y-9 lg:grid-cols-2">
         <Slot>
           <TeamUpdatesSection ctx={ctx} />
         </Slot>
@@ -73,11 +73,11 @@ export async function ManagerHome({ ctx }: { ctx: HomeContext }) {
           <BlockersSection ctx={ctx} scope="all" />
         </Slot>
       ) : null}
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-x-5 gap-y-9 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Slot>
           <MyTasksSection ctx={ctx} />
         </Slot>
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-9">
           <Slot>
             <MyUpdateSection ctx={ctx} />
           </Slot>

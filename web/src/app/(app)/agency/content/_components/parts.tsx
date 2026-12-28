@@ -128,6 +128,7 @@ export function CalendarGrid({
       className="hidden rounded-xl border md:block"
     >
       <table
+        data-plain=""
         className="w-full table-fixed text-[13px]"
         aria-label={
           range.view === "week" ? "Posts this week" : "Posts this month"

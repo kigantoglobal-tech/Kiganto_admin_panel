@@ -43,12 +43,12 @@ export async function PersonalHome({ ctx }: { ctx: HomeContext }) {
   await requireMe();
   const role = ctx.me.role;
   return (
-    <div className="flex flex-col gap-4" data-home="personal">
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+    <div className="flex flex-col gap-9" data-home="personal">
+      <div className="grid grid-cols-1 gap-x-5 gap-y-9 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Slot>
           <MyTasksSection ctx={ctx} />
         </Slot>
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-9">
           <Slot>
             <MyUpdateSection ctx={ctx} />
           </Slot>
@@ -72,7 +72,7 @@ export async function PersonalHome({ ctx }: { ctx: HomeContext }) {
       ) : null}
       {/* HR, Talent and Finance do not open /blockers or /handoffs (P1-T16). */}
       {handoffsAccess(role) ? (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-x-5 gap-y-9 lg:grid-cols-2">
           <Slot>
             <BlockersSection ctx={ctx} scope="mine" />
           </Slot>

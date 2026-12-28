@@ -49,7 +49,7 @@ This folder is the complete design, plus everything the build agents need to bui
 | `supabase/tests/schema/` 🔒 | 2,325 pgTAP checks that fail if migrations drift from the spec |
 | `.claude/agents/` | architect, db-engineer, backend-engineer, frontend-engineer, integrations-engineer, qa-tester (independent), security-reviewer |
 | `.claude/commands/` | `/build-next`, `/verify`, `/status`, `/spec` |
-| `prototype/index.html` | The clickable v12 prototype (reference only) |
+| `prototype/index.html` | The clickable v12 prototype: the target for design and KPIs |
 | `docs/sources/` | Blueprint and script extracts, links to v1 |
 | `LOG.md` | The build log |
 

@@ -1,3 +1,4 @@
+import { Chip } from "@/components/data/Chip";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { ActionButton } from "../../_components/ActionButton";
@@ -42,21 +43,7 @@ function SowChip({
   const step = sowStep(status);
   const tone = step.tone;
   const label = withdrawn ? "Withdrawn" : step.label;
-  const colour = {
-    ok: "text-status-ok",
-    attention: "text-status-attention",
-    critical: "text-status-critical",
-    info: "text-status-info",
-    neutral: "text-muted-foreground",
-  }[tone];
-  return (
-    <span
-      data-tone={tone}
-      className={`bg-card inline-flex h-5 items-center rounded-full border px-2 text-xs font-medium ${colour}`}
-    >
-      {label}
-    </span>
-  );
+  return <Chip tone={tone}>{label}</Chip>;
 }
 
 function lineValues(line: SowLine): Values {

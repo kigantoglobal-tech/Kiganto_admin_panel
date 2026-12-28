@@ -1,9 +1,9 @@
+import { pillClass } from "@/components/data/pill";
 import Link from "next/link";
 import { ErrorState } from "@/components/data/ErrorState";
 import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { enumLabel } from "@/lib/enums";
 import { formatDateTime } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import type { CallWindow, loadPlannedCalls } from "../_lib/data";
 import { claimCall } from "../actions";
 import { ActionButton } from "./ActionButton";
@@ -41,12 +41,7 @@ export function CallsBoard({
               key={item.id}
               href={hrefFor(item.id)}
               aria-current={item.id === which ? "page" : undefined}
-              className={cn(
-                "h-8 rounded-full border px-3 text-sm leading-8",
-                item.id === which
-                  ? "bg-selected text-link border-transparent font-medium"
-                  : "hover:bg-muted",
-              )}
+              className={pillClass(item.id === which)}
             >
               {item.label}
             </Link>

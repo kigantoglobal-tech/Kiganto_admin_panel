@@ -91,10 +91,11 @@ export function AppShell({
         <main
           id="main"
           tabIndex={-1}
+          data-bleed={fullBleed ? "" : undefined}
           className={
             fullBleed
               ? "flex min-h-0 w-full flex-1 flex-col pb-16 outline-none md:pb-0"
-              : "mx-auto w-full max-w-[1440px] flex-1 px-4 pt-6 pb-24 outline-none md:px-6 md:pb-10"
+              : "mx-auto w-full max-w-[1320px] flex-1 px-[clamp(16px,3vw,40px)] pt-7 pb-24 outline-none md:pb-20"
           }
         >
           {children}

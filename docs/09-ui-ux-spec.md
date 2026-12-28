@@ -1,10 +1,10 @@
 # UI and UX spec
 
-The prototype (`prototype/index.html`) is the reference for layout and wording. Where this spec differs, this spec wins.
+The prototype (`prototype/index.html`) is the **target for design and KPIs** (user decision, 28 Dec 2026). Above it stand `QUESTIONS.md`, `docs/04` (who sees what), the rules in `CLAUDE.md`, and what this spec says on accessibility. Where this spec says nothing, build what the prototype shows.
 
 ## 1. Visual language
 
-- **Style:** quiet and dense, like a CRM console (Salesforce, Zoho): white canvas by day, near-black by night.
+- **Style:** quiet, like the prototype: white cards on a light grey canvas by day, near-black by night. Big titles and big numbers, small grey second lines, colour only in dots and in what is wrong.
   - Neutral greys, one accent (**cobalt**, until brand assets settle Q-22), and status colours used only for status.
   - Day and night themes. The default follows the system; a sun/moon button in the top bar (and on the sign-in page) switches it, and the choice is kept per device.
 - **Theme tokens** (CSS `light-dark()`; the prototype root has the full set):
@@ -13,18 +13,45 @@ The prototype (`prototype/index.html`) is the reference for layout and wording. 
   |---|---|---|---|
   | `--bg` | `#f4f5f8` | `#0a0b0f` | Page canvas |
   | `--s1` | `#ffffff` | `#111318` | Cards, panels, remark and notification windows |
+  | `--s2` / `--s3` / `--s4` | `#f7f8fa` / `#eef0f4` / `#e5e8ee` | `#161920` / `#1c1f28` / `#232733` | A row or tile the pointer is on; chips and the current tab; the track of a bar |
   | `--hl` | `#e3e6ec` | `#252a35` | Borders and dividers |
+  | `--hl2` / `--hl3` | `#d2d7e0` / `#b8bfcb` | `#343a49` / `#464d5f` | Border of a field, a button and under a table head; border of a tile the pointer is on |
   | `--ink` | `#111522` | `#f3f5fa` | Main text |
+  | `--ink2` | `#343b4c` | `#c9cfdc` | Chips, labels of fields, menu |
   | `--sub` | `#5b6375` | `#8f96a6` | Secondary text |
   | `--acc` | `#2451f5` | `#3d61f5` | Accent: primary buttons, focus ring, current page |
+  | `--acch` | `#1b3fd6` | `#4566f2` | A primary button the pointer is on |
   | `--acc2` | `#1a3fd1` | `#8ea8ff` | Accent text and links |
   | `--accs` | `#eaf0ff` | `#172040` | Accent tint: selected rows, current nav item |
   | `--ok` / `--red` / `--orn` / `--yel` / `--blu` | `#137a36` / `#d32535` / `#a8530a` / `#8a6700` / `#0a6fae` | `#2fb457` / `#f06060` / `#f2994a` / `#f2c94c` / `#4eb4fc` | Status only |
+  | `--redt` | `#b3202c` | `#ffb3b3` | Words of the "Critical" chip and of a button that takes away |
   | `--agency` / `--studio` / `--ai` / `--tech` | `#2f5bff` / `#c8365c` / `#b35309` / `#1a7f35` | `#7391ff` / `#ee7090` / `#f2994a` / `#2fb457` | The square of a branch only |
 
   Text on the accent is white. Text colours meet WCAG 2.2 AA (4.5:1) on every surface they sit on (`--bg`, `--s1`, `--s2`, `--s3` and `--accs`) in both themes. Lowest ratios, day / night: main text 15.9 / 14.6, secondary 5.3 / 5.4, tertiary 4.6 / 4.5, accent text 6.9 / 7.0, white on accent 5.9 / 5.0, status colours 4.5 / 5.0. The focus ring (`--acc`) is 3:1 or more on every surface. `web/src/components/layout/theme-contrast.test.ts` measures every pair from `globals.css` and checks this table. Tertiary grey `--ter` is `#656d7c` / `#81899b`. **Branches:** Kiganto Agency cobalt, Kiganto Studio rose, Kiganto AI orange, Kiganto Tech green, as in the prototype, darker by day where its colour was too light. A branch is a 22 px square with its icon in that colour on a 16 % tint, filled when it is the current page (`BranchMark.tsx`): in the menu and on the Founder and Business Head home. Icon and square are 3:1 or more on every surface (lowest: 3.5 on the tint, 4.4 filled), and the name always stands beside it.
-- **Type:** Inter (or the brand font, Q-22) at 14 px for the body and 13 px in tables. Numbers use tabular figures.
-- **Density:** table rows 36 px, sidebar 240 px (collapsible to 56 px), content max-width 1440 px.
+- **Also in the prototype's root:** `--shd` (shadow of a card), `--psh` (of a window), `--ov` and `--scr` (behind a window), `--icp` (how much of its own colour a menu icon keeps: 60 % by day, 100 % at night). Two colours differ from the prototype for contrast: `--red` and `--ter`.
+- **Type:** Inter (or the brand font, Q-22).
+
+  | What | Size |
+  |---|---|
+  | Body | 15 px, line height 1.5 |
+  | Page title (h1) | 28 to 40 px with the width of the screen, 600; the line under it 16 px `--sub`, at most 72 characters wide |
+  | Section title (h2) | 20 px, 600; inside a card 16 px |
+  | h3 | 16 px, 600 |
+  | Number of a figure or KPI tile | 30 px, 600; words instead of a number 16 px |
+  | Tables, buttons | 14 px |
+  | Second lines, field labels, tabs | 13 px |
+  | Column heads, chips, foot of a tile | 12 px |
+  | Fields | 16 px |
+
+  Numbers use tabular figures.
+- **Space:** content at most 1320 px wide, 28 px above, 16 to 40 px at the sides. 22 px under the page head, 36 px between sections, 12 px from a section title to its card.
+- **Cards:** 12 px corners, 20 px padding, a hair of shadow. The title of a section stands **above** the card, not in it. No box in a box: a table or list in a card has no frame of its own.
+- **Tables:** 10 px padding, the first and last cell flush with the card, the head on a line without a background, numbers to the right.
+- **Buttons:** 36 px, small 30 px, 8 px corners. One filled button per place; the others white with a border; what takes away is outlined in red. On touch 44 and 40 px.
+- **Fields:** 40 px, white, 8 px corners.
+- **Chips:** a grey pill with a coloured dot; the word has the same ink in every chip. Only the word "Critical" is a red pill. The health of a brand or project is a dot and its word, without a pill.
+- **Where this is written:** the block `#main` in `web/src/app/globals.css` gives every page these sizes, also over the size classes in the page. `data-plain` on a table or a block keeps it out; the Inbox, windows and the menu are not touched by it.
+- **Density:** sidebar 240 px (collapsible to 56 px).
 - **Status colours:**
   - green: ok or on track;
   - amber: needs attention;
@@ -52,7 +79,8 @@ The prototype (`prototype/index.html`) is the reference for layout and wording. 
   - **Preview:** "Name: last message" on one line (13 px, `--sub`; `--ink` when unread), with the unread count as a pill on `--acc`.
   - **Footer:** the status chip and where the record lives (11.5 px, `--ter`), cut short with an ellipsis, never over the chip.
   - **Open row:** `--accs` with a 3 px accent bar on its left edge.
-- **Filter chips:** 32 px pills with a `--hl2` border and the count in `--ter`. When on: `--accs` background and `--acc2` text.
+- **Tabs and quick filters:** 32 px pills without a border, `--sub`; the current one `--s3` with a `--hl2` border and `--ink` (`pillClass()`). In the Inbox and the Remarks list the filter chips have a `--hl2` border and the count in `--ter`; when on, `--accs` and `--acc2`.
+- **Page head:** every page says under its title, in one line, what it is for.
 - **Empty states** say what will appear and how to add it. A missing update says "Update not submitted", never "0".
 
 ## 2. Layout
@@ -173,11 +201,23 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `AlertPopover` | The same centred window for an alert: title, detail, record, owner, who was told and who is next, timeline, actions (I'm on it, Snooze, Resolve, Hand over, Create task, Comment); 03 §5. `useAlerts().openAlert(id)` opens it; a strip uses `AlertLink`, a record row `AlertBadge` with `alertId` |
 | `NotificationBell` | Pop window in the middle of the screen (440 px, light backdrop) with the latest 20; reason chips; clicking a line swaps the window to the remark, alert or approval itself, with a back arrow to the list. The page underneath does not move |
 | `AlertStrip` | The open alerts of a record on its page, highest first: three, and the rest behind "2 more alerts". On a brand, ad account, task, project, deal, Studio item, post, client report and meeting. Pages that list records have the alert badge on each row and no strip |
-| `DataTable` | No component: tables share a look (36 px rows, a badge column, `ScrollRegion`). `SortHead` sorts by a column head, the order in the URL (tasks, projects); `FilterSelect` is one choice of a filter form; `SavedViews` keeps them. Columns cannot be hidden |
+| `Page`, `PageHead` | The stack of a page (36 px) and its top: title, the line that says what the page is for (required), the main button on the right, the page bar above. One h1 a page |
+| `Figures`, `Figure` | The strip of numbers on top. Each links to the list it counts; red (`critical`) only above 0; null is "Not loaded", `words` says why there is no number (G-10). Compact amounts (₹4.2L) |
+| `Section`, `Card` | A titled part: heading above, at most one small button on the right, then the card. `card={false}` when what is inside brings its own (Table, Figures, CardGrid, EmptyState) |
+| `Table`, `Th`, `Td` | A table in its card. `num` puts a number to the right; `stack` with `l` on every `Td` makes each row a block on a phone |
+| `Chip`, `Dot` | A word in a pill that is no database enum; `StatusChip` for those that are |
+| `Bar`, `BarLine` | A share of the whole; the number always stands beside it in words |
+| `pillClass()` | The look of tabs and quick filters |
+| `Cols`, `CardGrid` | Two columns (3:2 or halves), one below 1024 px; equal cards beside each other, as a list |
+| `FormCard`, `FormGrid` | A form on a card with its title, the fields in up to three columns |
+| `FilterBar` | Search and filters of a list, in the address, working while one types; two or more choices behind "Filters (n)" |
+| `LinkChips`, `PlatformMark` | The links of a brand with the mark of each platform, and "+ name" for the usual ones that are missing |
+| `BarChart`, `StackedBarChart` | Bars from 0 with a gap for a day without a number, and the same numbers in a table. No chart library |
+| `DataTable` | No component of its own: `Table`, or a plain table in a `ScrollRegion`, share one look (§1) with a badge column. `SortHead` sorts by a column head, the order in the URL (tasks, projects); `FilterSelect` is one choice of a filter form; `SavedViews` keeps them. Columns cannot be hidden |
 | `TileSection` | One section of a home (`components/home`): its numbers, each a link to its list, and the first rows of one list. One call (`home_section`), which answers only the tiles of the person's role. A section of a module without data is left out; nothing waiting is said in words; a missing amount or reading is said beside the number, never added as 0. Words and sections per role are in `tiles.ts`, what is counted is in the database |
 | `KpiTile` | Value ("4 of 6" for a count out of a population), period, target, weight, trend sparkline with the change in words, one of on target, below or above target, tracking only; or why there is no number: not measured yet, data incomplete, nothing due, could not be calculated, not shown to you. Several unlike numbers stand side by side. "Can still change until ..." and the earlier role where they apply. Thread badge (anchor `kpi:<code>`). Click → How it is measured, with the way to the KPI's page |
 | `KpiTrend` | Up to 12 periods as one line from 0, the target dashed, a gap where there is no number, a hollow dot for incomplete data; a table of the same numbers beside it. Plain SVG, no chart library |
-| `StatusChip` | One component for every enum, with colour and label from one map |
+| `StatusChip` | One component for every enum, with the colour of the dot and the label from one map |
 | `EmptyState`, `NoAccess`, `ErrorState` | Shared |
 | `FreshnessTag` | "as of HH:MM" with an amber state |
 | `PersonPicker`, `BrandPicker` | Server search, respects RLS |

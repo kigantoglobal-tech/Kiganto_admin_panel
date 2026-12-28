@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -101,6 +101,8 @@ interface Pair {
 /** The squares of the branches (BranchMark.tsx): an icon, not text, and a word always beside it. */
 const BRANCHES = ["agency", "studio", "ai", "tech"] as const;
 const BRANCH_TINT = 0.16;
+const CRITICAL_TINT = 0.13;
+const DESTRUCTIVE_TINT = 0.08;
 
 const PAIRS: readonly Pair[] = [
   { what: "main text", fg: "ink", on: SURFACES, min: 4.5 },
@@ -124,6 +126,14 @@ const PAIRS: readonly Pair[] = [
     on: ["primary"],
     min: 4.5,
   },
+  {
+    what: "text on the accent, pointed at",
+    fg: "primary-foreground",
+    on: ["acch"],
+    min: 4.5,
+  },
+  // components/ui/button.tsx, destructive: red words without a tint of their own.
+  { what: "a button that takes away", fg: "redt", on: SURFACES, min: 4.5 },
   { what: "focus ring", fg: "ring", on: SURFACES, min: 3 },
 ];
 
@@ -142,6 +152,20 @@ function measure(theme: Theme) {
     ratio: contrast(red, over(red, 0.05, rgb(colour(theme, "card")))),
     min: 3,
   });
+  // The word "Critical" on its red pill (components/data/Chip.tsx), and the
+  // button that takes away while the pointer is on it: a red tint over the surface.
+  for (const surface of SURFACES) {
+    const below = rgb(colour(theme, surface));
+    for (const [what, tint] of [
+      ["critical pill", CRITICAL_TINT],
+      ["destructive button, pointed at", DESTRUCTIVE_TINT],
+    ] as const)
+      rows.push({
+        pair: `${what} (--redt) on --${surface}`,
+        ratio: contrast(rgb(colour(theme, "redt")), over(red, tint, below)),
+        min: 4.5,
+      });
+  }
   for (const branch of BRANCHES) {
     const mark = rgb(colour(theme, branch));
     for (const surface of SURFACES) {
@@ -190,7 +214,7 @@ describe("theme contrast (WCAG 2.2 AA)", () => {
     "%s: every text token reaches 4.5:1, and the focus ring and icons 3:1, on every surface",
     (theme) => {
       const rows = measure(theme);
-      expect(rows).toHaveLength(57 + 44);
+      expect(rows).toHaveLength(57 + 6 + 10 + 44);
       const failures = rows
         .filter((row) => row.ratio < row.min)
         .map((row) => `${row.pair}: ${row.ratio.toFixed(2)} < ${row.min}`);
@@ -251,29 +275,18 @@ describe("theme contrast (WCAG 2.2 AA)", () => {
     }
   });
 
-  it("keep the destructive Button variant unused while its tint is under 4.5:1", () => {
-    // components/ui/button.tsx (shadcn) puts red text on a 10 to 30 % red
-    // tint: about 4.4:1 on a card and 4.1:1 on the canvas in day, lower on
-    // hover. Change that variant (and this guard) before the first page uses it.
-    const users: string[] = [];
-    const walk = (dir: string) => {
-      for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        const path = join(dir, entry.name);
-        if (entry.isDirectory()) walk(path);
-        else if (
-          /\.tsx?$/.test(entry.name) &&
-          !entry.name.includes(".test.") &&
-          !path.endsWith(join("components", "ui", "button.tsx")) &&
-          // Any "destructive" string, so a conditional variant (a ? "destructive"
-          // : "outline") is caught too (P1-T14's Cancel button once was not).
-          /["']destructive["']/.test(readFileSync(path, "utf8"))
-        ) {
-          users.push(path.slice(srcDir.length + 1).replaceAll("\\", "/"));
-        }
-      }
-    };
-    walk(srcDir);
-    expect(users).toEqual([]);
-    // Reads every file of src: more than 5 seconds on a busy PC.
-  }, 60_000);
+  it("measures the red pill and the destructive button as they are painted", () => {
+    const chip = readFileSync(join(srcDir, "components/data/Chip.tsx"), "utf8");
+    expect(chip).toContain(
+      `"bg-status-critical/${CRITICAL_TINT * 100} border-status-critical/40 text-status-critical-text"`,
+    );
+    const button = readFileSync(
+      join(srcDir, "components/ui/button.tsx"),
+      "utf8",
+    );
+    expect(button).toContain(
+      `bg-transparent text-status-critical-text hover:bg-destructive/${DESTRUCTIVE_TINT * 100}"`,
+    );
+    expect(css).toContain("--color-status-critical-text: var(--redt);");
+  });
 });

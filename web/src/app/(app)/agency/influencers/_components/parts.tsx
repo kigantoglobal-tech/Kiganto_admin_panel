@@ -1,3 +1,5 @@
+import { Chip } from "@/components/data/Chip";
+import type { Tone } from "@/lib/enums";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { NoAccess } from "@/components/data/NoAccess";
@@ -123,41 +125,24 @@ export function OutLink({
   );
 }
 
-const TONES = {
-  neutral: "text-muted-foreground border-border",
-  info: "text-status-info border-status-info/40",
-  ok: "text-status-ok border-status-ok/40",
-  attention: "text-status-attention border-status-attention/40",
-  critical: "text-status-critical border-status-critical/40",
-} as const;
-
 /** A chip for a status that is text in the database, not an enum: the word is always there. */
 export function TextChip({
   tone,
   wrap = false,
   children,
 }: {
-  tone: keyof typeof TONES;
+  tone: Tone;
   /** Outside a table: a long text takes a second line instead of widening a phone's page. */
   wrap?: boolean;
   children: ReactNode;
 }) {
   return (
-    <span
-      className={cn(
-        "bg-card inline-flex items-center gap-1.5 rounded-full border px-2 text-xs font-medium",
-        wrap
-          ? "min-h-5 max-w-full py-0.5 leading-tight"
-          : "h-5 shrink-0 leading-none whitespace-nowrap",
-        TONES[tone],
-      )}
+    <Chip
+      tone={tone}
+      className={wrap ? "max-w-full shrink whitespace-normal" : undefined}
     >
-      <span
-        aria-hidden="true"
-        className="size-1.5 shrink-0 rounded-full bg-current"
-      />
       <span>{children}</span>
-    </span>
+    </Chip>
   );
 }
 
@@ -173,7 +158,7 @@ export function CampaignChip({ status }: { status: string | null }) {
   );
 }
 
-const RIGHTS_TONE: Readonly<Record<RightsState, keyof typeof TONES>> = {
+const RIGHTS_TONE: Readonly<Record<RightsState, Tone>> = {
   missing: "attention",
   ended: "critical",
   soon: "attention",

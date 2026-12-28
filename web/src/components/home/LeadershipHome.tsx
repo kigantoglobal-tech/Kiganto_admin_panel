@@ -22,7 +22,7 @@ import { UnitGrid } from "./UnitGrid";
 export async function LeadershipHome({ ctx }: { ctx: HomeContext }) {
   await requireMe();
   return (
-    <div className="flex flex-col gap-4" data-home="leadership">
+    <div className="flex flex-col gap-9" data-home="leadership">
       <Slot>
         <UnitGrid ctx={ctx} />
       </Slot>
@@ -35,7 +35,7 @@ export async function LeadershipHome({ ctx }: { ctx: HomeContext }) {
       <Slot>
         <TeamUpdatesSection ctx={ctx} />
       </Slot>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-x-5 gap-y-9 lg:grid-cols-2">
         <Slot>
           <MyAlertsSection ctx={ctx} />
         </Slot>

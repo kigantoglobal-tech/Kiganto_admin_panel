@@ -1,3 +1,4 @@
+import { Chip } from "@/components/data/Chip";
 import { PackageCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { EmptyState } from "@/components/data/EmptyState";
@@ -6,7 +7,7 @@ import { NoAccess } from "@/components/data/NoAccess";
 import { keyId } from "@/components/threads/model";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { requireMe } from "@/lib/auth/require-me";
-import type { EnumValue, Tone } from "@/lib/enums";
+import type { EnumValue } from "@/lib/enums";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { AlertBadge } from "../../../tasks/_shared/AlertBadge";
@@ -173,11 +174,6 @@ function monthSummary(rows: DeliverableRow[]): string {
   return short ? `${lines}, ${short} short` : lines;
 }
 
-const TONE: Partial<Record<Tone, string>> = {
-  ok: "text-status-ok border-status-ok/40",
-  attention: "text-status-attention border-status-attention/40",
-};
-
 function Line({
   brand,
   row,
@@ -227,15 +223,9 @@ function Line({
           {row.deliverable}
         </Name>
         {status ? (
-          <span
-            data-line-status=""
-            className={cn(
-              "bg-card inline-flex h-5 shrink-0 items-center rounded-full border px-2 text-xs leading-none font-medium",
-              TONE[status.tone],
-            )}
-          >
+          <Chip data-line-status="" tone={status.tone}>
             {status.text}
-          </span>
+          </Chip>
         ) : null}
         <AlertBadge label={row.deliverable} count={load.alerts.get(row.id)} />
         {first ? (

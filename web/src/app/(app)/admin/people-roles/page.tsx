@@ -1,3 +1,4 @@
+import { pillClass } from "@/components/data/pill";
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
@@ -147,11 +148,7 @@ function Views({
           key={key}
           href={href}
           aria-current={key === now ? "page" : undefined}
-          className={`focus-visible:ring-ring/50 rounded-full border px-3 py-1.5 text-sm outline-none focus-visible:ring-3 ${
-            key === now
-              ? "bg-selected text-link border-transparent font-medium"
-              : "hover:bg-muted"
-          }`}
+          className={pillClass(key === now)}
         >
           {label}
         </Link>

@@ -1,3 +1,4 @@
+import { pillClass } from "@/components/data/pill";
 import { Plus, Target } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -8,7 +9,6 @@ import { buttonVariants } from "@/components/ui/button";
 import { PageRemarksBar } from "@/components/threads/PageRemarksBar";
 import { SavedViews } from "@/components/views/SavedViews";
 import { requireMe } from "@/lib/auth/require-me";
-import { cn } from "@/lib/utils";
 import { loadAlertBadges } from "../tasks/_shared/alert-badges";
 import { CallsBoard } from "./_components/CallsBoard";
 import { PipelineBoard, PipelineTable } from "./_components/Pipeline";
@@ -137,27 +137,16 @@ export default async function SalesPage({
                 key={item.id}
                 href={href({ show: item.id })}
                 aria-current={item.id === current.id ? "page" : undefined}
-                className={cn(
-                  "h-8 rounded-full border px-3 text-sm leading-8",
-                  item.id === current.id
-                    ? "bg-selected text-link border-transparent font-medium"
-                    : "hover:bg-muted",
-                )}
+                className={pillClass(item.id === current.id)}
               >
                 {item.label}
               </Link>
             ))}
-            <Link
-              href={href({ mine: !mine })}
-              className="hover:bg-muted h-8 rounded-full border px-3 text-sm leading-8"
-            >
+            <Link href={href({ mine: !mine })} className={pillClass()}>
               {mine ? "Show everyone's deals" : "Show only my deals"}
             </Link>
             {current.id === "lost" || current.id === "nurture" ? null : (
-              <Link
-                href={href({ table: !table })}
-                className="hover:bg-muted h-8 rounded-full border px-3 text-sm leading-8"
-              >
+              <Link href={href({ table: !table })} className={pillClass()}>
                 {table ? "Show as board" : "Show as table"}
               </Link>
             )}

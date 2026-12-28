@@ -1,3 +1,4 @@
+import { Chip } from "@/components/data/Chip";
 import { ExternalLink, Swords } from "lucide-react";
 import type { ReactNode } from "react";
 import { EmptyState } from "@/components/data/EmptyState";
@@ -410,14 +411,11 @@ function RecommendationItem({
         <p className="min-w-0 flex-1 basis-40 break-words whitespace-pre-line">
           {row.text}
         </p>
-        <span
-          className={cn(
-            "bg-card inline-flex h-5 shrink-0 items-center rounded-full border px-2 text-xs leading-none font-medium",
-            isClosed(row.status) && "text-muted-foreground",
-          )}
+        <Chip
+          className={isClosed(row.status) ? "text-muted-foreground" : undefined}
         >
           {RECOMMENDATION_STATUS[row.status]}
-        </span>
+        </Chip>
         <ThreadBadge
           recordType="brand"
           recordId={brand.id}

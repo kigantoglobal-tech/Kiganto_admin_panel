@@ -1,3 +1,4 @@
+import { pillClass } from "@/components/data/pill";
 import { CalendarDays, ChevronLeft, ChevronRight, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -11,7 +12,6 @@ import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
 import { isUuid } from "@/lib/deeplink";
 import { formatDate, formatDateTime, MISSING_LABEL } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import { DailyUpdateForm } from "./_components/DailyUpdateForm";
 import { TeamBoard, updateLabel } from "./_components/TeamBoard";
 import { UpdateView } from "./_components/UpdateView";
@@ -47,9 +47,6 @@ const VIEW_LABELS: Readonly<Record<UpdatesView, string>> = {
   team: "Team",
   status: "Submitted or missing",
 };
-
-const TAB =
-  "h-8 rounded-full border px-3 text-sm leading-8 focus-visible:ring-3 focus-visible:ring-ring/50 outline-none";
 
 /**
  * /updates (docs/09 §4, docs/02 F10): my daily update, the team view
@@ -124,12 +121,7 @@ export default async function UpdatesPage({
               key={item}
               href={`/updates?view=${item}`}
               aria-current={item === view ? "page" : undefined}
-              className={cn(
-                TAB,
-                item === view
-                  ? "bg-selected text-link border-transparent font-medium"
-                  : "hover:bg-muted",
-              )}
+              className={pillClass(item === view)}
             >
               {VIEW_LABELS[item]}
             </Link>

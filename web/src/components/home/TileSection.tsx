@@ -126,7 +126,12 @@ export async function TileSection({
   const plain = answered.filter(({ tile }) => !wordsOf(tile).keys);
   if (answered.length === 0 || (total === 0 && words.onlyWhenSome)) return null;
   return (
-    <HomeSection id={id} title={words.title} description={words.description}>
+    <HomeSection
+      id={id}
+      title={words.title}
+      description={words.description}
+      card={false}
+    >
       {total === 0 ? (
         <p className="text-muted-foreground text-sm" data-empty={id}>
           {words.empty}

@@ -1,3 +1,4 @@
+import { pillClass } from "@/components/data/pill";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ErrorState } from "@/components/data/ErrorState";
@@ -6,7 +7,6 @@ import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
 import { APP_ROLES, type AppRole, roleLabel } from "@/lib/enums";
 import { createClient } from "@/lib/supabase/server";
-import { cn } from "@/lib/utils";
 import { RoleProfileEditor } from "./_components/RoleProfileEditor";
 import { ROLE_PROFILE_COLUMNS, roleProfilesAccess } from "./_lib/profile";
 
@@ -82,12 +82,7 @@ export default async function RoleProfilesPage({
             key={item}
             href={`/admin/role-profiles?role=${item}`}
             aria-current={item === role ? "page" : undefined}
-            className={cn(
-              "rounded-full border px-3 py-1 text-sm",
-              item === role
-                ? "bg-primary text-primary-foreground border-primary"
-                : "hover:bg-muted",
-            )}
+            className={pillClass(item === role)}
           >
             {roleLabel(item)}
           </Link>

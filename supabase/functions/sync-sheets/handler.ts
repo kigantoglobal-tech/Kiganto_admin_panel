@@ -39,6 +39,8 @@ export const CHUNK = 200;
 export const PREVIEW_ROWS = 20;
 const PAUSE_MS = 4_000;
 const CLAIM = 1;
+/** Kinds that say who leads or manages: all their rows are named before the take-over. */
+const NAMED = new Set(["people", "departments", "business_units"]);
 
 export interface TabJob {
   id: string;
@@ -311,7 +313,7 @@ async function oneTab(
       checked: out.length,
       ok: out.filter((r) => r.status === "saved").length,
       problems: out.filter((r) => r.status !== "saved").map((r) => ({ row: r.n, status: r.status, text: r.text })),
-    }, header, tab.kind === "people" ? all : null);
+    }, header, NAMED.has(tab.kind) ? all : null);
     return true;
   }
 

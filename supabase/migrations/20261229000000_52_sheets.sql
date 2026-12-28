@@ -685,6 +685,12 @@ create function private.leading_roles() returns text[]
   select '{founder,business_head,digital_marketing_head,operations_head,sales_head,hr,finance,portal_admin}'::text[];
 $$;
 
+-- The heading of a kind that says who leads or manages.
+create function private.sheet_boss(p_kind text) returns text
+  language sql immutable set search_path = public, pg_temp as $$
+  select case p_kind when 'people' then 'manager_work_email' when 'departments' then 'lead_person_work_email' when 'business_units' then 'head_person_work_email' end;
+$$;
+
 -- An error of the database in the words of the import (public.import_rows has the same cases): the heading, then what is wrong.
 create function private.sheet_says(p_kind text, p_state text, p_message text, p_column text, p_constraint text, p_cols jsonb) returns text
   language plpgsql stable security definer set search_path = public, pg_temp as $$
@@ -806,6 +812,8 @@ declare
   v_me text;
   v_first boolean;
   v_quiet boolean;
+  v_late text;  -- the team is saved, and its lead is not here yet
+  v_boss int; v_boss_ok boolean;  -- the column that says who leads or manages, and whether this row may fill it
   a_text jsonb[] := '{}'; a_raw jsonb[] := '{}'; a_secret text[] := '{}'; a_key text[] := '{}';
   v_moved jsonb; v_hold boolean := false; v_how text; v_ask uuid; v_answer text;
   v_heads jsonb := '{}';     -- column -> heading, for messages
@@ -896,8 +904,15 @@ begin
       select x.* into r from public.sheet_rows x where x.tab_id = p_tab and x.row_key = v_key;
     end if;
     -- A row that waited during the take-over still belongs to it, as long as nobody changed it.
-    v_quiet := v_first or (r.from_start and r.record_id is null and r.seen_hash = v_item ->> 'hash');
+    v_quiet := v_first or (r.from_start and (r.record_id is null or r.status = 'waiting') and r.seen_hash = v_item ->> 'hash');
     v_quiet := coalesce(v_quiet, false);
+    -- Who leads a team or a branch, and who somebody reports to: filled by the take-over of the Founder or the Business Head,
+    -- as it was shown and confirmed; afterwards only in the panel.
+    v_boss := array_position(a_head, private.sheet_boss(v_kind));
+    v_boss_ok := v_boss is not null and v_quiet and t ->> 'role' in ('founder', 'business_head')
+      and exists (select 1 from jsonb_array_elements(case jsonb_typeof(t -> 'leaders') when 'array' then t -> 'leaders' else '[]' end) l
+                  where l ->> 'role' = case v_kind when 'people' then 'manager' else 'lead' end
+                    and l ->> 'email' = lower(btrim(v_text ->> a_head[v_boss])) and l ->> 'of' = lower(btrim(v_text ->> case v_kind when 'people' then 'work_email' else 'code' end)));
     perform set_config('kiganto.quiet', case when v_quiet then 'on' else '' end, true);
     perform set_config('kiganto.import_sheet',
       case when v_quiet or v_kind in ('contracts', 'contract_services', 'sows', 'sow_items', 'invoices') then v_kind else '' end, true);
@@ -923,7 +938,7 @@ begin
     v_status := 'saved'; v_message := null; v_set := '{}'; v_owed := '{}'; v_kept := '{}'; v_id := r.record_id; v_new := false;
     v_blank := '{}'; v_bad := '{}'; v_wait := '{}'; v_rec := '{}'; v_later := '{}'; v_cur := null;
     v_was := coalesce(r.cells, '{}');
-    v_ask := null; v_answer := case when r.seen = v_text then r.answer end;
+    v_late := null; v_ask := null; v_answer := case when r.seen = v_text then r.answer end;
     v_changed := '{}'; v_val := array_fill(null::jsonb, array[greatest(v_n, 1)]);
     for i in 1 .. v_n loop
       v_changed := v_changed || (a_part[i] <> 'shown' and (v_id is null or (v_text ->> a_head[i]) is distinct from (v_was ->> a_head[i])));
@@ -954,7 +969,11 @@ begin
                            else private.import_cell(v_text ->> a_head[i], a_typ[i], a_typmod[i], a_kind[i] = 'money') end;
         exception when others then
           v_word := replace(replace(sqlerrm, ', type the number again and save', ' and type the number again'), ' and save the file as CSV UTF-8', '');
-          if v_word ~ '^no value yet' or (a_rtab[i] is not null or a_kind[i] = 'scope') and v_word ~ '^(no |nothing has|is not one of the codes)' then
+          if i = v_boss and v_boss_ok and v_kind <> 'people' and v_word ~ '^no person' then
+            -- The lead belongs to the team and the team has a lead: the team comes first, or both would wait for ever.
+            v_late := a_head[i] || ': ' || v_word || '. The rest of the row is saved';
+            v_changed[i] := false;
+          elsif v_word ~ '^no value yet' or (a_rtab[i] is not null or a_kind[i] = 'scope') and v_word ~ '^(no |nothing has|is not one of the codes)' then
             v_wait := v_wait || (a_head[i] || ': ' || v_word);
           else
             v_bad := v_bad || (a_head[i] || ': ' || v_word);
@@ -1018,6 +1037,10 @@ begin
                                             else 'this role is given in the panel only, under People or Access mapping' end];
             raise exception using errcode = 'KS001';
           end if;
+          if v_kind in ('departments', 'business_units') and not p_dry and v_rec ->> a_col[v_boss] is not null and not v_boss_ok then
+            v_bad := array[a_head[v_boss] || ': who leads a team or a branch is set in the panel' || case when v_quiet then ', unless the Founder or the Business Head confirmed it at the take-over' else ' only' end || '. Empty this cell, then the row is saved'];
+            raise exception using errcode = 'KS001';
+          end if;
           select private.import_say(e ->> 'message') into v_word from jsonb_array_elements(private.import_row_problems(v_kind, (v_item ->> 'n')::int, a_head, v_rec)) e limit 1;
           if v_word is not null then
             v_bad := array[v_word];
@@ -1059,6 +1082,11 @@ begin
         elsif v_kind = 'people' and a_col[i] in ('role', 'work_email') then
           v_bad := array[case a_col[i] when 'role' then 'role: a role is changed in the panel only, under Access mapping; put back ' || (v_cur ->> 'role')
                                        else 'work_email: the address somebody signs in with is changed in the panel only, under People; put back ' || (v_cur ->> 'work_email') end];
+          raise exception using errcode = 'KS001';
+        elsif i = v_boss and not p_dry and not (v_boss_ok and jsonb_typeof(coalesce(v_cur -> a_col[i], 'null')) = 'null') then
+          v_word := private.sheet_show(v_cur -> a_col[i], a_kind[i], a_typ[i], a_rtab[i], a_rkey[i], a_rcol[i]);
+          v_bad := array[a_head[i] || ': ' || case v_kind when 'people' then 'who somebody reports to' else 'who leads a team or a branch' end || ' is changed in the panel only; '
+                         || coalesce('put back ' || v_word, 'empty this cell')];
           raise exception using errcode = 'KS001';
         elsif a_part[i] = 'plain' then
           v_rec := v_rec || jsonb_build_object(a_col[i], v_val[i]);
@@ -1132,15 +1160,20 @@ begin
         v_message := concat_ws('. ', v_message, 'Kept what the panel has for ' || array_to_string(v_kept, ', ') || ', which was changed there too');
       end if;
     end if;
-    if r.id is not null and r.status = v_status and v_status = 'saved' and v_set = '{}' and not (true = any (v_changed)) then
+    if r.id is not null and r.status = v_status and v_status = 'saved' and v_late is null and v_set = '{}' and not (true = any (v_changed)) then
       -- Nothing new (our own writing, read back).
       update public.sheet_rows x set seen_hash = v_item ->> 'hash', seen = v_text, row_no = (v_item ->> 'n')::int, held = false where x.id = r.id;
       continue;
     end if;
+    if v_late is not null and v_status = 'saved' then
+      v_status := 'waiting'; v_message := v_late;
+    else
+      v_late := null;
+    end if;
     insert into public.sheet_rows as x (tab_id, row_key, row_no, record_id, status, message, since, saved_at, cells, seen, seen_hash, panel, panel_at, owed, from_start, same_as, answer)
     values (p_tab, v_key, (v_item ->> 'n')::int, v_id, v_status, v_message, case when v_status <> 'saved' then now() end,
-            case when v_status = 'saved' then now() end, case when v_id is not null and v_status in ('saved', 'incomplete') then v_text end, v_text,
-            v_item ->> 'hash', v_panel, now(), nullif(v_owed, '{}'), v_quiet and v_id is null, v_ask, v_answer)
+            case when v_status = 'saved' then now() end, case when v_late is not null then v_text - a_head[v_boss] when v_id is not null and v_status in ('saved', 'incomplete') then v_text end, v_text,
+            v_item ->> 'hash', v_panel, now(), nullif(v_owed, '{}'), v_quiet and (v_id is null or v_late is not null), v_ask, v_answer)
     on conflict (tab_id, row_key) do update set
       row_no = excluded.row_no, record_id = excluded.record_id, status = excluded.status, message = excluded.message, gone_at = null, from_start = excluded.from_start, held = false, same_as = excluded.same_as, answer = excluded.answer,
       since = case when excluded.status = 'saved' then null when x.status = excluded.status then coalesce(x.since, now()) else now() end,
@@ -1148,7 +1181,7 @@ begin
       cells = coalesce(excluded.cells, x.cells), panel = case when excluded.cells is not null then excluded.panel else x.panel end,
       panel_at = case when excluded.cells is not null then now() else x.panel_at end,
       owed = case when excluded.cells is not null then excluded.owed else x.owed end, updated_at = now();
-    if v_status = 'saved' then
+    if v_status = 'saved' or (v_late is not null and r.record_id is null) then
       v_saved := v_saved + 1;
     end if;
     -- A row that says the same as before keeps its words.
@@ -1274,11 +1307,11 @@ begin
     select coalesce(jsonb_object_agg(a.n, b.row_key), '{}') from a join b on b.seen = a.text and b.place = a.place);
 end $$;
 
-revoke all on function private.sheet_current(regclass, text, uuid), private.sheet_find(uuid, regclass, text, jsonb), private.leading_roles(),
+revoke all on function private.sheet_current(regclass, text, uuid), private.sheet_find(uuid, regclass, text, jsonb), private.leading_roles(), private.sheet_boss(text),
   private.sheet_says(text, text, text, text, text, jsonb), private.sheet_time(timestamptz),
   private.sheet_state_text(public.sheet_row_status, text, timestamptz),
   private.sheet_may_show(text, text, public.app_role), private.sheet_tab_for(uuid, boolean), private.sheet_type(text, regtype) from public, anon, authenticated;
-grant execute on function private.sheet_current(regclass, text, uuid), private.sheet_find(uuid, regclass, text, jsonb), private.leading_roles(),
+grant execute on function private.sheet_current(regclass, text, uuid), private.sheet_find(uuid, regclass, text, jsonb), private.leading_roles(), private.sheet_boss(text),
   private.sheet_says(text, text, text, text, text, jsonb), private.sheet_time(timestamptz),
   private.sheet_state_text(public.sheet_row_status, text, timestamptz),
   private.sheet_may_show(text, text, public.app_role), private.sheet_tab_for(uuid, boolean), private.sheet_type(text, regtype) to service_role;
@@ -1639,14 +1672,15 @@ begin
 end $$;
 
 -- After a check: what the first rows said.
--- For people, every row is looked at, not only the first: whoever would come in with a leading role is named, and only
--- those can be confirmed.
+-- For people, teams and branches every row is looked at, not only the first: whoever would come in with a leading role, lead a
+-- team or a branch, or manage somebody is named, and only those can be confirmed.
 create function public.sheet_tab_checked(p_tab uuid, p_preview jsonb, p_header text[] default null, p_rows jsonb default null) returns void
   language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
   v_leaders jsonb := '[]';
+  v_kind text := (select b.kind from public.sheet_tabs b where b.id = p_tab);
 begin
-  if (select b.kind from public.sheet_tabs b where b.id = p_tab) = 'people' then
+  if v_kind = 'people' then
     select coalesce(jsonb_agg(jsonb_build_object('row', z.n, 'email', z.mail, 'name', z.name, 'role', z.role) order by z.n), '[]') into v_leaders
     from (select (e ->> 'n')::int as n, max(lower(x.v)) filter (where c.header = 'work_email') as mail, max(x.v) filter (where c.header = 'full_name') as name,
                  max(lower(regexp_replace(x.v, '[\s_-]+', '_', 'g'))) filter (where c.header = 'role') as role
@@ -1654,6 +1688,19 @@ begin
           cross join lateral (select private.sheet_cell(e -> 'v' -> (c.ord - 1), c.typ, c.col) as v) x
           where c.header in ('work_email', 'full_name', 'role') and c.problem is null group by 1) z
     where z.role = any (private.leading_roles()) and not exists (select 1 from public.people p where p.work_email = z.mail::extensions.citext);
+  end if;
+  -- (What the panel has already stays as it is, so it is not listed.)
+  if private.sheet_boss(v_kind) is not null then
+    select v_leaders || coalesce(jsonb_agg(jsonb_build_object('row', z.n, 'email', z.boss, 'name', null, 'role', case v_kind when 'people' then 'manager' else 'lead' end, 'of', z.own) order by z.n), '[]') into v_leaders
+    from (select (e ->> 'n')::int as n, max(lower(btrim(x.v))) filter (where c.header = private.sheet_boss(v_kind)) as boss,
+                 max(lower(btrim(x.v))) filter (where c.header <> private.sheet_boss(v_kind)) as own
+          from jsonb_array_elements(p_rows) e cross join private.sheet_columns(v_kind, p_header) c
+          cross join lateral (select private.sheet_cell(e -> 'v' -> (c.ord - 1), c.typ, c.col) as v) x
+          where c.header in (private.sheet_boss(v_kind), case v_kind when 'people' then 'work_email' else 'code' end) and c.problem is null group by 1) z
+    where z.boss is not null and z.own is not null
+      and not exists (select 1 from public.people p where v_kind = 'people' and p.work_email = z.own::extensions.citext and p.manager_id is not null)
+      and not exists (select 1 from public.departments d where v_kind = 'departments' and lower(d.code) = z.own and d.lead_person_id is not null)
+      and not exists (select 1 from public.business_units u where v_kind = 'business_units' and lower(u.code) = z.own and u.head_person_id is not null);
   end if;
   update public.sheet_tabs b
   set status = 'ready', preview = p_preview || jsonb_build_object('leaders', v_leaders, 'leaders_key', md5(v_leaders::text)), updated_at = now()
@@ -1881,7 +1928,7 @@ begin
     raise exception using errcode = '55000', message = v_wrong;
   end if;
   if jsonb_array_length(coalesce(b.preview -> 'leaders', '[]')) > 0 and p_leaders is distinct from b.preview ->> 'leaders_key' then
-    raise exception using errcode = '55000', message = 'Some people in this sheet would get a leading role. Look at the list and confirm it first.';
+    raise exception using errcode = '55000', message = 'Some people in this sheet would get a leading role, or lead or manage others. Look at the list and confirm it first.';
   end if;
   update public.sheet_tabs x
   -- Taken over before: it goes on where it was, and its messages are sent.

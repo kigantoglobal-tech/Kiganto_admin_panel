@@ -67,15 +67,15 @@ Rows are not split by a file: a colleague who opens the daily file reads all its
 | L-1 | a first take-over of more than 50 rows counts as loading. A smaller one does not: it would have held back every live alert |
 | B-2 | `20261229023000_53_email_address_check.sql`: an event counts only for the address the person has now |
 
-**Still possible through a live sheet:** whoever edits a tab that acts for the Founder or the Business Head can change leads of teams and branches and the managers of people. S-4 does not name these. The setup file is for those two only.
+**Leads and managers** (decided afterwards). Who leads a team or branch, and who somebody reports to, is filled only by the first take-over of the Founder or the Business Head, listed on the page and confirmed; afterwards only in the panel, and the row says so. Somebody new still comes in with their manager, because a person cannot be added without one. Tests: the end of `sheets/03_review`.
 
 **Results after the changes**
 
 ```
-fresh database, 205 migrations, affected files: schema/00 2955, schema/03 44, sheets 133 + 53 + 85, delivery/10 61, imports 102 + 108 + 44,
+fresh database, 205 migrations, affected files: schema/00 2955, schema/03 44, sheets 133 + 53 + 106, delivery/10 61, imports 102 + 108 + 44,
   triggers/t07 10, threads/08 15, alerts/03 13, alerts/15 55, rls/45 93, rls/90 59: all pass
 functions (Node shim): sync-sheets 24/24, sheets-webhook 3/3, import 46/46; strict tsc clean
-web: the page 19/19, typecheck, lint and format clean
+web: the page 20/20, typecheck, lint and format clean
 mutants 4 of 4 caught (moved cells written, lost turn goes on, money guessed, roles not confirmed)
 two database sessions with the same row at the same moment: one record
 the headings of Kiganto-daily.xlsx, the function and the real test database with the made-up Google: paste, check, take over, a typed issue and its

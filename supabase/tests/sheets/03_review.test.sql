@@ -1,7 +1,7 @@
 -- P5 sheets: what the independent review of 28 December 2026 tried (orchestration/reports/P5-SHEETS-review.md). Each of these
 -- went wrong before. The function sync-sheets is played by calling what it calls, as the service role; rolled back.
 begin;
-select plan(85);
+select plan(106);
 update public.people set auth_user_id = id where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create function pg_temp.p(n int) returns uuid language sql immutable as $$ select ('a0000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid; $$;
 -- One statement as person n, kept: 'ok', its value, or its message.
@@ -134,7 +134,7 @@ insert into pg_temp.tabs values ('staff', 'be000000-0000-4000-8000-000000000001'
 select pg_temp.run($$select public.sheet_tab_checked('be000000-0000-4000-8000-000000000001', '{"rows": 40, "checked": 20, "ok": 20, "problems": []}', '{work_email,full_name,role,unit_code}',
   '[{"n": 2, "v": ["plain@kigantoglobal.test", "Plain Person", "employee", "agency"]}, {"n": 35, "v": ["Shown.Hr@kigantoglobal.test", "Shown Hr", "HR", "shared"]}]')$$);
 select is((select preview -> 'leaders' from public.sheet_tabs where id = 'be000000-0000-4000-8000-000000000001'), '[{"row": 35, "role": "hr", "name": "Shown Hr", "email": "shown.hr@kigantoglobal.test"}]'::jsonb, 'whoever would get a leading role is named, also below the first 20 rows');
-select matches(pg_temp.act(1, $$select public.sheet_tab_start('be000000-0000-4000-8000-000000000001')$$), 'would get a leading role. Look at the list and confirm it first', 'it cannot be started past the list');
+select matches(pg_temp.act(1, $$select public.sheet_tab_start('be000000-0000-4000-8000-000000000001')$$), 'would get a leading role, or lead or manage others. Look at the list and confirm it first', 'it cannot be started past the list');
 select is(pg_temp.act(1, format('select public.sheet_tab_start(%L, %L)', 'be000000-0000-4000-8000-000000000001', (select preview ->> 'leaders_key' from public.sheet_tabs where id = 'be000000-0000-4000-8000-000000000001'))), 'ok', 'confirmed');
 select matches(pg_temp.row('staff', 's1', 35, 'shown.hr@kigantoglobal.test', 'Shown Hr', 'HR', 'shared', 'hr', 'bharat.test@kigantoglobal.test', 'active'), '^saved', 'the one who was named comes in');
 select matches(pg_temp.row('staff', 's2', 36, 'evil.pa@kigantoglobal.test', 'Evil', 'portal_admin', 'shared', 'hr', 'bharat.test@kigantoglobal.test', 'active'), '^refused .*not among those named and confirmed', 'one who was added after the check does not');
@@ -200,6 +200,46 @@ select pg_temp.live('priced projects', 'projects', 1, '{brand_slug,name,value_in
 select matches(pg_temp.row('team projects', 'p', 2, 'test-threads', 'agency', 'Winter launch', 'campaign', 'jai.test@kigantoglobal.test', 'As the team wrote it'), '^saved', 'a project of the team');
 select matches(pg_temp.row('priced projects', 'q', 2, 'test-threads', 'winter launch ', '90000', null), '^saved', 'the same one among the money');
 select is((select count(*) || ' ' || max(value) || ' ' || max(description) from public.projects where lower(btrim(name)) = 'winter launch'), '1 9000000 As the team wrote it', 'is one project, with its price, and nothing of the team is lost');
+
+-- ---------------------------------------------------------------- who leads and who manages: the first take-over, then only the panel
+insert into public.departments (id, unit_id, code, name, lead_person_id) select 'de000000-0000-4000-8000-000000000001', d.unit_id, 'boss_one', 'Boss one', null from public.departments d where d.code = 'social_media';
+insert into public.sheet_tabs (id, file_id, gid, title, kind, person_id, status) values
+  ('be000000-0000-4000-8000-000000000011', 'fe000000-0000-4000-8000-000000000001', 11, 'departments', 'departments', pg_temp.p(1), 'checking');
+insert into pg_temp.tabs values ('teams', 'be000000-0000-4000-8000-000000000011', '{unit_code,code,name,lead_person_work_email}');
+select pg_temp.run($$select public.sheet_tab_checked('be000000-0000-4000-8000-000000000011', '{"rows": 2, "checked": 2, "ok": 2, "problems": []}', '{unit_code,code,name,lead_person_work_email}',
+  '[{"n": 2, "v": ["agency", "boss_one", "Boss one", "Isha.test@kigantoglobal.test"]}, {"n": 3, "v": ["agency", "boss_two", "Boss two", null]}, {"n": 4, "v": ["agency", "boss_three", "Boss three", "isha.test@kigantoglobal.test"]}, {"n": 5, "v": ["agency", "boss_four", "Boss four", "future.lead@kigantoglobal.test"]}]')$$);
+select is((select string_agg((l ->> 'row') || ' ' || (l ->> 'email') || ' ' || (l ->> 'role') || ' ' || (l ->> 'of'), ', ') from public.sheet_tabs b, jsonb_array_elements(b.preview -> 'leaders') l where b.id = 'be000000-0000-4000-8000-000000000011'),
+  '2 isha.test@kigantoglobal.test lead boss_one, 4 isha.test@kigantoglobal.test lead boss_three, 5 future.lead@kigantoglobal.test lead boss_four', 'whoever would lead a team is listed');
+select matches(pg_temp.act(1, $$select public.sheet_tab_start('be000000-0000-4000-8000-000000000011')$$), 'lead or manage others', 'and has to be confirmed');
+select is(pg_temp.act(1, format('select public.sheet_tab_start(%L, %L)', 'be000000-0000-4000-8000-000000000011', (select preview ->> 'leaders_key' from public.sheet_tabs where id = 'be000000-0000-4000-8000-000000000011'))), 'ok', 'confirmed');
+create function pg_temp.lead(p_code text) returns text language sql as $$ select coalesce((select split_part(p.work_email::text, '@', 1) from public.departments d left join public.people p on p.id = d.lead_person_id where d.code = p_code), 'none'); $$;
+select matches(pg_temp.row('teams', 'd1', 2, 'agency', 'boss_one', 'Boss one', 'isha.test@kigantoglobal.test'), '^saved', 'the take-over fills in the lead');
+select is(pg_temp.lead('boss_one'), 'isha.test', 'it did');
+select matches(pg_temp.row('teams', 'd2', 3, 'agency', 'boss_two', 'Boss two', 'jai.test@kigantoglobal.test'), '^refused .*lead_person_work_email: who leads a team or a branch is set in the panel, unless', 'one that was not listed is refused, also in the take-over');
+select matches(pg_temp.row('teams', 'd2', 3, 'agency', 'boss_two', 'Boss two', null), '^saved', 'without a lead the team is saved');
+select matches(pg_temp.row('teams', 'd4', 5, 'agency', 'boss_four', 'Boss four', 'future.lead@kigantoglobal.test'), '^waiting .*no person has this work email.*The rest of the row is saved', 'a lead who is not here yet: the team is saved, for its lead belongs to it');
+update public.sheet_tabs set status = 'live' where id = 'be000000-0000-4000-8000-000000000011';
+select is(pg_temp.lead('boss_four'), 'none', 'without a lead so far');
+insert into public.people (work_email, full_name, display_name, role, unit_id, department_id, employment_status, manager_id)
+select 'future.lead@kigantoglobal.test', 'Future Lead', 'Future', 'team_lead', d.unit_id, d.id, 'active', pg_temp.p(2) from public.departments d where d.code = 'boss_four';
+select matches(pg_temp.row('teams', 'd4', 5, 'agency', 'boss_four', 'Boss four', 'future.lead@kigantoglobal.test'), '^saved', 'when they are, the confirmed lead is filled in, though the tab is live by now');
+select is(pg_temp.lead('boss_four'), 'future.lead', 'they lead it');
+do $$ begin perform pg_temp.written('teams', 'd1'), pg_temp.written('teams', 'd2'); end $$;
+select matches(pg_temp.row('teams', 'd1', 2, 'agency', 'boss_one', 'Boss one', 'jai.test@kigantoglobal.test'), '^refused .*lead_person_work_email: who leads a team or a branch is changed in the panel only; put back isha.test@kigantoglobal.test', 'afterwards the lead does not change through the sheet');
+do $$ begin perform pg_temp.row('teams', 'd1', 2, 'agency', 'boss_one', 'Boss one', null); end $$;
+select is((select r.status::text || ' ' || r.held from public.sheet_rows r where r.row_key = 'd1') || ' ' || pg_temp.lead('boss_one'), 'refused false isha.test', 'nor is it taken away');
+select matches(pg_temp.row('teams', 'd2', 3, 'agency', 'boss_two', 'Boss two', 'jai.test@kigantoglobal.test'), '^refused .*empty this cell', 'nor filled in where there is none');
+select matches(pg_temp.row('teams', 'd3', 4, 'agency', 'boss_three', 'Boss three', 'isha.test@kigantoglobal.test'), '^refused .*is set in the panel only. Empty this cell', 'nor for a new team, though it was listed once');
+select is(pg_temp.lead('boss_one') || ' ' || pg_temp.lead('boss_two') || ' ' || pg_temp.lead('boss_three'), 'isha.test none none', 'the panel has what was confirmed, and no more');
+select matches(pg_temp.row('teams', 'd1', 2, 'agency', 'boss_one', 'Boss one, renamed', 'isha.test@kigantoglobal.test'), '^saved', 'the other cells go on as before');
+select matches(pg_temp.row('staff', 's8', 48, 'new.report@kigantoglobal.test', 'New Report', 'employee', 'agency', 'social_media', 'isha.test@kigantoglobal.test', 'active'), '^saved', 'somebody new comes in with their manager');
+do $$ begin perform pg_temp.written('staff', 's8'); end $$;
+select matches(pg_temp.row('staff', 's8', 48, 'new.report@kigantoglobal.test', 'New Report', 'employee', 'agency', 'social_media', 'jai.test@kigantoglobal.test', 'active'), '^refused .*manager_work_email: who somebody reports to is changed in the panel only; put back isha.test@kigantoglobal.test', 'and later the sheet does not change who that is');
+select is((select m.work_email::text from public.people p join public.people m on m.id = p.manager_id where p.work_email = 'new.report@kigantoglobal.test'), 'isha.test@kigantoglobal.test', 'it stayed');
+insert into public.sheet_tabs (id, file_id, gid, title, kind, person_id, person_role, status, started_at, leaders) values
+  ('be000000-0000-4000-8000-000000000012', 'fe000000-0000-4000-8000-000000000001', 12, 'departments 2', 'departments', pg_temp.p(14), 'portal_admin', 'first', now(), '[{"row": 2, "email": "jai.test@kigantoglobal.test", "role": "lead", "of": "boss_two"}]');
+insert into pg_temp.tabs values ('teams 2', 'be000000-0000-4000-8000-000000000012', '{unit_code,code,name,lead_person_work_email}');
+select matches(pg_temp.row('teams 2', 'x', 2, 'agency', 'boss_two', 'Boss two', 'jai.test@kigantoglobal.test'), '^refused .*in the panel only; empty this cell', 'a take-over of the Portal Admin fills in no lead');
 
 select * from finish();
 rollback;

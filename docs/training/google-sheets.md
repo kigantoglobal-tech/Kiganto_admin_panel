@@ -53,4 +53,4 @@ Set **status** as you go: `in_progress`, `submitted`. For `blocked` also fill **
 
 ## Daily updates
 
-Not in a sheet. Everybody writes their own in the panel, under **Daily update**: it takes a minute and counts as yours. A tab named `daily_updates` is not read. Who stands in for whom, somebody's role and the address they sign in with are changed in the panel too.
+Not in a sheet. Everybody writes their own in the panel, under **Daily update**: it takes a minute and counts as yours. A tab named `daily_updates` is not read. Who stands in for whom, somebody's role, their manager, the address they sign in with, and who leads a team or a branch are changed in the panel too.

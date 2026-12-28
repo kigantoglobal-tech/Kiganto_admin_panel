@@ -338,6 +338,42 @@ describe("/admin/google-sheets", () => {
     ).toHaveAttribute("role", "alert");
   });
 
+  it("lists who would lead or manage whom, and starts only when confirmed", async () => {
+    const me = setUp("founder");
+    const lead = { row: 4, email: "l@x.test", name: null, role: "lead" };
+    data.tabs = [
+      {
+        ...TAB,
+        kind: "departments",
+        status: "ready",
+        person_id: me,
+        preview: {
+          rows: 2,
+          checked: 2,
+          ok: 2,
+          problems: [],
+          leaders: [
+            { ...lead, of: "seo" },
+            { ...lead, row: 5, role: "manager", of: "r@x.test" },
+          ],
+          leaders_key: "k",
+        },
+      },
+    ];
+    await show();
+    expect(screen.queryByText(/would get a leading role/)).toBeNull();
+    expect(screen.getByText("Row 4: l@x.test leads seo")).toBeVisible();
+    expect(
+      screen.getByText("Row 5: r@x.test reports to l@x.test"),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Take over" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Take over" }));
+    await waitFor(() =>
+      expect(calls).toHaveBeenCalledWith("start", TAB.id, "k"),
+    );
+  });
+
   it("asks whether a payment is the same one", async () => {
     const me = setUp("founder");
     data.tabs = [{ ...TAB, kind: "payments", status: "live", person_id: me }];

@@ -576,7 +576,7 @@ They are in `templates/sheets/`. Upload the `.xlsx` files, not the CSV files. **
 2. Copy the address of the sheet from the browser. In the panel: **Admin**, **Google Sheets**, paste it, **Connect**. The tabs appear after a moment. Guide and Headings are not among them.
 3. Read what the page says about the sharing: who can edit the file, and in red whether somebody can open it who may not read all of that in the panel, or whether money and the daily work stand in one file.
 4. For each tab you want to use: **Use this tab**, whose rights it has, **Check the first rows**. Correct the sheet, **Choose again** if needed.
-5. The person whose rights it has presses **Take over**. From then on every change is taken. In the tab `people` the page first names everybody who would get a leading role, HR, Finance or Portal Admin; confirm it only when you know each of them.
+5. The person whose rights it has presses **Take over**. From then on every change is taken. In the tabs `people`, `departments` and `business_units` the page first names everybody who would get a leading role, HR, Finance or Portal Admin, or who would lead or manage others; confirm it only when all of it is right. Afterwards these things are changed in the panel only. Leads are filled in only by the take-over of the Founder or the Business Head.
 
 **In which order.** The numbers in the Guide, also from file to file: branches and teams, people, brands, contracts, and so on. If you get it wrong nothing breaks: a row that names a brand which is not there yet says **Waiting**, and is saved when the brand comes.
 

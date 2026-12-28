@@ -97,6 +97,8 @@ export const tabSchema = z.object({
             email: z.string().nullable(),
             name: z.string().nullable(),
             role: z.string(),
+            /** With the role manager or lead: of whom, or of which team or branch. */
+            of: z.string().nullish(),
           }),
         )
         .default([]),

@@ -57,6 +57,8 @@ export function TabCard({
   const gone = rows.filter((r) => r.status === "gone").length;
   const chosen = kinds.find((k) => k.kind === kind);
   const leaders = tab.preview?.leaders ?? [];
+  const roles = leaders.filter((p) => !p.of);
+  const leads = leaders.filter((p) => p.of);
   const asking = problems.filter((r) => r.same_as !== null);
   return (
     <li className="flex flex-col gap-3 rounded-lg border p-3 text-sm">
@@ -123,21 +125,46 @@ export function TabCard({
               ) : null}
               {leaders.length > 0 ? (
                 <div className="flex flex-col gap-1">
-                  <p>
-                    <strong>
-                      {leaders.length === 1
-                        ? "This person would get a leading role:"
-                        : "These people would get a leading role:"}
-                    </strong>
-                  </p>
-                  <ul className="list-disc pl-5 break-words">
-                    {leaders.map((p) => (
-                      <li key={p.row}>
-                        Row {p.row}: {p.name ?? "no name"}, {p.email} (
-                        {p.role.replaceAll("_", " ")})
-                      </li>
-                    ))}
-                  </ul>
+                  {roles.length > 0 ? (
+                    <>
+                      <p>
+                        <strong>
+                          {roles.length === 1
+                            ? "This person would get a leading role:"
+                            : "These people would get a leading role:"}
+                        </strong>
+                      </p>
+                      <ul className="list-disc pl-5 break-words">
+                        {roles.map((p) => (
+                          <li key={p.row}>
+                            Row {p.row}: {p.name ?? "no name"}, {p.email} (
+                            {p.role.replaceAll("_", " ")})
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  ) : null}
+                  {leads.length > 0 ? (
+                    <>
+                      <p>
+                        <strong>Who would lead or manage whom:</strong>
+                      </p>
+                      <ul
+                        tabIndex={0}
+                        aria-label="Who would lead or manage whom"
+                        className="max-h-60 list-disc overflow-y-auto pl-5 break-words"
+                      >
+                        {leads.map((p) => (
+                          <li key={p.row}>
+                            Row {p.row}:{" "}
+                            {p.role === "manager"
+                              ? `${p.of} reports to ${p.email}`
+                              : `${p.email} leads ${p.of}`}
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  ) : null}
                   <label className="flex items-start gap-2">
                     <input
                       type="checkbox"
@@ -145,8 +172,8 @@ export function TabCard({
                       checked={sure}
                       onChange={(event) => setSure(event.target.checked)}
                     />
-                    I know them, and they are to have these roles. Nobody else
-                    comes in with one through this sheet.
+                    I know them, and this is right. Afterwards a role, a lead or
+                    a manager is changed in the panel only.
                   </label>
                 </div>
               ) : null}

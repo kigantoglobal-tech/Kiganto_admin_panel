@@ -27,13 +27,13 @@ BLOCKS = '''
 code | A short name in small letters, without spaces. Other sheets use it, so do not change it later | events
 name | The name as everybody says it | Kiganto Events
 tagline | One line about the branch | Made to be remembered
-head_person_work_email | Who leads the branch, by work email. Leave it empty when nobody does |
+head_person_work_email | Who leads the branch, by work email. Leave it empty when nobody does. After the take-over this is changed in the panel only |
 
-## departments | once | when a team is added or its lead changes | The teams inside each branch
+## departments | once | when a team is added | The teams inside each branch
 unit_code | The branch the team belongs to, by its code from the sheet business_units | agency
 code | A short name in small letters, without spaces. Other sheets use it, so do not change it later | podcasts
 name | The name as everybody says it | Podcasts
-lead_person_work_email | The Team Lead, by work email |
+lead_person_work_email | The Team Lead, by work email. After the take-over this is changed in the panel only |
 
 ## holidays | once | once a year | The days the company is closed. Due dates skip them
 day | The day the company is closed | 2027-11-08
@@ -48,13 +48,13 @@ code | A short name in small letters, without spaces | podcast_shoot
 name | The name as everybody says it | Podcast shoot
 
 ## people | once | when somebody joins, moves or leaves | Everybody who works here. Managers stand above the people who report to them
-work_email | The company email address. The person signs in with it | riya.sharma@kigantoglobal.com
-full_name | First and last name | Riya Sharma
-display_name | The short name shown in the panel | Riya S.
+work_email | The company email address. The person signs in with it | first.person@kigantoglobal.com
+full_name | First and last name | First Person
+display_name | The short name shown in the panel | First P.
 role | What the person may see and do in the panel | employee
 unit_code | = |
 department_code | = |
-!manager_work_email | Who the person reports to, by work email. That person has to be in the panel already | amit.verma@kigantoglobal.com
+!manager_work_email | Who the person reports to, by work email. That person has to be in the panel already. Later it is changed in the panel only | second.person@kigantoglobal.com
 designation | The job title | Social media executive
 employee_code | The employee number, KG- and four digits | KG-0950
 probation_ends_on | The last day of probation | @90
@@ -69,15 +69,15 @@ capacity_points_per_week | How much work the person can take in a week. 20 is a 
 working_days | The days the person works, as numbers: Monday is 1, Sunday is 7 | 1;2;3;4;5;6
 
 ## people_private | once | when somebody joins or something changes | Private details for HR. Never salary, bank, PAN or Aadhaar numbers
-person_work_email | The person, by work email from the sheet people | riya.sharma@kigantoglobal.com
-personal_email | The private email address | riya@home.example
+!person_work_email | The person, by work email from the sheet people | first.person@kigantoglobal.com
+personal_email | The private email address | first.person@home.example
 personal_phone | The private phone number. Set the cell to plain text first | +91 90000 00002
 date_of_birth | The birthday | 1999-04-12
-emergency_contact | Name and number of somebody to call in an emergency | Meena Sharma, +91 90000 00003
+emergency_contact | Name and number of somebody to call in an emergency | Emergency Contact, +91 90000 00003
 documents_complete | Whether the joining documents were checked. Do not store the documents here | true
 
 ## people_costs | monthly | when a cost changes | What a person costs the company in a month. Never bank, PAN or Aadhaar numbers
-person_work_email | The person, by work email from the sheet people | riya.sharma@kigantoglobal.com
+person_work_email | The person, by work email from the sheet people | first.person@kigantoglobal.com
 monthly_cost_inr | The whole cost of the person in a month | 45000
 effective_from | The day from which this cost counts | @month
 
@@ -103,7 +103,7 @@ industry | The business in your own words | Streetwear
 city | The main city of the client | Pune
 website | The website | https://urbanthreads.example
 gstin | The GST number of the client |
-account_manager_work_email | The Account Manager who looks after the client, by work email | neha.rao@kigantoglobal.com
+account_manager_work_email | The Account Manager who looks after the client, by work email | third.person@kigantoglobal.com
 client_since | The first day as a client | @-60
 drive_folder_url | The link of the client's folder in Google Drive | https://drive.google.com/drive/folders/example
 review_cadence_months | Every how many months you review the account with the client | 3
@@ -111,9 +111,9 @@ notes | = |
 
 ## brand_contacts | once | when people at the client change | The people you talk to at the client
 brand_slug | = |
-name | The name of the person | Kabir Malhotra
+name | The name of the person | Client Contact
 designation | What the person does at the client | Marketing manager
-email | The email address of the person | kabir@urbanthreads.example
+email | The email address of the person | client.contact@urbanthreads.example
 phone | The phone number. Set the cell to plain text first | +91 90000 00004
 is_primary | Whether this is the person you talk to from day to day | true
 is_decision_maker | Whether the person decides about work and money | true
@@ -124,7 +124,7 @@ whatsapp_opt_in | Whether the person agreed to messages on WhatsApp | false
 
 ## brand_members | once | when somebody starts or stops working for a client | Who works for which client
 brand_slug | = |
-person_work_email | Who works for the client, by work email | riya.sharma@kigantoglobal.com
+person_work_email | Who works for the client, by work email | first.person@kigantoglobal.com
 role_on_brand | What the person does for this client | executor
 department_code | The team the person does it for, by its code from the sheet departments | social_media
 from_date | The first day on this client | @-20
@@ -166,7 +166,7 @@ end_on | The last day of this service, when it is not that of the contract |
 end_on | The last day of the work. Empty when it goes on |
 !signed_on | The day the client signed. Not after the contract came into the panel | @-62
 signed_file_url | The link to the signed scope in Google Drive | https://drive.google.com/file/d/example-scope
-client_signatory | Who signed at the client | Kabir Malhotra
+client_signatory | Who signed at the client | Client Contact
 reporting_cadence | Which reports the client gets, and when | Monthly review
 
 ## sow_items | once | together with the scope of work | What you deliver to a client every month, one row for each thing
@@ -184,15 +184,15 @@ goal_metric | What it should achieve | 10 percent more followers in a quarter
 
 ## opportunities | daily | whenever a new lead comes or a deal moves | Every lead, from the first contact on
 company_name | The company that might become a client | Nova Skincare
-contact_name | The person you talk to there | Ila Bhat
-contact_email | The email address of that person | ila@novaskincare.example
+contact_name | The person you talk to there | Lead Contact
+contact_email | The email address of that person | lead.contact@novaskincare.example
 contact_phone | The phone number. Set the cell to plain text first | +91 90000 00005
 source | Where the lead came from | referral
 source_detail | Which campaign, event or person | Recommended by Urban Threads
 sector_code | = |
 city | = |
 services_interested | What they are interested in, by the codes from the sheet services | social_media;performance_marketing
-owner_work_email | Who in sales looks after the lead, by work email | karan.mehta@kigantoglobal.com
+owner_work_email | Who in sales looks after the lead, by work email | fourth.person@kigantoglobal.com
 account_manager_work_email | The Account Manager, from the first client call on |
 qualification | Whether the lead fits you | qualified
 expected_monthly_value_inr | The fee you expect for a month | 80000
@@ -216,8 +216,8 @@ next_follow_up_at | When you talk again |
 
 ## growth_plans | monthly | after the second client call | The plans you present to a lead
 opportunity_code | = |
-prepared_by | Who wrote the plan, by work email | karan.mehta@kigantoglobal.com
-presented_by | Who presented it, by work email | karan.mehta@kigantoglobal.com
+prepared_by | Who wrote the plan, by work email | fourth.person@kigantoglobal.com
+presented_by | Who presented it, by work email | fourth.person@kigantoglobal.com
 presented_on | The day it was presented | @-2
 summary | What you talked about | Where the brand stands today
 proposed_actions | What you propose to do | Two campaigns and a new content calendar
@@ -225,7 +225,7 @@ file_url | The link to the plan in Google Drive | https://drive.google.com/file/
 
 ## proposals | monthly | when you send an offer | The offers you send to leads
 opportunity_code | = |
-prepared_by | Who is responsible for the offer, by work email. A Team Lead | amit.verma@kigantoglobal.com
+prepared_by | Who is responsible for the offer, by work email. A Team Lead | second.person@kigantoglobal.com
 value_inr | The whole value of the offer | 960000
 monthly_value_inr | The part for each month | 80000
 term_months | For how many months | 12
@@ -262,7 +262,7 @@ unit_code | The branch that does it, by its code from the sheet business_units |
 department_code | The team that does it, by its code from the sheet departments | social_media
 name | The name of the project | Winter launch
 kind | What kind of project it is | campaign
-owner_work_email | Who is responsible, by work email | amit.verma@kigantoglobal.com
+owner_work_email | Who is responsible, by work email | second.person@kigantoglobal.com
 start_on | The first day | @1
 target_end_on | The day it should be finished | @45
 value_inr | What the project is worth |
@@ -285,8 +285,8 @@ acceptance_criteria | When it counts as done | Logo at the end, sound clear
 brand_slug | The client it is for. Empty for work of our own | urban-threads
 project_code | The project it belongs to, by the code the panel gave it |
 department_code | The team the work belongs to, by its code from the sheet departments | social_media
-assignee_work_email | Who does it, by work email | riya.sharma@kigantoglobal.com
-reviewer_work_email | Who checks it, by work email | amit.verma@kigantoglobal.com
+assignee_work_email | Who does it, by work email | first.person@kigantoglobal.com
+reviewer_work_email | Who checks it, by work email | second.person@kigantoglobal.com
 priority | How urgent it is | normal
 effort | How much work it is | s
 due_at | By when. A day without a time means the end of that day | @4 17:00
@@ -328,7 +328,7 @@ brand_slug | = |
 platform | Which network | instagram
 handle | The name of the page, with or without @ | urbanthreads
 posts_per_month_target | How many posts you planned for a month | 12
-owner_work_email | Who looks after the page, by work email | riya.sharma@kigantoglobal.com
+owner_work_email | Who looks after the page, by work email | first.person@kigantoglobal.com
 
 ## seo_sites | once | when a client is won | The websites you do SEO for
 brand_slug | = |
@@ -346,10 +346,10 @@ priority | Whether it is one of the most important words | true
 current_position | The place today. Only for a website without Search Console: the panel reads it there |
 
 ## creators | monthly | whenever you find somebody new | Creators and influencers you can work with
-name | The name of the creator | Tara Iyer
-handle | The name of the page, with or without @ | taraiyerstyle
+name | The name of the creator | Example Creator
+handle | The name of the page, with or without @ | examplecreator
 platform | The main network | instagram
-profile_url | The link to the page | https://instagram.com/taraiyerstyle
+profile_url | The link to the page | https://instagram.com/examplecreator
 sector_code | What the creator is about, by its code from the sheet sectors | fashion
 categories | Words you would search for | streetwear;styling
 city | = |
@@ -357,7 +357,7 @@ followers | How many followers | 48000
 avg_views | How many views a post usually gets | 12000
 engagement_rate | How many percent of the followers react | 4.5
 rate_card | The prices, in paise: 1500000 is 15,000 rupees. Copy the example and change the numbers | {"reel": 1500000, "story": 400000}
-contact_email | The email address for enquiries | hello@taraiyer.example
+contact_email | The email address for enquiries | hello@examplecreator.example
 contact_phone | The phone number. Set the cell to plain text first |
 manager_name | The agent or manager, when there is one |
 
@@ -366,7 +366,7 @@ brand_slug | = |
 category_code | The kind of work, by its code from the sheet studio_categories |
 type | What is made | video
 title | What it is, in a few words | Launch film
-owner_work_email | Who is responsible, by work email | riya.sharma@kigantoglobal.com
+owner_work_email | Who is responsible, by work email | first.person@kigantoglobal.com
 shoot_date | The day of the shoot | @5
 due_on | By when it is delivered | @12
 stage | How far it is. A new one starts as brief |
@@ -409,7 +409,7 @@ raised_on | When the client told you | @-1 10:30
 channel | How it came | email
 summary | What the client asked or complained about | The price in the reel is wrong
 severity | How serious it is | high
-owner_work_email | Who answers the client, by work email | neha.rao@kigantoglobal.com
+owner_work_email | Who answers the client, by work email | third.person@kigantoglobal.com
 department_code | The team that has to solve it, by its code from the sheet departments | social_media
 status | Whether the client was answered. A new one starts as open |
 responded_at | When the client got the first answer. Empty means now, when you set the status |
@@ -422,8 +422,8 @@ format | What it is | reel
 title | What it is about, in a few words | Three ways to wear a hoodie
 caption | The text of the post | One hoodie, three looks.
 planned_publish_at | When it should go out | @6 18:00
-owner_work_email | Who is responsible, by work email | riya.sharma@kigantoglobal.com
-designer_work_email | Who designs or edits it, by work email | riya.sharma@kigantoglobal.com
+owner_work_email | Who is responsible, by work email | first.person@kigantoglobal.com
+designer_work_email | Who designs or edits it, by work email | first.person@kigantoglobal.com
 status | How far it is. A new one starts as idea |
 asset_url | The link to the finished file |
 published_at | When it really went out |
@@ -434,10 +434,10 @@ task_key | The task that stands still, by the key the panel gave it |
 project_code | The project that stands still, by the code the panel gave it |
 !brand_slug | The client it is about | urban-threads
 !impact | What cannot go on | The reel waits for the footage
-needed_from_work_email | Who can help, by work email | neha.rao@kigantoglobal.com
+needed_from_work_email | Who can help, by work email | third.person@kigantoglobal.com
 required_by | By when you need it | @2
 severity | How serious it is | high
-owner_work_email | Who takes care of it, by work email | neha.rao@kigantoglobal.com
+owner_work_email | Who takes care of it, by work email | third.person@kigantoglobal.com
 next_action | What happens next | Ask the client again
 review_on | When to look at it again | @1
 status | Whether it is solved. A new one starts as open |

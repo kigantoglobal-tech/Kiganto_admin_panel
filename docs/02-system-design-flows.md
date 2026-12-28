@@ -443,7 +443,7 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
    - **The rates** are sums over sums of the last 30 finished days, worked out every night for people of every role by the rules of EMP-01 to EMP-04 (`kpi.people_work`).
    - **Not counted:** what fell due on leave, a day off, a holiday, before the joining day, on the day somebody was added or before the panel opened. A task belongs to whoever had it when it was due.
    - **The score** (Q-48) = 30% task closure + 30% on time + 20% daily updates + 20% quality. Whoever owes no daily updates is scored on the other three in the same proportion. With fewer than 5 tasks due, 5 updates due or 3 first reviews there is **no score, never 0**: so a role without tasks has none. The arrow compares it with the 30 days before.
-   - **Who sees it:** the Founder, the Business Head and HR (docs/04 §3 note 24). For everybody else the table is the same without a trace of it. It is worked out when they ask and stored nowhere; nobody types one, sets a target for it or hangs a remark on it.
+   - **Who sees it:** the Founder, the Business Head and HR (docs/04 §3 note 25). For everybody else the table is the same without a trace of it. It is worked out when they ask and stored nowhere; nobody types one, sets a target for it or hangs a remark on it.
    - It is not the score of a performance review, which the reviewer gives and the person reads (step 5).
 
 ### F20. Billing: invoices, payments, renewals

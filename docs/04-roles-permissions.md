@@ -182,7 +182,7 @@ All are `security definer` with `search_path = public` and `stable`. They live i
 | `can_see_kpi_scope(scope_type, scope_id)`, `can_see_kpi(code, scope_type, scope_id)` | True if I may see that scorecard; and this KPI on it (HR: none made of money, §3 note 9) |
 | `kpi_scorecards()`, `kpi_scorecard(scope_type, scope_id, finished, code)` | What `/kpis` reads: the scorecards I may open and whether I set targets for them; one of them, where a KPI not shown to me comes without any figure |
 | `performance_people()` | The Performance page: everybody whose scorecard I may open, but me, the Founder and the Portal Admin, with their rates. No score |
-| `performance_scores()`, `private.reads_score_of(id, role)` | The one score per person, for the Founder, the Business Head and HR; null for everybody else (§3 note 24) |
+| `performance_scores()`, `private.reads_score_of(id, role)` | The one score per person, for the Founder, the Business Head and HR; null for everybody else (§3 note 25) |
 | `private.runs_reviews()`, `performance_review_facts(ids)` | Who starts and cancels performance reviews; and what I may do with each one I read (§3 note 20) |
 | `delegated_to_me(person_id, what)` | Active delegation from that person to me covering `what` |
 
@@ -264,7 +264,7 @@ Channels are created with `config: { private: true }`. Public channels are not u
 | Who is away | The person's team (the same department, the others under the same manager, their direct manager, everyone below them) and HR, Founder, BH: the name and the days of approved leave, about a month back at most, never the kind or the reason (function `team_away`, P4-T06) |
 | On notice, on leave (`people.employment_status`) | On the People pages: HR, Founder, BH. Everyone else sees such a person as active. This is a rule of the pages: by a direct call to the API anyone signed in can still read the status, `exit_on` and `probation_ends_on` (TODO(user question, 2026-12-27): should it be closed there too?) (coordinator's decision, 2026-12-26, P4-T06 review S-4) |
 | `kpi_measurements.source_record_ids` | Nobody directly. `kpi_measurement_records(id)` gives a reader of the measurement the records they may open anyway; `kpi_measurement_record_page(id, from, limit)` also their names and how many others there are |
-| The score of a person (`performance_scores()`) | Founder, Business Head, HR, each by their own role; never one's own (§3 note 24). It is in no table. `kpi.people_work`, the sums behind it: nobody directly |
+| The score of a person (`performance_scores()`) | Founder, Business Head, HR, each by their own role; never one's own (§3 note 25). It is in no table. `kpi.people_work`, the sums behind it: nobody directly |
 | Who set a KPI's target or weight, and when | Whoever reads that KPI on that scorecard (function `kpi_changes`); the audit log itself is read by the Founder and the Business Head (and in part the Portal Admin) |
 | `milestones.accepted_at`, `accepted_by` | Read like the milestone; written only by the database when the project's lead side or the brand's AM accepts it, never by whoever handed it in or has owned the project since (Business Head and Founder excepted) |
 

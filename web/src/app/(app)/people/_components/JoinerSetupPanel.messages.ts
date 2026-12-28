@@ -45,6 +45,9 @@ const REFUSED: Readonly<Record<JoinerAction, string>> = {
 const TECHNICAL =
   /row-level security|permission denied|violates|constraint|relation|column|function|syntax|null value|duplicate key/i;
 
+/** What create_joiner and decide_joiner_setup raise for a sheet with another version than the caller saw. */
+export const CHANGED_MEANWHILE = "55000";
+
 export interface DatabaseError {
   code?: string | null;
   message?: string | null;
@@ -65,7 +68,7 @@ export function joinerMessage(
         : FAILED[action];
   }
   if (
-    (code === "22023" || code === "42501") &&
+    (code === "22023" || code === "42501" || code === CHANGED_MEANWHILE) &&
     text !== "" &&
     !TECHNICAL.test(text)
   ) {

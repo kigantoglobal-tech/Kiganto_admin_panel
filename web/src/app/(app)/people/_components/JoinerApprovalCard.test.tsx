@@ -20,6 +20,7 @@ vi.mock("./JoinerApproval.actions", () => ({
 const ID = "f9100000-0000-4000-8000-000000000001";
 const REVIEW: JoinerReview = {
   id: ID,
+  version: "2026-12-24T05:00:00.123456+00:00",
   status: "submitted",
   fullName: "New Lead",
   displayName: "New L.",
@@ -104,7 +105,7 @@ describe("JoinerApprovalCard (H-1, approval first)", () => {
     });
     expect(decideJoinerSetup).toHaveBeenCalledWith({
       id: ID,
-      sent: REVIEW.submittedAt,
+      seen: REVIEW.version,
       approve: true,
     });
     expect(onDecided).toHaveBeenCalledWith("created");
@@ -127,7 +128,7 @@ describe("JoinerApprovalCard (H-1, approval first)", () => {
     });
     expect(decideJoinerSetup).toHaveBeenCalledWith({
       id: ID,
-      sent: REVIEW.submittedAt,
+      seen: REVIEW.version,
       approve: false,
       note: "Check the joining date",
     });
@@ -168,5 +169,61 @@ describe("JoinerApprovalCard (H-1, approval first)", () => {
     expect(screen.getByRole("status").textContent).toBe(
       "This joiner sheet is not shared with you, or it does not exist.",
     );
+  });
+
+  it("a sheet sent again meanwhile takes the place of the one that was read, and only that is decided then", async () => {
+    await renderCard(REVIEW);
+    const newer = {
+      ...REVIEW,
+      version: "2026-12-24T07:00:00.654321+00:00",
+      manager: "Omar T.",
+    };
+    decideJoinerSetup.mockResolvedValueOnce({
+      ok: false,
+      message: "This sheet was changed after you opened it.",
+      review: newer,
+    });
+    const approve = () =>
+      act(async () => {
+        fireEvent.click(
+          screen.getByRole("button", { name: "Approve and create" }),
+        );
+      });
+    await approve();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "This sheet was changed after you opened it.",
+    );
+    expect(screen.getByRole("alert")).toHaveFocus();
+    expect(screen.getByText("Omar T.")).toBeTruthy();
+    expect(screen.queryByText("Chitra T.")).toBeNull();
+    decideJoinerSetup.mockResolvedValue({ ok: true, outcome: "created" });
+    await approve();
+    expect(decideJoinerSetup).toHaveBeenLastCalledWith({
+      id: ID,
+      seen: newer.version,
+      approve: true,
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("one that no longer waits is shown without a decision", async () => {
+    await renderCard(REVIEW);
+    decideJoinerSetup.mockResolvedValue({
+      ok: false,
+      message: "This sheet was changed after you opened it.",
+      review: {
+        ...REVIEW,
+        version: "v2",
+        status: "cancelled",
+        canDecide: false,
+      },
+    });
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Approve and create" }),
+      );
+    });
+    expect(screen.getByText("HR cancelled this joiner sheet.")).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });

@@ -5,7 +5,9 @@ import { z } from "zod";
 import { MeUnavailableError } from "@/lib/auth/me";
 import { requireMe } from "@/lib/auth/require-me";
 import { SAVED_BEFORE_RULE } from "@/lib/once";
+import { formatDateTime } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
+import { type JoinerSheet, loadJoinerSheet } from "./JoinerSetupPanel.data";
 import {
   type JoinerCheck,
   type JoinerChecks,
@@ -14,7 +16,7 @@ import {
   privateStepSchema,
   rowFromForm,
 } from "./JoinerSetupPanel.schema";
-import { joinerMessage } from "./JoinerSetupPanel.messages";
+import { CHANGED_MEANWHILE, joinerMessage } from "./JoinerSetupPanel.messages";
 
 /**
  * Server Functions of the New joiner panel (P1-T21, docs/09 §8). Each checks
@@ -27,18 +29,25 @@ import { joinerMessage } from "./JoinerSetupPanel.messages";
  * adds alone; for any other role Create sends the sheet for approval and HR
  * adds the private step after it (saveJoinerPrivate), straight to
  * people_private.
+ *
+ * A draft is open to several people. Each write names the version its form was
+ * filled from (updated_at as the database wrote it) and is refused when the
+ * sheet has another one now: `conflict`, with who changed it and when.
  */
 
+type Refused = { ok: false; message: string; conflict?: true };
 export type SaveResult =
   | { ok: true; id: string; checks: JoinerChecks | null; savedAt: string }
-  | { ok: false; message: string };
+  | Refused;
+export type SheetResult =
+  { ok: true; sheet: JoinerSheet } | { ok: false; message: string };
 export type EmailResult =
   { ok: true; checks: JoinerCheck[] } | { ok: false; message: string };
 export type PlainResult = { ok: true } | { ok: false; message: string };
 export type CreateResult =
   | { ok: true; personId: string; sent: false }
   | { ok: true; personId: null; sent: true }
-  | { ok: false; message: string };
+  | Refused;
 export type PrivateStatusResult =
   | { ok: true; filled: Record<(typeof PRIVATE_FIELDS)[number], boolean> }
   | { ok: false; message: string };
@@ -51,6 +60,11 @@ const PRIVATE_FIELDS = [
 ] as const;
 
 const id = z.guid();
+
+/** The version a form was filled from. */
+const seen = z.string().min(1).max(64);
+
+type Client = Awaited<ReturnType<typeof createClient>>;
 
 async function signedIn(): Promise<{ ok: false; message: string } | null> {
   try {
@@ -71,8 +85,81 @@ function refresh() {
   revalidatePath("/people");
 }
 
+/** How the sheet stands now, and whether the last change was the reader's own. */
+async function sheetNow(
+  supabase: Client,
+  setup: string,
+): Promise<{
+  status: JoinerSheet["status"];
+  version: string;
+  by: string | null;
+  own: boolean;
+} | null> {
+  const me = await requireMe();
+  const { data } = await supabase
+    .from("joiner_setups_public")
+    .select("status, updated_at, updated_by")
+    .eq("id", setup)
+    .maybeSingle();
+  return data?.status && data.updated_at
+    ? {
+        status: data.status,
+        version: data.updated_at,
+        by: data.updated_by,
+        own: data.updated_by === me.person.id,
+      }
+    : null;
+}
+
+/** Why nothing was written: who changed the sheet and when, and how to go on. */
+async function changedMeanwhile(
+  supabase: Client,
+  setup: string,
+): Promise<Refused> {
+  const now = await sheetNow(supabase, setup);
+  if (!now)
+    return {
+      ok: false,
+      conflict: true,
+      message:
+        "This joiner sheet can no longer be changed here. What you typed is still in the form, but it is not saved.",
+    };
+  const { data } =
+    now.by === null || now.own
+      ? { data: null }
+      : await supabase
+          .from("people")
+          .select("full_name, display_name")
+          .eq("id", now.by)
+          .maybeSingle();
+  const who = now.own
+    ? "You"
+    : (data?.display_name ?? data?.full_name ?? "Somebody else");
+  const when = `on ${formatDateTime(now.version)}`;
+  if (now.status === "draft")
+    return {
+      ok: false,
+      conflict: true,
+      message: `${who} changed this sheet ${when}${now.own ? " in another window" : ""}, after it was opened here. Nothing was saved over it, and what you typed is still in the form. To go on, load the new values: they replace what you typed, but not the private details.`,
+    };
+  const did = {
+    submitted: "sent this sheet for approval",
+    created: "created the person from this sheet",
+    cancelled: "cancelled this sheet",
+  }[now.status];
+  return {
+    ok: false,
+    conflict: true,
+    message: `${who} ${did} ${when}. What you typed is still in the form, but it can no longer be saved. To go on, load the sheet as it is now.`,
+  };
+}
+
 const saveSchema = z.strictObject({
   id: id.optional(),
+  /** The version the form holds; every save after the first one names it. */
+  seen: seen.optional(),
+  /** The save before this one got no answer, so the last change may be its own. */
+  unsure: z.boolean().optional(),
   /** The id for a new sheet: the same until the first save was answered. */
   new_id: id.optional(),
   // 8 is still taken from a tab opened before P1-T25 (seven steps); rowFromForm clamps it.
@@ -80,7 +167,10 @@ const saveSchema = z.strictObject({
   form: joinerFormSchema,
 });
 
-/** Autosave: inserts the draft on its first save, then updates it. */
+/**
+ * Autosave: inserts the draft on its first save, then updates it, each time
+ * only while the sheet has the version the form holds.
+ */
 export async function saveJoinerDraft(input: unknown): Promise<SaveResult> {
   const denied = await signedIn();
   if (denied) return denied;
@@ -97,45 +187,69 @@ export async function saveJoinerDraft(input: unknown): Promise<SaveResult> {
   }
   const row = rowFromForm(form, step);
   const supabase = await createClient();
-  const { id: known, new_id } = parsed.data;
-  const update = (setup: string) =>
+  const { id: known, seen: version, unsure, new_id } = parsed.data;
+  if (known && !version) {
+    return { ok: false, message: "Load the page again, then save" };
+  }
+  const update = (setup: string, from: string) =>
     supabase
       .from("joiner_setups")
       .update({ ...row, draft: row.draft as never })
       .eq("id", setup)
+      .eq("updated_at", from)
       .select("id, checks, updated_at");
-  let result = known
-    ? await update(known)
-    : await supabase
-        .from("joiner_setups")
-        .insert({
-          ...row,
-          draft: row.draft as never,
-          ...(new_id ? { id: new_id } : {}),
-        })
-        .select("id, checks, updated_at");
-  // The first save did arrive and only its answer was lost: go on in that sheet.
-  if (
-    !known &&
-    new_id &&
-    SAVED_BEFORE_RULE[0].test(result.error?.message ?? "")
-  )
-    result = await update(new_id);
+  let result =
+    known && version
+      ? await update(known, version)
+      : await supabase
+          .from("joiner_setups")
+          .insert({
+            ...row,
+            draft: row.draft as never,
+            ...(new_id ? { id: new_id } : {}),
+          })
+          .select("id, checks, updated_at");
+  // A save that did arrive and only its answer was lost: go on in that sheet,
+  // as long as nobody else changed it since.
+  const lost = known
+    ? unsure && !result.error && !result.data?.length
+    : new_id && SAVED_BEFORE_RULE[0].test(result.error?.message ?? "");
+  const setup = known ?? new_id;
+  if (lost && setup) {
+    const now = await sheetNow(supabase, setup);
+    if (!now?.own || now.status !== "draft")
+      return changedMeanwhile(supabase, setup);
+    result = await update(setup, now.version);
+  }
   const { data, error } = result;
   if (error) return { ok: false, message: joinerMessage("save", error) };
   const saved = data?.[0];
-  if (!saved) {
-    return {
-      ok: false,
-      message: "This joiner sheet can no longer be changed here.",
-    };
-  }
+  if (!saved)
+    return setup
+      ? changedMeanwhile(supabase, setup)
+      : { ok: false, message: joinerMessage("save", {}) };
   return {
     ok: true,
     id: saved.id,
     checks: parseChecks(saved.checks),
     savedAt: saved.updated_at,
   };
+}
+
+/** The sheet as it is now, for a form that was refused as out of date. */
+export async function readJoinerSheet(input: unknown): Promise<SheetResult> {
+  const denied = await signedIn();
+  if (denied) return denied;
+  const parsed = id.safeParse(input);
+  if (!parsed.success) return { ok: false, message: "Check the sheet" };
+  const sheet = await loadJoinerSheet(await createClient(), parsed.data);
+  return sheet === "error" || sheet === null
+    ? {
+        ok: false,
+        message:
+          "The new values could not be loaded. What you typed is still in the form. Try again in a moment.",
+      }
+    : { ok: true, sheet };
 }
 
 /** The live check of a typed work email (domain allowed, email new). */
@@ -157,15 +271,16 @@ export async function checkJoinerEmail(input: unknown): Promise<EmailResult> {
 }
 
 /**
- * Create, in one transaction (public.create_joiner); the private step goes
- * with it, once. For a role that is approved first the database sends the
+ * Create, in one transaction (public.create_joiner), for the version the form
+ * holds: the database compares it under the lock of the row. The private step
+ * goes with it, once. For a role that is approved first the database sends the
  * sheet to its approver instead and returns no person (sent: true).
  */
 export async function createJoiner(input: unknown): Promise<CreateResult> {
   const denied = await signedIn();
   if (denied) return denied;
   const parsed = z
-    .strictObject({ id, private: privateStepSchema })
+    .strictObject({ id, seen, private: privateStepSchema })
     .safeParse(input);
   if (!parsed.success) {
     return {
@@ -180,9 +295,16 @@ export async function createJoiner(input: unknown): Promise<CreateResult> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("create_joiner", {
     p_setup_id: parsed.data.id,
+    p_seen: parsed.data.seen,
     p_private: priv,
   });
-  if (error) return { ok: false, message: joinerMessage("create", error) };
+  if (error) {
+    // Another version, or no draft any more: who did it and when.
+    const now = await sheetNow(supabase, parsed.data.id);
+    return now && (now.status !== "draft" || error.code === CHANGED_MEANWHILE)
+      ? changedMeanwhile(supabase, parsed.data.id)
+      : { ok: false, message: joinerMessage("create", error) };
+  }
   refresh();
   return data
     ? { ok: true, personId: data, sent: false }
@@ -241,13 +363,16 @@ export async function loadJoinerPrivateStatus(
   };
 }
 
-/** Cancel a draft, with a reason. */
-export async function cancelJoiner(input: unknown): Promise<PlainResult> {
+/** Cancel a draft or a sheet that waits, with a reason, as the person read it. */
+export async function cancelJoiner(
+  input: unknown,
+): Promise<{ ok: true } | Refused> {
   const denied = await signedIn();
   if (denied) return denied;
   const parsed = z
     .strictObject({
       id,
+      seen,
       reason: z
         .string()
         .trim()
@@ -266,14 +391,10 @@ export async function cancelJoiner(input: unknown): Promise<PlainResult> {
     .from("joiner_setups")
     .update({ status: "cancelled", cancelled_reason: parsed.data.reason })
     .eq("id", parsed.data.id)
+    .eq("updated_at", parsed.data.seen)
     .select("id");
   if (error) return { ok: false, message: joinerMessage("cancel", error) };
-  if (!data?.length) {
-    return {
-      ok: false,
-      message: "This joiner sheet can no longer be cancelled.",
-    };
-  }
+  if (!data?.length) return changedMeanwhile(supabase, parsed.data.id);
   refresh();
   return { ok: true };
 }

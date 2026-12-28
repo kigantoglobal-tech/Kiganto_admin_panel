@@ -204,24 +204,26 @@ async function JoinersTab({
           selectedId={sheet?.id ?? null}
         />
       )}
-      {panelState === "open" && options ? (
-        <JoinerSetupPanel
-          key={sheet?.id ?? "new"}
-          options={options}
-          sheet={sheet}
-          progress={progress}
-          canEdit={fillsSheets}
-          privateDetails={me.role === "hr"}
-          closeHref="/people?tab=joiners"
-        />
-      ) : panelState === "open" ? (
-        <ErrorState description="The joiner panel could not be loaded. Try again in a moment." />
+      {panelState === "open" || panelState === "error" ? (
+        <>
+          {/* Without a key, and also when this read failed: an open panel holds
+              what is typed and decides itself when it starts anew. */}
+          <JoinerSetupPanel
+            options={panelState === "open" ? options : null}
+            sheet={sheet}
+            progress={progress}
+            canEdit={fillsSheets}
+            privateDetails={me.role === "hr"}
+            closeHref="/people?tab=joiners"
+          />
+          {panelState === "error" || !options ? (
+            <ErrorState description="The joiner sheet could not be loaded. Try again in a moment." />
+          ) : null}
+        </>
       ) : panelState === "missing" ? (
         <p className="text-sm" role="status">
           That joiner sheet is not shared with you, or it does not exist.
         </p>
-      ) : panelState === "error" ? (
-        <ErrorState description="The joiner sheet could not be loaded. Try again in a moment." />
       ) : null}
     </>
   );

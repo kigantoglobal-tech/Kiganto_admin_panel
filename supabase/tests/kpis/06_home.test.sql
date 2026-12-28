@@ -570,7 +570,7 @@ insert into kinds values
   ('requisition', 'select id from public.requisitions where status = ''draft''', 'select public.decide_requisition(%L, null, true)', false),
   ('project', 'select id from public.projects where status = ''awaiting_approval''', 'select public.decide_project_proposal(%L, true)', false),
   ('budget_plan', 'select id from public.budget_plans where status = ''draft''', 'select public.approve_budget_plan(%L, null)', false),
-  ('joiner_setup', 'select id from public.joiner_setups where status = ''submitted''', 'select public.decide_joiner_setup(%L, false, ''Home'')', true),
+  ('joiner_setup', 'select id from public.joiner_setups where status = ''submitted''', 'select public.decide_joiner_setup(%1$L, (public.joiner_sheet_review(%1$L) ->> ''version'')::timestamptz, false, ''Home'')', true),
   ('setup_request', 'select id from public.setup_requests where status = ''pending''', 'select public.decide_setup_request(%L, false, ''Home'')', true),
   ('access_request', 'select id from public.access_requests where status = ''pending''', 'select public.decide_access_request(%L, false, ''Home'')', true),
   ('hr_request', 'select id from public.hr_requests where founder_only and status in (''open'', ''in_progress'')', 'update public.hr_requests set status = ''resolved'' where id = %L', true),

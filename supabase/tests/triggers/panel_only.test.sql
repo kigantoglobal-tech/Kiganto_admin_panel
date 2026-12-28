@@ -81,7 +81,7 @@ select is((select count(*)::int from public.joiner_setups js join r on r.id = js
 create temp table created as
 select r.n, r.role, r.id,
        coalesce(pg_temp.value_as('a0000000-0000-4000-8000-000000000011',
-                                 format('select public.create_joiner(%L)::text', r.id)), 'sent') made
+                                 format('select public.create_joiner(%1$L, (public.joiner_sheet_review(%1$L) ->> ''version'')::timestamptz)::text', r.id)), 'sent') made
 from r;
 select is((select string_agg(c.role::text || '=' || case when c.made ~ '^[0-9a-f-]{36}$' then 'made' else c.made end, ',' order by c.n)
            from created c),
@@ -90,7 +90,7 @@ select is((select string_agg(c.role::text || '=' || case when c.made ~ '^[0-9a-f
   'Create: employee, sales executive and talent are made at once; every other role is sent for approval');
 
 -- The approver of each sent sheet approves it.
-select is((select string_agg(pg_temp.value_as(js.approver_id, format('select public.decide_joiner_setup(%L, true)', js.id)), ','
+select is((select string_agg(pg_temp.value_as(js.approver_id, format('select public.decide_joiner_setup(%1$L, (public.joiner_sheet_review(%1$L) ->> ''version'')::timestamptz, true)', js.id)), ','
                              order by r.n)
            from public.joiner_setups js join r on r.id = js.id where js.status = 'submitted'),
   'created,created,created,created,created,created,created,created,created',

@@ -42,12 +42,14 @@ const checkJoinerEmail = vi.fn();
 const createJoiner = vi.fn();
 const cancelJoiner = vi.fn();
 const tickJoinerItem = vi.fn();
+const readJoinerSheet = vi.fn();
 vi.mock("./JoinerSetupPanel.actions", () => ({
   saveJoinerDraft: (input: unknown) => saveJoinerDraft(input),
   checkJoinerEmail: (input: unknown) => checkJoinerEmail(input),
   createJoiner: (input: unknown) => createJoiner(input),
   cancelJoiner: (input: unknown) => cancelJoiner(input),
   tickJoinerItem: (input: unknown) => tickJoinerItem(input),
+  readJoinerSheet: (input: unknown) => readJoinerSheet(input),
   saveJoinerPrivate: (input: unknown) => saveJoinerPrivate(input),
   loadJoinerPrivateStatus: (input: unknown) => loadJoinerPrivateStatus(input),
 }));
@@ -56,7 +58,11 @@ const refresh = vi.fn();
 const push = vi.fn();
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace, refresh, push }),
+  useSearchParams: () => new URLSearchParams("joiner=x"),
+  unstable_rethrow: () => {},
+  unstable_isUnrecognizedActionError: () => false,
 }));
+vi.mock("@/lib/connection", () => ({ checkSession: async () => "ok" }));
 vi.mock("@/components/threads/ThreadBadge", () => ({
   ThreadBadge: () => null,
 }));
@@ -206,6 +212,7 @@ beforeEach(() => {
     createJoiner,
     cancelJoiner,
     tickJoinerItem,
+    readJoinerSheet,
     saveJoinerPrivate,
     loadJoinerPrivateStatus,
     replace,
@@ -560,6 +567,7 @@ describe("JoinerSetupPanel", () => {
     });
     expect(createJoiner).toHaveBeenCalledWith({
       id: SHEET_ID,
+      seen: "2026-12-24T05:01:00Z",
       private: {
         personal_email: "",
         personal_phone: "+91 00000 11111",
@@ -764,6 +772,7 @@ describe("JoinerSetupPanel", () => {
     });
     expect(createJoiner).toHaveBeenCalledWith({
       id: SHEET_ID,
+      seen: "2026-12-24T05:01:00Z",
       private: {
         personal_email: "",
         personal_phone: "",
@@ -809,6 +818,7 @@ describe("JoinerSetupPanel", () => {
     });
     expect(createJoiner).toHaveBeenCalledWith({
       id: SHEET_ID,
+      seen: "2026-12-24T05:01:00Z",
       private: {
         personal_email: "",
         personal_phone: "",
@@ -965,5 +975,136 @@ describe("JoinerSetupPanel", () => {
     expect(sent.form.requests).toEqual([
       { kind: "department_lead", scope_id: DEPT2 },
     ]);
+  });
+
+  const panel = (sheet: JoinerSheet | null) => (
+    <JoinerSetupPanel
+      options={OPTIONS}
+      sheet={sheet}
+      progress={null}
+      canEdit
+      privateDetails
+      closeHref="/people"
+    />
+  );
+  const typeLocation = async (value: string) => {
+    fireEvent.change(screen.getByLabelText(/^Location/), { target: { value } });
+    await act(async () => vi.advanceTimersByTime(AUTOSAVE_MS + 10));
+  };
+  const sent = (n: number) =>
+    saveJoinerDraft.mock.calls.at(n)?.[0] as Record<string, unknown>;
+
+  it("each save names the version of the one before, also after the page was read again", async () => {
+    vi.useFakeTimers();
+    const sheet = { ...sheetWith(0, "employee"), step: 1 };
+    const { rerender } = render(panel(sheet));
+    saveJoinerDraft.mockResolvedValue({
+      ok: true,
+      id: SHEET_ID,
+      checks: null,
+      savedAt: "2026-12-24T05:02:00.123456+00:00",
+    });
+    await typeLocation("Pune");
+    expect(sent(-1)).toMatchObject({ seen: sheet.updatedAt });
+    // Somebody else saved since: the refresh brings their version, not to this form.
+    rerender(panel({ ...sheet, updatedAt: "2026-12-24T06:00:00Z" }));
+    await typeLocation("Delhi");
+    expect(sent(-1)).toMatchObject({
+      seen: "2026-12-24T05:02:00.123456+00:00",
+    });
+    expect(sent(-1)).not.toHaveProperty("unsure");
+  });
+
+  it("a sheet changed meanwhile: says so, keeps what was typed, saves nothing until the new values are loaded", async () => {
+    vi.useFakeTimers();
+    const sheet = { ...sheetWith(0, "employee"), step: 1 };
+    render(panel(sheet));
+    fireEvent.click(screen.getByRole("button", { name: /^2 Private/ }));
+    fireEvent.change(screen.getByLabelText(/Personal phone/), {
+      target: { value: "+91 00000 11111" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^1 Person/ }));
+    saveJoinerDraft.mockResolvedValue({
+      ok: false,
+      conflict: true,
+      message: "Isha T. changed this sheet.",
+    });
+    await typeLocation("Pune");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Isha T. changed this sheet.",
+    );
+    const before = saveJoinerDraft.mock.calls.length;
+    await typeLocation("Pune office");
+    expect(saveJoinerDraft).toHaveBeenCalledTimes(before);
+    expect(screen.getByLabelText(/^Location/)).toHaveValue("Pune office");
+    fireEvent.click(screen.getByRole("button", { name: /^7 Review/ }));
+    expect(screen.getByRole("button", { name: "Create New" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /^1 Person/ }));
+
+    readJoinerSheet.mockResolvedValue({
+      ok: true,
+      sheet: {
+        ...sheet,
+        updatedAt: "2026-12-24T06:00:00.111111+00:00",
+        form: { ...sheet.form, location: "Mumbai" },
+      },
+    });
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Load the new values" }),
+      );
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByLabelText(/^Location/)).toHaveValue("Mumbai");
+    saveJoinerDraft.mockResolvedValue({
+      ok: true,
+      id: SHEET_ID,
+      checks: null,
+      savedAt: "2026-12-24T06:05:00.222222+00:00",
+    });
+    await typeLocation("Goa");
+    expect(sent(-1)).toMatchObject({
+      seen: "2026-12-24T06:00:00.111111+00:00",
+    });
+    // The private step was not part of it.
+    fireEvent.click(screen.getByRole("button", { name: /^2 Private/ }));
+    expect(screen.getByLabelText(/Personal phone/)).toHaveValue(
+      "+91 00000 11111",
+    );
+  });
+
+  it("a save without an answer is told to the next one, which may find its own change", async () => {
+    vi.useFakeTimers();
+    render(panel({ ...sheetWith(0, "employee"), step: 1 }));
+    saveJoinerDraft.mockRejectedValueOnce(new Error("offline"));
+    await typeLocation("Pune");
+    await typeLocation("Delhi");
+    expect(sent(-1)).toMatchObject({ unsure: true });
+    await typeLocation("Goa");
+    expect(sent(-1)).not.toHaveProperty("unsure");
+  });
+
+  it("cancels the version that is shown, and says when it is another one now", async () => {
+    render(panel({ ...sheetWith(0), status: "submitted", updatedAt: "v1" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Cancel this joiner sheet" }),
+    );
+    fireEvent.change(screen.getByLabelText("Why is it cancelled?"), {
+      target: { value: "Offer withdrawn" },
+    });
+    cancelJoiner.mockResolvedValue({
+      ok: false,
+      conflict: true,
+      message: "Bharat T. created the person from this sheet.",
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Cancel the sheet" }));
+    });
+    expect(cancelJoiner).toHaveBeenCalledWith({
+      id: SHEET_ID,
+      seen: "v1",
+      reason: "Offer withdrawn",
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent(/created the person/);
   });
 });

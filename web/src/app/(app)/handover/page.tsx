@@ -8,7 +8,9 @@ import {
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
-import { ScrollRegion } from "@/components/data/ScrollRegion";
+import { Page, PageHead } from "@/components/data/Page";
+import { Section } from "@/components/data/Section";
+import { Table, Td, Th } from "@/components/data/Table";
 import { requireMe } from "@/lib/auth/require-me";
 import { roleLabel } from "@/lib/enums";
 import { formatDate, formatDateTime } from "@/lib/format";
@@ -25,8 +27,6 @@ import type { HandoverPerson } from "./_lib/model";
 
 export const metadata: Metadata = { title: "Handover · Kiganto OS" };
 
-const TH = "px-3 py-2 font-medium";
-const TD = "px-3 py-1.5 align-top";
 const LINK = "text-link underline underline-offset-4";
 
 function Refused({ own = false }: { own?: boolean }) {
@@ -60,8 +60,11 @@ export default async function HandoverPage({
   const me = await requireMe();
   const asked = one((await searchParams).person);
   return (
-    <div className="flex flex-col gap-5">
-      <h1 className="text-2xl font-semibold">Handover</h1>
+    <Page>
+      <PageHead
+        title="Handover"
+        lede="When someone leaves, changes team or is away for long, their open work moves to someone else. Choose whose work to hand over."
+      />
       {!asked ? (
         <PeopleList />
       ) : !UUID.test(asked) ? (
@@ -71,7 +74,7 @@ export default async function HandoverPage({
       ) : (
         <OnePerson id={asked} />
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -87,10 +90,6 @@ async function PeopleList() {
   const others = people.filter((p) => !p.cannotSignIn && p.lastDay === null);
   return (
     <>
-      <p className="text-muted-foreground max-w-prose text-sm">
-        When someone leaves, changes team or is away for long, their open work
-        moves to someone else. Choose whose work to hand over.
-      </p>
       <PeopleTable
         id="handover-gone"
         title="Can no longer sign in, with work still open"
@@ -102,7 +101,12 @@ async function PeopleList() {
         rows={leaving}
         lastDay
       />
-      <PeopleTable id="handover-others" title="Everyone else" rows={others} />
+      <PeopleTable
+        id="handover-others"
+        // "Else" only when somebody stands above.
+        title={gone.length + leaving.length > 0 ? "Everyone else" : "People"}
+        rows={others}
+      />
     </>
   );
 }
@@ -120,59 +124,44 @@ function PeopleTable({
 }) {
   if (rows.length === 0) return null;
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-2">
-      <h2 id={id} className="text-base font-semibold">
-        {title}
-      </h2>
-      <ScrollRegion label={`${title}, table`} className="rounded-xl border">
-        <table className="w-full text-[13px]" aria-labelledby={id}>
-          <thead className="bg-muted/40 text-muted-foreground text-left">
-            <tr>
-              <th scope="col" className={TH}>
-                Person
-              </th>
-              <th scope="col" className={TH}>
-                Role
-              </th>
+    <Section id={id} title={title} card={false}>
+      <Table label={title} stack>
+        <thead>
+          <tr>
+            <Th>Person</Th>
+            <Th>Role</Th>
+            {lastDay ? <Th>Last working day</Th> : null}
+            <Th num>Open work</Th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((p) => (
+            <tr key={p.id} data-person={p.id}>
+              <Td l="Person" className="break-words">
+                <Link
+                  href={`/handover?person=${p.id}`}
+                  className="text-link font-medium underline-offset-4 hover:underline"
+                >
+                  {p.name}
+                </Link>
+                <span className="text-muted-foreground block text-xs">
+                  {p.department ?? "No department"}
+                </span>
+              </Td>
+              <Td l="Role">{roleLabel(p.role)}</Td>
               {lastDay ? (
-                <th scope="col" className={TH}>
-                  Last working day
-                </th>
+                <Td l="Last working day">
+                  {formatDate(p.lastDay, { missing: "Not set" })}
+                </Td>
               ) : null}
-              <th scope="col" className={TH}>
-                Open
-              </th>
+              <Td l="Open work" num>
+                {p.open === 0 ? "Nothing" : p.open}
+              </Td>
             </tr>
-          </thead>
-          <tbody>
-            {rows.map((p) => (
-              <tr key={p.id} data-person={p.id} className="border-t">
-                <td className={`${TD} break-words`}>
-                  <Link
-                    href={`/handover?person=${p.id}`}
-                    className={`${LINK} font-medium`}
-                  >
-                    {p.name}
-                  </Link>
-                  <span className="text-muted-foreground block text-xs">
-                    {p.department ?? "No department"}
-                  </span>
-                </td>
-                <td className={TD}>{roleLabel(p.role)}</td>
-                {lastDay ? (
-                  <td className={TD}>
-                    {formatDate(p.lastDay, { missing: "Not set" })}
-                  </td>
-                ) : null}
-                <td className={TD}>
-                  {p.open === 0 ? "Nothing" : `${p.open} open`}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </ScrollRegion>
-    </section>
+          ))}
+        </tbody>
+      </Table>
+    </Section>
   );
 }
 
@@ -244,13 +233,7 @@ async function OnePerson({ id }: { id: string }) {
         />
       )}
       {full ? (
-        <section
-          aria-labelledby="handover-history"
-          className="bg-card flex flex-col gap-2 rounded-xl border p-4"
-        >
-          <h2 id="handover-history" className="text-base font-semibold">
-            Handed over before
-          </h2>
+        <Section id="handover-history" title="Handed over before">
           {history === null ? (
             <p role="status" className="text-sm">
               This could not be loaded. Try again in a moment.
@@ -279,7 +262,7 @@ async function OnePerson({ id }: { id: string }) {
               Older ones are in the audit log.
             </p>
           ) : null}
-        </section>
+        </Section>
       ) : null}
     </>
   );

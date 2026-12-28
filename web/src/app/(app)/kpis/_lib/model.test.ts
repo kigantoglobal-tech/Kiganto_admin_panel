@@ -7,6 +7,8 @@ import {
   earlierRole,
   footText,
   formatKpiValue,
+  tileText,
+  wholePercent,
   howOften,
   isIncomplete,
   kpiHref,
@@ -375,5 +377,48 @@ describe("a tile", () => {
       label({ data_complete: false, actual: null }),
       label(UNMEASURED),
     ]).toEqual(["Live", "Final", "Data incomplete", undefined, undefined]);
+  });
+});
+
+describe("whole percents on a tile", () => {
+  it.each([
+    [89.62, null, "up", 90],
+    [71.43, null, "up", 71],
+    [100, 100, "up", 100],
+    [99.6, 100, "up", 99],
+    [99.6, null, "up", 99],
+    [0.4, null, "up", 1],
+    [0, null, "up", 0],
+    // Below a target it never looks reached, on either side.
+    [84.6, 85, "up", 84],
+    [85.4, 85, "up", 85],
+    [5.4, 5, "down", 6],
+    [4.6, 5, "down", 5],
+  ])("%s with a target of %s (%s) is %s", (value, target, way, want) => {
+    expect(wholePercent(value, target, way)).toBe(want);
+  });
+
+  it("only for percentages; the exact value stays with formatKpiValue", () => {
+    expect(tileText(kpiRow({ unit: "pct", actual: 89.62 }))).toBe("90%");
+    expect(tileText(kpiRow({ unit: "ratio", actual: 3.41 }))).toBe("3.41");
+    expect(tileText(kpiRow({ actual: null }))).toBeNull();
+    expect(formatKpiValue(89.62, "pct")).toBe("89.62%");
+  });
+
+  it("says what it was before without decimals, unless both would look the same", () => {
+    const row = (before: number) =>
+      kpiRow({
+        unit: "pct",
+        actual: 89.62,
+        numerator: null,
+        denominator: null,
+        past: [
+          { start: "2026-12-07", end: "2026-12-13", value: before },
+          { start: "2026-12-14", end: "2026-12-20", value: 89.62 },
+        ] as never,
+      });
+    expect(trendText(row(71.43), true)).toBe("Up from 71%");
+    expect(trendText(row(89.51), true)).toBe("Up from 89.51%");
+    expect(trendText(row(71.43))).toBe("Up from 71.43%");
   });
 });

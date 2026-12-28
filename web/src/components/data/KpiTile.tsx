@@ -7,12 +7,12 @@ import {
   footText,
   howOften,
   type KpiRow,
-  measuredText,
   NO_VALUE,
   type Scope,
   splitGroups,
   stateOf,
   tileState,
+  tileText,
   verdictOf,
 } from "@/app/(app)/kpis/_lib/model";
 import { KpiRemarkButton } from "@/components/threads/KpiRemarkButton";
@@ -118,14 +118,7 @@ export function KpiTile({
                 : "text-[30px] leading-none font-semibold tracking-[-1px] tabular-nums",
             )}
           >
-            {row.actual === null
-              ? NO_VALUE[state]
-              : measuredText(
-                  row.actual,
-                  row.unit,
-                  row.numerator,
-                  row.denominator,
-                )}
+            {row.actual === null ? NO_VALUE[state] : tileText(row)}
           </span>
         )}
         <Bar percent={barPercent(row)} className="h-1 w-full rounded-[2px]" />

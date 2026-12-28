@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { breadcrumbs, type NavEntry } from "@/lib/nav";
 import { usePlacePath } from "./branch-page";
+import { usePageName } from "./page-name";
 
 /**
  * The way back from a record to its list (docs/09 §2), above the page. A list
  * has none: its title says where one is, and the menu marks it.
  */
 export function Crumbs({ entries }: { entries: readonly NavEntry[] }) {
-  const crumbs = breadcrumbs(usePlacePath(), entries);
+  const crumbs = breadcrumbs(usePlacePath(), entries, usePageName());
   if (crumbs.length < 2) return null;
   return (
     <nav aria-label="Breadcrumb" className="mb-3 min-w-0">

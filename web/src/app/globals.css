@@ -351,6 +351,16 @@
       padding: 10px;
       vertical-align: top;
     }
+    /* On a smaller screen a head may take two lines and columns stand closer, so the table need not scroll. */
+    @media (max-width: 1399px) {
+      & > thead th {
+        padding-inline: 7px;
+        white-space: normal;
+      }
+      & > :is(tbody, tfoot) > tr > :is(td, th) {
+        padding-inline: 7px;
+      }
+    }
     & > tbody > tr > :is(td, th) {
       border-bottom: 1px solid var(--hl);
     }

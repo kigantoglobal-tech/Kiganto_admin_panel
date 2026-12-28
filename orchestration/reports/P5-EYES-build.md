@@ -67,3 +67,60 @@ typecheck: no error. lint: 0 errors, 6 warnings (old). format:check: all files.
 New tests: the sign of a ROAS; the words of competitors; whose an alert is; one alert on a phone; one full stop; role with department; the word on deal messages; the order of a team. e2e: `look.spec.ts` (links), `f-brand-work.spec.ts` ("Employee").
 
 At the merge: only `components/home/homes.test.tsx` was changed on p5-design (b132d9e9) too; one line here.
+
+# Round 2
+
+On 5733eea9, not committed. It answers these rows of "Found and left" above: weekly summary, ad tables at 1280, crumb, KPI decimals, times and names in alerts, the three old page heads.
+
+## Built
+
+| What | How | Where |
+|---|---|---|
+| KPI percentages without decimals | On the tile and in the tile's "Up from 71%"; also the KPI number in a person's review. Never rounded to what was not reached: 99.6 is 99, 0.4 is 1, 84.6 with a target of 85 is 84; for "at most" the other way round. If both numbers of "Up from" would look the same, the older one keeps its decimals. The KPI's window, its own page and exports are exact, as before | `wholePercent`, `tileText` in `kpis/_lib/model.ts` |
+| Ad tables at 1280 | Amounts as ₹52.8K. Spent and cap that would look the same when short stand in full (₹59,980 / ₹60,000). On Meta and Google the account number stands under the brand's name between 601 and 1399 px, and is a column from 1400. Below 1400 px **every** table of the panel may have heads of two lines and has 7 instead of 10 px between columns | `formatRupeesShort`, `board.tsx`, `PlatformPage.tsx`, `globals.css` |
+| Page path | "Brands / Bloom Skincare". `PageHead` hands its title over, so nothing is read for it. Only where the path said "Brand" or "Details": a code (KG-927) and a word of the address stay. The name comes with the page in the browser; until then the old word is there | `layout/page-name.tsx`, `nav.ts` |
+| /billing/[id], /reports/[id], /handover | New page head, headings above white cards. On /handover "Everyone else" is called "People" when nobody is leaving | the three pages |
+| Alert names | Window, bell, toast, Inbox and "my alerts": "Urban Threads: Task overdue: KG-927 · Review the brief". Nothing twice; if the names cannot be read, the alert has its own title. The bell asks once for each alert; the window makes up to two more small reads each time it opens | `alerts/subject-names.ts` |
+| Times in alerts | "28 Dec 18:30" is shown as "28 Dec 6:30 pm". Only after a day or "cut-off", and in the bell only in messages about alerts, so what a person typed is not touched | `ruleText` in `format.ts` |
+
+## Where the database writes times as "18:30"
+
+- `alerts.at_text`, 20261223140000_08_alerts_engine.sql:287: 45 mentions in 20 migrations; this is the place to change if it is ever changed.
+- 20261223175000_07_updates.sql:630 (daily update, "cut-off 18:30") and :666 (weekly summary).
+- 20261225070000_06_triggers_client_issues.sql:301 (client issue, "answer it by").
+- 20261226090500_32_handover.sql:152, 231, 237 (calls and interviews in the handover list). **Not an alert, so still shown as "18:30".**
+
+Emails were not looked at: they do not go through these components.
+
+## /updates/weekly, "Not due" beside an alert
+
+Found by reading the code; not run on a database. The page is right about what it is told. The two ask about different people:
+- the page (`weekly_summary_board`, 20261227031000_43_first_days.sql:66) asks who led the department **when the summary was due**, from the audit log (`work.lead_on`);
+- the alert (`alerts.rule_weekly_summary_missing`, last in 20261227070000_44_user_answers.sql:120) asks who leads it **today**.
+
+In the made-up company the leads were set on Mon 28 Dec at 13:32 and 13:58, after the summary was due at 11:00. So nobody led then ("Not due"), and today somebody does (alert). It is not only the made-up data: a Team Lead appointed after the due time gets an alert for a week that was not theirs. The rule should ask `work.lead_on` too. That needs a migration, so it was not done.
+
+## Left
+
+| What | For |
+|---|---|
+| `percentText` in `kpis/_lib/performance.ts` (:77 here) is `Math.round`: 99.6 becomes "100%". It should use `wholePercent` | p5-fix |
+| The weekly summary rule, see above | the database, with a migration |
+| "Last measured" in the targets tab (`targets-data.ts`) has decimals still: targets are set against it | a choice |
+| Smaller than 1280: the ad tables were not measured between 376 and 1263 px | open |
+
+## At the merge
+
+p5-fix has changed the same four files: `board.tsx`, `PlatformPage.tsx`, `ads.test.tsx`, `docs/09-ui-ux-spec.md`. In the first two its cells (`gap`, `roasOf`) and these amounts stand close together; keep both. After it, measure the tables at 1280 again: its extra words can make a column wider. p5-routine and p5-ci share no changed file with this round.
+
+## Checks
+
+```
+pnpm test --maxWorkers=2 (all, once)   Test Files  296 passed (296)
+                                       Tests       4605 passed (4605)
+```
+After that run only `PlatformPage.tsx` (the number column is hidden fully) and `f15-client-reports.spec.ts` were changed; the ads tests were run again: 77 passed. typecheck: no error. lint: 0 errors, 6 warnings (old). format:check: all files.
+
+**Looked at**, rendered from made-up test data with the compiled CSS and the panel's typeface, not in the running panel: ads and Meta at 1440, 1280 and 375 (before: 107 to 143 px too wide at 1280; now nothing scrolls, also at 1264, measured before the last small change); an invoice, a report and the handover at 1280 and 375. **By tests only:** the path, the alert window, the bell, the KPI tiles, Google Ads, other tables with the closer columns.
+
+e2e: `f15-client-reports.spec.ts` looked for the status inside `<header>`, which the page no longer has; corrected. No e2e was run here. New tests: `subject-names.test.ts`, `page-name.test.tsx`, and cases for `ruleText`, `formatRupeesShort`, `wholePercent`, the path and `ofText`.

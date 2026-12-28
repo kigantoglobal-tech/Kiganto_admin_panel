@@ -4,9 +4,10 @@ import { keyId } from "@/components/threads/model";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { buttonVariants } from "@/components/ui/button";
 import { enumLabel, enumTone, type EnumValue } from "@/lib/enums";
-import { oneStop } from "@/lib/format";
+import { ruleText } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { AlertLink } from "./AlertLink";
+import { aboutTitle } from "./subject-names";
 
 /**
  * One open alert in a list (docs/09 §5): what it is and whose, then "Open" at
@@ -43,7 +44,7 @@ export function AlertLine({
   pageKey: string;
   className?: string;
 }) {
-  const name = about && !title.includes(about) ? `${about}: ${title}` : title;
+  const name = ruleText(aboutTitle(title, about));
   return (
     <li
       data-alert={id}
@@ -69,7 +70,7 @@ export function AlertLine({
           {state ? <>{state} </> : null}
           <span className="text-muted-foreground text-[13px]">
             {record ? `${record}. ` : ""}
-            {detail ? `${oneStop(detail)} ` : ""}
+            {detail ? `${ruleText(detail)} ` : ""}
             {enumLabel("severity", severity)}
             {end}
           </span>

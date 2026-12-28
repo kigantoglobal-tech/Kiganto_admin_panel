@@ -63,8 +63,10 @@ The prototype (`prototype/index.html`) is the **target for design and KPIs** (us
 - **Icons:** lucide. The ASCII sketches in docs 03 and 09 use emoji only as placeholders. The build uses icons (`MessageSquare` for threads; for reactions `Check` acknowledged, `ThumbsUp` thumbs up, `Eye` looking).
 - **Copy:**
   - sentence case, plain words, no emoji in UI text;
-  - money as ₹1,25,000 (Indian grouping) or ₹1.25L in tiles;
-  - dates as "Wed 24 Dec", times as "6:00 pm IST" when ambiguous.
+  - money as ₹1,25,000 (Indian grouping), ₹1.25L in tiles, and ₹52.8K in a table with many amounts (`formatRupeesShort`). Spent and cap that would look the same when short stand in full;
+  - a percentage on a KPI tile without decimals, never rounded to what was not reached (99.6 is 99, not 100). The KPI's window, its own page and an export have the exact value;
+  - dates as "Wed 24 Dec", times as "6:00 pm IST" when ambiguous. The alert rules write "28 Dec 18:30" in the database; `ruleText` shows it as "28 Dec 6:30 pm";
+  - an alert names its brand and its task wherever it is shown: "Bloom Skincare: Task overdue: KG-927 · Write the brief".
 - **Chat (remarks).** One style everywhere a remark is shown: the centred window, the Inbox and the dock.
   - **Canvas:** `--s2`.
   - **Other people's messages:** on the left on `--s1`, with a `--hl` border. The first message in a run shows a round 28 px avatar (initials on `--accs`, text `--acc2`) and, above the text, the name with the role in `--sub`.
@@ -224,10 +226,10 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `NotificationBell` | Pop window in the middle of the screen (440 px, light backdrop) with the latest 20; reason chips; clicking a line swaps the window to the remark, alert or approval itself, with a back arrow to the list. The page underneath does not move |
 | `PageBar` | The row above the title of a list page (§2): `PageRemarksBar` and `PageAlerts`. One prop, `pageKey` (a key of `PAGES`). Server only |
 | `AlertStrip` | The open alerts of a record on its page, or of a list (`PageAlerts`), highest first, in a red-tinted box: four (one on a phone, so the title stays near the top), and the rest behind "2 more alerts". Each names its brand or client and, for a task, the task. A line is a dot, the title, the detail with the severity in words, and **Open**. On a brand, ad account, task, project, deal, Studio item, post, client report and meeting. Pages that list records have the alert badge on each row and the box of the page bar on top |
-| `Page`, `PageHead` | The stack of a page (36 px) and its top: title, the line that says what the page is for (required), the main button on the right, the page bar above. One h1 a page |
+| `Page`, `PageHead` | The stack of a page (36 px) and its top: title, the line that says what the page is for (required), the main button on the right, the page bar above. One h1 a page. A title that is plain text also ends the way back above the page ("Brands / Bloom Skincare", `PageName`) where the address holds only an id |
 | `Figures`, `Figure` | The strip of numbers on top. Each links to the list it counts; red (`critical`) only above 0; null is "Not loaded", `words` says why there is no number (G-10). Compact amounts (₹4.2L) |
 | `Section`, `Card` | A titled part: heading above, at most one small button on the right, then the card. `card={false}` when what is inside brings its own (Table, Figures, CardGrid, EmptyState) |
-| `Table`, `Th`, `Td` | A table in its card. `num` puts a number to the right; `stack` with `l` on every `Td` makes each row a block on a phone |
+| `Table`, `Th`, `Td` | A table in its card. `num` puts a number to the right; `stack` with `l` on every `Td` makes each row a block on a phone. Below 1400 px heads may take two lines and columns stand closer |
 | `Chip`, `Dot` | A word in a pill that is no database enum; `StatusChip` for those that are |
 | `Bar`, `BarLine` | A share of the whole; the number always stands beside it in words |
 | `pillClass()` | The look of tabs and quick filters |

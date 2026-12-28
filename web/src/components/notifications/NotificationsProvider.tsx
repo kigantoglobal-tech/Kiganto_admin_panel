@@ -13,6 +13,7 @@ import {
 import { useAlertsOptional } from "@/components/alerts/AlertsProvider";
 import { useThreads } from "@/components/threads/PopoverProvider";
 import {
+  type KnownSubjects,
   loadActive,
   loadQuietHours,
   markAllRead,
@@ -154,6 +155,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const [update, setUpdate] = useState<NotificationRow | null>(null);
   const updateOpener = useRef<HTMLElement | null>(null);
   const known = useRef<Set<string> | null>(null);
+  const subjects = useRef<KnownSubjects>(new Map());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const quietRef = useRef<QuietHours | null>(null);
   const live = useRef(true);
@@ -172,7 +174,10 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const load = useCallback(async () => {
     timer.current = null;
     try {
-      const [next, count] = await Promise.all([loadActive(100), unseenCount()]);
+      const [next, count] = await Promise.all([
+        loadActive(100, subjects.current),
+        unseenCount(),
+      ]);
       if (!live.current) return;
       const actors = next
         .flatMap((r) => [r.actor_id, r.on_behalf_of])

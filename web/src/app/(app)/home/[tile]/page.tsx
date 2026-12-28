@@ -15,6 +15,7 @@ import {
   tileHref,
   wordsOf,
 } from "@/components/home/tiles";
+import { PageName } from "@/components/layout/page-name";
 import { requireMe } from "@/lib/auth/require-me";
 
 type Params = Promise<{ tile: string }>;
@@ -74,6 +75,7 @@ export default async function HomeRecordsPage({
         >
           Back to home
         </Link>
+        <PageName name={words.title} />
         <h1 className="text-2xl font-semibold">
           {words.title}
           {part ? `: ${part}` : ""}

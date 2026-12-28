@@ -21,6 +21,7 @@ import { BEHIND_TEXT } from "@/components/threads/behind-text";
 import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
 import { enumLabel } from "@/lib/enums";
+import { cn } from "@/lib/utils";
 import { loadAccounts, loadToday } from "../_lib/data";
 import {
   accountLabel,
@@ -79,6 +80,10 @@ const TABS = [
   { id: "leads", label: "Leads" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
+
+/** The column of the number, and the line under the name that stands for it between a phone and 1400 px. */
+const WIDE = "min-[601px]:max-[1399px]:hidden";
+const NARROW = "hidden min-[601px]:max-[1399px]:block";
 
 const inTab = ({ account: a }: Now, tab: Tab): boolean =>
   tab === "all" || (tab === "fix" ? needsFixing(a) : a.objective === tab);
@@ -241,7 +246,7 @@ function AccountsToday({
       <thead>
         <tr>
           <Th>Brand</Th>
-          <Th>{number}</Th>
+          <Th className={WIDE}>{number}</Th>
           <Th>Connection</Th>
           <Th num>Spend / cap</Th>
           <Th num>Results</Th>
@@ -288,8 +293,11 @@ function AccountsToday({
                     .filter(Boolean)
                     .join(" · ")}
                 </span>
+                <span className={cn("text-muted-foreground text-xs", NARROW)}>
+                  {accountNumber(a)}
+                </span>
               </th>
-              <Td l={number} className="tabular-nums">
+              <Td l={number} className={cn("tabular-nums", WIDE)}>
                 {accountNumber(a)}
               </Td>
               <Td l="Connection" className="max-w-72 min-w-32">

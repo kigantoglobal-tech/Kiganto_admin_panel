@@ -1,4 +1,5 @@
 import { addMilestone } from "../actions";
+import { Disclosure } from "./parts";
 import { TechForm } from "./TechForm";
 
 /**
@@ -8,27 +9,22 @@ import { TechForm } from "./TechForm";
  */
 export function AddMilestone({ projectId }: { projectId: string }) {
   return (
-    <details>
-      <summary className="text-link w-fit cursor-pointer text-sm">
-        Add a milestone
-      </summary>
-      <div className="mt-3">
-        <TechForm
-          action={addMilestone}
-          label="Add a milestone"
-          hidden={{ project_id: projectId }}
-          submit="Add milestone"
-          fields={[
-            { name: "name", label: "Milestone", required: true },
-            { name: "due_on", label: "Due", type: "date", required: true },
-            {
-              name: "acceptance_criteria",
-              label: "How it is accepted (optional)",
-              type: "textarea",
-            },
-          ]}
-        />
-      </div>
-    </details>
+    <Disclosure label="Add a milestone">
+      <TechForm
+        action={addMilestone}
+        label="Add a milestone"
+        hidden={{ project_id: projectId }}
+        submit="Add milestone"
+        fields={[
+          { name: "name", label: "Milestone", required: true },
+          { name: "due_on", label: "Due", type: "date", required: true },
+          {
+            name: "acceptance_criteria",
+            label: "How it is accepted (optional)",
+            type: "textarea",
+          },
+        ]}
+      />
+    </Disclosure>
   );
 }

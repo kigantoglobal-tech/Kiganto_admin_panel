@@ -13,6 +13,7 @@ import {
   saveMilestone,
   saveProject,
 } from "../actions";
+import { Disclosure } from "./parts";
 import { TechForm } from "./TechForm";
 
 /**
@@ -157,31 +158,26 @@ export function AddMember({
   people: readonly ProjectPerson[];
 }) {
   return (
-    <details>
-      <summary className="text-link w-fit cursor-pointer text-sm">
-        Add a member
-      </summary>
-      <div className="mt-3">
-        <TechForm
-          action={addMember}
-          label="Add a member"
-          hidden={{ project_id: projectId }}
-          submit="Add member"
-          fields={[
-            {
-              name: "person_id",
-              label: "Person",
-              type: "select",
-              empty: "Choose a person",
-              options: people.map((p) => ({ id: p.id, label: p.name })),
-              hint: "A member opens the project and works on its records. A member cannot be removed in the panel yet.",
-              required: true,
-            },
-            { name: "role", label: "What they do (optional)" },
-          ]}
-        />
-      </div>
-    </details>
+    <Disclosure label="Add a member">
+      <TechForm
+        action={addMember}
+        label="Add a member"
+        hidden={{ project_id: projectId }}
+        submit="Add member"
+        fields={[
+          {
+            name: "person_id",
+            label: "Person",
+            type: "select",
+            empty: "Choose a person",
+            options: people.map((p) => ({ id: p.id, label: p.name })),
+            hint: "A member opens the project and works on its records. A member cannot be removed in the panel yet.",
+            required: true,
+          },
+          { name: "role", label: "What they do (optional)" },
+        ]}
+      />
+    </Disclosure>
   );
 }
 
@@ -193,43 +189,38 @@ export function EditMilestone({
 }) {
   const accepted = milestone.status === "accepted";
   return (
-    <details>
-      <summary className="text-link w-fit cursor-pointer text-sm">
-        Change<span className="sr-only"> the milestone {milestone.name}</span>
-      </summary>
-      <div className="mt-3">
-        <TechForm
-          action={saveMilestone}
-          label={`Change the milestone ${milestone.name}`}
-          hidden={{ id: milestone.id }}
-          version={rowVersion("milestones", milestone)}
-          submit="Save milestone"
-          fields={[
-            {
-              name: "name",
-              label: "Milestone",
-              value: milestone.name,
-              hint: accepted
-                ? "The due day of an accepted milestone does not change."
-                : undefined,
-              required: true,
-            },
-            ...(accepted
-              ? []
-              : [
-                  {
-                    name: "due_on",
-                    label: "Due",
-                    type: "date" as const,
-                    value: milestone.due_on,
-                    hint: "Once the due day has passed, moving it does not undo that the milestone was late.",
-                    required: true,
-                  },
-                ]),
-          ]}
-        />
-      </div>
-    </details>
+    <Disclosure label="Change" about={`the milestone ${milestone.name}`}>
+      <TechForm
+        action={saveMilestone}
+        label={`Change the milestone ${milestone.name}`}
+        hidden={{ id: milestone.id }}
+        version={rowVersion("milestones", milestone)}
+        submit="Save milestone"
+        fields={[
+          {
+            name: "name",
+            label: "Milestone",
+            value: milestone.name,
+            hint: accepted
+              ? "The due day of an accepted milestone does not change."
+              : undefined,
+            required: true,
+          },
+          ...(accepted
+            ? []
+            : [
+                {
+                  name: "due_on",
+                  label: "Due",
+                  type: "date" as const,
+                  value: milestone.due_on,
+                  hint: "Once the due day has passed, moving it does not undo that the milestone was late.",
+                  required: true,
+                },
+              ]),
+        ]}
+      />
+    </Disclosure>
   );
 }
 

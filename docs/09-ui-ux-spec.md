@@ -170,7 +170,7 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/tasks/[key]` | Task detail, with **Edit the task** for the people who may assign it | scoped |
 | `/tasks/new` | New task; `?decision=<id>` a follow-up task of a decision | who files tasks (04 §3) |
 | `/handoffs`, `/blockers` | Work between departments, and what stops work; both under Workspace, More in the menu and linked from `/tasks` | the roles of "Tasks and projects" (04 §3) |
-| `/projects`, `/projects/[code]` | Projects (`?brand=`, `?person=` the owner, `?sort=`) with milestones; whoever may change one gets the forms here (step, details, members), for Kiganto AI and Kiganto Tech on its page under `/tech`. A closed project offers Request access (F17) | scoped |
+| `/projects`, `/projects/[code]` | Projects (`?q=`, `?brand=`, `?person=` the owner, `?sort=`) with milestones; whoever may change one gets the forms here (step, details, members), for Kiganto AI and Kiganto Tech on its page under `/tech`. A closed project offers Request access (F17) | scoped |
 | `/projects/new` | New project for every department that delivers work, with the five steps of Q-33 ticked | whoever may write a project (04 §3) |
 | `/updates` | My daily update form, with optional time per task or client; team view (TL): submitted, late or missing | all |
 | `/updates/weekly` | Weekly department summary | TL and above |
@@ -182,7 +182,7 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/agency/seo` | Websites (clicks with their change, keywords at target, priority issues, next action, Search Console and Google Analytics), keywords, issues (`?tab=`); `/sites/[id]` all numbers and the clicks of each day | SEO |
 | `/agency/influencers` | Creators, the best first by the rule under the table (it orders, it gives no mark), sector with counts, **Log outreach** in the row; outreach, campaigns (`?tab=campaigns&brand=<id>` one brand's), usage rights | Influencer |
 | `/studio` | Overview: output this month by service, ads to replace, packages by brand. `?tab=board`, or any filter in the address: the production board by stage and category | Studio, AM, DMH |
-| `/ai` | Kiganto AI: its projects, defects, releases, incidents, evaluations | AI |
+| `/ai` | Kiganto AI: its projects in numbers (waiting for approval, in build or UAT, live, their value for whoever reads it) and as a list, what waits for approval first, with the approval and the next step in the row; defects, releases, incidents, evaluations | AI |
 | `/tech` | Kiganto Tech: the same lists of its own. A project, a record and the forms of both are under `/tech` (`?branch=ai` on a new one) | Tech |
 | `/billing` | Invoices to send, unpaid, payments. The brand's `billing` tab also ends, pauses and reopens contracts, with what that changes, and corrects contracts without a deal | Finance, AM, Sales head |
 | `/reports` | Client reports due and sent | AM, DMH |

@@ -6,16 +6,18 @@ import { isoToIstLocal } from "@/app/(app)/calendar/_lib/schema";
 import { dayText, istToday } from "@/app/(app)/decisions/_lib/registers";
 import { projectsAccess } from "@/app/(app)/tasks/_lib/access";
 import { ErrorState } from "@/components/data/ErrorState";
+import { Page, PageHead } from "@/components/data/Page";
+import { Section } from "@/components/data/Section";
 import { StatusChip } from "@/components/data/StatusChip";
 import { BranchPage } from "@/components/layout/branch-page";
 import { requireMe } from "@/lib/auth/require-me";
 import { formatDateTime } from "@/lib/format";
 import {
+  BackLink,
   Fact,
   LINK,
-  ProjectLink,
+  projectHref,
   RecordBadge,
-  Section,
   TechNoAccess,
 } from "../../_components/parts";
 import {
@@ -257,21 +259,23 @@ export default async function RecordPage({
   if (!isRecordKind(kind)) notFound();
   const one = KIND_ONE[kind];
   const title = one.charAt(0).toUpperCase() + one.slice(1);
-  if (!projectsAccess(me.role)) return <TechNoAccess title={title} />;
+  const lede = `One ${one} of a Kiganto AI or Kiganto Tech project.`;
+  if (!projectsAccess(me.role))
+    return <TechNoAccess title={title} lede={lede} />;
   const today = istToday();
   const found = await loadView(kind, id, today);
   if (found === null)
     return (
-      <div className="flex flex-col gap-6">
-        <h1 className="text-2xl font-semibold">{title}</h1>
+      <Page>
+        <PageHead title={title} lede={lede} />
         <ErrorState
           description={`This ${one} could not be loaded. Try again in a moment.`}
         />
-      </div>
+      </Page>
     );
   if (found === "missing")
     return (
-      <TechNoAccess title={title} heading={`${title} not found`}>
+      <TechNoAccess title={title} lede={lede} heading={`${title} not found`}>
         There is no such {one} on a project you can see. Ask the project&apos;s
         Team Lead.
       </TechNoAccess>
@@ -301,14 +305,30 @@ export default async function RecordPage({
   const steps = defect ? defectSteps(defect.status, rights) : [];
 
   return (
-    <div className="flex flex-col gap-8 wrap-anywhere">
-      <div className="flex flex-col gap-2">
-        <BranchPage branch={branch.unit} />
-        <Link href={`${branch.href}?tab=${kind}`} className={`${LINK} text-sm`}>
-          Back to {TAB_LABEL[kind].toLowerCase()}
-        </Link>
-        <div className="group/badge flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-semibold">{view.name}</h1>
+    <Page className="wrap-anywhere">
+      <PageHead
+        above={
+          <>
+            <BranchPage branch={branch.unit} />
+            <BackLink href={`${branch.href}?tab=${kind}`}>
+              Back to {TAB_LABEL[kind].toLowerCase()}
+            </BackLink>
+          </>
+        }
+        title={view.name}
+        lede={
+          <>
+            {title} of{" "}
+            <Link
+              href={projectHref(view.project.code)}
+              className="text-link underline underline-offset-4"
+            >
+              {view.project.code} {view.project.name}
+            </Link>
+          </>
+        }
+      >
+        <div className="group/badge flex">
           <RecordBadge
             kind={kind}
             id={id}
@@ -323,18 +343,9 @@ export default async function RecordPage({
               : "Some of the choices below could not be loaded. Reload the page to try again."}
           </p>
         ) : null}
-      </div>
-      <section
-        aria-labelledby="facts"
-        className="bg-card flex flex-col gap-4 rounded-xl border p-4"
-      >
-        <h2 id="facts" className="text-base font-semibold">
-          Details
-        </h2>
-        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Fact label="Project">
-            <ProjectLink project={view.project} />
-          </Fact>
+      </PageHead>
+      <Section id="facts" title="Details">
+        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {view.facts}
         </dl>
         {steps.length ? (
@@ -345,7 +356,7 @@ export default async function RecordPage({
             steps={steps}
           />
         ) : null}
-      </section>
+      </Section>
       {fields.length ? (
         <Section id="edit" title="Change the details">
           <TechForm
@@ -362,6 +373,6 @@ export default async function RecordPage({
           The project&apos;s Team Lead corrects this record.
         </p>
       ) : null}
-    </div>
+    </Page>
   );
 }

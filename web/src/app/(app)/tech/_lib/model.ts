@@ -171,7 +171,8 @@ export function projectStepLabel(
   if (to === "proposal_drafting" && from === "awaiting_approval")
     return "Take back to drafting";
   if (to === "cancelled") return "Cancel the project";
-  return `Move to ${enumLabel("project_status", to).toLowerCase()}`;
+  const step = enumLabel("project_status", to);
+  return `Move to ${to === "uat" ? step : step.toLowerCase()}`;
 }
 
 /** Every project, not only AI and Tech (docs/02 F8; 20261226091000). */

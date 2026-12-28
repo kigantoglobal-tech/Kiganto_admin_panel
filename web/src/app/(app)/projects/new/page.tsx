@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { NewProjectForm } from "@/app/(app)/tech/_components/ProjectForms";
+import { BackLink } from "@/app/(app)/tech/_components/parts";
 import { loadNewProjectChoices } from "@/app/(app)/tech/_lib/data";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
+import { Page, PageHead } from "@/components/data/Page";
+import { Card } from "@/components/data/Section";
 import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
 
@@ -19,16 +22,12 @@ export default async function NewProjectPage() {
   const me = await requireMe();
   const choices = await loadNewProjectChoices();
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-2">
-        <Link
-          href="/projects"
-          className="text-link w-fit text-sm underline-offset-4 hover:underline"
-        >
-          Back to projects
-        </Link>
-        <h1 className="text-2xl font-semibold">New project</h1>
-      </div>
+    <Page>
+      <PageHead
+        above={<BackLink href="/projects">Back to projects</BackLink>}
+        title="New project"
+        lede="Work with an owner, an end and milestones, for any department that delivers."
+      />
       {choices === null ? (
         <ErrorState description="The form could not be loaded. Try again in a moment." />
       ) : choices.departments.length === 0 ? (
@@ -44,13 +43,15 @@ export default async function NewProjectPage() {
           or the Account Manager of the brand.
         </NoAccess>
       ) : (
-        <NewProjectForm
-          choices={choices}
-          page="projects"
-          department={me.department?.code}
-          startWithSteps
-        />
+        <Card>
+          <NewProjectForm
+            choices={choices}
+            page="projects"
+            department={me.department?.code}
+            startWithSteps
+          />
+        </Card>
       )}
-    </div>
+    </Page>
   );
 }

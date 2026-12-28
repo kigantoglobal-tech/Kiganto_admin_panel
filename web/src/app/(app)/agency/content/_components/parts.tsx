@@ -3,10 +3,16 @@ import type { ReactNode } from "react";
 import { brandText } from "@/app/(app)/tasks/_lib/access";
 import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
 import type { AlertBadgeCount } from "@/app/(app)/tasks/_shared/alert-badges";
+import { BarLine } from "@/components/data/Bar";
+import { CardGrid } from "@/components/data/Cols";
 import { NoAccess } from "@/components/data/NoAccess";
+import { Page, PageHead } from "@/components/data/Page";
+import { pillClass } from "@/components/data/pill";
 import { ScrollRegion } from "@/components/data/ScrollRegion";
+import { Card } from "@/components/data/Section";
 import { StatusChip } from "@/components/data/StatusChip";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
+import { buttonVariants } from "@/components/ui/button";
 import { enumLabel } from "@/lib/enums";
 import { formatDate, formatTime, istDateKey } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -15,17 +21,22 @@ import {
   type CalendarRange,
   daysOf,
   isOverdue,
+  type MonthPlan,
+  type NextStep,
   qcSkipped,
 } from "../_lib/model";
+import { StepForm } from "./forms";
 
 const BASE = "/agency/content";
+export const LEDE =
+  "Every brand's calendar in one place. A post is checked here before it goes to the client, is scheduled and goes out.";
 
 export function ContentNoAccess() {
   return (
-    <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">Content calendar</h1>
+    <Page>
+      <PageHead title="Social media" lede={LEDE} />
       <NoAccess />
-    </div>
+    </Page>
   );
 }
 
@@ -41,18 +52,13 @@ export function ContentNav({
     ["checklists", "QC checklists", `${BASE}/checklists`],
   ] as const;
   return (
-    <nav aria-label="Content pages" className="flex flex-wrap gap-x-4 gap-y-1">
+    <nav aria-label="Content pages" className="flex flex-wrap gap-1">
       {pages.map(([id, label, href]) => (
         <Link
           key={id}
           href={href}
           aria-current={id === current ? "page" : undefined}
-          className={cn(
-            "py-1 text-sm underline-offset-4",
-            id === current
-              ? "font-semibold underline"
-              : "text-link hover:underline",
-          )}
+          className={pillClass(id === current)}
         >
           {label}
         </Link>
@@ -103,6 +109,255 @@ const byDay = (posts: Post[]) => {
   return days;
 };
 
+/** What stands under the brand of a post: where it goes out, and its working title. */
+function PostLine({ post }: { post: Post }) {
+  return (
+    <p className="text-muted-foreground text-[13px] wrap-anywhere">
+      {[
+        post.account
+          ? enumLabel("social_platform", post.account.platform)
+          : null,
+        enumLabel("content_format", post.format),
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      {" · "}
+      <Link
+        href={`${BASE}/${post.id}`}
+        className="text-foreground underline underline-offset-4"
+      >
+        {post.title}
+      </Link>
+    </p>
+  );
+}
+
+function PostEntry({
+  post,
+  alerts,
+  step,
+  now,
+  date = false,
+}: {
+  post: Post;
+  alerts: Map<string, AlertBadgeCount>;
+  step: NextStep;
+  now: Date;
+  /** Say the day too: the card is not about one day. */
+  date?: boolean;
+}) {
+  return (
+    <li
+      data-post={post.id}
+      className="flex min-w-0 flex-col gap-1.5 py-2.5 text-sm"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <span className="min-w-0 wrap-anywhere">
+          <span className="text-muted-foreground text-[13px]">
+            {date ? `${dayName(istDateKey(post.planned_publish_at))}, ` : ""}
+            {formatTime(post.planned_publish_at)}
+          </span>{" "}
+          <span className="font-medium">
+            {brandText(post.brand_id, post.brand?.name ?? null)}
+          </span>
+        </span>
+        <StatusChip enumName="content_status" value={post.status} />
+      </div>
+      <PostLine post={post} />
+      <div className="flex flex-wrap items-center gap-2">
+        {step === null ? null : "move" in step ? (
+          <StepForm
+            // A post that moved on is another form: the answer of the last one is gone.
+            key={post.status}
+            id={post.id}
+            title={post.title}
+            from={post.status}
+            to={step.move}
+          />
+        ) : (
+          <Link
+            href={`${BASE}/${post.id}#${step.hash}`}
+            aria-label={`${step.open}: ${post.title}`}
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            {step.open}
+          </Link>
+        )}
+        <PostNote post={post} now={now} />
+        <PostBadge post={post} />
+        <AlertBadge label={post.title} count={alerts.get(post.id)} />
+      </div>
+    </li>
+  );
+}
+
+/** The first view (prototype P:1375): what is late, then a card for each day that has posts. */
+export function DayCards({
+  late,
+  posts,
+  alerts,
+  steps,
+  today,
+  now,
+  lateLimit,
+}: {
+  late: Post[];
+  posts: Post[];
+  alerts: Map<string, AlertBadgeCount>;
+  steps: ReadonlyMap<string, NextStep>;
+  today: string;
+  now: Date;
+  lateLimit: number;
+}) {
+  const entry = (post: Post, date = false) => (
+    <PostEntry
+      key={post.id}
+      post={post}
+      alerts={alerts}
+      step={steps.get(post.id) ?? null}
+      now={now}
+      date={date}
+    />
+  );
+  return (
+    <div className="flex flex-col gap-4">
+      {late.length > 0 ? (
+        <Card tight className="gap-0">
+          <h3 className="pt-3 text-base font-semibold">
+            Planned earlier, not out yet
+          </h3>
+          <ul
+            aria-label="Late posts"
+            className="grid gap-x-6 sm:grid-cols-2 xl:grid-cols-3"
+          >
+            {late.map((post) => entry(post, true))}
+          </ul>
+          {late.length >= lateLimit ? (
+            <p className="text-muted-foreground pb-2 text-xs" role="status">
+              Showing the {lateLimit} that wait longest. Month and List have the
+              others.
+            </p>
+          ) : null}
+        </Card>
+      ) : null}
+      {posts.length > 0 ? (
+        <CardGrid label="Posts by day">
+          {[...byDay(posts)].map(([day, list]) => (
+            <Card key={day} tight className="gap-0">
+              <h3 className="pt-3 text-base font-semibold">
+                {dayName(day)}
+                {day === today ? " · Today" : ""}
+              </h3>
+              <ul className="flex flex-col divide-y">
+                {list.map((post) => entry(post))}
+              </ul>
+            </Card>
+          ))}
+        </CardGrid>
+      ) : null}
+    </div>
+  );
+}
+
+/** Rows of the block that are open from the start. */
+const PLANS_SHOWN = 10;
+
+/** One brand of "This month, planned against published" (prototype P:1372). */
+function PlanRow({ plan }: { plan: MonthPlan }) {
+  const { planned, published, toPlan } = plan;
+  const name = brandText(plan.brand_id, plan.brand?.name ?? null);
+  const facts = [
+    planned === null ? "No plan recorded" : null,
+    plan.behind ? "Behind plan" : null,
+    `${plan.scheduled} scheduled`,
+    plan.inWork > 0 ? `${plan.inWork} in work` : null,
+    toPlan === null
+      ? null
+      : toPlan > 0
+        ? `${toPlan} still to plan`
+        : "fully planned",
+    plan.unlinked > 0 ? `${plan.unlinked} out but on no SOW line` : null,
+    plan.from === "accounts" ? "plan of the social accounts" : null,
+    plan.accountsWithout > 0
+      ? `${plan.accountsWithout} ${plan.accountsWithout === 1 ? "account" : "accounts"} without a plan`
+      : null,
+  ].filter(Boolean);
+  return (
+    <li data-plan={plan.brand_id}>
+      <BarLine
+        label={
+          plan.brand ? (
+            <Link
+              href={`/brands/${plan.brand.slug}?tab=content`}
+              className="text-link wrap-anywhere underline-offset-4 hover:underline"
+            >
+              {name}
+            </Link>
+          ) : (
+            name
+          )
+        }
+        percent={
+          planned === null || planned === 0 || published === null
+            ? null
+            : (published / planned) * 100
+        }
+        tone={plan.behind ? "attention" : "accent"}
+        text={
+          published === null
+            ? `Not counted yet, plan ${planned}`
+            : planned === null
+              ? `${published} out`
+              : `${published}/${planned}`
+        }
+      />
+      <p className="text-muted-foreground pb-1.5 text-[13px]">
+        {facts.join(" · ")}
+      </p>
+    </li>
+  );
+}
+
+export function MonthPlans({ plans }: { plans: MonthPlan[] | null }) {
+  if (plans === null)
+    return (
+      <p role="alert" className="text-sm">
+        The plans could not be loaded. Reload the page to try again.
+      </p>
+    );
+  if (plans.length === 0)
+    return (
+      <p className="text-muted-foreground text-sm">
+        No brand has a plan, a social account or a post this month.
+      </p>
+    );
+  const rest = plans.slice(PLANS_SHOWN);
+  const list = (rows: MonthPlan[], label: string) => (
+    <ul aria-label={label}>
+      {rows.map((plan) => (
+        <PlanRow key={plan.brand_id} plan={plan} />
+      ))}
+    </ul>
+  );
+  return (
+    <>
+      {list(plans.slice(0, PLANS_SHOWN), "Planned against published")}
+      {rest.length > 0 ? (
+        <details>
+          <summary className="text-link cursor-pointer text-sm underline-offset-4 hover:underline">
+            {rest.length} more
+          </summary>
+          <div className="mt-2">{list(rest, "The other brands")}</div>
+        </details>
+      ) : null}
+      <p className="text-muted-foreground text-xs">
+        The plan is the SOW&apos;s, and what is counted on its lines. A brand
+        without posts in its SOW has the monthly plan of its social accounts.
+      </p>
+    </>
+  );
+}
+
 /** Month or week as a table of days, from Monday. On a phone the page shows DayList instead. */
 export function CalendarGrid({
   posts,
@@ -125,7 +380,7 @@ export function CalendarGrid({
   return (
     <ScrollRegion
       label={range.view === "week" ? "Posts this week" : "Posts this month"}
-      className="hidden rounded-xl border md:block"
+      className="bg-card hidden rounded-xl border md:block"
     >
       <table
         data-plain=""
@@ -226,8 +481,8 @@ export function DayList({
     >
       {[...byDay(posts)].map(([day, list]) => (
         <li key={day} className="flex flex-col gap-2">
-          <h2 className="text-sm font-semibold">{dayName(day)}</h2>
-          <ul className="flex flex-col divide-y rounded-xl border">
+          <h3 className="text-sm font-semibold">{dayName(day)}</h3>
+          <ul className="bg-card flex flex-col divide-y rounded-xl border">
             {list.map((post) => (
               <li
                 key={post.id}

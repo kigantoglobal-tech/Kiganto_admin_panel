@@ -84,10 +84,7 @@ export function MyAlerts({ alerts }: { alerts: MyAlertsState }) {
       </div>
     );
   return (
-    <ul
-      aria-label="My alerts"
-      className="mt-3 min-h-0 flex-1 overflow-y-auto border-t"
-    >
+    <ul aria-label="My alerts" className="min-h-0 flex-1 overflow-y-auto">
       {alerts.rows.map((row) => (
         <li key={row.id} className="border-b">
           <button

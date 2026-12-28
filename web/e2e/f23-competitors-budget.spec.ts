@@ -3,6 +3,7 @@ import {
   test,
   type APIRequestContext,
   type Browser,
+  type Locator,
   type Page,
 } from "@playwright/test";
 import { expectNoAxeViolations } from "./helpers/axe";
@@ -155,6 +156,9 @@ async function signIn(
 
 const open = (page: Page, label: string) =>
   page.getByText(label, { exact: true }).click();
+/** "Edit", "Archive" and the like of one competitor. */
+const openOf = (row: Locator, label: string) =>
+  row.getByText(label, { exact: true }).click();
 const form = (page: Page, name: string) =>
   page.getByRole("form", { name, exact: true });
 const competitor = (page: Page, name: string) =>
@@ -214,7 +218,7 @@ test.describe("F23: competitors and budget plans", () => {
     await add.getByRole("button", { name: "Add competitor" }).click();
 
     const rival = competitor(page, "E2E59 Rival");
-    await expect(rival.locator("[data-week]")).toContainText("Not counted yet");
+    await expect(rival.locator("[data-week]")).toContainText("not counted yet");
     await expect(
       rival.getByRole("link", { name: /^Meta Ad Library/ }),
     ).toHaveAttribute("href", /view_all_page_id=5900000001/);
@@ -238,28 +242,30 @@ test.describe("F23: competitors and budget plans", () => {
     const { page } = worker;
     await page.goto(COMPETITORS);
     const rival = competitor(page, "E2E59 Rival");
-    await expect(rival.locator("[data-week]")).toContainText("Not counted yet");
-    for (const words of ["Add a competitor", "Edit E2E59 Rival"])
-      await expect(page.getByText(words, { exact: true })).toHaveCount(0);
-    await open(page, "Count this week for E2E59 Rival");
+    await expect(rival.locator("[data-week]")).toContainText("not counted yet");
+    await expect(
+      page.getByText("Add a competitor", { exact: true }),
+    ).toHaveCount(0);
+    await expect(rival.getByText("Edit", { exact: true })).toHaveCount(0);
+    await openOf(rival, "Count this week");
     const counts = form(page, "Count this week for E2E59 Rival");
     await counts.getByLabel("Active Meta ads").fill("0");
     await counts.getByLabel("Reels", { exact: true }).check();
     await counts.getByRole("button", { name: "Save this week" }).click();
     await expect(counts.getByRole("status")).toHaveText("Saved.");
-    const facts = rival.locator("[data-week] dd");
-    await expect(facts.nth(0)).toHaveText("0");
-    await expect(facts.nth(1)).toHaveText("Not counted yet");
-    await expect(facts.nth(2)).toHaveText("Reels");
-    await expect(rival.locator("[data-week]")).toContainText(WORKER.name);
-    await open(page, "Earlier weeks of E2E59 Rival");
-    await expect(rival.locator("tbody tr")).toContainText("Not counted");
+    const week = rival.locator("[data-week]");
+    await expect(week).toContainText("Meta: 0");
+    await expect(week).toContainText("Google: not counted yet");
+    await expect(week).toContainText("Reels");
+    await expect(rival.locator("[data-counted]")).toContainText(WORKER.name);
+    await openOf(rival, "Earlier weeks");
+    await expect(rival.locator("table tbody tr")).toContainText("Not counted");
   });
 
   test("an archived competitor keeps its counts and comes back", async () => {
     const { page } = lead;
     await page.goto(COMPETITORS);
-    await open(page, "Archive E2E59 Rival");
+    await openOf(competitor(page, "E2E59 Rival"), "Archive");
     await form(page, "Archive E2E59 Rival")
       .getByRole("button", { name: "Archive competitor" })
       .click();
@@ -272,14 +278,13 @@ test.describe("F23: competitors and budget plans", () => {
     await open(page, "Archived competitors");
     await page.getByRole("button", { name: "Bring back E2E59 Rival" }).click();
     await expect(
-      competitor(page, "E2E59 Rival").locator("[data-week] dd").first(),
-    ).toHaveText("0");
+      competitor(page, "E2E59 Rival").locator("[data-week]"),
+    ).toContainText("Meta: 0");
   });
 
   test("a recommendation is tracked to done", async () => {
     const { page } = lead;
     await page.goto(COMPETITORS);
-    await open(page, "Add a recommendation");
     const add = form(page, "Add a recommendation");
     await add
       .getByLabel("What should E2E59 Foods change?")
@@ -305,7 +310,6 @@ test.describe("F23: competitors and budget plans", () => {
   test("a plan has to make 100%, and its amounts add up", async () => {
     const { page } = lead;
     await page.goto(BUDGET);
-    await open(page, "Add a plan");
     const add = form(page, "Add a plan");
     await add.getByLabel("Month", { exact: true }).fill("2031-01");
     await add.getByLabel("Budget for the month (₹)").fill("1,00,000");
@@ -404,20 +408,25 @@ test.describe("F23: competitors and budget plans", () => {
         [
           COMPETITORS,
           "Add a competitor",
-          "Count this week for E2E59 Rival",
-          "Earlier weeks of E2E59 Rival",
-          "Edit E2E59 Rival",
-          `Edit ${LONG_NAME}`,
-          `Archive ${LONG_NAME}`,
-          `Count this week for ${LONG_NAME}`,
-          "Add a recommendation",
+          "Count this week: E2E59 Rival",
+          "Earlier weeks: E2E59 Rival",
+          "Edit: E2E59 Rival",
+          `Edit: ${LONG_NAME}`,
+          `Archive: ${LONG_NAME}`,
+          `Count this week: ${LONG_NAME}`,
           "Done and rejected recommendations",
         ],
-        [BUDGET, "Add a plan", "Change the plan for January 2031"],
+        [BUDGET, "Change the plan for January 2031"],
       ]) {
         await page.goto(path);
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-        for (const label of forms) await open(page, label);
+        // "Edit: Rival" is the name of a button that shows "Edit".
+        for (const label of forms)
+          await (
+            label.includes(": ")
+              ? page.locator(`summary[aria-label="${label}"]`)
+              : page.getByText(label, { exact: true })
+          ).click();
         await page.waitForLoadState("networkidle");
         await expectNoAxeViolations(page, `${path} at ${viewport.width} px`);
         expect(

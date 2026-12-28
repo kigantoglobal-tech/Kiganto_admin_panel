@@ -297,7 +297,7 @@ describe("archiving and bringing back", () => {
     [
       "Bring back Creatives",
       <BringBackForm key="d" kind="link" id="l1" name="Creatives" />,
-      "Creatives is back under Files and links.",
+      "Creatives is back under Quick access.",
     ],
   ])(
     "%s: is said in the panel, which gets the focus",

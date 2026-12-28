@@ -71,13 +71,10 @@ export function ConversationDetails({
       className="flex min-h-0 flex-col overflow-y-auto"
     >
       <div className="space-y-3 border-b p-4">
-        <h2 className="flex items-start gap-2 text-sm font-semibold">
-          <RecordIcon
-            recordType={row.key.recordType}
-            className="mt-0.5 size-4 shrink-0"
-          />
-          <span>{row.label}</span>
-        </h2>
+        <span className="bg-selected text-link flex size-10 items-center justify-center rounded-[10px]">
+          <RecordIcon recordType={row.key.recordType} className="size-5" />
+        </span>
+        <h2 className="text-[15px] font-semibold wrap-anywhere">{row.label}</h2>
         {chat ? (
           <Link
             href={chat.meta.goToHref}
@@ -164,7 +161,7 @@ export function ConversationDetails({
               <li key={p.id} className="flex items-center gap-2 text-sm">
                 <span
                   aria-hidden="true"
-                  className="bg-muted flex size-7 items-center justify-center rounded-full text-[11px] font-semibold"
+                  className="bg-selected text-link flex size-7.5 items-center justify-center rounded-full text-[11px] font-semibold"
                 >
                   {initials(p.name)}
                 </span>

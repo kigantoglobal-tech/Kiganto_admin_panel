@@ -13,7 +13,7 @@ import { brandText } from "../_lib/access";
 import type { TaskListRow } from "../_lib/data";
 import { dueWords, type TaskSort } from "../_lib/list";
 import { isOpenStatus, type TaskStatus } from "../_lib/moves";
-import { OpenRow } from "./OpenRow";
+import { OpenRow } from "@/components/data/OpenRow";
 
 /** Effort as docs and the spec name it, with its KPI weight (spec enum effort: 1, 2, 3, 5, 8). */
 export const EFFORT_LABEL: Readonly<Record<EnumValue<"effort">, string>> = {

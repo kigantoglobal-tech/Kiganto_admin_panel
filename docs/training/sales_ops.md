@@ -2,7 +2,7 @@
 
 Read [For everyone](everyone.md) first. You make sure no lead gets lost and the pipeline is clean. You see every deal, but no prices.
 
-**Your Overview:** **My tasks**, **Today's update**, **My open alerts**, **Routing and follow-ups** (leads without an owner, follow-ups due, calls without an owner), **Remarks and meetings**, **My blockers**, **Handoffs waiting**, **Your KPIs**.
+**Your Overview:** your numbers, **Brands: one click to every account**, **Alerts**, **Calls today and tomorrow**, **My work, soonest first**, **Coming up** and your scorecard. Below, **More for you**: **Routing and follow-ups** (leads and calls without an owner), **Follow-ups due**, **My calls**, blockers and handoffs.
 
 ## Every day
 
@@ -18,7 +18,7 @@ At the start the Business Head may load all open deals from a file. They all com
 
 ## Every week
 
-**5. The clean-up.** **Open deals** as a table: no owner, no source, no next step, no follow-up day? Fill it, or write a remark to the owner.
+**5. The clean-up.** **Sales pipeline**, **Every opportunity**, **Open deals**: no owner, no source, no next step, no follow-up day? Fill it, or write a remark to the owner.
 
 **6. Late follow-ups.** On Overview you see everyone's. Ask the owner.
 

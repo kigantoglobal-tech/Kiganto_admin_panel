@@ -2,7 +2,7 @@
 
 Read [For everyone](everyone.md) first. You keep the panel running: connections, sign-in, files. You see no clients, deals or work, on purpose, and you write no daily update. Your big book is [the runbook](../runbook.md).
 
-**Your Overview:** **My tasks**, **My open alerts**, **Portal tools** (**Integration health**, **Sync runs**, **Open imports**), **People to set up** (never signed in, or without a department).
+**Your Overview:** **Access administration**: people with a sign-in, **Never signed in**, the connections, **Recent changes** (from the audit log) and **Alerts**. Below, **More for you**: **Sync runs**, **Open imports**, **People to set up** (also without a department) and your own tasks.
 
 ## Every day, two minutes
 
@@ -22,7 +22,7 @@ Read [For everyone](everyone.md) first. You keep the panel running: connections,
 
 ## Every week and quarter
 
-**KPIs**: your five. Who has signed in, requests for access that wait, connections that work, exits recorded in time; the review of access rights has no number yet.
+**Performance** (in the menu under Management): your five KPIs. Who has signed in, requests for access that wait, connections that work, exits recorded in time; the review of access rights has no number yet.
 
 **7.** GitHub, **Actions**, **Backup** is green. Every quarter the restore drill. Every 80 days new keys for the web host (the runbook, The calendar).
 

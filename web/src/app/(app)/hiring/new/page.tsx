@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { one, type SearchParams } from "@/app/(app)/decisions/_lib/registers";
+import { Card } from "@/app/(app)/people/_components/PeopleParts";
 import { ErrorState } from "@/components/data/ErrorState";
+import { Page, PageHead } from "@/components/data/Page";
 import { requireMe } from "@/lib/auth/require-me";
 import { RaiseRequisitionForm } from "../_components/HiringForms";
-import { NoHiring, Note, TEXT_LINK } from "../_components/HiringParts";
+import { NoHiring, Note } from "../_components/HiringParts";
 import { loadCapacityGaps, loadDepartments } from "../_lib/data";
 import { fromCapacity, raisesRequisitions } from "../_lib/model";
 
@@ -30,13 +31,11 @@ export default async function NewRequisitionPage({
   const gap = gaps?.find((g) => g.department_id === asked);
   const only = departments?.length === 1 ? departments[0]?.id : undefined;
   return (
-    <div className="flex flex-col gap-5">
-      <div>
-        <Link href="/hiring" className={`${TEXT_LINK} text-sm`}>
-          Back to hiring
-        </Link>
-        <h1 className="mt-1 text-2xl font-semibold">Raise a requisition</h1>
-      </div>
+    <Page>
+      <PageHead
+        title="Raise a requisition"
+        lede="Say who is needed and why. The Founder or the Business Head approves it, then Talent starts looking."
+      />
       {gap ? (
         <Note>
           Filled in from the capacity alert. Check it before you send.
@@ -52,17 +51,19 @@ export default async function NewRequisitionPage({
       ) : departments.length === 0 ? (
         <Note>You do not lead a department you could hire for.</Note>
       ) : (
-        <RaiseRequisitionForm
-          departments={departments}
-          start={{
-            skills: null,
-            urgency: gap ? "high" : "normal",
-            ...(gap
-              ? fromCapacity(gap)
-              : { department_id: only ?? "", role_title: "", reason: null }),
-          }}
-        />
+        <Card id="requisition-new" title="The request">
+          <RaiseRequisitionForm
+            departments={departments}
+            start={{
+              skills: null,
+              urgency: gap ? "high" : "normal",
+              ...(gap
+                ? fromCapacity(gap)
+                : { department_id: only ?? "", role_title: "", reason: null }),
+            }}
+          />
+        </Card>
       )}
-    </div>
+    </Page>
   );
 }

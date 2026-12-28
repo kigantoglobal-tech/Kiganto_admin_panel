@@ -15,7 +15,7 @@
 | UI | Tailwind CSS, **shadcn/ui** (Radix primitives), zod, lucide icons, Recharts | Accessible components we own the code of; dense tables |
 | Data access | `@supabase/ssr` (cookie sessions), generated TypeScript types (`supabase gen types`) | Type-safe queries; RLS applies because every query runs as the user |
 | PWA and push | Web App Manifest, service worker, Web Push (VAPID) | Install on phones, push notifications |
-| Email | Resend **or** Gmail API from a Workspace sender (Q-03) | Transactional emails and digest |
+| Email | **Brevo** (Q-03); Gmail API or Resend stay possible | Transactional emails and digest |
 | WhatsApp | WhatsApp Business **Cloud API** (Meta), utility templates | Critical alerts to staff and daily reports to opted-in client contacts |
 | Monitoring | Sentry (web and edge), Supabase logs, a `sync_runs` dashboard in the panel | Errors and failed syncs visible to Portal Admin |
 | Tests | Vitest (units), **pgTAP** (RLS, rules, KPIs), Playwright (end-to-end) | RLS and alerts are where bugs hurt most |
@@ -46,7 +46,7 @@ flowchart TB
     GA[GA4 Data API, Search Console]
     GC[Google Calendar / Meet, Drive]
     WA[WhatsApp Cloud API]
-    MAIL[Resend or Gmail API]
+    MAIL[Brevo]
     CRM[Kiganto CRM + Finance Invoice]
     YT[YouTube, LinkedIn]
   end
@@ -70,7 +70,8 @@ flowchart TB
 | Page load | Next.js server component reads with the user's session (`createServerClient`). RLS filters the rows. Badge counts come in one RPC |
 | Form save | A Server Action validates with zod, then inserts or updates as the user. Triggers write the audit log and notifications. `revalidatePath` refreshes the page |
 | Remark send | Insert into `thread_messages` from the browser (RLS allows it). Trigger runs `notify()`. Realtime pushes the new row to open remark windows, docked mini windows, the Remarks list and bells |
-| Alert raised | pg_cron runs `alerts.run()`, which inserts `alerts` and calls `notify()`. Realtime updates bells. `dispatch` sends push, email and WhatsApp |
+| Record changed | A trigger notes the table; `private.live_tick()` (pg_cron, every 5 seconds) runs the alert rules that read it and sends an empty hint on `live:<page>`; open pages of that kind read themselves again (`web/src/components/live`) |
+| Alert raised | `private.live_tick()` or the regular pg_cron runs call `alerts.run()`, which inserts `alerts` and calls `notify()`. Realtime updates bells. `dispatch` sends push, email and WhatsApp |
 | Sync | pg_cron calls `pg_net.http_post` to the edge function with a shared secret. The function reads its token from Vault, calls the API, upserts rows and writes `sync_runs`. Dependent alert rules run afterwards |
 | File upload | The server issues a signed upload URL for the private bucket. The browser uploads directly. An `attachments` row is written with the path |
 | Import | Upload the CSV, then the `import` edge function validates every row and stores the errors. The user clicks Apply and the function applies everything in one transaction |
@@ -175,10 +176,14 @@ Business logic in TypeScript is limited to formatting, forms and integration map
 | Page first load (India, 4G) | under 2.5 s LCP |
 | Remark window open | under 300 ms (data prefetched on hover) |
 | Remark delivered to an open bell | under 2 s |
-| Alert raised after the condition becomes true | under 15 min (under 1 h for ads) |
+| Alert raised after somebody wrote what causes it | under 10 s |
+| Change of somebody else on an open page | under 10 s; under 20 s on a list that changes all the time |
+| Alert raised after time made it true | under 15 min (under 1 h for ads) |
 | Badges per page | 1 RPC call |
 | Each statement of a page, for each role, after some months of data (`supabase/perf/93_volume.sql`) | under 300 ms, none over 1 s |
 | KPI compute nightly | under 10 min |
+
+**What live pages cost (Q-49).** Supabase counts a hint as one message, and one more for each open page that gets it. The Pro plan includes 5 million a month, then US$2.50 for each further million (docs read 28 Dec 2026). A visible page gets at most one hint in 15 seconds (the overview of the heads one in 5), half as many after 1,500 in a day; a tab that is hidden for a minute gets none. An estimate: with 2.5 hours of visible panel a day for each person and a change in 6 of 10 intervals, about 0.4 million a month for 50 people and 1.6 million for 200, before the bell's own messages. The most it can be, with 200 pages open in front of somebody 10 hours a day and changes without a pause: about 8.6 million, US$10 more. `private.live_sent` counts the hints of the day. Each hint also makes each open page load once more on the web host; on Netlify's free plan (staging) that uses credits, so close tabs there.
 
 ## 11. Expected running costs
 
@@ -192,7 +197,7 @@ Prices change. Check each vendor's page before committing (Q-31).
 | Docker Desktop | Personal (free) | 0 | Free under 250 employees and US$10 million revenue; above either, a paid plan |
 | Web host, staging | Netlify Free | 0 | Company use allowed. 300 credits a month, 15 per publish; the site pauses when they run out, until the next month (docs/11) |
 | Web host, production | not chosen (P5-T06) | paid | Vercel Pro (per seat; Vercel Hobby is not for commercial use) or a paid Netlify plan (Pro is US$20 a month, 25 Dec 2026). Check both price pages then |
-| Email | Resend, or Gmail API on Workspace | 0 to 20 | Depends on volume (digest × people per day) |
+| Email | Brevo: free up to 300 a day, with its name under each email; paid before clients get reports | see Brevo's price page | Depends on volume (digest × people per day) |
 | WhatsApp Cloud API | per message | variable | Utility template rates for India on Meta's rate card |
 | Sentry | Team, or the free Developer plan | 0 to 26 | |
 | Google Ads API, Meta API, GA4, GSC, Calendar | free | 0 | Google Ads access level on the Cloud project; Basic needs an application (Q-23) |
@@ -207,7 +212,7 @@ Only the free accounts in the first three rows are needed to start (gate G-0). T
 | GitHub organisation and repository | Founder or IT | Code, CI | **P0**, Free. Public for now. GitHub Team only if it becomes private; it then loses the approval before a deploy (§11) |
 | Supabase organisation, project `kiganto-os-staging` | Founder or IT | Database, auth, functions | **P0**, Free plan (below) |
 | Google Cloud project, Internal consent screen, sign-in clients for local and staging | Workspace super admin (Q-02) | Google sign-in; later Ads API access, Calendar, GA4, GSC | **P0** |
-| Email sender (Resend and 3 DNS records, or the Gmail API) | IT | Notification email | P1-T12, week 2 to 3 (Q-03) |
+| Brevo account, sender and DNS records of the domain | IT | Notification email, client reports | before go-live (Q-03, docs/12 part 11) |
 | Netlify account and staging project | Founder or IT | Hosting staging | P1-T27, Free plan (docs/11 step 2) |
 | Production web host account | Founder or IT | Hosting production | P5-T06, before go-live; separate from the staging account |
 | Google Ads manager account (MCC), API Basic access | Ads lead | Client account access | Apply by week 4; used in P3 (Q-23) |

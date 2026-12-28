@@ -157,7 +157,15 @@ describe("This month", () => {
       screen.getAllByRole("button", { name: /SOW line: Reels/ }),
     ).toHaveLength(1);
     expect(screen.getByTestId("focus")).toHaveTextContent("line-l9");
-    expect(document.querySelector("details")).toHaveAttribute("open");
+    // The month and the line of the link are open, the others are not.
+    expect(
+      [...document.querySelectorAll("details[open] > summary")].map(
+        (summary) => summary.textContent,
+      ),
+    ).toEqual([
+      expect.stringMatching(/^November 2026/),
+      expect.stringMatching(/^Statics/),
+    ]);
   });
 
   it("says what is not counted and which days are not due", async () => {

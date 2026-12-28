@@ -61,8 +61,8 @@ select set_config('app.environment', 'staging', true);
 select private.schedule_retention_jobs();
 select private.schedule_retention_jobs();
 select results_eq($$ select jobname::text, schedule::text, command::text, active from cron.job where jobname like 'kiganto-retention%' order by 1 $$,
-  $$ values ('kiganto-retention-ad-spend', '40 22 * * *', 'select private.remove_old_ad_spend()', true),
-            ('kiganto-retention-notifications', '30 22 * * *', 'select private.remove_old_notifications()', true) $$,
+  $$ values ('kiganto-retention-ad-spend', '40 22 * * *', 'set client_min_messages = error; set statement_timeout = ''15min''; select private.remove_old_ad_spend()', true),
+            ('kiganto-retention-notifications', '30 22 * * *', 'set client_min_messages = error; set statement_timeout = ''15min''; select private.remove_old_notifications()', true) $$,
   'staging: one job for each table, every night, so that a fault in one leaves the other alone');
 select lives_ok($$ select private.remove_old_notifications(), private.remove_old_ad_spend() $$, 'the commands of the jobs run');
 select * from finish();

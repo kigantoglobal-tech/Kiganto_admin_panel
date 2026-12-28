@@ -4,6 +4,7 @@ import { Clock, KeyRound, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
+import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
 import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/format";
 import { answerOr, asMessage } from "@/lib/keep-typed";
@@ -166,7 +167,7 @@ export function RequestAccessForm({
         onChange={(event) => setReason(event.target.value)}
         aria-describedby={hintId}
         disabled={full || busy}
-        className="bg-background rounded-lg border px-3 py-2"
+        className={INPUT}
       />
       <p id={hintId} className="text-muted-foreground text-xs">
         {full

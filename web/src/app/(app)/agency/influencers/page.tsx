@@ -9,15 +9,16 @@ import {
   UUID,
 } from "@/app/(app)/decisions/_lib/registers";
 import type { Option } from "@/app/(app)/tasks/_components/BlockerForms";
-import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
-import { FilterLink } from "@/app/(app)/tasks/_components/BlockerHandoffNav";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
-import { PageRemarksBar } from "@/components/threads/PageRemarksBar";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { FilterBar } from "@/components/data/FilterBar";
+import { Page, PageHead } from "@/components/data/Page";
+import { pillClass } from "@/components/data/pill";
+import { PageBar } from "@/components/layout/PageBar";
+import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
 import { enumLabel, ENUM_VALUES, isEnumValue } from "@/lib/enums";
-import { CutNote, InfluencerNoAccess, LINK } from "./_components/parts";
+import { CutNote, InfluencerNoAccess, LEDE } from "./_components/parts";
 import {
   CampaignTable,
   CreatorTable,
@@ -26,8 +27,8 @@ import {
 } from "./_components/tables";
 import {
   canFileCampaigns,
-  type CreatorFilters,
   LIST_LIMIT,
+  loadAboutOptions,
   loadCampaigns,
   loadCreators,
   loadOutreach,
@@ -42,6 +43,13 @@ import {
   REACH_BANDS,
   RIGHTS_FILTERS,
 } from "./_lib/model";
+import {
+  type CreatorFilters,
+  matches,
+  RANK_WORDS,
+  ranked,
+  topOfSectors,
+} from "./_lib/rank";
 
 export const metadata: Metadata = { title: "Influencers · Kiganto OS" };
 
@@ -74,10 +82,10 @@ export default async function InfluencersPage({
   ]);
   if (!rights)
     return (
-      <div className="flex flex-col gap-5">
-        <h1 className="text-2xl font-semibold">Influencers</h1>
+      <Page>
+        <PageHead title="Influencers" lede={LEDE} />
         <Failed what="influencer lists" />
-      </div>
+      </Page>
     );
   const tabs = TABS.filter((t) => t.id !== "outreach" || rights.outreach);
   const first = rights.outreach ? "creators" : "campaigns";
@@ -85,62 +93,71 @@ export default async function InfluencersPage({
   const today = istToday();
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Influencers</h1>
-        <div className="flex flex-wrap items-center gap-2">
-          <PageRemarksBar pageKey="creators" />
-          {files ? (
+    <Page>
+      <PageHead
+        above={<PageBar pageKey="creators" />}
+        title="Influencers"
+        lede={LEDE}
+        actions={
+          <>
+            {files ? (
+              <Link
+                href={`${BASE}/campaigns/new`}
+                className={buttonVariants({ variant: "outline" })}
+              >
+                <Plus aria-hidden="true" />
+                New campaign
+              </Link>
+            ) : null}
+            {rights.edit ? (
+              <Link href={`${BASE}/creators/new`} className={buttonVariants()}>
+                <Plus aria-hidden="true" />
+                New creator
+              </Link>
+            ) : null}
+          </>
+        }
+      >
+        <nav aria-label="Influencer lists" className="flex flex-wrap gap-1">
+          {tabs.map((t) => (
             <Link
-              href={`${BASE}/campaigns/new`}
-              className={buttonVariants({ variant: "outline" })}
+              key={t.id}
+              href={`${BASE}?tab=${t.id}`}
+              aria-current={t.id === tab ? "page" : undefined}
+              className={pillClass(t.id === tab)}
             >
-              <Plus aria-hidden="true" />
-              New campaign
+              {t.label}
             </Link>
-          ) : null}
-          {rights.edit ? (
-            <Link href={`${BASE}/creators/new`} className={buttonVariants()}>
-              <Plus aria-hidden="true" />
-              New creator
-            </Link>
-          ) : null}
-        </div>
+          ))}
+        </nav>
+      </PageHead>
+      <div className="flex min-w-0 flex-col gap-4">
+        {tab === "creators" ? (
+          <Creators
+            filters={readFilters(params)}
+            edits={rights.edit}
+            all={rights.outreach}
+            remarks={rights.remarks}
+          />
+        ) : tab === "outreach" ? (
+          <Outreach
+            state={one(params.state)}
+            today={today}
+            remarks={rights.remarks}
+          />
+        ) : tab === "campaigns" ? (
+          <Campaigns
+            status={one(params.status)}
+            brand={
+              UUID.test(one(params.brand) ?? "") ? one(params.brand)! : null
+            }
+            files={files}
+          />
+        ) : (
+          <Rights state={one(params.state)} today={today} />
+        )}
       </div>
-      <nav aria-label="Influencer lists" className="flex flex-wrap gap-2">
-        {tabs.map((t) => (
-          <FilterLink
-            key={t.id}
-            href={`${BASE}?tab=${t.id}`}
-            active={t.id === tab}
-          >
-            {t.label}
-          </FilterLink>
-        ))}
-      </nav>
-      {tab === "creators" ? (
-        <Creators
-          filters={readFilters(params)}
-          edits={rights.edit}
-          all={rights.outreach}
-          remarks={rights.remarks}
-        />
-      ) : tab === "outreach" ? (
-        <Outreach
-          state={one(params.state)}
-          today={today}
-          remarks={rights.remarks}
-        />
-      ) : tab === "campaigns" ? (
-        <Campaigns
-          status={one(params.status)}
-          brand={UUID.test(one(params.brand) ?? "") ? one(params.brand)! : null}
-          files={files}
-        />
-      ) : (
-        <Rights state={one(params.state)} today={today} />
-      )}
-    </div>
+    </Page>
   );
 }
 
@@ -155,41 +172,6 @@ function readFilters(
     platform: isEnumValue("social_platform", platform) ? platform : null,
     reach: REACH_BANDS.find((b) => b.id === one(params.reach))?.id ?? null,
   };
-}
-
-function Filter({
-  name,
-  label,
-  all,
-  options,
-  value,
-}: {
-  name: string;
-  label: string;
-  all: string;
-  options: readonly Option[];
-  value: string | null;
-}) {
-  return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={`filter-${name}`} className="text-xs font-medium">
-        {label}
-      </label>
-      <select
-        id={`filter-${name}`}
-        name={name}
-        defaultValue={value ?? ""}
-        className={`${INPUT} max-w-56`}
-      >
-        <option value="">{all}</option>
-        {options.map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
 }
 
 /** Chips for a list with one filter; the first choice is the plain list. */
@@ -210,15 +192,16 @@ function Chips({
   keep?: string;
 }) {
   return (
-    <nav aria-label={label} className="flex flex-wrap gap-2">
+    <nav aria-label={label} className="flex flex-wrap gap-1">
       {options.map((o) => (
-        <FilterLink
+        <Link
           key={o.id}
           href={`${BASE}?tab=${tab}${o.id === "all" ? "" : `&${name}=${o.id}`}${keep}`}
-          active={o.id === value}
+          aria-current={o.id === value ? "page" : undefined}
+          className={pillClass(o.id === value)}
         >
           {o.label}
-        </FilterLink>
+        </Link>
       ))}
     </nav>
   );
@@ -253,63 +236,72 @@ async function Creators({
   all: boolean;
   remarks: boolean;
 }) {
-  const [rows, sectors] = await Promise.all([
-    loadCreators(filters),
+  const [found, sectors, about] = await Promise.all([
+    loadCreators(),
     loadSectors(),
+    edits ? loadAboutOptions() : null,
   ]);
+  const everyone = found?.rows ?? [];
+  const rows = ranked(everyone.filter((row) => matches(row, filters)));
   const filtered = Object.values(filters).some(Boolean);
+  const inSector = (id: string) =>
+    everyone.filter((row) => row.sector_id === id).length;
   return (
     <>
-      <form
-        key={JSON.stringify(filters)}
-        method="get"
+      <FilterBar
         action={BASE}
-        aria-label="Filter creators"
-        className="flex flex-wrap items-end gap-3"
+        label="Choose a sector"
+        keep={{
+          tab: "creators",
+          platform: filters.platform,
+          reach: filters.reach,
+        }}
+        filters={[
+          {
+            name: "sector",
+            label: "Sector",
+            all: found
+              ? `All sectors (${everyone.length} ${everyone.length === 1 ? "creator" : "creators"})`
+              : "All sectors",
+            options: (sectors ?? []).map((s) => ({
+              id: s.id,
+              label: found ? `${s.label} (${inSector(s.id)})` : s.label,
+            })),
+            value: filters.sector,
+          },
+        ]}
       >
-        <input type="hidden" name="tab" value="creators" />
-        <Filter
-          name="sector"
-          label="Sector"
-          all="All sectors"
-          options={sectors ?? []}
-          value={filters.sector}
+        <FilterBar
+          action={BASE}
+          label="Filter creators"
+          keep={{ tab: "creators", sector: filters.sector }}
+          filters={[
+            {
+              name: "platform",
+              label: "Platform",
+              all: "All platforms",
+              options: ENUM_VALUES.social_platform.map((p) => ({
+                id: p,
+                label: enumLabel("social_platform", p),
+              })),
+              value: filters.platform,
+            },
+            {
+              name: "reach",
+              label: "Reach (followers)",
+              all: "Any reach",
+              options: REACH_BANDS,
+              value: filters.reach,
+            },
+          ]}
         />
-        <Filter
-          name="platform"
-          label="Platform"
-          all="All platforms"
-          options={ENUM_VALUES.social_platform.map((p) => ({
-            id: p,
-            label: enumLabel("social_platform", p),
-          }))}
-          value={filters.platform}
-        />
-        <Filter
-          name="reach"
-          label="Reach (followers)"
-          all="Any reach"
-          options={REACH_BANDS}
-          value={filters.reach}
-        />
-        <Button type="submit" variant="outline">
-          Apply filters
-        </Button>
-        {filtered ? (
-          <Link
-            href={`${BASE}?tab=creators`}
-            className={`text-sm leading-9 ${LINK}`}
-          >
-            Clear filters
-          </Link>
-        ) : null}
-      </form>
+      </FilterBar>
       {sectors === null ? (
         <p role="alert" className="text-muted-foreground text-sm">
           The sectors could not be loaded. Reload the page to try again.
         </p>
       ) : null}
-      {rows === null ? (
+      {found === null ? (
         <Failed what="creators" />
       ) : rows.length === 0 ? (
         <EmptyState
@@ -325,9 +317,20 @@ async function Creators({
                 : "Creators show here once they are in a campaign of a brand you see."}
         </EmptyState>
       ) : (
-        <Rows count={rows.length}>
-          <CreatorTable rows={rows} remarks={remarks} />
-        </Rows>
+        <>
+          {rows.length > LIST_LIMIT ? <CutNote limit={LIST_LIMIT} /> : null}
+          <CreatorTable
+            rows={rows.slice(0, LIST_LIMIT)}
+            // Only who reads every creator can be told who is the best of a sector.
+            top={all && !found.cut ? topOfSectors(everyone) : new Set()}
+            about={edits ? (about ?? "failed") : null}
+            remarks={remarks}
+          />
+          <p className="text-muted-foreground max-w-[90ch] text-[13px]">
+            {RANK_WORDS} Campaigns are the ones you see, so the order can differ
+            from person to person.
+          </p>
+        </>
       )}
     </>
   );

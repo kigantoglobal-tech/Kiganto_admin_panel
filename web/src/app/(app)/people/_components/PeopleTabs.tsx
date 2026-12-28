@@ -2,11 +2,20 @@ import { Users } from "lucide-react";
 import Link from "next/link";
 import { istToday, UUID } from "@/app/(app)/decisions/_lib/registers";
 import { loadAlertBadges } from "@/app/(app)/tasks/_shared/alert-badges";
+import { Cols } from "@/components/data/Cols";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
+import { FilterBar } from "@/components/data/FilterBar";
+import { Section } from "@/components/data/Section";
 import { SaidArea } from "@/components/forms/SaidArea";
 import { requireMe } from "@/lib/auth/require-me";
-import { APP_ROLES, type AppRole } from "@/lib/enums";
+import {
+  APP_ROLES,
+  type AppRole,
+  ENUM_VALUES,
+  enumLabel,
+  roleLabel,
+} from "@/lib/enums";
 import { isTop } from "@/lib/top";
 import {
   HR_LIMIT,
@@ -17,12 +26,15 @@ import {
   loadLeave,
   loadOtherHr,
   loadPolicies,
+  loadRecordMarks,
   loadSwitches,
   PEOPLE_LIMIT,
 } from "../_lib/data";
 import {
   type DirectoryFilters,
   filterDirectory,
+  headcount,
+  MANAGING_ROLES,
   policySummaries,
   seesLeavers,
   keepsRecords,
@@ -30,8 +42,8 @@ import {
 import { AskHrForm, AskLeaveForm, AssignPolicyForm } from "./PeopleForms";
 import {
   Card,
-  DirectoryFilterForm,
   DirectoryTable,
+  Headcount,
   HrRequestList,
   LeaveList,
   MyPolicies,
@@ -97,42 +109,168 @@ export async function DirectoryTab({
   };
   const rows = filterDirectory(directory.rows, filters);
   const badges = me.role === "hr";
-  const alerts = badges
-    ? await loadAlertBadges(
-        "person",
-        rows.map((r) => r.id),
-      )
-    : new Map();
+  const [alerts, record, waiting] = await Promise.all([
+    badges
+      ? loadAlertBadges(
+          "person",
+          rows.map((r) => r.id),
+        )
+      : new Map(),
+    badges ? loadRecordMarks() : null,
+    loadLeave("waiting"),
+  ]);
+  const found = [
+    rows.length === 1 ? "1 person" : `${rows.length} people`,
+    view === "my-team" && me.department
+      ? ` in ${me.department.name}`
+      : view === "unit-leads"
+        ? ` leading a team in ${me.unit.name}`
+        : "",
+    directory.cut
+      ? `. Only the first ${PEOPLE_LIMIT} people were read, so some may be missing.`
+      : "",
+  ].join("");
   return (
-    <div className="flex flex-col gap-4">
-      <DirectoryFilterForm
-        filters={filters}
-        departments={directory.departments}
-        leavers={leavers}
-      />
-      <p role="status" className="text-muted-foreground text-sm">
-        {rows.length === 1 ? "1 person" : `${rows.length} people`}
-        {view === "my-team" && me.department
-          ? ` in ${me.department.name}`
-          : view === "unit-leads"
-            ? ` leading a team in ${me.unit.name}`
-            : ""}
-        {directory.cut
-          ? `. Only the first ${PEOPLE_LIMIT} people were read, so some may be missing.`
-          : ""}
-      </p>
-      {rows.length === 0 ? (
-        <EmptyState title="Nobody matches" icon={Users}>
-          Change the search or{" "}
-          <Link href="/people" className="text-link underline">
-            show everyone
-          </Link>
-          .
-        </EmptyState>
-      ) : (
-        <DirectoryTable rows={rows} alerts={alerts} badges={badges} />
-      )}
-    </div>
+    <Cols
+      main={
+        <Section id="master" title="Employee master" card={false}>
+          <FilterBar
+            action="/people"
+            label="Find people"
+            search={{
+              label: "Search name, email or designation",
+              value: filters.q,
+            }}
+            filters={[
+              {
+                name: "department",
+                label: "Department",
+                all: "Every department",
+                options: directory.departments.map((d) => ({
+                  id: d.id,
+                  label: d.name,
+                })),
+                value: filters.department,
+              },
+              {
+                name: "role",
+                label: "Role",
+                all: "Every role",
+                options: APP_ROLES.map((role) => ({
+                  id: role,
+                  label: roleLabel(role),
+                })),
+                value: filters.role,
+              },
+              {
+                name: "status",
+                label: "Status",
+                all: "Everyone here now",
+                options: (leavers
+                  ? ENUM_VALUES.employment_status
+                  : (["onboarding", "active"] as const)
+                ).map((status) => ({
+                  id: status,
+                  label: enumLabel("employment_status", status),
+                })),
+                value: filters.status,
+              },
+            ]}
+            found={found}
+          />
+          {rows.length === 0 ? (
+            <EmptyState title="Nobody matches" icon={Users}>
+              Change the search or{" "}
+              <Link href="/people" className="text-link underline">
+                show everyone
+              </Link>
+              .
+            </EmptyState>
+          ) : (
+            <DirectoryTable
+              rows={rows}
+              alerts={alerts}
+              badges={badges}
+              record={badges ? (record ?? "unread") : null}
+            />
+          )}
+        </Section>
+      }
+      side={
+        <>
+          <Section id="headcount" title="Headcount by unit">
+            <Headcount lines={headcount(directory.rows, directory.units)} />
+            {directory.cut ? (
+              <Cut>{`Only the first ${PEOPLE_LIMIT} people were counted.`}</Cut>
+            ) : null}
+          </Section>
+          <LeaveToDecide
+            waiting={waiting}
+            keeps={keepsRecords(me.role)}
+            manages={MANAGING_ROLES.includes(me.role)}
+          />
+        </>
+      }
+    />
+  );
+}
+
+/** As many as fit beside the list; the Leave tab has them all. */
+const LEAVE_HERE = 5;
+
+/**
+ * What waits for the reader, beside the employee master (P:1478). Only for who
+ * decides leave: whoever keeps the records, and a manager while something of
+ * theirs waits. The database says which ones they may decide.
+ */
+function LeaveToDecide({
+  waiting,
+  keeps,
+  manages,
+}: {
+  waiting: Awaited<ReturnType<typeof loadLeave>>;
+  keeps: boolean;
+  /** Somebody may report to them, so a failed read is said. */
+  manages: boolean;
+}) {
+  const rows = (waiting?.rows ?? []).filter((r) => keeps || r.can_decide);
+  if (rows.length === 0 && !keeps && !(manages && waiting === null))
+    return null;
+  const more = rows.length - LEAVE_HERE;
+  return (
+    <Section
+      id="people-leave"
+      title="Leave requests"
+      action={
+        <Link
+          href="/people?tab=leave"
+          className="text-link text-sm underline underline-offset-4"
+        >
+          All leave
+        </Link>
+      }
+    >
+      <SaidArea place="people-leave">
+        {waiting === null ? (
+          <Failed what="The leave requests" />
+        ) : (
+          <LeaveList
+            rows={rows.slice(0, LEAVE_HERE)}
+            own={false}
+            hr={keeps}
+            today={istToday()}
+            badges={false}
+            empty="Nothing is waiting."
+          />
+        )}
+        {more > 0 ? (
+          <p className="text-muted-foreground text-sm">
+            {more}
+            {waiting?.cut ? " or more" : ""} more in All leave.
+          </p>
+        ) : null}
+      </SaidArea>
+    </Section>
   );
 }
 
@@ -152,86 +290,99 @@ export async function LeaveTab() {
     waiting === null ||
     decided === null ||
     waiting.rows.length + decided.rows.length > 0;
+  const ask = (
+    <Card id="leave-ask" title="Ask for leave">
+      {on.leave ? (
+        <>
+          <p className="text-muted-foreground max-w-prose text-sm">
+            Your manager decides. If that is a Team Lead who is away, the
+            Business Head or HR does. While you are away someone can cover for
+            you:{" "}
+            <Link
+              href="/settings/delegation"
+              className="text-link underline underline-offset-4"
+            >
+              set up cover
+            </Link>
+            . Leave balances are in HRMS, not here.
+          </p>
+          <AskLeaveForm />
+        </>
+      ) : (
+        <p className="text-sm">{TAKEN_OVER}</p>
+      )}
+    </Card>
+  );
+  const own = (
+    <Card id="leave-mine" title="My leave">
+      {mine === null ? (
+        <Failed what="Your leave" />
+      ) : (
+        <LeaveList
+          rows={mine.rows}
+          own
+          hr={cancels}
+          today={today}
+          badges={false}
+          empty="You have not asked for leave here."
+        />
+      )}
+    </Card>
+  );
   return (
     <div className="flex flex-col gap-5">
       <SaidArea place="leave">
-        {others ? (
-          <Card id="leave-waiting" title="Waiting for a decision">
-            {waiting === null ? (
-              <Failed what="The waiting requests" />
-            ) : (
-              <>
-                <LeaveList
-                  rows={waiting.rows}
-                  own={false}
-                  hr={cancels}
-                  today={today}
-                  badges={badges}
-                  empty="Nothing is waiting."
-                />
-                {waiting.cut ? (
-                  <Cut>{`Only the first ${LEAVE_LIMIT} are shown.`}</Cut>
-                ) : null}
-              </>
-            )}
-          </Card>
-        ) : null}
-        <Card id="leave-ask" title="Ask for leave">
-          {on.leave ? (
+        {/* The form keeps its place in the tree when the first request of somebody else arrives, so what is typed stays. */}
+        <Cols
+          main={
             <>
-              <p className="text-muted-foreground max-w-prose text-sm">
-                Your manager decides. If that is a Team Lead who is away, the
-                Business Head or HR does. While you are away someone can cover
-                for you:{" "}
-                <Link
-                  href="/settings/delegation"
-                  className="text-link underline underline-offset-4"
-                >
-                  set up cover
-                </Link>
-                . Leave balances are in HRMS, not here.
-              </p>
-              <AskLeaveForm />
+              {others ? (
+                <Card id="leave-waiting" title="Waiting for a decision">
+                  {waiting === null ? (
+                    <Failed what="The waiting requests" />
+                  ) : (
+                    <>
+                      <LeaveList
+                        rows={waiting.rows}
+                        own={false}
+                        hr={cancels}
+                        today={today}
+                        badges={badges}
+                        empty="Nothing is waiting."
+                      />
+                      {waiting.cut ? (
+                        <Cut>{`Only the first ${LEAVE_LIMIT} are shown.`}</Cut>
+                      ) : null}
+                    </>
+                  )}
+                </Card>
+              ) : null}
+              {ask}
+              {others ? (
+                <Card id="leave-decided" title="Decided">
+                  {decided === null ? (
+                    <Failed what="The decided requests" />
+                  ) : (
+                    <>
+                      <LeaveList
+                        rows={decided.rows}
+                        own={false}
+                        hr={cancels}
+                        today={today}
+                        badges={badges}
+                        empty="Nothing decided yet."
+                      />
+                      {decided.cut ? (
+                        <Cut>{`Only the latest ${LEAVE_LIMIT} are shown.`}</Cut>
+                      ) : null}
+                    </>
+                  )}
+                </Card>
+              ) : null}
             </>
-          ) : (
-            <p className="text-sm">{TAKEN_OVER}</p>
-          )}
-        </Card>
-        <Card id="leave-mine" title="My leave">
-          {mine === null ? (
-            <Failed what="Your leave" />
-          ) : (
-            <LeaveList
-              rows={mine.rows}
-              own
-              hr={cancels}
-              today={today}
-              badges={false}
-              empty="You have not asked for leave here."
-            />
-          )}
-        </Card>
-        {others ? (
-          <Card id="leave-decided" title="Decided">
-            {decided === null ? (
-              <Failed what="The decided requests" />
-            ) : (
-              <>
-                <LeaveList
-                  rows={decided.rows}
-                  own={false}
-                  hr={cancels}
-                  today={today}
-                  badges={badges}
-                  empty="Nothing decided yet."
-                />
-                {decided.cut ? (
-                  <Cut>{`Only the latest ${LEAVE_LIMIT} are shown.`}</Cut>
-                ) : null}
-              </>
-            )}
-          </Card>
-        ) : null}
+          }
+          side={own}
+        />
       </SaidArea>
     </div>
   );
@@ -254,59 +405,79 @@ export async function HrRequestsTab() {
     isTop(me.role) ? null : loadFounderCanAnswer(),
   ]);
   const now = new Date();
+  const ask = (
+    <Card id="hr-ask" title="Ask HR">
+      {!on.hr_requests ? (
+        <p className="text-sm">{TAKEN_OVER}</p>
+      ) : (
+        <>
+          {otherHr === false ? (
+            <p className="text-sm">
+              {`${me.role === "hr" ? "You are the only HR person here" : "There is no HR person here"}, so ${ANSWERS_WITHOUT_HR[me.role] ?? "the Business Head or the Founder"} answers.`}
+            </p>
+          ) : null}
+          <AskHrForm
+            founder={isTop(me.role) ? "no" : founder ? "yes" : "nobody"}
+          />
+        </>
+      )}
+    </Card>
+  );
+  const own = (
+    <Card id="hr-mine" title="My requests">
+      {mine === null ? (
+        <Failed what="Your requests" />
+      ) : (
+        <HrRequestList
+          rows={mine.rows}
+          own
+          canAnswer={false}
+          now={now}
+          empty="You have not asked HR anything here."
+        />
+      )}
+    </Card>
+  );
   return (
     <div className="flex flex-col gap-5">
       <SaidArea place="hr-requests">
-        {answers ? (
-          <Card id="hr-others" title="Requests to HR">
-            {others === null ? (
-              <Failed what="The requests to HR" />
+        <Cols
+          main={
+            answers ? (
+              <Card id="hr-others" title="Requests to HR">
+                {others === null ? (
+                  <Failed what="The requests to HR" />
+                ) : (
+                  <>
+                    <HrRequestList
+                      rows={others.rows}
+                      own={false}
+                      canAnswer={answers}
+                      badges={me.role === "hr"}
+                      now={now}
+                      empty="No requests."
+                    />
+                    {others.cut ? (
+                      <Cut>{`Only the first ${HR_LIMIT} open ones are shown.`}</Cut>
+                    ) : null}
+                  </>
+                )}
+              </Card>
             ) : (
+              ask
+            )
+          }
+          side={
+            answers ? (
               <>
-                <HrRequestList
-                  rows={others.rows}
-                  own={false}
-                  canAnswer={answers}
-                  badges={me.role === "hr"}
-                  now={now}
-                  empty="No requests."
-                />
-                {others.cut ? (
-                  <Cut>{`Only the first ${HR_LIMIT} open ones are shown.`}</Cut>
-                ) : null}
+                {ask}
+                {own}
               </>
-            )}
-          </Card>
-        ) : null}
-        <Card id="hr-ask" title="Ask HR">
-          {!on.hr_requests ? (
-            <p className="text-sm">{TAKEN_OVER}</p>
-          ) : (
-            <>
-              {otherHr === false ? (
-                <p className="text-sm">
-                  {`${me.role === "hr" ? "You are the only HR person here" : "There is no HR person here"}, so ${ANSWERS_WITHOUT_HR[me.role] ?? "the Business Head or the Founder"} answers.`}
-                </p>
-              ) : null}
-              <AskHrForm
-                founder={isTop(me.role) ? "no" : founder ? "yes" : "nobody"}
-              />
-            </>
-          )}
-        </Card>
-        <Card id="hr-mine" title="My requests">
-          {mine === null ? (
-            <Failed what="Your requests" />
-          ) : (
-            <HrRequestList
-              rows={mine.rows}
+            ) : (
               own
-              canAnswer={false}
-              now={now}
-              empty="You have not asked HR anything here."
-            />
-          )}
-        </Card>
+            )
+          }
+        />
       </SaidArea>
     </div>
   );
@@ -321,32 +492,37 @@ export async function PoliciesTab() {
     assigns ? loadDirectory() : null,
   ]);
   const lines = all ? policySummaries(all.rows) : [];
+  const own = (
+    <Card id="policies-mine" title="My policies">
+      {mine === null ? (
+        <Failed what="Your policies" />
+      ) : (
+        <MyPolicies rows={mine.rows} />
+      )}
+    </Card>
+  );
+  if (!assigns) return own;
   return (
-    <div className="flex flex-col gap-5">
-      <Card id="policies-mine" title="My policies">
-        {mine === null ? (
-          <Failed what="Your policies" />
-        ) : (
-          <MyPolicies rows={mine.rows} />
-        )}
-      </Card>
-      {assigns ? (
+    <Cols
+      main={
+        <Card id="policies-all" title="Who has acknowledged">
+          {all === null ? (
+            <Failed what="The policies" />
+          ) : (
+            <>
+              <PolicyProgress lines={lines} />
+              {all.cut ? (
+                <Cut>
+                  Not every assignment was read, so these counts are incomplete.
+                </Cut>
+              ) : null}
+            </>
+          )}
+        </Card>
+      }
+      side={
         <>
-          <Card id="policies-all" title="Who has acknowledged">
-            {all === null ? (
-              <Failed what="The policies" />
-            ) : (
-              <>
-                <PolicyProgress lines={lines} />
-                {all.cut ? (
-                  <Cut>
-                    Not every assignment was read, so these counts are
-                    incomplete.
-                  </Cut>
-                ) : null}
-              </>
-            )}
-          </Card>
+          {own}
           <Card id="policies-assign" title="Assign a policy">
             {directory === null ? (
               <Failed what="The people to choose from" />
@@ -361,7 +537,7 @@ export async function PoliciesTab() {
             )}
           </Card>
         </>
-      ) : null}
-    </div>
+      }
+    />
   );
 }

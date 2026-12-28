@@ -3,8 +3,8 @@
 // shared secret (x-cron-signature), not a JWT, and handler.ts refuses every other caller.
 //
 // Secrets (never in code, G-06): SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (provided by Supabase),
-// CRON_SECRET (as for dispatch), and LIVE_CALLS, APP_URL, EMAIL_PROVIDER, EMAIL_FROM, GMAIL_* or
-// RESEND_API_KEY (../_shared/config.ts).
+// CRON_SECRET (as for dispatch), and LIVE_CALLS, APP_URL, EMAIL_PROVIDER, EMAIL_FROM, EMAIL_DAILY_LIMIT and
+// BREVO_API_KEY, GMAIL_* or RESEND_API_KEY (../_shared/config.ts).
 // Without them email is off: the function claims nothing and nothing leaves it; the digests due now are
 // recorded as provider_off, with a sync_runs row and a warning in the log.
 
@@ -17,7 +17,7 @@ import { type ClaimedDigest, type DigestReport, handle } from "./handler.ts";
 const url = Deno.env.get("SUPABASE_URL") ?? "";
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 // Made once per isolate, so the Gmail access token is reused across requests until it expires.
-const { email, appUrl } = channelsFromEnv((name) => Deno.env.get(name), fetch);
+const { email, appUrl, emailDailyLimit } = channelsFromEnv((name) => Deno.env.get(name), fetch);
 
 Deno.serve((req) => {
   if (!url || !serviceKey) {
@@ -34,7 +34,11 @@ Deno.serve((req) => {
     appUrl,
     // Not repeated on failure: a lost answer leaves the day's digest claimed until the lease ends.
     claim: async (limit, emailLive) => {
-      const { data, error } = await db.rpc("digest_claim", { p_limit: limit, p_email_live: emailLive })
+      const { data, error } = await db.rpc("digest_claim", {
+        p_limit: limit,
+        p_email_live: emailLive,
+        p_email_daily: emailDailyLimit,
+      })
         .abortSignal(AbortSignal.timeout(15_000));
       if (error) throw new Error(`digest_claim failed (${error.code ?? "?"})`);
       return (Array.isArray(data) ? data : []) as ClaimedDigest[];

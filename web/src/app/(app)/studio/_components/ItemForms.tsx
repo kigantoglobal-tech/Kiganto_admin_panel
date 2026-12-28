@@ -175,12 +175,15 @@ const LINK_HINT = "A Drive link, starting with https://. Never a password.";
 /** A new item: it starts at Brief (docs/02 F13). An employee's item is their own. */
 export function NewItemForm({
   brands,
+  brandId = null,
   categories,
   owners,
   me,
   picksOwner,
 }: {
   brands: Option[];
+  /** Chosen already, by the link that led here. */
+  brandId?: string | null;
   categories: Option[];
   owners: Option[];
   me: string;
@@ -204,7 +207,7 @@ export function NewItemForm({
           name="brand_id"
           empty="Choose a brand"
           options={brands}
-          value={values.brand_id ?? ""}
+          value={values.brand_id ?? brandId ?? ""}
         />
       </Field>
       {picksOwner ? (

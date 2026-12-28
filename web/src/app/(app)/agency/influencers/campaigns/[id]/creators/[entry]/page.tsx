@@ -4,6 +4,8 @@ import { istToday, UUID } from "@/app/(app)/decisions/_lib/registers";
 import { brandText } from "@/app/(app)/tasks/_lib/access";
 import { ErrorState } from "@/components/data/ErrorState";
 import { StatusChip } from "@/components/data/StatusChip";
+import { Page, PageHead } from "@/components/data/Page";
+import { Card, Section } from "@/components/data/Section";
 import { requireMe } from "@/lib/auth/require-me";
 import { enumLabel } from "@/lib/enums";
 import { formatDate, formatRupees } from "@/lib/format";
@@ -25,9 +27,7 @@ import {
   NotAvailable,
   OutLink,
   RightsText,
-  PageTitle,
   RightsUnknown,
-  Section,
   TextChip,
 } from "../../../../_components/parts";
 import { EntryDue } from "../../../../_components/tables";
@@ -97,29 +97,32 @@ export default async function CampaignCreatorPage({
   );
 
   return (
-    <div
-      className="flex flex-col gap-8"
+    <Page
       data-entry={entry.id}
       data-remark-anchor={brandAnchor(
         campaign.brand_id,
         `campaign_creator:${entry.id}`,
       )}
     >
-      <div className="flex flex-col gap-4">
-        <div>
+      <PageHead
+        above={
           <BackLink href={`/agency/influencers/campaigns/${id}`}>
             Back to the campaign
           </BackLink>
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            <PageTitle>{name}</PageTitle>
-            <StatusChip enumName="creator_status" value={entry.status} />
-            {entry.creator?.status === "do_not_use" ? (
-              <TextChip tone="critical">Do not use</TextChip>
-            ) : null}
-            <CampaignBadge campaign={campaign} entry={{ id: entry.id, name }} />
-          </div>
+        }
+        title={name}
+        lede={`In ${campaign.name}, for ${brandText(campaign.brand_id, campaign.brand?.name ?? null)}.`}
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusChip enumName="creator_status" value={entry.status} />
+          {entry.creator?.status === "do_not_use" ? (
+            <TextChip tone="critical">Do not use</TextChip>
+          ) : null}
+          <CampaignBadge campaign={campaign} entry={{ id: entry.id, name }} />
         </div>
-        {known ? null : <RightsUnknown />}
+      </PageHead>
+      {known ? null : <RightsUnknown />}
+      <Card>
         <Facts
           rows={[
             ["Campaign", campaign.name],
@@ -202,7 +205,7 @@ export default async function CampaignCreatorPage({
               : []),
           ]}
         />
-      </div>
+      </Card>
 
       {rights.write || moves.length > 0 || needs.length > 0 ? (
         <Section
@@ -295,6 +298,6 @@ export default async function CampaignCreatorPage({
           <RightsForm id={entry.id} start={rightsStart(entry)} />
         </Section>
       ) : null}
-    </div>
+    </Page>
   );
 }

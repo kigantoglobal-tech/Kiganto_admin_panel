@@ -7,14 +7,16 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BrandHeaderData, BrandRecord } from "../_lib/brand-data";
-import { brandTabs } from "../_lib/brand";
+import { brandParts, brandTabs } from "../_lib/brand";
 import { ContactForm, HealthForm } from "./BrandForms";
 import { BrandAlerts, BrandHeader } from "./BrandHeader";
 import { HistoryList } from "./BrandHistory";
 import { LinkList } from "./BrandLinks";
+import { brand as brandCard } from "@/components/home/testing";
 import { BrandList } from "./BrandList";
 import { Contacts, Health, MemberTable } from "./BrandOverview";
-import { BrandTabs } from "./BrandParts";
+import { BrandPartTabs, BrandTabs } from "./BrandParts";
+import { ServicesByUnit } from "./OverviewBlocks";
 
 vi.mock("../actions", () => ({
   addMember: vi.fn(),
@@ -24,6 +26,7 @@ vi.mock("../actions", () => ({
   saveBrand: vi.fn(),
   saveContact: vi.fn(),
   saveLink: vi.fn(),
+  saveLinks: vi.fn(),
   setContactArchived: vi.fn(),
   setLinkArchived: vi.fn(),
 }));
@@ -61,7 +64,29 @@ const BRAND: BrandRecord = {
   updated_at: "2026-03-01T05:00:00.123456+00:00",
 };
 const DATA: BrandHeaderData = {
-  services: ["SEO", "Social media"],
+  services: [
+    {
+      code: "seo_ai_search",
+      name: "SEO",
+      department: "seo",
+      unit: "agency",
+      monthly_fee: 2000000,
+    },
+    {
+      code: "social_media",
+      name: "Social media",
+      department: "social_media",
+      unit: "agency",
+      monthly_fee: 1000000,
+    },
+    {
+      code: "photography",
+      name: "Photography",
+      department: "studio",
+      unit: "studio",
+      monthly_fee: null,
+    },
+  ],
   contracts: [
     {
       start_on: "2026-01-01",
@@ -74,12 +99,12 @@ const DATA: BrandHeaderData = {
 };
 
 describe("the brand header", () => {
-  it("shows the Account Manager, services, contract, health and a remark badge", () => {
-    render(<BrandHeader brand={BRAND} data={DATA} />);
+  it("shows the Account Manager, since when, health, status and a remark badge", () => {
+    render(<BrandHeader brand={{ ...BRAND, client_since: "2026-03-01" }} />);
     const header = screen.getByRole("banner");
-    expect(header).toHaveTextContent("Account Manager Harish T.");
-    expect(header).toHaveTextContent("SEO, Social media");
-    expect(header).toHaveTextContent(/renews Fri 1 Jan 2027/);
+    expect(header).toHaveTextContent(
+      "Snacks · Pune · client since March 2026 · Account Manager Harish T.",
+    );
     expect(header).toHaveTextContent("Red");
     expect(header).not.toHaveTextContent(/not reviewed/i);
     expect(header).not.toHaveTextContent("Internal");
@@ -89,52 +114,106 @@ describe("the brand header", () => {
     expect(header).toHaveAttribute("data-remark-anchor", "brand|b1||");
   });
 
-  it("says Internal, with no contract line, for an internal brand", () => {
-    render(
-      <BrandHeader
-        brand={{ ...BRAND, kind: "internal" }}
-        data={{ ...DATA, contracts: [] }}
-      />,
-    );
-    const header = screen.getByRole("banner");
-    expect(header).toHaveTextContent("Internal");
-    expect(header).not.toHaveTextContent(/contract/i);
-  });
-
-  it("tells a hidden contract from a missing one and a failed read", () => {
-    const show = (contracts: BrandHeaderData["contracts"]) => {
-      cleanup();
-      render(<BrandHeader brand={BRAND} data={{ ...DATA, contracts }} />);
-      return screen.getByRole("banner").textContent;
-    };
-    expect(show("hidden")).not.toMatch(/contract/i);
-    expect(show([])).toContain("No contract recorded");
-    expect(show(null)).toContain("Contract could not be loaded");
+  it("says Internal for Kiganto's own brand", () => {
+    render(<BrandHeader brand={{ ...BRAND, kind: "internal" }} />);
+    expect(screen.getByRole("banner")).toHaveTextContent("Internal");
   });
 
   it("marks a stale or missing health call as not reviewed", () => {
     render(
       <BrandHeader
         brand={{ ...BRAND, health_updated_at: "2026-01-01T00:00:00Z" }}
-        data={DATA}
       />,
     );
     expect(screen.getByRole("banner")).toHaveTextContent(/not reviewed/i);
   });
 });
 
-describe("the tabs", () => {
-  it("are links with the current one marked", () => {
+describe("services by unit", () => {
+  const show = (
+    over: Partial<BrandHeaderData> = {},
+    kind: "client" | "internal" = "client",
+    minimum: number | null = 3500000,
+  ) => {
+    cleanup();
     render(
-      <BrandTabs slug="demo-foods" tabs={brandTabs("client")} current="work" />,
+      <ServicesByUnit
+        brand={{ slug: "demo-foods", kind }}
+        data={{ ...DATA, ...over }}
+        minimum={minimum}
+      />,
+    );
+    return (unit: string) =>
+      document.querySelector(`[data-unit="${unit}"]`) as HTMLElement;
+  };
+
+  it("adds the fees of a branch up, says what is missing, and what is under the minimum", () => {
+    const unit = show();
+    expect(unit("agency")).toHaveTextContent(
+      "Kiganto Agency SEO, Social media₹30,000 a month",
+    );
+    expect(unit("agency")).toHaveTextContent("Under ₹35,000");
+    expect(unit("studio")).toHaveTextContent("No monthly fee recorded");
+    expect(unit("tech")).toHaveTextContent("Not taken");
+    expect(screen.getByText(/renews Fri 1 Jan 2027/)).toBeInTheDocument();
+    // Nothing to compare with is not "fine", and not a warning either.
+    expect(show({}, "client", null)("agency")).not.toHaveTextContent("Under");
+  });
+
+  it("shows no fee and no contract to who may not see them", () => {
+    const unit = show({ contracts: "hidden" });
+    expect(unit("agency")).toHaveTextContent("SEO, Social media");
+    expect(document.body).not.toHaveTextContent(/₹|fee|contract/i);
+  });
+
+  it("tells a missing contract from a failed read, and has none for an internal brand", () => {
+    show({ contracts: [] });
+    expect(screen.getByText("No contract recorded")).toBeInTheDocument();
+    show({ contracts: null });
+    expect(
+      screen.getByText("Contract could not be loaded"),
+    ).toBeInTheDocument();
+    show({ services: null });
+    expect(screen.getByRole("alert")).toHaveTextContent("could not be loaded");
+    show({ services: [], contracts: [] }, "internal");
+    expect(document.querySelector("[data-brand-contract]")).toBeNull();
+  });
+});
+
+describe("the tabs", () => {
+  it("are links with the current one marked, and the parts of it below", () => {
+    const { parts, others } = brandParts("client", "work", [], ["seo"]);
+    render(
+      <>
+        <BrandTabs
+          slug="demo-foods"
+          tabs={brandTabs()}
+          current="scope"
+          deeper
+        />
+        <BrandPartTabs
+          slug="demo-foods"
+          tab="Services and scope"
+          parts={parts}
+          others={others}
+          current="work"
+        />
+      </>,
     );
     const nav = screen.getByRole("navigation", { name: "Brand pages" });
-    const work = within(nav).getByRole("link", { name: "Work" });
-    expect(work).toHaveAttribute("href", "/brands/demo-foods?tab=work");
-    expect(work).toHaveAttribute("aria-current", "page");
+    expect(
+      within(nav).getByRole("link", { name: "Services and scope" }),
+    ).toHaveAttribute("aria-current", "true");
     expect(
       within(nav).getByRole("link", { name: "History" }),
     ).not.toHaveAttribute("aria-current");
+    const row = screen.getByRole("navigation", {
+      name: "Parts of Services and scope",
+    });
+    const work = within(row).getByRole("link", { name: "Work" });
+    expect(work).toHaveAttribute("href", "/brands/demo-foods?tab=work");
+    expect(work).toHaveAttribute("aria-current", "page");
+    expect(row).toHaveTextContent("Not in the contract:ContentAds");
   });
 });
 
@@ -452,6 +531,13 @@ describe("the list", () => {
       services: [],
       delivery: "none" as const,
       alerts: { recordId: "b1", open: 1, severity: "high" } as never,
+      card: brandCard({
+        id: "b1",
+        slug: "demo-lab",
+        name: "Demo Lab",
+        health: null,
+        links: [],
+      }),
     };
     const { rerender } = render(<BrandList brands={[row]} />);
     const item = screen.getByRole("listitem");

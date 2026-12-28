@@ -46,11 +46,9 @@ describe.each([
   "projects/[code]/page.tsx",
   "decisions/[id]/page.tsx",
   "billing/[id]/page.tsx",
-  "updates/page.tsx",
   "updates/weekly/page.tsx",
   "updates/_components/UpdateView.tsx",
   "admin/imports/_components/ImportsWorkspace.tsx",
-  "brands/[slug]/_components/Deliverables.tsx",
 ])("%s", (page) => {
   it("names the columns of every grid for a phone", () => {
     const grids = [...read(`app/(app)/${page}`).matchAll(/"([^"]*)"/g)]

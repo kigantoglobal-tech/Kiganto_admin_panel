@@ -60,7 +60,7 @@ export function BookInterviewForm({
         value={start.interview_id ?? ""}
       />
       <input type="hidden" name="version" value={start.version} />
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-4">
         <Field
           id={`book-starts-${key}`}
           label="Starts"

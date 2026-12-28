@@ -79,12 +79,7 @@ export type NavIcon =
  * entry shows as soon as its line here is gone; nothing else has to change.
  * internal-links.test.ts fails while a page is there and its line is too.
  */
-export const STILL_TO_COME: readonly string[] = [
-  "/departments",
-  "/agency/ads/meta",
-  "/agency/ads/google",
-  "/admin/roles",
-];
+export const STILL_TO_COME: readonly string[] = [];
 
 export interface NavLink {
   id: string;
@@ -448,7 +443,9 @@ const NAV: readonly (LinkSpec | GroupSpec)[] = [
         also: "KPIs",
         href: "/kpis",
         icon: "ChartLine",
-        roles: NOT_ADMIN,
+        // The Portal Admin has five KPIs of their own (ADM-01 to ADM-05) and sees
+        // no other scorecard there.
+        roles: ALL,
       },
       {
         id: "hiring",
@@ -514,7 +511,7 @@ const NAV: readonly (LinkSpec | GroupSpec)[] = [
     icon: "ShieldCheck",
     items: [
       {
-        // Who sees what, read only (page of package B9).
+        // Who sees and does what, read only (admin/roles/_lib/matrix.ts).
         id: "roles",
         label: "Roles and visibility",
         href: "/admin/roles",
@@ -753,13 +750,13 @@ const PARTS: Readonly<Record<string, string>> = {
 /** A code people know (KG-1091, AM-08), which names the record better than any word. */
 const CODE = /^[A-Z][A-Z0-9_]*-[A-Z0-9-]*\d[A-Z0-9-]*$/;
 
-function partLabel(rest: readonly string[]): string {
+function partLabel(rest: readonly string[], list: string): string {
   const last = rest[rest.length - 1];
   return (
     rest.find((part) => CODE.test(part)) ??
     PARTS[last] ??
     PARTS[rest[rest.length - 2] ?? ""] ??
-    "Details"
+    (list === "/brands" ? "Brand" : "Details")
   );
 }
 
@@ -784,5 +781,8 @@ export function breadcrumbs(
   if (!page) return [{ label: "Kiganto OS" }];
   const rest = pathname.slice(page.href.length).split("/").filter(Boolean);
   if (rest.length === 0) return [{ label: page.label }];
-  return [{ label: page.label, href: page.href }, { label: partLabel(rest) }];
+  return [
+    { label: page.label, href: page.href },
+    { label: partLabel(rest, page.href) },
+  ];
 }

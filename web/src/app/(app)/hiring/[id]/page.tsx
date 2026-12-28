@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { dayText, UUID } from "@/app/(app)/decisions/_lib/registers";
 import { Card } from "@/app/(app)/people/_components/PeopleParts";
+import { Cols } from "@/components/data/Cols";
 import { ErrorState } from "@/components/data/ErrorState";
+import { Page, PageHead } from "@/components/data/Page";
 import { StatusChip } from "@/components/data/StatusChip";
+import { SaidArea } from "@/components/forms/SaidArea";
 import { requireMe } from "@/lib/auth/require-me";
 import { enumLabel } from "@/lib/enums";
 import { formatDate } from "@/lib/format";
@@ -22,7 +24,6 @@ import {
   NotHere,
   Note,
   RequisitionHistory,
-  TEXT_LINK,
 } from "../_components/HiringParts";
 import {
   loadCandidates,
@@ -36,6 +37,7 @@ import {
   HIRING_ROLES,
   isClosed,
   lastChange,
+  openFor,
   raisesRequisitions,
   readsEmails,
   type Requisition,
@@ -76,127 +78,146 @@ export default async function RequisitionPage({
   const draft = r.status === "draft";
   const changed = events ? lastChange(events) : null;
   return (
-    <div className="flex flex-col gap-5">
-      <header className="bg-card flex flex-wrap items-center gap-3 rounded-xl border p-4">
-        <div className="min-w-0 flex-1 basis-56">
-          <Link href="/hiring" className={`${TEXT_LINK} text-sm`}>
-            Back to hiring
-          </Link>
-          <h1 className="mt-1 text-2xl font-semibold break-words">
-            {r.role_title}
-          </h1>
-          <p className="text-muted-foreground text-sm">
-            {r.department?.name ?? "Department not recorded"} · raised by{" "}
-            {r.requester?.name ?? "someone not recorded"} on{" "}
-            {formatDate(r.created_at)}
-            {changed
-              ? ` · role, department or reason last changed by ${changed.person?.name ?? "someone not recorded"} on ${formatDate(changed.at)}`
-              : ""}
-            {events === null ? " · who changed it could not be loaded" : ""}
-          </p>
-        </div>
-        <StatusChip enumName="requisition_status" value={r.status} />
-      </header>
-      <Card id="requisition-details" title="What is asked for">
-        <Facts facts={facts(r)} />
-      </Card>
-      {draft ? (
-        <Approval
-          r={r}
-          approver={approvesRequisitions(me.role)}
-          tellsFounder={
-            me.role === "business_head" &&
-            (r.own ||
-              (events ?? []).some(
-                (e) => e.kind === "changed" && e.person?.id === me.person.id,
-              ))
+    <Page>
+      <header>
+        <PageHead
+          title={r.role_title}
+          lede={
+            <>
+              {r.department?.name ?? "Department not recorded"} · raised by{" "}
+              {r.requester?.name ?? "someone not recorded"} on{" "}
+              {formatDate(r.created_at)}
+              {changed
+                ? ` · role, department or reason last changed by ${changed.person?.name ?? "someone not recorded"} on ${formatDate(changed.at)}`
+                : ""}
+              {events === null ? " · who changed it could not be loaded" : ""}
+            </>
           }
-          changed={changed}
+          actions={
+            <StatusChip enumName="requisition_status" value={r.status} />
+          }
         />
-      ) : null}
-      {!draft && runsHiring(me.role) && r.status !== "cancelled" ? (
-        <Card id="requisition-status" title="Status">
-          <RequisitionStatusForm
-            key={r.status}
-            id={r.id}
-            status={r.status}
-            about={r.role_title}
-          />
-        </Card>
-      ) : null}
-      {edits ? (
-        <Card id="requisition-edit" title="Edit">
-          {departments === null ? (
-            <Note>The form could not be loaded.</Note>
-          ) : (
-            <Fold label="Change what is asked for">
-              {draft ? null : (
-                <Note>
-                  The department, role and reason stay as approved. Raise a new
-                  requisition to change them.
-                </Note>
-              )}
-              <EditRequisitionForm
-                id={r.id}
-                approved={!draft}
-                departments={
-                  r.department &&
-                  !departments.some((d) => d.id === r.department?.id)
-                    ? [...departments, r.department]
-                    : departments
+      </header>
+      <Cols
+        main={
+          <>
+            <Card id="requisition-details" title="What is asked for">
+              <Facts facts={facts(r)} />
+            </Card>
+            {draft ? (
+              <Approval
+                r={r}
+                approver={approvesRequisitions(me.role)}
+                tellsFounder={
+                  me.role === "business_head" &&
+                  (r.own ||
+                    (events ?? []).some(
+                      (e) =>
+                        e.kind === "changed" && e.person?.id === me.person.id,
+                    ))
                 }
-                current={{
-                  department_id: r.department?.id ?? "",
-                  role_title: r.role_title,
-                  skills: r.skills,
-                  urgency: r.urgency,
-                  reason: r.reason,
-                }}
+                changed={changed}
               />
-            </Fold>
-          )}
-        </Card>
-      ) : null}
-      <Card id="requisition-candidates" title="Candidates">
-        {people === null ? (
-          <Note>The candidates could not be loaded.</Note>
-        ) : people.length === 0 ? (
-          <Note>
-            {draft
-              ? "Candidates are added once it is approved."
-              : "No candidates yet."}
-          </Note>
-        ) : (
-          <CandidateTable rows={people} now={new Date()} role={false} />
-        )}
-        {adds ? (
-          recruiters === null ? (
-            <Note>The form to add a candidate could not be loaded.</Note>
-          ) : (
-            <Fold label="Add a candidate">
-              <AddCandidateForm
-                requisitionId={r.id}
-                recruiters={recruiters}
-                me={me.role === "talent" ? me.person.id : null}
-                hidesEmail={!readsEmails(me.role)}
-              />
-            </Fold>
-          )
-        ) : null}
-      </Card>
-      <Card id="requisition-history" title="History">
-        {events === null ? (
-          <Note>The history could not be loaded.</Note>
-        ) : (
-          <RequisitionHistory rows={events} />
-        )}
-      </Card>
-    </div>
+            ) : null}
+            <Card id="requisition-candidates" title="Candidates">
+              {people === null ? (
+                <Note>The candidates could not be loaded.</Note>
+              ) : people.length === 0 ? (
+                <Note>
+                  {draft
+                    ? "Candidates are added once it is approved."
+                    : "No candidates yet."}
+                </Note>
+              ) : (
+                <SaidArea place="requisition-candidates">
+                  <CandidateTable
+                    rows={people}
+                    now={new Date()}
+                    viewer={me.role}
+                    role={false}
+                  />
+                </SaidArea>
+              )}
+              {adds ? (
+                recruiters === null ? (
+                  <Note>The form to add a candidate could not be loaded.</Note>
+                ) : (
+                  <Fold label="Add a candidate">
+                    <AddCandidateForm
+                      requisitionId={r.id}
+                      recruiters={recruiters}
+                      me={me.role === "talent" ? me.person.id : null}
+                      hidesEmail={!readsEmails(me.role)}
+                    />
+                  </Fold>
+                )
+              ) : null}
+            </Card>
+          </>
+        }
+        side={
+          <>
+            {!draft && runsHiring(me.role) && r.status !== "cancelled" ? (
+              <Card id="requisition-status" title="Status">
+                <RequisitionStatusForm
+                  key={r.status}
+                  id={r.id}
+                  status={r.status}
+                  about={r.role_title}
+                />
+              </Card>
+            ) : null}
+            {edits ? (
+              <Card id="requisition-edit" title="Edit">
+                {departments === null ? (
+                  <Note>The form could not be loaded.</Note>
+                ) : (
+                  <Fold label="Change what is asked for">
+                    {draft ? null : (
+                      <Note>
+                        The department, role and reason stay as approved. Raise
+                        a new requisition to change them.
+                      </Note>
+                    )}
+                    <EditRequisitionForm
+                      id={r.id}
+                      approved={!draft}
+                      departments={
+                        r.department &&
+                        !departments.some((d) => d.id === r.department?.id)
+                          ? [...departments, r.department]
+                          : departments
+                      }
+                      current={{
+                        department_id: r.department?.id ?? "",
+                        role_title: r.role_title,
+                        skills: r.skills,
+                        urgency: r.urgency,
+                        reason: r.reason,
+                      }}
+                    />
+                  </Fold>
+                )}
+              </Card>
+            ) : null}
+            <Card id="requisition-history" title="History">
+              {events === null ? (
+                <Note>The history could not be loaded.</Note>
+              ) : (
+                <RequisitionHistory rows={events} />
+              )}
+            </Card>
+          </>
+        }
+      />
+    </Page>
   );
 }
 
 function facts(r: Requisition): [string, ReactNode][] {
   return [
+    ["Hiring manager", r.manager?.name ?? "No department lead"],
+    ["Open for", openFor(r)],
     ["Urgency", enumLabel("priority", r.urgency)],
     ["Skills", r.skills ?? "Not recorded"],
     ["Why", r.reason ?? "Not recorded"],

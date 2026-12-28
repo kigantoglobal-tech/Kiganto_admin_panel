@@ -1,12 +1,10 @@
 import { ExternalLink } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import {
-  PageTitle,
-  Section,
-} from "@/app/(app)/agency/influencers/_components/parts";
 import { Disclosure } from "@/app/(app)/brands/_components/BrandForms";
 import { Facts, Panel } from "@/app/(app)/brands/_components/BrandParts";
+import { AnnounceArea } from "@/app/(app)/brands/_components/Filled";
+import { type DailySetup, loadDailySetup } from "@/app/(app)/reports/_lib/data";
 import {
   istToday,
   one,
@@ -15,8 +13,12 @@ import {
 } from "@/app/(app)/decisions/_lib/registers";
 import { FilterLink } from "@/app/(app)/tasks/_components/BlockerHandoffNav";
 import { loadAlertBadges } from "@/app/(app)/tasks/_shared/alert-badges";
+import { Cols } from "@/components/data/Cols";
 import { ErrorState } from "@/components/data/ErrorState";
+import { LinkChips } from "@/components/data/LinkChips";
 import { NoAccess } from "@/components/data/NoAccess";
+import { Page, PageHead } from "@/components/data/Page";
+import { Card, Section } from "@/components/data/Section";
 import { StatusChip } from "@/components/data/StatusChip";
 import { AlertStrip } from "@/components/alerts/AlertStrip";
 import { alertHref } from "@/components/home/model";
@@ -27,8 +29,10 @@ import { requireMe } from "@/lib/auth/require-me";
 import { enumLabel } from "@/lib/enums";
 import { formatDate, formatDateTime, formatRupees } from "@/lib/format";
 import { isTop } from "@/lib/top";
+import { Pair } from "../_components/board";
 import {
   ArchiveForm,
+  AskStudioForm,
   CampaignForm,
   ChangeForm,
   DetailsForm,
@@ -37,6 +41,8 @@ import {
   NewCheckForm,
   StudioLinkForm,
 } from "../_components/forms";
+import { NotByHour } from "../_components/not-by-hour";
+import { chartFrom, SpendChart } from "../_components/spend-chart";
 import {
   AccountBadge,
   AdsTable,
@@ -58,13 +64,15 @@ import {
   CHECK_LIMIT,
   loadAccount,
   loadAds,
+  loadAsked,
+  loadReplacementDue,
   loadBrands,
   loadCampaigns,
   loadChanges,
   loadChecks,
   loadDays,
+  loadLinks,
   loadOwners,
-  loadStudioId,
   loadStudioItems,
   LOG_LIMIT,
   type OneAccount,
@@ -75,6 +83,7 @@ import {
   accountNumber,
   type AccountState,
   adsAccess,
+  asksStudio,
   brandName,
   DETAILS,
   LIMITS,
@@ -85,16 +94,31 @@ import {
   platformLink,
   STUDIO_LINK,
   versionOf,
+  whatToDo,
   whyNoTotal,
 } from "../_lib/model";
 
+import { nowOf } from "../_lib/today";
+
 export const metadata: Metadata = { title: "Ad account · Kiganto OS" };
+
+function BackLink() {
+  return (
+    <Link href="/agency/ads" className={`w-fit text-sm ${TEXT_LINK}`}>
+      Back to Performance ads
+    </Link>
+  );
+}
 
 /** The same words whether the account is missing or not shared, so nothing is told about it. */
 function NotAvailable() {
   return (
-    <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">Ad account</h1>
+    <Page>
+      <PageHead
+        above={<BackLink />}
+        title="Ad account"
+        lede="One ad account: its limits, its spend and its ads."
+      />
       <NoAccess
         title="This ad account is not available"
         actions={
@@ -102,14 +126,14 @@ function NotAvailable() {
             href="/agency/ads"
             className={buttonVariants({ variant: "outline" })}
           >
-            Back to Ads
+            Back to Performance ads
           </Link>
         }
       >
         It does not exist, or it is on a brand that is not shared with you. Ask
         your team lead if you need it.
       </NoAccess>
-    </div>
+    </Page>
   );
 }
 
@@ -124,7 +148,11 @@ const cutNote = (limit: number, what: string) => (
   </p>
 );
 
-/** /agency/ads/[id]: one ad account (docs/02 F12). */
+/**
+ * /agency/ads/[id]: one ad account (docs/02 F12; P:1334-1344): its limits and
+ * what it spent, when and where it converts, its ads; then its results,
+ * campaigns, change log and tracking checks.
+ */
 export default async function AdAccountPage({
   params,
   searchParams,
@@ -147,24 +175,36 @@ export default async function AdAccountPage({
   const open = a.archived_at === null;
   const writes = loaded.writes && open;
   const limits = loaded.limits && open;
-  const [days, campaigns, ads, changes, checks, brands, owners] =
+  const today = state?.today ?? istToday();
+  const [days, campaigns, ads, changes, checks, brands, owners, links, report] =
     await Promise.all([
-      lastDay ? loadDays(id, daysFrom(lastDay), lastDay) : [],
+      // From the earlier of the two starts: the chart's and the table's.
+      lastDay
+        ? loadDays(
+            [id],
+            [daysFrom(lastDay), chartFrom(today)].sort()[0],
+            lastDay,
+          )
+        : [],
       loadCampaigns(id, period),
       loadAds(id),
       loadChanges(id),
       loadChecks(id),
       writes ? loadBrands() : [],
       limits ? loadOwners(a.brand_id) : [],
+      loadLinks(a.brand_id),
+      loadDailySetup(a.brand_id),
     ]);
   const tired = (ads?.rows ?? []).filter((ad) => ad.fatigued);
-  const [adAlerts, studio, studioItems] = await Promise.all([
+  const asks = open && asksStudio(me.role);
+  const [adAlerts, asked, studioItems, due] = await Promise.all([
     loadAlertBadges(
       "ad_creative",
       tired.map((ad) => ad.id),
     ),
-    tired.length > 0 ? loadStudioId() : null,
+    loadAsked((ads?.rows ?? []).map((ad) => ad.id)),
     writes && (ads?.rows ?? []).length > 0 ? loadStudioItems(a.brand_id) : null,
+    asks && tired.length > 0 ? loadReplacementDue() : null,
   ]);
   const label = accountLabel(a);
   const why = whyNoTotal(
@@ -189,10 +229,12 @@ export default async function AdAccountPage({
         ]
       : owners;
 
+  // The numbers of today other than the spend are not on this page.
+  const now = nowOf({ account: a, state, total: null }, "failed", null);
+
   return (
-    <div className="flex min-w-0 flex-col gap-8" data-ad-account={a.id}>
-      <header
-        className="flex flex-col gap-3"
+    <Page data-ad-account={a.id}>
+      <div
         data-remark-anchor={keyId({
           recordType: "ad_account",
           recordId: a.id,
@@ -200,117 +242,189 @@ export default async function AdAccountPage({
           anchor: null,
         })}
       >
-        <Link href="/agency/ads" className={`w-fit text-sm ${TEXT_LINK}`}>
-          Back to Ads
-        </Link>
-        <div className="group/badge flex flex-wrap items-center gap-2">
-          <PageTitle>{label}</PageTitle>
-          {a.connection_status ? (
-            <StatusChip
-              enumName="connection_status"
-              value={a.connection_status}
-            />
-          ) : null}
-          <AccountBadge account={a} />
-        </div>
-        <p className="text-muted-foreground text-sm" data-last-read="">
-          {lastRead(a, state)}.
-        </p>
-        <AccountAlerts id={a.id} alerts={loaded.alerts} />
-        <Facts
-          items={[
-            [
-              "Brand",
-              a.brand ? (
+        <PageHead
+          above={<BackLink />}
+          title={label}
+          lede={
+            <>
+              {PLATFORM[a.platform]} account {accountNumber(a)} of{" "}
+              {a.brand ? (
                 <Link
-                  key="brand"
                   href={`/brands/${encodeURIComponent(a.brand.slug)}?tab=ads`}
                   className={TEXT_LINK}
                 >
                   {a.brand.name}
                 </Link>
               ) : (
-                brandName(a)
-              ),
-            ],
-            [
-              "Platform",
-              `${PLATFORM[a.platform]}, account ${accountNumber(a)}`,
-            ],
-            [
-              "Currency",
-              a.currency === "INR"
-                ? "INR"
-                : `${a.currency ?? "Not known"}. Money is not converted, so it is not shown`,
-            ],
-            ["Time zone", (a.time_zone ?? "Not set").replaceAll("_", " ")],
-            [
-              "Objective",
-              a.objective ? enumLabel("ad_objective", a.objective) : "Not set",
-            ],
-            [
-              "Ads owner",
-              a.owner ??
-                (a.owner_id ? "Hidden from you" : "Nobody: the Team Lead"),
-            ],
-            ["Results count", attribution(a)],
-          ]}
-        />
-        <p className="text-sm">
-          <a
-            href={link.href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`${TEXT_LINK} inline-flex items-center gap-1`}
-          >
-            {link.label}
-            <ExternalLink aria-hidden="true" className="size-3.5" />
-            <span className="sr-only"> (opens in a new tab)</span>
-          </a>
-          {a.platform === "google" ? (
-            <span className="text-muted-foreground block text-xs">
-              It opens the list of accounts, because Google has no link to one
-              account. Choose {accountNumber(a)} there.
-            </span>
+                "a brand not shared with you"
+              )}
+              . The panel only reads. Changes are made at the platform, then
+              recorded in the change log.
+            </>
+          }
+          actions={
+            <a
+              href={link.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={buttonVariants({ variant: "outline" })}
+            >
+              {link.label}
+              <ExternalLink aria-hidden="true" />{" "}
+              <span className="sr-only">(opens in a new tab)</span>
+            </a>
+          }
+        >
+          <div className="group/badge flex flex-wrap items-center gap-2">
+            {a.connection_status ? (
+              <StatusChip
+                enumName="connection_status"
+                value={a.connection_status}
+              />
+            ) : null}
+            <AccountBadge account={a} />
+            <p className="text-muted-foreground text-[13px]" data-last-read="">
+              {lastRead(a, state)}.
+            </p>
+          </div>
+          {open && a.connection_status !== "connected" && whatToDo(a) ? (
+            <p className="text-sm" data-to-do="">
+              {whatToDo(a)}
+            </p>
           ) : null}
-          <span className="text-muted-foreground block text-xs">
-            The panel only reads. Changes are made at the platform, then
-            recorded in the change log.
-          </span>
-        </p>
-      </header>
+          {a.platform === "google" ? (
+            <p className="text-muted-foreground text-[13px]">
+              The button opens the list of accounts, because Google has no link
+              to one account. Choose {accountNumber(a)} there.
+            </p>
+          ) : null}
+          <LinkChips
+            label={`Links of ${brandName(a)}`}
+            links={links}
+            className="mt-1"
+          />
+        </PageHead>
+      </div>
+      <AccountAlerts id={a.id} alerts={loaded.alerts} />
 
-      <Section id="ad-now" title="Now">
-        <dl className="grid gap-4 sm:grid-cols-2">
-          <div className="bg-card min-w-0 rounded-xl border p-4 text-sm">
-            <dt className="text-muted-foreground mb-1 text-xs">
-              Today against the daily cap
-            </dt>
-            <dd data-now="cap">
-              <CapCell account={a} state={state} />
-            </dd>
-          </div>
-          <div className="bg-card min-w-0 rounded-xl border p-4 text-sm">
-            <dt className="text-muted-foreground mb-1 text-xs">
-              This month against the budget
-            </dt>
-            <dd data-now="pace">
-              <PaceCell account={a} state={state} />
-              <PlanNote account={a} state={state} />
-            </dd>
-          </div>
-        </dl>
-        {limits ? (
-          <Disclosure label="Change the cap, budget and targets">
-            <LimitsForm
-              account={{ ...a, version: versionOf({ ...a }, LIMITS) }}
-              owners={ownerOptions}
-            />
-          </Disclosure>
-        ) : null}
+      <div className="flex min-w-0 flex-col gap-5">
+        <Cols
+          split="1:1"
+          equal
+          main={
+            <Card>
+              <h2 className="text-base font-semibold">Limits</h2>
+              <p className="text-muted-foreground -mt-2 text-[13px]">
+                Alerts come near the daily cap and at it. The panel never pauses
+                a campaign: do that at the platform.
+              </p>
+              <dl className="grid gap-4 text-sm sm:grid-cols-2">
+                <Pair term="Today against the daily cap" data-now="cap">
+                  <CapCell account={a} state={state} />
+                </Pair>
+                <Pair term="This month against the budget" data-now="pace">
+                  <PaceCell account={a} state={state} />
+                  <PlanNote account={a} state={state} />
+                </Pair>
+              </dl>
+              {limits ? (
+                <LimitsForm
+                  account={{ ...a, version: versionOf({ ...a }, LIMITS) }}
+                  owners={ownerOptions}
+                />
+              ) : (
+                <p className="text-muted-foreground text-[13px]">
+                  {open
+                    ? "The Performance Ads Team Lead, the Digital Marketing Head and management change the cap, the budget and the targets."
+                    : "An archived account keeps its limits as they are."}
+                </p>
+              )}
+              <ReportLine setup={report} slug={a.brand?.slug ?? null} />
+            </Card>
+          }
+          side={
+            <Card>
+              <h2 className="text-base font-semibold">Spend, last 14 days</h2>
+              <SpendChart rows={[now]} days={days} today={today} />
+            </Card>
+          }
+        />
+        <NotByHour />
+      </div>
+
+      <Section
+        id="ad-ads"
+        title="Ads and fatigue"
+        card={false}
+        lede={
+          <>
+            An ad is fatigued when people saw it more than 3.5 times on average
+            in 7 days and its CTR fell by more than 30% in a week. Then it needs
+            a replacement from Studio.
+            {a.platform === "google"
+              ? " Google Ads does not say how often people saw an ad, so it is not known here."
+              : ""}
+          </>
+        }
+      >
+        <AnnounceArea headingId="ad-ads-heading">
+          {ads === null ? (
+            failed("ads")
+          ) : ads.rows.length === 0 ? (
+            <p className="text-sm">
+              {a.last_synced_at
+                ? "This account has no ads that we know of."
+                : "Ads show here once the account was read."}
+            </p>
+          ) : (
+            <>
+              {ads.cut ? cutNote(AD_LIMIT, "ads") : null}
+              <AdsTable
+                account={a}
+                rows={ads.rows}
+                alerts={adAlerts}
+                asked={asked}
+                ask={
+                  asks
+                    ? (ad) => (
+                        <AskStudioForm
+                          ad={{
+                            id: ad.id,
+                            brand_id: a.brand_id,
+                            label: ad.name ?? ad.external_ad_id,
+                          }}
+                          today={istToday()}
+                          due={due}
+                        />
+                      )
+                    : null
+                }
+                link={
+                  studioItems
+                    ? (ad) => {
+                        const name = ad.name ?? ad.external_ad_id;
+                        return (
+                          <Disclosure label="Studio item" about={name}>
+                            <StudioLinkForm
+                              ad={{
+                                id: ad.id,
+                                label: name,
+                                studio_item_id: ad.studio_item_id,
+                                version: versionOf({ ...ad }, STUDIO_LINK),
+                              }}
+                              items={studioItems}
+                            />
+                          </Disclosure>
+                        );
+                      }
+                    : null
+                }
+              />
+            </>
+          )}
+        </AnnounceArea>
       </Section>
-
-      <Section id="ad-results" title="Results">
+      <Section id="ad-results" title="Results" card={false}>
         <PeriodTable
           account={a}
           state={state}
@@ -327,7 +441,7 @@ export default async function AdAccountPage({
         )}
       </Section>
 
-      <Section id="ad-campaigns" title="Campaigns">
+      <Section id="ad-campaigns" title="Campaigns" card={false}>
         <nav aria-label="Results of" className="flex flex-wrap gap-2">
           {PERIODS.map((p) => (
             <FilterLink
@@ -383,70 +497,7 @@ export default async function AdAccountPage({
         )}
       </Section>
 
-      <Section id="ad-ads" title="Ads and fatigue">
-        <p className="text-muted-foreground max-w-2xl text-sm">
-          An ad is fatigued when people saw it more than 3.5 times on average in
-          7 days and its CTR fell by more than 30% in a week. Then it needs a
-          replacement from Studio.
-          {a.platform === "google"
-            ? " Google Ads does not say how often people saw an ad, so it is not known here."
-            : ""}
-        </p>
-        {ads === null ? (
-          failed("ads")
-        ) : ads.rows.length === 0 ? (
-          <p className="text-sm">
-            {a.last_synced_at
-              ? "This account has no ads that we know of."
-              : "Ads show here once the account was read."}
-          </p>
-        ) : (
-          <>
-            {ads.cut ? cutNote(AD_LIMIT, "ads") : null}
-            <AdsTable
-              account={a}
-              rows={ads.rows}
-              alerts={adAlerts}
-              link={
-                studioItems
-                  ? (ad) => {
-                      const name = ad.name ?? ad.external_ad_id;
-                      return (
-                        <Disclosure label="Studio item" about={name}>
-                          <StudioLinkForm
-                            ad={{
-                              id: ad.id,
-                              label: name,
-                              studio_item_id: ad.studio_item_id,
-                              version: versionOf({ ...ad }, STUDIO_LINK),
-                            }}
-                            items={studioItems}
-                          />
-                        </Disclosure>
-                      );
-                    }
-                  : null
-              }
-            />
-          </>
-        )}
-        {tired.length > 0 ? (
-          <p className="text-sm">
-            <Link
-              href={`/handoffs/new?brand=${a.brand_id}${studio ? `&to=${studio}` : ""}`}
-              className={TEXT_LINK}
-            >
-              Ask Studio for a replacement
-            </Link>
-            <span className="text-muted-foreground block text-xs">
-              Name the ad in the handoff&apos;s remarks: Studio does not see
-              this page.
-            </span>
-          </p>
-        ) : null}
-      </Section>
-
-      <Section id="ad-log" title="Change log">
+      <Section id="ad-log" title="Change log" card={false}>
         {writes ? (
           <Disclosure label="Record a change">
             <NewChangeForm accountId={a.id} campaigns={campaignOptions} />
@@ -475,7 +526,7 @@ export default async function AdAccountPage({
         )}
       </Section>
 
-      <Section id="ad-tracking" title="Tracking checks">
+      <Section id="ad-tracking" title="Tracking checks" card={false}>
         <p className="text-sm" data-next-check="">
           {nextCheck(state)}
         </p>
@@ -500,6 +551,30 @@ export default async function AdAccountPage({
             </ul>
           </>
         )}
+      </Section>
+
+      <Section id="ad-about" title="About this account">
+        <Facts
+          items={[
+            [
+              "Currency",
+              a.currency === "INR"
+                ? "INR"
+                : `${a.currency ?? "Not known"}. Money is not converted, so it is not shown`,
+            ],
+            ["Time zone", (a.time_zone ?? "Not set").replaceAll("_", " ")],
+            [
+              "Objective",
+              a.objective ? enumLabel("ad_objective", a.objective) : "Not set",
+            ],
+            [
+              "Ads owner",
+              a.owner ??
+                (a.owner_id ? "Hidden from you" : "Nobody: the Team Lead"),
+            ],
+            ["Results count", attribution(a)],
+          ]}
+        />
       </Section>
 
       {loaded.writes ? (
@@ -541,7 +616,7 @@ export default async function AdAccountPage({
           ) : null}
         </Panel>
       ) : null}
-    </div>
+    </Page>
   );
 }
 
@@ -550,6 +625,34 @@ function attribution(a: Account): string {
   return a.platform === "meta"
     ? "Within 7 days of a click or 1 day of a view"
     : "As the conversion settings in Google Ads say";
+}
+
+/** The brand's daily report (docs/02 F14): on when a contact gets it, so there is no switch here. */
+function ReportLine({
+  setup,
+  slug,
+}: {
+  setup: DailySetup;
+  slug: string | null;
+}) {
+  if (!slug) return null;
+  const contacts =
+    setup.recipients && new Set(setup.recipients.map((r) => r.contact_id)).size;
+  return (
+    <p className="border-t pt-3 text-sm" data-daily-report="">
+      {contacts === null
+        ? "Who gets the daily report could not be loaded."
+        : contacts === 0
+          ? "Daily report: nobody at the client gets it yet."
+          : `Daily report${setup.time ? ` at ${setup.time}` : ""} to ${contacts} ${contacts === 1 ? "contact" : "contacts"}.`}{" "}
+      <Link
+        href={`/brands/${encodeURIComponent(slug)}?tab=reports`}
+        className={TEXT_LINK}
+      >
+        Reports of the brand
+      </Link>
+    </p>
+  );
 }
 
 /** The account's budget beside the brand's approved plan (P3-T10), when both exist. */

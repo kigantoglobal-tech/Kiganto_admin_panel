@@ -33,8 +33,11 @@ const ROUTES = new Set([
   "/updates",
   "/updates/weekly",
   "/calendar",
+  "/departments",
   "/agency/content",
   "/agency/ads",
+  "/agency/ads/meta",
+  "/agency/ads/google",
   "/agency/seo",
   "/agency/influencers",
   "/studio",
@@ -59,6 +62,7 @@ const ROUTES = new Set([
   "/admin/sync-runs",
   "/admin/audit",
   "/admin/people-roles",
+  "/admin/roles",
 ]);
 
 /** Words allowed to keep capitals inside a sentence-case label. */
@@ -324,6 +328,8 @@ describe("navForRole", () => {
       "/tasks",
       "/calendar",
       "/people",
+      // Their own five KPIs (ADM-01 to ADM-05), counts only (P5-GLUE).
+      "/kpis",
       "/admin/people-roles",
       "/admin/audit",
       "/admin/settings",
@@ -413,7 +419,8 @@ describe("navForRole", () => {
 
 /**
  * What each role saw before the menu got the prototype's groups and names
- * (28 Dec 2026): nobody gained or lost an entry. The order has its own test.
+ * (28 Dec 2026): nobody gained or lost an entry, but the Portal Admin, who has
+ * KPIs since that day. The order has its own test.
  */
 const WORK = "/tasks /handoffs /blockers /projects /updates";
 const AGENCY = "/agency/content /agency/ads /agency/seo /agency/influencers";
@@ -435,7 +442,7 @@ const BEFORE: Readonly<Record<AppRole, string>> = {
   hr: `/ /inbox /tasks /updates /calendar /kpis /people /hiring /handover ${MINE} /admin/role-profiles /admin/people-roles /admin/imports`,
   talent: `/ /inbox /tasks /updates /calendar /kpis /people /hiring ${MINE}`,
   finance: `/ /inbox /brands /sales /billing /tasks /updates /calendar /kpis /people ${MINE} /admin/imports`,
-  portal_admin: `/ /inbox /tasks /calendar /people ${ADMIN}`,
+  portal_admin: `/ /inbox /tasks /calendar /people /kpis ${ADMIN}`,
 };
 const sorted = (list: string) => list.split(" ").sort();
 
@@ -515,8 +522,18 @@ describe("the menu of the prototype (user decision, 28 Dec 2026)", () => {
 });
 
 describe("the branches of the company (user decision, 28 Dec 2026)", () => {
+  /** Pages that came after; who gets them is tested above, "gives each new page to its people only". */
+  const NEW = [
+    "/departments",
+    "/agency/ads/meta",
+    "/agency/ads/google",
+    "/admin/roles",
+  ];
+  const before = (role: AppRole, department?: string) =>
+    hrefs(role, department).filter((href) => !NEW.includes(href));
+
   it.each(APP_ROLES)("%s sees the entries they saw before", (role) => {
-    expect(hrefs(role).sort()).toEqual(sorted(BEFORE[role]));
+    expect(before(role).sort()).toEqual(sorted(BEFORE[role]));
   });
 
   it("a Team Lead and an employee see their own department's page on top, no one else does", () => {
@@ -532,7 +549,10 @@ describe("the branches of the company (user decision, 28 Dec 2026)", () => {
     for (const role of APP_ROLES)
       for (const department of DELIVERY_DEPARTMENTS) {
         const widens = role === "team_lead" || role === "employee";
-        expect(hrefs(role, department).sort(), `${role} ${department}`).toEqual(
+        expect(
+          before(role, department).sort(),
+          `${role} ${department}`,
+        ).toEqual(
           sorted(widens ? `${BEFORE[role]} ${own[department]}` : BEFORE[role]),
         );
       }
@@ -552,6 +572,8 @@ describe("the branches of the company (user decision, 28 Dec 2026)", () => {
           "Kiganto Agency",
           "Social media",
           "Performance ads",
+          "Meta Ads",
+          "Google Ads",
           "SEO",
           "Influencers",
         ],

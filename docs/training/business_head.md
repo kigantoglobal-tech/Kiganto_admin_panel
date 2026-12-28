@@ -2,7 +2,7 @@
 
 Read [For everyone](everyone.md) first; you owe no daily update. You see and may do everything, except: private details of staff (HR only), other people's updates, and your own leave.
 
-**Your Overview:** **Business units** side by side, **Waiting for my decision**, **What changed in the last 7 days**, **Work across the company**, **Decisions past their date**, **Weekly summaries**, **Updates today, everyone**, **My open alerts**, **Remarks and meetings**, **My tasks**, **Your KPIs**. Every number opens its list.
+**Your Overview:** **Company today**: the numbers of the day, the four branches, **Monthly fees by branch**, **Alerts**, **Pitch next**, **Sales calls today and tomorrow**, **Needs attention first**, **Coming up**, **Decisions required**, **Waiting for my decision**, **Department gaps** and your scorecard. Below, **More for you**: the branches side by side, **What changed in the last 7 days**, **Work across the company**, **Decisions past their date**, **Weekly summaries**, daily updates and your own tasks. Every number opens its list.
 
 ## Every day
 
@@ -14,7 +14,7 @@ Read [For everyone](everyone.md) first; you owe no daily update. You see and may
 
 ## Every week
 
-**4. Weekly summaries** (Monday 11:00) and **Billing**: **To send**, **Unpaid**.
+**4. Weekly summaries** (Monday 11:00) and **Billing**: **To send**, **Unpaid**. **Brands**, **Cross-sell matrix**: which brand buys what, what it pays, and what was offered (**Pitch log**). **Billing rules** beside it are the minimums; you can change them there.
 
 **5. People.** A joiner sheet: **Approve and create**. A requisition: **Approve** or **Decline**. **Admin**, **Access mapping**: role, department, manager, **Set the last working day**, and **Who leads what**: the lead of each department and the head of each unit.
 
@@ -43,4 +43,4 @@ You are the Founder's backup for deploys and data requests ([the runbook](../run
 
 ## Alerts you may get
 
-**SOW waiting for approval**, **Decision overdue**: today. **Setup approval waiting**, **Access request waiting**: approve or decline. **Call with no owner**, after 4 hours: name somebody. **Task blocked too long**, **Invoice unpaid** after 7 days: ask the manager. **Brand turned red**: ask for the plan, with a day. **Joining documents due**, **Joiner sheet still a draft**: ask HR.
+**New client issue**: somebody wrote down a problem of a client a moment ago; it says who answers, and by when. **SOW waiting for approval**, **Decision overdue**: today. **Setup approval waiting**, **Access request waiting**: approve or decline. **Call with no owner**, after 4 hours: name somebody. **Task blocked too long**, **Invoice unpaid** after 7 days: ask the manager. **Brand turned red**: ask for the plan, with a day. **Joining documents due**, **Joiner sheet still a draft**: ask HR.

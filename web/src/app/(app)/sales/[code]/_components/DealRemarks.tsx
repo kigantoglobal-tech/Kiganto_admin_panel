@@ -16,11 +16,13 @@ export function DealRemarks({
   code,
   company,
   openNow,
+  label = "Read or write remarks",
 }: {
   id: string;
   code: string;
   company: string;
   openNow: boolean;
+  label?: string;
 }) {
   const { openChat } = useThreads();
   const button = useRef<HTMLButtonElement>(null);
@@ -54,7 +56,7 @@ export function DealRemarks({
       onClick={() => openChat(target, button.current)}
     >
       <MessageSquare aria-hidden="true" />
-      Read or write remarks
+      {label}
     </Button>
   );
 }

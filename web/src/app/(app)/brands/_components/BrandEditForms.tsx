@@ -369,7 +369,7 @@ export function BringBackForm({
     kind === "contact" ? setContactArchived : setLinkArchived,
     kind === "contact"
       ? `${name} is back under Client contacts.`
-      : `${name} is back under Files and links.`,
+      : `${name} is back under Quick access.`,
   );
   return (
     <form action={action} className="flex flex-wrap items-center gap-2 pt-1">

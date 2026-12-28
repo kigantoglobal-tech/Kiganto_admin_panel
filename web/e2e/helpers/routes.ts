@@ -71,16 +71,23 @@ export const VISITS: Readonly<Record<string, readonly Visit[]>> = {
     { as: "business_head", path: "/admin/people-roles?view=leads" },
   ],
   "/admin/role-profiles": [{ as: "business_head" }],
+  "/admin/roles": [{ as: "founder" }],
   "/admin/settings": [{ as: "business_head" }],
   "/admin/sync-runs": [{ as: "portal_admin" }],
 
   "/agency/ads": [{ as: "digital_marketing_head" }],
+  "/agency/ads/google": [{ as: "digital_marketing_head" }],
+  "/agency/ads/meta": [
+    { as: "digital_marketing_head" },
+    { as: "digital_marketing_head", path: "/agency/ads/meta?show=fix" },
+  ],
   "/agency/ads/new": [{ as: "digital_marketing_head" }],
   "/agency/ads/[id]": [
     { as: "digital_marketing_head", path: `/agency/ads/${ID.adAccount}` },
   ],
   "/agency/content": [
     { as: "team_lead" },
+    { as: "team_lead", path: "/agency/content?view=month" },
     { as: "team_lead", path: "/agency/content?view=list" },
   ],
   "/agency/content/accounts": [{ as: "team_lead" }],
@@ -116,7 +123,11 @@ export const VISITS: Readonly<Record<string, readonly Visit[]>> = {
       path: `/agency/influencers/creators/${ID.creator}`,
     },
   ],
-  "/agency/seo": [{ as: "digital_marketing_head" }],
+  "/agency/seo": [
+    { as: "digital_marketing_head" },
+    { as: "digital_marketing_head", path: "/agency/seo?tab=keywords" },
+    { as: "digital_marketing_head", path: "/agency/seo?tab=issues" },
+  ],
   "/agency/seo/sites/new": [{ as: "digital_marketing_head" }],
   "/agency/seo/sites/[id]": [
     { as: "digital_marketing_head", path: `/agency/seo/sites/${ID.site}` },
@@ -145,6 +156,11 @@ export const VISITS: Readonly<Record<string, readonly Visit[]>> = {
   "/handoffs": [{ as: "team_lead" }],
   "/handoffs/new": [{ as: "team_lead" }],
   "/handoffs/[id]": [{ as: "team_lead", path: `/handoffs/${ID.handoff}` }],
+  "/departments": [
+    { as: "founder" },
+    { as: "digital_marketing_head" },
+    { as: "team_lead" },
+  ],
   "/decisions": [
     { as: "business_head" },
     { as: "business_head", path: `/decisions?decide=${ID.decision}` },
@@ -155,11 +171,18 @@ export const VISITS: Readonly<Record<string, readonly Visit[]>> = {
     { as: "business_head", path: `/decisions/${ID.decision}` },
   ],
 
-  "/brands": [{ as: "account_manager" }],
+  "/brands": [
+    { as: "account_manager" },
+    { as: "founder" },
+    { as: "founder", path: "/brands?add=1" },
+    { as: "employee" },
+  ],
   "/brands/[slug]": [
     { as: "account_manager", path: "/brands/demo-foods" },
+    { as: "account_manager", path: "/brands/demo-foods?tab=scope" },
     { as: "account_manager", path: "/brands/demo-foods?tab=work" },
     { as: "account_manager", path: "/brands/demo-foods?tab=ads" },
+    { as: "account_manager", path: "/brands/demo-foods?tab=competitors" },
     { as: "account_manager", path: "/brands/demo-foods?tab=budget" },
     { as: "account_manager", path: "/brands/demo-foods?tab=billing" },
     { as: "account_manager", path: "/brands/demo-foods?tab=history" },
@@ -170,7 +193,11 @@ export const VISITS: Readonly<Record<string, readonly Visit[]>> = {
   "/calendar/[id]": [{ as: "team_lead", path: `/calendar/${ID.meeting}` }],
 
   "/handover": [{ as: "business_head" }],
-  "/hiring": [{ as: "business_head" }],
+  "/hiring": [
+    { as: "business_head" },
+    { as: "business_head", path: "/hiring?tab=candidates" },
+    { as: "business_head", path: "/hiring?tab=candidates&view=list" },
+  ],
   "/hiring/new": [{ as: "business_head" }],
   "/hiring/[id]": [{ as: "business_head", path: `/hiring/${ID.requisition}` }],
   "/hiring/candidates/[id]": [
@@ -188,7 +215,9 @@ export const VISITS: Readonly<Record<string, readonly Visit[]>> = {
 
   "/people": [
     { as: "hr" },
+    { as: "employee" },
     { as: "hr", path: "/people?tab=joiners" },
+    { as: "hr", path: "/people?joiner=new" },
     { as: "hr", path: "/people?tab=leave" },
     { as: "hr", path: "/people?tab=reviews" },
   ],
@@ -207,7 +236,8 @@ export const VISITS: Readonly<Record<string, readonly Visit[]>> = {
 
   "/sales": [
     { as: "sales_head" },
-    { as: "sales_head", path: "/sales?layout=table" },
+    { as: "sales_head", path: "/sales?layout=board" },
+    { as: "sales_head", path: "/sales?open=OPP-0005" },
   ],
   "/sales/new": [{ as: "sales_head" }],
   "/sales/[code]": [{ as: "sales_head", path: "/sales/OPP-0005" }],
@@ -220,7 +250,10 @@ export const VISITS: Readonly<Record<string, readonly Visit[]>> = {
   "/settings/delegation": [{ as: "team_lead" }],
   "/settings/profile": [{ as: "employee" }],
 
-  "/studio": [{ as: "team_lead" }],
+  "/studio": [
+    { as: "team_lead" },
+    { as: "team_lead", path: "/studio?tab=board" },
+  ],
   "/studio/categories": [{ as: "team_lead" }],
   "/studio/new": [{ as: "team_lead" }],
   "/studio/[id]": [{ as: "team_lead", path: `/studio/${ID.studioItem}` }],

@@ -61,6 +61,21 @@ export function bringsBack(viewer: AppRole, role: AppRole): boolean {
   return viewer !== "hr" || BASIC.includes(role);
 }
 
+const DAY_MS = 86_400_000;
+
+/** Since when somebody could have signed in: "Joined Mon 14 Dec, 14 days ago". */
+export function joinedText(
+  joined: string | null,
+  today: string,
+  date: (day: string) => string,
+): string {
+  if (!joined) return "Joining date not entered";
+  const days = Math.round((Date.parse(today) - Date.parse(joined)) / DAY_MS);
+  if (days < 0) return `Starts ${date(joined)}`;
+  if (days === 0) return "Joined today";
+  return `Joined ${date(joined)}, ${days === 1 ? "1 day" : `${days} days`} ago`;
+}
+
 export interface Unit {
   id: string;
   code: string;

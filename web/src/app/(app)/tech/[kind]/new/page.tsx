@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { isoToIstLocal } from "@/app/(app)/calendar/_lib/schema";
 import {
@@ -7,18 +6,17 @@ import {
   one,
   type SearchParams,
 } from "@/app/(app)/decisions/_lib/registers";
+import { Field } from "@/app/(app)/tasks/_components/BlockerForms";
+import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
 import { projectsAccess } from "@/app/(app)/tasks/_lib/access";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
+import { Page, PageHead } from "@/components/data/Page";
+import { Card } from "@/components/data/Section";
 import { BranchPage } from "@/components/layout/branch-page";
 import { Button } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
-import {
-  Filter,
-  LINK,
-  ProjectLink,
-  TechNoAccess,
-} from "../../_components/parts";
+import { BackLink, ProjectLink, TechNoAccess } from "../../_components/parts";
 import {
   defectFields,
   evaluationFields,
@@ -68,6 +66,15 @@ const FIELDS = {
   evaluations: evaluationFields,
 };
 
+const LEDE: Readonly<Record<RecordKind, string>> = {
+  defects:
+    "Something that does not work as agreed. Its severity sets the day it is to be fixed by.",
+  releases: "A version that went out: when, and what shipped with it.",
+  incidents:
+    "The product was down or broken for its users. The time to restore is counted from the start.",
+  evaluations: "One measured run of a metric, beside its target.",
+};
+
 /** The project's own form, or why there is none. */
 async function recordForm({
   kind,
@@ -110,7 +117,7 @@ async function recordForm({
     kind === "defects" ? loadFixHours() : [],
   ]);
   return (
-    <div className="flex flex-col gap-4">
+    <Card>
       <p className="text-sm">
         On <ProjectLink project={project} />
       </p>
@@ -141,7 +148,7 @@ async function recordForm({
           now: isoToIstLocal(new Date().toISOString()),
         })}
       />
-    </div>
+    </Card>
   );
 }
 
@@ -160,7 +167,8 @@ export default async function NewRecordPage({
   const { kind } = await params;
   if (!isRecordKind(kind)) notFound();
   const title = `New ${KIND_ONE[kind]}`;
-  if (!projectsAccess(me.role)) return <TechNoAccess title={title} />;
+  if (!projectsAccess(me.role))
+    return <TechNoAccess title={title} lede={LEDE[kind]} />;
   const asked = await searchParams;
   const code = (one(asked.project) ?? "").trim().slice(0, 40);
   const project = code ? await loadTechProject(code) : null;
@@ -170,14 +178,19 @@ export default async function NewRecordPage({
       : placeAsked(one(asked.branch), me.department?.code);
   const projects = code ? [] : await loadProjectOptions(branch.unit);
   return (
-    <div className="flex flex-col gap-6 wrap-anywhere">
-      <div className="flex flex-col gap-2">
-        <BranchPage branch={branch.unit} />
-        <Link href={`${branch.href}?tab=${kind}`} className={`${LINK} text-sm`}>
-          Back to {TAB_LABEL[kind].toLowerCase()}
-        </Link>
-        <h1 className="text-2xl font-semibold">{title}</h1>
-      </div>
+    <Page className="wrap-anywhere">
+      <PageHead
+        above={
+          <>
+            <BranchPage branch={branch.unit} />
+            <BackLink href={`${branch.href}?tab=${kind}`}>
+              Back to {TAB_LABEL[kind].toLowerCase()}
+            </BackLink>
+          </>
+        }
+        title={title}
+        lede={LEDE[kind]}
+      />
       {code ? (
         await recordForm({
           kind,
@@ -195,22 +208,32 @@ export default async function NewRecordPage({
           There is no {branch.name} project you can open yet.
         </p>
       ) : (
-        <form
-          method="get"
-          action={`/tech/${kind}/new`}
-          aria-label="Choose the project"
-          className="flex flex-wrap items-end gap-3"
-        >
-          <Filter
-            name="project"
-            label="Project"
-            all="Choose a project"
-            options={projects}
-            value={null}
-          />
-          <Button type="submit">Next</Button>
-        </form>
+        <Card>
+          <form
+            method="get"
+            action={`/tech/${kind}/new`}
+            aria-label="Choose the project"
+            className="flex flex-wrap items-end gap-3"
+          >
+            <Field id="new-record-project" label="Project">
+              <select
+                id="new-record-project"
+                name="project"
+                defaultValue=""
+                className={INPUT}
+              >
+                <option value="">Choose a project</option>
+                {projects.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Button type="submit">Next</Button>
+          </form>
+        </Card>
       )}
-    </div>
+    </Page>
   );
 }

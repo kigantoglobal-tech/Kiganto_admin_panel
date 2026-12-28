@@ -5,7 +5,9 @@ import { isoToIstLocal } from "@/app/(app)/calendar/_lib/schema";
 import { dayText, UUID } from "@/app/(app)/decisions/_lib/registers";
 import { Card } from "@/app/(app)/people/_components/PeopleParts";
 import { keepsRecords } from "@/app/(app)/people/_lib/model";
+import { Cols } from "@/components/data/Cols";
 import { ErrorState } from "@/components/data/ErrorState";
+import { Page, PageHead } from "@/components/data/Page";
 import { StatusChip } from "@/components/data/StatusChip";
 import type { Me } from "@/lib/auth/me";
 import { requireMe } from "@/lib/auth/require-me";
@@ -78,31 +80,27 @@ export default async function CandidatePage({
     edits ? loadRecruiters() : [],
   ]);
   return (
-    <div className="flex flex-col gap-5">
-      <header className="bg-card flex flex-wrap items-center gap-3 rounded-xl border p-4">
-        <div className="min-w-0 flex-1 basis-56">
-          <Link
-            href="/hiring?tab=candidates"
-            className={`${TEXT_LINK} text-sm`}
-          >
-            Back to candidates
-          </Link>
-          <h1 className="mt-1 text-2xl font-semibold break-words">{c.name}</h1>
-          <p className="text-muted-foreground text-sm">
-            For{" "}
-            {c.requisition ? (
-              <Link
-                href={`/hiring/${c.requisition.id}`}
-                className={`${TEXT_LINK} break-words`}
-              >
-                {c.requisition.role_title}
-              </Link>
-            ) : (
-              "a requisition that is not available"
-            )}
-          </p>
-        </div>
-        <StatusChip enumName="candidate_stage" value={c.stage} />
+    <Page>
+      <header>
+        <PageHead
+          title={c.name}
+          lede={
+            <>
+              For{" "}
+              {c.requisition ? (
+                <Link
+                  href={`/hiring/${c.requisition.id}`}
+                  className={`${TEXT_LINK} break-words`}
+                >
+                  {c.requisition.role_title}
+                </Link>
+              ) : (
+                "a requisition that is not available"
+              )}
+            </>
+          }
+          actions={<StatusChip enumName="candidate_stage" value={c.stage} />}
+        />
       </header>
       {c.cleared_at ? (
         <Note>
@@ -110,44 +108,54 @@ export default async function CandidatePage({
           stages stay for the numbers.
         </Note>
       ) : null}
-      <Card id="candidate-details" title="Details">
-        <Facts facts={facts(c)} />
-        {edits ? (
-          recruiters === null ? (
-            <Note>The form could not be loaded.</Note>
+      <Cols
+        main={
+          reach === null ? (
+            <ErrorState description="The steps and interviews could not be loaded. Try again in a moment." />
           ) : (
-            <Fold label="Edit the details">
-              <EditCandidateForm
-                id={c.id}
-                recruiters={
-                  c.owner && !recruiters.some((p) => p.id === c.owner?.id)
-                    ? [...recruiters, c.owner]
-                    : recruiters
-                }
-                current={{
-                  name: c.name,
-                  email: c.email ?? null,
-                  source: c.source,
-                  owner_id: c.owner?.id ?? null,
-                  consent_on: c.consent_on,
-                }}
-              />
-            </Fold>
+            <>
+              <NextStep c={c} reach={reach} me={me} />
+              <Interviews c={c} reach={reach} me={me} />
+            </>
           )
-        ) : null}
-      </Card>
-      {reach === null ? (
-        <ErrorState description="The steps and interviews could not be loaded. Try again in a moment." />
-      ) : (
-        <>
-          <NextStep c={c} reach={reach} me={me} />
-          <Interviews c={c} reach={reach} me={me} />
-          <Card id="candidate-history" title="History">
-            <History rows={reach.history} />
-          </Card>
-        </>
-      )}
-    </div>
+        }
+        side={
+          <>
+            <Card id="candidate-details" title="Details">
+              <Facts facts={facts(c)} />
+              {edits ? (
+                recruiters === null ? (
+                  <Note>The form could not be loaded.</Note>
+                ) : (
+                  <Fold label="Edit the details">
+                    <EditCandidateForm
+                      id={c.id}
+                      recruiters={
+                        c.owner && !recruiters.some((p) => p.id === c.owner?.id)
+                          ? [...recruiters, c.owner]
+                          : recruiters
+                      }
+                      current={{
+                        name: c.name,
+                        email: c.email ?? null,
+                        source: c.source,
+                        owner_id: c.owner?.id ?? null,
+                        consent_on: c.consent_on,
+                      }}
+                    />
+                  </Fold>
+                )
+              ) : null}
+            </Card>
+            {reach === null ? null : (
+              <Card id="candidate-history" title="History">
+                <History rows={reach.history} />
+              </Card>
+            )}
+          </>
+        }
+      />
+    </Page>
   );
 }
 

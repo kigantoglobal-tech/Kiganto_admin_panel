@@ -88,6 +88,8 @@ const COMPANY = "E2E203 Placeholder Pickles";
 const SERVICE = "Social media management";
 /** Unusual digits, so the page source can be searched for them. */
 const PRICE = { typed: "1,23,457", shown: "1,23,457", paise: "12345700" };
+/** Six months of it, as the list writes it. */
+const PRICE_DEED = "₹7.41L";
 
 async function ensureTestAccount(request: APIRequestContext, email: string) {
   const response = await request.post(`${SUPABASE_URL}/auth/v1/signup`, {
@@ -472,6 +474,59 @@ test.describe("F3 sales", () => {
       proposals.getByRole("button", { name: "Client accepted" }),
     ).toBeVisible();
 
+    // The list has it among the proposals that wait; the follow-up is logged there.
+    await am.goto("/sales");
+    const waiting = am
+      .getByRole("region", { name: "Proposals waiting for a reply" })
+      .locator(`[data-waiting-proposal="${code}"]`);
+    await expect(waiting).toContainText("Sent today");
+    await waiting
+      .getByRole("button", { name: `Log follow-up: ${COMPANY}` })
+      .click();
+    const chase = waiting.getByRole("form", {
+      name: `Log a follow-up: ${COMPANY}`,
+    });
+    await chase.getByLabel("When (IST) (required)").fill(istLocal(0));
+    await chase
+      .getByLabel("What the client said (required)")
+      .fill("E2E203 asks for a week");
+    await chase.getByRole("button", { name: "Save follow-up" }).click();
+    await expect(waiting.getByText("Follow-up logged.")).toBeVisible();
+    expect(
+      localSql(
+        `select count(*) from public.proposal_follow_ups f join public.proposals p on p.id = f.proposal_id
+         join public.opportunities o on o.id = p.opportunity_id where o.code = :'code';`,
+        { code },
+      ),
+    ).toBe("1");
+
+    // Its row opens in place, with what is left to do; the reason leads to the deal's page.
+    const list = am.getByRole("table", { name: "Open deals" });
+    const row = list.locator(`[data-deal="${code}"]`);
+    await expect(row).toContainText(PRICE_DEED);
+    await row.getByRole("link", { name: COMPANY, exact: true }).click();
+    await expect(am).toHaveURL(new RegExp(`open=${code}`));
+    const opened = list.locator(`[data-deal-opened="${code}"]`);
+    await expect(opened).toContainText("To leave “Proposal”:");
+    await expect(opened).toContainText(
+      "Twelve reels a month and a monthly review.",
+    );
+    await expect(
+      opened.getByRole("button", { name: "Move deal" }),
+    ).toBeVisible();
+    for (const width of [1280, 375]) {
+      await am.setViewportSize({ width, height: 900 });
+      await expectNoAxeViolations(am, `/sales with an open row at ${width} px`);
+      expect(
+        await am.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth,
+        ),
+      ).toBeLessThanOrEqual(0);
+    }
+    await am.setViewportSize({ width: 1280, height: 900 });
+    await opened.getByRole("link", { name: "Open the deal" }).click();
+    await expect(am).toHaveURL(new RegExp(`/sales/${code}$`));
+
     // 6. The Business Head was told the amount; the link opens the remarks.
     expect(
       localSql(
@@ -500,6 +555,15 @@ test.describe("F3 sales", () => {
     await expect(exec.getByRole("region", { name: "Proposals" })).toContainText(
       "Hidden for your role",
     );
+    // Nor on the list, which has a deed for who sees prices.
+    const answered = await exec.goto(`/sales?open=${code}`);
+    await expect(
+      exec.locator(`[data-deal-opened="${code}"]`).filter({ visible: true }),
+    ).toBeVisible();
+    const listed = `${await answered?.text()}${await exec.content()}`;
+    expect(listed).not.toContain(PRICE.shown);
+    expect(listed).not.toContain(PRICE.paise);
+    expect(listed).not.toContain(PRICE_DEED);
 
     // 8. Pro forma, payment and SOW come one after the other.
     await moveTo(am, code, "Pro forma", "pro_forma");

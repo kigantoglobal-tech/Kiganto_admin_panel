@@ -131,7 +131,7 @@ E("notif_priority", "low normal high critical")
 E("alert_state", "open acknowledged snoozed resolved auto_resolved")
 E("access_status", "pending approved declined expired revoked withdrawn")
 E("scope_type", "unit department brand project")
-E("provider", "meta google_ads ga4 search_console google_calendar google_drive google_sheets gmail whatsapp youtube linkedin kiganto_crm finance_invoice resend web_push")
+E("provider", "meta google_ads ga4 search_console google_calendar google_drive google_sheets gmail whatsapp youtube linkedin kiganto_crm finance_invoice resend web_push brevo")
 E("run_status", "running ok partial failed")
 E("delivery_state", "waiting sending sent skipped failed provider_off",
   "One channel of one notification (dispatch, P1-T12). Empty until dispatch decides; waiting = a retry is due at *_next_at; provider_off = it was due while that channel had no live provider, so it was never sent and never will be.")
@@ -1250,7 +1250,7 @@ attempts: int req def:0 @sys -- Tries so far
 next_at: timestamptz @sys -- Earliest next look, or until when the run that is sending holds it
 address_key: text @sys -- SHA-256 of the address or number it goes to, so that one address gets a report once
 detail: text @sys -- Why it was skipped or failed; a short code, never personal data
-provider: text @sys -- The service that took it: gmail, resend or whatsapp_cloud
+provider: text @sys -- The service that took it: brevo, gmail, resend or whatsapp_cloud
 message_key: text @sys -- SHA-256 of WhatsApp's message id (the id itself holds the number), to match its delivery status
 sent_at: timestamptz @sys -- Handed to the service
 delivered_at: timestamptz @sys -- WhatsApp says it arrived
@@ -2297,6 +2297,7 @@ A("onboarding_incomplete","Sales","Onboarding incomplete","Onboarding open more 
 A("invoice_not_sent","Billing","Invoice not sent","This month's invoice not sent by the 5th for an active client.","Account Manager","Head of Sales, Business Head","high","5th 10:00, then daily","Marked sent or synced as sent.","invoices.period_month invoices.sent_on brands.status brands.kind",{"day":5})
 A("invoice_unpaid","Billing","Invoice unpaid","Sent invoice past due_on and not paid.","Account Manager","Business Head after 7 days; Founder after 30.","high","Daily 10:00","Paid or voided.","invoices.due_on invoices.status invoices.paid_on")
 A("renewal_due","Billing","Renewal due","Contract renewal within 30 days and no account review held in the last 60 days.","Account Manager","Head of Sales","medium","Daily 09:00","Review held or contract renewed.","contracts.renewal_on calls.kind calls.held_at",{"days":30})
+A("client_issue_raised","Clients","New client issue","A client issue is written down, or opened again, and nobody has answered it.","Issue owner, Business Head and Founder","None: when the answer is late, client_issue_sla takes its place.","medium","At once; every 15 min","The client is answered, the issue is cancelled, or the answer is late.","client_issues.status client_issues.severity client_issues.due_at client_issues.responded_at")
 A("client_issue_sla","Clients","Client issue past SLA","Client issue not responded by due_at.","Issue owner","Account Manager, then Digital Marketing Head or Operations Head.","high","Every 15 min","Responded.","client_issues.due_at client_issues.responded_at")
 A("brand_health_red","Clients","Brand turned red","Brand health set to red, or amber for 14 days.","Account Manager","Business Head and Founder","high","On change; daily","Health back to green or amber within 14 days.","brands.health brands.health_since")
 A("ad_spend_cap","Performance ads","Ad spend near or over cap","Today's spend at 85% (medium) or 100% (high) of daily_cap.","Ads owner","Digital Marketing Head at 100%.","medium; high at 100%","Hourly","Next day, or cap raised.","ad_spend_intraday.spend_today ad_accounts.daily_cap",{"warn_pct":85,"over_pct":100})
@@ -2305,7 +2306,7 @@ A("budget_pacing_off","Performance ads","Budget pacing off","Month-to-date spend
 A("ad_account_disconnected","Performance ads","Ad account disconnected","connection_status is token_expired, access_removed, payment_issue or disconnected.","Ads owner and Portal Admin","Digital Marketing Head","high","On sync","Status back to connected.","ad_accounts.connection_status")
 A("creative_fatigue","Performance ads","Creative fatigued","Frequency above 3.5 in 7 days and CTR down more than 30% week on week.","Ads owner","Performance Ads Team Lead. Studio gets the replacement brief as a handoff.","low","Daily 08:00","Ad paused or replaced.","ad_creatives.fatigued ad_creatives.status")
 A("tracking_check_due","Performance ads","Tracking check due","An account with a priority campaign that is running has had no tracking check for 7 days.","Ads owner","Performance Ads Team Lead","medium","Daily 08:00","A tracking check is recorded, or no priority campaign is running.","tracking_checks.checked_on ad_campaigns.priority ad_campaigns.status",{"days":7})
-A("integration_stale","Platform","Data out of date","Hourly sources older than 3 hours, daily sources older than 30 hours.","Portal Admin","Digital Marketing Head for ads data.","high","Every 15 min","A successful sync.","sync_runs.finished_at sync_runs.status ad_accounts.last_synced_at")
+A("integration_stale","Platform","Data out of date","Hourly sources older than 3 hours, daily sources older than 30 hours. Also when email stops: its service refuses us, the plan's daily limit is used up, or a colleague's address does not take email.","Portal Admin","Digital Marketing Head for ads data.","high","Every 15 min","A successful sync.","sync_runs.finished_at sync_runs.status ad_accounts.last_synced_at")
 A("posts_behind_plan","Social media","Posts behind plan","Per account and month: posts that went out below those planned until yesterday by 2 or more. Planned: the calendar, or the monthly plan since the account was entered if that is higher. The month before counts for 7 more days.","Social owner","Social Team Lead after 1 day; Digital Marketing Head after 3.","medium","Daily 10:00","Back on plan.","content_items.status content_items.planned_publish_at content_items.published_at social_accounts.posts_per_month_target",{"gap":2})
 A("qc_skipped","Social media","Published without QC","A post is live, scheduled or published without a passed QC.","Social Team Lead","Digital Marketing Head after 1 day","high","On change","QC recorded after the fact with a reason.","content_items.qc_passed_at content_items.status content_items.published_at")
 A("client_report_not_sent","Insight","Client report not sent","Daily report not sent 15 minutes after due_at, or monthly report past due.","Account Manager","Digital Marketing Head","high","Every 15 min","Sent.","client_reports.due_at client_reports.sent_at")
@@ -2879,7 +2880,7 @@ SETTINGS = {  # key: (value, description). Values marked Q-xx are placeholders u
     "defect_sla_hours": ({"critical": 10, "high": 20, "medium": 50, "low": 100}, "Time to fix a defect in working hours, by severity; a day is 10 (P4-T08 default, not confirmed)"),
     "project_steps": (["Research", "Strategy", "Planning", "Execution", "Reporting"], "The steps a new project can start with, in order (Q-33)"),
     "review_sla_working_days": (1, "Review turnaround SLA"),
-    "creative_replacement_working_days": (5, "Working days to replace a tired ad (KPI STU-08; placeholder until it is agreed)"),
+    "creative_replacement_working_days": (5, "Working days to replace a tired ad (KPI STU-08; user decision, 28 Dec 2026)"),
     "lead_routing_sla_working_hours": (2, "Lead assignment SLA"),
     "lead_first_response_sla_working_hours": (4, "First response SLA"),
     "working_hours": ({"start": "09:30", "end": "19:30"}, "Office hours used for working-hour SLAs (Q-12)"),
@@ -2910,7 +2911,7 @@ SETTINGS = {  # key: (value, description). Values marked Q-xx are placeholders u
     "page_owners": ({"ads": "department_lead", "content": "department_lead", "seo": "department_lead", "creators": "department_lead",
                      "studio": "department_lead", "ai": "department_lead", "tech": "department_lead", "sales": "sales_head",
                      "people": "hr", "performance": "hr", "hiring": "talent", "tasks": "ops", "updates": "ops", "calendar": "ops",
-                     "brands": "bh", "reviews": "founder"},
+                     "brands": "bh", "reviews": "founder", "decisions": "founder", "depts": "bh", "projects": "ops"},
                     "Who a page remark goes to unless the writer picks someone else (03 §2)"),
 }
 

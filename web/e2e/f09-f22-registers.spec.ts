@@ -519,6 +519,13 @@ test.describe("P1-T16 handoffs, blockers and decisions", () => {
         { id: decisionId },
       ),
     ).toBe(`${AM.person} ${BH.person} open none`);
+    // Whoever opens the register reads and writes the remarks on it (page key "decisions").
+    await am.goto("/decisions");
+    await am.getByRole("button", { name: /^Remarks on this page/ }).click();
+    await expect(
+      am.getByRole("dialog", { name: "Reviews and decisions" }),
+    ).toBeVisible();
+    await am.keyboard.press("Escape");
     // Who may set status and decision in the database is P1-T04b's column guard
     // (status and decision @founder/bh); the page offers the AM no decision.
 

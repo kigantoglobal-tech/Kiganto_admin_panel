@@ -2,7 +2,7 @@
 
 Read [For everyone](everyone.md) first. You make sure that work flows between departments. You see the work of all four units: Kiganto Agency, Kiganto Studio, Kiganto AI and Kiganto Tech, with every department and the brands they work for. Nobody has to open them for you. The step **See which units you oversee** in **Get started** opens **My access**, which lists them.
 
-**Your Overview:** **Delivery by department** (overdue, waiting for review, handoffs, alerts), **Blockers by age**, **Waiting for my decision**, **Weekly summaries**, **This month's deliverables**, **Client issues**, **Waiting for quality control**, **Team work**, updates, then your own tasks, alerts and KPIs.
+**Your Overview:** your numbers, **Brands: one click to every account**, **Alerts**, **Needs attention first**, **Coming up**, **Decisions you raised**, **Waiting for my decision**, **Department gaps** and your scorecard. Below, **More for you**: what waits in each department (overdue, waiting for review, handoffs, alerts), **Blockers by age**, **Handoffs**, **Team work**, **This month's deliverables**, **Client issues**, **Waiting for quality control**, updates, **Weekly summaries** and your own tasks.
 
 ## Every day
 
@@ -16,15 +16,15 @@ Read [For everyone](everyone.md) first. You make sure that work flows between de
 
 **4. Weekly summaries**, Monday noon: who has not sent one, and what decisions do they need? **Raise decision** for what is above you.
 
-**5. Delivery.** **This month** on the brands; **Kiganto Studio**, **Late only**; **Kiganto AI** and **Kiganto Tech**, projects that are amber or red.
+**5. Delivery.** **Services and scope**, **This month** on the brands; **Kiganto Studio**: what is delivered of each package and which ads wait to be replaced; **Production board**, **Filters**, **Late only** for what is late; **Kiganto AI** and **Kiganto Tech**, projects that are amber or red.
 
 **6. Quality.** **Waiting for quality control**: what stands there for days needs a second Team Lead.
 
 ## Now and then
 
-- **Projects**, **New project**: for every department that works for clients. For an AI or Tech project with a proposal: **Kiganto AI** or **Kiganto Tech**, **New project**.
+- **Projects**, **New project**: for every department that works for clients. For an AI or Tech project with a proposal: **Kiganto AI** or **Kiganto Tech**, **New project**. Proposals that wait for approval are on top there; **Approve proposal** opens what you approve, if it waits for you.
 - **Performance**: your scorecard and those of your departments: handoffs, age of blockers, overdue work, updates.
-- **Who works on which client.** You decide it for all four units; a Team Lead does it for their own department. On the brand, **People on this brand**, **Add a person**: the list shows only people whose unit has a service in the client's contract. **End** beside a name sets their last day; the history stays. You cannot add yourself. No contract yet, or the person is not in the list? Ask the Business Head.
+- **Who works on which client.** You decide it for all four units; a Team Lead does it for their own department. On the brand, **Change the team**, **Add a person**: the list shows only people whose unit has a service in the client's contract. **End** beside a name sets their last day; the history stays. You cannot add yourself. No contract yet, or the person is not in the list? Ask the Business Head.
 - **Handover** when somebody leaves; their places on brands can go to somebody of the same unit.
 
 ## What you cannot do, and who can

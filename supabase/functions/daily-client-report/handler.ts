@@ -10,8 +10,9 @@
 //   2. send    email through the provider of config.ts; WhatsApp with the approved template daily_report.
 //   3. report  public.client_report_result([one result]) after each message, so that a run that dies loses at most
 //              the ones it was sending, and WhatsApp's delivery status finds its message.
-// A timeout, a lost connection or a gateway's 502 or 504 means nobody knows whether the message went out. Only Resend can
-// tell a repeat (its idempotency key), so only there it is tried again; elsewhere it is "no_answer", for a person to
+// A timeout, a lost connection or a gateway's 502 or 504 means nobody knows whether the message went out. Resend can tell
+// a repeat for 24 hours (its idempotency key), so there it is tried again. Brevo can for 30 minutes: brevo.ts has asked a
+// second time already, and a later try could come after that. So with Brevo and Gmail it is "no_answer", for a person to
 // decide.
 //
 // WhatsApp's token is in Vault (integ_whatsapp) and is read through the integration framework (P3-T01): a sync_runs

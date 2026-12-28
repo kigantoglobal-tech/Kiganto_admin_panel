@@ -2,7 +2,7 @@
 
 Read [For everyone](everyone.md) first.
 
-**Your Overview:** **My tasks** (overdue, today, this week), **Today's update**, **My open alerts**, **Waiting for my decision** (only if you cover for someone), **Remarks and meetings**, **My blockers**, **Handoffs waiting**, **Your KPIs**.
+**Your Overview:** your numbers, **My brands: one click to every account**, **Alerts**, **My work, soonest first**, **Coming up**, **Waiting for my decision** (only if you cover for someone) and your scorecard. Below, **More for you**: what is due today and this week, **Remarks waiting for my answer**, **My open alerts**, blockers and handoffs. While your daily update is missing, a line at the top says so.
 
 ## Every day
 
@@ -16,17 +16,17 @@ Read [For everyone](everyone.md) first.
 
 **4. Plan your own work.** **Tasks**, **New task**, with yourself as assignee. For others, ask your Team Lead.
 
-**5. Ask another department.** **Handoffs**, **Request handoff**: which department, which brand, by when. Their Team Lead accepts or declines.
+**5. Ask another department.** **Handoffs**, **Request handoff**: which department, which brand, by when. Their Team Lead accepts or declines. You need a brand you cannot open: **Brands**, **Request access to a brand**.
 
 **6. Your department's page**
 
 | You work in      | Page                             | What you do there                                                                                                                                                                  |
 | ---------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Social media     | **Social media**                 | **New post**, **Edit the post**, **To internal review**; after QC and the client **Mark as scheduled**, then **Mark as published** with the link                                   |
-| Performance ads  | **Performance ads**              | **Add an ad account**; after every change at the platform **Record a change** (what, why, what it should do) and later **Write the result**; **Record a tracking check** each week |
+| Social media     | **Social media**                 | **Add a post** or **New post**, **Edit the post**, **Send for review**; after QC and the client **Mark as scheduled**, then **Mark as published** with the link                    |
+| Performance ads  | **Performance ads**              | **Add an ad account**; after every change at the platform **Record a change** (what, why, what it should do) and later **Write the result**; **Record a tracking check** each week; **Ask Studio to replace** beside a tired ad |
 | SEO              | **SEO**                          | open a website: **Add a keyword**, **Add an issue**, **Change the issue** when it is fixed                                                                                         |
-| Influencers      | **Influencers**                  | **New creator**, **Log outreach**, move creators through a campaign                                                                                                                |
-| Studio           | **Kiganto Studio**               | **New item**, brief, stages, **Final files**                                                                                                                                       |
+| Influencers      | **Influencers**                  | **New creator**, **Log outreach** (in the row), move creators through a campaign                                                                                                                |
+| Studio           | **Kiganto Studio**               | **Production board**: **New item**, brief, stages, **Final files**                                                                                                                                  |
 | Kiganto AI, Tech | **Kiganto AI**, **Kiganto Tech** | defects, releases, incidents, evaluations; hand in milestones                                                                                                                      |
 
 A post or a Studio item is checked by someone who did not work on it. That is a rule, not distrust.

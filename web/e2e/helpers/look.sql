@@ -457,13 +457,19 @@ select id, 'Marketing head', 'marketing@' || replace(slug, '-', '') || '.test', 
 insert into public.kpi_targets (kpi_code, scope_type, period_type, target_value, baseline_value, effective_from)
 select code, 'company', cadence, case unit when 'pct' then 90 else 10 end, case unit when 'pct' then 75 else 6 end, pg_temp.look_day(-90) from public.kpi_definitions where active and unit in ('pct') and pg_temp.dice(code) < 0.7;
 
+-- First reviews of the finished tasks, updates written on their own day by people who were here for weeks: what the score of a person needs.
+insert into public.reviews (record_type, record_id, round, reviewer_id, decision, note, decided_at, submitted_at, created_at)
+select 'task', t.id, 1, t.reviewer_id, case when t.first_pass then 'approved' else 'changes_requested' end::public.review_decision,
+       case when t.first_pass then null else 'Please correct the numbers on page two' end, t.approved_at, t.submitted_at, t.approved_at
+from public.tasks t where t.status = 'closed' and t.reviewer_id is not null and not exists (select 1 from public.reviews r where r.record_id = t.id);
+update public.daily_updates set created_at = submitted_at, is_late = false where submitted_at < created_at;
+update public.people set created_at = now() - interval '60 days' where created_at > now() - interval '60 days';
+
 -- ------------------------------------------------------------------------------------------ what the jobs make of it
 select count(*) from (select deliverables.open_month()) x;
 update public.monthly_deliverables m set correction_qty = floor(m.planned_qty * (0.5 + pg_temp.dice(m.id::text) * 0.5)), correction_note = 'Delivered before the panel counted', corrected_by = pg_temp.who('meera'), corrected_at = now() - interval '1 day'
 where m.planned_qty > 1 and m.delivered_qty = 0;
 update public.brands set next_review_on = pg_temp.look_day(8 + (pg_temp.dice(slug) * 60)::int) where kind = 'client';
--- Everybody but the two who are new has worked here for long: no list of first steps on their home.
-update public.person_setup_steps s set done_at = now() - interval '20 days' from public.people p where p.id = s.person_id and p.employment_status = 'active' and s.done_at is null;
 insert into public.client_reports (brand_id, kind, service_code, period_start, period_end, due_at, status, sent_at, channel, summary)
 select b.id, v.k::public.report_kind, v.s, v.f, v.t, v.due, case when b.slug in ('bloom-skincare', 'veda-naturals', 'pixel-labs') then 'sent' else 'draft' end, case when b.slug in ('bloom-skincare', 'veda-naturals', 'pixel-labs') then v.due - interval '10 minutes' end,
        case when b.slug in ('bloom-skincare', 'veda-naturals', 'pixel-labs') then 'email' end, 'Keep what worked, replace the weakest creatives, review the budget split.'

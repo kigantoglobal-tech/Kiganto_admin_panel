@@ -1,4 +1,4 @@
-import { pillClass } from "@/components/data/pill";
+import { Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
@@ -9,10 +9,7 @@ import {
 import { loadOpenWork } from "@/app/(app)/handover/_lib/data";
 import { countText } from "@/app/(app)/handover/_lib/model";
 import { HrRoleWaits } from "@/app/(app)/people/_components/HrRoleWaits";
-import {
-  Card,
-  DirectoryFilterForm,
-} from "@/app/(app)/people/_components/PeopleParts";
+import { Card } from "@/app/(app)/people/_components/PeopleParts";
 import {
   loadDirectory,
   loadPerson,
@@ -25,11 +22,18 @@ import {
   type PersonDetail,
   seesLeavers,
 } from "@/app/(app)/people/_lib/model";
+import { Cols } from "@/components/data/Cols";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
+import { FilterBar } from "@/components/data/FilterBar";
 import { NoAccess } from "@/components/data/NoAccess";
-import { ScrollRegion } from "@/components/data/ScrollRegion";
+import { Page, PageHead } from "@/components/data/Page";
+import { pillClass } from "@/components/data/pill";
+import { Section } from "@/components/data/Section";
+import { StatusChip } from "@/components/data/StatusChip";
+import { Table, Td, Th } from "@/components/data/Table";
 import { SaidArea } from "@/components/forms/SaidArea";
+import { buttonVariants } from "@/components/ui/button";
 import type { Me } from "@/lib/auth/me";
 import { requireMe } from "@/lib/auth/require-me";
 import {
@@ -39,7 +43,7 @@ import {
   enumLabel,
   roleLabel,
 } from "@/lib/enums";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime, istDateKey } from "@/lib/format";
 import { worksForClients } from "@/lib/units";
 import {
   EndGrantButton,
@@ -48,11 +52,14 @@ import {
   RemitForm,
 } from "./_components/PeopleRolesForms";
 import { LEADS, LeadsList, OnePost } from "./_components/Leads";
+import { NotSignedInYet, PanelRules } from "./_components/SignIns";
 import {
   CHANGES_LIMIT,
+  loadDomains,
   loadGrants,
   loadLeadPosts,
   loadManagerChoices,
+  loadNotSignedIn,
   loadPersonChanges,
   loadUnits,
 } from "./_lib/data";
@@ -65,11 +72,9 @@ import {
   whyNot,
 } from "./_lib/model";
 
-export const metadata: Metadata = { title: "People and roles · Kiganto OS" };
+export const metadata: Metadata = { title: "Access mapping · Kiganto OS" };
 
 const HERE = "/admin/people-roles";
-const TH = "px-3 py-2 font-medium";
-const TD = "px-3 py-1.5 align-top";
 const LINK = "text-link underline underline-offset-4";
 
 /**
@@ -87,10 +92,27 @@ export default async function PeopleRolesPage({
   const params = await searchParams;
   const asked = one(params.person);
   const leads = !asked && one(params.view) === "leads";
+  const access = peopleRolesAccess(me.role);
   return (
-    <div className="flex flex-col gap-5">
-      <h1 className="text-2xl font-semibold">People and roles</h1>
-      {peopleRolesAccess(me.role) === "none" ? (
+    <Page>
+      <PageHead
+        title="Access mapping"
+        lede={
+          access === "read"
+            ? "How a company email becomes a role. Read only for your role."
+            : "How a company email becomes a role. A change counts at once and is recorded with who made it."
+        }
+        actions={
+          // Adding somebody is one path, the joiner sheet (F27).
+          access === "change" ? (
+            <Link href="/people?joiner=new" className={buttonVariants()}>
+              <Plus aria-hidden="true" />
+              Add a person
+            </Link>
+          ) : null
+        }
+      />
+      {access === "none" ? (
         <NoAccess
           actions={
             <Link href="/" className={`${LINK} text-sm font-medium`}>
@@ -120,7 +142,7 @@ export default async function PeopleRolesPage({
           }}
         />
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -133,7 +155,7 @@ function Views({
   problems: number;
 }) {
   return (
-    <nav aria-label="People and roles" className="flex flex-wrap gap-2">
+    <nav aria-label="Access mapping" className="flex flex-wrap gap-1">
       {(
         [
           ["people", HERE, "People"],
@@ -199,99 +221,143 @@ async function List({
   me: Me;
   asked: Record<Exclude<keyof DirectoryFilters, "unit">, string>;
 }) {
-  const [directory, posts] = await Promise.all([
+  const [directory, posts, waiting, domains] = await Promise.all([
     loadDirectory(),
     loadLeadPosts(),
+    loadNotSignedIn(),
+    loadDomains(),
   ]);
   if (directory === null)
     return (
       <ErrorState description="The people could not be loaded. Try again in a moment." />
     );
   const leavers = seesLeavers(me.role);
-  const statuses: readonly string[] = leavers
+  const statuses = leavers
     ? ENUM_VALUES.employment_status
-    : ["onboarding", "active"];
+    : (["onboarding", "active"] as const);
   const filters: DirectoryFilters = {
     q: asked.q.slice(0, 80),
     department: UUID.test(asked.department) ? asked.department : "",
     role: (APP_ROLES as readonly string[]).includes(asked.role)
       ? asked.role
       : "",
-    status: statuses.includes(asked.status) ? asked.status : "",
+    status: (statuses as readonly string[]).includes(asked.status)
+      ? asked.status
+      : "",
   };
   const rows = filterDirectory(directory.rows, filters);
   return (
     <>
       <Views now="people" problems={toLookAt(posts)} />
-      <DirectoryFilterForm
-        page={HERE}
-        filters={filters}
-        departments={directory.departments}
-        leavers={leavers}
+      <Cols
+        className="gap-9 lg:gap-x-5"
+        main={<NotSignedInYet rows={waiting} today={istDateKey(new Date())} />}
+        side={<PanelRules domains={domains} />}
       />
-      <p role="status" className="text-muted-foreground text-sm">
-        {rows.length === 1 ? "1 person" : `${rows.length} people`}
-        {directory.cut
-          ? `. Only the first ${PEOPLE_LIMIT} people were read, so some may be missing.`
-          : ""}
-      </p>
-      {rows.length === 0 ? (
-        <EmptyState title="Nobody matches">
-          Change the search or{" "}
-          <Link href={HERE} className={LINK}>
-            show everyone
-          </Link>
-          .
-        </EmptyState>
-      ) : (
-        <ScrollRegion label="People and roles" className="rounded-xl border">
-          <table className="w-full text-[13px]" aria-label="People and roles">
-            <thead className="bg-muted/40 text-muted-foreground text-left">
+      <Section id="everyone" title="Everyone: email to role" card={false}>
+        <FilterBar
+          action={HERE}
+          label="Find a person"
+          search={{
+            label: "Search name, email or designation",
+            value: filters.q,
+          }}
+          filters={[
+            {
+              name: "department",
+              label: "Department",
+              all: "Every department",
+              options: directory.departments.map((d) => ({
+                id: d.id,
+                label: d.name,
+              })),
+              value: filters.department,
+            },
+            {
+              name: "role",
+              label: "Role",
+              all: "Every role",
+              options: APP_ROLES.map((role) => ({
+                id: role,
+                label: roleLabel(role),
+              })),
+              value: filters.role,
+            },
+            {
+              name: "status",
+              label: "Status",
+              all: "Everyone here now",
+              options: statuses.map((status) => ({
+                id: status,
+                label: enumLabel("employment_status", status),
+              })),
+              value: filters.status,
+            },
+          ]}
+          found={rows.length === 1 ? "1 person" : `${rows.length} people`}
+        />
+        {directory.cut ? (
+          <p role="status" className="text-muted-foreground text-sm">
+            Only the first {PEOPLE_LIMIT} people were read, so some may be
+            missing.
+          </p>
+        ) : null}
+        {rows.length === 0 ? (
+          <EmptyState title="Nobody matches">
+            Change the search or{" "}
+            <Link href={HERE} className={LINK}>
+              show everyone
+            </Link>
+            .
+          </EmptyState>
+        ) : (
+          <Table label="People and roles" stack>
+            <thead>
               <tr>
-                {[
-                  "Person",
-                  "Role",
-                  "Unit and department",
-                  "Manager",
-                  "Status",
-                ].map((h) => (
-                  <th key={h} scope="col" className={TH}>
-                    {h}
-                  </th>
-                ))}
+                <Th>Email</Th>
+                <Th>Name</Th>
+                <Th>Role</Th>
+                <Th>Unit and department</Th>
+                <Th>Manager</Th>
+                <Th>Status</Th>
               </tr>
             </thead>
             <tbody>
               {rows.map((row) => (
-                <tr key={row.id} data-person={row.id} className="border-t">
-                  <td className={TD}>
+                <tr key={row.id} data-person={row.id}>
+                  <Td l="Email" className="wrap-anywhere">
+                    {row.email}
+                  </Td>
+                  <Td l="Name">
                     <Link
                       href={`${HERE}?person=${row.id}`}
                       className={`${LINK} font-medium`}
                     >
                       {row.name}
                     </Link>
-                    <span className="text-muted-foreground block text-xs">
-                      {row.email}
+                  </Td>
+                  <Td l="Role">{roleLabel(row.role)}</Td>
+                  <Td l="Unit and department">
+                    <span className="block">
+                      {row.unit?.name ?? "Unit not recorded"}
                     </span>
-                  </td>
-                  <td className={TD}>{roleLabel(row.role)}</td>
-                  <td className={TD}>
-                    {row.unit?.name ?? "Unit not recorded"}
-                    <span className="text-muted-foreground block text-xs">
+                    <span className="text-muted-foreground block text-[13px]">
                       {row.department?.name ?? "No department"}
                     </span>
-                  </td>
-                  <td className={TD}>{row.manager?.name ?? "No manager"}</td>
-                  <td className={TD}>
-                    {enumLabel("employment_status", row.status)}
-                  </td>
+                  </Td>
+                  <Td l="Manager">{row.manager?.name ?? "No manager"}</Td>
+                  <Td l="Status">
+                    <StatusChip
+                      enumName="employment_status"
+                      value={row.status}
+                    />
+                  </Td>
                 </tr>
               ))}
             </tbody>
-          </table>
-        </ScrollRegion>
-      )}
+          </Table>
+        )}
+      </Section>
     </>
   );
 }

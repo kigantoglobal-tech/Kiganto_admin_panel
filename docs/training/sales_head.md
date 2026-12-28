@@ -2,19 +2,19 @@
 
 Read [For everyone](everyone.md) first. You see every deal and every brand with its prices, and the people in sales and account management.
 
-**Your Overview:** **Pipeline by stage**, **Waiting in sales** (leads and calls without an owner, proposals, SOWs, invoices), **Renewals**, **Waiting for my decision**, **Team updates today**, then your tasks, alerts and KPIs.
+**Your Overview:** your numbers, **Brands: one click to every account**, **Alerts**, **Calls today and tomorrow**, **My work, soonest first**, **Coming up**, **Decisions you raised**, **Waiting for my decision** and your scorecard. Below, **More for you**: **Pipeline by stage**, **Waiting in sales** (leads and calls without an owner), proposals, SOWs, invoices, **Renewals** and daily updates.
 
 ## Every day
 
-**1. Leads and calls.** **Sales pipeline**, **Leads to assign**: **Assign** each lead within two working hours. A call without an owner: **Take this call**, or ask somebody.
+**1. Leads and calls.** **Sales pipeline**, **Leads to assign**: **Assign** each lead within two working hours. A call without an owner: **I'll take this C1** (or C2), or ask somebody.
 
 **2. Your people's updates.** **Daily update**, **Team**.
 
 ## Every week
 
-**3. The pipeline.** **Sales pipeline**, as board or table. Look for deals that stand still and deals without a next step. Write a remark to the owner.
+**3. The pipeline.** **Sales pipeline**: **Proposals waiting for a reply**, **Growth plans**, **Where clients drop**, then **Every opportunity**, as table or board. A click on a row opens it there. Look for deals that stand still and deals without a next step. Write a remark to the owner. **What to offer next.** **Brands**, **Cross-sell matrix**: which brand buys what, what it pays, and what is under our minimum. You offered something: press **Pitch**. When the client answers, **Accepted** or **Declined** in the **Pitch log**. Pressed by mistake: **Logged by mistake**.
 
-**4. Move a deal.** Open it, **Move deal**. The panel says what is missing. **Lost** needs a reason.
+**4. Move a deal.** Open its row or its page, **Move deal**. The panel says what is missing. **Lost** needs a reason.
 
 ## When it comes
 

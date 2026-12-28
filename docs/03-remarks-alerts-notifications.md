@@ -227,7 +227,9 @@ A page remark is about the page as a whole ("Content calendar this week"), not o
   - the Head of Sales, for the sales pipeline;
   - HR, for People and Performance;
   - Talent, for Hiring;
-  - the Operations Head, for the work pages.
+  - the Operations Head, for the work pages;
+  - the Business Head, for Brands and for Departments;
+  - the Founder, for Reviews and decisions, and for the Overview of the Founder and the Business Head.
 
   The page bar says this to people who can start remarks: "Remarks here go to Vikram J. unless you pick someone else".
 - **What they see.**
@@ -236,6 +238,8 @@ A page remark is about the page as a whole ("Content calendar this week"), not o
   - On the page itself, the "Remarks on this page" button shows the count.
   - They reply in the chat, and everyone who can open the page sees the conversation.
 - **Shown before sending.** The new-remark composer spells this out for the chosen person and shows a live preview of the notification line they will get. For an escalation it also names their manager.
+- **Reviews and decisions** (`decisions`), **Departments** (`depts`) and **Projects** (`projects`) are read by whoever opens those pages (04 §2 and §3). What was written on the decisions page before 28 December 2026 has the key `reviews`: only the Founder and the Business Head read it, now on their Overview, and so are the remarks on a branch card and on a decision without a brand.
+- **The Overview of everybody else has no page remarks.** It is another page for each role, with the person's own work on it, but a page has one conversation: what one person writes there would be read by the whole company. A remark about something on it starts from that task, brand or KPI.
 - **For one item, use the item.** A remark about one KPI, brand, task or row starts from that item's badge, so the person lands right on it.
 
 ### Deep links
@@ -309,7 +313,7 @@ The Inbox is a messenger, not a page of tables. Conversations are listed on the 
 | Filters | All, Unread, Waiting for me, I raised, Overdue and KPIs, each with a count. Resolved conversations stay in All, below the open ones |
 | Chat (middle) | The same `RemarkWindow` as the centred window, as a pane. It shows every message from everyone, the person's own on the right, the composer pinned at the bottom, and **Go to** in the header. Opening a conversation marks it read and puts the cursor in the composer. A reply sent here updates the list preview at once |
 | Details (right, 290 px) | Shown on screens 1200 px and wider; ⓘ hides or shows it, and the choice is kept. It shows the record and **Go to**, then each remark on it: status, type, who to whom, reply-by and its first line. Clicking a remark makes it the one the composer replies to. Then the people in the conversation, and a line saying everyone who can open the record can read and reply |
-| Nothing open | "Pick a conversation", with a button that shows the ones waiting for the person |
+| Nothing open | "Pick a conversation", with a button "Show the 2 waiting for you" when something waits |
 | Phone | The list fills the screen; opening a conversation shows the chat full screen with a back arrow |
 | Dock | Docked mini windows are hidden on the Inbox, because every chat is in the list |
 
@@ -387,7 +391,7 @@ An alert opens in the same place as a remark: a window in the middle of the scre
 | Inbox, Alerts tab | Everything I own or that was escalated to me, also by a rule that tells me at once (the daily cap, ROAS), and the alerts of someone I cover; highest first (`/inbox?tab=alerts`) |
 | Founder and Business Head home | Counts by unit and severity, oldest first |
 
-The full rule list (46 rules) with owner, escalation, schedule and auto-clear condition is generated in [`03a-alert-rules.generated.md`](03a-alert-rules.generated.md) from `spec/spec.py`.
+The full rule list (47 rules) with owner, escalation, schedule and auto-clear condition is generated in [`03a-alert-rules.generated.md`](03a-alert-rules.generated.md) from `spec/spec.py`.
 
 ### How the engine runs
 
@@ -396,6 +400,12 @@ The full rule list (46 rules) with owner, escalation, schedule and auto-clear co
   - every 15 minutes: work, remarks, client issues and staleness;
   - hourly: ads and access requests;
   - daily: sales, billing, SEO and studio.
+- **Alerts at once (Q-49).** The three schedules raise what comes from time passing. What somebody writes, in the panel, from a sheet or from a file, starts its rules within 5 seconds:
+  - a trigger on every table a rule reads notes the name of the table, once in a transaction (`private.live_mark`); it never stops or delays the write;
+  - `private.live_tick()` runs every 5 seconds and runs the rules that read those tables, each through `alerts.run`: one open episode per `dedupe_key`, closing and the ladder are the same;
+  - which rule reads which table is one list, `alerts.rule_tables()`. **A new rule needs its lines there**: `alerts/15_live.test.sql` reads the text of the rules and names what is missing;
+  - a rule that takes over half a second rests 20 times as long as it took. After a file of more than 50 rows the rules wait 30 seconds for the next file, 10 minutes at most.
+- **A client's problem** raises `client_issue_raised` when it is written down: to whoever answers, the Business Head and the Founder, as serious as the issue and at least medium. When the answer is late, `client_issue_sla` takes its place without another message. Whoever wrote it down, and an owner who was told by the assignment, get no second message.
 - **What `run` does:**
   1. opens new episodes;
   2. touches the ones still present;
@@ -425,7 +435,7 @@ The full rule list (46 rules) with owner, escalation, schedule and auto-clear co
 4. inserts one `notifications` row per recipient, with `link_path`, `link_query` and the reason;
 5. sends the change through Realtime, which updates the bell, toasts and badges. Nothing else is needed for in-app delivery.
 
-The **dispatch** edge function runs every minute (pg_cron calling `pg_net`). It picks up notifications that need push, email or WhatsApp, applies preferences, quiet hours and delays, sends them, and stamps `push_sent_at`, `email_sent_at` or `whatsapp_sent_at`. It is idempotent: a stamped row is never sent twice.
+The **dispatch** edge function runs every minute (pg_cron calling `pg_net`), and at once for a new message of priority high or critical and for a new alert, at most every 10 seconds. It picks up notifications that need push, email or WhatsApp, applies preferences, quiet hours and delays, sends them, and stamps `push_sent_at`, `email_sent_at` or `whatsapp_sent_at`. It is idempotent: a stamped row is never sent twice.
 
 ### Tasks and decisions
 
@@ -501,6 +511,8 @@ The table is generated in [`03a-alert-rules.generated.md`](03a-alert-rules.gener
   - Repeats in one group (one escalation thread, a run of replies) send once per channel per hour.
 - **Held back in the digest.** A held-back item stays in the digest until a sent digest has listed it or the person reads it, however old it is. A Friday burst therefore reaches Monday's digest, or the first digest after a holiday or leave.
 - **Failed for good, in the digest.** A message that failed on push, email or WhatsApp and went out on none of them is in the person's next digest too, under "held back", once, by the same rules (10 a digest, the newest first; a digest that failed lists them again); after an outage at most 50 are counted at a time and the rest follow. Not listed: one that a channel can still send, one that was read or done or is still snoozed, one the person has muted, an escalation whose alert is over, and anything older than 31 days, which stays in the inbox only.
+- **The plan's daily limit for email.** What the email service allows in 24 hours is counted. Ordinary messages and digests stop at 80% of it, client reports at 90%, critical messages at 100%. The others wait, at most 48 hours, and go out when there is room; one that never got room is in the next digest. The Portal Admin gets an alert (docs/08, Email).
+- **An email that came back** counts as failed, also when it was called sent before. The Portal Admin is told whose address it is; for a client's report the Account Manager is told.
 - **Provider off.** A send that falls due while its channel has no live provider is recorded as `provider_off` and never sent later. A critical item first waits 30 minutes for the provider. Each run that meets this writes a failed `sync_runs` row (one per channel per hour) and logs a warning.
 
 ---

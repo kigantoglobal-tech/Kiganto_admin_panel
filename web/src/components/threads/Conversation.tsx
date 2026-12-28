@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import {
   type ElementType,
+  type ReactNode,
   type RefObject,
   useCallback,
   useEffect,
@@ -159,6 +160,7 @@ export function Conversation({
   backLabel = "Back to remarks",
   onClose,
   onGoTo,
+  headActions,
   TitleAs = "h2",
   onNewMessage,
   passive = false,
@@ -178,6 +180,8 @@ export function Conversation({
    * hidden behind it (P1-T11 N-3).
    */
   onGoTo?: () => void;
+  /** More buttons in the head, after Go to (the Inbox: Details). */
+  headActions?: ReactNode;
   TitleAs?: ElementType;
   /** The dock counts messages that arrive from others while it is folded. */
   onNewMessage?: (fromOthers: number) => void;
@@ -761,6 +765,7 @@ export function Conversation({
           >
             {chat.meta.goToLabel}
           </button>
+          {headActions}
           {variant === "window" ? (
             <button
               type="button"

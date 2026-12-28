@@ -67,9 +67,11 @@ describe("Sidebar", () => {
     expect(screen.queryByRole("button", { name: /^More in/ })).toBeNull();
     const hrefs = sidebarHrefs();
     // Tasks is My tasks for them (D9): their own assigned tasks only.
-    for (const href of ["/brands", "/sales", "/projects", "/billing", "/kpis"])
+    for (const href of ["/brands", "/sales", "/projects", "/billing"])
       expect(hrefs).not.toContain(href);
     expect(hrefs).toContain("/admin/audit");
+    // Their own five KPIs, counts only.
+    expect(hrefs).toContain("/kpis");
   });
 
   it("names the groups and marks the current page", () => {
@@ -154,7 +156,14 @@ describe("Sidebar", () => {
       within(parts)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Social media", "Performance ads", "SEO", "Influencers"]);
+    ).toEqual([
+      "Social media",
+      "Performance ads",
+      "Meta Ads",
+      "Google Ads",
+      "SEO",
+      "Influencers",
+    ]);
     expect(nav.getByRole("link", { name: "SEO" })).toHaveAttribute(
       "aria-current",
       "page",

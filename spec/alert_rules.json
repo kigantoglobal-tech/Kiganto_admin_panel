@@ -389,6 +389,24 @@
   }
  },
  {
+  "code": "client_issue_raised",
+  "module": "Clients",
+  "name": "New client issue",
+  "condition": "A client issue is written down, or opened again, and nobody has answered it.",
+  "first_to": "Issue owner, Business Head and Founder",
+  "escalation": "None: when the answer is late, client_issue_sla takes its place.",
+  "severity": "medium",
+  "schedule": "At once; every 15 min",
+  "clears_when": "The client is answered, the issue is cancelled, or the answer is late.",
+  "inputs": [
+   "client_issues.status",
+   "client_issues.severity",
+   "client_issues.due_at",
+   "client_issues.responded_at"
+  ],
+  "params": {}
+ },
+ {
   "code": "client_issue_sla",
   "module": "Clients",
   "name": "Client issue past SLA",
@@ -532,7 +550,7 @@
   "code": "integration_stale",
   "module": "Platform",
   "name": "Data out of date",
-  "condition": "Hourly sources older than 3 hours, daily sources older than 30 hours.",
+  "condition": "Hourly sources older than 3 hours, daily sources older than 30 hours. Also when email stops: its service refuses us, the plan's daily limit is used up, or a colleague's address does not take email.",
   "first_to": "Portal Admin",
   "escalation": "Digital Marketing Head for ads data.",
   "severity": "high",

@@ -2,13 +2,13 @@
 
 Read [For everyone](everyone.md) first. You find new colleagues, from the approved request to the first day.
 
-**Your Overview:** **My tasks**, **Today's update**, **My open alerts**, **Hiring** (requisitions, candidates by stage, interviews to book and of the next 7 days), **Remarks and meetings**, **Your KPIs**.
+**Your Overview:** your numbers, **Alerts**, **My work, soonest first**, **Coming up** and your scorecard. Below, **More for you**: **Hiring requests**, **Candidates by stage**, **Interviews** (to book, and of the next 7 days) and your remarks.
 
 ## Every day
 
 **1. Interviews.** **Hiring**, **Interviews**: what has to be booked? On the candidate, **Book it**: time, interviewers, place. If somebody is busy, the panel says so. **Tell the candidate yourself: the panel does not write to them.** Afterwards each interviewer sends **Your feedback**; they see the others' only after their own.
 
-**2. Move candidates along.** **Candidates**, as **Board** or **List**. Open one, **Move the candidate**, choose the next step. Somebody is out: say why, there and nowhere else.
+**2. Move candidates along.** **Hiring** lists them under the requisitions. **Move to** in the row does the first steps at once; for an interview, an offer or a day it opens the candidate. **Candidate board** shows the same by stage. Any other step: open one, **Move the candidate**, choose the next step. Somebody is out: say why, there and nowhere else.
 
 ## When it comes
 

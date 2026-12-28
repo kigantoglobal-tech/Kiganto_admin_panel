@@ -2,23 +2,35 @@ import { Megaphone, Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
+  istToday,
   one,
   type SearchParams,
   UUID,
 } from "@/app/(app)/decisions/_lib/registers";
 import type { Option } from "@/app/(app)/tasks/_components/BlockerForms";
-import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
 import { loadAlertBadges } from "@/app/(app)/tasks/_shared/alert-badges";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
+import { FilterBar } from "@/components/data/FilterBar";
 import { NoAccess } from "@/components/data/NoAccess";
-import { PageRemarksBar } from "@/components/threads/PageRemarksBar";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Page, PageHead } from "@/components/data/Page";
+import { Section } from "@/components/data/Section";
+import { PageBar } from "@/components/layout/PageBar";
+import { buttonVariants } from "@/components/ui/button";
 import { SavedViews } from "@/components/views/SavedViews";
 import { requireMe } from "@/lib/auth/require-me";
 import { formatDateTime } from "@/lib/format";
-import { AccountsTable, GroupTable, TEXT_LINK } from "./_components/tables";
-import { loadAccounts } from "./_lib/data";
+import {
+  BrandPanel,
+  BrandsTable,
+  count,
+  PLATFORMS,
+  PlatformTiles,
+  TodayFigures,
+} from "./_components/board";
+import { chartFrom } from "./_components/spend-chart";
+import { AccountsTable, GroupTable } from "./_components/tables";
+import { loadAccounts, loadDays, loadLinks, loadToday } from "./_lib/data";
 import {
   adsAccess,
   brandName,
@@ -26,11 +38,15 @@ import {
   PERIODS,
   periodOf,
   PLATFORM,
-  type Platform,
   type Row,
 } from "./_lib/model";
+import { brandsNow } from "./_lib/today";
 
-export const metadata: Metadata = { title: "Ads · Kiganto OS" };
+export const metadata: Metadata = { title: "Performance ads · Kiganto OS" };
+
+const TITLE = "Performance ads";
+const LEDE =
+  "Every brand's Meta and Google Ads accounts in one table, read every hour, so nobody logs in to each account. The panel only reads: changes are made at the platform.";
 
 const SHOW: readonly Option[] = [
   { id: "alerts", label: "With an open alert" },
@@ -39,10 +55,11 @@ const SHOW: readonly Option[] = [
 ];
 
 /**
- * /agency/ads (docs/02 F12, docs/09 §4): every ad account this person may
- * read, with today's spend against the cap, the month against the budget and
- * the results of one period. Filters live in the URL. The panel reads the ad
- * platforms and never changes anything there (Q-25).
+ * /agency/ads (docs/02 F12, docs/09 §4; P:1328-1344): today over all brands,
+ * the way to each platform, one line a brand with one brand open below, then
+ * every account with the results of a period. Everything chosen lives in the
+ * URL. The panel reads the ad platforms and never changes anything there
+ * (Q-25).
  */
 export default async function AdsPage({
   searchParams,
@@ -52,26 +69,45 @@ export default async function AdsPage({
   const me = await requireMe();
   if (!adsAccess(me.role))
     return (
-      <div className="flex flex-col gap-6">
-        <h1 className="text-2xl font-semibold">Ads</h1>
+      <Page>
+        <PageHead title={TITLE} lede={LEDE} />
         <NoAccess />
-      </div>
+      </Page>
     );
   const params = await searchParams;
   const period = periodOf(one(params.period));
   const all = await loadAccounts(period);
-  const alerts = await loadAlertBadges(
-    "ad_account",
-    (all ?? []).map((row) => row.account.id),
-  );
-
-  const platform = (["meta", "google"] as const).find(
-    (p) => p === one(params.platform),
-  );
-  const wanted = one(params.brand) ?? "";
-  const brand = UUID.test(wanted) ? wanted : "";
+  const platform = PLATFORMS.find((p) => p === one(params.platform));
+  const id = (name: string) => {
+    const value = one(params[name]) ?? "";
+    return UUID.test(value) ? value : "";
+  };
+  const brand = id("brand");
   const show = SHOW.find((s) => s.id === one(params.show))?.id ?? "";
-  const filtered = Boolean(platform || brand || show);
+
+  const [alerts, now] = await Promise.all([
+    loadAlertBadges(
+      "ad_account",
+      (all ?? []).map((row) => row.account.id),
+    ),
+    loadToday(all ?? []),
+  ]);
+  const list = brandsNow(now);
+  // The brand asked for, else the one the accounts are filtered by, else the first.
+  const wanted = id("open") || brand;
+  const open = list.find((b) => b.id === wanted) ?? list[0] ?? null;
+  const today = istToday();
+  const [links, days] = open
+    ? await Promise.all([
+        loadLinks(open.id),
+        loadDays(
+          open.rows.map((row) => row.account.id),
+          chartFrom(today),
+          today,
+        ),
+      ])
+    : [[], []];
+
   const rows = (all ?? []).filter(
     ({ account: a, state }) =>
       (!platform || a.platform === platform) &&
@@ -83,22 +119,34 @@ export default async function AdsPage({
   const brands = [
     ...new Map((all ?? []).map(({ account: a }) => [a.brand_id, brandName(a)])),
   ].map(([id, label]) => ({ id, label }));
+  const openHref = (brandId: string) => {
+    const query = new URLSearchParams({
+      ...(period === periodOf(undefined) ? {} : { period }),
+      ...(platform ? { platform } : {}),
+      ...(brand ? { brand } : {}),
+      ...(show ? { show } : {}),
+      open: brandId,
+    });
+    return `/agency/ads?${query.toString()}#ads-brand`;
+  };
 
   return (
-    <div className="flex min-w-0 flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Ads</h1>
-        <div className="flex flex-wrap items-center gap-2">
-          <PageRemarksBar pageKey="ads" />
-          <SavedViews page="ads" />
-          {entersAccounts(me.role) ? (
+    <Page>
+      <PageHead
+        above={<PageBar pageKey="ads" />}
+        title={TITLE}
+        lede={LEDE}
+        actions={
+          entersAccounts(me.role) ? (
             <Link href="/agency/ads/new" className={buttonVariants()}>
               <Plus aria-hidden="true" />
               Add an ad account
             </Link>
-          ) : null}
-        </div>
-      </div>
+          ) : null
+        }
+      >
+        {all && all.length > 0 ? <LastSync rows={all} /> : null}
+      </PageHead>
       {all === null ? (
         <ErrorState description="The ad accounts could not be loaded. Try again in a moment." />
       ) : all.length === 0 ? (
@@ -109,94 +157,102 @@ export default async function AdsPage({
         </EmptyState>
       ) : (
         <>
-          <LastSync rows={all} />
-          <form
-            key={JSON.stringify([period, platform, brand, show])}
-            method="get"
-            action="/agency/ads"
-            aria-label="Filter ad accounts"
-            className="flex flex-wrap items-end gap-3"
-          >
-            <Filter
-              name="period"
-              label="Results of"
-              options={PERIODS}
-              value={period}
-            />
-            <Filter
-              name="platform"
-              label="Platform"
-              all="Both platforms"
-              options={(["meta", "google"] as const).map((p) => ({
-                id: p,
-                label: PLATFORM[p],
-              }))}
-              value={platform ?? ""}
-            />
-            <Filter
-              name="brand"
-              label="Brand"
-              all="All brands"
-              options={brands}
-              value={brand}
-            />
-            <Filter
-              name="show"
-              label="Show"
-              all="All in use"
-              options={SHOW}
-              value={show}
-            />
-            <Button type="submit" variant="outline">
-              Apply filters
-            </Button>
-            {filtered ? (
-              <Link
-                href={`/agency/ads?period=${period}`}
-                className={`text-sm leading-9 ${TEXT_LINK}`}
-              >
-                Clear filters
-              </Link>
-            ) : null}
-          </form>
-          {rows.length === 0 ? (
-            <EmptyState
-              title="No ad accounts match these filters"
-              icon={Megaphone}
-            >
-              Clear a filter to see more.
-            </EmptyState>
-          ) : (
+          {open ? (
             <>
-              <section
-                aria-labelledby="ads-totals"
-                className="flex flex-col gap-3"
+              <div className="flex flex-col gap-4">
+                <TodayFigures rows={now} />
+                <PlatformTiles rows={now} />
+              </div>
+              <Section
+                id="ads-today"
+                title="All brands, today"
+                lede="A brand's name opens it below. Near and over the cap follow the limits of the alerts. Low ROAS means that a sales account is under its floor over the last 7 whole days."
+                card={false}
               >
-                <h2 id="ads-totals" className="text-lg font-semibold">
-                  Totals
-                </h2>
-                <GroupTable rows={rows} period={period} />
-              </section>
-              <section
-                aria-labelledby="ads-accounts"
-                className="flex flex-col gap-3"
-              >
-                <h2 id="ads-accounts" className="text-lg font-semibold">
-                  Accounts
-                </h2>
-                <AccountsTable rows={rows} period={period} alerts={alerts} />
-              </section>
+                <BrandsTable brands={list} open={open.id} hrefOf={openHref} />
+              </Section>
+              <BrandPanel
+                brand={open}
+                links={links}
+                days={days}
+                today={today}
+                alerts={alerts}
+              />
             </>
-          )}
+          ) : null}
+          <Section
+            id="ads-accounts"
+            title="Accounts and results"
+            lede="Every account with the results of a period of whole days."
+            card={false}
+          >
+            <FilterBar
+              action="/agency/ads"
+              label="Filter ad accounts"
+              keep={{ open: id("open") || null }}
+              filters={[
+                {
+                  name: "period",
+                  label: "Results of",
+                  options: PERIODS,
+                  value: period,
+                  standard: periodOf(undefined),
+                },
+                {
+                  name: "platform",
+                  label: "Platform",
+                  all: "Both platforms",
+                  options: PLATFORMS.map((p) => ({
+                    id: p,
+                    label: PLATFORM[p],
+                  })),
+                  value: platform ?? null,
+                },
+                {
+                  name: "brand",
+                  label: "Brand",
+                  all: "All brands",
+                  options: brands,
+                  value: brand || null,
+                },
+                {
+                  name: "show",
+                  label: "Show",
+                  all: "All in use",
+                  options: SHOW,
+                  value: show || null,
+                },
+              ]}
+              found={count(rows.length, "account")}
+            >
+              <SavedViews page="ads" />
+            </FilterBar>
+            {rows.length === 0 ? (
+              <EmptyState
+                title="No ad accounts match these filters"
+                headingLevel={3}
+                icon={Megaphone}
+              >
+                Clear a filter to see more.
+              </EmptyState>
+            ) : (
+              <>
+                <h3 className="text-base font-semibold">Totals</h3>
+                <GroupTable rows={rows} period={period} />
+                <h3 className="mt-3 text-base font-semibold">Accounts</h3>
+                <AccountsTable rows={rows} period={period} alerts={alerts} />
+              </>
+            )}
+          </Section>
         </>
       )}
-    </div>
+    </Page>
   );
 }
 
 /** When each platform was read last, and how many of its accounts are behind. */
 function LastSync({ rows }: { rows: Row[] }) {
-  const lines = (["meta", "google"] as Platform[]).flatMap((platform) => {
+  const lines = PLATFORMS.flatMap((platform) => {
     const mine = rows.filter(
       ({ account: a }) => a.platform === platform && !a.archived_at,
     );
@@ -206,7 +262,6 @@ function LastSync({ rows }: { rows: Row[] }) {
     const old = mine.filter(
       ({ account: a, state }) => a.last_synced_at && !state?.fresh,
     ).length;
-    const accounts = (n: number) => (n === 1 ? "1 account" : `${n} accounts`);
     return [
       {
         platform,
@@ -214,8 +269,8 @@ function LastSync({ rows }: { rows: Row[] }) {
           read.length > 0
             ? `last read ${formatDateTime(read.sort().at(-1))}`
             : "nothing read yet",
-          old > 0 ? `${accounts(old)} not up to date` : null,
-          waiting > 0 ? `${accounts(waiting)} not read yet` : null,
+          old > 0 ? `${count(old, "account")} not up to date` : null,
+          waiting > 0 ? `${count(waiting, "account")} not read yet` : null,
         ]
           .filter(Boolean)
           .join(", "),
@@ -223,48 +278,12 @@ function LastSync({ rows }: { rows: Row[] }) {
     ];
   });
   return (
-    <ul className="text-muted-foreground text-sm" aria-label="Last sync">
+    <ul className="text-muted-foreground text-[13px]" aria-label="Last sync">
       {lines.map(({ platform, text }) => (
         <li key={platform} data-last-sync={platform}>
           {PLATFORM[platform]}: {text}.
         </li>
       ))}
     </ul>
-  );
-}
-
-function Filter({
-  name,
-  label,
-  all,
-  options,
-  value,
-}: {
-  name: string;
-  label: string;
-  /** The choice that filters nothing; none for the period. */
-  all?: string;
-  options: readonly Option[];
-  value: string;
-}) {
-  return (
-    <div className="flex max-w-full flex-col gap-1">
-      <label htmlFor={`filter-${name}`} className="text-xs font-medium">
-        {label}
-      </label>
-      <select
-        id={`filter-${name}`}
-        name={name}
-        defaultValue={value}
-        className={`${INPUT} max-w-56`}
-      >
-        {all ? <option value="">{all}</option> : null}
-        {options.map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-    </div>
   );
 }

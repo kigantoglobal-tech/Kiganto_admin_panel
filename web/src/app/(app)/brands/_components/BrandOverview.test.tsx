@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { meFor } from "@/components/layout/testing";
 import type { BrandRecord } from "../_lib/brand-data";
-import { BrandOverview } from "./BrandOverview";
+import { BrandOverview, Team } from "./BrandOverview";
 
 const loadAccountManagers = vi.hoisted(() => vi.fn());
 const loadTeamChoices = vi.hoisted(() => vi.fn());
@@ -25,6 +25,7 @@ vi.mock("../_lib/brand-data", () => ({
     { id: "p1", label: "Tara T." },
     { id: "p2", label: "Uma U." },
   ],
+  loadServiceMinimum: async () => null,
   loadTeamChoices,
 }));
 vi.mock("../actions", () => ({
@@ -41,8 +42,13 @@ vi.mock("../actions", () => ({
 // It loads its own rows (P2-T07) and has its own tests.
 vi.mock("./AccountReviews", () => ({ AccountReviews: () => null }));
 vi.mock("../[slug]/_components/Issues", () => ({ IssuesSection: () => null }));
-vi.mock("../[slug]/_components/Deliverables", () => ({
-  DeliverablesSection: () => null,
+vi.mock("./BrandLinks", () => ({ QuickAccess: () => null }));
+vi.mock("./OverviewBlocks", () => ({
+  AdsToday: () => null,
+  LastInvoices: () => null,
+  MonthBars: () => null,
+  OpenTasks: () => null,
+  ServicesByUnit: () => null,
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn() }),
@@ -69,6 +75,7 @@ const BRAND: BrandRecord = {
   account_manager_id: "p8",
   updated_at: "v1",
 };
+const HEADER = { services: [], contracts: "hidden" as const, alerts: [] };
 
 afterEach(cleanup);
 beforeEach(() => {
@@ -83,21 +90,31 @@ beforeEach(() => {
 
 describe("People on this brand (docs/04 §3 note 4)", () => {
   const show = async (role: Parameters<typeof meFor>[0], mayEdit = false) =>
-    render(await BrandOverview({ me: meFor(role), brand: BRAND, mayEdit }));
+    render(
+      await BrandOverview({
+        me: meFor(role),
+        brand: BRAND,
+        header: HEADER,
+        mayEdit,
+      }),
+    );
   const offered = () =>
     screen.getAllByRole("option").map((option) => option.textContent);
 
-  it("offers the Operations Head only what the database allows, and no change of the brand", async () => {
-    await show("operations_head");
-    expect(loadTeamChoices).toHaveBeenCalledWith(expect.anything(), "b1");
-    expect(offered()).toContain("Tara T.");
-    expect(offered()).not.toContain("Uma U.");
-    expect(screen.getByText("End Ravi S.")).toBeInTheDocument();
-    expect(screen.getByText("Sales Person")).toBeInTheDocument();
-    expect(screen.queryByText("End Sales Person")).not.toBeInTheDocument();
-    for (const words of ["Edit the brand", "Review health", "Add a contact"])
-      expect(screen.queryByText(words)).not.toBeInTheDocument();
-  });
+  it.each(["operations_head", "digital_marketing_head", "team_lead"] as const)(
+    "offers the %s only what the database allows, and no change of the brand",
+    async (role) => {
+      await show(role);
+      expect(loadTeamChoices).toHaveBeenCalledWith(expect.anything(), "b1");
+      expect(offered()).toContain("Tara T.");
+      expect(offered()).not.toContain("Uma U.");
+      expect(screen.getByText("End Ravi S.")).toBeInTheDocument();
+      expect(screen.getAllByText("Sales Person")).toHaveLength(2);
+      expect(screen.queryByText("End Sales Person")).not.toBeInTheDocument();
+      for (const words of ["Edit the brand", "Review health", "Add a contact"])
+        expect(screen.queryByText(words)).not.toBeInTheDocument();
+    },
+  );
 
   it("says so when there is nobody to add, and offers no change of anybody", async () => {
     loadTeamChoices.mockResolvedValue({
@@ -118,23 +135,46 @@ describe("People on this brand (docs/04 §3 note 4)", () => {
     expect(screen.queryByText("End Ravi S.")).not.toBeInTheDocument();
   });
 
-  it.each([
-    ["team_lead", false],
-    ["digital_marketing_head", false],
-    ["account_manager", true],
-    ["business_head", true],
-  ] as const)("%s: as before, everybody", async (role, mayEdit) => {
-    await show(role, mayEdit);
-    expect(loadTeamChoices).not.toHaveBeenCalled();
-    expect(offered()).toEqual(expect.arrayContaining(["Tara T.", "Uma U."]));
-    expect(screen.getByText("End Sales Person")).toBeInTheDocument();
-  });
+  it.each([["account_manager"], ["business_head"]] as const)(
+    "%s: as before, everybody",
+    async (role) => {
+      await show(role, true);
+      expect(loadTeamChoices).not.toHaveBeenCalled();
+      expect(offered()).toEqual(expect.arrayContaining(["Tara T.", "Uma U."]));
+      expect(screen.getByText("End Sales Person")).toBeInTheDocument();
+    },
+  );
 
   it("offers an employee nothing", async () => {
     await show("employee");
     expect(loadTeamChoices).not.toHaveBeenCalled();
     expect(screen.queryByText("Add a person")).not.toBeInTheDocument();
     expect(screen.queryByText("End Ravi S.")).not.toBeInTheDocument();
+  });
+});
+
+describe("the team list", () => {
+  it("has who is on the brand now, the Account Manager first, and nobody of before", () => {
+    const member = {
+      department: "Studio",
+      role: "executor" as const,
+      from_date: "2026-01-01",
+      to_date: null,
+    };
+    render(
+      <Team
+        manager="Harish T."
+        today="2026-03-10"
+        members={[
+          { ...member, id: "1", person: "Now N." },
+          { ...member, id: "2", person: "Past P.", to_date: "2026-03-09" },
+          { ...member, id: "3", person: "Later L.", from_date: "2026-03-11" },
+        ]}
+      />,
+    );
+    expect(
+      screen.getAllByRole("listitem").map((item) => item.textContent),
+    ).toEqual(["Harish T.Account manager", "Now N.Executor · Studio"]);
   });
 });
 
@@ -146,7 +186,12 @@ describe("Edit the brand (review L-8)", () => {
     ["account_manager", false],
   ] as const)("as %s: sets the Account Manager: %s", async (role, sets) => {
     render(
-      await BrandOverview({ me: meFor(role), brand: BRAND, mayEdit: true }),
+      await BrandOverview({
+        me: meFor(role),
+        brand: BRAND,
+        header: HEADER,
+        mayEdit: true,
+      }),
     );
     expect(screen.getByLabelText("Brand name")).toHaveValue("Demo Foods");
     expect(Boolean(screen.queryByLabelText("Account Manager"))).toBe(sets);
@@ -158,6 +203,7 @@ describe("Edit the brand (review L-8)", () => {
       await BrandOverview({
         me: meFor("employee"),
         brand: BRAND,
+        header: HEADER,
         mayEdit: false,
       }),
     );

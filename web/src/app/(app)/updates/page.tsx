@@ -1,17 +1,23 @@
-import { pillClass } from "@/components/data/pill";
 import { CalendarDays, ChevronLeft, ChevronRight, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
+import { loadTaskList } from "@/app/(app)/tasks/_lib/data";
+import { Cols } from "@/components/data/Cols";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
+import { Page, PageHead } from "@/components/data/Page";
+import { pillClass } from "@/components/data/pill";
+import { Section } from "@/components/data/Section";
+import { PageBar } from "@/components/layout/PageBar";
 import { keyId } from "@/components/threads/model";
-import { PageRemarksBar } from "@/components/threads/PageRemarksBar";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
 import { isUuid } from "@/lib/deeplink";
 import { formatDate, formatDateTime, MISSING_LABEL } from "@/lib/format";
+import { MyDays, OpenTasks, TeamFreshness } from "./_components/Beside";
 import { DailyUpdateForm } from "./_components/DailyUpdateForm";
 import { TeamBoard, updateLabel } from "./_components/TeamBoard";
 import { UpdateView } from "./_components/UpdateView";
@@ -23,6 +29,7 @@ import {
   loadDepartments,
   loadDeptFields,
   loadMyUpdate,
+  loadTimes,
   loadUpdate,
   updateRequired,
 } from "./_lib/data";
@@ -34,7 +41,7 @@ import {
   pickWorkDate,
 } from "./_lib/dates";
 
-export const metadata: Metadata = { title: "Daily updates · Kiganto OS" };
+export const metadata: Metadata = { title: "Daily update · Kiganto OS" };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -62,9 +69,12 @@ export default async function UpdatesPage({
 }) {
   const me = await requireMe();
   const params = await searchParams;
-  const [reports, required] = await Promise.all([
+  const today = istToday();
+  const [reports, required, times, mineToday] = await Promise.all([
     hasReports(me.person.id),
     updateRequired(me.person.id),
+    loadTimes(),
+    loadMyUpdate(today),
   ]);
   const views = updatesViews(me.role, reports);
   const asked = one(params.update);
@@ -78,8 +88,11 @@ export default async function UpdatesPage({
   );
   if (view === null) {
     return (
-      <div className="flex flex-col gap-6">
-        <h1 className="text-2xl font-semibold">Daily updates</h1>
+      <Page>
+        <PageHead
+          title="Daily update"
+          lede="What was done, what is next and what is in the way, once each working day."
+        />
         <NoAccess
           actions={
             <Link href="/" className={buttonVariants({ variant: "outline" })}>
@@ -90,44 +103,62 @@ export default async function UpdatesPage({
           Daily updates are for the people who deliver the work. The Portal
           Admin looks after integrations, imports and access instead.
         </NoAccess>
-      </div>
+      </Page>
     );
   }
 
-  const today = istToday();
+  const sentToday =
+    mineToday.ok && Boolean(mineToday.value.update?.submitted_at);
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-2">
-        <h1 className="text-2xl font-semibold">Daily updates</h1>
-        <p className="text-muted-foreground max-w-2xl text-sm">
-          A few minutes at the end of each working day. Your update goes to your
-          Team Lead and your managers. A missing update shows as missing, never
-          as no work.
-        </p>
-        <PageRemarksBar pageKey="updates" />
+    <Page>
+      <PageHead
+        above={<PageBar pageKey="updates" />}
+        title="Daily update"
+        lede={
+          <>
+            A few minutes, once each working day, linked to your tasks and
+            clients. It goes to your Team Lead and your managers, up to the
+            Business Head and the Founder.
+            {required && times
+              ? ` The reminder comes at ${times.reminder}; the update is due by ${times.due}.`
+              : ""}
+            {sentToday ? (
+              <>
+                {" "}
+                <strong
+                  data-sent-today=""
+                  className="text-status-ok font-semibold"
+                >
+                  Submitted today.
+                </strong>
+              </>
+            ) : null}
+          </>
+        }
+      >
         {me.role !== "hr" ? (
-          <p className="text-muted-foreground text-xs" data-steer="updates">
-            Page remarks are read by everyone who opens Updates. To talk about
-            one person&apos;s update, use the remark button on that update.
+          <p className="text-muted-foreground text-[13px]" data-steer="updates">
+            Remarks on this page are read by everyone who opens it. To talk
+            about one person&apos;s update, use the remark button on that
+            update.
           </p>
         ) : null}
-      </div>
-
-      {views.length > 1 ? (
-        <nav aria-label="Update views" className="flex flex-wrap gap-2">
-          {views.map((item) => (
-            <Link
-              key={item}
-              href={`/updates?view=${item}`}
-              aria-current={item === view ? "page" : undefined}
-              className={pillClass(item === view)}
-            >
-              {VIEW_LABELS[item]}
-            </Link>
-          ))}
-        </nav>
-      ) : null}
+        {views.length > 1 ? (
+          <nav aria-label="Update views" className="mt-1 flex flex-wrap gap-1">
+            {views.map((item) => (
+              <Link
+                key={item}
+                href={`/updates?view=${item}`}
+                aria-current={item === view ? "page" : undefined}
+                className={pillClass(item === view)}
+              >
+                {VIEW_LABELS[item]}
+              </Link>
+            ))}
+          </nav>
+        ) : null}
+      </PageHead>
 
       {updateId && view !== "status" ? (
         <UpdateDetailPanel id={updateId} />
@@ -143,6 +174,8 @@ export default async function UpdatesPage({
           required={required}
           workDate={pickWorkDate(one(params.date), today)}
           today={today}
+          ofToday={mineToday}
+          leads={me.role === "team_lead"}
         />
       ) : (
         <TeamView
@@ -155,7 +188,7 @@ export default async function UpdatesPage({
           }
         />
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -189,18 +222,25 @@ async function MineView({
   required,
   workDate,
   today,
+  ofToday,
+  leads,
 }: {
   me: { id: string; departmentId: string | null; name: string };
   required: boolean;
   workDate: string;
   today: string;
+  /** Today's update, which the page has read already. */
+  ofToday: Awaited<ReturnType<typeof loadMyUpdate>>;
+  /** A Team Lead also sees who of the team has handed in today's. */
+  leads: boolean;
 }) {
   await requireMe();
   const from = addDays(today, -6);
-  const [mine, deptFields, board] = await Promise.all([
-    loadMyUpdate(workDate),
+  const [mine, deptFields, board, tasks] = await Promise.all([
+    workDate === today ? ofToday : loadMyUpdate(workDate),
     loadDeptFields(me.departmentId),
     loadBoard(from, today),
+    loadTaskList("mine", "open"),
   ]);
   if (!mine.ok) {
     return (
@@ -208,8 +248,8 @@ async function MineView({
     );
   }
   const { update, version, lines, choices } = mine.value;
-  const myDays = groupBoard((board ?? []).filter((r) => r.person_id === me.id))
-    .people[0];
+  const { people } = groupBoard(board ?? []);
+  const myDays = people.find((person) => person.id === me.id);
   const thisDay = myDays?.cells.find((c) => c.day === workDate);
   const statusLine = update?.submitted_at
     ? `${update.is_late ? "Submitted late" : "Submitted"} ${formatDateTime(update.submitted_at)}.`
@@ -220,143 +260,124 @@ async function MineView({
         : `${MISSING_LABEL.update}.`;
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
-      <section aria-labelledby="mine-heading" className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 id="mine-heading" className="text-lg font-semibold">
-              {workDate === today ? "Today" : formatDate(workDate)}
-            </h2>
-            <p
-              className="text-muted-foreground text-sm"
-              data-my-status={
-                update?.submitted_at
-                  ? update.is_late
-                    ? "late"
-                    : "submitted"
-                  : "not_submitted"
-              }
+    <Cols
+      className="gap-9 lg:gap-x-5"
+      main={
+        <Section
+          id="mine"
+          title={workDate === today ? "Today" : formatDate(workDate)}
+          lede={
+            <>
+              <span
+                data-my-status={
+                  update?.submitted_at
+                    ? update.is_late
+                      ? "late"
+                      : "submitted"
+                    : "not_submitted"
+                }
+              >
+                {statusLine}
+              </span>
+              {required
+                ? null
+                : " You do not need to submit daily updates. You can still write one."}
+            </>
+          }
+          action={
+            <form
+              method="get"
+              action="/updates"
+              className="flex flex-wrap items-center gap-2"
             >
-              {statusLine}
-            </p>
-            {!required ? (
-              <p className="text-muted-foreground text-sm">
-                You do not need to submit daily updates. You can still write
-                one.
-              </p>
-            ) : null}
-          </div>
-          <form method="get" action="/updates" className="flex items-end gap-2">
-            <input type="hidden" name="view" value="mine" />
-            <label className="flex flex-col gap-1 text-sm font-medium">
-              Day
-              <input
-                type="date"
-                name="date"
-                defaultValue={workDate}
-                max={today}
-                min={addDays(today, -60)}
-                className="bg-background h-8 rounded-lg border px-2 text-sm"
+              <input type="hidden" name="view" value="mine" />
+              <label className="flex items-center gap-2 text-[13px] font-medium">
+                Day
+                <input
+                  type="date"
+                  name="date"
+                  defaultValue={workDate}
+                  max={today}
+                  min={addDays(today, -60)}
+                  className={INPUT}
+                />
+              </label>
+              <button
+                type="submit"
+                className={buttonVariants({ variant: "outline" })}
+              >
+                <CalendarDays aria-hidden="true" />
+                Open day
+              </button>
+            </form>
+          }
+        >
+          {update ? (
+            <div
+              className="group/badge flex items-center gap-2"
+              data-remark-anchor={keyId({
+                recordType: "daily_update",
+                recordId: update.id,
+                pageKey: null,
+                anchor: null,
+              })}
+            >
+              <span className="text-muted-foreground text-sm">
+                Remarks on this update
+              </span>
+              <ThreadBadge
+                recordType="daily_update"
+                recordId={update.id}
+                label={updateLabel(me.name, workDate)}
+                startPageKey="updates"
+                goTo={`/updates?view=mine&date=${workDate}`}
+                place="Daily update · Updates"
+                className="opacity-100"
               />
-            </label>
-            <button
-              type="submit"
-              className={buttonVariants({ variant: "outline" })}
-            >
-              <CalendarDays aria-hidden="true" />
-              Open day
-            </button>
-          </form>
-        </div>
-        {update ? (
-          <div
-            className="group/badge flex items-center gap-2"
-            data-remark-anchor={keyId({
-              recordType: "daily_update",
-              recordId: update.id,
-              pageKey: null,
-              anchor: null,
-            })}
-          >
-            <span className="text-muted-foreground text-sm">
-              Remarks on this update
-            </span>
-            <ThreadBadge
-              recordType="daily_update"
-              recordId={update.id}
-              label={updateLabel(me.name, workDate)}
-              startPageKey="updates"
-              goTo={`/updates?view=mine&date=${workDate}`}
-              place="Daily update · Updates"
-              className="opacity-100"
+            </div>
+          ) : null}
+          <DailyUpdateForm
+            key={workDate}
+            workDate={workDate}
+            submitted={Boolean(update?.submitted_at)}
+            deptFields={deptFields}
+            choices={choices}
+            initial={{
+              version,
+              lines,
+              completed: update?.completed ?? "",
+              in_progress: update?.in_progress ?? "",
+              pending: update?.pending ?? "",
+              blocker: update?.blocker ?? "",
+              no_blocker: update?.no_blocker ?? false,
+              next_step: update?.next_step ?? "",
+              dept: Object.fromEntries(
+                Object.entries(update?.dept_fields ?? {}).map(([k, v]) => [
+                  k,
+                  v === null || v === undefined ? "" : String(v),
+                ]),
+              ),
+            }}
+          />
+        </Section>
+      }
+      side={
+        <>
+          <OpenTasks tasks={tasks} />
+          <MyDays person={myDays} failed={board === null} workDate={workDate} />
+          {leads ? (
+            <TeamFreshness
+              people={
+                board === null
+                  ? null
+                  : people.filter((person) => person.id !== me.id)
+              }
+              today={today}
             />
-          </div>
-        ) : null}
-        <DailyUpdateForm
-          key={workDate}
-          workDate={workDate}
-          submitted={Boolean(update?.submitted_at)}
-          deptFields={deptFields}
-          choices={choices}
-          initial={{
-            version,
-            lines,
-            completed: update?.completed ?? "",
-            in_progress: update?.in_progress ?? "",
-            pending: update?.pending ?? "",
-            blocker: update?.blocker ?? "",
-            no_blocker: update?.no_blocker ?? false,
-            next_step: update?.next_step ?? "",
-            dept: Object.fromEntries(
-              Object.entries(update?.dept_fields ?? {}).map(([k, v]) => [
-                k,
-                v === null || v === undefined ? "" : String(v),
-              ]),
-            ),
-          }}
-        />
-      </section>
-
-      <aside aria-labelledby="my-days-heading" className="flex flex-col gap-2">
-        <h2 id="my-days-heading" className="text-base font-semibold">
-          Your last 7 days
-        </h2>
-        {board === null ? (
-          <p className="text-muted-foreground text-sm" role="alert">
-            Your recent days could not be loaded.
-          </p>
-        ) : !myDays ? (
-          <p className="text-muted-foreground text-sm">
-            Nothing is due from you in these days.
-          </p>
-        ) : (
-          <ul className="bg-card divide-y rounded-xl border" data-my-days="">
-            {[...myDays.cells].reverse().map((cell) => {
-              const { main, detail } = cellText(cell);
-              return (
-                <li
-                  key={cell.day}
-                  data-day={cell.day}
-                  data-status={cell.status}
-                >
-                  <Link
-                    href={`/updates?view=mine&date=${cell.day}`}
-                    aria-current={cell.day === workDate ? "date" : undefined}
-                    className="hover:bg-muted flex items-center justify-between gap-2 px-3 py-2 text-sm"
-                  >
-                    <span>{formatDate(cell.day)}</span>
-                    <span className="text-muted-foreground text-right text-xs">
-                      {main}
-                      {detail ? `, ${detail}` : ""}
-                    </span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </aside>
-    </div>
+          ) : null}
+        </>
+      }
+    />
   );
 }
 
@@ -394,20 +415,20 @@ async function TeamView({
   const caption = `${statusOnly ? "Submitted or missing" : "Team updates"}, ${formatDate(from)} to ${formatDate(to)}`;
 
   return (
-    <section aria-labelledby="team-heading" className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 id="team-heading" className="text-lg font-semibold">
-            {statusOnly ? "Submitted or missing" : "Team updates"}
-          </h2>
-          <p className="text-muted-foreground text-sm">
-            {formatDate(from)} to {formatDate(to)}.{" "}
-            {statusOnly
-              ? "You see whether each update was submitted, and when. What it says stays with the person and their managers."
-              : "Open a submitted update to read it and to remark on it."}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-end gap-2">
+    <Section
+      id="team"
+      card={false}
+      title={statusOnly ? "Submitted or missing" : "Team updates"}
+      lede={
+        <>
+          {formatDate(from)} to {formatDate(to)}.{" "}
+          {statusOnly
+            ? "You see whether each update was submitted, and when. What it says stays with the person and their managers."
+            : "Open a submitted update to read it and to remark on it."}
+        </>
+      }
+      action={
+        <div className="flex flex-wrap items-center gap-2">
           <Link
             href={base({ from: prev })}
             className={buttonVariants({ variant: "outline" })}
@@ -424,15 +445,19 @@ async function TeamView({
               <ChevronRight aria-hidden="true" />
             </Link>
           ) : null}
-          <form method="get" action="/updates" className="flex items-end gap-2">
+          <form
+            method="get"
+            action="/updates"
+            className="flex max-w-full flex-wrap items-center gap-2"
+          >
             <input type="hidden" name="view" value={view} />
             <input type="hidden" name="from" value={from} />
-            <label className="flex flex-col gap-1 text-sm font-medium">
+            <label className="flex max-w-full min-w-0 items-center gap-2 text-[13px] font-medium">
               Department
               <select
                 name="dept"
                 defaultValue={department ?? ""}
-                className="bg-background h-8 rounded-lg border px-2 text-sm"
+                className={`${INPUT} min-w-0`}
               >
                 <option value="">All I can see</option>
                 {departments.map((d) => (
@@ -450,8 +475,8 @@ async function TeamView({
             </button>
           </form>
         </div>
-      </div>
-
+      }
+    >
       {rows === null ? (
         <ErrorState description="The team view could not be loaded. Try again in a moment." />
       ) : people.length === 0 ? (
@@ -479,6 +504,6 @@ async function TeamView({
           </p>
         </>
       )}
-    </section>
+    </Section>
   );
 }

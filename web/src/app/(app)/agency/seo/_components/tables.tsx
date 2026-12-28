@@ -1,14 +1,12 @@
 import Link from "next/link";
 import {
   LINK,
-  NUM,
-  ROW,
-  TableFrame,
-  TD,
   TextChip,
 } from "@/app/(app)/agency/influencers/_components/parts";
 import { brandText } from "@/app/(app)/tasks/_lib/access";
+import { LinkChips } from "@/components/data/LinkChips";
 import { StatusChip } from "@/components/data/StatusChip";
+import { Table, Td, Th } from "@/components/data/Table";
 import { formatDate } from "@/lib/format";
 import type { Issue, Keyword, SiteRef, SiteRow } from "../_lib/data";
 import {
@@ -16,13 +14,19 @@ import {
   countText,
   isOverdue,
   monthText,
-  partsText,
   positionText,
+  toolLinks,
 } from "../_lib/model";
 import { DataUntil, Figure, SeoBadge, seoAnchor, TargetChip } from "./parts";
 
 const MUTED = "text-muted-foreground block text-xs";
 
+const LATE = "text-status-critical text-xs font-medium";
+
+/**
+ * The websites (prototype P:1380). Impressions, sessions, key events and the owner stand on the website's own page.
+ * On a phone each row is a block.
+ */
 export function SiteTable({
   rows,
   brand = true,
@@ -31,114 +35,140 @@ export function SiteTable({
   /** False on a brand's own page. */
   brand?: boolean;
 }) {
+  const first = brand ? "Brand and website" : "Website";
   return (
-    <TableFrame
-      caption="Websites, the last 28 days with data"
-      head={[
-        ...(brand ? ["Brand"] : []),
-        "Website",
-        "#Clicks",
-        "#Impressions",
-        "#Average position",
-        "Search data to",
-        "#Organic sessions",
-        "#Key events",
-        "Visits data to",
-        "Keywords at target",
-        "Open issues",
-        "Owner",
-        "[Remarks]",
-      ]}
-    >
-      {rows.map((row) => {
-        const n = row.numbers;
-        const name = brandText(row.brand_id, row.brand?.name ?? null);
-        const link = (text: string) => (
-          <Link
-            href={`${BASE}/sites/${row.id}`}
-            className={`font-medium ${LINK}`}
-          >
-            {text}
-          </Link>
-        );
-        return (
-          <tr
-            key={row.id}
-            data-site={row.id}
-            data-remark-anchor={seoAnchor("site", row.id, row)}
-            className={ROW}
-          >
-            {brand ? <td className={TD}>{name}</td> : null}
-            <td className={TD}>{link(row.domain)}</td>
-            <td className={`${TD} ${NUM}`}>
-              <Figure
-                now={n?.clicks}
-                before={n?.clicks_before}
-                text={countText}
-              />
-            </td>
-            <td className={`${TD} ${NUM}`}>
-              <Figure
-                now={n?.impressions}
-                before={n?.impressions_before}
-                text={countText}
-              />
-            </td>
-            <td className={`${TD} ${NUM}`}>
-              <Figure
-                now={n?.avg_position}
-                before={n?.avg_position_before}
-                better="lower"
-                text={positionText}
-              />
-            </td>
-            <td className={`${TD} whitespace-nowrap`}>
-              <DataUntil
-                day={n?.search_to}
-                days={n?.search_days}
-                property={row.gsc_property}
-              />
-            </td>
-            <td className={`${TD} ${NUM}`}>
-              <Figure
-                now={n?.sessions}
-                before={n?.sessions_before}
-                text={countText}
-              />
-            </td>
-            <td className={`${TD} ${NUM}`}>
-              <Figure
-                now={n?.conversions}
-                before={n?.conversions_before}
-                text={partsText}
-              />
-            </td>
-            <td className={`${TD} whitespace-nowrap`}>
-              <DataUntil
-                day={n?.visits_to}
-                days={n?.visits_days}
-                property={row.ga4_property_id}
-              />
-            </td>
-            <td className={`${TD} whitespace-nowrap`}>
-              <TargetCount numbers={n} />
-            </td>
-            <td className={`${TD} whitespace-nowrap`}>
-              {n ? n.issues_open || "None" : "Not loaded"}
-              {n && n.issues_overdue > 0 ? (
-                <span className="text-status-critical block text-xs font-medium">
-                  {n.issues_overdue} overdue
-                </span>
-              ) : null}
-            </td>
-            <td className={TD}>{row.owner?.name ?? "No owner yet"}</td>
-            <td className={TD}>
-              <SeoBadge kind="site" id={row.id} label={row.domain} on={row} />
-            </td>
-          </tr>
-        );
-      })}
-    </TableFrame>
+    <Table label="Websites, the last 28 days with data" stack>
+      <thead>
+        <tr>
+          <Th>{first}</Th>
+          <Th num>Clicks, 28 days</Th>
+          <Th num>Keywords at target</Th>
+          <Th num>Priority issues open</Th>
+          <Th>Next action</Th>
+          <Th>Open</Th>
+          <Th>
+            <span className="sr-only">Remarks</span>
+          </Th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => {
+          const n = row.numbers;
+          return (
+            <tr
+              key={row.id}
+              data-site={row.id}
+              data-remark-anchor={seoAnchor("site", row.id, row)}
+              className="align-top"
+            >
+              <Td l={first}>
+                {brand ? (
+                  row.brand ? (
+                    <Link
+                      href={`/brands/${row.brand.slug}?tab=seo`}
+                      className={`block font-medium wrap-anywhere ${LINK}`}
+                    >
+                      {row.brand.name}
+                    </Link>
+                  ) : (
+                    <span className="block">
+                      {brandText(row.brand_id, null)}
+                    </span>
+                  )
+                ) : null}
+                <Link
+                  href={`${BASE}/sites/${row.id}`}
+                  className={`wrap-anywhere ${LINK}`}
+                >
+                  {row.domain}
+                </Link>
+              </Td>
+              <Td num l="Clicks, 28 days">
+                <Figure
+                  now={n?.clicks}
+                  before={n?.clicks_before}
+                  percent
+                  text={countText}
+                />
+                {/* Without a day there is nothing more to say than "No data yet". */}
+                {!row.gsc_property || n?.search_to ? (
+                  <span className={MUTED}>
+                    {row.gsc_property ? "to " : "Search Console: "}
+                    <DataUntil
+                      day={n?.search_to}
+                      days={n?.search_days}
+                      property={row.gsc_property}
+                    />
+                  </span>
+                ) : null}
+              </Td>
+              <Td num l="Keywords at target">
+                <TargetCount numbers={n} />
+                {n && n.avg_position !== null ? (
+                  <span className={MUTED}>
+                    average position {positionText(n.avg_position)}
+                  </span>
+                ) : null}
+              </Td>
+              <Td num l="Priority issues open">
+                {row.priorities.length}
+                {n && n.issues_open > 0 ? (
+                  <span className={MUTED}>{n.issues_open} open in all</span>
+                ) : null}
+                {n && n.issues_overdue > 0 ? (
+                  <span className={`block ${LATE}`}>
+                    {n.issues_overdue} overdue
+                  </span>
+                ) : null}
+              </Td>
+              <Td l="Next action">
+                <NextAction site={row} />
+              </Td>
+              <Td l="Open">{tools(row)}</Td>
+              <Td>
+                <SeoBadge kind="site" id={row.id} label={row.domain} on={row} />
+              </Td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </Table>
+  );
+}
+
+function tools(site: SiteRow) {
+  const links = toolLinks(site);
+  return links.length > 0 ? (
+    <LinkChips label={`Tools of ${site.domain}`} links={links} />
+  ) : (
+    "No link saved"
+  );
+}
+
+/** The oldest open priority issue, and whose it is. */
+function NextAction({ site }: { site: SiteRow }) {
+  const next = site.priorities[0];
+  if (!next)
+    return (
+      <span className="text-muted-foreground">
+        {site.numbers && site.numbers.issues_open > 0
+          ? "No issue is marked as priority"
+          : "No issue open"}
+      </span>
+    );
+  return (
+    <>
+      <Link
+        href={`${BASE}/issues/${next.id}`}
+        className={`wrap-anywhere ${LINK}`}
+      >
+        {next.title}
+      </Link>
+      <span className={MUTED}>
+        {next.owner?.name ?? (next.owner_id ? "Owner hidden" : "No owner yet")}
+        {next.due_on ? `, due ${formatDate(next.due_on)}` : ""}
+      </span>
+    </>
   );
 }
 
@@ -175,58 +205,64 @@ export function KeywordTable({
   brand?: boolean;
 }) {
   return (
-    <TableFrame
-      caption="Keywords"
-      head={[
-        "Keyword",
-        "#Position",
-        "#Target",
-        "Against the target",
-        "Last found in the days to",
-        "Priority",
-        "[Remarks]",
-      ]}
-    >
-      {rows.map((row) => (
-        <tr
-          key={row.id}
-          data-keyword={row.id}
-          data-remark-anchor={seoAnchor("keyword", row.id, row.site)}
-          className={ROW}
-        >
-          <td className={`${TD} max-w-72 min-w-40 wrap-anywhere`}>
-            <Link
-              href={`${BASE}/keywords/${row.id}`}
-              className={`font-medium ${LINK}`}
-            >
-              {row.keyword}
-            </Link>
-            <Where site={row.site} brand={brand} />
-          </td>
-          <td className={`${TD} ${NUM}`}>
-            {row.current_position === null
-              ? "None"
-              : positionText(row.current_position)}
-          </td>
-          <td className={`${TD} ${NUM}`}>{row.target_position}</td>
-          <td className={TD}>
-            <TargetChip keyword={row} />
-          </td>
-          <td className={`${TD} whitespace-nowrap`}>
-            {formatDate(row.last_checked_on, { missing: "Never" })}
-          </td>
-          <td className={TD}>{row.priority ? "Yes" : "No"}</td>
-          <td className={TD}>
-            <SeoBadge
-              kind="keyword"
-              id={row.id}
-              label={row.keyword}
-              on={row.site}
-            />
-          </td>
+    <Table label="Keywords" stack>
+      <thead>
+        <tr>
+          <Th>Keyword</Th>
+          <Th num>Position</Th>
+          <Th num>Target</Th>
+          <Th>Against the target</Th>
+          <Th>Last found in the days to</Th>
+          <Th>Priority</Th>
+          <Th>
+            <span className="sr-only">Remarks</span>
+          </Th>
         </tr>
-      ))}
-    </TableFrame>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr
+            key={row.id}
+            data-keyword={row.id}
+            data-remark-anchor={seoAnchor("keyword", row.id, row.site)}
+            className="align-top"
+          >
+            <Td l="Keyword" className="max-w-72 wrap-anywhere sm:min-w-40">
+              <Link
+                href={`${BASE}/keywords/${row.id}`}
+                className={`font-medium ${LINK}`}
+              >
+                {row.keyword}
+              </Link>
+              <Where site={row.site} brand={brand} />
+            </Td>
+            <Td num l="Position">
+              {row.current_position === null
+                ? "None"
+                : positionText(row.current_position)}
+            </Td>
+            <Td num l="Target">
+              {row.target_position}
+            </Td>
+            <Td l="Against the target">
+              <TargetChip keyword={row} />
+            </Td>
+            <Td l="Last found in the days to" className="sm:whitespace-nowrap">
+              {formatDate(row.last_checked_on, { missing: "Never" })}
+            </Td>
+            <Td l="Priority">{row.priority ? "Yes" : "No"}</Td>
+            <Td>
+              <SeoBadge
+                kind="keyword"
+                id={row.id}
+                label={row.keyword}
+                on={row.site}
+              />
+            </Td>
+          </tr>
+        ))}
+      </tbody>
+    </Table>
   );
 }
 
@@ -257,66 +293,73 @@ export function IssueTable({
   brand?: boolean;
 }) {
   return (
-    <TableFrame
-      caption="Issues"
-      head={[
-        "Issue",
-        "Severity",
-        "Status",
-        "Owner",
-        "Due",
-        "Agreed for",
-        "[Remarks]",
-      ]}
-    >
-      {rows.map((row) => (
-        <tr
-          key={row.id}
-          data-issue={row.id}
-          data-remark-anchor={seoAnchor("issue", row.id, row.site)}
-          className={ROW}
-        >
-          <td className={`${TD} max-w-96 min-w-48 wrap-anywhere`}>
-            <Link
-              href={`${BASE}/issues/${row.id}`}
-              className={`font-medium ${LINK}`}
-            >
-              {row.title}
-            </Link>
-            <Where site={row.site} brand={brand} />
-          </td>
-          <td className={TD}>
-            <StatusChip enumName="severity" value={row.severity ?? "medium"} />
-          </td>
-          <td className={TD}>
-            <StatusChip
-              enumName="seo_issue_status"
-              value={row.status ?? "open"}
-            />
-          </td>
-          <td className={TD}>
-            {row.owner?.name ??
-              (row.owner_id ? "Owner hidden" : "No owner yet")}
-          </td>
-          <td className={`${TD} whitespace-nowrap`}>
-            <DueText issue={row} today={today} />
-          </td>
-          <td className={`${TD} whitespace-nowrap`}>
-            {row.agreed_for_month
-              ? monthText(row.agreed_for_month)
-              : "Not agreed yet"}{" "}
-            {row.priority ? <TextChip tone="info">Priority</TextChip> : null}
-          </td>
-          <td className={TD}>
-            <SeoBadge
-              kind="issue"
-              id={row.id}
-              label={row.title}
-              on={row.site}
-            />
-          </td>
+    <Table label="Issues" stack>
+      <thead>
+        <tr>
+          <Th>Issue</Th>
+          <Th>Severity</Th>
+          <Th>Status</Th>
+          <Th>Owner</Th>
+          <Th>Due</Th>
+          <Th>Agreed for</Th>
+          <Th>
+            <span className="sr-only">Remarks</span>
+          </Th>
         </tr>
-      ))}
-    </TableFrame>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr
+            key={row.id}
+            data-issue={row.id}
+            data-remark-anchor={seoAnchor("issue", row.id, row.site)}
+            className="align-top"
+          >
+            <Td l="Issue" className="max-w-96 wrap-anywhere sm:min-w-48">
+              <Link
+                href={`${BASE}/issues/${row.id}`}
+                className={`font-medium ${LINK}`}
+              >
+                {row.title}
+              </Link>
+              <Where site={row.site} brand={brand} />
+            </Td>
+            <Td l="Severity">
+              <StatusChip
+                enumName="severity"
+                value={row.severity ?? "medium"}
+              />
+            </Td>
+            <Td l="Status">
+              <StatusChip
+                enumName="seo_issue_status"
+                value={row.status ?? "open"}
+              />
+            </Td>
+            <Td l="Owner">
+              {row.owner?.name ??
+                (row.owner_id ? "Owner hidden" : "No owner yet")}
+            </Td>
+            <Td l="Due" className="sm:whitespace-nowrap">
+              <DueText issue={row} today={today} />
+            </Td>
+            <Td l="Agreed for" className="sm:whitespace-nowrap">
+              {row.agreed_for_month
+                ? monthText(row.agreed_for_month)
+                : "Not agreed yet"}{" "}
+              {row.priority ? <TextChip tone="info">Priority</TextChip> : null}
+            </Td>
+            <Td>
+              <SeoBadge
+                kind="issue"
+                id={row.id}
+                label={row.title}
+                on={row.site}
+              />
+            </Td>
+          </tr>
+        ))}
+      </tbody>
+    </Table>
   );
 }

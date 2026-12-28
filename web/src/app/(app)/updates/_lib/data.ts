@@ -1,4 +1,5 @@
 import { requireMe } from "@/lib/auth/require-me";
+import { formatTime } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { inMenuOrder } from "@/lib/units";
 import type { BoardRow } from "./board";
@@ -161,6 +162,32 @@ export async function loadUpdate(
         : "Someone in your team",
     },
   };
+}
+
+/**
+ * When the reminder of the daily update comes and when it is due (Q-11: one
+ * update, two times), from settings, as people read a time: "12:30 pm". Null
+ * when they could not be read: nothing is said then.
+ */
+export async function loadTimes(): Promise<{
+  reminder: string;
+  due: string;
+} | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("settings")
+    .select("key, value")
+    .in("key", ["daily_update_reminder", "daily_update_cutoff"]);
+  const time = (key: string) => {
+    const value = data?.find((row) => row.key === key)?.value;
+    return typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
+      ? formatTime(`2000-01-01T${value}:00+05:30`)
+      : null;
+  };
+  const reminder = time("daily_update_reminder");
+  const due = time("daily_update_cutoff");
+  return reminder && due ? { reminder, due } : null;
 }
 
 /** The team view: public.daily_update_board (statuses decided in SQL, G-09). */

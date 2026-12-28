@@ -2,7 +2,7 @@
 
 Read [For everyone](everyone.md) first; you owe no daily update. You see and may do everything, except: private details of staff (HR only), other people's updates, and your own leave.
 
-**Your Overview:** **Business units** side by side (overdue work, alerts, clients, pipeline, monthly fees, three KPIs), **Waiting for my decision**, **What changed in the last 7 days**, **Work across the company**, **Decisions past their date**, **Weekly summaries**, **Updates today, everyone**, **My open alerts**, **Remarks and meetings**, **My tasks**, **Your KPIs**. Every number opens its list.
+**Your Overview:** **Company today**: the numbers of the day, the four branches, **Monthly fees by branch**, **Alerts**, **Pitch next**, **Sales calls today and tomorrow**, **Needs attention first**, **Coming up**, **Decisions required**, **Waiting for my decision**, **Department gaps** and your scorecard. Below, **More for you**: the branches side by side (alerts, brands by health, pipeline, scorecard), **What changed in the last 7 days**, **Work across the company**, **Decisions past their date**, **Weekly summaries**, daily updates and your own tasks. Every number opens its list.
 
 ## Every day, ten minutes
 
@@ -16,7 +16,7 @@ You get a message whenever the amount of a deal changes or is below our minimum.
 
 ## Every week
 
-**4. Weekly summaries**, red brands, **Billing** with **Unpaid** and **Of that, overdue**.
+**4. Weekly summaries**, red brands, **Billing** with **Unpaid** and **Of that, overdue**. **Brands**, **Cross-sell matrix**: which brand buys what, what it pays, and what was offered (**Pitch log**). **Billing rules** beside it are the minimums; you can change them there.
 
 **5. Decisions past their date**, yours and others'.
 
@@ -26,7 +26,7 @@ You get a message whenever the amount of a deal changes or is below our minimum.
 
 **7. Reviews.** **People**, **Reviews**: you review the Business Head and whoever reports to you.
 
-**8. The rules.** **Admin**: **Settings** (times, minimums), **Alert rules** (limits, who is told, on or off), **Access mapping** with **Who leads what**, **Audit log** (who changed what). Only you make somebody Founder or Business Head.
+**8. The rules.** **Admin**: **Settings** (times, minimums), **Alert rules** (limits, who is told, on or off), **Roles and visibility** (who sees and does what, only to read), **Access mapping** with **Who leads what**, **Audit log** (who changed what). Only you make somebody Founder or Business Head.
 
 ## Two things only you can do
 
@@ -42,4 +42,4 @@ Change or delete the audit log. Delete a record. Change a signed SOW: write a ne
 
 ## Alerts you may get
 
-**SOW waiting for approval**: the Business Head did not decide for 3 days. **Decision overdue**: decide, or **Defer** with a new day. **Invoice unpaid**, after 30 days: your call may help. **Brand turned red**: ask for the plan, not the reason. **Task overdue**, after 7 days: ask the manager.
+**New client issue**: somebody wrote down a problem of a client a moment ago; it says who answers, and by when. **SOW waiting for approval**: the Business Head did not decide for 3 days. **Decision overdue**: decide, or **Defer** with a new day. **Invoice unpaid**, after 30 days: your call may help. **Brand turned red**: ask for the plan, not the reason. **Task overdue**, after 7 days: ask the manager.

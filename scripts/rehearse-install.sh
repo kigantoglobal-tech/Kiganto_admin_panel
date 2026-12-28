@@ -64,7 +64,8 @@ begin
   for j in select jobname, command from cron.job order by jobname loop
     v_from := clock_timestamp();
     begin
-      execute j.command;
+      -- A command keeps its warnings to the log; here they are read, below.
+      execute replace(j.command, 'set client_min_messages = error; ', '');
       v_result := 'ok';
     exception when others then v_result := sqlstate || ' ' || left(sqlerrm, 300);
     end;

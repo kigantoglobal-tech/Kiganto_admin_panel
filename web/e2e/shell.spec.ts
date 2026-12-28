@@ -182,7 +182,7 @@ async function openShellAs(
   link(who);
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { level: 1, name: "Home" }),
+    page.locator("[data-home-page]").getByRole("heading", { level: 1 }),
   ).toBeVisible();
 }
 
@@ -322,7 +322,7 @@ test.describe("the app shell", () => {
       await expect(seo).toBeVisible();
 
       for (const [name, path, heading] of [
-        ["Social media", "/agency/content", "Content calendar"],
+        ["Social media", "/agency/content", "Social media"],
         ["Kiganto Studio", "/studio", "Kiganto Studio"],
         ["Kiganto AI", "/ai", "Kiganto AI"],
         ["Kiganto Tech", "/tech", "Kiganto Tech"],
@@ -378,7 +378,9 @@ test.describe("the app shell", () => {
             await page.emulateMedia({ colorScheme: scheme });
             await page.goto("/");
             await expect(
-              page.getByRole("heading", { level: 1, name: "Home" }),
+              page
+                .locator("[data-home-page]")
+                .getByRole("heading", { level: 1 }),
             ).toBeVisible();
             const night = expect(page.locator("html"));
             if (scheme === "dark") await night.toHaveClass(/(^|\s)dark(\s|$)/);

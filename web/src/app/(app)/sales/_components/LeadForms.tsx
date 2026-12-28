@@ -24,13 +24,22 @@ import { ActionButton } from "./ActionButton";
 import { RecordForm } from "./RecordForm";
 
 const Notice = createContext<((text: string) => void) | null>(null);
+/** Says it above the list; null outside of one. */
+export const useNotice = () => useContext(Notice);
 
 /**
  * Says what was done with a lead. An assigned lead leaves the queue and takes
  * its forms along, so this is said, and gets the keyboard focus, above the list.
  */
-export function LeadNotices({ children }: { children: ReactNode }) {
-  const [notice, say] = useKeptNotice("leads");
+export function LeadNotices({
+  place: name = "leads",
+  children,
+}: {
+  /** Which list says it, when a page has several. */
+  place?: string;
+  children: ReactNode;
+}) {
+  const [notice, say] = useKeptNotice(name);
   const place = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (notice.text) place.current?.focus();
@@ -41,7 +50,7 @@ export function LeadNotices({ children }: { children: ReactNode }) {
         ref={place}
         role="status"
         tabIndex={-1}
-        data-lead-notice=""
+        data-lead-notice={name}
         className={notice.text ? "text-status-ok text-sm" : "sr-only"}
       >
         {notice.text}

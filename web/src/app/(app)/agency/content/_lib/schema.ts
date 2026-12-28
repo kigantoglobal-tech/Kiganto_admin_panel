@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { UUID } from "@/app/(app)/decisions/_lib/registers";
 import { ENUM_VALUES } from "@/lib/enums";
-import { fromLocalTime, HTTPS_LINK, textToPoints } from "./model";
+import { fromLocalTime, HTTPS_LINK, isDay, textToPoints } from "./model";
 
 /** What each content form sends. An empty field is null: missing stays missing (G-10). */
 const blank = (value: string) => (value.trim() === "" ? null : value.trim());
@@ -51,6 +51,15 @@ export const newPostSchema = z.object({
   format: post.format,
   planned_publish_at: post.planned_publish_at,
   caption: post.caption,
+});
+/** The short form beside the calendar: the day and the time in two fields. */
+export const shortPostSchema = z.object({
+  brand_id: choice("Choose a brand."),
+  title: post.title,
+  format: post.format,
+  social_account_id: optionalChoice,
+  day: z.string().refine(isDay, "Pick a day."),
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Pick a time."),
 });
 export const postSchema = z.object({ id, ...post });
 export const peopleSchema = z.object({

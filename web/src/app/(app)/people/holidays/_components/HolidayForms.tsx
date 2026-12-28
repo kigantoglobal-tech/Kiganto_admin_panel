@@ -48,7 +48,7 @@ export function AddHolidayForm({ from }: { from: string }) {
       aria-label="Add a holiday"
       className="flex max-w-xl flex-col gap-4"
     >
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-4">
         <Field id="holiday-day" label="Day" error={state.fields?.day}>
           <input
             id="holiday-day"
@@ -224,7 +224,10 @@ function ChangeForm({
           className="flex flex-col gap-3"
         >
           {hidden}
-          <div key={filled.round} className="grid gap-4 sm:grid-cols-2">
+          <div
+            key={filled.round}
+            className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-4"
+          >
             <Field id={`day-${row.id}`} label="Day" error={state.fields?.day}>
               <input
                 id={`day-${row.id}`}

@@ -335,7 +335,7 @@ begin
              'category', coalesce(s.name, x.industry), 'account_manager_id', x.account_manager_id, 'account_manager', coalesce(m.display_name, m.full_name),
              'units', coalesce(to_jsonb(u.codes), '[]'),
              'links', (select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'kind', l.kind, 'label', l.label, 'url', l.url) order by l.kind, l.label, l.id), '[]')
-                       from public.brand_links l where l.brand_id = x.id),
+                       from public.brand_links l where l.brand_id = x.id and l.archived_at is null),
              'ads', a.facts,
              'content', case when v_content or x.id = any (v_brands) then jsonb_build_object('planned', coalesce(c.planned, 0), 'published', coalesce(c.published, 0)) end) order by x.pos), '[]'))
     from page x left join public.sectors s on s.id = x.sector_id left join public.people m on m.id = x.account_manager_id

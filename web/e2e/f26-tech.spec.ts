@@ -16,7 +16,7 @@ import {
 // P4-T08, docs/02 F26 AI and Tech, against local Supabase:
 //   the Tech Team Lead files a project, plans a milestone, adds the developer
 //   and asks for the proposal's approval; the Business Head returns it with a
-//   reason, then approves it; the lead marks it sent. The developer files a
+//   reason, then approves it from the list; the lead marks it sent there. The developer files a
 //   defect (due by its severity), fixes it, and files a release and an
 //   incident; the lead closes the defect and names the release. A password in
 //   a text is refused and the form keeps its values. On /projects/[code] the
@@ -355,19 +355,41 @@ test.describe("F26 AI and Tech", () => {
       .selectOption({ label: HEAD.display });
     await ask.getByRole("button", { name: "Send for approval" }).click();
     await expect.poll(projectState).toBe("awaiting_approval|-|true");
-    await head.goto(path);
-    await decide
-      .getByLabel("Decision", { exact: true })
-      .selectOption({ label: "Approve: it can be sent" });
-    await decide.getByRole("button", { name: "Save decision" }).click();
+    // This time from the list: the row says since when it waits and for whom,
+    // and the button opens what is approved.
+    const code = decodeURIComponent(path.split("/").pop() ?? "");
+    const row = (page: Page) =>
+      page.locator(`tr[data-project-code="${code}"]`).filter({ visible: true });
+    await head.goto("/tech");
+    await expect(row(head)).toContainText(`Since today · ${HEAD.display}`);
+    await expect(
+      head.getByRole("group", { name: "Kiganto Tech in numbers" }),
+    ).toContainText("Waiting for approval");
+    await row(head)
+      .getByRole("button", { name: `Approve proposal of ${code}` })
+      .click();
+    const proposal = head.getByRole("dialog", { name: PROJECT });
+    await expect(proposal).toContainText("A small online store.");
+    await expectNoAxeViolations(head, "/tech approving a proposal");
+    await proposal
+      .getByRole("button", { name: "Approve", exact: true })
+      .click();
     await expect
       .poll(projectState)
       .toBe(`awaiting_approval|${HEAD.person}|false`);
+    await expect(row(head)).toContainText("approved, not sent");
     await lead.goto(path);
     await expect(
       lead.getByText(`Approved by ${HEAD.display}`, { exact: false }),
     ).toBeVisible();
-    await lead.getByRole("button", { name: "Mark the proposal sent" }).click();
+    // The step is in the row too; a Team Lead reads no value (docs/04 §6).
+    await lead.goto("/tech");
+    await expect(
+      lead.getByRole("columnheader", { name: "Value", exact: true }),
+    ).toHaveCount(0);
+    await row(lead)
+      .getByRole("button", { name: "Mark the proposal sent" })
+      .click();
     await expect.poll(projectState).toBe(`proposal_sent|${HEAD.person}|false`);
 
     // 4. The developer, the project's owner, files a defect: due by its severity.
@@ -435,7 +457,6 @@ test.describe("F26 AI and Tech", () => {
 
     // 7. The milestone, on the project's own page: the developer owns the project
     // and hands it in; the lead accepts it, the developer is not offered that.
-    const code = decodeURIComponent(path.split("/").pop() ?? "");
     const steps = (page: Page) => form(page, "Move the milestone E2E68 Beta");
     await dev.goto(`/projects/${code}`);
     await steps(dev).getByRole("button", { name: "Hand in" }).click();

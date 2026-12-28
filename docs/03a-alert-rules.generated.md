@@ -2,7 +2,7 @@
 
 # Alert rules
 
-46 rules. Each runs in the database on its schedule, opens one alert per episode (deduplicated), names an owner, escalates on time and clears itself when the condition is gone. Thresholds live in `alert_rules.params` and can be changed by the Founder or Business Head without a release.
+47 rules. Each runs in the database on its schedule, opens one alert per episode (deduplicated), names an owner, escalates on time and clears itself when the condition is gone. Thresholds live in `alert_rules.params` and can be changed by the Founder or Business Head without a release.
 
 | Code | Alert | Raised when | First to | Escalates to | Severity | Runs | Clears when |
 |---|---|---|---|---|---|---|---|
@@ -27,6 +27,7 @@
 | `invoice_not_sent` | Invoice not sent | This month's invoice not sent by the 5th for an active client. | Account Manager | Head of Sales, Business Head | high | 5th 10:00, then daily | Marked sent or synced as sent. |
 | `invoice_unpaid` | Invoice unpaid | Sent invoice past due_on and not paid. | Account Manager | Business Head after 7 days; Founder after 30. | high | Daily 10:00 | Paid or voided. |
 | `renewal_due` | Renewal due | Contract renewal within 30 days and no account review held in the last 60 days. | Account Manager | Head of Sales | medium | Daily 09:00 | Review held or contract renewed. |
+| `client_issue_raised` | New client issue | A client issue is written down, or opened again, and nobody has answered it. | Issue owner, Business Head and Founder | None: when the answer is late, client_issue_sla takes its place. | medium | At once; every 15 min | The client is answered, the issue is cancelled, or the answer is late. |
 | `client_issue_sla` | Client issue past SLA | Client issue not responded by due_at. | Issue owner | Account Manager, then Digital Marketing Head or Operations Head. | high | Every 15 min | Responded. |
 | `brand_health_red` | Brand turned red | Brand health set to red, or amber for 14 days. | Account Manager | Business Head and Founder | high | On change; daily | Health back to green or amber within 14 days. |
 | `ad_spend_cap` | Ad spend near or over cap | Today's spend at 85% (medium) or 100% (high) of daily_cap. | Ads owner | Digital Marketing Head at 100%. | medium; high at 100% | Hourly | Next day, or cap raised. |
@@ -35,7 +36,7 @@
 | `ad_account_disconnected` | Ad account disconnected | connection_status is token_expired, access_removed, payment_issue or disconnected. | Ads owner and Portal Admin | Digital Marketing Head | high | On sync | Status back to connected. |
 | `creative_fatigue` | Creative fatigued | Frequency above 3.5 in 7 days and CTR down more than 30% week on week. | Ads owner | Performance Ads Team Lead. Studio gets the replacement brief as a handoff. | low | Daily 08:00 | Ad paused or replaced. |
 | `tracking_check_due` | Tracking check due | An account with a priority campaign that is running has had no tracking check for 7 days. | Ads owner | Performance Ads Team Lead | medium | Daily 08:00 | A tracking check is recorded, or no priority campaign is running. |
-| `integration_stale` | Data out of date | Hourly sources older than 3 hours, daily sources older than 30 hours. | Portal Admin | Digital Marketing Head for ads data. | high | Every 15 min | A successful sync. |
+| `integration_stale` | Data out of date | Hourly sources older than 3 hours, daily sources older than 30 hours. Also when email stops: its service refuses us, the plan's daily limit is used up, or a colleague's address does not take email. | Portal Admin | Digital Marketing Head for ads data. | high | Every 15 min | A successful sync. |
 | `posts_behind_plan` | Posts behind plan | Per account and month: posts that went out below those planned until yesterday by 2 or more. Planned: the calendar, or the monthly plan since the account was entered if that is higher. The month before counts for 7 more days. | Social owner | Social Team Lead after 1 day; Digital Marketing Head after 3. | medium | Daily 10:00 | Back on plan. |
 | `qc_skipped` | Published without QC | A post is live, scheduled or published without a passed QC. | Social Team Lead | Digital Marketing Head after 1 day | high | On change | QC recorded after the fact with a reason. |
 | `client_report_not_sent` | Client report not sent | Daily report not sent 15 minutes after due_at, or monthly report past due. | Account Manager | Digital Marketing Head | high | Every 15 min | Sent. |

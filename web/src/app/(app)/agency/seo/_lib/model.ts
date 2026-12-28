@@ -1,3 +1,4 @@
+import type { ChipLink } from "@/components/data/LinkChips";
 import type { AppRole, EnumValue } from "@/lib/enums";
 import { formatDate } from "@/lib/format";
 
@@ -70,6 +71,17 @@ export function change(
   return now > before === (better === "higher") ? "better" : "worse";
 }
 
+/** The change in whole percent, with its sign; null: nothing to compare with, or it was 0. */
+export function percentText(
+  now: number | null,
+  before: number | null,
+): string | null {
+  if (now === null || before === null || before === 0 || now === before)
+    return null;
+  const percent = Math.round(((now - before) / before) * 100);
+  return `${percent > 0 ? "+" : percent < 0 ? "\u2212" : ""}${Math.abs(percent)}%`;
+}
+
 const whole = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
 const oneDecimal = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 1 });
 export const countText = (n: number): string => whole.format(n);
@@ -105,6 +117,37 @@ export const SOURCE_TEXT: Readonly<Record<SourceState, string>> = {
   failing: "The last read failed",
   read: "Connected",
 };
+
+/**
+ * Where Search Console and Google Analytics open for one website. The property entered on the website is exact, so it
+ * goes first; without one, what is saved among the brand's links, which can be about another website of the brand.
+ */
+export function toolLinks(site: {
+  id: string;
+  gsc_property: string | null;
+  ga4_property_id: string | null;
+  links: readonly ChipLink[];
+}): ChipLink[] {
+  const built = (kind: ChipLink["kind"], url: string): ChipLink[] => [
+    { id: `${site.id}:${kind}`, kind, url },
+  ];
+  const saved = (kind: ChipLink["kind"]) =>
+    site.links.filter((link) => link.kind === kind);
+  return [
+    ...(site.gsc_property
+      ? built(
+          "search_console",
+          `https://search.google.com/search-console?resource_id=${encodeURIComponent(site.gsc_property)}`,
+        )
+      : saved("search_console")),
+    ...(site.ga4_property_id
+      ? built(
+          "google_analytics",
+          `https://analytics.google.com/analytics/web/#/p${encodeURIComponent(site.ga4_property_id)}/reports`,
+        )
+      : saved("google_analytics")),
+  ];
+}
 
 // ---------------------------------------------------------------- keywords
 
@@ -235,6 +278,12 @@ export const isOverdue = (
   today: string,
 ): boolean =>
   isOpen(issue.status) && issue.due_on !== null && issue.due_on < today;
+
+/** A day so many days later, or earlier. */
+export const addDays = (day: string, n: number): string =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
 
 /** "2026-12-01" as "Dec 2026". */
 export const monthText = (day: string): string =>

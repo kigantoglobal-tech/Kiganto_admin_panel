@@ -142,12 +142,12 @@ export async function loadFollowUpTasks(
  * Where each decision's remarks live: the remark it was raised from (the
  * promoted_decision line public.promote_thread writes, read through RLS, so
  * only remarks the person reads count), else its brand, else the page only
- * the Founder and the Business Head read, anchored to the decision.
- * TODO(Q-xx): a decisions page key for remarks (threads.pages()) would let
- * the raiser of a decision with no brand and no source remark join in.
+ * the Founder and the Business Head read, anchored to the decision. Not the
+ * page "decisions": five more roles read that one, and each of them sees only
+ * some of the decisions.
  */
 export async function loadDecisionRemarkKeys(
-  rows: readonly DecisionRow[],
+  rows: readonly Pick<DecisionRow, "id" | "brand">[],
 ): Promise<Map<string, RemarkKey>> {
   await requireMe();
   const keys = new Map<string, RemarkKey>();

@@ -2,6 +2,12 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { meFor } from "@/components/layout/testing";
 import type { StudioItem } from "./_lib/data";
+import {
+  type ReadyItem,
+  type Replacement,
+  type StudioLine,
+  studioPackages,
+} from "./_lib/overview";
 import CategoriesPage from "./categories/page";
 import NewPage from "./new/page";
 import StudioPage from "./page";
@@ -19,6 +25,10 @@ const data = vi.hoisted(() => ({
   loadSowLines: vi.fn(),
   loadCategories: vi.fn(),
   loadReviewers: vi.fn(),
+  loadStudioMonth: vi.fn(),
+  loadReplacements: vi.fn(),
+  loadReplacementDays: vi.fn(),
+  loadReadyItems: vi.fn(),
   canFile: vi.fn(),
   editsCategories: vi.fn(),
 }));
@@ -38,20 +48,22 @@ vi.mock("./actions", () => ({
   handOver: vi.fn(),
   addCategory: vi.fn(),
   saveCategory: vi.fn(),
+  acceptReplacement: vi.fn(),
+  deliverReplacement: vi.fn(),
 }));
 vi.mock("@/app/(app)/tasks/_shared/alert-badges", () => ({
   loadAlertBadges: async () => new Map(),
 }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
 }));
 vi.mock("@/components/threads/ThreadBadge", () => ({
   ThreadBadge: ({ label }: { label: string }) => (
     <button type="button" aria-label={`Remarks on ${label}`} />
   ),
 }));
-vi.mock("@/components/threads/PageRemarksBar", () => ({
-  PageRemarksBar: ({ pageKey }: { pageKey: string }) => (
+vi.mock("@/components/layout/PageBar", () => ({
+  PageBar: ({ pageKey }: { pageKey: string }) => (
     <button type="button">Remarks on this page: {pageKey}</button>
   ),
 }));
@@ -110,11 +122,19 @@ beforeEach(() => {
   data.loadSowLines.mockResolvedValue([]);
   data.loadReviewers.mockResolvedValue([]);
   data.canFile.mockResolvedValue(false);
+  data.loadStudioMonth.mockResolvedValue({ lines: [], packages: [] });
+  data.loadReplacements.mockResolvedValue([]);
+  data.loadReplacementDays.mockResolvedValue(5);
+  data.loadReadyItems.mockResolvedValue([]);
 });
 afterEach(cleanup);
 
 const board = async (params: Record<string, string> = {}) =>
-  render(await StudioPage({ searchParams: Promise.resolve(params) }));
+  render(
+    await StudioPage({
+      searchParams: Promise.resolve({ tab: "board", ...params }),
+    }),
+  );
 const page = async (item: Partial<StudioItem> = {}) => {
   data.loadItem.mockResolvedValue({ ...ITEM, ...item });
   render(await ItemPage({ params: Promise.resolve({ id: ID }) }));
@@ -176,7 +196,7 @@ describe("/studio", () => {
     });
     expect(screen.getByLabelText("Brand")).toHaveValue(BRAND);
     expect(screen.getByLabelText("Stage")).toHaveValue("cancelled");
-    expect(screen.getByLabelText("Late only")).toBeChecked();
+    expect(screen.getByLabelText("Delivery")).toHaveValue("1");
     expect(
       screen.getByRole("heading", { name: "No items match these filters" }),
     ).toBeInTheDocument();
@@ -194,6 +214,149 @@ describe("/studio", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "The board could not be loaded",
     );
+  });
+});
+
+const LINE: StudioLine = {
+  id: "m1",
+  brand_id: BRAND,
+  brand_slug: "demo-foods",
+  brand_name: "Demo Foods",
+  service_code: "video_production",
+  service: "Video production",
+  deliverable: "Reels",
+  unit: "videos",
+  planned_qty: 8,
+  total_qty: 3,
+  behind: false,
+  replaced: false,
+};
+const REQUEST: Replacement = {
+  handoff_id: "h1",
+  status: "accepted",
+  asked_at: "2020-01-01T06:00:00Z",
+  due_on: "2020-01-08",
+  asked_by: "Vikram S.",
+  from_department: "Performance ads",
+  brand_id: BRAND,
+  brand_name: "Demo Foods",
+  ad_name: "Winter sale 1",
+  format: null,
+  platform: "meta",
+  may: true,
+};
+
+describe("/studio, the overview", () => {
+  const overview = async (params: Record<string, string> = {}) =>
+    render(await StudioPage({ searchParams: Promise.resolve(params) }));
+  const current = () =>
+    within(screen.getByRole("navigation", { name: "Studio views" }))
+      .getAllByRole("link")
+      .find((a) => a.getAttribute("aria-current") === "page")?.textContent;
+
+  it("comes first; a filter in the address opens the board", async () => {
+    requireMe.mockResolvedValue(meFor("team_lead", "studio"));
+    data.loadBoard.mockResolvedValue([]);
+    await overview();
+    expect(current()).toBe("Overview");
+    expect(data.loadBoard).not.toHaveBeenCalled();
+    cleanup();
+    await overview({ brand: BRAND });
+    expect(current()).toBe("Production board");
+    expect(data.loadStudioMonth).toHaveBeenCalledTimes(1);
+    cleanup();
+    await overview({ stage: "nonsense" });
+    expect(current()).toBe("Overview");
+  });
+
+  it("shows output, packages and what is not taken, and says what is missing", async () => {
+    requireMe.mockResolvedValue(meFor("account_manager"));
+    const lines = [
+      LINE,
+      { ...LINE, id: "m2", deliverable: "Films", total_qty: null },
+    ];
+    data.loadStudioMonth.mockResolvedValue({
+      lines,
+      packages: studioPackages(
+        lines,
+        [
+          { code: "video_production", name: "Video production" },
+          { code: "photography", name: "Photography" },
+        ],
+        [],
+      ),
+    });
+    await overview();
+    const output = screen.getByRole("list", {
+      name: "Output this month by service",
+    });
+    expect(output).toHaveTextContent("3/16");
+    expect(output).toHaveTextContent("1 line not counted yet");
+    const card = screen.getByRole("list", {
+      name: "Studio package of Demo Foods",
+    });
+    expect(card).toHaveTextContent("3/8");
+    expect(card).toHaveTextContent("Not counted yet, plan 8");
+    expect(screen.getByText("Not taken: Photography")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /\+1/ })).toBeNull();
+  });
+
+  it("shows the agreed working days from the settings, and none when they are not set", async () => {
+    requireMe.mockResolvedValue(meFor("founder"));
+    await overview();
+    expect(screen.getByText(/within 5 working days/)).toBeInTheDocument();
+    cleanup();
+    data.loadReplacementDays.mockResolvedValue(null);
+    await overview();
+    expect(screen.queryByText(/working days/)).toBeNull();
+  });
+
+  it("offers the next step of a request only to who may take it, and closes it only with an item", async () => {
+    requireMe.mockResolvedValue(meFor("team_lead", "studio"));
+    const buttons = async (
+      row: Partial<Replacement>,
+      items: ReadyItem[] | null = [],
+    ) => {
+      cleanup();
+      data.loadReplacements.mockResolvedValue([{ ...REQUEST, ...row }]);
+      data.loadReadyItems.mockResolvedValue(items);
+      await overview();
+      return screen
+        .queryAllByRole("form")
+        .map((f) => f.getAttribute("aria-label"));
+    };
+    const ready = {
+      id: ID,
+      title: "New ad",
+      brand_id: BRAND,
+      delivered_on: "2020-01-07",
+    };
+    expect(await buttons({ status: "requested" })).toEqual([
+      "Accept the request for Winter sale 1",
+    ]);
+    expect(screen.getByText(/^Needed by .*, late$/)).toBeInTheDocument();
+    expect(await buttons({ status: "requested", may: false })).toEqual([]);
+    expect(await buttons({ may: false }, [ready])).toEqual([]);
+    expect(await buttons({})).toEqual([]);
+    expect(
+      screen.getByText(/No finished item of this brand yet/),
+    ).toBeInTheDocument();
+    expect(await buttons({}, [{ ...ready, brand_id: "other" }])).toEqual([]);
+    expect(await buttons({}, null)).toEqual([]);
+    expect(screen.getByRole("alert")).toHaveTextContent("could not be loaded");
+    await buttons({}, [ready]);
+    expect(screen.getByLabelText("The new ad")).toHaveTextContent("New ad");
+    await buttons({ may: null });
+    expect(screen.getByText(/could not be checked/)).toBeInTheDocument();
+  });
+
+  it("does not take a failed read for nothing", async () => {
+    requireMe.mockResolvedValue(meFor("business_head"));
+    data.loadStudioMonth.mockResolvedValue(null);
+    data.loadReplacements.mockResolvedValue(null);
+    await overview();
+    expect(screen.getAllByRole("alert").length).toBeGreaterThanOrEqual(3);
+    expect(screen.queryByText(/No open request/)).toBeNull();
   });
 });
 
@@ -434,13 +597,14 @@ describe("/studio/new and /studio/categories", () => {
   it("offers only the categories in use, and refuses roles that file none", async () => {
     requireMe.mockResolvedValue(meFor("team_lead", "studio"));
     data.canFile.mockResolvedValue(true);
-    render(await NewPage());
+    render(await NewPage({ searchParams: Promise.resolve({ brand: BRAND }) }));
     expect(screen.getByRole("option", { name: "Reels" })).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "Old films" })).toBeNull();
+    expect(screen.getByLabelText("Brand")).toHaveValue(BRAND);
     cleanup();
     requireMe.mockResolvedValue(meFor("account_manager"));
     data.canFile.mockResolvedValue(false);
-    render(await NewPage());
+    render(await NewPage({ searchParams: Promise.resolve({ brand: BRAND }) }));
     expect(screen.queryByRole("form")).toBeNull();
   });
 

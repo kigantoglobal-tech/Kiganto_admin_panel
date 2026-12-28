@@ -8,6 +8,9 @@ import { doc, documented, indiaTime, migrations, missing, scheduled, starts, unn
 
 const jobs = scheduled(migrations());
 const rows = documented(doc());
+// Hosted Supabase stops a statement after 2 minutes, and pg_cron starts no other job while one of several statements
+// says something (20261228081000_52_job_time_limit).
+const LIMIT = "set client_min_messages = error; set statement_timeout = '15min'; ";
 
 test("the table and the migrations were read", () => {
   assert.ok(rows.length >= 20, `${rows.length} rows in docs/02`);
@@ -36,8 +39,28 @@ test("a job that runs once a day runs at the time the page gives", () => {
 test("recurring work has its job, under the name the runbook uses", () => {
   assert.deepEqual(
     jobs.filter((job) => job.command.includes("tasks.create_recurring")),
-    [{ name: "kiganto-tasks-recurring", cron: "45 18 * * *", command: "select tasks.create_recurring()" }],
+    [{ name: "kiganto-tasks-recurring", cron: "45 18 * * *", command: `${LIMIT}select tasks.create_recurring()` }],
   );
+});
+
+test("a job that works in the database sets its own time limit first", () => {
+  // The others only call an edge function; a sync job's command is the name of its function here.
+  const inDatabase = jobs.filter((job) => job.command.includes(" ") && !job.command.includes("call_edge_function("));
+  assert.ok(inDatabase.length >= 20, `${inDatabase.length} jobs`);
+  assert.deepEqual(inDatabase.filter((job) => !job.command.startsWith(`${LIMIT}select `)).map((job) => job.name), []);
+});
+
+test("an edit of a function where it stands counts", () => {
+  const fn = `create function private.schedule_a() returns void language plpgsql as $$\nperform cron.schedule('kiganto-a', '0 1 * * *', $j$select a('x')$j$);\n$$;\nselect private.schedule_a();`;
+  const of = (edit) => scheduled([fn, `${edit}\nselect private.schedule_a();`]).map((job) => `${job.cron} ${job.command}`);
+  const call = "perform pg_temp.patch('private.schedule_a()', '$j$select a(''x'')$j$', '$j$select b(''y'')$j$');";
+  assert.deepEqual(of(`do $do$ begin ${call} end $do$;`), ["0 1 * * * select b('y')"]);
+  assert.deepEqual(of(`do $do$ begin -- ${call}\n end $do$;`), ["0 1 * * * select a('x')"]);
+  assert.deepEqual(of(call.replace("schedule_a", "schedule_b")), ["0 1 * * * select a('x')"]);
+  // As 20261226211000 writes it: the function named once, then rows of old and new.
+  const rows = "v text := pg_get_functiondef('private.schedule_a()'::regprocedure); for o, n in values ('''0 1 * * *'',', '''5 2 * * *'','), ('b', 'c') loop";
+  assert.deepEqual(of(rows), ["5 2 * * * select a('x')"]);
+  assert.equal(jobs.find((job) => job.name === "kiganto-daily-update-reminder")?.cron, "*/15 * * * *");
 });
 
 test("a schedule in a comment, in a replaced function or in one that nobody calls does not count", () => {

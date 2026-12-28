@@ -77,7 +77,7 @@
 | `alert_state` | open, acknowledged, snoozed, resolved, auto_resolved |  |
 | `access_status` | pending, approved, declined, expired, revoked, withdrawn |  |
 | `scope_type` | unit, department, brand, project |  |
-| `provider` | meta, google_ads, ga4, search_console, google_calendar, google_drive, google_sheets, gmail, whatsapp, youtube, linkedin, kiganto_crm, finance_invoice, resend, web_push |  |
+| `provider` | meta, google_ads, ga4, search_console, google_calendar, google_drive, google_sheets, gmail, whatsapp, youtube, linkedin, kiganto_crm, finance_invoice, resend, web_push, brevo |  |
 | `run_status` | running, ok, partial, failed |  |
 | `delivery_state` | waiting, sending, sent, skipped, failed, provider_off | One channel of one notification (dispatch, P1-T12). Empty until dispatch decides; waiting = a retry is due at *_next_at; provider_off = it was due while that channel had no live provider, so it was never sent and never will be. |
 | `import_status` | validating, ready, applied, failed, cancelled |  |
@@ -1843,7 +1843,7 @@ Each contact a client report goes to, per channel, and what became of it. No add
 | `next_at` | timestamptz |  | System (computed or set automatically) | Earliest next look, or until when the run that is sending holds it |
 | `address_key` | text |  | System (computed or set automatically) | SHA-256 of the address or number it goes to, so that one address gets a report once |
 | `detail` | text |  | System (computed or set automatically) | Why it was skipped or failed; a short code, never personal data |
-| `provider` | text |  | System (computed or set automatically) | The service that took it: gmail, resend or whatsapp_cloud |
+| `provider` | text |  | System (computed or set automatically) | The service that took it: brevo, gmail, resend or whatsapp_cloud |
 | `message_key` | text |  | System (computed or set automatically) | SHA-256 of WhatsApp's message id (the id itself holds the number), to match its delivery status |
 | `sent_at` | timestamptz |  | System (computed or set automatically) | Handed to the service |
 | `delivered_at` | timestamptz |  | System (computed or set automatically) | WhatsApp says it arrived |

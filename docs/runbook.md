@@ -202,7 +202,9 @@ Speed matters more than order. IT does this; HR or the Business Head says so.
 | Supabase **secret** key (`sb_secret_`)                         | **Project Settings**, **API Keys**: make a new one, then delete the old one                  | nowhere: only Supabase's own functions use it. Deploy once, so that they take the new one                                            |
 | `CRON_SECRET`                                                  | make a new value (docs/12 part 5)                                                            | function secret `CRON_SECRET` **and** Vault `kiganto_cron_secret`, right after each other                                            |
 | Google sign-in client secret                                   | Google Cloud, **Clients**, `Kiganto OS production`, **Add secret**, later delete the old one | Supabase, **Google** provider                                                                                                        |
-| Gmail refresh token                                            | the mailbox's Google account, **Security**, third-party access: remove `Kiganto OS mail`     | make a new one (docs/12 part 11)                                                                                                     |
+| `BREVO_API_KEY`                                                | Brevo, **Settings**, **SMTP & API**, **API keys**: make a new one, then delete the old one   | function secret                                                                                                                      |
+| `BREVO_WEBHOOK_SECRET`                                         | make a new value (docs/12 part 5)                                                            | function secret **and** the token of the webhook at Brevo, right after each other                                                    |
+| Gmail refresh token (only if Gmail is used)                    | the mailbox's Google account, **Security**, third-party access: remove `Kiganto OS mail`     | make a new one (docs/12 part 11)                                                                                                     |
 | `GMAIL_CLIENT_SECRET`                                          | Google Cloud, **Clients**, `Kiganto OS mail`                                                 | function secret, and make a new refresh token                                                                                        |
 | `GOOGLE_CALENDAR_SA_KEY` or another Google service account key | Google Cloud, **IAM and admin**, **Service accounts**, **Keys**: delete, make a new one      | function secret, or Vault `integ_...`                                                                                                |
 | Meta, YouTube, LinkedIn, WhatsApp token                        | in that provider's console                                                                   | Vault, the same `integ_...` name                                                                                                     |
@@ -247,12 +249,38 @@ end $$;
 
 If it says the jobs run only on staging or production, the environment mark is missing. Look: `select name from kiganto_environment.mark;` In production the answer must be `production`. No row: write it as in docs/12 part 2, line 3, then run the block again. A wrong word: tell the coordinator before you touch anything, because on production nobody ever changes this row.
 
+**A job that was cut off.** A job may run for 15 minutes; then the database stops it. It keeps nothing of that run, and the next run starts from the beginning. This shows the ones of the last week, and what still runs or never ended:
+
+```sql
+select j.jobname, d.start_time at time zone 'Asia/Kolkata' as started, d.status,
+       extract(epoch from coalesce(d.end_time, now()) - d.start_time)::int as seconds, d.return_message
+from cron.job_run_details d join cron.job j using (jobid)
+where d.start_time > now() - interval '7 days'
+  and (d.return_message ~* 'statement timeout|server restarted|job canceled' or (d.status = 'running' and d.start_time < now() - interval '1 minute'))
+order by d.start_time desc limit 50;
+```
+
+- `canceling statement due to statement timeout` after about 900 seconds: it needed more than its 15 minutes. After about 120 seconds: its command has lost its own limit, and the 2 minutes Supabase gives everybody counted. Look with `select jobname, command from cron.job;` for `set statement_timeout = '15min'` (only jobs that call an edge function have none), and put every job back with the block under Repair.
+- `server restarted`: the database was started again in the middle of it. `job canceled`: somebody turned the job off while it ran. Nothing to repair; run it by hand if the list below says so.
+- `running` is normal up to 15 minutes.
+- For the KPIs: `select day, finished_at from kpi.runs order by started_at desc limit 3;` A night without a row was cut off or did not start.
+- Twice in a week, or more than 10 minutes (`seconds`): tell the coordinator before it stops being enough.
+
+**Running a long job by hand.** The SQL Editor stops after 60 seconds, so let the database start it: this runs one job in 2 minutes from now. When it is through, the block under Repair puts its usual time back (forgotten: it goes on running once a day at that minute).
+
+```sql
+select cron.alter_job(jobid, schedule := to_char(now() at time zone 'UTC' + interval '2 minutes', 'FMMI FMHH24 * * *'))
+from cron.job where jobname = 'kiganto-kpi-compute';
+```
+
 **What runs when, and what to do when one failed.** "Catches up" means: the next run does what was missed, so usually nothing is to do. "By hand" is safe to repeat.
 
 | Job (`kiganto-...`)                                                                                   | India time                                | If it failed                                                                                                                                                                                                               |
 | ----------------------------------------------------------------------------------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `dispatch`                                                                                            | every minute                              | emails and phone messages wait up to 24 hours, then are dropped: Emails or phone notifications do not arrive                                                                                                               |
 | `digest`                                                                                              | every 15 minutes, sends at 9:00           | a morning without a digest; it is not sent later in the day than about noon                                                                                                                                                |
+| `live` | every 5 seconds | alerts come with the regular runs, at most 15 minutes, an hour or a day later; open pages say Live but show changes only when loaded again. Look: `select ticked_at from private.live_state;` and `select * from private.live_rules where marked_at is not null;` |
+| `job-history` | 4:20 | catches up. It deletes for good: the history of jobs, never a business record |
 | `alerts-15m`, `alerts-hourly`                                                                         | every 15 minutes; every hour              | catches up                                                                                                                                                                                                                 |
 | `alerts-daily`                                                                                        | 8:00, 9:00, 10:00                         | catches up at the next of the three; by hand `select alerts.run('daily');`                                                                                                                                                 |
 | `daily-update-reminder`                                                                               | every 15 minutes, all day                 | it reminds only between the reminder time and the cut-off (**Settings**: 12:30 and 18:30), once a day for each person; by email whoever never signed in, on their first five working days. Missed: that day has no reminder                                                                                     |
@@ -263,7 +291,7 @@ If it says the jobs run only on staging or production, the environment mark is m
 | `tasks-due-soon`                                                                                      | every 15 minutes                          | catches up. What is past its due time by then has the alert "Task overdue"                                                                                                                                                        |
 | `contracts-end`                                                                                       | 0:05                                      | a contract whose last day is over still says "active", so its fee still counts. By hand `select private.end_due_contracts();`. A warning "contract ... was not ended" names one that is stuck: the coordinator             |
 | `deliverables-open-month`                                                                             | 0:30                                      | on the 1st **This month** stays empty. Catches up the next night; by hand `select deliverables.open_month();`                                                                                                              |
-| `kpi-compute`                                                                                         | 1:00                                      | yesterday's numbers are missing; the pages say so. By hand `select kpi.compute_all();`, a few minutes. One KPI that fails does not stop the others: `select day, failures from kpi.runs order by started_at desc limit 3;` |
+| `kpi-compute`                                                                                         | 1:00                                      | yesterday's numbers are missing; the pages say so. By hand: Running a long job by hand, above; `select kpi.compute_all();` alone takes a few minutes. One KPI that fails does not stop the others: `select day, failures from kpi.runs order by started_at desc limit 3;` |
 | `kpi-late-ads`                                                                                        | 1:15                                      | ads KPIs of an earlier period miss late sales. By hand `select kpi.delivery_late_ads();`                                                                                                                                   |
 | the nightly syncs (`meta-...`, `google_ads-...`, `gsc-...`, `ga4-...`, `youtube-...`, `linkedin-...`) | between 1:30 and 9:30, each several times | the next run goes on where it stopped: Data is out of date                                                                                                                                                                 |
 | `hiring-retention`                                                                                    | 2:45                                      | catches up                                                                                                                                                                                                                 |
@@ -326,8 +354,20 @@ The bell in the panel always works; only the messages outside are missing.
    | `failed`                         | the reason stands beside it                                                                 |
    | everything "not due yet" and old | the job `kiganto-dispatch` does not run: Background jobs                                    |
 
-2. `token_invalid_grant`: somebody changed the password of the sending mailbox, or took the access away. Make a new refresh token (docs/12 part 11, 1) and replace `GMAIL_REFRESH_TOKEN`.
-3. Google says the daily limit is reached: wait until tomorrow, and tell the coordinator.
+2. The reason beside `failed` or `not due yet`. Line numbers are those of docs/12, part 11, 1. The Portal Admin has an alert for all but the last one.
+
+   | Reason                              | Means                                                             | Do                                                                                                                                                     |
+   | ----------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+   | `ip_refused`                        | Brevo blocks the address our server calls from                    | Brevo, **Settings**, **Security**, **Authorized IPs**: **Deactivate blocking** for API keys (line 7)                                                    |
+   | `key_refused`                       | the key is wrong, deleted or past its end date                    | make a new key, replace `BREVO_API_KEY` (line 9)                                                                                                       |
+   | `sender_refused`                    | the sender or the domain is not confirmed any more                | Brevo, **Senders, domains, IPs**: both must be green. `EMAIL_FROM` must be exactly that sender (lines 5 and 6)                                          |
+   | `account_refused`                   | Brevo does not let the account send                               | sign in at Brevo, read its message, answer it                                                                                                          |
+   | `daily_limit`                       | the plan's emails of the last 24 hours are used up                | nothing: they go out by themselves, critical ones first. Often? A bigger plan, and its number in `EMAIL_DAILY_LIMIT` (line 11)                          |
+   | `bounced`, `bad_address`, `blocked` | this one address does not take email                              | correct the work address (**People**), or make the mailbox. `blocked` stays: at Brevo, **Transactional**, blocked contacts, unblock the address, once it is right |
+   | `token_invalid_grant`               | only with Gmail: the password of the sending mailbox was changed  | a new refresh token, replace `GMAIL_REFRESH_TOKEN` (docs/12 part 11, Other ways)                                                                       |
+   | `http_429`, `http_5..`, `timeout`   | Brevo was busy or away                                            | look at [status.brevo.com](https://status.brevo.com). The panel tried four times                                                                       |
+
+3. Everything says `sent`, but nobody gets anything: look at Brevo, **Transactional**, **Logs**, for one address. It says what became of the email.
 4. One phone only: **Settings**, **Devices**: turn push off and on again on that device. On an iPhone the panel must first be put on the home screen (share button, **Add to Home Screen**).
 5. After a repair, ask somebody for a test remark. Tell people that messages of the outage are in the panel, in the bell and the **Inbox**, but were not sent.
 
@@ -360,6 +400,9 @@ The daily report goes out by itself at the time in **Settings** (10:30 in the mo
    | it waits for numbers                              | the ad account was not read to the end of the day yet: Data is out of date. It goes out by itself when they are there, until 9:00 pm. After that this day's report is not sent any more |
    | Sending is switched off                           | `LIVE_CALLS` or the email keys: Emails or phone notifications do not arrive                                                                                                             |
    | No answer came, so it may or may not have arrived | ask the client. The panel does not repeat it by itself, so that nobody gets it twice                                                                                                    |
+   | The email came back                               | correct the address on the brand; then **Send to those who do not have it**                                                                                                             |
+   | Waits: today's emails are used up                 | nothing, or a bigger plan at Brevo: Emails or phone notifications do not arrive                                                                                                         |
+   | The email service refused our key, server, sender | Emails or phone notifications do not arrive; then **Send to those who do not have it**                                                                                                  |
    | The service did not take it                       | look at the address; then **Send to those who do not have it**                                                                                                                          |
 
 2. **A wrong report went out:** monthly: **Correct this report**, change the text, approve and send; it arrives marked as corrected. Daily: write to the client yourself.

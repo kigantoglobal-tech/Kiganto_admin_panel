@@ -82,7 +82,6 @@ const NAMES: Readonly<Record<string, string>> = {
   "/tech": "aitech",
   "/kpis": "perf",
   "/admin/people-roles": "access",
-  "/admin/role-profiles": "roles",
 };
 const nameOf = (path: string) =>
   NAMES[path] ??
@@ -204,6 +203,14 @@ async function signIn(page: Page, key: string) {
     .getByRole("button", { name: "Sign in with a test account" })
     .click();
   await expect(page).toHaveURL((url) => url.pathname === "/");
+  await settled(page);
+  // The first sign-in writes the list of first steps. These people have worked
+  // here for long, so it is done and gone from their home.
+  localSql(
+    `update public.person_setup_steps s set done_at = now() - interval '20 days'
+     from public.people p where p.id = s.person_id and p.work_email = :'email' and s.done_at is null;`,
+    { email: email(key) },
+  );
 }
 
 /** The parts that load on their own are there, and nothing moves any more. */
@@ -332,16 +339,20 @@ async function deeper(page: Page, folder: string, menu: readonly string[]) {
       await visit(page, BRAND);
       await shot(page, folder, "brand-1440");
       if (!["founder", "account-manager"].includes(folder)) return;
-      const tabs = await page
-        .locator('main a[href*="tab="]')
-        .evaluateAll((all) => [
-          ...new Set(
+      const tabs = new Set<string>();
+      // The parts of a tab show under it only.
+      for (const from of ["overview", "scope", "history"]) {
+        await visit(page, `${BRAND}?tab=${from}`);
+        const found = await page
+          .locator('main nav a[href*="tab="]')
+          .evaluateAll((all) =>
             all
               .map((a) => a.getAttribute("href") ?? "")
               .filter((h) => /^(\/brands\/[a-z-]+)?\?tab=[a-z]+$/.test(h))
               .map((h) => h.split("tab=")[1] ?? ""),
-          ),
-        ]);
+          );
+        for (const tab of found) tabs.add(tab);
+      }
       for (const tab of tabs)
         await page1440(page, folder, `${BRAND}?tab=${tab}`, `brand-${tab}`);
     });
@@ -363,11 +374,7 @@ async function deeper(page: Page, folder: string, menu: readonly string[]) {
   for (const [from, name, selector] of [
     [tasks, "task-open", 'main a[href^="/tasks/KG-"]'],
     ["/sales", "deal-open", 'main a[href^="/sales/OPP-"]'],
-    [
-      "/agency/ads",
-      "ads-brand",
-      'main a[href^="/agency/ads/"]:not([href*="/new"])',
-    ],
+    ["/agency/ads", "ads-brand", '#ads-brand a[href^="/agency/ads/"]'],
     ["/hiring", "role-open", 'main a[href^="/hiring/"]:not([href*="/new"])'],
     [
       "/projects",
@@ -385,12 +392,7 @@ async function deeper(page: Page, folder: string, menu: readonly string[]) {
   }
   if (menu.includes("/agency/ads"))
     for (const platform of ["meta", "google"])
-      await page1440(
-        page,
-        folder,
-        `/agency/ads?platform=${platform}`,
-        platform,
-      );
+      await page1440(page, folder, `/agency/ads/${platform}`, platform);
   if (["founder", "business-head", "hr"].includes(folder)) {
     await page1440(page, folder, "/people?tab=joiners", "joiners");
     await attempt(folder, "new-joiner-1440", async () => {
@@ -435,7 +437,6 @@ test.describe("pictures of the panel", () => {
       const before = missing.length;
       const page = await open(browser, "1440");
       await signIn(page, key);
-      await settled(page);
       const menu = await menuOf(page);
       console.log(`look: ${folder}: ${menu.join(" ")}`);
       expect(menu.length).toBeGreaterThan(2);
@@ -474,7 +475,6 @@ test.describe("pictures of the panel", () => {
       const before = missing.length;
       const page = await open(browser, "1440");
       await signIn(page, key);
-      await settled(page);
       for (const path of (await menuOf(page)).filter(
         (p) => p === "/" || p.endsWith(`/${own}`),
       ))

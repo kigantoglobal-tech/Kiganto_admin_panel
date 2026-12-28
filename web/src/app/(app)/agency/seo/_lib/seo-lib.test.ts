@@ -6,11 +6,13 @@ import {
   isOverdue,
   keywordMatches,
   noPosition,
+  percentText,
   type Numbers,
   seoAccess,
   sortKeywords,
   sortSites,
   sourceState,
+  toolLinks,
 } from "./model";
 import {
   issueSchema,
@@ -32,6 +34,43 @@ describe("who opens SEO (docs/04 §3)", () => {
       "sales_ops",
       "talent",
     ]);
+  });
+});
+
+describe("the change in percent", () => {
+  it("has its sign, and is not there when there is nothing to divide by", () => {
+    expect(percentText(117, 100)).toBe("+17%");
+    expect(percentText(125_000, 150_000)).toBe("\u221217%");
+    expect(percentText(5, 5)).toBeNull();
+    expect(percentText(5, 0)).toBeNull();
+    expect(percentText(5, null)).toBeNull();
+    expect(percentText(null, 5)).toBeNull();
+  });
+});
+
+describe("where the tools open", () => {
+  const saved = (kind: "search_console" | "google_analytics") => ({
+    id: kind,
+    kind,
+    url: `https://saved.test/${kind}`,
+  });
+  const links = [saved("search_console"), saved("google_analytics")];
+
+  it("is the website's own property, then the brand's saved link, then nowhere", () => {
+    const site = { id: ID, links };
+    expect(
+      toolLinks({
+        ...site,
+        gsc_property: "https://www.example.com/",
+        ga4_property_id: "123456789",
+      }).map((l) => l.url),
+    ).toEqual([
+      "https://search.google.com/search-console?resource_id=https%3A%2F%2Fwww.example.com%2F",
+      "https://analytics.google.com/analytics/web/#/p123456789/reports",
+    ]);
+    const without = { ...site, gsc_property: null, ga4_property_id: null };
+    expect(toolLinks(without)).toEqual(links);
+    expect(toolLinks({ ...without, links: [] })).toEqual([]);
   });
 });
 

@@ -125,6 +125,8 @@ describe("/decisions, Reviews and decisions (P:1466)", () => {
       "Waiting for review (1)",
       "Decisions register",
     ]);
+    // Its own page for remarks, not the closed one of the Founder's home.
+    expect(screen.getByText("Remarks on decisions")).toBeInTheDocument();
     expect(reads.loadTaskList.mock.calls[0].slice(0, 2)).toEqual([
       "team",
       "review",

@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { axeFindings } from "@/app/(app)/admin/axe-testing";
 import { meFor } from "@/components/layout/testing";
 import { APP_ROLES, type AppRole } from "@/lib/enums";
 import PeopleRolesPage from "./page";
@@ -19,6 +20,8 @@ const load = vi.hoisted(() => ({
   loadLeadPosts: vi.fn(),
   loadLeadChoices: vi.fn(),
   loadPersonChanges: vi.fn(),
+  loadNotSignedIn: vi.fn(),
+  loadDomains: vi.fn(),
   CHANGES_LIMIT: 100,
 }));
 vi.mock("./_lib/data", () => load);
@@ -39,7 +42,9 @@ vi.mock("./actions", () => ({
   saveLead: vi.fn(),
 }));
 vi.mock("@/app/(app)/people/actions", () => ({ withdrawHrRole: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn(), replace: vi.fn() }),
+}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 const JAI = "a0000000-0000-4000-8000-000000000010";
@@ -132,6 +137,8 @@ beforeEach(() => {
   load.loadLeadPosts.mockResolvedValue([POST]);
   load.loadLeadChoices.mockResolvedValue([]);
   load.loadPersonChanges.mockResolvedValue([]);
+  load.loadNotSignedIn.mockResolvedValue([]);
+  load.loadDomains.mockResolvedValue([]);
   loadOpenWork.mockResolvedValue([
     { how: "set", total: 3, one: "task", many: "tasks" },
     { how: "follow", total: 1, one: "leave", many: "leaves" },
@@ -192,6 +199,52 @@ describe("/admin/people-roles", () => {
     cleanup();
     await page({ view: "leads", department: JAI });
     expect(screen.getByText("No such department or unit")).toBeVisible();
+  });
+
+  it("says who never signed in and since when, and the rules with the domains the reader may know", async () => {
+    const one = (n: number, joined_on: string | null) => ({
+      id: `n${n}`,
+      name: `New ${n} T.`,
+      email: `new${n}@kigantoglobal.test`,
+      role: "employee",
+      joined_on,
+    });
+    load.loadNotSignedIn.mockResolvedValue([
+      one(1, "2020-01-01"),
+      one(2, "2099-01-01"),
+      one(3, null),
+      ...[4, 5, 6, 7].map((n) => one(n, null)),
+    ]);
+    load.loadDomains.mockResolvedValue(["kigantoglobal.test"]);
+    const { container } = await page();
+    const lines = [...container.querySelectorAll("[data-not-signed-in]")];
+    expect(lines).toHaveLength(7);
+    expect(await axeFindings(container)).toEqual([]);
+    expect(lines[0]).toHaveTextContent(
+      /^new1@kigantoglobal\.testNew 1 T\., EmployeeJoined Wed 1 Jan 2020, \d+ days ago$/,
+    );
+    expect(lines[1]).toHaveTextContent(/Starts Thu 1 Jan 2099$/);
+    expect(lines[2]).toHaveTextContent(/Joining date not entered$/);
+    expect(screen.getByText("1 more")).toBeVisible();
+    expect(
+      screen.getByText(/accepts Google accounts of kigantoglobal\.test/),
+    ).toBeVisible();
+    expect(screen.getByRole("link", { name: "Add a person" })).toHaveAttribute(
+      "href",
+      "/people?joiner=new",
+    );
+    cleanup();
+    as("portal_admin");
+    load.loadNotSignedIn.mockResolvedValue(null);
+    load.loadDomains.mockResolvedValue([]);
+    await page();
+    expect(
+      screen.getByText(/^Who has not signed in yet could not be loaded/),
+    ).toBeVisible();
+    expect(
+      screen.getByText(/accepts the company's Google accounts/),
+    ).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Add a person" })).toBeNull();
   });
 
   it("the Portal Admin reads one person and has no form", async () => {

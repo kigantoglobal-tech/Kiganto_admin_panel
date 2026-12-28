@@ -68,7 +68,7 @@ export function MeetingForm({
   return (
     <form
       action={action}
-      className="flex max-w-2xl flex-col gap-4"
+      className="flex flex-col gap-4"
       aria-label={editing ? "Change meeting" : "New meeting"}
     >
       <input type="hidden" name="id" value={initial.id ?? ""} />

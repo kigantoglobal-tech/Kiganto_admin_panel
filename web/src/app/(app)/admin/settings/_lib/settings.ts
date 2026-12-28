@@ -442,6 +442,9 @@ const PARTS: Readonly<Record<string, string>> = {
   ai: "Kiganto AI",
   tech: "Kiganto Tech",
   sales: "Sales pipeline",
+  reviews: "Overview of the Founder and the Business Head",
+  decisions: "Reviews and decisions",
+  depts: "Departments",
 };
 
 /** The name of one part of a value, e.g. "Start" of the office hours. */

@@ -28,6 +28,10 @@ export function branchOf(code: Branch): (typeof BRANCHES)[number] {
   return BRANCHES.find((branch) => branch.code === code) as never;
 }
 
+/** "Agency" for Kiganto Agency: where the company's name is clear, as on a brand card. */
+export const shortName = (code: Branch): string =>
+  branchOf(code).name.replace("Kiganto ", "");
+
 /** `departments.code` of the branches, in the order of the menu (private.menu_order has the same list). */
 export const DELIVERY_DEPARTMENTS = [
   "social_media",

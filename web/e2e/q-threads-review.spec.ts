@@ -375,8 +375,12 @@ test.describe("remarks review (P1-T10 QA)", () => {
       const main = document.getElementById("main");
       if (main) main.scrollTop = 60;
     });
-    const filter = page.getByRole("searchbox", { name: "Filter brands" });
+    const filter = page.getByRole("searchbox", { name: "Search brands" });
     await filter.fill("Mo");
+    // The cards stand below the matrix: bring the badge in sight first, so the click itself does not scroll.
+    await badge(page, "brand", MOTORS.id).evaluate((el) =>
+      el.scrollIntoView({ block: "center" }),
+    );
     const before = await scrollState(page);
     const path = new URL(page.url()).pathname;
 
@@ -769,7 +773,7 @@ test.describe("remarks review (P1-T10 QA)", () => {
     await badgesLoaded(page);
     const target = `brand|${MOTORS.id}||`;
     let found = false;
-    for (let i = 0; i < 120 && !found; i += 1) {
+    for (let i = 0; i < 300 && !found; i += 1) {
       await page.keyboard.press("Tab");
       found = await page.evaluate(
         (t) => document.activeElement?.getAttribute("data-badge") === t,

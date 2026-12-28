@@ -9,7 +9,7 @@
 --   G  the run: leases, waiting times, notices, sync_runs, the two alerts
 --   H  the other kinds: every heading of every kind is known; a record that is there already is found, not doubled
 begin;
-select plan(113);
+select plan(117);
 update public.people set auth_user_id = id where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create function pg_temp.p(n int) returns uuid language sql immutable as $$ select ('a0000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid; $$;
 -- One statement as person n, kept: 'ok', its value, or its message.
@@ -142,6 +142,13 @@ select is((select severity::text from public.client_issues i where i.id = pg_tem
 select is(pg_temp.row('issues', 'k1', 2, 'Test Threads', '#46376.5', 'Email', 'The logo on the box is wrong', 'critical', 'harish.test@kigantoglobal.test', null, 'resolved', '#46376.75', '#46377.25'), 'saved | Saved <time>', 'resolved in the sheet, with its times');
 select is((select status || ' ' || to_char(responded_at at time zone 'Asia/Kolkata', 'DD HH24:MI') || ' ' || to_char(resolved_at at time zone 'Asia/Kolkata', 'DD HH24:MI') from public.client_issues i where i.id = pg_temp.rec('issues', 'k1')),
           'resolved 20 18:00 21 06:00', 'the panel''s own step was made');
+
+-- The alert, at once (P5 live): somebody types an issue into the sheet of the Business Head, and the Business Head is told.
+select is(pg_temp.row('issues', 'k9', 20, 'test-threads', to_char(now() at time zone 'Asia/Kolkata' - interval '10 minutes', 'YYYY-MM-DD HH24:MI'), 'call', 'The reel shows the wrong price', 'high', 'harish.test@kigantoglobal.test', null, 'open'), 'saved | Saved <time>', 'an issue of just now');
+select is((select string_agg(distinct m.tbl, ',' order by m.tbl) from private.live_marks m where m.tbl in ('client_issues', 'sheet_rows')), 'client_issues,sheet_rows', 'its table is marked, so the alert rules run within seconds');
+do $$ begin perform private.live_tick(now() + interval '6 seconds'); end $$;
+select is((select a.state || ' ' || right(a.owner_id::text, 2) || ' ' || a.severity from public.alerts a where a.dedupe_key = 'client_issue_raised:' || pg_temp.rec('issues', 'k9')), 'open 08 high', 'the alert is there');
+select is((select string_agg(right(n.recipient_id::text, 2), ',' order by n.recipient_id) from public.notifications n join public.alerts a on a.id = n.alert_id where a.dedupe_key = 'client_issue_raised:' || pg_temp.rec('issues', 'k9')), '01,02', 'the Founder and the Business Head are told, though the sheet writes in the name of the Business Head');
 
 -- ---------------------------------------------------------------- C. both sides
 select is(pg_temp.row('issues', 'k2', 3, 'demo-foods', '2026-12-21 09:30', 'call', 'Late post', 'low'), 'saved | Saved <time> | status=open', 'a second issue');

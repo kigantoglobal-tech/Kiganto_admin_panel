@@ -102,6 +102,8 @@ The prototype (`prototype/index.html`) is the **target for design and KPIs** (us
 └──────────────┴────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
+**Live line** (Q-49): at the top right of a page, in the empty strip above the title, 12 px, quiet: "Live · updated 3:42 pm". Without a connection for changes "Not live · updated ...". While somebody has unsaved text or an open window the page is not read again, and the line adds "changes show when you are done". People, Hiring, Inbox and Admin have none. It is part of the frame (`web/src/components/live`); a page does nothing for it.
+
 **Top bar:** 56 px, over the whole width, always there. The product at the left is the one link home. At the right: the search, name and role, the account menu (Settings, Sign out), the theme, the Remarks list and the bell; icon buttons are 34 px with a border (40 px on touch), the number on the corner is blue for remarks and red for the bell.
 
 **The menu** is 232 px, below the top bar, and folds to 56 px on request (kept on the device). It shows only the modules the role can open (04 §3). Names, groups, order and colours are the prototype's (user decision, 28 Dec 2026):
@@ -129,7 +131,7 @@ The prototype (`prototype/index.html`) is the **target for design and KPIs** (us
 **Before somebody is in** (`SplitPage`): `/login` has the button on the left and on the right, in four steps, how the panel decides who one is; it never says whether an address is known. An account without a person sees the same frame with what happens next. Below 960 px the halves stand under each other.
 
 **The Inbox** uses the whole content area, with no page bar and no page padding:
-- the conversation list, 340 px;
+- the conversation list, 340 px, with the title, the counts and **Mark all read** on top and underlined tabs;
 - the chat, filling the rest;
 - the details panel, 290 px, on screens 1200 px and wider.
 
@@ -158,46 +160,51 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | Route | Page | Roles |
 |---|---|---|
 | `/login` | Google sign-in; domain error message | all |
-| `/` | Role home (04 §2): sections that load on their own; every number opens its list | all |
+| `/` | Role home (04 §2): the prototype's blocks in its order, each loading on its own; what it does not have stands last, one line each; every number opens its list | all |
+| `/departments` | The departments of my scope: lead, open, overdue, blocked, the lead's last update, health (overdue and blocked together: 3 or more red, 1 or 2 amber); for up to four of them, and for a Team Lead, the people too | Founder, BH, DMH, Operations Head, TL |
 | `/home/[tile]` | The records behind a number of the home: `?key=` one part of it (a severity, a stage, a unit), `?from=` a later page. 25 at a time, what waits longest first, with the total | whoever has the number |
 | `/inbox` | Inbox: conversation list, chat and details, like a messenger (03 §4) | all |
-| `/brands` | Brand list: health, AM, services, this month's delivery, alerts, badges | scoped |
-| `/brands/[slug]` | Brand page with tabs `overview, work, content, ads, seo, influencers, studio, competitors, budget, reports, billing, links, history` | scoped |
-| `/sales` | Pipeline board and table; stage filters; days in stage | sales roles, AM |
-| `/sales/[code]` | Opportunity: stages, calls (C1/C2 forms), growth plan, proposals, pro forma, payment, **SOW** (`#sow` anchor kept from the prototype), onboarding | sales roles, AM |
+| `/brands` | Access requests for brands that wait for the reader (an employee asks here, by name or link); service catalogue with the number of brands that buy each; cross-sell matrix with Pitch, the pitch log and the billing rules (who sees them: docs/04 §3, note 24); a card for every brand: health, branches, AM, ads and posts, links, status, services, this month's delivery, alerts, badge. `?view=mine` (AM) the brands they manage, `?add=1` the form for a new brand, `#cross-sell` the matrix | scoped |
+| `/brands/[slug]` | Brand page with five tabs and the parts under them, all as `?tab=`: `overview`; `scope` (with `work, content, ads, seo, influencers, studio, billing`); `competitors`; `budget`; `history` (with `reports`). `?line=` opens a line of the SOW in `scope`, `?issue=` a client issue, `?edit=links` (or the old `?tab=links`) the form of Quick access | scoped |
+| `/sales` | Calls board, leads to assign (first for Sales Ops), proposals waiting for a reply with their follow-up, the month's invoices to send (who reads billing), growth plans, where clients drop (`sales_funnel`), billing rules check (who sees prices), **Every opportunity** as a table by stage or as a board (`?layout=board`), running onboardings. A click on a row opens it in place (`?open=<code>`): what is left to do, the move, calls, growth plan, SOW, remarks; the code leads to the deal | sales roles, AM, Finance reads |
+| `/sales/[code]` | Opportunity: the line of its steps, then two columns. Left the work: stage, calls (C1/C2 forms), growth plan, proposals, pro forma, payment, **SOW** (`#sow` anchor kept from the prototype), contract, onboarding. Right the facts: amount, details, lead (on the left while it is one), stage history | sales roles, AM, Finance reads |
 | `/tasks` | My tasks or team tasks (`?view=`; it opens on the team's, for an employee on their own), tabs Open, Overdue, Blocked, In review, Done, All with counts (`?show=`), search (`?q=`: task, ID, brand, person, department); a click opens the row in its place (`?open=<key>`: facts, blocker, brand links, status buttons, last 5 changes); New task as a card above the list (`?new=1`); board and table; `?brand=`, `?person=` (owner), `?sort=` a column, `-` before it for the other way. The old `?view=review` and `?finished=1` still work; `?tab=templates` recurring work: the department reads, its Team Lead and the Business Head add (`&open=new`), change (`&open=<id>`), switch off and on | all |
 | `/tasks/[key]` | Task detail, with **Edit the task** for the people who may assign it | scoped |
 | `/tasks/new` | New task; `?decision=<id>` a follow-up task of a decision | who files tasks (04 §3) |
 | `/handoffs`, `/blockers` | Work between departments, and what stops work; both under Workspace, More in the menu and linked from `/tasks` | the roles of "Tasks and projects" (04 §3) |
-| `/projects`, `/projects/[code]` | Projects (`?brand=`, `?person=` the owner, `?sort=`) with milestones; whoever may change one gets the forms here (step, details, members), for Kiganto AI and Kiganto Tech on its page under `/tech`. A closed project offers Request access (F17) | scoped |
+| `/projects`, `/projects/[code]` | Projects (`?q=`, `?brand=`, `?person=` the owner, `?sort=`) with milestones; whoever may change one gets the forms here (step, details, members), for Kiganto AI and Kiganto Tech on its page under `/tech`. A closed project offers Request access (F17) | scoped |
 | `/projects/new` | New project for every department that delivers work, with the five steps of Q-33 ticked | whoever may write a project (04 §3) |
-| `/updates` | My daily update form, with optional time per task or client; team view (TL): submitted, late or missing | all |
+| `/updates` | Daily update: one a day with two times, the reminder and the latest time (both from settings, F10). My form, with optional time per task or client; beside it my open tasks, my last 7 days and, for a Team Lead, who of the team is in today. Team view (TL and above): submitted, late or missing; HR sees the status only | all |
 | `/updates/weekly` | Weekly department summary | TL and above |
-| `/calendar` | Meetings, shoots, interviews; conflicts | all |
-| `/agency/content` | Content calendar with QC: month, week, list; `/[id]` one post; `/accounts` social accounts; `/checklists` QC checklists | Social, Studio, AM |
-| `/agency/ads` | Ad accounts: today's spend against cap, pacing, ROAS, alerts; change log; tracking checks | Ads, DMH, AM |
-| `/agency/seo` | Sites, keywords, issues | SEO |
-| `/agency/influencers` | Creators, campaigns (`?tab=campaigns&brand=<id>` one brand's) | Influencer |
-| `/studio` | Production board by stage and category | Studio, AM, DMH |
-| `/ai` | Kiganto AI: its projects, defects, releases, incidents, evaluations | AI |
+| `/calendar` | A week as cards, one for each day with a meeting or somebody away: time, title, kind, people, Google Meet. A clash is a chip and a sentence; of a meeting the reader may not open it says only that the person is busy (`meeting_conflicts`). The Founder and the Business Head start on every meeting, everybody else on their own | all |
+| `/agency/content` | **Social media**: this month planned against published for each brand, a short form, then the next 10 days as day cards with the next step of each post and what is late on top; month, week, list (`?view=`; a `?day=` without a view opens its month); `/[id]` one post; `/accounts` social accounts; `/checklists` QC checklists | Social, Studio, AM |
+| `/agency/ads` | Today in numbers, a tile for each platform, one line a brand (`?open=<brand>` opens it below: links, accounts, spend of 14 days), then all accounts with the results of a period (`?period=`, `?platform=`, `?brand=`, `?show=`) | Ads, DMH, AM |
+| `/agency/ads/meta`, `/agency/ads/google` | Every account of one platform today, its connection and what to do about it, the way into the platform; `?show=fix`, `sales` or `leads`, `?q=` brand or number | Ads, DMH, AM |
+| `/agency/ads/[id]` | One account: limits, spend of 14 days, ads with **Ask Studio to replace**, results by period, campaigns, change log, tracking checks, settings | Ads, DMH, AM |
+| `/agency/seo` | Websites (clicks with their change, keywords at target, priority issues, next action, Search Console and Google Analytics), keywords, issues (`?tab=`); `/sites/[id]` all numbers and the clicks of each day | SEO |
+| `/agency/influencers` | Creators, the best first by the rule under the table (it orders, it gives no mark), sector with counts, **Log outreach** in the row; outreach, campaigns (`?tab=campaigns&brand=<id>` one brand's), usage rights | Influencer |
+| `/studio` | Overview: output this month by service, ads to replace, packages by brand. `?tab=board`, or any filter in the address: the production board by stage and category | Studio, AM, DMH |
+| `/ai` | Kiganto AI: its projects in numbers (waiting for approval, in build or UAT, live, their value for whoever reads it) and as a list, what waits for approval first, with the approval and the next step in the row; defects, releases, incidents, evaluations | AI |
 | `/tech` | Kiganto Tech: the same lists of its own. A project, a record and the forms of both are under `/tech` (`?branch=ai` on a new one) | Tech |
 | `/billing` | Invoices to send, unpaid, payments. The brand's `billing` tab also ends, pauses and reopens contracts, with what that changes, and corrects contracts without a deal | Finance, AM, Sales head |
 | `/reports` | Client reports due and sent | AM, DMH |
 | `/kpis` | **Performance**: everybody in my scope in one table, `?sort=`, `?department_of=`, `?open=<person>` unfolds the scorecard under the row; for whoever has nobody in scope their own scorecard. Scorecards: `?person=`, `?department=`, `?unit=`, `?company=1`; `?period=finished`; **Targets and weights** tab (`?tab=targets`). Score column, average and trend only for the Founder, the Business Head and HR (docs/04 §3 note 24) | all, scoped; targets: Founder, BH, TL |
 | `/kpis/[code]/[person, department, unit]/[id]`, `/kpis/[code]/company` | One KPI on one scorecard, for the latest or the last finished period (`?period=finished`): formula, inputs and who fills them, split, trend with its table, records counted, who set what. Without the scorecard it is one's own | scoped |
-| `/people`, `/people/[id]` | Directory; profile; HR tabs; **Reviews** tab (what I have to write, my own, how far everyone is; one review opens on the person's profile with `?tab=reviews&review=<id>`); **Joiners** tab and the New joiner side panel (`?joiner=<id>`, §8) | all; HR |
+| `/people`, `/people/[id]` | **Employee master** (search takes effect by itself) with, for HR, whether the joining papers are in; beside it the headcount by unit and, for who decides them, the leave requests that wait; profile; HR tabs; **Reviews** tab (what I have to write, my own, how far everyone is; one review opens on the person's profile with `?tab=reviews&review=<id>`); **Joiners** tab and the New joiner side panel (`?joiner=<id>`, §8) | all; HR |
 | `/people/holidays` | Holidays by year (`?year=`) and what a holiday changes; HR, BH and Founder add, change and remove, a passed one for 7 days after adding it | all; HR, BH, Founder |
-| `/hiring` | Requisitions, candidates | Talent, TL, HR |
+| `/hiring` | Requisitions with how many people are at each step (screened counts as Sourced, submitted as Shortlisted, accepted as Offer) and the candidates under them, with their next step in the row when it asks for nothing; `?show=closed`; **Candidate board** (`?tab=candidates`, `&view=list`, `&view=out`, `&requisition=`); **Interviews** (`?tab=interviews`) | Talent, TL, HR, Founder, BH |
 | `/decisions` | **Reviews and decisions**: tasks waiting for review (for who files tasks; rows open in place), the decision register (`?status=`, `?who=`) with the reasons under each title, **Mark decided** in the row for who it is asked of (`?decide=<id>`), and the form for who raises them | TL and above |
 | `/handover`, `/handover?person=` | People whose work can be handed over; everything one person holds, bulk reassignment with a check (F24) | whoever manages people, HR, Founder, BH |
 | `/settings` | My notifications, quiet hours, push, keyboard shortcuts on or off | all |
 | `/settings/profile`, `/settings/calendar`, `/settings/access` | To read, for Get started: what the panel has about me and who changes it; whether Google Calendar is connected (the company does that once); my role, units, departments and grants | all |
 | `/people/me` | Goes to my own page in People (`?tab=policies`: to where I acknowledge policies) | all |
-| `/admin/*` | `settings`, `alert-rules`, `role-profiles`, `integrations`, `imports`, `sync-runs`, `audit`, `people-roles` | Admin, Founder, BH; HR opens `role-profiles` and `people-roles` too |
+| `/admin/*` | `settings`, `alert-rules`, `role-profiles`, `integrations`, `imports`, `sync-runs`, `audit`, `people-roles`, `roles` | Admin, Founder, BH; HR opens `role-profiles` and `people-roles` too; `roles` Founder and BH only |
+| `/admin/roles` | Roles and visibility, only read: who sees and does what (the table of 04 §3 in plain words; `matrix.test.ts` fails when the two differ), and a card for each role with what it does, sees and may do, its overview, pages and KPIs | Founder, BH |
+| `/admin/people-roles` | Access mapping: who never signed in, the rules of sign-in, and everybody with email, role, place, manager and status. A person's page changes role, place, manager and last day | Founder, BH, HR change; Admin read |
 | `/admin/people-roles?view=leads` | Who leads what: every unit and department in use, who leads it, the last change, and what is wrong in words (nobody, left, does not fit). `&department=<id>` or `&unit=<id>` opens one: who could lead it, what follows the new lead and what stays with the former one | Founder, BH change; HR, Admin read |
 | `/admin/settings` | Every key of `settings` by subject, read from the database: meaning, a field that fits, limits, what it affects, the last change and earlier ones. A key without words of its own shows under Other, with its description and fields made from its value | Admin, Founder, BH |
 | `/admin/alert-rules` | Every rule: what it watches, whether it runs, on or off, severity, thresholds, a sentence saying who is told and when, open alerts, changes. `?rule=<code>` opens one | Admin, Founder, BH |
-| `/admin/audit` | Read only: who, what, from, to, newest first, 50 on a page. The search (`record`, `person`, `table`, `action`, `from`, `to`, days in India) is in the URL | Admin, Founder, BH |
+| `/admin/audit` | Read only: a table of when, who and what, newest first, 50 on a page; what is the sentence with its first change, and the other fields open under it. The search (`record`, `person`, `table`, `action`, `from`, `to`, days in India) is in the URL | Admin, Founder, BH |
 | `/no-access` | Request access panel (F17) | all |
 
 ## 5. Key components
@@ -267,9 +274,12 @@ When someone is hired, HR fills one **joiner sheet** in a side panel, and that s
 
 **Panel only (user decision 2026-12-24, P1-T25).** Daily work is entered in the panel and saved to the database from there. Nobody gets a per-person Google Sheet, and no screen offers one. The unused sheet columns and tables stay in the database (no drop, G-17), with `sheet_setup_by` defaulting to `none`, so the feature can come back.
 
-- **Opening it:** People page, **+ New joiner**, or ⌘K then "New joiner". The panel opens on the right at 560 px. The People list stays visible on the left, so HR can see other joiners while working. The URL gets `?joiner=<id>`, so HR can close it and come back later.
+- **Opening it:** People page, **+ New joiner**, or ⌘K then "New joiner". The panel opens on the right at 560 px, under the top bar. The People list stays visible on the left, so HR can see other joiners while working: from 1180 px on the page moves aside, and the Joiners table keeps its first three columns until the panel is closed. The URL gets `?joiner=<id>`, so HR can close it and come back later.
 - **Saving:** every field saves as a draft by itself (`joiner_setups.draft`). Nothing reaches the new person until HR clicks **Create**.
-- **On a phone** the panel is full screen, with one step per screen.
+- **Two people in one draft:** a save, Create and Cancel count only for the version the form was filled from. If somebody else changed the sheet, nothing is written; the panel says who and when, keeps what was typed and offers **Load the new values**. The approval window works the same way: a decision counts only for the version it showed, and a sheet that was changed or sent again takes its place to be read first. The database compares the version under the lock of the row (`create_joiner`, `decide_joiner_setup`).
+- **Private details** are kept only in the open panel until Create. It stays as it is when the page reads itself again; closing or reloading it asks first.
+- **On a phone** the panel takes the whole width under the top bar, over the bottom bar, with one step per screen.
+- **Steps:** a tick stands on a step behind the one that is open when nothing red is left in it; on Private only while something is typed there, because it is not saved with the sheet. **Create** (with the first name, or **Send for approval**) stands in the foot of the last step, with the reason while it is off.
 
 ```
  People  [+ New joiner]                     ┌─ New joiner · Asha Rao ── Draft saved 10:42 ── ✕ ┐
@@ -325,7 +335,7 @@ In one transaction:
 3. Runs `setup.apply_role()` (F27), which sets up defaults, the KPI scorecard, the joiner checklist (role items plus one item per chosen tool, each with its owner), get-started steps, the intro meeting, and notifications. The manager is told now. The welcome email goes to the work email 1 working day before joining.
 4. Marks the joiner sheet `created`.
 
-From then on the panel for that person shows a **progress view** instead of the form:
+From then on the panel for that person shows a **progress view** instead of the form, with four figures on top (Google account, signed in, checklist, get started):
 
 - Google account found;
 - signed in;
@@ -340,8 +350,8 @@ From then on the panel for that person shows a **progress view** instead of the 
 |---|---|
 | Name, role, department | From the sheet |
 | Joining | Date, red if within 2 days and still a draft (`joiner_setup_stale`) |
-| Status | Draft, Created, Signed in, Set up |
-| Checklist | e.g. 4/9 with the next item and its owner |
+| Status | Draft, Waiting for approval, Created, Signed in, Set up |
+| Checklist | e.g. 4/9 with the next item and its owner; for a draft "Step 3 of 7" |
 | Get started | e.g. 2/7 |
 | Approvals | Pending count, with the approver's name |
 | 💬 | Thread badge |

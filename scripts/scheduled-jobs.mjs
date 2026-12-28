@@ -18,8 +18,25 @@ export const doc = () => readFileSync(new URL("docs/02-system-design-flows.md", 
 const code = (sql) => sql.replace(/^\s*--.*$/gm, "").replace(/\s--\s.*$/gm, "");
 
 /**
- * [{ name, cron, command }] of what the migrations schedule at the end. A function is what its last definition says, and
- * it counts only when a migration also calls it; edits of a function where it stands (a do block) are not followed.
+ * A later migration changes a line of a function where it stands: it names the function ('private.schedule_x()') and then
+ * gives pairs of texts, the old and the new one. The pairs whose old text is not in the function are about something else.
+ */
+function edited(file, last) {
+  const TEXT = /(?<![\w'])'((?:[^']|'')*)'(\s*,\s*(?='))?/g;
+  let name = null;
+  let old = null;
+  for (const [, raw, pair] of file.matchAll(TEXT)) {
+    const text = raw.replaceAll("''", "'");
+    const fn = /^private\.(schedule_\w+)\([\w, ]*\)$/.exec(text);
+    if (fn) name = fn[1];
+    else if (old !== null && last.get(name)?.includes(old)) last.set(name, last.get(name).replace(old, () => text));
+    old = pair && !fn ? text : null;
+  }
+}
+
+/**
+ * [{ name, cron, command }] of what the migrations schedule at the end. A function is what its last definition says, with
+ * the edits made to it where it stands (edited), and it counts only when a migration also calls it.
  * A job scheduled outside any function counts too, and cron.unschedule('name') takes away what stood before it.
  */
 export function scheduled(files) {
@@ -44,6 +61,7 @@ export function scheduled(files) {
   for (const file of files.map(code)) {
     for (const m of file.matchAll(FN)) last.set(m[1], m[2]);
     const rest = file.replace(FN, (all, name) => `\n--defined ${name}\n`);
+    edited(rest, last);
     for (const line of rest.matchAll(/--defined (\w+)|(?:select|perform) private\.(schedule_\w+)\(|cron\.(?:un)?schedule\([\s\S]*?\)\s*;/g)) {
       if (line[1] || line[2]) {
         const name = line[1] ?? line[2];

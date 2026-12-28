@@ -93,7 +93,7 @@ Each flow below lists: the trigger, the steps, the records written, the alerts, 
 - Every stage change writes `opportunity_stage_history`, which drives conversion KPIs and days-in-stage.
 - **Lost** needs `lost_reason`, and the stage it was lost at is kept.
 - **How far the deals came** (`public.sales_funnel`): for each of the 12 steps from lead to active, how many deals reached it, how many are still there, parked or lost there, and the share lost of those decided. A deal counts up to the furthest step it ever reached. A deal whose history does not start at lead (loaded at a later step) is left out, and the answer says how many. Only the deals the reader may open.
-- **Pitches** (`service_pitches`): when a service is offered to a brand, whoever offered it logs it: team, one service of that team or its work in general, day, note. It waits until it is accepted or declined; the database writes who said so and when. One waits at a time per brand and team, and per brand and service. Logged by mistake: cancelled, never deleted. A pitch makes no deal and no contract by itself. Who reads and writes: 04 §3, note 24.
+- **Pitches** (`service_pitches`): when a service is offered to a brand, whoever offered it logs it: team, one service of that team or its work in general, day, note. It waits until it is accepted or declined; the database writes who said so and when. One waits at a time per brand and team, and per brand and service. Logged by mistake: cancelled, never deleted. On **Brands**, a press on **Pitch** in the matrix logs it for today and the team's work in general; **Log a pitch with a note** below the log takes one service, another day and a note. A pitch makes no deal and no contract by itself. Who reads and writes: 04 §3, note 24.
 - **Alerts:** `call_unclaimed`, `call_notes_missing`, `deal_stuck`, `growth_plan_missing`, `proposal_followup_due`, `sow_approval_waiting`, `sow_not_signed`.
 - **KPIs:** SAL-03 to SAL-08, AM-01 to AM-05, AM-10.
 
@@ -177,13 +177,16 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - On the brand page, under **This month**, it gets a last day, and one that is still ahead can be taken off again. For 30 days (TODO(user question, 2026-12-27)) it can be taken back as if it had never been loaded, while nothing was delivered on it (`end_loaded_sow`). A new scope is written on a deal and approved there.
   - It ends with its contract, on the last day that somebody decided, and rests while the contract is paused. SOWs of a deal do not (F20).
 - **Alerts:** `deliverables_behind` (not in the month a scope was loaded from a file; from the 16th, more than 20% below the pro-rated plan: planned × working days run so far ÷ working days of the month). It goes on for a brand on notice until its last day. The Team Lead of the line's department has it; after 1 working day the Account Manager is told, after 3 the Digital Marketing Head or the Operations Head, whoever runs that department and can open the brand.
-- **Brand page:** a "This month" strip shows planned against delivered for every line, the correction and what is behind, then the five months before, without prices. A brand without a signed SOW says so.
+- **Brand page:** under Services and scope, "This month" shows planned against delivered for every line, the correction and what is behind, then the five months before, without prices. A brand without a signed SOW says so.
 
 ### F7. Brand page and account management
 
 - **What the page holds:**
-  - header: health, AM, services, contract and renewal date, thread badge;
-  - tabs: Overview, Work, Content, Ads, SEO, Influencers, Studio, Reports, Billing, Files and links, History.
+  - the open alerts, then the name with sector, client since, AM and health, the status and the thread badge;
+  - five tabs, as in the prototype: Overview, Services and scope, Competitors and channels, Budget plan, History. Under Services and scope stand Work, Content, Ads, SEO, Influencers, Studio and Billing, under History the Reports. A part of a team the brand buys nothing from stays, apart from the others ("Not in the contract"); a part a role may not open is not shown (docs/04);
+  - Overview: Quick access (the brand's links as buttons, one form for all usual platforms), health, services by unit with the monthly fee for who reads fees, the team, ads today, what was delivered this month, the last three invoices for who reads them, the open tasks; then client issues, contacts, account reviews and about the brand;
+  - Services and scope: what the client bought, line by line from the signed SOW. A service of the contract without a line reads "Not recorded";
+  - addresses from before still work: every `?tab=` of the old tabs, `?line=` (opens Services and scope) and `?tab=links` (opens the form of Quick access).
 - **Health:**
   - the AM sets it weekly, and amber or red needs a reason;
   - `brand_health_red` alerts the Business Head and Founder;
@@ -197,7 +200,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - the Founder, the Business Head and the Head of Sales add a brand and set its Account Manager, who must be an Account Manager who still works here; they and the brand's AM edit its name, notes and "client since";
   - the address (`slug`) is made from the name once and never changes, so old links still open a renamed brand;
   - contacts and links are archived, never deleted: they leave the lists, stay in History and can be brought back. The only day-to-day contact goes only with a successor, and the last contact only once that is confirmed.
-- **History tab:** every remark, decision, stage change, SOW version, member change and alert on the brand, and every change of its health or Account Manager and every archived contact or link, newest first. This is the handover record the Script asked for (the 3-month history example).
+- **History tab:** the monthly reports and the newest remarks beside the timeline: every remark, decision, stage change, SOW version, member change and alert on the brand, and every change of its health or Account Manager and every archived contact or link, newest first. This is the handover record the Script asked for (the 3-month history example).
 
 ### F8. Tasks, reviews and recurring work
 
@@ -245,7 +248,8 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   1. Request with brand, due date and brief.
   2. The receiving Team Lead accepts (a task is created for their person) or declines with a reason. Accepting asks for the person and the due time; the task gets the client, the receiving department and the words of the first remark, in the same step (`accept_handoff`). Without a person it is only accepted, and **Make the task** does the rest later. A handoff has one task, never two.
   3. Done is recorded with notes, links and the next action.
-- **An ad to replace** (`handoffs.ad_creative_id`): a handoff to Studio can name the running ad it is about, one the asking person reads and of the brand on the handoff. The ad, the brand and Studio then stay on it. One request per ad is open at a time; after a decline or when it is done the ad can be asked for again. `public.ad_replacements` tells whoever reads the handoff which ad it is (name, form, picture, platform), also somebody in Studio who does not read the ad account.
+- **An ad to replace** (`handoffs.ad_creative_id`): a handoff to Studio can name the running ad it is about, one the asking person reads and of the brand on the handoff. The ad, the brand and Studio then stay on it. One request per ad is open at a time; after a decline or when it is done the ad can be asked for again. `public.ad_replacements` tells whoever reads the handoff which ad it is (name, form, picture, platform), also somebody in Studio who does not read the ad account. A tired ad is replaced within the working days of the setting `creative_replacement_working_days` (5; user decision, 28 Dec 2026).
+  - **On `/studio`** the open requests stand first, with **Accept** for the receiving side. **Replacement delivered** closes one only with a finished item of the same brand: the item goes to the team that asked, as a handoff that carries it (F13), and then the request is done.
 - **Alerts:** `handoff_not_accepted`. A department without a lead (or whose lead has left): the head of its unit gets it, else the Operations Head, else the Business Head.
 - **KPIs:** BH-03, DMH-03, OPS-02, EMP-05.
 
@@ -286,6 +290,8 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - After publishing, `published_url` is filled, and every night for 28 days the sync adds the post's figures, found by that link. A post nobody recorded is not brought in.
 - **Social accounts** (`/agency/content/accounts`): the Team Lead or the Digital Marketing Head enters the handle, the planned posts a month and the owner; the sync finds the rest. A handle written in two ways is one account.
 - **Alerts:** `posts_behind_plan` (per account and month: posts planned until yesterday, or the monthly plan since the account was entered if that is higher, against those of the month that went out; the month before is looked at for 7 more days), `qc_skipped`.
+- **This month, planned against published** (`/agency/content`): the plan is that of the SOW lines counted in posts (F6), with what was delivered on them; a brand without such lines has the monthly plan of its social accounts, against the posts of the month that went out. Without either it says "No plan recorded". "Still to plan" is the plan less what is out, scheduled or in work.
+- **Next step on a day card:** a step without a form (brief, production, send for review, to the client, mark as scheduled) is one button there; QC, approval, the client's answer and the link of the live post open the post.
 - **KPIs:** SOC-01 to SOC-06.
 
 ### F12. Performance ads
@@ -295,7 +301,11 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - Once it was read, its platform, number and time zone stay. An account that is no longer used is archived, not deleted: it is not read any more, raises no alerts, and keeps its figures. Brought back, it is read again from 35 days back, and shows no sums until that is done.
   - Caps, budget and targets are in rupees. An account in another currency has none, and its money is not shown.
   - **Monthly budget:** the account's own; when it is empty, the platform's share of the brand's approved budget plan of the month (F23, channel "Meta" or "Google"), as long as the brand has one account there.
-- **Pages:** `/agency/ads`, `/agency/ads/[id]` and the brand's Ads tab: today against the cap, the month against its pace, yesterday, the last 7 and 30 days and the month.
+- **Pages:** `/agency/ads`, `/agency/ads/meta` and `/agency/ads/google`, `/agency/ads/[id]` and the brand's Ads tab: today against the cap, the month against its pace, yesterday, the last 7 and 30 days and the month.
+  - **Today:** one line a brand, or an account on the page of a platform. An account counts only when it is connected and was read in the last 3 hours; the others are counted out in words. Spend is added over both platforms, results and ratios stand beside each other. "Near cap" and "Over cap" follow the limits of `ad_spend_cap`; "Low ROAS" is a sales account under its floor over the last 7 whole days, because the sales of today are counted late.
+  - **Spend, last 14 days**, of an account or of a brand's accounts together, with today so far and the cap. A day that was not read for every account is a gap.
+  - Results by hour and by place are not read yet; the page says so.
+  - An account that is not connected says what to do. The panel cannot reconnect one; a payment problem leads to the brand's client issues.
   - Ratios are sum over sum. Platforms and currencies are never added together. ROAS and cost per purchase count sales accounts only, cost per lead the lead accounts.
   - A period counts whole days in the account's own time zone. When a day of it was not read, there is no sum, and the page says why (G-10).
 - **Sync:**
@@ -304,7 +314,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - **Cap protection:** `ad_spend_cap` fires at 85% and 100% of the daily cap. The panel **does not pause campaigns by itself** in phase 3; it shows a direct link to the campaign in Ads Manager. Automatic pause is a phase 6 option (Q-25).
 - **Change log:** every optimisation is recorded with what, why, the expected effect, and the result after 3 to 7 days. Only the person who recorded a change can correct it; everyone who works on the account can add the result.
 - **Tracking QA:** a weekly check of pixel, CAPI and events on priority campaigns: who checked when, what works, and when the next one is due (7 days later). The Team Lead marks the priority campaigns.
-- **Creative fatigue:** computed from 7-day frequency and the week-on-week CTR change, and sent as a replacement brief to Studio (F9).
+- **Creative fatigue:** computed from 7-day frequency and the week-on-week CTR change, and sent as a replacement brief to Studio (F9): **Ask Studio to replace** in the row of the tired ad, with the day it is needed by. The agreed day is filled in: 5 working days after today (user decision, 28 Dec 2026; **Settings**, Time to replace a tired ad; `ad_replacement_due()`), and the person may choose another. The row then says when Studio was asked. Heads ask in the name of Performance ads, everybody else in that of their own department.
 - **Alerts:** `ad_spend_cap`, `roas_below_floor`, `budget_pacing_off`, `ad_account_disconnected`, `creative_fatigue`, `tracking_check_due`, `integration_stale`.
 - **KPIs:** ADS-01 to ADS-07.
 - **API notes:**
@@ -324,9 +334,11 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
     - A client who comes back as a new brand: take the properties off the old brand's website, then add the website to the new brand.
     - A keyword's position is Search Console's average of the last 7 days that have data; it is typed by hand only on a website without Search Console. A keyword that Google has not shown for more than a week has no position ("Not found since 1 May"): it is not at target, and SEO-04 does not count it as visible. A keyword is taken off the list, never deleted.
     - An issue has its fixed day exactly while its status is fixed.
+    - The next action of a website is its oldest open issue marked as priority. Search Console and Google Analytics open from the property entered on the website, else from the brand's saved links.
   - KPIs SEO-01 to SEO-06.
 - **Influencer:**
   - a creator database across the 28 sectors (Q-16), with an outreach log;
+  - the list is in order of views per follower, engagement, review score and number of campaigns; the page says the rule. A creator with a missing number is "Not rated" and comes after the others; one marked do not use comes last. "Top in sector" needs three rated creators and is shown only to who reads the whole database;
   - each campaign goes `shortlisted → submitted → accepted → contracted → content_due → content_received → approved → live → paid`;
   - disclosure and usage-rights expiry are tracked.
   - KPIs INF-01 to INF-06.
@@ -337,7 +349,8 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - client review and delivery need an internal approval of the current files by someone who neither owned the item nor put in the files (04 §3, note 8);
   - the client's answer is recorded by the Account Manager; it is optional before delivery, and the page says when it is missing;
   - handover means files named, organised and shared;
-  - the board shows who updated an item last.
+  - the board shows who updated an item last;
+  - `/studio` opens on the month: output by service and packages by brand, from the SOW lines Studio delivers (`department_deliverables`). Different units are never added up. There is no "+1": finished items count by themselves, and a Team Lead corrects a wrong count on the brand's page.
   - KPIs STU-01 to STU-06.
 - **Alert:** `studio_item_late`.
 
@@ -349,7 +362,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - Reopening an answered issue starts a new response time from that moment; the times of the round before stay in its history.
 - Reopening a cancelled issue that was never answered undoes the cancelling: it keeps its due time, and its alert goes on where it was.
 - Once `due_at` has passed, changing the severity or the time it was raised cannot give the issue more time. The time it was raised is never later than when it was logged.
-- **Alerts:** `client_issue_sla`.
+- **Alerts:** `client_issue_raised` at once when it is written down or opened again (the one who answers, the Business Head, the Founder); `client_issue_sla` takes its place when the answer is late.
 - **KPIs:** AM-07, DMH-06, TL-07.
 
 ### F15. Client reporting
@@ -499,6 +512,8 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
   - each brand has competitors with their Meta page id and Google advertiser id;
   - every Monday at 06:00 a job opens an empty snapshot for each competitor that is not archived. The team opens the Meta Ad Library and the Google Ads Transparency Center from the page, counts the active ads and notes formats, channels and cadence (docs/08 says why it is not automatic). Until then the week reads "Not counted yet", never 0; a week that was not counted stays that way;
   - a competitor is archived, never deleted; its snapshots stay;
+  - the brand itself is the first row of the table: its running ads, posts a week and channels as far as the panel has read them, else "Not known";
+  - above the table, each channel of the brand by itself: 28 days against the 28 before (reach of each day added up; for Google the clicks from search). A channel without a number says why. WhatsApp conversations are not counted;
   - recommendations are tracked to done.
 - **Budget plans:** one per month and brand. The shares add up to exactly 100%, each with a reason; the database works out the amounts in paise. A plan is a draft until the brand's Account Manager or the Digital Marketing Head approves it. The approval covers only the version that was on their screen, and any change makes the plan a draft again.
 
@@ -556,6 +571,7 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
   - The approver is the Business Head or the Founder, or a head or Team Lead who can open the project. Whoever covers the approver's approvals (F17) may decide.
   - These never approve it, in any number of saves: whoever has owned the project since the approval was first asked for, whoever asked, and whoever changed its owner or approver while it waits. The Business Head and the Founder are excepted (user decision). A change of owner or approver starts the wait again.
   - The approval is for what the approver's page showed. If the name, kind, brand, value or scope changed meanwhile it is refused, and says only that the proposal changed, because not every approver may read the value (04 §6). The approver is told of a change while it waits.
+  - It is given on the project's page, or from the list of the branch, where **Approve proposal** opens the scope and the facts first. Returning is on the project's page.
   - Approving is recorded with who and when; the proposal is then marked sent as a separate step. Returning it needs what to change, which becomes a remark to the owner. A change before it is sent, a return to drafting or a cancellation before it is sent ends the approval, and it is asked for again.
   - A project whose proposal has no approval, never given or ended since, comes back from a hold or a cancellation only to proposal drafting. One that was approved and sent is not asked twice.
   - Another department is no way round this. A project leaves AI and Tech with the step it has or a next one, and never from a proposal step. One that comes in from another department starts as a new one, at proposal drafting or at planning (or stays on hold or cancelled), and its documentation is confirmed again. A proposal without an approval then goes to drafting.
@@ -629,10 +645,12 @@ User decision, 28 December 2026 (Q-49). It replaces "panel only" of 24 December 
 
 ## Scheduled jobs
 
-All times IST. The jobs run as pg_cron in Postgres, on staging and production only; the ones that call outside APIs go through an edge function using `pg_net`. `scripts/scheduled-jobs.test.mjs` compares this table with what the migrations schedule: a job named here without a schedule fails CI, and so does a schedule that is not named here. A job with — under When is not built.
+All times IST. The jobs run as pg_cron in Postgres, on staging and production only; the ones that call outside APIs go through an edge function using `pg_net`. `scripts/scheduled-jobs.test.mjs` compares this table with what the migrations schedule: a job named here without a schedule fails CI, and so does a schedule that is not named here. A job that works in the database may run for 15 minutes: its command sets that limit itself, because the hosted database stops everything else after 2 minutes, and it keeps its warnings to the log, because pg_cron starts no other job while a command of several statements says something (`20261228081000_52_job_time_limit`; how one sees a job that was cut off: the runbook, Background jobs). A job with — under When is not built.
 
 | Job | When | What |
 |---|---|---|
+| `private.live_tick()` | every 5 seconds | What changed since the last run: starts the alert rules that read it, tells the open pages that show it to read again, and calls `dispatch` for a new urgent message (Q-49, docs/03 §5 Alerts at once) |
+| `private.remove_old_job_runs()` | 04:20 | The history of background jobs: 2 days of runs that went well, 14 days of the others. Not a business record |
 | `alerts.run('15m')` | every 15 min | Work, remarks, client issues, staleness rules |
 | `private.send_update_reminders()` | every 15 min, all day | The daily update reminder: from `settings.daily_update_reminder` until the cut-off (12:30 to 18:30), once a day for each person; by email to whoever never signed in, on their first five working days (P4-T11; before, only from 15:30 to 19:15) |
 | `alerts.run('hourly')` | hourly :05 | Ads, access, blockers, handoffs |

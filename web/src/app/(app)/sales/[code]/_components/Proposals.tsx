@@ -2,7 +2,7 @@ import { StatusChip } from "@/components/data/StatusChip";
 import { enumLabel } from "@/lib/enums";
 import { formatDate, formatDateTime, formatRupees } from "@/lib/format";
 import { ActionButton } from "../../_components/ActionButton";
-import { enumOptions, money, time, words } from "../../_components/fields";
+import { FOLLOW_UP_FIELDS, money, time, words } from "../../_components/fields";
 import { personText } from "../../_components/Pipeline";
 import { type FieldSpec, RecordForm } from "../../_components/RecordForm";
 import { HIDDEN, type SalesAccess } from "../../_lib/access";
@@ -248,32 +248,7 @@ export function Proposals({
                   <RecordForm
                     title="Log a follow-up"
                     openLabel="Log a follow-up"
-                    fields={[
-                      {
-                        name: "at",
-                        label: "When (IST)",
-                        type: "datetime-local",
-                        required: true,
-                      },
-                      {
-                        name: "channel",
-                        label: "How",
-                        type: "select",
-                        options: enumOptions("contact_channel"),
-                      },
-                      {
-                        name: "outcome",
-                        label: "What the client said",
-                        type: "textarea",
-                        required: true,
-                      },
-                      {
-                        name: "next_follow_up_on",
-                        label: "Follow up again on",
-                        type: "date",
-                        hint: "Empty means 3 days later.",
-                      },
-                    ]}
+                    fields={FOLLOW_UP_FIELDS}
                     initial={{ channel: "call" }}
                     adds
                     action={logFollowUp.bind(null, dealRef, row.id)}

@@ -18,15 +18,15 @@ Whoever changes this file changes the copy too; `scripts/starter-list.test.mjs` 
 | HR | Check the papers and checklists of new joiners | Every Monday | Business Head | docs/02 F21 "Joiner"; HR-02 |
 | HR | Check the staff records | Day 10 of the month | Business Head | HR-01 (monthly) |
 | HR | Remind people of policies not yet acknowledged | Day 20 of the month | Business Head | docs/02 F21 "Policies"; HR-06 (monthly) |
-| Talent | Bring the open positions up to date | Every Wednesday | Business Head | docs/02 F21 "Hiring"; TAL-01, TAL-04 (weekly) |
-| Talent | Go through offers and joinings | Day 12 of the month | Business Head | docs/02 F21 "Hiring" 4; TAL-05, TAL-06 (monthly) |
-| Talent | Go through the shortlists with the hiring managers | Day 26 of the month | Business Head | TAL-03 (monthly) |
-| Sales executive | Bring your deals up to date | Every Friday | Business Head | SAL-07, SAL-08 (weekly) |
-| Sales executive | Complete the notes of your calls | Day 8 of the month | Business Head | docs/02 F3 "c1", "c2"; SAL-03 (monthly) |
-| Sales executive | Follow up proposals without an answer | Day 22 of the month | Business Head | docs/02 F3 (proposal_followup_due, "Lost"); SAL-05 (monthly) |
-| Sales Operations | Clean up the open leads and follow-ups | Every Monday | Business Head | docs/02 F2; SOP-02, SOP-04 (weekly) |
-| Sales Operations | Mark duplicate leads | Day 6 of the month | Business Head | docs/02 F2 step 1; SOP-03 (monthly) |
-| Sales Operations | Check how leads were given out | Day 21 of the month | Business Head | docs/02 F2 step 2; SOP-01 |
+| Talent | Bring the open positions up to date | Every Wednesday | HR | docs/02 F21 "Hiring"; TAL-01, TAL-04 (weekly) |
+| Talent | Go through offers and joinings | Day 12 of the month | HR | docs/02 F21 "Hiring" 4; TAL-05, TAL-06 (monthly) |
+| Talent | Go through the shortlists with the hiring managers | Day 26 of the month | HR | TAL-03 (monthly) |
+| Sales executive | Bring your deals up to date | Every Friday | Head of Sales | SAL-07, SAL-08 (weekly) |
+| Sales executive | Complete the notes of your calls | Day 8 of the month | Head of Sales | docs/02 F3 "c1", "c2"; SAL-03 (monthly) |
+| Sales executive | Follow up proposals without an answer | Day 22 of the month | Head of Sales | docs/02 F3 (proposal_followup_due, "Lost"); SAL-05 (monthly) |
+| Sales Operations | Clean up the open leads and follow-ups | Every Monday | Head of Sales | docs/02 F2; SOP-02, SOP-04 (weekly) |
+| Sales Operations | Mark duplicate leads | Day 6 of the month | Head of Sales | docs/02 F2 step 1; SOP-03 (monthly) |
+| Sales Operations | Check how leads were given out | Day 21 of the month | Head of Sales | docs/02 F2 step 2; SOP-01 |
 | Account Manager, for each client | Weekly client check-in | Every Tuesday | Business Head | docs/02 F7 "Health" (weekly), F14; docs/06 sheet brands |
 | Account Manager, for each client | Write and send the monthly report | Day 2 of the month | Business Head | docs/02 F15 "Monthly report"; DMH-04 |
 | Account Manager | Mark the invoices of your clients as sent | Day 4 of the month | Business Head | docs/04 note 6; AM-09 (monthly) |

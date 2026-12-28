@@ -569,7 +569,7 @@ select is(pg_temp.run_as(pg_temp.pid(11), format($q$ update public.tasks set tit
           || ' ' || pg_temp.run_as(pg_temp.pid(11), format('select * from public.task_move(%L, %L, %L)', pg_temp.t(32), 'cancelled', 'Not needed')),
   '42501 42501', 'F8: HR changes no task that is not assigned to it (a task it filed earlier for Talent included)');
 select is(pg_temp.msg_as(pg_temp.pid(11), format($q$ update public.tasks set title = 'Changed by HR' where id = %L $q$, pg_temp.t(32))),
-  'tasks: this role changes only the tasks assigned to it (docs/04 §3)', 'F8: in plain words');
+  'tasks: whoever checks this work approves it or asks for changes once it is submitted, and changes nothing else on it (docs/04 §3)', 'F8: in plain words (Q-48: HR checks Talent, and does no more than that)');
 
 -- ---- N-1: a signed-in insert keeps neither its id nor its template ------------------------------------
 select is(pg_temp.keep_as(pg_temp.p('tl'), format($q$

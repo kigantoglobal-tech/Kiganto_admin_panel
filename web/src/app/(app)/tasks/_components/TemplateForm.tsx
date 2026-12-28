@@ -444,7 +444,7 @@ function Fields({
         hint={
           toLead
             ? "Whoever the lead gives a task to is checked by the lead."
-            : "Their manager checks each task. Where the manager approves no tasks, the Business Head does. Nobody gets one that is due on a day of their leave, before they start or after they left."
+            : "Their Team Lead or head checks each task, the Head of Sales those of Sales, HR those of Talent, and the Business Head the rest. Nobody gets one that is due on a day of their leave, before they start or after they left."
         }
       >
         <select
@@ -619,7 +619,11 @@ function Fields({
         id="template-instructions"
         label="Instructions (optional)"
         error={errors.instructions}
-        hint="Every task gets a copy. Everybody in the department can read them here."
+        hint={
+          draft.department || toLead
+            ? "Every task gets a copy. Everybody in the department can read them here."
+            : "Every task gets a copy. Here they are read by who gets the tasks, who checks them and their managers."
+        }
       >
         <textarea
           id="template-instructions"

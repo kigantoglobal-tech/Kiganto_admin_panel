@@ -13,7 +13,7 @@ import { requireMe } from "@/lib/auth/require-me";
 import { FilterLink } from "@/app/(app)/tasks/_components/BlockerHandoffNav";
 import { TaskTable } from "@/app/(app)/tasks/_components/TaskList";
 import { TaskOpened } from "@/app/(app)/tasks/_components/TaskOpened";
-import { tasksAccess } from "@/app/(app)/tasks/_lib/access";
+import { seesTeamTasks } from "@/app/(app)/tasks/_lib/access";
 import {
   LIST_LIMIT,
   loadFormOptions,
@@ -118,7 +118,7 @@ export default async function DecisionsPage({
   const asked = one(params.decide);
   const decideId =
     access === "decide" && asked && UUID.test(asked) ? asked : null;
-  const reviews = tasksAccess(me.role) === "work";
+  const reviews = seesTeamTasks(me.role);
   const today = istToday();
   const now = new Date();
 
@@ -218,6 +218,7 @@ export default async function DecisionsPage({
               rows={queue}
               alerts={taskAlerts}
               now={now}
+              checking
               caption="Tasks waiting for review"
               openHref={(open) => href(filters, { open })}
               openKey={found?.task.key ?? null}

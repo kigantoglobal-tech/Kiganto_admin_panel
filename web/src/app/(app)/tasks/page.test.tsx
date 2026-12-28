@@ -118,11 +118,52 @@ describe("/tasks", () => {
     );
   });
 
+  it("gives the Head of Sales and HR the tasks they check too, without a New task (Q-48)", async () => {
+    for (const role of ["sales_head", "hr"] as const) {
+      loadTaskList.mockClear();
+      requireMe.mockResolvedValue(meFor(role));
+      loadTaskList.mockResolvedValue([
+        { ...ROW, status: "submitted", due_at: "2099-01-05T13:00:00Z" },
+        {
+          ...ROW,
+          id: "late",
+          key: "KG-1002",
+          status: "under_review",
+          due_at: "2020-01-05T13:00:00Z",
+        },
+        { ...ROW, id: "open", key: "KG-1003", status: "in_progress" },
+      ]);
+      render(await TasksPage(params({ view: "review" })));
+      expect(loadTaskList.mock.calls[0].slice(0, 2)).toEqual([
+        "team",
+        "review",
+      ]);
+      expect(
+        screen.getByText(
+          /^Counts as closed in time only if it is approved by Mon 5 Jan 2099/,
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.getAllByText("Too late to count as closed in time."),
+      ).toHaveLength(1);
+      expect(screen.queryByRole("link", { name: "New task" })).toBeNull();
+      cleanup();
+      // Their own list says nothing about it, and stays the first they see.
+      render(await TasksPage(params({})));
+      expect(loadTaskList).toHaveBeenLastCalledWith(
+        "mine",
+        "open",
+        NO_FILTERS,
+        null,
+      );
+      expect(screen.queryByText(/closed in time/)).toBeNull();
+      cleanup();
+    }
+  });
+
   it.each([
-    "hr",
     "talent",
     "finance",
-    "sales_head",
     "sales_exec",
     "sales_ops",
     "portal_admin",

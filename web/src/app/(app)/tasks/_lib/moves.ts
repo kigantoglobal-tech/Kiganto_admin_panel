@@ -40,6 +40,8 @@ export interface MoveContext {
   isAssigner: boolean;
   /** The signed-in person is the task's named reviewer. */
   isReviewer: boolean;
+  /** They check the assignee's work and nothing else on it (public.can_check_task). */
+  checks?: boolean;
   role: AppRole;
 }
 
@@ -131,6 +133,14 @@ function assigneeMoves(ctx: MoveContext): Move[] {
   }
 }
 
+/** What somebody may do who only checks the work (Q-48): no handing out, no cancelling. */
+const CHECKS: readonly TaskStatus[] = [
+  "under_review",
+  "approved",
+  "changes_requested",
+  "closed",
+];
+
 /** The approvers' decisions (the reviewer and the scope writers who are not the assignee). */
 function approverMoves(ctx: MoveContext): Move[] {
   const moves: Move[] = [];
@@ -180,12 +190,15 @@ export function availableMoves(ctx: MoveContext): Move[] {
   if (ctx.isReviewer || APPROVER_ROLES.includes(ctx.role)) {
     return approverMoves(ctx);
   }
+  if (ctx.checks)
+    return approverMoves(ctx).filter((move) => CHECKS.includes(move.to));
   return [];
 }
 
 /**
  * The moves on one task for the signed-in person. The roles that file no task
- * make only the assignee's moves on their own (D9 (a)).
+ * make the assignee's moves on their own (D9 (a)), and decide on the work they
+ * check (Q-48).
  */
 export function movesFor(
   me: { person: { id: string }; role: AppRole },
@@ -194,16 +207,18 @@ export function movesFor(
     assignee_id: string;
     assigned_by: string;
     reviewer_id: string | null;
+    checks?: boolean;
   },
 ): Move[] {
   const works = tasksAccess(me.role) === "work";
   const isAssignee = task.assignee_id === me.person.id;
-  if (!works && !isAssignee) return [];
+  if (!works && !isAssignee && !task.checks) return [];
   return availableMoves({
     status: task.status,
     isAssignee,
     isAssigner: works && task.assigned_by === me.person.id,
     isReviewer: works && task.reviewer_id === me.person.id,
+    checks: task.checks,
     role: me.role,
   });
 }

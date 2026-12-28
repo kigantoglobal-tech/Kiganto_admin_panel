@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { pillClass } from "@/components/data/pill";
-import { PageRemarksBar } from "@/components/threads/PageRemarksBar";
+import { PageBar } from "@/components/layout/PageBar";
 import type { AppRole } from "@/lib/enums";
 import { handoffsAccess, tasksAccess } from "../_lib/access";
 
@@ -56,11 +56,9 @@ export function WorkBar({
   pageKey?: string;
 }) {
   return (
-    <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+    <div className="mb-2 flex flex-col gap-2">
+      {pageKey ? <PageBar pageKey={pageKey} /> : null}
       <BlockerHandoffNav role={role} current={current} />
-      {pageKey ? (
-        <PageRemarksBar pageKey={pageKey} className="sm:ml-auto" />
-      ) : null}
     </div>
   );
 }

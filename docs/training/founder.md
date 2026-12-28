@@ -2,7 +2,7 @@
 
 Read [For everyone](everyone.md) first; you owe no daily update. You see and may do everything, except: private details of staff (HR only), other people's updates, and your own leave.
 
-**Your Overview:** **Business units** side by side (overdue work, alerts, clients, pipeline, monthly fees, three KPIs), **Waiting for my decision**, **What changed in the last 7 days**, **Work across the company**, **Decisions past their date**, **Weekly summaries**, **Updates today, everyone**, **My open alerts**, **Remarks and meetings**, **My tasks**, **Your KPIs**. Every number opens its list.
+**Your Overview:** **Company today**: the numbers of the day, the four branches, **Monthly fees by branch**, **Alerts**, **Pitch next**, **Sales calls today and tomorrow**, **Needs attention first**, **Coming up**, **Decisions required**, **Waiting for my decision**, **Department gaps** and your scorecard. Below, **More for you**: the branches side by side (alerts, brands by health, pipeline, scorecard), **What changed in the last 7 days**, **Work across the company**, **Decisions past their date**, **Weekly summaries**, daily updates and your own tasks. Every number opens its list.
 
 ## Every day, ten minutes
 

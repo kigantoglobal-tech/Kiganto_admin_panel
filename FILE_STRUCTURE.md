@@ -112,8 +112,9 @@ admin_panel/                          ← repository root (git init in P0-T02)
         │   ├── no-access/page.tsx
         │   └── (app)/                authenticated shell
         │       ├── layout.tsx        Sidebar, TopBar, BadgeProvider, PopoverProvider, MiniWindowDock, Realtime
-        │       ├── page.tsx          role home router → components/home/<Role>Home.tsx
+        │       ├── page.tsx          role home: title, figures → components/home/{WorkHome,AdminHome}.tsx
         │       ├── home/[tile]/      the records behind a number of the home (P4-T10)
+        │       ├── departments/      the departments of a scope, and their teams
         │       ├── inbox/  brands/[slug]/  sales/[code]/  tasks/[key]/  projects/[code]/
         │       ├── updates/weekly/  calendar/  agency/{content,ads,seo,influencers}/
         │       ├── studio/  ai/  tech/  billing/  reports/  kpis/[code]/  people/[id]/
@@ -133,7 +134,7 @@ admin_panel/                          ← repository root (git init in P0-T02)
         │   ├── data/                 DataTable, StatusChip, KpiTile, FreshnessTag,
         │   │                         EmptyState, NoAccess, ErrorState, Money, When
         │   ├── forms/                PersonPicker, BrandPicker, ReasonPrompt, MoneyInput
-        │   └── home/                 one component per role home; tiles.ts: the words of every number, the sections of each role
+        │   └── home/                 WorkHome puts the blocks in order (UnitCards, RevenueChart, CrossSell, Blocks, DecisionCards, DepartmentTable, MoreForYou), BrandCard; data.ts reads; tiles.ts: the words of every number, the figures and sections of each role
         ├── lib/
         │   ├── supabase/             server.ts, browser.ts (publishable key only, NO service role); proxy.ts (session refresh),
         │   │                         routes.ts (public paths, safe ?next=), callback.ts, signout.ts, redirect.ts, env.ts,

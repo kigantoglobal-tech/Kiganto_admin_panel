@@ -33,6 +33,7 @@ const ROUTES = new Set([
   "/updates",
   "/updates/weekly",
   "/calendar",
+  "/departments",
   "/agency/content",
   "/agency/ads",
   "/agency/seo",
@@ -504,8 +505,18 @@ describe("the menu of the prototype (user decision, 28 Dec 2026)", () => {
 });
 
 describe("the branches of the company (user decision, 28 Dec 2026)", () => {
+  /** Pages that came after; who gets them is tested above, "gives each new page to its people only". */
+  const NEW = [
+    "/departments",
+    "/agency/ads/meta",
+    "/agency/ads/google",
+    "/admin/roles",
+  ];
+  const before = (role: AppRole, department?: string) =>
+    hrefs(role, department).filter((href) => !NEW.includes(href));
+
   it.each(APP_ROLES)("%s sees the entries they saw before", (role) => {
-    expect(hrefs(role).sort()).toEqual(sorted(BEFORE[role]));
+    expect(before(role).sort()).toEqual(sorted(BEFORE[role]));
   });
 
   it("a Team Lead and an employee see their own department's page on top, no one else does", () => {
@@ -521,7 +532,10 @@ describe("the branches of the company (user decision, 28 Dec 2026)", () => {
     for (const role of APP_ROLES)
       for (const department of DELIVERY_DEPARTMENTS) {
         const widens = role === "team_lead" || role === "employee";
-        expect(hrefs(role, department).sort(), `${role} ${department}`).toEqual(
+        expect(
+          before(role, department).sort(),
+          `${role} ${department}`,
+        ).toEqual(
           sorted(widens ? `${BEFORE[role]} ${own[department]}` : BEFORE[role]),
         );
       }

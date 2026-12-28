@@ -2,7 +2,7 @@
 
 Read [For everyone](everyone.md) first. You look after people: joining, details, leave, questions, reviews, leaving. You alone read the private details.
 
-**Your Overview:** **My tasks**, **Today's update**, **My open alerts**, **People and joiners**, **Leave and HR requests**, **Appraisals**, **Remarks and meetings**, **Updates today, everyone** (submitted or missing, never the content), **Your KPIs**.
+**Your Overview:** your numbers, **Alerts**, **My work, soonest first**, **Coming up** and your scorecard. Below, **More for you**: **People changes**, **Joiners**, **Leave waiting for an answer**, **HR requests**, **Appraisals**, **Daily updates today** (submitted or missing, never the content) and your remarks.
 
 ## Every day
 

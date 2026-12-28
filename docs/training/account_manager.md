@@ -2,7 +2,7 @@
 
 Read [For everyone](everyone.md) first. You are the bridge between a client and the company. You see everything about your own brands, prices included.
 
-**Your Overview:** **Client brands by health**, **This month's deliverables**, **Client issues**, **Client reports due**, **Renewals**, **Waiting for my decision**, **Contracts and calls**, then your tasks, update, alerts and KPIs.
+**Your Overview:** your numbers, **My brands: one click to every account**, **Alerts**, **Calls today and tomorrow**, **My work, soonest first**, **Coming up**, **Decisions you raised**, **Waiting for my decision** and your scorecard. Below, **More for you**: **Client brands by health**, **This month's deliverables**, **Client issues**, **Client reports due**, **Renewals**, proposals, SOWs and invoices.
 
 ## Every day
 

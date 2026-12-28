@@ -3,16 +3,16 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { APP_ROLES, type AppRole, ENUM_VALUES } from "@/lib/enums";
-import { daysWaiting, istWeekEnd } from "./model";
+import { daysWaiting } from "./model";
 import {
   amountText,
+  DECIDES,
   isTile,
   keyWords,
   readKey,
   recordHref,
   ROLE_FIGURES,
   ROLE_SECTIONS,
-  SECTIONS,
   sectionOf,
   TILES,
   tileHref,
@@ -66,24 +66,25 @@ describe("the tiles of the home pages", () => {
   it.each(APP_ROLES)(
     "%s: every tile of the role's sections is one the database gives them",
     (role) => {
-      const missing = [...ROLE_SECTIONS[role], "mine" as const].flatMap((id) =>
+      const missing = ROLE_SECTIONS[role].flatMap((id) =>
         sectionOf(id).tiles.filter((t) => !database.get(t)?.includes(role)),
       );
       expect(missing).toEqual([]);
     },
   );
 
-  it("reach every role the database gives them to, on some section or by the older ones", () => {
-    // Shown by the sections of P1-T19 (sections.tsx), the unit grid, the departments and the figures.
-    const elsewhere =
-      /^(my-(open|overdue|due|waiting|alerts|blocked|review)|team-|handoffs-|blockers-age|board|decisions-|unit-|dept-|scope-|brands-active|spend-today|people-mapped)/;
+  it("reach every role the database gives them to, in some section, the figures or a table", () => {
+    // The branch cards and the two tables (UnitCards.tsx, MoreForYou.tsx);
+    // what I can review is a part of "Waiting for my decision", and "Alerts"
+    // is a block of every home (Blocks.tsx), as "Decisions" is (DecisionCards.tsx).
+    const elsewhere = /^(unit-|dept-|(my-review|scope-alerts|decisions-open)$)/;
     for (const [tile, roles] of database) {
       if (elsewhere.test(tile)) continue;
       const without = roles.filter(
         (role) =>
-          ![...ROLE_SECTIONS[role], "mine" as const].some((id) =>
+          !ROLE_SECTIONS[role].some((id) =>
             sectionOf(id).tiles.includes(tile as TileId),
-          ),
+          ) && !ROLE_FIGURES[role].some((figure) => figure.tile === tile),
       );
       expect(without, tile).toEqual([]);
     }
@@ -100,15 +101,11 @@ describe("the tiles of the home pages", () => {
     },
   );
 
-  it("list only tiles of their own section", () => {
-    for (const [id, section] of Object.entries(SECTIONS)) {
-      const { tiles, list, listTitle } = section as {
-        tiles: readonly string[];
-        list?: string;
-        listTitle?: string;
-      };
-      if (!list) continue;
-      expect(tiles, id).toContain(list);
+  it("are of one number with parts, and named in full, where a section stands with its list", () => {
+    for (const id of DECIDES) {
+      const { tiles, listTitle } = sectionOf(id);
+      expect(tiles, id).toHaveLength(1);
+      expect(wordsOf(tiles[0]).keys, id).toBeDefined();
       expect(listTitle, id).toBeTruthy();
     }
   });
@@ -207,14 +204,5 @@ describe("amounts and days", () => {
     expect(daysWaiting("2026-12-24T18:40:00Z", now)).toBe("since today");
     expect(daysWaiting("2026-12-24T18:20:00Z", now)).toBe("1 day");
     expect(daysWaiting("2026-12-12T10:00:00Z", now)).toBe("13 days");
-  });
-
-  it("end the week on Sunday night in India", () => {
-    const sunday = "2026-12-27T18:30:00.000Z";
-    for (const day of ["2026-12-21", "2026-12-24", "2026-12-27"])
-      expect(istWeekEnd(day).toISOString()).toBe(sunday);
-    expect(istWeekEnd("2026-12-28").toISOString()).toBe(
-      "2027-01-03T18:30:00.000Z",
-    );
   });
 });

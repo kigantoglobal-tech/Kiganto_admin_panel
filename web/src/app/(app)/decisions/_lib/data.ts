@@ -147,7 +147,7 @@ export async function loadFollowUpTasks(
  * the raiser of a decision with no brand and no source remark join in.
  */
 export async function loadDecisionRemarkKeys(
-  rows: readonly DecisionRow[],
+  rows: readonly Pick<DecisionRow, "id" | "brand">[],
 ): Promise<Map<string, RemarkKey>> {
   await requireMe();
   const keys = new Map<string, RemarkKey>();

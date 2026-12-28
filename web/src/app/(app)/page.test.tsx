@@ -14,19 +14,20 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/components/home/data", () => ({
   loadHomePage: (role: string) => loadHomePage(role),
 }));
-// The homes read the database; here each stands in as a marker.
-vi.mock("@/components/home/LeadershipHome", () => ({
-  LeadershipHome: () => <div data-testid="home">leadership</div>,
-}));
-vi.mock("@/components/home/ManagerHome", () => ({
-  ManagerHome: () => <div data-testid="home">manager</div>,
-}));
-vi.mock("@/components/home/PersonalHome", () => ({
-  PersonalHome: () => <div data-testid="home">personal</div>,
+// The blocks read the database; here each stands in as a marker (homes.test.tsx has the whole page).
+vi.mock("@/components/home/WorkHome", () => ({
+  WorkHome: (p: { layout: string }) => <div data-testid="home">{p.layout}</div>,
 }));
 vi.mock("@/components/home/AdminHome", () => ({
   AdminHome: () => <div data-testid="home">admin</div>,
+  AdminFigures: () => null,
 }));
+vi.mock("@/components/home/HomeFigures", () => ({
+  HomeFigures: () => <div data-testid="figures" />,
+  HomeLede: () => "One sentence",
+}));
+vi.mock("@/components/home/UpdateLine", () => ({ UpdateLine: () => null }));
+vi.mock("@/components/layout/PageBar", () => ({ PageBar: () => null }));
 // P1-T20: the person's get-started steps sit above every home.
 vi.mock("@/components/home/GetStarted", () => ({
   GetStarted: () => <div data-testid="get-started">get started</div>,
@@ -80,12 +81,12 @@ describe("home page (P1-T19 role home router)", () => {
     expect(screen.getByTestId("home")).toHaveTextContent("manager");
   });
 
-  it("shows the heading and, for an unset or unknown home_page, the own-work home with a note", async () => {
+  it("shows the title and, for an unset or unknown home_page, the own-work home with a note", async () => {
     requireMe.mockResolvedValue(meFor("finance"));
     loadHomePage.mockResolvedValue({ ok: true, value: undefined });
     await renderPage();
     expect(
-      screen.getByRole("heading", { level: 1, name: "Home" }),
+      screen.getByRole("heading", { level: 1, name: "Finance" }),
     ).toBeInTheDocument();
     expect(
       screen.getByText(/home layout is not set, so this shows your own work/),

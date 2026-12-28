@@ -2,7 +2,7 @@
 
 Read [For everyone](everyone.md) first.
 
-**Your Overview:** **My tasks** (overdue, today, this week), **Today's update**, **My open alerts**, **Waiting for my decision** (only if you cover for someone), **Remarks and meetings**, **My blockers**, **Handoffs waiting**, **Your KPIs**.
+**Your Overview:** your numbers, **My brands: one click to every account**, **Alerts**, **My work, soonest first**, **Coming up**, **Waiting for my decision** (only if you cover for someone) and your scorecard. Below, **More for you**: what is due today and this week, **Remarks waiting for my answer**, **My open alerts**, blockers and handoffs. While your daily update is missing, a line at the top says so.
 
 ## Every day
 

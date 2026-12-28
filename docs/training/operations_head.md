@@ -2,7 +2,7 @@
 
 Read [For everyone](everyone.md) first. You make sure that work flows between departments. You see the work of all four units: Kiganto Agency, Kiganto Studio, Kiganto AI and Kiganto Tech, with every department and the brands they work for. Nobody has to open them for you. The step **See which units you oversee** in **Get started** opens **My access**, which lists them.
 
-**Your Overview:** **Delivery by department** (overdue, waiting for review, handoffs, alerts), **Blockers by age**, **Waiting for my decision**, **Weekly summaries**, **This month's deliverables**, **Client issues**, **Waiting for quality control**, **Team work**, updates, then your own tasks, alerts and KPIs.
+**Your Overview:** your numbers, **Brands: one click to every account**, **Alerts**, **Needs attention first**, **Coming up**, **Decisions you raised**, **Waiting for my decision**, **Department gaps** and your scorecard. Below, **More for you**: what waits in each department (overdue, waiting for review, handoffs, alerts), **Blockers by age**, **Handoffs**, **Team work**, **This month's deliverables**, **Client issues**, **Waiting for quality control**, updates, **Weekly summaries** and your own tasks.
 
 ## Every day
 

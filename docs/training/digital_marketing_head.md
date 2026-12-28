@@ -2,7 +2,7 @@
 
 Read [For everyone](everyone.md) first. You run Kiganto Agency: Social media, Performance ads, SEO and Influencers.
 
-**Your Overview:** **Agency departments** side by side, **Waiting for my decision**, **Client brands by health**, **Ad spend today against the cap**, **Client reports due**, **Client issues**, **Blockers by age**, **This month's deliverables**, **Weekly summaries**, **Team work**, updates, then your own tasks, alerts and KPIs.
+**Your Overview:** your numbers, **Brands: one click to every account**, **Alerts**, **Needs attention first**, **Coming up**, **Decisions you raised**, **Waiting for my decision**, **Department gaps** and your scorecard. Below, **More for you**: what waits in each department, **Client brands by health**, **Ad spend today against the cap**, **Client reports due**, **Client issues**, **This month's deliverables**, **Team work**, **Blockers by age**, updates and your own tasks.
 
 ## Every day
 

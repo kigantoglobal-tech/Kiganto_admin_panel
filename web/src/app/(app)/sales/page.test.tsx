@@ -436,14 +436,18 @@ describe("/sales", () => {
     requireMe.mockResolvedValue(meFor("sales_exec"));
     const { unmount } = render(await SalesPage(search()));
     expect(
-      screen.getByRole("button", { name: /^Take this call/ }),
+      screen.getByRole("button", {
+        name: /^I'll take this C1: Trial Tea Company/,
+      }),
     ).toBeInTheDocument();
     expect(screen.getByText(/not recorded yet/)).toBeInTheDocument();
     unmount();
     requireMe.mockResolvedValue(meFor("finance"));
     render(await SalesPage(search()));
     expect(
-      screen.queryByRole("button", { name: /^Take this call/ }),
+      screen.queryByRole("button", {
+        name: /^I'll take this C1: Trial Tea Company/,
+      }),
     ).toBeNull();
     expect(screen.getByText("Unclaimed")).toBeInTheDocument();
   });

@@ -2,11 +2,11 @@
 
 Read [For everyone](everyone.md) first. You run a department: its people, its work, and what it owes others.
 
-**Your Overview:** **Waiting for my decision**, **Waiting for quality control**, **Capacity** (who has too much), **This month's deliverables**, **Client issues**, **Weekly summaries**, **Team work**, **Team updates today**, **Handoffs waiting**, **Open blockers**, then your own tasks, alerts, decisions and KPIs.
+**Your Overview:** your numbers, **Brands: one click to every account**, **Alerts**, **Needs attention first** (blocked, overdue or waiting for your review), **Coming up**, **Decisions you raised**, **Waiting for my decision** and your scorecard. Below, **More for you**: **Waiting for quality control**, **Capacity** (who has too much), **This month's deliverables**, **Client issues**, **Team work**, **Daily updates today**, **Blockers by age**, **Handoffs**, **Weekly summaries** and your own tasks. **Departments** in the menu shows your team, one line a person.
 
 ## Every day
 
-**1. Decide what waits.** The first box on Overview holds work to review, handoffs, leave, access requests. In **Reviews and decisions** (or **Tasks**, **Team tasks**, **In review**), click a task to open it: **Start review**, then **Approve** or **Request changes** with a note that says what. Your bell tells you when work is handed in; they are told what you decide. While you are away, the Business Head or HR decides your team's leave, and its access requests too if nobody covers your approvals.
+**1. Decide what waits.** **Waiting for my decision** on Overview holds work to review, handoffs, leave, access requests. In **Reviews and decisions** (or **Tasks**, **Team tasks**, **In review**), click a task to open it: **Start review**, then **Approve** or **Request changes** with a note that says what. Your bell tells you when work is handed in; they are told what you decide. While you are away, the Business Head or HR decides your team's leave, and its access requests too if nobody covers your approvals.
 
 **2. Ten minutes for the team.** **Daily update**, **Team**: who submitted, who is blocked? **Blockers**: each open one needs an owner, a next action and a review date (**Manage the blocker**).
 

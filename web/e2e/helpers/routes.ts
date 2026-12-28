@@ -144,6 +144,11 @@ export const VISITS: Readonly<Record<string, readonly Visit[]>> = {
   "/handoffs": [{ as: "team_lead" }],
   "/handoffs/new": [{ as: "team_lead" }],
   "/handoffs/[id]": [{ as: "team_lead", path: `/handoffs/${ID.handoff}` }],
+  "/departments": [
+    { as: "founder" },
+    { as: "digital_marketing_head" },
+    { as: "team_lead" },
+  ],
   "/decisions": [
     { as: "business_head" },
     { as: "business_head", path: `/decisions?decide=${ID.decision}` },

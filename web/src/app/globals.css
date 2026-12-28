@@ -406,6 +406,9 @@
         border: 0;
         text-align: left;
       }
+      & :is(td, th)[data-num] {
+        text-align: left;
+      }
       & > tbody > tr > :is(td, th):empty {
         display: none;
       }

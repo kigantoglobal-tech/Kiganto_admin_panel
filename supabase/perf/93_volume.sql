@@ -252,6 +252,30 @@ select pg_temp.vid('requisition', i), d.id, 'Volume role ' || i, case when i % 3
 from generate_series(1, 40) i join v_dept d on d.n = i % 7;
 insert into public.candidates (id, requisition_id, name, stage)
 select pg_temp.vid('candidate', i), pg_temp.vid('requisition', 1 + i % 40), 'Volume Candidate ' || i, 'screened' from generate_series(1, 800) i;
+
+-- ---- scopes and their months, the way of the deals, ads and pitches (P5 A1) --------------------------------------------
+insert into public.sows (id, brand_id, version, status, start_on, signed_on)
+select pg_temp.vid('sow', b.n), b.id, 1000 + b.n, 'signed', current_date - 200, current_date - 200 from v_brand b;
+insert into public.sow_items (id, sow_id, service_id, deliverable, quantity_per_month, unit)
+select pg_temp.vid('sow line', b.n * 100 + s.n), pg_temp.vid('sow', b.n), s.id, 'Volume line ' || s.n, 12, 'pieces'
+from v_brand b cross join (select id, row_number() over (order by code) as n from public.services) s;
+insert into public.monthly_deliverables (id, brand_id, sow_item_id, month, planned_qty, delivered_qty)
+select pg_temp.vid('sow month', (b.n * 100 + s) * 10 + m), b.id, pg_temp.vid('sow line', b.n * 100 + s), (date_trunc('month', current_date::timestamp) - make_interval(months => m))::date, 12, (b.n + s) % 13
+from v_brand b cross join generate_series(1, (select count(*)::int from public.services)) s cross join generate_series(0, 5) m;
+insert into public.opportunity_stage_history (opportunity_id, from_stage, to_stage, changed_at)
+select o.id, lag(p.s) over (partition by o.id order by p.i), p.s, o.created_at + make_interval(hours => p.i::int)
+from public.opportunities o cross join lateral unnest(case o.stage when 'lead' then '{lead}' when 'contacted' then '{lead,contacted}' when 'c1' then '{lead,contacted,c1}' when 'lost' then '{lead,contacted,c1,c2,lost}'
+       when 'nurture' then '{lead,contacted,nurture}' else '{lead,contacted,c1,c2,growth_plan,proposal,pro_forma,payment,sow,onboarding,active}' end::public.opp_stage[]) with ordinality p(s, i)
+where o.code like 'VOL-%';
+insert into public.ad_creatives (id, ad_account_id, external_ad_id, name)
+select pg_temp.vid('ad', x.n * 100 + i), x.id, 'vol-' || x.n || '-' || i, 'Volume ad ' || i from (select id, row_number() over (order by id) as n from public.ad_accounts) x cross join generate_series(1, 40) i;
+update public.handoffs h set ad_creative_id = x.id from (
+  select h2.id as handoff, c.id, row_number() over (partition by c.id order by h2.id) as n from public.handoffs h2 join v_dept d on d.id = h2.to_department_id and d.code = 'studio'
+  join lateral (select c.id from public.ad_creatives c join public.ad_accounts a on a.id = c.ad_account_id where a.brand_id = h2.brand_id order by md5(c.id::text || h2.id::text) limit 1) c on true) x
+where x.handoff = h.id and x.n = 1;
+insert into public.service_pitches (id, brand_id, department_id, pitched_by, pitched_on, outcome)
+select pg_temp.vid('pitch', b.n * 100 + d.n * 10 + k), b.id, d.id, b.account_manager_id, current_date - k * 40, (array['waiting', 'declined', 'accepted'])[1 + k]::public.pitch_outcome
+from v_brand b cross join v_dept d cross join generate_series(0, 2) k;
 commit;
 set client_min_messages = error;
 analyze;

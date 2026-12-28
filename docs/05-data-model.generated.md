@@ -2,7 +2,7 @@
 
 # Data model (Supabase Postgres)
 
-122 tables, 74 enums. Every table has row level security on. Unless marked otherwise, each table also has `id` (uuid, primary key), `created_at`, `created_by`, `updated_at` and `updated_by`, filled by the system.
+123 tables, 75 enums. Every table has row level security on. Unless marked otherwise, each table also has `id` (uuid, primary key), `created_at`, `created_by`, `updated_at` and `updated_by`, filled by the system.
 
 **Conventions.** Money is `bigint` paise (columns typed `money` below; the CSV templates use rupees with an `_inr` suffix and the importer converts). Times are `timestamptz` stored in UTC and shown in Asia/Kolkata. Dates that belong to a working day (`work_date`, `period_month`) are IST dates. Nothing is hard-deleted: records are cancelled, ended or archived, and the audit log keeps before and after values. People are linked by id, never by name.
 
@@ -29,6 +29,7 @@
 | `call_kind` | sales_call, c1, c2, growth_plan, negotiation, account_review |  |
 | `call_status` | scheduled, completed, no_show, cancelled, rescheduled |  |
 | `proposal_status` | drafting, in_review, approved, sent, revised, accepted, rejected, expired |  |
+| `pitch_outcome` | waiting, accepted, declined, cancelled | cancelled = logged by mistake; a pitch is never deleted. |
 | `contact_channel` | call, email, whatsapp, meeting, other |  |
 | `checklist_status` | pending, done, not_applicable |  |
 | `invoice_kind` | pro_forma, tax_invoice, credit_note |  |
@@ -92,7 +93,7 @@
 - **Organisation:** [`business_units`](#business-units), [`departments`](#departments), [`people`](#people), [`people_private`](#people-private), [`people_costs`](#people-costs), [`access_grants`](#access-grants), [`delegations`](#delegations), [`allowed_email_domains`](#allowed-email-domains), [`holidays`](#holidays), [`sectors`](#sectors), [`studio_categories`](#studio-categories)
 - **Clients:** [`brands`](#brands), [`brand_contacts`](#brand-contacts), [`whatsapp_stops`](#whatsapp-stops), [`brand_members`](#brand-members), [`brand_links`](#brand-links), [`client_issues`](#client-issues)
 - **Catalogue:** [`services`](#services), [`contracts`](#contracts), [`contract_services`](#contract-services), [`sows`](#sows), [`sow_items`](#sow-items), [`monthly_deliverables`](#monthly-deliverables)
-- **Sales:** [`opportunities`](#opportunities), [`opportunity_stage_history`](#opportunity-stage-history), [`calls`](#calls), [`growth_plans`](#growth-plans), [`proposals`](#proposals), [`proposal_follow_ups`](#proposal-follow-ups), [`onboarding_items`](#onboarding-items), [`platform_access`](#platform-access)
+- **Sales:** [`service_pitches`](#service-pitches), [`opportunities`](#opportunities), [`opportunity_stage_history`](#opportunity-stage-history), [`calls`](#calls), [`growth_plans`](#growth-plans), [`proposals`](#proposals), [`proposal_follow_ups`](#proposal-follow-ups), [`onboarding_items`](#onboarding-items), [`platform_access`](#platform-access)
 - **Billing:** [`invoices`](#invoices), [`payments`](#payments)
 - **Work:** [`projects`](#projects), [`project_members`](#project-members), [`milestones`](#milestones), [`tasks`](#tasks), [`task_events`](#task-events), [`task_templates`](#task-templates), [`blockers`](#blockers), [`handoffs`](#handoffs), [`reviews`](#reviews), [`daily_updates`](#daily-updates), [`daily_update_items`](#daily-update-items), [`department_summaries`](#department-summaries), [`meetings`](#meetings), [`meeting_participants`](#meeting-participants), [`calendar_busy`](#calendar-busy)
 - **Performance ads:** [`ad_accounts`](#ad-accounts), [`ad_campaigns`](#ad-campaigns), [`ad_metrics_daily`](#ad-metrics-daily), [`ad_spend_intraday`](#ad-spend-intraday), [`ad_creatives`](#ad-creatives), [`ad_change_log`](#ad-change-log), [`tracking_checks`](#tracking-checks)
@@ -584,6 +585,27 @@ Planned vs delivered per SOW line per month. delivered_qty is counted from linke
 
 ## Sales
 
+### service_pitches
+
+Every time a service was offered to a brand that does not buy it yet, and what came of it (the pitch log under the cross-sell matrix).
+
+- **Updated:** When a service is offered
+- **Who can see it (RLS):** Read by who reads the brand's fees: Founder, Business Head, Head of Sales, Finance, the brand's Account Manager. Logged by the same without Finance; changed by who logged it, the Founder or the Business Head.
+- **Unique where outcome = 'waiting' and service_id is not null:** (brand_id, service_id)
+- **Unique where outcome = 'waiting' and service_id is null:** (brand_id, department_id)
+
+| Column | Type | Rules | Who fills it | Meaning |
+|---|---|---|---|---|
+| `brand_id` | uuid | required, → `brands` | Head of Sales, Account Manager | Brand it was offered to |
+| `department_id` | uuid | required, → `departments` | Head of Sales, Account Manager | Team that would do the work: one column of the matrix |
+| `service_id` | uuid | → `services` | Head of Sales, Account Manager | The one service offered, of that team; empty = its work in general |
+| `pitched_by` | uuid | required, → `people` | System (computed or set automatically) | Who offered it: whoever logs it |
+| `pitched_on` | date | required, default `current_date` | Head of Sales, Account Manager | Day it was offered; not after today |
+| `outcome` | enum pitch_outcome | required, default `'waiting'` | Head of Sales, Account Manager | waiting, accepted, declined, cancelled |
+| `outcome_by` | uuid | → `people` | System (computed or set automatically) | Who set the outcome |
+| `outcome_at` | timestamptz |  | System (computed or set automatically) | When |
+| `note` | text |  | Head of Sales, Account Manager | What was offered or answered |
+
 ### opportunities
 
 Every lead from first contact to active client, lost or nurture.
@@ -1003,6 +1025,7 @@ Cross-department handoffs (e.g. Ads asks Studio for creatives).
 
 - **Updated:** When work crosses departments
 - **Who can see it (RLS):** Both departments, their managers, Operations Head, Founder, Business Head.
+- **Unique where status in ('requested', 'accepted'):** (ad_creative_id)
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
@@ -1018,6 +1041,7 @@ Cross-department handoffs (e.g. Ads asks Studio for creatives).
 | `notes_complete` | boolean | default `false` | Employee | Handed over with notes, links and next action |
 | `decline_reason` | text |  | Team Lead (department head) | Why the receiving side declined; required when declined (docs/02 F9) |
 | `studio_item_id` | uuid | → `studio_items` | Team Lead (department head), Employee | Studio item handed over (from Studio only; same brand, delivered with its files; docs/02 F13) |
+| `ad_creative_id` | uuid | → `ad_creatives` | Team Lead (department head), Employee | Running ad that Studio is asked to replace (to Studio only; an ad of the same brand; docs/02 F9) |
 
 ### reviews
 

@@ -52,6 +52,7 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 | Brands | RW | RW | S, assign⁴ | S, assign⁴ | RW | — | R | S W | S, assign⁴ | S | — | — | R | — |
 | Sales pipeline | RW | RW | — | — | RW | O W | RW | S W | brief only | — | — | — | R | — |
 | Contracts and fees | RW | RW | — | — | RW | — | — | S | — | — | — | — | RW | — |
+| Pitches²⁴ | RW | RW | — | — | R, own W | — | — | S, own W | — | — | — | — | R | — |
 | SOW⁷ | RW, approve | RW, approve | S | S | R | — | — | S W | S W | S | — | — | R | — |
 | Invoices and payments | RW | RW | — | — | R | — | — | S, mark sent⁶ | — | — | — | — | RW | — |
 | Tasks and projects | RW | RW | S W | S W | S | O | O | S W | S W | O W | — | — | — | — |
@@ -137,6 +138,8 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 ²² P5, 2026-12-27. Everyone but the Portal Admin may write their own daily update, the Founder, the Business Head and the heads included; the Founder and the Business Head need not (Q-12). The Portal Admin writes none, so none is asked: `people.daily_update_required` is never true for that role, whoever ticks it, and the policies refuse one by a direct call (`private.writes_daily_updates`). What somebody wrote before they got the role stays readable. The board, the reminder, the alert and KPI TL-04 read the same column.
 
 ²³ User decision, 27 Dec 2026 (Q-35): the Operations Head oversees all four units, and nobody adds a grant for it. The role gives, for every unit in use but Management and Shared functions, exactly what a row in `access_grants` for that unit gives an Operations Head, reading and writing: `private.operations_unit_ids()` is asked by `private.unit_ids()` (what I reach), `private.unit_holders()` (who reaches a record) and `kpi.overseers()` (the role's own KPIs). So the ad spend and ad budgets of the Agency, creators' fees and client calls come with the work; contracts and fees, bills, deals, hiring, private data, HR requests, reviews and other people's daily updates do not. Assigning people to brands stays with the units they head (note ⁴). A unit added later is overseen from its first day, one no longer in use is not. Old grants go on working. Whoever covers for an Operations Head gets the units that person heads, as before, not these.
+
+²⁴ P5 A1, 28 Dec 2026, default until the user answers: a pitch (docs/02 F3) is logged by the Founder, the Business Head, the Head of Sales and the brand's own Account Manager, in their own name. It is part of the commercial side of a brand, so it is read by who reads the brand's fees (row Contracts and fees; the rule of `can_see_brand_fees`): these four and Finance. Sales Operations read no fees and no pitches. It is changed by who logged it, as long as they may still log one on that brand, and by the Founder and the Business Head. What was offered, to whom and by whom never changes, and nobody deletes one.
 
 ## 4. How RLS is written
 

@@ -43,6 +43,7 @@ insert into public.payments (id, invoice_id, amount, received_on, method) values
 insert into public.brand_contacts (id, brand_id, name) values (pg_temp.f(13), pg_temp.b(1), 'T211 contact');
 insert into public.brand_links (id, brand_id, kind, url) values (pg_temp.f(14), pg_temp.b(1), 'website', 'https://t211.test');
 insert into public.platform_access (id, brand_id, platform) values (pg_temp.f(15), pg_temp.b(1), 'meta_business');
+insert into public.service_pitches (id, brand_id, department_id, pitched_by) values (pg_temp.f(215), pg_temp.b(1), pg_temp.dept('tech'), pg_temp.p(8));
 insert into public.client_issues (id, brand_id, raised_on, summary) values (pg_temp.f(16), pg_temp.b(1), now() - interval '1 hour', 'T211 issue');
 insert into public.social_accounts (id, brand_id, platform, handle) values (pg_temp.f(20), pg_temp.b(1), 'instagram', '@t211');
 insert into public.content_items (id, brand_id, format, title, planned_publish_at, owner_id)
@@ -136,6 +137,8 @@ insert into m (label, q, top, others) values
  ('brand_contacts change', 'update public.brand_contacts set name = ''x'' where id = ''71100000-0000-4000-8000-000000000013''', 'both', 'SH AM'),
  ('brand_links add', 'insert into public.brand_links (brand_id, kind, url) values (''b0000000-0000-4000-8000-000000000001'', ''website'', ''https://x.test'')', 'both', 'SH AM'),
  ('brand_links change', 'update public.brand_links set url = ''https://y.test'' where id = ''71100000-0000-4000-8000-000000000014''', 'both', 'SH AM'),
+ ('service_pitches add', 'insert into public.service_pitches (brand_id, department_id, pitched_by) values (''b0000000-0000-4000-8000-000000000001'', (select id from public.departments where code = ''seo''), public.current_person_id())', 'both', 'SH AM'),
+ ('service_pitches change', 'update public.service_pitches set outcome = ''accepted'' where id = ''71100000-0000-4000-8000-000000000215''', 'both', 'AM'),
  ('platform_access add', 'insert into public.platform_access (brand_id, platform) values (''b0000000-0000-4000-8000-000000000001'', ''google_ads'')', 'both', 'SH AM'),
  ('platform_access change', 'update public.platform_access set status = ''request_sent'' where id = ''71100000-0000-4000-8000-000000000015''', 'both', 'SH AM'),
  ('client_issues add', 'insert into public.client_issues (brand_id, raised_on, summary) values (''b0000000-0000-4000-8000-000000000001'', now() - interval ''1 hour'', ''T211 b'')', 'both', 'SH AM'),

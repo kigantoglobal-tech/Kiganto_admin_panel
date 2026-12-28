@@ -129,7 +129,7 @@ select is_empty(
 select is(
   (select array_agg(tablename::text order by tablename) from pg_policies
    where schemaname = 'public' and cmd = 'SELECT' and qual ~ 'private\.reach_'),
-  '{access_requests,ad_accounts,alerts,audit_log,blockers,brands,content_items,contract_services,contracts,creators,daily_update_items,daily_updates,department_summaries,employee_onboarding_items,handoffs,influencer_campaigns,invoices,kpi_measurements,kpi_targets,leave_requests,meetings,performance_reviews,person_setup_steps,projects,requisitions,seo_sites,setup_requests,social_accounts,sows,studio_items,task_templates,tasks,threads,work_sheet_columns,work_sheet_rows,work_sheets}'::text[],
+  '{access_requests,ad_accounts,alerts,audit_log,blockers,brands,content_items,contract_services,contracts,creators,daily_update_items,daily_updates,department_summaries,employee_onboarding_items,handoffs,influencer_campaigns,invoices,kpi_measurements,kpi_targets,leave_requests,meetings,performance_reviews,person_setup_steps,projects,requisitions,seo_sites,service_pitches,setup_requests,social_accounts,sows,studio_items,task_templates,tasks,threads,work_sheet_columns,work_sheet_rows,work_sheets}'::text[],
   'the reach sets are used by the select policies of brands, projects and tasks (02c), audit_log (P1-T04q round 2), and of the tables of P5 speed');
 select is(
   (select coalesce(array_agg(p.proname::text order by p.proname), '{}') from pg_proc p

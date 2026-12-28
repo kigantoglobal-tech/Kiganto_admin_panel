@@ -92,6 +92,8 @@ Each flow below lists: the trigger, the steps, the records written, the alerts, 
 - A move goes from the stage the person saw: if someone else moved the deal meanwhile, nothing moves (`stage_changed`).
 - Every stage change writes `opportunity_stage_history`, which drives conversion KPIs and days-in-stage.
 - **Lost** needs `lost_reason`, and the stage it was lost at is kept.
+- **How far the deals came** (`public.sales_funnel`): for each of the 12 steps from lead to active, how many deals reached it, how many are still there, parked or lost there, and the share lost of those decided. A deal counts up to the furthest step it ever reached. A deal whose history does not start at lead (loaded at a later step) is left out, and the answer says how many. Only the deals the reader may open.
+- **Pitches** (`service_pitches`): when a service is offered to a brand, whoever offered it logs it: team, one service of that team or its work in general, day, note. It waits until it is accepted or declined; the database writes who said so and when. One waits at a time per brand and team, and per brand and service. Logged by mistake: cancelled, never deleted. A pitch makes no deal and no contract by itself. Who reads and writes: 04 §3, note 24.
 - **Alerts:** `call_unclaimed`, `call_notes_missing`, `deal_stuck`, `growth_plan_missing`, `proposal_followup_due`, `sow_approval_waiting`, `sow_not_signed`.
 - **KPIs:** SAL-03 to SAL-08, AM-01 to AM-05, AM-10.
 
@@ -153,6 +155,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - A brand on notice has months until its last day: the latest `end_on` of its running contracts (user decision, 2026-12-26). When none runs any more it is the latest end of those that ended. An open-ended running contract, or no contract with a date, means no last day: the months go on until the brand is churned. The last day also caps what is due in its month.
   - `planned_qty` is the quantity of a full month, never pro-rated. A SOW that starts, ends or is replaced during the month is only expected to deliver for the working days it ran; an old and a new version each keep their own row that month. Days on which the brand was paused are not due.
   - A SOW signed during the month, or a brand that becomes active, opens its rows at once. A version that turns out not to be in force on any day of the month, because the next one was signed for an earlier day, loses its plan for that month. The job runs every night at 00:30, so a missed night is made good; running it again changes nothing.
+- `public.department_deliverables` gives the same lines and numbers for one team and month over all brands the reader may open. In a month in which a new version takes over, the old line is marked `replaced`: a sum of plans leaves it out, a sum of delivered work does not.
 - `delivered_qty` is counted automatically from linked work, never typed:
   - content items published;
   - studio items delivered;
@@ -242,6 +245,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   1. Request with brand, due date and brief.
   2. The receiving Team Lead accepts (a task is created for their person) or declines with a reason. Accepting asks for the person and the due time; the task gets the client, the receiving department and the words of the first remark, in the same step (`accept_handoff`). Without a person it is only accepted, and **Make the task** does the rest later. A handoff has one task, never two.
   3. Done is recorded with notes, links and the next action.
+- **An ad to replace** (`handoffs.ad_creative_id`): a handoff to Studio can name the running ad it is about, one the asking person reads and of the brand on the handoff. The ad, the brand and Studio then stay on it. One request per ad is open at a time; after a decline or when it is done the ad can be asked for again. `public.ad_replacements` tells whoever reads the handoff which ad it is (name, form, picture, platform), also somebody in Studio who does not read the ad account.
 - **Alerts:** `handoff_not_accepted`. A department without a lead (or whose lead has left): the head of its unit gets it, else the Operations Head, else the Business Head.
 - **KPIs:** BH-03, DMH-03, OPS-02, EMP-05.
 

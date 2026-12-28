@@ -28,6 +28,7 @@ create type public.qualification as enum ('unqualified', 'qualified', 'disqualif
 create type public.call_kind as enum ('sales_call', 'c1', 'c2', 'growth_plan', 'negotiation', 'account_review');
 create type public.call_status as enum ('scheduled', 'completed', 'no_show', 'cancelled', 'rescheduled');
 create type public.proposal_status as enum ('drafting', 'in_review', 'approved', 'sent', 'revised', 'accepted', 'rejected', 'expired');
+create type public.pitch_outcome as enum ('waiting', 'accepted', 'declined', 'cancelled');
 create type public.contact_channel as enum ('call', 'email', 'whatsapp', 'meeting', 'other');
 create type public.checklist_status as enum ('pending', 'done', 'not_applicable');
 create type public.invoice_kind as enum ('pro_forma', 'tax_invoice', 'credit_note');
@@ -852,6 +853,41 @@ comment on column public.monthly_deliverables.created_by is 'Creator [filled by:
 comment on column public.monthly_deliverables.updated_at is 'Last change [filled by: sys]';
 comment on column public.monthly_deliverables.updated_by is 'Last changed by [filled by: sys]';
 
+create table public.service_pitches (
+  id uuid default gen_random_uuid() primary key,
+  brand_id uuid not null,
+  department_id uuid not null,
+  service_id uuid,
+  pitched_by uuid not null,
+  pitched_on date default current_date not null,
+  outcome public.pitch_outcome default 'waiting' not null,
+  outcome_by uuid,
+  outcome_at timestamptz,
+  note text,
+  created_at timestamptz default now() not null,
+  created_by uuid default current_person_id(),
+  updated_at timestamptz default now() not null,
+  updated_by uuid default current_person_id()
+);
+alter table public.service_pitches enable row level security;
+comment on table public.service_pitches is 'Every time a service was offered to a brand that does not buy it yet, and what came of it (the pitch log under the cross-sell matrix).';
+comment on column public.service_pitches.id is 'Primary key [filled by: sys]';
+comment on column public.service_pitches.brand_id is 'Brand it was offered to [filled by: sales_head, am]';
+comment on column public.service_pitches.department_id is 'Team that would do the work: one column of the matrix [filled by: sales_head, am]';
+comment on column public.service_pitches.service_id is 'The one service offered, of that team; empty = its work in general [filled by: sales_head, am]';
+comment on column public.service_pitches.pitched_by is 'Who offered it: whoever logs it [filled by: sys]';
+comment on column public.service_pitches.pitched_on is 'Day it was offered; not after today [filled by: sales_head, am]';
+comment on column public.service_pitches.outcome is 'waiting, accepted, declined, cancelled [filled by: sales_head, am]';
+comment on column public.service_pitches.outcome_by is 'Who set the outcome [filled by: sys]';
+comment on column public.service_pitches.outcome_at is 'When [filled by: sys]';
+comment on column public.service_pitches.note is 'What was offered or answered [filled by: sales_head, am]';
+comment on column public.service_pitches.created_at is 'Created [filled by: sys]';
+comment on column public.service_pitches.created_by is 'Creator [filled by: sys]';
+comment on column public.service_pitches.updated_at is 'Last change [filled by: sys]';
+comment on column public.service_pitches.updated_by is 'Last changed by [filled by: sys]';
+create unique index on public.service_pitches (brand_id, service_id) where outcome = 'waiting' and service_id is not null;
+create unique index on public.service_pitches (brand_id, department_id) where outcome = 'waiting' and service_id is null;
+
 create table public.opportunities (
   id uuid default gen_random_uuid() primary key,
   code text not null unique,
@@ -1573,6 +1609,7 @@ create table public.handoffs (
   notes_complete boolean default false,
   decline_reason text,
   studio_item_id uuid,
+  ad_creative_id uuid,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -1593,10 +1630,12 @@ comment on column public.handoffs.accepted_at is 'When accepted [filled by: sys]
 comment on column public.handoffs.notes_complete is 'Handed over with notes, links and next action [filled by: emp]';
 comment on column public.handoffs.decline_reason is 'Why the receiving side declined; required when declined (docs/02 F9) [filled by: tl]';
 comment on column public.handoffs.studio_item_id is 'Studio item handed over (from Studio only; same brand, delivered with its files; docs/02 F13) [filled by: tl, emp]';
+comment on column public.handoffs.ad_creative_id is 'Running ad that Studio is asked to replace (to Studio only; an ad of the same brand; docs/02 F9) [filled by: tl, emp]';
 comment on column public.handoffs.created_at is 'Created [filled by: sys]';
 comment on column public.handoffs.created_by is 'Creator [filled by: sys]';
 comment on column public.handoffs.updated_at is 'Last change [filled by: sys]';
 comment on column public.handoffs.updated_by is 'Last changed by [filled by: sys]';
+create unique index on public.handoffs (ad_creative_id) where status in ('requested', 'accepted');
 
 create table public.reviews (
   id uuid default gen_random_uuid() primary key,
@@ -4468,6 +4507,13 @@ alter table public.monthly_deliverables add foreign key (sow_item_id) references
 alter table public.monthly_deliverables add foreign key (corrected_by) references public.people(id);
 alter table public.monthly_deliverables add foreign key (created_by) references public.people(id);
 alter table public.monthly_deliverables add foreign key (updated_by) references public.people(id);
+alter table public.service_pitches add foreign key (brand_id) references public.brands(id);
+alter table public.service_pitches add foreign key (department_id) references public.departments(id);
+alter table public.service_pitches add foreign key (service_id) references public.services(id);
+alter table public.service_pitches add foreign key (pitched_by) references public.people(id);
+alter table public.service_pitches add foreign key (outcome_by) references public.people(id);
+alter table public.service_pitches add foreign key (created_by) references public.people(id);
+alter table public.service_pitches add foreign key (updated_by) references public.people(id);
 alter table public.opportunities add foreign key (sector_id) references public.sectors(id);
 alter table public.opportunities add foreign key (owner_id) references public.people(id);
 alter table public.opportunities add foreign key (account_manager_id) references public.people(id);
@@ -4572,6 +4618,7 @@ alter table public.handoffs add foreign key (brand_id) references public.brands(
 alter table public.handoffs add foreign key (requested_by) references public.people(id);
 alter table public.handoffs add foreign key (accepted_by) references public.people(id);
 alter table public.handoffs add foreign key (studio_item_id) references public.studio_items(id);
+alter table public.handoffs add foreign key (ad_creative_id) references public.ad_creatives(id);
 alter table public.handoffs add foreign key (created_by) references public.people(id);
 alter table public.handoffs add foreign key (updated_by) references public.people(id);
 alter table public.reviews add foreign key (reviewer_id) references public.people(id);
@@ -4921,6 +4968,11 @@ create index on public.sow_items (owner_person_id);
 create index on public.monthly_deliverables (brand_id);
 create index on public.monthly_deliverables (sow_item_id);
 create index on public.monthly_deliverables (corrected_by);
+create index on public.service_pitches (brand_id);
+create index on public.service_pitches (department_id);
+create index on public.service_pitches (service_id);
+create index on public.service_pitches (pitched_by);
+create index on public.service_pitches (outcome_by);
 create index on public.opportunities (sector_id);
 create index on public.opportunities (owner_id);
 create index on public.opportunities (account_manager_id);
@@ -4991,6 +5043,7 @@ create index on public.handoffs (brand_id);
 create index on public.handoffs (requested_by);
 create index on public.handoffs (accepted_by);
 create index on public.handoffs (studio_item_id);
+create index on public.handoffs (ad_creative_id);
 create index on public.reviews (reviewer_id);
 create index on public.daily_updates (person_id);
 create index on public.daily_update_items (daily_update_id);

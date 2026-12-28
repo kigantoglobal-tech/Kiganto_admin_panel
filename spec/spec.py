@@ -80,6 +80,7 @@ E("qualification", "unqualified qualified disqualified")
 E("call_kind", "sales_call c1 c2 growth_plan negotiation account_review")
 E("call_status", "scheduled completed no_show cancelled rescheduled")
 E("proposal_status", "drafting in_review approved sent revised accepted rejected expired")
+E("pitch_outcome", "waiting accepted declined cancelled", "cancelled = logged by mistake; a pitch is never deleted.")
 E("contact_channel", "call email whatsapp meeting other")
 E("checklist_status", "pending done not_applicable")
 E("invoice_kind", "pro_forma tax_invoice credit_note")
@@ -447,6 +448,18 @@ note: text @tl -- Why it is behind
 """, when="Created on the 1st; updated as work is delivered", rls="Same as the brand.")
 
 # ---------------- Sales ----------------
+T("service_pitches", "Sales", "Every time a service was offered to a brand that does not buy it yet, and what came of it (the pitch log under the cross-sell matrix).", """
+brand_id: uuid req fk:brands @sales_head/am -- Brand it was offered to
+department_id: uuid req fk:departments @sales_head/am -- Team that would do the work: one column of the matrix
+service_id: uuid fk:services @sales_head/am -- The one service offered, of that team; empty = its work in general
+pitched_by: uuid req fk:people @sys -- Who offered it: whoever logs it
+pitched_on: date req def:current_date @sales_head/am -- Day it was offered; not after today
+outcome: enum:pitch_outcome req def:'waiting' @sales_head/am -- waiting, accepted, declined, cancelled
+outcome_by: uuid fk:people @sys -- Who set the outcome
+outcome_at: timestamptz @sys -- When
+note: text @sales_head/am -- What was offered or answered
+""", when="When a service is offered", rls="Read by who reads the brand's fees: Founder, Business Head, Head of Sales, Finance, the brand's Account Manager. Logged by the same without Finance; changed by who logged it, the Founder or the Business Head.")
+
 T("opportunities", "Sales", "Every lead from first contact to active client, lost or nurture.", """
 code: text req uniq @sys -- OPP-0001
 company_name: text req imp @sales/sales_ops -- Prospect name
@@ -736,6 +749,7 @@ accepted_at: timestamptz @sys -- When accepted
 notes_complete: boolean def:false @emp -- Handed over with notes, links and next action
 decline_reason: text @tl -- Why the receiving side declined; required when declined (docs/02 F9)
 studio_item_id: uuid fk:studio_items @tl/emp -- Studio item handed over (from Studio only; same brand, delivered with its files; docs/02 F13)
+ad_creative_id: uuid fk:ad_creatives @tl/emp -- Running ad that Studio is asked to replace (to Studio only; an ad of the same brand; docs/02 F9)
 """, when="When work crosses departments", rls="Both departments, their managers, Operations Head, Founder, Business Head.")
 
 T("reviews", "Work", "Every review decision on a task, content item, studio item, milestone or creator post. Feeds first-pass quality.", """
@@ -1851,6 +1865,9 @@ UNIQUES = {
     "budget_plans": [("unique", "brand_id month")],
     "client_reports": [("unique", "brand_id kind service_code period_start")],
     "client_report_deliveries": [("unique", "report_id revision contact_id channel"), ("where message_key is not null", "message_key")],
+    "service_pitches": [("where outcome = 'waiting' and service_id is not null", "brand_id service_id"),
+                        ("where outcome = 'waiting' and service_id is null", "brand_id department_id")],
+    "handoffs": [("where status in ('requested', 'accepted')", "ad_creative_id")],
     "sows": [("unique", "opportunity_id version")],
     "proposals": [("unique", "opportunity_id version")],
     "growth_plans": [("unique", "opportunity_id version")],

@@ -200,6 +200,15 @@
    ],
    "note": ""
   },
+  "pitch_outcome": {
+   "values": [
+    "waiting",
+    "accepted",
+    "declined",
+    "cancelled"
+   ],
+   "note": "cancelled = logged by mistake; a pitch is never deleted."
+  },
   "contact_channel": {
    "values": [
     "call",
@@ -6302,6 +6311,251 @@
    ]
   },
   {
+   "name": "service_pitches",
+   "module": "Sales",
+   "purpose": "Every time a service was offered to a brand that does not buy it yet, and what came of it (the pitch log under the cross-sell matrix).",
+   "nk": null,
+   "when": "When a service is offered",
+   "rls": "Read by who reads the brand's fees: Founder, Business Head, Head of Sales, Finance, the brand's Account Manager. Logged by the same without Finance; changed by who logged it, the Founder or the Business Head.",
+   "bare": false,
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "pk"
+     ],
+     "fk": null,
+     "default": "gen_random_uuid()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Primary key",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "brand_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "brands",
+     "default": null,
+     "by": [
+      "sales_head",
+      "am"
+     ],
+     "desc": "Brand it was offered to",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "department_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "departments",
+     "default": null,
+     "by": [
+      "sales_head",
+      "am"
+     ],
+     "desc": "Team that would do the work: one column of the matrix",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "service_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "services",
+     "default": null,
+     "by": [
+      "sales_head",
+      "am"
+     ],
+     "desc": "The one service offered, of that team; empty = its work in general",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "pitched_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who offered it: whoever logs it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "pitched_on",
+     "type": "date",
+     "sql": "date",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "current_date",
+     "by": [
+      "sales_head",
+      "am"
+     ],
+     "desc": "Day it was offered; not after today",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "outcome",
+     "type": "enum:pitch_outcome",
+     "sql": "pitch_outcome",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "'waiting'",
+     "by": [
+      "sales_head",
+      "am"
+     ],
+     "desc": "waiting, accepted, declined, cancelled",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "outcome_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who set the outcome",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "outcome_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "note",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sales_head",
+      "am"
+     ],
+     "desc": "What was offered or answered",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Created",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Creator",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last change",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last changed by",
+     "imp": false,
+     "pii": false
+    }
+   ],
+   "keys": [
+    {
+     "kind": "where outcome = 'waiting' and service_id is not null",
+     "columns": [
+      "brand_id",
+      "service_id"
+     ]
+    },
+    {
+     "kind": "where outcome = 'waiting' and service_id is null",
+     "columns": [
+      "brand_id",
+      "department_id"
+     ]
+    }
+   ]
+  },
+  {
    "name": "opportunities",
    "module": "Sales",
    "purpose": "Every lead from first contact to active client, lost or nurture.",
@@ -11533,6 +11787,21 @@
      "pii": false
     },
     {
+     "name": "ad_creative_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "ad_creatives",
+     "default": null,
+     "by": [
+      "tl",
+      "emp"
+     ],
+     "desc": "Running ad that Studio is asked to replace (to Studio only; an ad of the same brand; docs/02 F9)",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "created_at",
      "type": "timestamptz",
      "sql": "timestamptz",
@@ -11593,7 +11862,14 @@
      "pii": false
     }
    ],
-   "keys": []
+   "keys": [
+    {
+     "kind": "where status in ('requested', 'accepted')",
+     "columns": [
+      "ad_creative_id"
+     ]
+    }
+   ]
   },
   {
    "name": "reviews",

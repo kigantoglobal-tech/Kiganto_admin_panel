@@ -148,6 +148,13 @@ insert into pg_what (name, q) values
 insert into pg_what (name, q)
 select 'home tile ' || x.tile, format('select public.home_section(array[%L], %L, null, 5) as a where %L = any (%L::text[])', x.tile, x.tile, '{role}', array_agg(x.role))
 from (select t.tile, unnest(t.roles) as role from private.home_tiles() t) x group by x.tile order by x.tile;
+-- brands, sales, content, studio and ads (P5 A1); a role that is refused is not asked
+insert into pg_what (name, q) values
+  ('page pitch log', $q$select t.*, a.j, b.j as j2 from public.service_pitches t $q$ || pg_temp.parent('brands', 'x.id, x.slug, x.name', 'brand_id', 'a') || ' ' || pg_temp.parent('departments', 'x.id, x.code, x.name', 'department_id', 'b')
+     || $q$ where t.outcome <> 'cancelled' order by t.pitched_on desc limit 200$q$),
+  ('page deliverables of a team', $q$select f.* from (select 1 where '{role}' <> 'sales_ops') g cross join lateral public.department_deliverables('studio') f$q$),
+  ('page ads to replace', $q$select t.* from public.ad_replacements() t$q$),
+  ('page sales funnel', $q$select f.* from (select 1 where '{role}' in ('founder', 'business_head', 'sales_head', 'sales_ops', 'sales_exec', 'account_manager', 'finance')) g cross join lateral public.sales_funnel() f$q$);
 
 -- What a page has in hand before it asks: keys and ids. Read as the owner, handed over as plain rows.
 create temp table vol_brand_thread on commit drop as

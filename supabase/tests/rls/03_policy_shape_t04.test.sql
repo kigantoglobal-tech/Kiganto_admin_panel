@@ -56,7 +56,7 @@ insert into t04_tables values
 select is(
   array(select module || ' ' || count(*) from t04_tables group by module order by module),
   '{"agency 19","collab 12","insight 7","management 5","people 20","platform 7","studio 1","tech 4","work 15"}'::text[],
-  'the 82 P1-T04 tables, calendar_busy (P2-T08) and 7 of later tasks by module (02_policy_shape has the other 32 of the 122)');
+  'the 82 P1-T04 tables, calendar_busy (P2-T08) and 7 of later tasks by module (02_policy_shape has the other 33 of the 123)');
 
 -- =====================================================================================================
 -- Helpers
@@ -150,10 +150,10 @@ select is_empty(
   'every public table has RLS on and a SELECT policy (no exceptions)');
 select is(
   (select count(*)::int from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')),
-  122, 'public has 122 tables (32 in 02_policy_shape, 90 here)');
+  123, 'public has 123 tables (33 in 02_policy_shape, 90 here)');
 select is(
-  (select count(*)::int from pg_policies where schemaname = 'public'), 366,
-  'public has 366 policies: 3 per table (96 in 02_policy_shape, 270 here)');
+  (select count(*)::int from pg_policies where schemaname = 'public'), 369,
+  'public has 369 policies: 3 per table (99 in 02_policy_shape, 270 here)');
 select is_empty(
   $$ with p as (
        select p.tablename || '.' || p.policyname as name,

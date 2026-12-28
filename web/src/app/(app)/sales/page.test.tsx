@@ -12,8 +12,8 @@ import DealPageView from "./[code]/page";
 import SalesPage from "./page";
 
 const requireMe = vi.fn();
-vi.mock("@/components/threads/PageRemarksBar", () => ({
-  PageRemarksBar: ({ pageKey }: { pageKey: string }) => (
+vi.mock("@/components/layout/PageBar", () => ({
+  PageBar: ({ pageKey }: { pageKey: string }) => (
     <p data-page-remarks={pageKey} />
   ),
 }));
@@ -26,6 +26,38 @@ vi.mock("./_lib/data", () => ({
   loadPipeline: (...args: unknown[]) => loadPipeline(...args),
   loadPlannedCalls: (...args: unknown[]) => loadPlannedCalls(...args),
   loadDeal: (...args: unknown[]) => loadDeal(...args),
+}));
+// Null: the block could not be loaded. The counting is tested in _lib/overview-model.test.ts.
+const overview = {
+  loadLatestProposals: vi.fn(),
+  loadLatestPlans: vi.fn(),
+  loadCallOwners: vi.fn(),
+  loadFunnel: vi.fn(),
+  loadMinimums: vi.fn(),
+  loadMonthInvoices: vi.fn(),
+  loadOnboardings: vi.fn(),
+  loadServiceNames: vi.fn(),
+};
+vi.mock("./_lib/overview", () =>
+  Object.fromEntries(
+    Object.keys({
+      loadLatestProposals: 0,
+      loadLatestPlans: 0,
+      loadCallOwners: 0,
+      loadFunnel: 0,
+      loadMinimums: 0,
+      loadMonthInvoices: 0,
+      loadOnboardings: 0,
+      loadServiceNames: 0,
+    }).map((name) => [
+      name,
+      (...args: unknown[]) => overview[name as keyof typeof overview](...args),
+    ]),
+  ),
+);
+const markInvoiceSent = vi.fn();
+vi.mock("../billing/actions", () => ({
+  markInvoiceSent: (...args: unknown[]) => markInvoiceSent(...args),
 }));
 const loadRouting = vi.fn();
 const loadLeadChecks = vi.fn();
@@ -127,6 +159,8 @@ const ROW = {
   lost_at_stage: null,
   lost_reason: null,
   nurture_until: null,
+  follow_up_on: null,
+  brand_id: null,
 };
 const PRICE = 12_500_000;
 
@@ -249,6 +283,26 @@ beforeEach(() => {
     .mockReset()
     .mockResolvedValue({ facts: null, duplicates: NONE, original: null });
   loadPlannedCalls.mockResolvedValue({ calls: [], names: {} });
+  markInvoiceSent.mockReset();
+  for (const mock of Object.values(overview)) mock.mockReset();
+  overview.loadLatestProposals.mockResolvedValue(new Map());
+  overview.loadLatestPlans.mockResolvedValue({ plans: new Map(), names: {} });
+  overview.loadCallOwners.mockResolvedValue({ calls: [], names: {} });
+  overview.loadFunnel.mockResolvedValue([]);
+  overview.loadMinimums.mockResolvedValue({
+    monthly: 3_500_000,
+    deed: 10_000_000,
+  });
+  overview.loadMonthInvoices.mockResolvedValue({
+    sent: 9,
+    unsent: 0,
+    rows: [],
+    feesKnown: true,
+  });
+  overview.loadOnboardings.mockResolvedValue(new Map());
+  overview.loadServiceNames.mockResolvedValue({
+    social_media: "Social media management",
+  });
   loadPipeline.mockResolvedValue({
     rows: [ROW],
     names: { o1: "Farhan T." },
@@ -283,7 +337,7 @@ describe("/sales", () => {
       names: {},
       cut: true,
     });
-    const { unmount } = render(await SalesPage(search({ layout: "table" })));
+    const { unmount } = render(await SalesPage(search()));
     for (const table of screen.getAllByRole("table"))
       expect(table.parentElement).toHaveClass("relative", "overflow-x-auto");
     expect(screen.getAllByRole("table")).toHaveLength(2);
@@ -291,7 +345,7 @@ describe("/sales", () => {
       screen.getByText(/more calls than this list shows/),
     ).toBeInTheDocument();
     unmount();
-    const { container } = render(await SalesPage(search()));
+    const { container } = render(await SalesPage(search({ layout: "board" })));
     expect(container.querySelector("[data-page-remarks=sales]")).not.toBeNull();
     expect(container.querySelector("[data-stage]")?.parentElement).toHaveClass(
       "relative",
@@ -300,21 +354,32 @@ describe("/sales", () => {
   });
   it("shows the deal in its stage with the days in it, and unknown money as unknown", async () => {
     requireMe.mockResolvedValue(meFor("sales_head"));
-    const { unmount } = render(await SalesPage(search()));
+    const { unmount } = render(await SalesPage(search({ layout: "board" })));
     const column = screen.getByRole("region", { name: "C1, 1" });
     expect(
       within(column).getByRole("link", { name: "Trial Tea Company" }),
     ).toHaveAttribute("href", "/sales/OPP-0001");
     expect(within(column).getByText(/3 days in stage/)).toBeInTheDocument();
     unmount();
-    render(await SalesPage(search({ layout: "table" })));
+    render(await SalesPage(search()));
+    const row = screen
+      .getByRole("table", { name: "Open deals" })
+      .querySelector("[data-deal]");
+    expect(row).toHaveTextContent("No price yet");
+    expect(row).toHaveTextContent(
+      "Social media management · Lead owner Farhan T. · AM not named yet",
+    );
+    cleanup();
+    // Who sees no price keeps the amount the lead was expected to bring.
+    requireMe.mockResolvedValue(meFor("sales_ops"));
+    render(await SalesPage(search()));
     expect(screen.getByText("Not known yet")).toBeInTheDocument();
   });
   it("?view=mine (Get started: your lead queue) shows only the person's deals, and stays while filtering", async () => {
     requireMe.mockResolvedValue(meFor("sales_exec"));
     loadPipeline.mockResolvedValue({ rows: [], names: {}, cut: false });
     const { unmount } = render(await SalesPage(search({ view: "mine" })));
-    expect(loadPipeline).toHaveBeenLastCalledWith("open", true);
+    expect(loadPipeline).toHaveBeenCalledWith("open", true);
     expect(screen.getByText("No deals of yours here")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Lost" }).getAttribute("href"),
@@ -325,8 +390,10 @@ describe("/sales", () => {
         .getAttribute("href"),
     ).not.toContain("view=mine");
     unmount();
+    loadPipeline.mockClear();
     render(await SalesPage(search()));
-    expect(loadPipeline).toHaveBeenLastCalledWith("open", false);
+    // One read serves the list and the blocks about every open deal.
+    expect(loadPipeline.mock.calls).toEqual([["open", false]]);
     expect(
       screen
         .getByRole("link", { name: "Show only my deals" })
@@ -759,6 +826,319 @@ describe("/sales/[code]", () => {
       }),
     );
     expect(loadDeal).not.toHaveBeenCalled();
+  });
+});
+
+describe("/sales as in the prototype", () => {
+  const LATE = "2020-01-05";
+  const open = (extra = {}) => ({ ...ROW, stage: "proposal", ...extra });
+  const sent = (extra = {}) => ({
+    id: "p1",
+    opportunity_id: ROW.id,
+    version: 1,
+    status: "sent",
+    value: null,
+    monthly_value: 2_500_000,
+    term_months: 3,
+    below_billing_rule: true,
+    sent_at: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+    follow_up_due_on: LATE,
+    ...extra,
+  });
+  const show = async (role: AppRole, params = {}) => {
+    requireMe.mockResolvedValue(meFor(role));
+    return render(await SalesPage(search(params)));
+  };
+  const region = (name: string | RegExp) =>
+    screen.getByRole("region", { name });
+
+  it("lists a sent proposal with its late follow-up, and logs one there", async () => {
+    loadPipeline.mockResolvedValue({
+      rows: [open()],
+      names: { o1: "Farhan T." },
+      cut: false,
+    });
+    overview.loadLatestProposals.mockResolvedValue(new Map([[ROW.id, sent()]]));
+    await show("sales_head");
+    const card = region("Proposals waiting for a reply");
+    expect(card).toHaveTextContent("Sent 2 days ago");
+    expect(within(card).getByText(/follow-up was due/)).toHaveClass(
+      "text-status-critical",
+    );
+    fireEvent.click(
+      within(card).getByRole("button", {
+        name: "Log follow-up: Trial Tea Company",
+      }),
+    );
+    expect(
+      within(card).getByLabelText("What the client said (required)"),
+    ).toBeInTheDocument();
+    cleanup();
+    await show("finance");
+    expect(screen.queryByRole("button", { name: /^Log follow-up/ })).toBeNull();
+  });
+
+  it("shows amounts under the minimum to who sees prices, and nothing of them to the others", async () => {
+    loadPipeline.mockResolvedValue({ rows: [open()], names: {}, cut: false });
+    overview.loadLatestProposals.mockResolvedValue(new Map([[ROW.id, sent()]]));
+    await show("sales_head");
+    const rules = region("Billing rules check");
+    expect(rules).toHaveTextContent("Deed ₹75,000 · ₹25,000 a month");
+    expect(rules).toHaveTextContent("₹1L for a deed");
+    expect(rules).toHaveTextContent("It is not blocked.");
+    expect(screen.getByRole("table", { name: "Open deals" })).toHaveTextContent(
+      "₹75,000",
+    );
+    for (const role of ["sales_exec", "sales_ops"] as const) {
+      cleanup();
+      overview.loadMinimums.mockClear();
+      overview.loadMonthInvoices.mockClear();
+      const { container } = await show(role);
+      expect(
+        screen.queryByRole("region", { name: /Billing rules/ }),
+      ).toBeNull();
+      expect(screen.queryByRole("region", { name: /^Invoices/ })).toBeNull();
+      expect(overview.loadMinimums).not.toHaveBeenCalled();
+      expect(overview.loadMonthInvoices).not.toHaveBeenCalled();
+      expect(screen.queryByRole("columnheader", { name: "Deed" })).toBeNull();
+      expect(container.innerHTML).not.toMatch(/75,000|25,000/);
+    }
+  });
+
+  it("marks an invoice sent for who may, and only shows it to the Head of Sales", async () => {
+    overview.loadMonthInvoices.mockResolvedValue({
+      sent: 10,
+      unsent: 2,
+      feesKnown: true,
+      rows: [
+        {
+          contract_id: "k1",
+          invoice_id: "i1",
+          due_by: null,
+          brand: "Oakline Trial",
+          account_manager: "Dev S.",
+          monthly_fee: null,
+        },
+        {
+          contract_id: "k2",
+          invoice_id: null,
+          due_by: null,
+          brand: "Crest Trial",
+          account_manager: null,
+          monthly_fee: 8_500_000,
+        },
+      ],
+    });
+    markInvoiceSent.mockResolvedValue({ saved: true });
+    await show("account_manager");
+    const card = region(/^Invoices for/);
+    expect(card).toHaveTextContent("10 sent. 2 not sent yet:");
+    expect(card).toHaveTextContent("no monthly fee on the contract");
+    expect(card).toHaveTextContent("Not added by Finance yet");
+    fireEvent.click(
+      within(card).getByRole("button", {
+        name: "Mark sent: invoice of Oakline Trial",
+      }),
+    );
+    expect(
+      await within(card).findByText(
+        "The invoice of Oakline Trial is marked as sent today.",
+      ),
+    ).toBeInTheDocument();
+    expect(markInvoiceSent.mock.calls[0][1].get("id")).toBe("i1");
+    cleanup();
+    await show("sales_head");
+    expect(screen.queryByRole("button", { name: /^Mark sent/ })).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "Open the invoice of Oakline Trial" }),
+    ).toHaveAttribute("href", "/billing/i1");
+    cleanup();
+    await show("business_head");
+    expect(
+      screen.getByRole("link", { name: "Add the invoice of Crest Trial" }),
+    ).toBeInTheDocument();
+  });
+
+  it("names a deal without a growth plan, and counts what reached the stage", async () => {
+    loadPipeline.mockResolvedValue({
+      rows: [
+        open(),
+        { ...ROW, id: "c2", code: "OPP-0002", company_name: "Early Trial" },
+      ],
+      names: {},
+      cut: false,
+    });
+    await show("sales_exec");
+    const plans = region("Growth plans");
+    expect(within(plans).getByText("Not recorded")).toBeInTheDocument();
+    expect(plans).toHaveTextContent("1 of 2 open deals reached");
+    expect(plans).not.toHaveTextContent("Early Trial");
+    expect(
+      within(plans).getByRole("link", {
+        name: "Record the growth plan of Trial Tea Company",
+      }),
+    ).toHaveAttribute("href", "/sales/OPP-0001#growth-plan");
+  });
+
+  it("draws the steps, names the weakest, and says what is not counted", async () => {
+    const step = (
+      at: number,
+      stage: string,
+      reached: number,
+      lost: number,
+    ) => ({
+      step: at,
+      stage,
+      optional: false,
+      reached,
+      lost_here: 0,
+      lost_pct: lost,
+      deals: 12,
+      left_out: 3,
+    });
+    overview.loadFunnel.mockResolvedValue([
+      step(1, "lead", 12, 10),
+      step(2, "contacted", 9, 25),
+      step(3, "c1", 6, 0),
+    ]);
+    await show("sales_ops");
+    const funnel = region("Where clients drop");
+    expect(funnel).toHaveTextContent(
+      "Weakest step: Contacted to C1. 25% of the deals decided there were lost.",
+    );
+    expect(funnel).toHaveTextContent("12 deals counted, active clients too.");
+    expect(funnel).toHaveTextContent("3 left out");
+    cleanup();
+    overview.loadFunnel.mockResolvedValue(null);
+    await show("sales_ops");
+    expect(
+      screen.getByText(/The steps could not be counted/),
+    ).toBeInTheDocument();
+  });
+
+  it("says who has the C1 and C2, and that a planned one is unclaimed", async () => {
+    const call = (kind: string, owner_id: string | null) => ({
+      opportunity_id: ROW.id,
+      kind,
+      status: "scheduled",
+      scheduled_at: LATE,
+      owner_id,
+    });
+    overview.loadCallOwners.mockResolvedValue({
+      calls: [call("c1", null), call("c1", "o1"), call("c2", null)],
+      names: { o1: "Farhan T." },
+    });
+    await show("sales_head");
+    const row = screen
+      .getByRole("table", { name: "Open deals" })
+      .querySelector("[data-deal]") as HTMLElement;
+    expect(row).toHaveTextContent("C1 Farhan T.");
+    expect(within(row).getByText("C2 unclaimed")).toHaveClass(
+      "text-status-critical",
+    );
+  });
+
+  it("opens a deal in its row with the move; what a refusal leads to is on the deal's page", async () => {
+    loadDeal.mockResolvedValue({
+      ...dealFor("sales_head"),
+      checks: [
+        { stage: "c2", blocked: "Record the C1 call as completed first." },
+      ],
+    });
+    const { container } = await show("sales_head", { open: "OPP-0001" });
+    expect(loadDeal).toHaveBeenCalledWith("OPP-0001");
+    const opened = container.querySelector("[data-deal-opened]") as HTMLElement;
+    expect(opened).toHaveTextContent("To leave “C1”:");
+    expect(
+      within(opened).getByRole("button", { name: "Move deal" }),
+    ).toBeInTheDocument();
+    expect(
+      within(opened).getByRole("link", { name: "Go to calls" }),
+    ).toHaveAttribute("href", "/sales/OPP-0001#calls");
+    expect(
+      within(opened).getByRole("link", { name: "Open the deal" }),
+    ).toHaveAttribute("href", "/sales/OPP-0001");
+    const name = screen.getByRole("link", {
+      name: "Trial Tea Company",
+      expanded: true,
+    });
+    expect(name.getAttribute("href")).not.toContain("open=");
+    cleanup();
+    await show("finance", { open: "OPP-0001" });
+    expect(screen.queryByRole("button", { name: "Move deal" })).toBeNull();
+    cleanup();
+    loadDeal.mockClear();
+    await show("sales_head");
+    expect(loadDeal).not.toHaveBeenCalled();
+    expect(
+      screen
+        .getByRole("link", { name: "Trial Tea Company", expanded: false })
+        .getAttribute("href"),
+    ).toContain("open=OPP-0001");
+  });
+
+  it("an opened deal that left the list is still answered, and one that is not theirs is not named", async () => {
+    loadDeal.mockResolvedValue({
+      ...dealFor("sales_head"),
+      deal: { ...dealFor("sales_head").deal, code: "OPP-0009", stage: "lost" },
+    });
+    await show("sales_head", { open: "OPP-0009" });
+    expect(
+      screen.getByText(/is not in this list\. Its stage is Lost\./),
+    ).toBeInTheDocument();
+    cleanup();
+    loadDeal.mockResolvedValue({ state: "missing" });
+    await show("sales_exec", { open: "OPP-0009" });
+    expect(
+      screen.getByText("There is no deal OPP-0009 that you can see."),
+    ).toBeInTheDocument();
+  });
+
+  it("each running onboarding leads to its checklist, with how far it is", async () => {
+    loadPipeline.mockResolvedValue({
+      rows: [open({ stage: "onboarding" })],
+      names: {},
+      cut: false,
+    });
+    overview.loadOnboardings.mockResolvedValue(
+      new Map([[ROW.id, { state: "started", done: 7, total: 10 }]]),
+    );
+    await show("account_manager");
+    const block = region("Onboarding");
+    expect(block).toHaveTextContent("7 of 10 done");
+    expect(within(block).getByRole("link")).toHaveAttribute(
+      "href",
+      "/sales/OPP-0001#onboarding",
+    );
+  });
+});
+
+describe("/sales/[code] in two columns", () => {
+  it("marks the step the deal stands on", async () => {
+    await showDeal("sales_head");
+    const steps = screen.getByRole("list", { name: "Steps of this deal" });
+    expect(within(steps).getAllByRole("listitem")).toHaveLength(13);
+    expect(steps.querySelector('[aria-current="step"]')).toHaveTextContent(
+      "C1",
+    );
+  });
+  it("keeps the first steps of a lead with the work, and later beside it", async () => {
+    const { deal } = dealFor("sales_ops");
+    const before = (a: string, b: string) =>
+      screen
+        .getByRole("region", { name: a })
+        .compareDocumentPosition(screen.getByRole("region", { name: b })) &
+      Node.DOCUMENT_POSITION_FOLLOWING;
+    await showDeal("sales_ops", { deal: { ...deal, stage: "lead" } });
+    expect(before("Lead", "Calls")).toBeTruthy();
+    cleanup();
+    loadLeadChecks.mockResolvedValue({
+      facts: null,
+      duplicates: { ...NONE, hidden: true },
+      original: null,
+    });
+    await showDeal("sales_ops");
+    expect(before("Onboarding", "Lead")).toBeTruthy();
   });
 });
 

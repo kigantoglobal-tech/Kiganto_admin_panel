@@ -29,10 +29,13 @@ export function StageMover({
   stage,
   checks,
   action,
+  at = "",
 }: {
   stage: Stage;
   checks: StageCheck[];
   action: (values: Values) => Promise<Saved>;
+  /** The deal's page, when this stands on the list: what a reason leads to is there. */
+  at?: string;
 }) {
   const router = useRouter();
   const id = useId();
@@ -106,85 +109,87 @@ export function StageMover({
         });
       }}
     >
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label
-          className="flex flex-col gap-1 text-sm font-medium"
-          htmlFor={`${id}-stage`}
-        >
-          Move to
-          <select
-            id={`${id}-stage`}
-            value={chosen}
-            onChange={(event) => pick(event.target.value)}
-            className={INPUT}
-            aria-describedby={blocked ? `${id}-blocked` : undefined}
-          >
-            <option value="">Choose a stage</option>
-            {options.map((item) => (
-              <option key={item.stage} value={item.stage}>
-                {enumLabel("opp_stage", item.stage)}
-                {item.blocked ? " (not ready)" : ""}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label
-          className="flex flex-col gap-1 text-sm font-medium"
-          htmlFor={`${id}-note`}
-        >
-          Note
-          <textarea
-            id={`${id}-note`}
-            rows={2}
-            maxLength={2000}
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-            className={INPUT}
-          />
-        </label>
-        {chosen === "lost" ? (
-          <label
-            className="flex flex-col gap-1 text-sm font-medium sm:col-span-2"
-            htmlFor={`${id}-lost`}
-          >
-            Why was it lost? (required)
-            <textarea
-              id={`${id}-lost`}
-              rows={2}
-              maxLength={1000}
-              required
-              value={lostReason}
-              onChange={(event) => setLostReason(event.target.value)}
-              className={INPUT}
-              aria-invalid={fieldError("lost_reason") ? true : undefined}
-              aria-describedby={`${id}-outcome`}
-            />
-          </label>
-        ) : null}
-        {chosen === "nurture" ? (
+      <div className="@container">
+        <div className="grid grid-cols-1 gap-3 @lg:grid-cols-2">
           <label
             className="flex flex-col gap-1 text-sm font-medium"
-            htmlFor={`${id}-nurture`}
+            htmlFor={`${id}-stage`}
           >
-            Follow up on (required)
-            <input
-              id={`${id}-nurture`}
-              type="date"
-              required
-              value={nurture}
-              onChange={(event) => setNurture(event.target.value)}
+            Move to
+            <select
+              id={`${id}-stage`}
+              value={chosen}
+              onChange={(event) => pick(event.target.value)}
               className={INPUT}
-              aria-invalid={fieldError("nurture_until") ? true : undefined}
-              aria-describedby={`${id}-outcome`}
+              aria-describedby={blocked ? `${id}-blocked` : undefined}
+            >
+              <option value="">Choose a stage</option>
+              {options.map((item) => (
+                <option key={item.stage} value={item.stage}>
+                  {enumLabel("opp_stage", item.stage)}
+                  {item.blocked ? " (not ready)" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label
+            className="flex flex-col gap-1 text-sm font-medium"
+            htmlFor={`${id}-note`}
+          >
+            Note
+            <textarea
+              id={`${id}-note`}
+              rows={2}
+              maxLength={2000}
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              className={INPUT}
             />
           </label>
-        ) : null}
+          {chosen === "lost" ? (
+            <label
+              className="flex flex-col gap-1 text-sm font-medium @lg:col-span-2"
+              htmlFor={`${id}-lost`}
+            >
+              Why was it lost? (required)
+              <textarea
+                id={`${id}-lost`}
+                rows={2}
+                maxLength={1000}
+                required
+                value={lostReason}
+                onChange={(event) => setLostReason(event.target.value)}
+                className={INPUT}
+                aria-invalid={fieldError("lost_reason") ? true : undefined}
+                aria-describedby={`${id}-outcome`}
+              />
+            </label>
+          ) : null}
+          {chosen === "nurture" ? (
+            <label
+              className="flex flex-col gap-1 text-sm font-medium"
+              htmlFor={`${id}-nurture`}
+            >
+              Follow up on (required)
+              <input
+                id={`${id}-nurture`}
+                type="date"
+                required
+                value={nurture}
+                onChange={(event) => setNurture(event.target.value)}
+                className={INPUT}
+                aria-invalid={fieldError("nurture_until") ? true : undefined}
+                aria-describedby={`${id}-outcome`}
+              />
+            </label>
+          ) : null}
+        </div>
       </div>
       {blocked && refusal?.error !== blocked ? (
         <p id={`${id}-blocked`} className="text-status-attention text-sm">
           Not ready yet: {blocked}{" "}
           {step?.href ? (
-            <a href={step.href} className="font-medium underline">
+            <a href={`${at}${step.href}`} className="font-medium underline">
               {step.label}
             </a>
           ) : null}
@@ -206,6 +211,7 @@ export function StageMover({
           refusal={refusal}
           message={result?.ok ? (result.message ?? null) : null}
           onStage={pick}
+          at={at}
         />
       </div>
     </form>

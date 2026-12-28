@@ -18,7 +18,7 @@ At the start the Business Head may load all open deals from a file. They all com
 
 ## Every week
 
-**5. The clean-up.** **Open deals** as a table: no owner, no source, no next step, no follow-up day? Fill it, or write a remark to the owner.
+**5. The clean-up.** **Sales pipeline**, **Every opportunity**, **Open deals**: no owner, no source, no next step, no follow-up day? Fill it, or write a remark to the owner.
 
 **6. Late follow-ups.** On Overview you see everyone's. Ask the owner.
 

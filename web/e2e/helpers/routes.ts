@@ -199,7 +199,8 @@ export const VISITS: Readonly<Record<string, readonly Visit[]>> = {
 
   "/sales": [
     { as: "sales_head" },
-    { as: "sales_head", path: "/sales?layout=table" },
+    { as: "sales_head", path: "/sales?layout=board" },
+    { as: "sales_head", path: "/sales?open=OPP-0005" },
   ],
   "/sales/new": [{ as: "sales_head" }],
   "/sales/[code]": [{ as: "sales_head", path: "/sales/OPP-0005" }],

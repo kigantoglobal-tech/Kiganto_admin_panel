@@ -16,7 +16,7 @@ Read [For everyone](everyone.md) first. You see your own leads and deals.
 
 **4. Is it worth it?** On the deal, **Edit the details**: need, city, services, what they expect to spend. Not a fit: **Disqualify** with a reason. The deal is closed as lost, and that is fine.
 
-**5. Move your deals.** **Move deal** when a stage is done. The page says what the next stage needs.
+**5. Move your deals.** **Sales pipeline**, **Every opportunity**: a click on a row opens it. **Move deal** when a stage is done. The page says what the next stage needs.
 
 **6. Proposals.** **Mark as sent** starts the follow-ups. **Log a follow-up** each time you talk.
 

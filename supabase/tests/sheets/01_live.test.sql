@@ -4,12 +4,12 @@
 --   B  a client issue, from an empty row to a resolved one: state words, half typed rows, dates as numbers, the audit log
 --   C  both sides: only what changed is written, the panel's newer value stays, changes go back, no loops
 --   D  rows that leave the sheet, wait for something, are copied, hold a secret
---   E  tasks and daily updates: the person's rights, and whose update it is
+--   E  tasks, with the person's rights; a daily update never comes from a sheet, not by a hand-made call either
 --   F  a sheet somebody rearranged, a person who left or changed role, a file shared too widely
 --   G  the run: leases, waiting times, notices, sync_runs, the two alerts
 --   H  the other kinds: every heading of every kind is known; a record that is there already is found, not doubled
 begin;
-select plan(117);
+select plan(133);
 update public.people set auth_user_id = id where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create function pg_temp.p(n int) returns uuid language sql immutable as $$ select ('a0000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid; $$;
 -- One statement as person n, kept: 'ok', its value, or its message.
@@ -115,7 +115,7 @@ select is((select string_agg(n || ' ' || pg_temp.act(n, 'select (select count(*)
 select is((select string_agg(distinct left(pg_temp.act(1, 'select ' || c || ' from public.' || t || ' limit 1'), 5), ',')
            from (values ('sheet_rows', 'cells'), ('sheet_rows', 'seen'), ('sheet_rows', 'panel'), ('sheet_rows', 'owed'), ('sheet_rows', 'row_key'), ('sheet_files', 'shared'), ('sheet_files', 'channel_id')) x(t, c)),
           '42501', 'nobody signed in reads the cells, the ids or who a file is shared with');
-select is((select string_agg(f, ', ') from unnest('{sheets_key(),sheet_rows_take(uuid\,text[]\,jsonb\,boolean),sheet_outbox(uuid\,text[]\,int),sheet_written(uuid\,text[]),sheet_touched(uuid\,text),sheet_claim(int\,uuid),sheet_looked(uuid\,text\,jsonb\,jsonb\,boolean),sheet_tab_begin(uuid\,text[]\,int),sheet_tab_checked(uuid\,jsonb),sheet_tab_done(uuid\,jsonb\,text\,boolean),sheet_watched(uuid\,uuid\,timestamptz),sheet_file_done(uuid\,text\,boolean),sheet_run_note(jsonb\,text)}'::text[]) f
+select is((select string_agg(f, ', ') from unnest('{sheets_key(),sheet_rows_take(uuid\,text[]\,jsonb\,boolean\,uuid),sheet_rows_match(uuid\,text[]\,jsonb\,text[]),sheet_rows_here(uuid\,jsonb),sheet_hold(uuid),sheet_outbox(uuid\,text[]\,int\,uuid),sheet_written(uuid\,text[]),sheet_touched(uuid\,text),sheet_claim(int\,uuid),sheet_looked(uuid\,text\,jsonb\,jsonb\,boolean),sheet_tab_begin(uuid\,text[]\,int),sheet_tab_checked(uuid\,jsonb\,text[]\,jsonb),sheet_tab_done(uuid\,text\,boolean),sheet_watched(uuid\,uuid\,timestamptz),sheet_file_done(uuid\,text\,boolean\,uuid),sheet_run_note(jsonb\,text),sheet_lists(uuid),sheet_listed(uuid\,text)}'::text[]) f
            where has_function_privilege('authenticated', 'public.' || f, 'execute') or has_function_privilege('anon', 'public.' || f, 'execute')), null, 'what the run asks is closed to everybody who is signed in');
 select is(left(pg_temp.act(1, $$insert into public.sheet_files (file_id, connected_by) values ('x', public.current_person_id())$$), 5), '42501', 'not even the Founder writes these tables by hand');
 
@@ -165,7 +165,8 @@ select is(pg_temp.row('issues', 'k2', 3, 'demo-foods', '2026-12-21 09:30', 'meet
 select is(pg_temp.row('issues', 'k2', 3, 'demo-foods', '2026-12-21 09:30', 'meeting', 'Late post on Friday evening', 'high', null, null, 'open'), 'saved | Saved <time>', 'a change after that is the sheet''s, and is taken');
 
 -- ---------------------------------------------------------------- D. rows that go, wait, are copied
-select pg_temp.run(format($$select public.sheet_tab_done(%L, '{"k1": 2}', 'h1', true)$$, id)) from pg_temp.tabs where name = 'issues';
+select pg_temp.run(format($$select public.sheet_rows_here(%L, '{"k1": 2}')$$, id)) from pg_temp.tabs where name = 'issues';
+select pg_temp.run(format($$select public.sheet_tab_done(%L, 'h1', true)$$, id)) from pg_temp.tabs where name = 'issues';
 select is((select status || ' ' || (gone_at is not null) from public.sheet_rows where row_key = 'k2'), 'gone true', 'a row deleted in the sheet is marked');
 select is((select status::text from public.client_issues i where i.id = pg_temp.rec('issues', 'k2')), 'open', 'its record stays as it is (G-02)');
 select is(pg_temp.row('issues', 'k2', 5, 'demo-foods', '2026-12-21 09:30', 'meeting', 'Late post on Friday evening', 'high', null, null, 'open'), 'saved | Saved <time>', 'the deletion undone: the same record again');
@@ -177,7 +178,7 @@ select is(pg_temp.row('issues', 'k4', 7, 'demo-foods', '2026-12-21', 'call', 'Hi
 select is(pg_temp.row('issues', 'k5', 8, 'demo-foods', '2026-12-21', 'call', 'Password: hunter2'), 'refused | Not saved: summary: looks like a password or a code; never write one in a sheet', 'and passwords');
 select is(pg_temp.row('issues', 'k6', 9, 'demo-foods', '2099-01-01', 'call', 'From the future'), 'refused | Not saved: The client cannot have raised it in the future', 'the panel''s guards speak through the sheet');
 
--- ---------------------------------------------------------------- E. tasks and daily updates
+-- ---------------------------------------------------------------- E. tasks; no daily updates
 select pg_temp.live('tasks', 'tasks', 9, '{key,title,brand_slug,department_code,assignee_work_email,due_at,priority,effort,status,deliverable_url,blocked_reason,blocked_needed_from}');
 select matches(pg_temp.row('tasks', 't1', 2, null, 'Edit the reel', 'test-threads', 'social_media', 'jai.test@kigantoglobal.test', '#46395'), '^saved \| Saved <time> \| effort=s, key=KG-[0-9]+, priority=normal, status=assigned$', 'a task of the Team Lead''s sheet gets its key');
 select is((select right(assigned_by::text, 2) || right(assignee_id::text, 2) || to_char(due_at at time zone 'Asia/Kolkata', ' DD Mon HH24:MI') from public.tasks where id = pg_temp.rec('tasks', 't1')), '0910 08 Jan 23:59', 'a day without a time is due by its end');
@@ -189,13 +190,20 @@ select is((select status || ' ' || blocked_reason from public.tasks where id = p
 select is(pg_temp.row('tasks', 't1', 2, 'KG-1', 'Edit the reel', 'test-threads', 'social_media', 'jai.test@kigantoglobal.test', '#46395', 'normal', 's', 'approved', null, 'No footage', 'isha.test@kigantoglobal.test'),
           'refused | Not saved: a task is approved or sent back for changes only after it is submitted', 'no step is skipped');
 
-delete from public.daily_update_items i using public.daily_updates d where i.daily_update_id = d.id and d.work_date = current_date - 200;
-select pg_temp.live('updates', 'daily_updates', 9, '{person_work_email,work_date,completed,in_progress,pending,blocker,no_blocker,next_step}');
-select is(pg_temp.row('updates', 'u1', 2, 'jai.test@kigantoglobal.test', (current_date - 200)::text, 'Two reels'), 'incomplete | Not complete yet: kept as a draft; to hand it in fill blocker (or true in no_blocker), next_step | no_blocker=false', 'half a daily update is a draft, never handed in');
-select is(pg_temp.row('updates', 'u1', 2, 'jai.test@kigantoglobal.test', (current_date - 200)::text, 'Two reels', null, null, null, 'yes', 'Third reel'), 'saved | Saved <time>', 'complete: handed in');
-select is((select right(person_id::text, 2) || ' ' || (submitted_at is not null) || ' ' || no_blocker || ' ' || right(created_by::text, 2) from public.daily_updates where id = pg_temp.rec('updates', 'u1')), '10 true true 10', 'as the update of the person the row names');
-select is(pg_temp.row('updates', 'u2', 3, 'meera.test@kigantoglobal.test', (current_date - 200)::text, 'x', null, null, null, 'yes', 'y'),
-          'refused | Not saved: person_work_email: the person this sheet acts for does not stand above them, so their update cannot come from here', 'not for somebody of another team');
+create temp table updates_before as select count(*) as n from public.daily_updates;
+select is(pg_temp.act(2, format('select public.sheet_tab_set(%L, ''daily_updates'', %L)', (pg_temp.tab(7)).id, pg_temp.p(2))),
+          '22023 Daily updates are written in the panel: everybody writes their own, under Daily update. This tab is not read.', 'a tab cannot be chosen for daily updates');
+insert into public.sheet_files (id, file_id, title, status, connected_by) values ('fd000000-0000-4000-8000-000000000001', 'file-updates-0000000000', 'Updates', 'connected', pg_temp.p(1));
+select pg_temp.run($$select public.sheet_looked('fd000000-0000-4000-8000-000000000001', 'Updates', null, '[{"gid": 1, "title": "Guide", "header": []}, {"gid": 2, "title": "Headings", "header": ["Sheet"]}, {"gid": 12, "title": "Daily Updates", "header": ["person_work_email", "work_date", "completed"]}]')$$);
+select is((select b.status || ' ' || coalesce(b.kind, 'no kind') || ' ' || (b.notes ->> 'problem') from public.sheet_tabs b where b.file_id = 'fd000000-0000-4000-8000-000000000001'),
+          'found no kind Daily updates are written in the panel: everybody writes their own, under Daily update. This tab is not read.', 'a tab named like it says so in plain words');
+-- Made by hand, past every check of the page: still nothing is written.
+insert into public.sheet_tabs (id, file_id, gid, title, kind, person_id, person_role, status, started_at)
+values ('bd000000-0000-4000-8000-000000000001', 'fd000000-0000-4000-8000-000000000001', 0, 'daily_updates', 'daily_updates', pg_temp.p(9), 'team_lead', 'live', now());
+select is(pg_temp.run($$select public.sheet_rows_take('bd000000-0000-4000-8000-000000000001', '{person_work_email,work_date,completed,no_blocker,next_step}',
+  '[{"id": "u1", "n": 2, "hash": "h", "v": ["jai.test@kigantoglobal.test", "2026-06-01", "Two reels", "yes", "More"]}]')$$) ->> 'stopped', 'true', 'a tab made by hand is not taken');
+select is(pg_temp.run($$select public.sheet_outbox('bd000000-0000-4000-8000-000000000001', '{person_work_email,work_date,completed}')$$), '[]'::jsonb, 'and nothing of an update goes into it');
+select is((select count(*) from public.daily_updates) - (select n from updates_before), 0::bigint, 'no update came in');
 
 -- ---------------------------------------------------------------- F. what stops a tab
 create function pg_temp.begun(p_name text, p_header text[]) returns text language sql as $$
@@ -208,8 +216,8 @@ select is((select b.status || ' ' || b.stopped_for from public.sheet_tabs b join
           'stopped The heading "status" is gone from the first row, or was renamed. Put it back as it was.', 'and says which');
 select is(pg_temp.row('tasks', 't9', 9, null, 'x'), 'stopped', 'nothing more is taken from it');
 select is((select string_agg(detail, '') from alerts.rule_work_sheet_sync_failed(now())), 'One tab (tasks) is not read any more. The page Google Sheets says why, and what to do.', 'and the Portal Admin gets an alert');
-select is(pg_temp.act(9, format('select public.sheet_tab_stop(%L)', (select id from pg_temp.tabs where name = 'updates'))), 'ok', 'whoever a tab acts for can stop it');
-select is(pg_temp.act(9, 'select (select count(*) from public.sheet_files) || ''/'' || (select count(*) from public.sheet_rows)'), '2/4', 'and reads their own sheets and rows only');
+select is(pg_temp.act(9, format('select public.sheet_tab_stop(%L)', 'bd000000-0000-4000-8000-000000000001'::uuid)), 'ok', 'whoever a tab acts for can stop it');
+select is(pg_temp.act(9, 'select (select count(*) from public.sheet_files) || ''/'' || (select count(*) from public.sheet_rows)'), '2/2', 'and reads their own sheets and rows only');
 select pg_temp.live('role', 'client_issues', 8, '{brand_slug,raised_on,channel,summary}');
 update public.sheet_files set next_look_at = now() - interval '1 minute' where file_id like 'file-role%';
 update public.people set role = 'employee' where id = pg_temp.p(8);
@@ -247,11 +255,35 @@ select is((select count(*)::int from alerts.rule_work_sheet_rows_invalid(now()) 
 update public.sheet_rows set since = now() - interval '20 minutes' where status = 'refused';
 select is((select detail from alerts.rule_work_sheet_rows_invalid(now()) where owner_id = pg_temp.p(2)), '3 rows of the sheet of client issues wait or are refused. The last column of the sheet says why.', 'after a quarter of an hour the person of the sheet is told');
 
+-- ---------------------------------------------------------------- the lists, and what people know instead of an id
+create function pg_temp.lists(p_name text) returns jsonb language sql as $$ select pg_temp.run(format('select public.sheet_lists(%L)', t.id)) from pg_temp.tabs t where t.name = p_name; $$;
+select pg_temp.live('lists', 'client_issues', 8, '{brand_slug,raised_on,channel,summary}');
+select is(pg_temp.lists('lists') #> '{lists,severity}', '["critical", "high", "medium", "low"]'::jsonb, 'fixed choices are a list');
+select is((pg_temp.lists('lists') #> '{lists,owner_work_email}') ? 'jai.test@kigantoglobal.test', true, 'people by their address');
+insert into public.people (work_email, full_name, display_name, role, unit_id, department_id, employment_status, manager_id)
+select 'other.am@kigantoglobal.test', 'Other Am', 'Other Am', 'account_manager', p.unit_id, p.department_id, 'active', p.manager_id from public.people p where p.id = pg_temp.p(8);
+insert into public.brands (slug, name, kind, status, account_manager_id) select 'not-harish', 'Not of Harish', 'client', 'active', p.id from public.people p where p.work_email = 'other.am@kigantoglobal.test';
+select is((pg_temp.lists('lists') #> '{lists,brand_slug}') ? 'not-harish', pg_temp.act(8, 'select exists (select 1 from public.brands where slug = ''not-harish'')') = 'true', 'a brand is listed only when the person of the sheet sees it');
+select is((select pg_temp.lists('lists') -> 'same'), 'false'::jsonb, 'they are not in the sheet yet');
+select pg_temp.run(format('select public.sheet_listed(%L, %L)', t.id, pg_temp.lists('lists') ->> 'hash')) from pg_temp.tabs t where t.name = 'lists';
+select is((select pg_temp.lists('lists') -> 'same'), 'true'::jsonb, 'nor written twice');
+select pg_temp.live('targets', 'kpi_targets', 1, '{kpi_code,scope_type,scope_id,period_type,target_value,effective_from}');
+select is(pg_temp.row('targets', 'g1', 2, 'TL-02', 'person', 'isha.test@kigantoglobal.test', 'week', '91', date_trunc('week', now())::date::text), 'saved | Saved <time>', 'a target names a person by their address');
+select is(pg_temp.row('targets', 'g2', 3, 'TL-02', 'unit', 'Agency', 'week', '91', date_trunc('week', now())::date::text), 'saved | Saved <time>', 'and a unit by its code');
+select is((select count(*)::int from public.kpi_targets k where k.scope_id = pg_temp.p(9) and k.target_value = 91), 1, 'the id is behind it');
+select is(pg_temp.row('targets', 'g3', 4, 'TL-02', 'company', 'agency', 'week', '91', '2027-01-04'), 'refused | Not saved: scope_id: leave the cell empty: a target for a role or the company names nobody', 'the company needs none');
+select is(pg_temp.row('targets', 'g4', 5, 'TL-02', 'department', 'nowhere', 'week', '91', '2027-01-04') ~ '^waiting', true, 'an unknown code waits');
+insert into public.social_accounts (brand_id, platform, handle) select id, 'instagram', '@not.harish' from public.brands where slug = 'not-harish';
+select is((select private.import_ref('public.social_accounts'::regclass, 'id', 'id', false, x) = to_jsonb(s.id) from public.social_accounts s where s.handle = '@not.harish'), true, 'a page as ' || x)
+from unnest('{not.harish,@Not.Harish,instagram:not.harish,not-harish:instagram}'::text[]) x;
+select is((select private.import_scope(pg_temp.p(9)::text, 'person')), to_jsonb(pg_temp.p(9)), 'an id still works');
+
 -- ---------------------------------------------------------------- H. every kind
 select is((select string_agg(k.kind || '.' || c.header || ': ' || coalesce(c.problem, c.part), ', ') from public.sheet_kinds() k
            cross join lateral private.sheet_columns(k.kind, k.columns || k.extras || k.shown) c where c.problem is not null or c.part = 'unused'), null, 'every heading of every kind fills a column');
-select is((select array_agg(k.kind order by k.place) from public.sheet_kinds() k where k.place <= 41) @> public.import_sheets() and (select count(*)::int from public.sheet_kinds()) = 43, true, 'the 41 kinds of the imports, daily updates and blockers');
-select is((select count(*)::int from public.sheet_kinds() k where jsonb_array_length(private.sheet_layout(k.kind)) is distinct from cardinality(k.columns || k.extras || k.shown)), 0, 'and each can be laid out');
+select is((select array_agg(k.kind order by k.kind) from public.sheet_kinds() k), (select array_agg(x order by x) from (select unnest(public.import_sheets()) x except select unnest('{delegations,allowed_email_domains}'::text[]) union select 'blockers') z),
+          'the kinds of the imports but two that give rights, and blockers');
+select is((select count(*)::int from public.sheet_kinds() k where jsonb_array_length(private.sheet_layout(k.kind)) is distinct from cardinality(k.columns || k.extras || k.shown) - cardinality(k.apart)), 0, 'and each can be laid out');
 select pg_temp.live('brands', 'brands', 1, '{slug,name,kind,status,notes}', true);
 update public.brands set notes = null where slug = 'test-threads';
 select is(pg_temp.row('brands', 'b1', 2, 'test-threads', (select name from public.brands where slug = 'test-threads'), 'client', 'active', 'Met in Pune'), 'saved | Saved <time>', 'a brand that is there already is found by its slug');

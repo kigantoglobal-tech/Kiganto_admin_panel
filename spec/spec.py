@@ -16,7 +16,8 @@
 # alert input names a real column, every column has someone who fills it, and every
 # role named exists. A failed check stops the run with a message.
 
-import csv, json, os, re, sys
+import csv, datetime, json, os, re, sys
+import sheet_words, xlsx  # beside this file: the words of the sheets, and the writer of their workbooks
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -1834,6 +1835,9 @@ last_change_at: timestamptz @sys -- Last look that found something new; it is lo
 next_look_at: timestamptz req def:now() @sys -- When it is read again at the latest
 touched_at: timestamptz @sys -- When Google last said that it changed
 busy_until: timestamptz @sys -- A run is reading it, until then at the latest
+run_id: uuid @sys -- That run; one that lost its turn writes nothing
+share_note: text @sys -- Who can write in it, in words, as Google says it
+share_warning: text @sys -- Whoever can open it reads more there than in the panel: which tabs, and who
 prepare: text[] @sys -- Kinds whose tabs are still to be made in it
 shared: jsonb @sys -- Who can open it in Google: {people: [{email, role}], domain: role, anyone: role}; empty when Google does not say. Nobody signed in reads it
 channel_id: uuid @sys -- Google's notice channel for it
@@ -1856,9 +1860,11 @@ preview: jsonb @sys -- The first rows as checked before the take-over: {rows, ok
 rows_total: int req def:0 @sys -- Rows with something in them at the last read
 content_hash: text @sys -- SHA-256 of the last content read; the same content is not looked at again. Nobody signed in reads it
 started_at: timestamptz @sys -- When Take over was pressed
+leaders: jsonb @sys -- The people with a leading role that were named and confirmed with it: [{row, email, name, role}]
 tried_at: timestamptz @sys -- When the waiting and refused rows were last tried
 saved_at: timestamptz @sys -- Last time a row of it was saved
 laid_out: boolean req def:false @sys -- The state and id columns are in the sheet
+lists_hash: text @sys -- Hash of the lists last written on its columns; they are written again when a brand, a person or a code was added
 """, when="When a sheet is connected; then live", rls="Founder, Business Head, Portal Admin; the person it acts for. Written by the system only.")
 
 T("sheet_rows", "Platform", "Each row of a connected tab and the record it stands for (Q-49). A hidden id column in the sheet keeps a row and its record together when rows are sorted or moved.", """
@@ -1877,6 +1883,9 @@ panel: jsonb @sys -- The record's values as they last agreed, by column. Nobody 
 panel_at: timestamptz @sys -- Up to when the panel's own changes were compared
 owed: jsonb @sys -- Cells still to be written into the sheet: {heading: {v: text, panel: changed there}}. Nobody signed in reads it
 gone_at: timestamptz @sys -- When the row was no longer in the sheet; the record stays (G-02)
+held: boolean req def:false @sys -- Its cells belong to another row (moved without the hidden id): nothing is written either way until that is put right
+same_as: uuid @sys -- A payment or invoice in the panel that looks the same: somebody says whether it is
+answer: text @sys -- What they said: same or other
 from_start: boolean req def:false @sys -- It was in the sheet when it was taken over, was not changed since and is not saved yet: saved quietly when what it waits for arrives
 """, when="Live", rls="As the tab, without the cells. Written by the system only.")
 
@@ -2638,50 +2647,277 @@ SHEET_EXTRAS = {
     "content_items": "status asset_url published_at published_url",
 }
 SHEET_SHOWN = {"opportunities": "code", "projects": "code", "tasks": "key"}
-# Kinds that only a sheet has: as a file they would be somebody else's update.
+# Kinds that only a sheet has. Never daily_updates (user decision, 28 Dec 2026): whoever can edit a sheet could write an
+# update in the name of somebody else, so everybody writes theirs in the panel.
 SHEET_ONLY = {
-    "daily_updates": "person_work_email work_date completed in_progress pending blocker no_blocker next_step",
     "blockers": "task_key project_code brand_slug impact needed_from_work_email required_by severity owner_work_email next_action review_on status",
 }
+# Imported as files, never read live (review of 28 Dec 2026): whoever can edit the sheet would hand out the rights of the
+# person it acts for. They are set in the panel.
+SHEET_NEVER = {"delegations", "allowed_email_domains"}
 SHEET_PRIVATE = {"people_private": "hr", "people_costs": "founder business_head hr finance"}
+# Everybody who can open a Google file reads every tab of it. So the workbooks are split by who may read the kinds in the panel
+# (docs/04 sections 3 and 6), and by who may change them: whoever edits a tab writes with the rights of the person it acts for.
+SHEET_BOOKS = {
+    "setup": ("Set up once", "the Founder and the Business Head", "business_units departments holidays sectors studio_categories people services brands brand_contacts brand_members brand_links ad_accounts kpi_targets qc_templates task_templates creators requisitions"),
+    "sales": ("Deals that are not won yet", "the Founder, the Business Head, the Head of Sales and Sales Operations", "opportunities calls growth_plans"),
+    "money": ("Contracts and money", "the Founder, the Business Head, the Head of Sales and Finance", "contracts contract_services sows sow_items proposals invoices payments projects"),
+    "daily": ("The work of the team", "the people who do the work", "projects milestones social_accounts seo_sites seo_keywords competitors tasks client_issues blockers content_items studio_items"),
+    "private": ("Private data of people", "HR", "people_private people_costs"),
+}
+SHEET_BOOK_NOTES = {
+    "setup": ["HR fills in people, or Talent the requisitions, or the influencer team the creators? Make a second copy, keep only that tab in it, and share that copy with them."],
+    "sales": ["A sales executive or an Account Manager may read only their own deals. Do not add them here; they use the panel, or a copy with their own deals."],
+    "money": ["An Account Manager may read only the money of their own clients. Do not add them here; they use the panel.",
+              "The tab projects is the same as in the file of the team, and has what a project is worth. A project is known by its client and its name, so it is not made twice. Fill it in only for projects that have a price."],
+    "daily": ["Whoever can open it reads every row, and in the panel a colleague sees only their own clients and tasks. So make one copy for each branch or team, with its own work in it, and connect every copy.",
+              "There is no money in this file, and none belongs in it: no fees, no prices, no invoices."],
+    "private": ["If Finance fills in the costs, make a second copy with the tab people_costs only, and share that with Finance."],
+}
+# Kinds that not everybody who works on a client may read: the roles that read all of it. A column that is kept apart makes
+# its kind one of money.
+SHEET_READERS = {
+    **{k: "founder business_head sales_head finance" for k in ("contracts", "contract_services", "proposals", "invoices", "payments")},
+    **{k: "founder business_head sales_head sales_ops" for k in ("opportunities", "calls", "growth_plans")},
+    "brand_contacts": "founder business_head sales_head", "creators": "founder business_head sales_head digital_marketing_head",
+    "requisitions": "founder business_head hr talent", "kpi_targets": "founder business_head hr",
+}
+SHEET_APART = {"projects": "value_inr"}
+
+def sheet_book(kinds, book):
+    """The kinds of a workbook with the headings they have in it: the daily one has nothing that is kept apart."""
+    by = {k["kind"]: k for k in kinds}
+    out = [by[n] for n in SHEET_BOOKS[book][2].split()]
+    if book == "daily":
+        out = [{**k, "columns": [h for h in k["columns"] if h not in k["apart"]]} for k in out]
+        for k in out:
+            assert not k["readers"] and not k["private_to"], k["kind"]
+            for h in k["columns"] + k["extras"] + k["shown"]:
+                c = sheet_column(k["kind"], h)
+                assert c["type"] != "money" and not c["pii"], ("in the daily workbook", k["kind"], h)
+    return out
 
 def sheet_kinds(order):
     tmap = {t["name"]: t for t in TABLES}
     out = []
-    names = order + [t["name"] for t in TABLES if csv_header(t) and t["name"] not in order] + list(SHEET_ONLY)
+    names = [n for n in order + [t["name"] for t in TABLES if csv_header(t) and t["name"] not in order] + list(SHEET_ONLY) if n not in SHEET_NEVER]
     for i, n in enumerate(names, 1):
         cols = {c["name"] for c in tmap[n]["columns"]}
         for x in (SHEET_EXTRAS.get(n, "") + " " + SHEET_SHOWN.get(n, "")).split():
             assert x in cols, (n, x)
         out.append({"kind": n, "position": i, "columns": SHEET_ONLY[n].split() if n in SHEET_ONLY else csv_header(tmap[n]),
                     "extras": SHEET_EXTRAS.get(n, "").split(), "shown": SHEET_SHOWN.get(n, "").split(),
-                    "private_to": SHEET_PRIVATE.get(n, "").split()})
+                    "private_to": SHEET_PRIVATE.get(n, "").split(), "book": next(b for b in reversed(SHEET_BOOKS) if n in SHEET_BOOKS[b][2].split()),
+                    "readers": SHEET_READERS.get(n, "").split(), "apart": SHEET_APART.get(n, "").split()})
+    assert {n for b in SHEET_BOOKS.values() for n in b[2].split()} == set(names), "every kind stands in a workbook"
     return out
+
+# ---- what to write in a sheet: sheet_words.py has the words; type, choices and what an empty cell means come from the columns
+def sheet_column(kind, heading):
+    """The column of the table behind a heading, and what it refers to."""
+    t = next(x for x in TABLES if x["name"] == kind)
+    for c in t["columns"]:
+        if c["name"] in (heading, heading.removesuffix("_inr")): return c
+        if c["fk"] and c["name"].endswith("_id"):
+            nk = next(x for x in TABLES if x["name"] == c["fk"])["nk"] or "id"
+            if heading == f"{c['name'][:-3]}_{nk}": return c
+    assert (kind, heading) == ("payments", "brand_slug"), (kind, heading)
+    return next(c for x in TABLES if x["name"] == "invoices" for c in x["columns"] if c["name"] == "brand_id")
+
+def sheet_choices(kind, heading):
+    c = sheet_column(kind, heading)
+    if c["sql"] in ENUMS: return ENUMS[c["sql"]]["values"]
+    if c["sql"] == "boolean": return ["true", "false"]
+    if (kind, heading) == ("kpi_targets", "scope_type"): return ["person", "department", "unit", "role", "company"]
+    if (kind, heading) == ("qc_templates", "applies_to"): return ["content_item", "ad_creative", "studio_item"]
+    if c["fk"] == "departments": return [d[1] for d in DEPARTMENTS]
+    if c["fk"] == "business_units": return [u[0] for u in UNITS]
+    return []
+
+def sheet_type(kind, heading):
+    sql = sheet_column(kind, heading)["sql"]
+    return "date" if sql == "date" else "time" if sql == "timestamptz" else "number" if sql in ("int", "bigint") or sql.startswith("numeric") else "choice" if sql in ENUMS or sql == "boolean" else "text"
+
+def sheet_help(kinds):
+    """{kind: {heading: {need, note, example, sentence}}}: need is needed, optional or panel."""
+    words, out = sheet_words.kinds(), {}
+    assert set(words) == {k["kind"] for k in kinds}, "sheet_words.py and the kinds differ"
+    for k in kinds:
+        have = words[k["kind"]]["columns"]
+        assert set(have) == set(k["columns"] + k["extras"]), (k["kind"], set(have) ^ set(k["columns"] + k["extras"]))
+        out[k["kind"]] = {}
+        for h in k["columns"] + k["extras"] + k["shown"]:
+            if h in k["shown"]:
+                out[k["kind"]][h] = {"need": "panel", "sentence": "Leave it empty: the panel writes the number here, and other sheets use it", "example": "", "how": "", "note": "Leave this empty: the panel writes the number here. Other sheets use it."}
+                continue
+            c = sheet_column(k["kind"], h); needed, sentence, example = have[h]
+            needed = needed or (h in k["columns"] and "req" in c["flags"] and c["default"] is None)
+            choices, typ, d = sheet_choices(k["kind"], h), sheet_type(k["kind"], h), c["default"]
+            says = sheet_words.VALUES.get(c["sql"], {})
+            L = [sentence + ".", "Needed." if needed else "You may leave it empty."]
+            if choices and not c["fk"]: L.append("One of: " + ", ".join(f"{v} ({says[v]})" if v in says else v for v in choices) + ".")
+            elif typ == "date": L.append("A date: year, month, day.")
+            elif typ == "time": L.append("Date and time in India: year-month-day hour:minute.")
+            elif h.endswith("_inr"): L.append("Rupees, digits only: no commas, no sign.")
+            elif c["sql"] == "int[]" or c["sql"].endswith("[]"): L.append("Several with ; between them.")
+            elif typ == "number": L.append("Digits only.")
+            if d is not None and not needed and h in k["columns"]:
+                plain = {"current_date": "today"}.get(d, str(d).strip("'").strip("{}").replace(",", ";"))
+                if c["name"] == h and plain not in ("", "false"): L.append(f"Empty means {plain}.")
+            how = " ".join(L[2:])
+            if example: L.append("Example: " + sheet_example(example))
+            out[k["kind"]][h] = {"need": "needed" if needed else "optional", "sentence": sentence, "example": example, "how": how, "note": "\n".join(L)}
+    return out
+
+SHEET_DAY = datetime.date(2026, 12, 28)  # the examples stand around this day
+def sheet_example(value):
+    m = re.fullmatch(r"@(-?\d+|month|week)( \d\d:\d\d)?", value)
+    if not m: return value
+    d = SHEET_DAY.replace(day=1) if m[1] == "month" else SHEET_DAY - datetime.timedelta(SHEET_DAY.weekday()) if m[1] == "week" else SHEET_DAY + datetime.timedelta(int(m[1]))
+    return d.isoformat() + (m[2] or "")
+
+def sheet_guide(kinds, helps, book):
+    """The first tab of a workbook: what is what, and one example row for each kind."""
+    words = sheet_words.kinds(); tmap = {t["name"]: t for t in TABLES}; line = lambda *xs: [(x, "wrap") if x != "" else None for x in xs]
+    title, who, _ = SHEET_BOOKS[book]
+    R = [[(f"Guide: {title}", "title")], [], line(f"Share this file with {who}, and with the address of the panel. With nobody else: whoever can open a Google file reads every tab in it.")]
+    R += [line(x) for x in SHEET_BOOK_NOTES[book]]
+    R += [line("The other files: " + "; ".join(f"Kiganto-{b} ({t[0].lower()}, for {t[1]})" for b, t in SHEET_BOOKS.items() if b != book) + ".")]
+    R += [line(x) for x in ("1. Upload this file to Google Drive, and open it as a Google Sheet (File, Save as Google Sheets).",
+        "2. Share it with the address that the panel shows under Admin, Google Sheets, as Editor. Then paste its link there.",
+        "3. Point at a heading in a tab: a note says what to write, with an example. The tab Headings has all of them to read; use the filter on its first row to see one sheet.",
+        "4. One row is one thing. Do not change the first row. You may sort, colour, and add columns of your own at the right.",
+        "5. After a tab was taken over, its last column says for every row whether it was saved, and what is wrong if not.",
+        "Daily updates have no tab: everybody writes their own in the panel. Who stands in for whom, and which email endings may sign in, are set in the panel too. Never write a password, a bank, card, PAN or Aadhaar number in any tab.")]
+    R += [[], [("Colours of the headings", "bold")], [("needed", "needed"), ("A row is saved only when this cell is filled", "wrap")], [("optional", "optional"), ("You may leave it empty", "wrap")], [("panel", "panel"), ("The panel writes here", "wrap")], []]
+    R.append([(x, "bold") for x in ("Fill in the first time", "Tab", "What it is for", "Changes", "Who usually fills it in")])
+    for g, title in sheet_words.GROUPS.items():
+        inside = [k for k in kinds if words[k["kind"]]["group"] == g]
+        if inside: R.append([(title, "bold")])
+        for k in inside:
+            by = {b for h in k["columns"] for b in sheet_column(k["kind"], h)["by"] if b in ROLE_CODES}
+            R.append([(k["position"], "wrap"), (k["kind"], "bold"), (words[k["kind"]]["purpose"], "wrap"), (words[k["kind"]]["often"], "wrap"), (", ".join(n for c, n in ROLE_NAME.items() if c in by) or "Business Head", "wrap")])
+    R += [line("Go by the numbers the first time, also from file to file: a later tab names things from an earlier one. A row that comes too early waits, and is saved when the other one is there."), [], [("Examples", "title")],
+          line("Made up. They stand here and not in the tabs, because a row in a tab is taken for a real one.")]
+    for k in kinds:
+        filled = [(h, helps[k["kind"]][h]) for h in k["columns"] + k["extras"] if helps[k["kind"]][h]["example"]]
+        R += [[], [(k["kind"], "bold")] + [(h, x["need"]) for h, x in filled], [None] + [(sheet_example(x["example"]), "text") for _, x in filled]]
+    return {"name": "Guide", "rows": R, "widths": [22, 26, 60, 42, 46] + [22] * 15, "formats": ["plain"] * 20}
+
+SHEET_NEED = {"needed": "needed", "optional": "may stay empty", "panel": "filled by the panel"}
+def sheet_headings(kinds, helps):
+    """The second tab: every heading of every sheet, to read and to filter."""
+    rows = [[(x, "optional") for x in ("Sheet", "Heading", "What to write", "Needed?", "What you may write", "Example")]]
+    for k in kinds:
+        rows += [[(x, "wrap") if x else None for x in (k["kind"], h, x["sentence"], SHEET_NEED[x["need"]], x["how"], sheet_example(x["example"]))] for h, x in helps[k["kind"]].items() if h in k["columns"] + k["extras"] + k["shown"]]
+    return {"name": "Headings", "rows": rows, "widths": [20, 28, 60, 20, 60, 34], "formats": ["plain"] * 6, "freeze": True, "filter": f"A1:F{len(rows)}"}
+
+def in_guide_order(kinds):
+    words = sheet_words.kinds()
+    return [(title, k) for g, title in sheet_words.GROUPS.items() for k in kinds if words[k["kind"]]["group"] == g]
+
+def write_headings_doc(kinds, helps):
+    words = sheet_words.kinds(); cell = lambda t: t.replace("|", "\\|")
+    L = ["<!-- Generated by spec/spec.py from spec/sheet_words.py. Do not edit by hand. -->\n\n# What every heading means\n\nOne table for each sheet, by the file it stands in and in the order of its Guide. ",
+         "The same words stand as notes on the headings themselves, and in the tab Headings of the workbook. How to fill a sheet: [Google Sheets](google-sheets.md). The examples are made up.\n\n",
+         "Daily updates have no sheet: everybody writes their own in the panel.\n"]
+    for book, (title, who, _) in SHEET_BOOKS.items():
+        L.append(f"\n## {title}: `Kiganto-{book}.xlsx`\n\nFor {who}, and nobody else.\n")
+        for _, k in in_guide_order(sheet_book(kinds, book)):
+            w = words[k["kind"]]
+            L.append(f"\n### {k['kind']}{' (with the price)' if book == 'money' and k['apart'] else ''}\n\n{w['purpose']}. Changes: {w['often']}.\n\n")
+            if book == "money" and k["apart"]:
+                L.append(f"As in the file of the team, and `{k['apart'][0]}`: {helps[k['kind']][k['apart'][0]]['sentence']}.\n"); continue
+            L.append("| Heading | What to write | Needed? | What you may write | Example |\n|---|---|---|---|---|\n")
+            for h in k["columns"] + k["extras"] + k["shown"]:
+                x = helps[k["kind"]][h]
+                L.append(f"| `{h}` | {cell(x['sentence'])} | {SHEET_NEED[x['need']]} | {cell(x['how'])} | {cell(sheet_example(x['example']))} |\n")
+    with open(os.path.join(ROOT, "docs/training/sheet-headings.generated.md"), "w", encoding="utf8", newline="\n") as f:
+        f.write("".join(L))
+
+def write_workbook(book, kinds, helps):
+    kinds = sheet_book(kinds, book)
+    tabs = [sheet_guide(kinds, helps, book), sheet_headings([k for _, k in in_guide_order(kinds)], helps)]
+    for k in kinds:
+        heads = k["columns"] + k["extras"] + k["shown"]; H = helps[k["kind"]]; lists = {}
+        for i, h in enumerate(heads, 1):
+            choices = [] if h in k["shown"] else sheet_choices(k["kind"], h)
+            if choices and len(",".join(choices)) <= 250: lists[i] = choices  # what Excel takes; the note has them all
+        kind_of = lambda h: "text" if h in k["shown"] else {"date": "date", "time": "time", "text": "text"}.get(sheet_type(k["kind"], h), "plain")
+        tabs.append({"name": k["kind"], "rows": [[(h, H[h]["need"]) for h in heads]], "widths": [max(14, min(30, len(h) + 4)) for h in heads],
+                     "formats": [kind_of(h) for h in heads], "notes": {i: H[h]["note"] for i, h in enumerate(heads, 1)}, "lists": lists, "freeze": True})
+    xlsx.write(os.path.join(ROOT, "templates/sheets", f"Kiganto-{book}.xlsx"), tabs)
+
+def write_sheet_help(helps):
+    """The same notes for the function that lays a tab out (supabase/functions/sync-sheets)."""
+    with open(os.path.join(ROOT, "supabase/functions/sync-sheets/help.gen.ts"), "w", encoding="utf8", newline="\n") as f:
+        f.write("// Generated by spec/spec.py from spec/sheet_words.py. Do not edit by hand.\n"
+                "// What stands as a note on each heading of a connected Google Sheet, and whether the cell below is needed.\n\n"
+                "export interface Help {\n  need: \"needed\" | \"optional\" | \"panel\";\n  note: string;\n}\n\nexport const HELP: Readonly<Record<string, Readonly<Record<string, Help>>>> = {\n"
+                + "".join(f"  {k}: {{\n" + "".join(f"    {h}: {json.dumps({'need': x['need'], 'note': x['note']}, ensure_ascii=False)},\n" for h, x in hs.items()) + "  },\n" for k, hs in helps.items()) + "};\n")
+
+def write_sheet_examples(kinds, helps):
+    """A database test that saves the example row of every kind, so that none of them is wrong."""
+    def value(v):
+        m = re.fullmatch(r"@(-?\d+|month|week)( \d\d:\d\d)?", v)
+        if v == "PRJ-0001": return "pg_temp.code('projects')"
+        if v == "OPP-0001": return "pg_temp.code('opportunities')"
+        if not m: return sql_lit(v)
+        d = {"month": "date_trunc('month', pg_temp.today())::date", "week": "date_trunc('week', pg_temp.today())::date"}.get(m[1]) or f"(pg_temp.today() + {m[1]})"
+        return f"{d}::text" + (f" || {sql_lit(m[2])}" if m[2] else "")
+    L = ["-- Generated by spec/spec.py from spec/sheet_words.py. Do not edit by hand.\n",
+         "-- The example of every kind of Google Sheet (the Guide in templates/sheets/*.xlsx, the notes on the headings) is saved here\n",
+         "-- through public.sheet_rows_take, in the order of the Guide: an example that the panel would refuse fails this test.\nbegin;\n",
+         f"select plan({len(kinds) + 4});\n", open(os.path.join(ROOT, "spec/sheet_examples.sql"), encoding="utf8").read()]
+    for k in kinds:
+        filled = [(h, helps[k["kind"]][h]["example"]) for h in k["columns"] + k["extras"] if helps[k["kind"]][h]["example"]]
+        L.append(f"select is(pg_temp.example({sql_lit(k['kind'])}, array[{', '.join(sql_lit(h) for h, _ in filled)}],\n  array[{', '.join(value(v) for _, v in filled)}]), 'saved', {sql_lit(k['kind'])});\n")
+    with open(os.path.join(ROOT, "supabase/tests/schema/03_sheet_examples.test.sql"), "w", encoding="utf8", newline="\n") as f:
+        f.write("".join(L) + """
+-- The workbooks are split by who may read their kinds (SHEET_BOOKS, SHEET_READERS): held against the rules of the database,
+-- with the rows just saved.
+select is(pg_temp.wrong_readers(true), null, 'every role named as a reader of a kind reads it in the panel');
+-- Who else reads such a row in the panel, because a part of it is hidden there (fees, contacts), or as one of their own.
+select is(pg_temp.wrong_readers(false), 'brand_contacts:digital_marketing_head, brand_contacts:operations_head, brand_contacts:sales_ops, brand_contacts:team_lead, brand_contacts:finance, '
+  'contract_services:digital_marketing_head, contract_services:operations_head, contract_services:team_lead, opportunities:finance, calls:digital_marketing_head, calls:operations_head, calls:team_lead, calls:finance, '
+  'growth_plans:finance, proposals:sales_ops, creators:operations_head, kpi_targets:digital_marketing_head, kpi_targets:operations_head, kpi_targets:team_lead, requisitions:team_lead',
+  'and no other role reads one of those rows, but those named here');
+select is((select string_agg(k.kind || '.' || c.header, ', ') from public.sheet_kinds() k cross join lateral private.sheet_columns(k.kind, k.columns || k.extras || k.shown) c
+           where k.book = 'daily' and not c.header = any (k.apart) and (c.header ~ '_inr$' or c.col is not null and not has_column_privilege('authenticated', 'public.' || k.kind, c.col, 'select'))), null,
+          'the file of the team has no column of money and none that is hidden in the panel');
+select is((select string_agg(k.kind, ', ') from public.sheet_kinds() k where k.book = 'daily' and (cardinality(k.readers) > 0 or cardinality(k.private_to) > 0)), null, 'nor a kind that only some may read');
+""" + "select * from finish();\nrollback;\n")
 
 def write_sheets(order):
     kinds = sheet_kinds(order)
+    helps = sheet_help(kinds)
     with open(os.path.join(ROOT, "spec/sheet_kinds.json"), "w", encoding="utf8", newline="\n") as f:
         f.write("[\n" + ",\n".join(json.dumps(k) for k in kinds) + "\n]\n")
     arr = lambda xs: "'{" + ",".join(xs) + "}'"
     with open(os.path.join(ROOT, "spec/sheet_kinds.sql"), "w", encoding="utf8", newline="\n") as f:
         f.write("-- BEGIN spec/sheet_kinds.sql (generated by spec/spec.py)\n" +
-                ",\n".join(f"    ('{k['kind']}', {k['position']}, {arr(k['columns'])}, {arr(k['extras'])}, {arr(k['shown'])}, {arr(k['private_to'])})" for k in kinds) +
+                ",\n".join(f"    ('{k['kind']}', {k['position']}, {arr(k['columns'])}, {arr(k['extras'])}, {arr(k['shown'])}, {arr(k['private_to'])}, '{k['book']}', {arr(k['readers'])}, {arr(k['apart'])})" for k in kinds) +
                 "\n-- END spec/sheet_kinds.sql\n")
     d = os.path.join(ROOT, "templates/sheets"); os.makedirs(d, exist_ok=True)
     for fn in os.listdir(d):
-        if fn.endswith(".csv"): os.remove(os.path.join(d, fn))
+        if fn.endswith((".csv", ".xlsx")): os.remove(os.path.join(d, fn))
     L = ["# Google Sheets that are read live\n\nGenerated by `spec/spec.py`. One tab for each kind, named like the file. The first row has the columns of `templates/import/` exactly; ",
          "the columns under \"You may add\" are optional and let the daily work be done in the sheet. The columns under \"Filled by the panel\" show a number that the panel gives. ",
-         "How to connect and fill a sheet: `docs/training/google-sheets.md`. Set-up in Google: `docs/11`, `docs/12`.\n\n",
-         "Only the kinds with an addition are listed; every other kind has the columns of its import template and nothing else.\n\n",
+         "The workbooks have them ready, with notes and lists. Upload them to Google Drive, not the CSV files. How to connect and fill a sheet: `docs/training/google-sheets.md`. Set-up in Google: `docs/11`, `docs/12`.\n\n",
+         "Whoever can open a Google file reads every tab in it, so the workbooks are split by who may read them in the panel (docs/04, sections 3 and 6).\n\n| Workbook | For | Tabs |\n|---|---|---|\n",
+         *(f"| `Kiganto-{b}.xlsx` | {who} | {', '.join(ks.split())} |\n" for b, (_, who, ks) in SHEET_BOOKS.items()),
+         "\n`projects` stands in two of them: without `value_inr` for the team, with it among the money.\n\nDaily updates have no tab: everybody writes their own in the panel.\n\nOnly the kinds with an addition are listed; every other kind has the columns of its import template and nothing else.\n\n",
          "| Tab | Columns | You may add | Filled by the panel |\n|---|---|---|---|\n"]
     for k in kinds:
         with open(os.path.join(d, f"{k['kind']}.csv"), "w", encoding="utf8", newline="") as f:
-            csv.writer(f).writerow(k["columns"] + k["extras"] + k["shown"])
+            csv.writer(f).writerow([h for h in k["columns"] if h not in k["apart"]] + k["extras"] + k["shown"])
         if k["extras"] or k["shown"] or k["kind"] in SHEET_ONLY:
             L.append(f"| `{k['kind']}` | {', '.join(k['columns']) if k['kind'] in SHEET_ONLY else 'as `templates/import/' + k['kind'] + '.csv`'} | {', '.join(k['extras']) or 'none'} | {', '.join(k['shown']) or 'none'} |\n")
+    L.append("\nWhat to write in each column: `docs/training/sheet-headings.generated.md`, the tab Headings of the workbook, or the note on the heading.\n")
     with open(os.path.join(d, "README.md"), "w", encoding="utf8", newline="\n") as f:
         f.write("".join(L))
+    for book in SHEET_BOOKS: write_workbook(book, kinds, helps)
+    write_sheet_help(helps); write_sheet_examples(kinds, helps); write_headings_doc(kinds, helps)
 
 def write_templates():
     d = os.path.join(ROOT, "templates/import"); os.makedirs(d, exist_ok=True)
@@ -2703,7 +2939,7 @@ def write_templates():
     rows.sort(key=lambda r: r[0])
     write_sheets(order)
     L = ["# CSV import templates\n\nGenerated by `spec/spec.py`. One file per sheet, header row only. Load them in the order below (later sheets refer to earlier ones) from **Admin, Imports** in the panel. One exception to the order: `brand_members.csv` (14) comes before contracts (16, 17), so at go-live the Business Head loads it; the Digital Marketing Head, the Operations Head and the Team Lead can add people to a brand only once it has a contract with a service of their unit or department. Each file is validated row by row before anything is written; nothing is applied until every row passes.\n\n",
-         "**Formats.** Dates `YYYY-MM-DD`. Times `YYYY-MM-DD HH:MM` in IST. Money columns end in `_inr` and take rupees (`35000` or `35000.50`); the importer stores paise and refuses a money column without `_inr`. Yes/no columns take `true` or `false`. Lists (e.g. `services_interested`) are separated by `;`. Columns ending in `_email`, `_slug`, `_code` or `_key` refer to another sheet by that value (a person by work email, a brand by slug, a service by code); so do `contract_number`, `invoice_number` and `sow_contract_number` (the SOW of the contract with that number). Save as **CSV UTF-8**; semicolons or tabs between the columns are taken too, an Excel workbook is not. Set phone numbers, UTRs and dates to text before typing: a number the spreadsheet cut to `9.19E+11` is refused. Capitals and spaces are taken in choices and codes (`Team Lead` is `team_lead`, `Social Media` is `social_media`). Leave a cell empty when there is nothing to fill in: `N/A` and `-` are refused. `performance_terms` looks like `{\"rate\": 10, \"basis\": \"ad_spend_pct\"}`. `rate_card` looks like `{\"reel\": 1500000}` and is in **paise**, the one amount that is.\n\n",
+         "**Formats.** Dates `YYYY-MM-DD`. Times `YYYY-MM-DD HH:MM` in IST. Money columns end in `_inr` and take rupees (`35000` or `35000.50`); the importer stores paise and refuses a money column without `_inr`. Yes/no columns take `true` or `false`. Lists (e.g. `services_interested`) are separated by `;`. Columns ending in `_email`, `_slug`, `_code` or `_key` refer to another sheet by that value (a person by work email, a brand by slug, a service by code); so do `contract_number`, `invoice_number` and `sow_contract_number` (the SOW of the contract with that number). Where a column ends in `_id`, write what you know: `site_id` takes the domain of the website, `social_account_id` the network and the page (`instagram:urbanthreads`) or the client and the network (`urban-threads:instagram`), `scope_id` the work email of the person or the code of the department or unit. Save as **CSV UTF-8**; semicolons or tabs between the columns are taken too, an Excel workbook is not. Set phone numbers, UTRs and dates to text before typing: a number the spreadsheet cut to `9.19E+11` is refused. Capitals and spaces are taken in choices and codes (`Team Lead` is `team_lead`, `Social Media` is `social_media`). Leave a cell empty when there is nothing to fill in: `N/A` and `-` are refused. `performance_terms` looks like `{\"rate\": 10, \"basis\": \"ad_spend_pct\"}`. `rate_card` looks like `{\"reel\": 1500000}` and is in **paise**, the one amount that is.\n\n",
          "**Trying again.** At most 12 checks in 10 minutes for each person, refused files included. The same file a second time does no harm: the check says on which day it was loaded, and no row comes in twice. It is not the way to correct what is loaded: in the sheets without a key of their own (contacts, links, deals, tasks) a row comes in as a new one when a cell of it was changed in the file, or when the record was changed, archived or lost in the panel. The check compares what is stored, so another order in a list or another day of the same `period_month` makes no difference. Only payments without a reference are asked about instead of refused. How to save a sheet, step by step, and what each message means: docs/12 part 10.\n\n",
          "**People.** Managers above the people who report to them. A manager is the Founder, the Business Head, the Digital Marketing Head, the Operations Head, the Head of Sales or a Team Lead; nobody else can be one, so the people of HR and Finance go under the Business Head. The work email must be of a domain in `allowed_email_domains`. Whoever was entered before the load (docs/12 part 9) stays out of the file.\n\n",
          "**Contracts of clients from before the panel.** Load `contracts.csv`, then `contract_services.csv`. A contract needs its number, comes in with the status it has now, and is refused when the client's live contract came from a deal in the panel, when it is active or paused and its term is over or the client has left, and when it starts before 2010 or more than a year from now. A number that differs only in capitals, spaces or the kind of dash is the same number. GST (0 to 40 percent) and payment terms (0 to 180 days) are taken as the file has them. Services that do not add up to the contract's fee are taken, and the check names the contract. A mistake is corrected on the brand's **Billing** tab. Services are added only to contracts loaded this way. Nobody gets a message. The alert for the monthly invoice starts the month after the load; an active contract that renews within 30 days shows as due for renewal, because it is.\n\n",

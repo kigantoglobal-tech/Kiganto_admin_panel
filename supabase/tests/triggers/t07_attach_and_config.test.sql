@@ -92,7 +92,7 @@ select is_empty(
   $$ select f.fn from project_fns f
      where pg_temp.code_only(f.prosrc) ~* pg_temp.set_role_re()
         or (pg_temp.code_only(f.prosrc) ~* 'set_config\s*\(\s*''(role|session_authorization)'''
-            and f.fn not in ('sheet_rows_take(uuid,text[],jsonb,boolean)', 'sheet_outbox(uuid,text[],integer)')) $$,
+            and f.fn not in ('sheet_rows_take(uuid,text[],jsonb,boolean,uuid)', 'sheet_outbox(uuid,text[],integer,uuid)')) $$,
   'no project function switches role in its body (SET ROLE, SET SESSION AUTHORIZATION, set_config(''role'', ...)), but the two of P5 sheets');
 -- P5 sheets (20261229000000): the two that write and read a connected Google Sheet give up the service role for that of a
 -- signed-in person, so that row security and the guards hold. Only down, and back to what the caller was: never to another

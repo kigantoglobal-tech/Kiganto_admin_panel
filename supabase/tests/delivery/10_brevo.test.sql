@@ -2,7 +2,7 @@
 -- said), emails that came back, and who is told. delivery.* driven with fixed IST times as the owner. Fictional fixtures,
 -- rolled back; nothing is sent.
 begin;
-select plan(60);
+select plan(61);
 create function pg_temp.ist(t text) returns timestamptz language sql immutable as $$ select (t::timestamp at time zone 'Asia/Kolkata') $$;
 create function pg_temp.p(s text) returns uuid language sql immutable as $$ select ('ba000000-0000-4000-8000-0000000000' || s)::uuid $$;
 update public.people set auth_user_id = id where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -129,20 +129,21 @@ select pg_temp.mk('09', '2027-01-28 11:00', 20);
 select is(pg_temp.claim('2027-01-28 11:00', 10), '09:8', 'eight of a plan of ten go out');
 select pg_temp.tell('2027-01-28 11:00', '2027-01-28 11:00', true);
 do $$ begin
-  perform private.record_email_failures((select jsonb_agg(jsonb_build_object('kind', 'notification', 'id', g.notification_id, 'outcome', 'bounced', 'email', 'x@kigantoglobal.test'))
-    from got g where g.at = '2027-01-28 11:00'), pg_temp.ist('2027-01-28 11:05'));
+  perform private.record_email_failures((select jsonb_agg(jsonb_build_object('kind', 'notification', 'id', g.notification_id, 'outcome', 'bounced', 'email', p.work_email))
+    from got g join public.notifications n on n.id = g.notification_id join public.people p on p.id = n.recipient_id where g.at = '2027-01-28 11:00'), pg_temp.ist('2027-01-28 11:05'));
 end $$;
 select is(pg_temp.claim('2027-01-28 11:16', 10) || ' ' || delivery.email_used(pg_temp.ist('2027-01-28 11:16')), '- 8', 'all eight came back, and the others still wait');
 
 -- ======== an email that came back ========
 select pg_temp.mk('08', '2027-02-02 11:00');
 select is(pg_temp.claim('2027-02-02 11:00', 300), '08:1', 'an email');
-create function pg_temp.back(who text, outcome text, at text, k text default 'notification') returns int language sql as $$
-  select private.record_email_failures((select jsonb_agg(jsonb_build_object('kind', k, 'id', id, 'outcome', outcome, 'email', 'x@kigantoglobal.test'))
-    from public.notifications where recipient_id = pg_temp.p(who)), pg_temp.ist(at)) $$;
+create function pg_temp.back(who text, outcome text, at text, k text default 'notification', mail text default null) returns int language sql as $$
+  select private.record_email_failures((select jsonb_agg(jsonb_build_object('kind', k, 'id', n.id, 'outcome', outcome, 'email', coalesce(mail, upper(p.work_email::text))))
+    from public.notifications n join public.people p on p.id = n.recipient_id where n.recipient_id = pg_temp.p(who)), pg_temp.ist(at)) $$;
 select is(pg_temp.back('08', 'bounced', '2027-02-02 11:00'), 1, 'it came back before our run reported it: to be told again');
 select is(pg_temp.mails('08'), 'sending//1:1', 'nothing changed yet');
 select pg_temp.tell('2027-02-02 11:00', '2027-02-02 11:00', true);
+select is(pg_temp.back('08', 'bounced', '2027-02-02 11:05', 'notification', 'old.address@kigantoglobal.test') || ' ' || left(pg_temp.mails('08'), 4), '0 sent', 'word about an address that is not theirs any more is old news');
 select is(pg_temp.back('08', 'bounced', '2027-02-02 11:10') || ' ' || pg_temp.mails('08'), '0 failed/bounced/1:1', 'told again: not delivered after all');
 select is((select email_sent_at from public.notifications where recipient_id = pg_temp.p('08')), null, 'and no longer called sent');
 select is(array[delivery.email_used(pg_temp.ist('2027-02-02 11:10')), delivery.email_used(pg_temp.ist('2027-02-03 10:59')), delivery.email_used(pg_temp.ist('2027-02-03 11:01'))], '{1,1,0}'::int[],

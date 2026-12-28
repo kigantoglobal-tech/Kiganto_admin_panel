@@ -4,7 +4,7 @@ Branch p5-sheets, 28 December 2026, with p5-design (b132d9e9) merged in.
 
 ## Design
 
-1. A connected file has any number of tabs; a tab holds one of 43 kinds: the 41 import templates, daily updates and blockers. The kinds stand in `spec/spec.py` (`sheet_kinds`); no kind has code of its own beyond the people's roles, daily updates and the keys below.
+1. A connected file has any number of tabs; a tab holds one of 40 kinds: 39 of the 41 import templates and blockers. The kinds stand in `spec/spec.py` (`sheet_kinds`); no kind has code of its own beyond the people's roles and the keys below.
 2. The checks are the import's own functions (`import_columns`, `import_cell`, `import_ref`, `import_row_problems`), so a sheet and a file follow the same rules.
 3. Speed: Google's notice (`files.watch`, a new one each day) has the file read at once; every file is also read every minute, and every 12 seconds while somebody writes. The panel relies on the reading, the notice makes it quicker. An Apps Script was not taken: somebody would have to paste and allow one in every sheet.
 4. A row gets its hidden id before it is saved. Only cells that changed since both sides last agreed are written.
@@ -27,7 +27,7 @@ Shared functions changed in place (each stops the migration when its line is not
 
 ## Decisions taken, for the user to confirm
 
-- **Daily updates in the name of somebody else.** A sheet that acts for a person hands in the updates of the people below them, each in the name of the person in the row. The panel lets only the author do that. Whoever can edit the sheet can therefore write a colleague's update; the audit log shows the sheet.
+- **Daily updates:** the first build took them from a sheet. The user decided against it (28 December 2026), so the kind is taken out again, and `sheet_rows_take` refuses a tab whose kind is not in the list. The pin in `threads/08_claims` went from 29 settings in that function to 20.
 - **Roles** are not given or changed through a live sheet of people.
 - **Whoever wrote an issue into a sheet:** the person the tab acts for is told too, because somebody else typed it.
 
@@ -35,7 +35,59 @@ Shared functions changed in place (each stops the migration when its line is not
 
 See `templates/sheets/README.md`: `client_issues` status, responded_at, resolved_at; `tasks` status, deliverable_url, blocked_reason, blocked_needed_from, cancelled_reason (and `key`, filled by the panel); `calls` status, held_at, decisions, next_action, next_follow_up_at; `opportunities` stage, next_action, next_action_due_on, follow_up_on, lost_reason; and `proposals`, `projects`, `milestones`, `seo_keywords`, `studio_items`, `requisitions`, `content_items`.
 
-## Results
+## After the first report (28 December 2026)
+
+Not committed, on p5-design 1fd986d7. What stands above holds unless it is changed here.
+
+**Workbooks.** `templates/sheets/Kiganto-{setup,sales,money,daily,private}.xlsx`, with Guide, Headings, notes, colours and lists. All words come from `spec/sheet_words.py`. Whoever can open a Google file reads every tab in it, so the split follows docs/04 §3 and §6. Where that differs from the first proposal:
+
+| Kind | File | Why |
+| --- | --- | --- |
+| proposals | money | §6 keeps the fees from Sales Operations, who read the other deal tabs |
+| creators, requisitions, brand_contacts, kpi_targets | setup | not everybody in the team reads them; the Guide says to make a copy with one tab for HR, Talent or the influencer team |
+| ad_accounts | setup | it has budget columns, and the file of the team has no money at all |
+| sows, sow_items | money | they show no fee, but whoever edits the file would change an agreed scope with the rights of the person of the tab |
+| projects | daily without `value_inr`, money with it | known by client and name, so it is one project in both |
+
+Rows are not split by a file: a colleague who opens the daily file reads all its clients. The Guide and docs/12 say: one copy for each branch or team.
+
+**Review (P5-SHEETS-review.md).** Every finding was looked at and is changed; the tests are in `supabase/tests/sheets/03_review.test.sql` and `sync-sheets/handler.test.ts`.
+
+| | What it does now |
+| --- | --- |
+| S-1 | a row without its id is found by its cells; contradicting rows are held in both directions; money that looks the same is asked about on the page; our columns are not protected |
+| S-2 | a lock for each tab, a turn for each file that every step renews; a run that lost it writes nothing |
+| S-3 | leading roles, HR, Finance and Portal Admin only when the page named each and exactly these were confirmed |
+| S-4 | no sign-in address changes; delegations and sign-in domains are no kinds of a live sheet, their CSV import stays |
+| S-5 | gone with daily updates. None of the 40 kinds holds a text that belongs to its author; submitting a task for somebody is allowed to the same people in the panel |
+| S-6, S-8, S-9 | secrets are found more widely and nothing of them is kept |
+| S-7, S-10 | a tab that refuses writing (`write_refused`) or a limit holds up no other |
+| S-11, S-12, S-13 | "Loading…" waits; the whole company may not write people, contracts or money; the headings are read again just before writing |
+| S-14 | known limit, in docs/08 and the training page |
+| L-1 | a first take-over of more than 50 rows counts as loading. A smaller one does not: it would have held back every live alert |
+| B-2 | `20261229023000_53_email_address_check.sql`: an event counts only for the address the person has now |
+
+**Still possible through a live sheet:** whoever edits a tab that acts for the Founder or the Business Head can change leads of teams and branches and the managers of people. S-4 does not name these. The setup file is for those two only.
+
+**Results after the changes**
+
+```
+fresh database, 205 migrations, affected files: schema/00 2955, schema/03 44, sheets 133 + 53 + 85, delivery/10 61, imports 102 + 108 + 44,
+  triggers/t07 10, threads/08 15, alerts/03 13, alerts/15 55, rls/45 93, rls/90 59: all pass
+functions (Node shim): sync-sheets 24/24, sheets-webhook 3/3, import 46/46; strict tsc clean
+web: the page 19/19, typecheck, lint and format clean
+mutants 4 of 4 caught (moved cells written, lost turn goes on, money guessed, roles not confirmed)
+two database sessions with the same row at the same moment: one record
+the headings of Kiganto-daily.xlsx, the function and the real test database with the made-up Google: paste, check, take over, a typed issue and its
+  alert, cut and paste, a sort without the hidden column
+the five workbooks open in Excel, with notes, colours and lists
+```
+
+The reviewer's cases were not run again on the old code: the "before" is what the review printed. **Not run:** the whole pgTAP and web suites, the browser tests, Deno, Google itself. Whether Google keeps notes, colours and lists of an uploaded workbook has to be seen once; if not, the panel sets them again on the headings at the take-over.
+
+**For the coordinator:** `database.ts` again (new: `sheet_files.run_id, share_note, share_warning`; `sheet_tabs.leaders, lists_hash`; `sheet_rows.held, same_as, answer, from_start`; `sheet_kinds()` with `book, readers, apart`; changed arguments of the `sheet_*` functions).
+
+## Results of the first build (before the changes above)
 
 All on the final tree, with p5-design (b132d9e9) in it.
 

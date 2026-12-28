@@ -1,11 +1,11 @@
 # Filling a connected Google Sheet
 
-Some sheets of the team are connected to Kiganto OS. What you write in them is in the panel within a minute, usually sooner. You need nothing but the sheet.
+Some sheets of the team are connected to Kiganto OS. What you write in them is in the panel within a minute, usually sooner. You need nothing but the sheet. Its first tab, **Guide**, says which tab is for what; the second, **Headings**, explains every heading ([the same as a page](sheet-headings.generated.md)).
 
 ## How to write a row
 
-1. One row is one thing: one issue, one task, one daily update.
-2. Fill the cells as the heading says. Where there is a small arrow, choose from the list.
+1. One row is one thing: one issue, one task, one blocker.
+2. Fill the cells as the heading says. Yellow headings are needed, blue ones may stay empty, grey ones are filled by the panel. Point at a heading and a note tells you what to write, with an example. Where there is a small arrow, choose from the list.
 3. Look at the last column, **panel_state**. It answers in a moment.
 
 | It says | It means | What to do |
@@ -15,6 +15,9 @@ Some sheets of the team are connected to Kiganto OS. What you write in them is i
 | **Waiting: brand_slug: no brand has this slug** | it names something the panel does not have yet | check the spelling. If it is right, wait: it is tried again by itself |
 | **Not saved: severity: must be one of …** | a cell has a value the panel does not take | correct that cell |
 | **Changed in the panel …** | somebody changed it in the panel, and the sheet was brought up to date | nothing |
+| **Not saved: the same as row 5 in every cell …** | the row stands there twice | take one of the two away, or change what is different |
+| **Not saved: the cells of this row are those of row 3, but its hidden number did not move with them …** | cells were sorted or moved without the hidden last column | press Undo in Google Sheets. Then sort the whole table: click one cell, **Data**, **Sort sheet** |
+| **Not saved: a payment of the same amount on the same day is in the panel already …** | it may be the same payment | whoever the sheet acts for says in the panel, under Admin, Google Sheets, whether it is the same one or a second one |
 | **Kept what the panel has for …** | you and somebody in the panel changed the same cell at the same time; theirs stayed | look at it, and type yours again if it is right |
 
 ## How to write things
@@ -27,7 +30,8 @@ Some sheets of the team are connected to Kiganto OS. What you write in them is i
 ## What you may do
 
 - Sort, filter, colour, and add columns of your own. The panel leaves them alone.
-- Copy a row to make a similar one. It becomes a new record.
+- Cut a row and paste it somewhere else. It stays the same record.
+- Copy a row to make a similar one, and change what is different. It becomes a new record.
 - Delete a row. **The record in the panel stays.** To cancel something, change its status.
 
 ## What you must not do
@@ -35,7 +39,9 @@ Some sheets of the team are connected to Kiganto OS. What you write in them is i
 - Do not change or delete the headings in the first row. The whole tab stops until they are back.
 - Do not write in **panel_state**. The panel writes there.
 - **Never write a password, a code, a bank, card, PAN or Aadhaar number** in any sheet. The panel refuses the row, but it still stands in the sheet: delete it there.
-- Do not share the sheet with anybody without asking. Whoever can edit it can write in the panel.
+- Do not share the sheet with anybody without asking. Whoever can open it reads every tab, and whoever can edit it writes in the panel.
+- Do not add columns with fees or prices to the file of the team.
+- Do not type in a cell in the same second in which the panel writes into it: the panel's value may land over yours. Look at the cell again, and type it once more.
 
 ## Client issues
 
@@ -47,4 +53,4 @@ Set **status** as you go: `in_progress`, `submitted`. For `blocked` also fill **
 
 ## Daily updates
 
-One row for each person and day. It is handed in once **completed**, **next_step** and either **blocker** or `true` in **no_blocker** are filled. Until then it is a draft and counts as not submitted.
+Not in a sheet. Everybody writes their own in the panel, under **Daily update**: it takes a minute and counts as yours. A tab named `daily_updates` is not read. Who stands in for whom, somebody's role and the address they sign in with are changed in the panel too.

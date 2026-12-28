@@ -6,6 +6,7 @@ import { Chip } from "@/components/data/Chip";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/format";
 import {
+  BOOKS,
   type Choice,
   fileState,
   type Kind,
@@ -46,9 +47,13 @@ export function FileCard({
   const { busy, run, message } = useSheetAction();
   const state = fileState(file, new Date(now));
   const name = file.title || "A sheet without a name yet";
-  // Private kinds get a sheet of their own.
+  // Whoever can open a file reads every tab: one file holds the tabs of one book, and private kinds get a sheet of their own.
+  const books = new Set(
+    kinds.filter((k) => tabs.some((t) => t.kind === k.kind)).map((k) => k.book),
+  );
+  const [book, setBook] = useState<string>([...books][0] ?? "daily");
   const makeable = kinds.filter(
-    (k) => k.private_to.length === 0 && !tabs.some((t) => t.title === k.kind),
+    (k) => k.book === book && !tabs.some((t) => t.title === k.kind),
   );
   return (
     <li
@@ -122,6 +127,16 @@ export function FileCard({
           </span>
         ) : null}
       </div>
+      {file.share_warning ? (
+        <p role="alert" className="text-status-critical text-sm break-words">
+          {file.share_warning}
+        </p>
+      ) : null}
+      {file.share_note && manages ? (
+        <p className="text-muted-foreground text-sm break-words">
+          {file.share_note}
+        </p>
+      ) : null}
       {asking === "take off" ? (
         <div
           role="group"
@@ -176,8 +191,26 @@ export function FileCard({
         >
           <p>
             The panel adds a tab with the right headings and lists for each kind
-            you choose. Tabs that are there already are not touched.
+            you choose. Tabs that are there already are not touched. Whoever can
+            open the file reads every tab in it, so contracts, deals and the
+            daily work each have a file of their own.
           </p>
+          <label className="flex flex-wrap items-center gap-2">
+            This file is for
+            <select
+              value={book}
+              onChange={(event) => setBook(event.target.value)}
+              className="bg-background h-9 rounded-md border px-2"
+            >
+              {BOOKS.filter(([b]) => books.size === 0 || books.has(b)).map(
+                ([b, label]) => (
+                  <option key={b} value={b}>
+                    {label}
+                  </option>
+                ),
+              )}
+            </select>
+          </label>
           <fieldset className="grid gap-x-4 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
             <legend className="mb-1 font-medium">What to make</legend>
             {makeable.map((k) => (
@@ -207,6 +240,7 @@ export function FileCard({
               departments={departments}
               meId={meId}
               manages={manages}
+              shareNote={file.share_note}
             />
           ))}
         </ul>

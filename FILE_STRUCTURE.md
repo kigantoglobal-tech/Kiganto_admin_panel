@@ -45,7 +45,7 @@ admin_panel/                          ← repository root (git init in P0-T02)
 │   ├── schema.json  kpis.json  alert_rules.json  notification_kinds.json   🔒
 │   └── schema.sql                    🔒 reference DDL copied into the first migration
 ├── templates/import/                 🔒 CSV headers + README (load order)
-├── templates/sheets/                 🔒 headings of connected Google Sheets + README (F28)
+├── templates/sheets/                 🔒 five workbooks to upload to Google Drive (Kiganto-*.xlsx), headings of each tab + README (F28); words in spec/sheet_words.py
 ├── templates/starter/                filled lists to start from: the regular work of every role (copy in web/public/starter)
 ├── prototype/index.html              clickable prototype: the target for design and KPIs (never shipped)
 ├── orchestration/reports/            <task-id>-build.md and <task-id>-qa.md per round

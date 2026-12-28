@@ -23,7 +23,15 @@ export const kindSchema = z.object({
   extras: z.array(z.string()),
   shown: z.array(z.string()),
   private_to: z.array(z.string()),
+  /** The workbook it stands in: a file is read by everybody who can open it. */
+  book: z.enum(["setup", "sales", "money", "daily", "private"]),
 });
+export const BOOKS = [
+  ["daily", "The work of the team"],
+  ["sales", "Deals that are not won yet"],
+  ["money", "Contracts and money"],
+  ["setup", "Set up once"],
+] as const;
 export type Kind = z.infer<typeof kindSchema>;
 
 export const fileSchema = z.object({
@@ -35,6 +43,10 @@ export const fileSchema = z.object({
   fails: z.number(),
   last_ok_at: z.string().nullable(),
   prepare: z.array(z.string()).nullable(),
+  /** Who can edit it in Google, in words; null until it was looked at. */
+  share_note: z.string().nullable(),
+  /** Whoever can open it reads more there than in the panel: which tabs, and who. */
+  share_warning: z.string().nullable(),
 });
 export type SheetFile = z.infer<typeof fileSchema>;
 
@@ -77,6 +89,18 @@ export const tabSchema = z.object({
           text: z.string().nullable(),
         }),
       ),
+      /** People who would come in with a leading role, HR, Finance or Portal Admin: named, and confirmed as they stand. */
+      leaders: z
+        .array(
+          z.object({
+            row: z.number(),
+            email: z.string().nullable(),
+            name: z.string().nullable(),
+            role: z.string(),
+          }),
+        )
+        .default([]),
+      leaders_key: z.string().nullish(),
     })
     .nullable()
     .catch(null),
@@ -86,6 +110,9 @@ export const tabSchema = z.object({
 export type SheetTab = z.infer<typeof tabSchema>;
 
 export const rowSchema = z.object({
+  id: z.string(),
+  /** A payment or invoice of the panel that looks the same: somebody says whether it is. */
+  same_as: z.string().nullable(),
   tab_id: z.string(),
   row_no: z.number().nullable(),
   status: z.enum(["incomplete", "waiting", "refused", "gone"]),
@@ -124,6 +151,8 @@ const ERRORS: Readonly<Record<string, string>> = {
   network: "Google did not answer. The sheet is read again by itself.",
   too_large: "The sheet is too large to be read. Move old rows to another one.",
   http_400: "Google could not read this file. Is it a Google Sheet?",
+  write_refused:
+    "The panel may not write in one of the tabs, so its last column is not filled in. Make the address above an editor, and take protections off that tab (Data, Protect sheets and ranges).",
 };
 
 /** A short code of the last look, in words. */

@@ -49,6 +49,8 @@ export interface Google {
   shared(fileId: string): Promise<Shared | null>;
   /** The cells of each tab from its first row, by its number. `rows`: only so many; `column`: only this one (from 0). */
   read(fileId: string, gids: number[], only?: { rows?: number; column?: number }): Promise<Map<number, Grid>>;
+  /** The first row and one column (from 0) of a tab, in one reading: where everything stands at this moment. */
+  places(fileId: string, gid: number, column: number): Promise<{ header: Cell[]; column: Cell[] }>;
   write(fileId: string, requests: Requests): Promise<void>;
   /** Asks Google to call `address` when the file changes. Returns until when (ISO). At most a day. */
   watch(fileId: string, channel: { id: string; token: string; address: string }): Promise<string>;
@@ -172,10 +174,30 @@ export function createGoogle(key: string, fetchFn: FetchLike, now: () => number 
       }
       return out;
     },
+    async places(fileId, gid, column) {
+      reads += 1;
+      const body = await ask("POST", `${SHEETS_URL}/${file(fileId)}/values:batchGetByDataFilter`, {
+        dataFilters: [
+          { gridRange: { sheetId: gid, startRowIndex: 0, endRowIndex: 1 } },
+          { gridRange: { sheetId: gid, startRowIndex: 0, endRowIndex: MAX_ROWS + 2, startColumnIndex: column, endColumnIndex: column + 1 } },
+        ],
+        majorDimension: "ROWS",
+        valueRenderOption: "UNFORMATTED_VALUE",
+      }) as { valueRanges?: { valueRange?: { values?: Grid }; dataFilters?: { gridRange?: { endRowIndex?: number } }[] }[] } | null;
+      const of = (first: boolean) =>
+        body?.valueRanges?.find((r) => (r.dataFilters?.[0]?.gridRange?.endRowIndex === 1) === first)?.valueRange?.values ?? [];
+      return { header: of(true)[0] ?? [], column: of(false).map((row) => row[0] ?? null) };
+    },
     async write(fileId, requests) {
       if (requests.length === 0) return;
       refuseDeletes(requests);
-      await ask("POST", `${SHEETS_URL}/${file(fileId)}:batchUpdate`, { requests });
+      try {
+        await ask("POST", `${SHEETS_URL}/${file(fileId)}:batchUpdate`, { requests });
+      } catch (error) {
+        // Reading works and writing does not: only a viewer, or somebody protected the cells.
+        if (error instanceof SyncError && /^http_40[03]$/.test(error.code)) throw new SyncError("target", "write_refused");
+        throw error;
+      }
     },
     async watch(fileId, channel) {
       const day = now() + 86_400_000;

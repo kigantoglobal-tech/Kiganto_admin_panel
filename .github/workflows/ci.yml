@@ -74,7 +74,7 @@ jobs:
         # git diff misses generated files that were never committed, so untracked files fail too.
         run: |
           python spec/spec.py
-          paths=(spec 'docs/*.generated.md' templates supabase/seed/reference.sql supabase/tests/schema)
+          paths=(spec 'docs/*.generated.md' templates supabase/seed/reference.sql supabase/tests/schema supabase/functions/sync-sheets/help.gen.ts)
           git diff --exit-code -- "${paths[@]}"
           untracked=$(git status --porcelain --untracked-files=all -- "${paths[@]}")
           if [ -n "$untracked" ]; then echo "$untracked"; echo "::error::Generated files are missing from git"; exit 1; fi
@@ -157,7 +157,7 @@ jobs:
       - name: Type-check and test sync-sheets (a fake Google, no network calls from the tests; reads the spec, the templates and its migration)
         working-directory: supabase/functions/sync-sheets
         run: |
-          deno check index.ts handler.ts google.ts sheet.ts fixtures.ts handler.test.ts
+          deno check index.ts handler.ts google.ts sheet.ts help.gen.ts fixtures.ts handler.test.ts
           deno test --allow-read=../../../spec,../../../templates,../../migrations handler.test.ts
       - name: Type-check and test sheets-webhook (mocked, no network calls from the tests)
         working-directory: supabase/functions/sheets-webhook

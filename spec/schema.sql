@@ -4383,6 +4383,9 @@ create table public.sheet_files (
   next_look_at timestamptz default now() not null,
   touched_at timestamptz,
   busy_until timestamptz,
+  run_id uuid,
+  share_note text,
+  share_warning text,
   prepare text[],
   shared jsonb,
   channel_id uuid,
@@ -4406,6 +4409,9 @@ comment on column public.sheet_files.last_change_at is 'Last look that found som
 comment on column public.sheet_files.next_look_at is 'When it is read again at the latest [filled by: sys]';
 comment on column public.sheet_files.touched_at is 'When Google last said that it changed [filled by: sys]';
 comment on column public.sheet_files.busy_until is 'A run is reading it, until then at the latest [filled by: sys]';
+comment on column public.sheet_files.run_id is 'That run; one that lost its turn writes nothing [filled by: sys]';
+comment on column public.sheet_files.share_note is 'Who can write in it, in words, as Google says it [filled by: sys]';
+comment on column public.sheet_files.share_warning is 'Whoever can open it reads more there than in the panel: which tabs, and who [filled by: sys]';
 comment on column public.sheet_files.prepare is 'Kinds whose tabs are still to be made in it [filled by: sys]';
 comment on column public.sheet_files.shared is 'Who can open it in Google: {people: [{email, role}], domain: role, anyone: role}; empty when Google does not say. Nobody signed in reads it [filled by: sys]';
 comment on column public.sheet_files.channel_id is 'Google''s notice channel for it [filled by: sys]';
@@ -4432,9 +4438,11 @@ create table public.sheet_tabs (
   rows_total int default 0 not null,
   content_hash text,
   started_at timestamptz,
+  leaders jsonb,
   tried_at timestamptz,
   saved_at timestamptz,
   laid_out boolean default false not null,
+  lists_hash text,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -4459,9 +4467,11 @@ comment on column public.sheet_tabs.preview is 'The first rows as checked before
 comment on column public.sheet_tabs.rows_total is 'Rows with something in them at the last read [filled by: sys]';
 comment on column public.sheet_tabs.content_hash is 'SHA-256 of the last content read; the same content is not looked at again. Nobody signed in reads it [filled by: sys]';
 comment on column public.sheet_tabs.started_at is 'When Take over was pressed [filled by: sys]';
+comment on column public.sheet_tabs.leaders is 'The people with a leading role that were named and confirmed with it: [{row, email, name, role}] [filled by: sys]';
 comment on column public.sheet_tabs.tried_at is 'When the waiting and refused rows were last tried [filled by: sys]';
 comment on column public.sheet_tabs.saved_at is 'Last time a row of it was saved [filled by: sys]';
 comment on column public.sheet_tabs.laid_out is 'The state and id columns are in the sheet [filled by: sys]';
+comment on column public.sheet_tabs.lists_hash is 'Hash of the lists last written on its columns; they are written again when a brand, a person or a code was added [filled by: sys]';
 comment on column public.sheet_tabs.created_at is 'Created [filled by: sys]';
 comment on column public.sheet_tabs.created_by is 'Creator [filled by: sys]';
 comment on column public.sheet_tabs.updated_at is 'Last change [filled by: sys]';
@@ -4484,6 +4494,9 @@ create table public.sheet_rows (
   panel_at timestamptz,
   owed jsonb,
   gone_at timestamptz,
+  held boolean default false not null,
+  same_as uuid,
+  answer text,
   from_start boolean default false not null,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
@@ -4509,6 +4522,9 @@ comment on column public.sheet_rows.panel is 'The record''s values as they last 
 comment on column public.sheet_rows.panel_at is 'Up to when the panel''s own changes were compared [filled by: sys]';
 comment on column public.sheet_rows.owed is 'Cells still to be written into the sheet: {heading: {v: text, panel: changed there}}. Nobody signed in reads it [filled by: sys]';
 comment on column public.sheet_rows.gone_at is 'When the row was no longer in the sheet; the record stays (G-02) [filled by: sys]';
+comment on column public.sheet_rows.held is 'Its cells belong to another row (moved without the hidden id): nothing is written either way until that is put right [filled by: sys]';
+comment on column public.sheet_rows.same_as is 'A payment or invoice in the panel that looks the same: somebody says whether it is [filled by: sys]';
+comment on column public.sheet_rows.answer is 'What they said: same or other [filled by: sys]';
 comment on column public.sheet_rows.from_start is 'It was in the sheet when it was taken over, was not changed since and is not saved yet: saved quietly when what it waits for arrives [filled by: sys]';
 comment on column public.sheet_rows.created_at is 'Created [filled by: sys]';
 comment on column public.sheet_rows.created_by is 'Creator [filled by: sys]';

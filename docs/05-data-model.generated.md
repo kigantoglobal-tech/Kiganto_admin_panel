@@ -2739,6 +2739,9 @@ Google Sheets files that are connected live (Q-49, F28). One row per file, whate
 | `next_look_at` | timestamptz | required, default `now()` | System (computed or set automatically) | When it is read again at the latest |
 | `touched_at` | timestamptz |  | System (computed or set automatically) | When Google last said that it changed |
 | `busy_until` | timestamptz |  | System (computed or set automatically) | A run is reading it, until then at the latest |
+| `run_id` | uuid |  | System (computed or set automatically) | That run; one that lost its turn writes nothing |
+| `share_note` | text |  | System (computed or set automatically) | Who can write in it, in words, as Google says it |
+| `share_warning` | text |  | System (computed or set automatically) | Whoever can open it reads more there than in the panel: which tabs, and who |
 | `prepare` | text[] |  | System (computed or set automatically) | Kinds whose tabs are still to be made in it |
 | `shared` | jsonb |  | System (computed or set automatically) | Who can open it in Google: {people: [{email, role}], domain: role, anyone: role}; empty when Google does not say. Nobody signed in reads it |
 | `channel_id` | uuid |  | System (computed or set automatically) | Google's notice channel for it |
@@ -2769,9 +2772,11 @@ One tab of a connected Google Sheets file: one kind of record, with the columns 
 | `rows_total` | int | required, default `0` | System (computed or set automatically) | Rows with something in them at the last read |
 | `content_hash` | text |  | System (computed or set automatically) | SHA-256 of the last content read; the same content is not looked at again. Nobody signed in reads it |
 | `started_at` | timestamptz |  | System (computed or set automatically) | When Take over was pressed |
+| `leaders` | jsonb |  | System (computed or set automatically) | The people with a leading role that were named and confirmed with it: [{row, email, name, role}] |
 | `tried_at` | timestamptz |  | System (computed or set automatically) | When the waiting and refused rows were last tried |
 | `saved_at` | timestamptz |  | System (computed or set automatically) | Last time a row of it was saved |
 | `laid_out` | boolean | required, default `false` | System (computed or set automatically) | The state and id columns are in the sheet |
+| `lists_hash` | text |  | System (computed or set automatically) | Hash of the lists last written on its columns; they are written again when a brand, a person or a code was added |
 
 ### sheet_rows
 
@@ -2798,6 +2803,9 @@ Each row of a connected tab and the record it stands for (Q-49). A hidden id col
 | `panel_at` | timestamptz |  | System (computed or set automatically) | Up to when the panel's own changes were compared |
 | `owed` | jsonb |  | System (computed or set automatically) | Cells still to be written into the sheet: {heading: {v: text, panel: changed there}}. Nobody signed in reads it |
 | `gone_at` | timestamptz |  | System (computed or set automatically) | When the row was no longer in the sheet; the record stays (G-02) |
+| `held` | boolean | required, default `false` | System (computed or set automatically) | Its cells belong to another row (moved without the hidden id): nothing is written either way until that is put right |
+| `same_as` | uuid |  | System (computed or set automatically) | A payment or invoice in the panel that looks the same: somebody says whether it is |
+| `answer` | text |  | System (computed or set automatically) | What they said: same or other |
 | `from_start` | boolean | required, default `false` | System (computed or set automatically) | It was in the sheet when it was taken over, was not changed since and is not saved yet: saved quietly when what it waits for arrives |
 
 ### settings

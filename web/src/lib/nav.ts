@@ -78,7 +78,7 @@ export type NavIcon =
  * entry shows as soon as its line here is gone; nothing else has to change.
  * internal-links.test.ts fails while a page is there and its line is too.
  */
-export const STILL_TO_COME: readonly string[] = ["/admin/roles"];
+export const STILL_TO_COME: readonly string[] = [];
 
 export interface NavLink {
   id: string;
@@ -510,7 +510,7 @@ const NAV: readonly (LinkSpec | GroupSpec)[] = [
     icon: "ShieldCheck",
     items: [
       {
-        // Who sees what, read only (page of package B9).
+        // Who sees and does what, read only (admin/roles/_lib/matrix.ts).
         id: "roles",
         label: "Roles and visibility",
         href: "/admin/roles",

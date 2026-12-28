@@ -50,12 +50,12 @@ export function ConversationList({
 }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="space-y-2 px-3 pt-3 pb-2">
+      <div className="space-y-2 border-b px-3 pt-2.5 pb-2.5">
         <label className="relative block">
           <span className="sr-only">Search chats and messages</span>
           <Search
             aria-hidden="true"
-            className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
+            className="text-muted-foreground pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2"
           />
           <input
             ref={searchRef}
@@ -69,7 +69,7 @@ export function ConversationList({
               }
             }}
             placeholder="Search chats and messages"
-            className="border-input bg-background focus-visible:ring-ring/50 h-9 w-full rounded-lg border pr-3 pl-8 text-sm outline-none focus-visible:ring-3"
+            className="border-input bg-background focus-visible:ring-ring/50 h-[38px] w-full rounded-full border pr-4 pl-9.5 text-sm outline-none focus-visible:ring-3"
           />
         </label>
         <div
@@ -84,13 +84,21 @@ export function ConversationList({
               aria-pressed={filter === f.id}
               onClick={() => onFilter(f.id)}
               className={cn(
-                "h-7 rounded-full border px-2.5 text-xs font-medium",
+                "border-input h-8 rounded-full border px-3 text-[13px] font-medium pointer-coarse:min-h-10",
                 filter === f.id
-                  ? "bg-primary text-primary-foreground border-transparent"
+                  ? "border-primary bg-selected text-link"
                   : "hover:bg-accent",
               )}
             >
-              {f.label} <span className="tabular-nums">{counts[f.id]}</span>
+              {f.label}{" "}
+              <span
+                className={cn(
+                  "tabular-nums",
+                  filter !== f.id && "text-tertiary",
+                )}
+              >
+                {counts[f.id]}
+              </span>
             </button>
           ))}
         </div>
@@ -112,7 +120,7 @@ export function ConversationList({
       ) : (
         <ul
           aria-label="Conversations"
-          className="min-h-0 flex-1 overflow-y-auto border-t"
+          className="min-h-0 flex-1 overflow-y-auto"
         >
           {rows.map((row) => {
             const author = row.latest
@@ -131,15 +139,15 @@ export function ConversationList({
                   aria-current={open ? "true" : undefined}
                   onClick={() => onOpen(row)}
                   className={cn(
-                    "hover:bg-accent relative flex w-full items-start gap-3 border-b px-3 py-2.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-inset",
+                    "hover:bg-background relative flex w-full items-start gap-3 border-b px-3.5 py-[11px] text-left outline-none focus-visible:ring-3 focus-visible:ring-inset",
                     open &&
-                      "bg-selected before:bg-primary before:absolute before:inset-y-0 before:left-0 before:w-1",
+                      "bg-selected before:bg-primary hover:bg-selected before:absolute before:inset-y-0 before:left-0 before:w-[3px]",
                     cursorId === row.id && !open && "bg-muted/60",
                   )}
                 >
                   <span
                     aria-hidden="true"
-                    className="bg-muted mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg"
+                    className="bg-selected text-link mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg"
                   >
                     <RecordIcon
                       recordType={row.key.recordType}
@@ -152,6 +160,7 @@ export function ConversationList({
                         className={cn(
                           "min-w-0 flex-1 truncate text-sm",
                           row.unread > 0 ? "font-semibold" : "font-medium",
+                          open && "text-link",
                         )}
                       >
                         {row.label}

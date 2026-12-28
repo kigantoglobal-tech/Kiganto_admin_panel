@@ -265,16 +265,17 @@ test.describe("P4-T11 settings, alert rules and the audit log", () => {
       })
       .click();
     await expect(page).toHaveURL(/\/admin\/audit\?/);
-    const newest = card(page, "li[data-entry]").first();
+    const newest = card(page, "tr[data-entry]").first();
     await expect(newest).toContainText("E2E71 founder");
     await expect(newest).toContainText(
-      "changed “Daily client report time” in Settings",
+      "Changed “Daily client report time” in Settings",
     );
     await expect(newest).toContainText("10:41 am");
 
     await page.goto("/admin/audit");
     // The bar at the top has a button "Search" too.
     const search = page.getByRole("search", { name: "Search the audit log" });
+    await search.getByText("Filters", { exact: true }).click();
     await search
       .getByRole("combobox", { name: "Changed by", exact: true })
       .selectOption(FOUNDER.id);
@@ -299,7 +300,7 @@ test.describe("P4-T11 settings, alert rules and the audit log", () => {
     expect(key).toMatch(/^KG-\d+$/);
     await page.goto("/admin/audit");
     await search
-      .getByRole("textbox", { name: "Record", exact: true })
+      .getByRole("searchbox", { name: "Record", exact: true })
       .fill(key);
     await search.getByRole("button", { name: "Search", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`record=${key}`));
@@ -335,7 +336,7 @@ test.describe("P4-T11 settings, alert rules and the audit log", () => {
       // The page has streamed in once its last part is there.
       await expect(
         page
-          .locator("li[data-setting], li[data-rule], li[data-entry]")
+          .locator("li[data-setting], li[data-rule], tr[data-entry]")
           .filter({ visible: true })
           .first(),
       ).toBeVisible();

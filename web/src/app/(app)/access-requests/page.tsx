@@ -6,6 +6,8 @@ import {
 } from "@/components/access/AccessRequestList";
 import { focusedRequest } from "@/components/access/scope";
 import { ErrorState } from "@/components/data/ErrorState";
+import { Page, PageHead } from "@/components/data/Page";
+import { Section } from "@/components/data/Section";
 import { SaidArea } from "@/components/forms/SaidArea";
 import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
@@ -30,13 +32,11 @@ export default async function AccessRequestsPage({
   const focusId = focusedRequest((await searchParams).request);
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("access_requests_overview");
-  if (error) return <ErrorState title="Access requests could not be loaded" />;
-  const rows = (data ?? []) as AccessRequestRow[];
-  return (
-    <div className="flex flex-col gap-8">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold">Access requests</h1>
-        <p className="text-muted-foreground text-sm">
+  const head = (
+    <PageHead
+      title="Access requests"
+      lede={
+        <>
           Access is given for a set time and ends by itself. Going away?{" "}
           <Link
             href="/settings/delegation"
@@ -45,34 +45,32 @@ export default async function AccessRequestsPage({
             Set up cover
           </Link>
           .
-        </p>
-      </div>
+        </>
+      }
+    />
+  );
+  if (error)
+    return (
+      <Page>
+        {head}
+        <ErrorState title="Access requests could not be loaded" />
+      </Page>
+    );
+  const rows = (data ?? []) as AccessRequestRow[];
+  return (
+    <Page>
+      {head}
       <SaidArea place="access-requests">
-        <section
-          aria-labelledby="decide-heading"
-          className="flex flex-col gap-3"
-        >
-          <h2 id="decide-heading" className="text-lg font-semibold">
-            Waiting for you
-          </h2>
+        <Section id="decide" title="Waiting for you" card={false}>
           <AccessRequestList rows={rows} section="decide" focusId={focusId} />
-        </section>
-        <section aria-labelledby="mine-heading" className="flex flex-col gap-3">
-          <h2 id="mine-heading" className="text-lg font-semibold">
-            Your requests
-          </h2>
+        </Section>
+        <Section id="mine" title="Your requests" card={false}>
           <AccessRequestList rows={rows} section="mine" focusId={focusId} />
-        </section>
-        <section
-          aria-labelledby="others-heading"
-          className="flex flex-col gap-3"
-        >
-          <h2 id="others-heading" className="text-lg font-semibold">
-            Decided and other requests
-          </h2>
+        </Section>
+        <Section id="others" title="Decided and other requests" card={false}>
           <AccessRequestList rows={rows} section="others" focusId={focusId} />
-        </section>
+        </Section>
       </SaidArea>
-    </div>
+    </Page>
   );
 }

@@ -313,7 +313,7 @@ The Inbox is a messenger, not a page of tables. Conversations are listed on the 
 | Filters | All, Unread, Waiting for me, I raised, Overdue and KPIs, each with a count. Resolved conversations stay in All, below the open ones |
 | Chat (middle) | The same `RemarkWindow` as the centred window, as a pane. It shows every message from everyone, the person's own on the right, the composer pinned at the bottom, and **Go to** in the header. Opening a conversation marks it read and puts the cursor in the composer. A reply sent here updates the list preview at once |
 | Details (right, 290 px) | Shown on screens 1200 px and wider; ⓘ hides or shows it, and the choice is kept. It shows the record and **Go to**, then each remark on it: status, type, who to whom, reply-by and its first line. Clicking a remark makes it the one the composer replies to. Then the people in the conversation, and a line saying everyone who can open the record can read and reply |
-| Nothing open | "Pick a conversation", with a button that shows the ones waiting for the person |
+| Nothing open | "Pick a conversation", with a button "Show the 2 waiting for you" when something waits |
 | Phone | The list fills the screen; opening a conversation shows the chat full screen with a back arrow |
 | Dock | Docked mini windows are hidden on the Inbox, because every chat is in the list |
 

@@ -1,10 +1,11 @@
 "use client";
 
-import { Chip } from "@/components/data/Chip";
 import { Check, KeyRound, ShieldOff, Undo2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
+import { Chip } from "@/components/data/Chip";
 import { EmptyState } from "@/components/data/EmptyState";
 import { StatusChip } from "@/components/data/StatusChip";
 import { Button } from "@/components/ui/button";
@@ -142,7 +143,7 @@ function RequestCard({
           ? { outline: "2px solid var(--acc)", outlineOffset: "3px" }
           : undefined
       }
-      className="bg-card flex flex-col gap-2 rounded-xl border p-4 text-sm"
+      className="bg-card flex flex-col gap-2 rounded-xl border p-5 text-sm"
     >
       <div className="flex flex-wrap items-center gap-2">
         <h3 id={headingId} className="font-semibold">
@@ -162,7 +163,7 @@ function RequestCard({
       ) : (
         <p className="whitespace-pre-wrap">{row.reason}</p>
       )}
-      <p className="text-muted-foreground text-xs">
+      <p className="text-muted-foreground text-[13px]">
         Asked {formatDateTime(row.created_at)}
         {row.status === "pending" && row.approver_name && !row.why_not
           ? ` · ${row.approver_name} decides`
@@ -261,7 +262,7 @@ function DecideForm({ row, label }: { row: AccessRequestRow; label: string }) {
             id={lengthId}
             value={days}
             onChange={(event) => setDays(Number(event.target.value))}
-            className="bg-background h-8 rounded-lg border px-2"
+            className={INPUT}
           >
             {ACCESS_LENGTHS.map((length) => (
               <option key={length.days} value={length.days}>
@@ -277,7 +278,7 @@ function DecideForm({ row, label }: { row: AccessRequestRow; label: string }) {
             value={note}
             maxLength={500}
             onChange={(event) => setNote(event.target.value)}
-            className="bg-background h-8 rounded-lg border px-2"
+            className={INPUT}
           />
         </label>
       </div>

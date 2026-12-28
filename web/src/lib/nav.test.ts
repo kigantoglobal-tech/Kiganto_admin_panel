@@ -61,6 +61,7 @@ const ROUTES = new Set([
   "/admin/sync-runs",
   "/admin/audit",
   "/admin/people-roles",
+  "/admin/roles",
 ]);
 
 /** Words allowed to keep capitals inside a sentence-case label. */

@@ -56,6 +56,8 @@ Last, **More for you**: what the prototype does not have, one line for each matt
 
 ## 3. Module access matrix
 
+The Founder and the Business Head read this table in the panel, in plain words, under Admin, **Roles and visibility** (`/admin/roles`). Whoever changes a cell here changes it in `web/src/app/(app)/admin/roles/_lib/matrix.ts` too: a test compares the two. That page changes nothing.
+
 R = read, W = write, O = own records only, S = scoped (own brands, own department, the units they oversee), — = none. Column fees, contact details and `pii` columns have their own column-level rules in §6.
 
 | Module | Founder¹⁵ | BH¹⁵ | DMH | Ops | Sales head | Sales | Sales ops | AM | TL | Emp | HR | Talent | Finance | Admin |

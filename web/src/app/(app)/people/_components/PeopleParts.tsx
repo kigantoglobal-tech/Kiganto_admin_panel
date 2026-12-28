@@ -1,4 +1,3 @@
-import { Search } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { FilterLink } from "@/app/(app)/tasks/_components/BlockerHandoffNav";
@@ -9,17 +8,13 @@ import { EmptyState } from "@/components/data/EmptyState";
 import { Section } from "@/components/data/Section";
 import { StatusChip } from "@/components/data/StatusChip";
 import { Table, Td, Th } from "@/components/data/Table";
-import { FormSelect } from "@/components/forms/FormSelect";
-import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
 import { keyId } from "@/components/threads/model";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
-import { Button } from "@/components/ui/button";
-import { APP_ROLES, ENUM_VALUES, enumLabel, roleLabel } from "@/lib/enums";
+import { roleLabel } from "@/lib/enums";
 import { formatDate, formatDateTime } from "@/lib/format";
 import {
   cancelLabel,
   daysText,
-  type DirectoryFilters,
   type DirectoryRow,
   type HrRequestRow,
   LEAVE_LABEL,
@@ -109,96 +104,6 @@ export const personAnchor = (id: string) =>
   keyId({ recordType: "person", recordId: id, pageKey: null, anchor: null });
 
 // ---------------------------------------------------------------- directory
-
-/** Of Access mapping (/admin/people-roles); /people has the FilterBar. */
-export function DirectoryFilterForm({
-  filters,
-  departments,
-  leavers,
-  page,
-}: {
-  filters: DirectoryFilters;
-  departments: Place[];
-  leavers: boolean;
-  /** The page that shows what was found. */
-  page: string;
-}) {
-  const select = "w-full sm:w-44";
-  return (
-    <form
-      action={page}
-      method="get"
-      role="search"
-      aria-label="Find people"
-      className="flex flex-wrap items-end gap-3"
-    >
-      <label className="flex w-full flex-col gap-1 text-sm font-medium sm:w-60">
-        Search
-        <input
-          key={filters.q}
-          type="search"
-          name="q"
-          maxLength={80}
-          placeholder="Name, email or designation"
-          defaultValue={filters.q}
-          className={`${INPUT} font-normal`}
-        />
-      </label>
-      <label className={`flex flex-col gap-1 text-sm font-medium ${select}`}>
-        Department
-        <FormSelect
-          name="department"
-          defaultValue={filters.department}
-          className={`${INPUT} font-normal`}
-        >
-          <option value="">Every department</option>
-          {departments.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.name}
-            </option>
-          ))}
-        </FormSelect>
-      </label>
-      <label className={`flex flex-col gap-1 text-sm font-medium ${select}`}>
-        Role
-        <FormSelect
-          name="role"
-          defaultValue={filters.role}
-          className={`${INPUT} font-normal`}
-        >
-          <option value="">Every role</option>
-          {APP_ROLES.map((role) => (
-            <option key={role} value={role}>
-              {roleLabel(role)}
-            </option>
-          ))}
-        </FormSelect>
-      </label>
-      <label className={`flex flex-col gap-1 text-sm font-medium ${select}`}>
-        Status
-        <FormSelect
-          name="status"
-          defaultValue={filters.status}
-          className={`${INPUT} font-normal`}
-        >
-          <option value="">Everyone here now</option>
-          {(leavers
-            ? ENUM_VALUES.employment_status
-            : (["onboarding", "active"] as const)
-          ).map((status) => (
-            <option key={status} value={status}>
-              {enumLabel("employment_status", status)}
-            </option>
-          ))}
-        </FormSelect>
-      </label>
-      <Button type="submit" variant="outline">
-        <Search aria-hidden="true" />
-        Find
-      </Button>
-    </form>
-  );
-}
 
 /** HR's column: whether the joining documents are in. No percentage is stored, so none is shown. */
 const RECORD = {

@@ -82,7 +82,6 @@ const NAMES: Readonly<Record<string, string>> = {
   "/tech": "aitech",
   "/kpis": "perf",
   "/admin/people-roles": "access",
-  "/admin/role-profiles": "roles",
 };
 const nameOf = (path: string) =>
   NAMES[path] ??

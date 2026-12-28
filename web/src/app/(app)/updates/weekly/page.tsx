@@ -9,10 +9,13 @@ import {
 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
+import { Page, PageHead } from "@/components/data/Page";
 import { ScrollRegion } from "@/components/data/ScrollRegion";
+import { Section } from "@/components/data/Section";
 import { keyId } from "@/components/threads/model";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { buttonVariants } from "@/components/ui/button";
@@ -81,8 +84,11 @@ export default async function WeeklyPage({
   const me = await requireMe();
   if (!weeklyAccess(me.role)) {
     return (
-      <div className="flex flex-col gap-6">
-        <h1 className="text-2xl font-semibold">Weekly summaries</h1>
+      <Page>
+        <PageHead
+          title="Weekly summaries"
+          lede="One summary a week for each department, by its Team Lead."
+        />
         <NoAccess
           actions={
             <Link
@@ -96,7 +102,7 @@ export default async function WeeklyPage({
           Weekly summaries are written by Team Leads and read by their managers,
           the Founder and the Business Head.
         </NoAccess>
-      </div>
+      </Page>
     );
   }
   const params = await searchParams;
@@ -123,16 +129,18 @@ export default async function WeeklyPage({
   const latestDue = rows?.[0]?.due_at ?? null;
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-2">
-        <h1 className="text-2xl font-semibold">Weekly summaries</h1>
-        <p className="text-muted-foreground max-w-2xl text-sm">
-          Each Team Lead sends one summary per department for the week before,
-          {latestDue ? ` by ${dueRule(latestDue)}` : " by its due time"}:
-          milestones, deliverables, client issues, blockers, next priorities and
-          decisions needed. A missing summary shows as missing.
-        </p>
-      </div>
+    <Page>
+      <PageHead
+        title="Weekly summaries"
+        lede={
+          <>
+            Each Team Lead sends one summary per department for the week before,
+            {latestDue ? ` by ${dueRule(latestDue)}` : " by its due time"}:
+            milestones, deliverables, client issues, blockers, next priorities
+            and decisions needed. A missing summary shows as missing.
+          </>
+        }
+      />
 
       {summaryId ? <SummaryPanel id={summaryId} rows={rows ?? []} /> : null}
 
@@ -146,10 +154,7 @@ export default async function WeeklyPage({
         />
       ) : null}
 
-      <section aria-labelledby="weekly-board" className="flex flex-col gap-3">
-        <h2 id="weekly-board" className="text-lg font-semibold">
-          Last 6 weeks
-        </h2>
+      <Section id="weekly-board" title="Last 6 weeks" card={false}>
         {rows === null ? (
           <ErrorState description="The weekly summaries could not be loaded. Try again in a moment." />
         ) : rows.length === 0 ? (
@@ -159,8 +164,8 @@ export default async function WeeklyPage({
         ) : (
           <WeeklyBoard rows={rows} />
         )}
-      </section>
-    </div>
+      </Section>
+    </Page>
   );
 }
 
@@ -187,22 +192,18 @@ async function WriteSection({
   const summary = loaded.value;
   const name = departments.find(([id]) => id === dept)?.[1] ?? "Department";
   return (
-    <section aria-labelledby="write-heading" className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 id="write-heading" className="text-lg font-semibold">
-            {name}: {weekText(week)}
-          </h2>
-          <p
-            className="text-muted-foreground text-sm"
-            data-my-summary={statusOf(target)}
-          >
-            {dueText(target.due_at)}.{" "}
-            {summary?.submitted_at
-              ? `${summary.is_late ? "Submitted late" : "Submitted"} ${formatDateTime(summary.submitted_at)}.`
-              : STATUS[statusOf(target)].words + "."}
-          </p>
-        </div>
+    <Section
+      id="write"
+      title={`${name}: ${weekText(week)}`}
+      lede={
+        <span data-my-summary={statusOf(target)}>
+          {dueText(target.due_at)}.{" "}
+          {summary?.submitted_at
+            ? `${summary.is_late ? "Submitted late" : "Submitted"} ${formatDateTime(summary.submitted_at)}.`
+            : STATUS[statusOf(target)].words + "."}
+        </span>
+      }
+      action={
         <form
           method="get"
           action="/updates/weekly"
@@ -214,7 +215,7 @@ async function WriteSection({
               <select
                 name="dept"
                 defaultValue={dept}
-                className="bg-background h-8 max-w-full rounded-lg border px-2 text-sm"
+                className={`${INPUT} max-w-full`}
               >
                 {departments.map(([id, label]) => (
                   <option key={id} value={id}>
@@ -231,7 +232,7 @@ async function WriteSection({
             <select
               name="week"
               defaultValue={week}
-              className="bg-background h-8 max-w-full rounded-lg border px-2 text-sm"
+              className={`${INPUT} max-w-full`}
             >
               {weeks.map((w) => (
                 <option key={w.week_start} value={w.week_start}>
@@ -248,7 +249,8 @@ async function WriteSection({
             Open week
           </button>
         </form>
-      </div>
+      }
+    >
       {summary ? (
         <div
           className="group/badge flex items-center gap-2"
@@ -288,7 +290,7 @@ async function WriteSection({
           decisions_needed: summary?.decisions_needed ?? "",
         }}
       />
-    </section>
+    </Section>
   );
 }
 
@@ -328,7 +330,7 @@ async function SummaryPanel({ id, rows }: { id: string; rows: WeeklyRow[] }) {
   return (
     <section
       aria-labelledby={`summary-${summary.id}`}
-      className="group/badge bg-card flex flex-col gap-4 rounded-xl border p-4"
+      className="group/badge bg-card flex flex-col gap-4 rounded-xl border p-5"
       data-remark-anchor={keyId({
         recordType: "department_summary",
         recordId: summary.id,

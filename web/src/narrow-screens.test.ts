@@ -46,7 +46,6 @@ describe.each([
   "projects/[code]/page.tsx",
   "decisions/[id]/page.tsx",
   "billing/[id]/page.tsx",
-  "updates/page.tsx",
   "updates/weekly/page.tsx",
   "updates/_components/UpdateView.tsx",
   "admin/imports/_components/ImportsWorkspace.tsx",

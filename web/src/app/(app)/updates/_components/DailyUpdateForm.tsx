@@ -6,12 +6,15 @@ import {
   FilledNotice,
   useFilled,
 } from "@/app/(app)/brands/_components/Filled";
+import { INPUT as FIELD } from "@/app/(app)/tasks/_components/fieldStyle";
 import { Button } from "@/components/ui/button";
 import { saveDailyUpdate, type FormState } from "../actions";
 import type { TimeChoices, TimeLine } from "../_lib/lines";
 import type { DeptField } from "../_lib/schema";
 import { useTextForm } from "./form-state";
 import { TimeLines } from "./TimeLines";
+
+const INPUT = `${FIELD} w-full`;
 
 export interface DailyUpdateValues {
   /** Of the update and its lines; null when there is none yet. */
@@ -25,8 +28,6 @@ export interface DailyUpdateValues {
   next_step: string;
   dept: Record<string, string>;
 }
-
-const INPUT = "bg-background w-full rounded-lg border px-3 py-2 text-sm";
 
 const DONE_TEXT: Record<NonNullable<FormState["done"]>, string> = {
   submitted: "Update submitted.",
@@ -119,7 +120,7 @@ function Fields({
     <form
       {...form}
       aria-label="My daily update"
-      className="flex max-w-2xl flex-col gap-4"
+      className="flex flex-col gap-4"
       noValidate
     >
       <input type="hidden" name="work_date" value={workDate} />

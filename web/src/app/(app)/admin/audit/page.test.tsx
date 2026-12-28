@@ -190,7 +190,7 @@ describe("/admin/audit", () => {
     await renderAs("founder");
     const line = item(5);
     expect(line.getByText("Asha T.")).toBeInTheDocument();
-    expect(line.getByText(/changed “Statics” in Tasks/)).toBeInTheDocument();
+    expect(line.getByText("Changed “Statics” in Tasks")).toBeInTheDocument();
     expect(line.getByText(/In progress/)).toHaveTextContent(
       "In progress → became Blocked",
     );

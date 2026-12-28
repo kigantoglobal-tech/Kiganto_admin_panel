@@ -26,7 +26,7 @@ You get a message whenever the amount of a deal changes or is below our minimum.
 
 **7. Reviews.** **People**, **Reviews**: you review the Business Head and whoever reports to you.
 
-**8. The rules.** **Admin**: **Settings** (times, minimums), **Alert rules** (limits, who is told, on or off), **Access mapping** with **Who leads what**, **Audit log** (who changed what). Only you make somebody Founder or Business Head.
+**8. The rules.** **Admin**: **Settings** (times, minimums), **Alert rules** (limits, who is told, on or off), **Roles and visibility** (who sees and does what, only to read), **Access mapping** with **Who leads what**, **Audit log** (who changed what). Only you make somebody Founder or Business Head.
 
 ## Two things only you can do
 

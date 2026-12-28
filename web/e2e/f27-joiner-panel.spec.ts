@@ -299,6 +299,36 @@ test.describe("P1-T21 the New joiner panel", () => {
     await expectNoAxeViolations(page, "New joiner panel at 375 px");
     await page.setViewportSize({ width: 1280, height: 800 });
 
+    // Somebody else saved this draft since: nothing is written over it, and the typed text stays until the new values are loaded.
+    localSql(
+      `update public.joiner_setups set welcome_note = 'Changed elsewhere.', updated_at = now(), updated_by = :'other'
+       where id = :'id';`,
+      { id: sheetId, other: BHARAT.id },
+    );
+    await panel.getByLabel("Welcome note").fill("Typed over it.");
+    const conflict = panel.locator("[data-conflict]");
+    await expect(conflict).toContainText("Bharat T. changed this sheet on", {
+      timeout: 20_000,
+    });
+    await expect(panel.getByLabel("Welcome note")).toHaveValue(
+      "Typed over it.",
+    );
+    expect(
+      localSql(
+        `select welcome_note from public.joiner_setups where id = :'id';`,
+        { id: sheetId },
+      ),
+    ).toBe("Changed elsewhere.");
+    await expectNoAxeViolations(page, "a joiner sheet changed elsewhere");
+    await conflict.getByRole("button", { name: "Load the new values" }).click();
+    await expect(panel.getByLabel("Welcome note")).toHaveValue(
+      "Changed elsewhere.",
+    );
+    await expect(conflict).toHaveCount(0);
+    await panel.getByLabel("Welcome note").fill("Welcome to the desk.");
+    await expect(page.locator('[data-save-state="waiting"]')).toBeVisible();
+    await saved(page);
+
     // QA L-8: after a reload, every saved field is back.
     await page.reload();
     const again = page.getByRole("complementary", { name: /New joiner/ });

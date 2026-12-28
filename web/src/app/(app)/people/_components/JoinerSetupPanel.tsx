@@ -2,7 +2,7 @@
 
 import { Check, CircleAlert, Lock, Plus, Trash2, X } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   type ReactNode,
   useCallback,
@@ -26,6 +26,7 @@ import {
   cancelJoiner,
   checkJoinerEmail,
   createJoiner,
+  readJoinerSheet,
   saveJoinerDraft,
 } from "./JoinerSetupPanel.actions";
 import type {
@@ -110,10 +111,13 @@ type SaveState =
   | { kind: "waiting" }
   | { kind: "saving" }
   | { kind: "saved"; at: string }
-  | { kind: "error"; message: string };
+  | { kind: "error"; message: string }
+  /** The sheet has another version now: nothing is saved until it is loaded. */
+  | { kind: "conflict"; message: string };
 
 export interface JoinerSetupPanelProps {
-  options: PanelOptions;
+  /** Null when the page could not read what the panel needs this time. */
+  options: PanelOptions | null;
   /** The saved sheet, or null for a new one. */
   sheet: JoinerSheet | null;
   /** After Create: what has happened since. */
@@ -127,20 +131,86 @@ export interface JoinerSetupPanelProps {
 }
 
 /**
+ * Keeps one panel open for as long as the address means the same joiner. The
+ * page is read again often (live changes, the refresh after a save), and the
+ * first save turns ?joiner=new into the sheet's id; what is typed in the panel,
+ * above all the private step that is stored nowhere, must outlive both. So the
+ * panel starts anew only for another joiner, and a read that failed leaves the
+ * last one that worked.
+ */
+export function JoinerSetupPanel({
+  options,
+  sheet,
+  progress,
+  ...rest
+}: JoinerSetupPanelProps) {
+  const address = useSearchParams().get("joiner");
+  const read = options ? { options, sheet, progress } : null;
+  const [open, setOpen] = useState({
+    address,
+    round: 0,
+    /** The id a new sheet got from its first save. */
+    own: null as string | null,
+    read,
+  });
+  const same =
+    address === open.address || (address !== null && address === open.own);
+  const fresh =
+    read !== null &&
+    (read.options !== open.read?.options ||
+      read.sheet !== open.read.sheet ||
+      read.progress !== open.read.progress);
+  if (address !== open.address || fresh) {
+    setOpen({
+      address,
+      round: same ? open.round : open.round + 1,
+      own: same ? open.own : null,
+      read: read ?? (same ? open.read : null),
+    });
+  }
+  const onFirstSave = useCallback(
+    (id: string) => setOpen((now) => ({ ...now, own: id })),
+    [],
+  );
+  return open.read ? (
+    <Panel
+      key={open.round}
+      {...rest}
+      {...open.read}
+      onFirstSave={onFirstSave}
+    />
+  ) : null;
+}
+
+/**
  * The New joiner side panel (docs/09 §8): 560 px on the right under the top bar
  * (the whole width on a phone, over the bottom bar), with the People list still
  * in view: from 1180 px on the page moves aside for it (people/page.tsx). Seven steps, autosaved as a
  * draft; live checks from the database; a review preview; Create. After
  * Create it shows the progress view instead of the form.
  */
-export function JoinerSetupPanel({
+function Panel({
   options,
   sheet,
   progress,
   canEdit,
   privateDetails,
   closeHref,
-}: JoinerSetupPanelProps) {
+  onFirstSave,
+}: JoinerSetupPanelProps & {
+  options: PanelOptions;
+  onFirstSave: (id: string) => void;
+}) {
+  // Here and not in the form: somebody else may send or create the sheet
+  // meanwhile, and the form goes. Never stored, not in the browser either.
+  const [priv, setPriv] = useState<PrivateStep>(EMPTY_PRIVATE);
+  // They are lost on a reload: say so first.
+  useEffect(() => {
+    if (!hasPrivate(priv)) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [priv]);
   const name = sheet?.form.full_name || "New person";
   const place = [
     sheet?.form.role ? roleLabel(sheet.form.role) : null,
@@ -174,6 +244,8 @@ export function JoinerSetupPanel({
               options={options}
               canTick={canEdit}
               canAddPrivate={privateDetails}
+              typed={priv}
+              onTyped={setPriv}
             />
           ) : (
             <div className="p-5 text-sm" data-cancelled="">
@@ -192,6 +264,9 @@ export function JoinerSetupPanel({
           sheet={sheet}
           privateDetails={privateDetails}
           closeHref={closeHref}
+          priv={priv}
+          setPriv={setPriv}
+          onFirstSave={onFirstSave}
         />
       ) : (
         <>
@@ -259,18 +334,23 @@ function JoinerForm({
   sheet,
   privateDetails,
   closeHref,
+  priv,
+  setPriv,
+  onFirstSave,
 }: {
   options: PanelOptions;
   sheet: JoinerSheet | null;
   privateDetails: boolean;
   closeHref: string;
+  priv: PrivateStep;
+  setPriv: (next: PrivateStep) => void;
+  onFirstSave: (id: string) => void;
 }) {
   const router = useRouter();
   const [form, setForm] = useState<JoinerForm>(
     () => sheet?.form ?? emptyForm(),
   );
   const [step, setStep] = useState<number>(() => sheet?.step ?? 1);
-  const [priv, setPriv] = useState<PrivateStep>(EMPTY_PRIVATE);
   const [checks, setChecks] = useState<JoinerChecks | null>(
     sheet?.checks ?? null,
   );
@@ -295,6 +375,11 @@ function JoinerForm({
     revision,
     id: sheet?.id ?? null,
     domain: null as boolean | null,
+    /** updated_at of the sheet these fields were filled from; it changes with the person's own saves only, never with a refresh. */
+    version: sheet?.updatedAt ?? null,
+    /** The last save got no answer: it may have arrived. */
+    unsure: false,
+    conflict: false,
   });
   const inFlight = useRef(false);
   /** The id of a new sheet, so a first save without an answer adds it once. */
@@ -333,7 +418,11 @@ function JoinerForm({
 
   const touch = useCallback(() => {
     setRevision((n) => n + 1);
-    setSave({ kind: "waiting" });
+    setSave((now) => (now.kind === "conflict" ? now : { kind: "waiting" }));
+  }, []);
+  const refuse = useCallback((message: string) => {
+    latest.current.conflict = true;
+    setSave({ kind: "conflict", message });
   }, []);
   const update = useCallback(
     (patch: Partial<JoinerForm>) => {
@@ -346,7 +435,7 @@ function JoinerForm({
   // Autosave the form (never the private step). Resolves true once the
   // current revision is saved.
   const runSave = useCallback(async (): Promise<boolean> => {
-    if (inFlight.current) return false;
+    if (inFlight.current || latest.current.conflict) return false;
     const {
       form: value,
       step: stepNow,
@@ -363,25 +452,38 @@ function JoinerForm({
     }
     inFlight.current = true;
     setSave({ kind: "saving" });
+    let answered = true;
     const result = await answerOr(
       saveJoinerDraft({
         ...(latest.current.id
-          ? { id: latest.current.id }
+          ? {
+              id: latest.current.id,
+              seen: latest.current.version,
+              ...(latest.current.unsure ? { unsure: true } : {}),
+            }
           : { new_id: newId.current }),
         step: stepNow,
         form: value,
       }),
-      asMessage,
+      (text) => {
+        answered = false;
+        return asMessage(text);
+      },
       "harmless",
     );
     inFlight.current = false;
     if (!result.ok) {
-      setSave({ kind: "error", message: result.message });
+      if (!answered) latest.current.unsure = true;
+      if (result.conflict) refuse(result.message);
+      else setSave({ kind: "error", message: result.message });
       return false;
     }
+    latest.current.version = result.savedAt;
+    latest.current.unsure = false;
     if (!latest.current.id) {
       latest.current.id = result.id;
       setSetupId(result.id);
+      onFirstSave(result.id);
       window.history.replaceState(null, "", `/people?joiner=${result.id}`);
     }
     setChecks(result.checks);
@@ -394,7 +496,7 @@ function JoinerForm({
     // Something changed while saving: save again.
     setSave({ kind: "waiting" });
     return runSaveRef.current();
-  }, []);
+  }, [onFirstSave, refuse]);
   const runSaveRef = useRef(runSave);
 
   useEffect(() => {
@@ -444,13 +546,46 @@ function JoinerForm({
     router.refresh();
   }
 
-  // Typed private details are lost on a reload: say so first.
-  useEffect(() => {
-    if (!hasPrivate(priv)) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [priv]);
+  /** After a conflict: the sheet as it is now, in place of what was typed. The private step stays. */
+  const [loadingNew, setLoadingNew] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  async function loadNew() {
+    const id = latest.current.id ?? newId.current;
+    setLoadingNew(true);
+    setLoadError(null);
+    const result = await answerOr(readJoinerSheet(id), () =>
+      asMessage(NOT_LOADED),
+    );
+    setLoadingNew(false);
+    if (!result.ok) {
+      setLoadError(result.message);
+      return;
+    }
+    const now = result.sheet;
+    if (now.status !== "draft") {
+      // Another view shows it: the page reads the sheet again.
+      router.refresh();
+      return;
+    }
+    latest.current = {
+      ...latest.current,
+      id: now.id,
+      version: now.updatedAt,
+      unsure: false,
+      conflict: false,
+    };
+    savedRevision.current = latest.current.revision;
+    if (!setupId) {
+      onFirstSave(now.id);
+      window.history.replaceState(null, "", `/people?joiner=${now.id}`);
+    }
+    setSetupId(now.id);
+    setForm(now.form);
+    setChecks(now.checks);
+    setSavedEmail(now.form.work_email);
+    setCreateError(null);
+    setSave({ kind: "saved", at: now.updatedAt });
+  }
 
   const stepKey = JOINER_STEPS[step - 1]?.key ?? "person";
   const body = useRef<HTMLElement>(null);
@@ -497,8 +632,10 @@ function JoinerForm({
       ? "Use a work email on an allowed domain: the draft is saved once that check is green"
       : pending
         ? "Saving the draft…"
-        : save.kind === "error"
-          ? "Save the draft first"
+        : save.kind === "error" || save.kind === "conflict"
+          ? save.kind === "conflict"
+            ? "Load the new values first"
+            : "Save the draft first"
           : !checks
             ? "The checks have not run yet"
             : blocking.length > 0
@@ -510,12 +647,14 @@ function JoinerForm({
                   : null;
 
   async function create() {
-    if (!setupId || createBlockedBy) return;
+    const { version } = latest.current;
+    if (!setupId || !version || createBlockedBy) return;
     setCreating(true);
     setCreateError(null);
     const result = await answerOr(
       createJoiner({
         id: setupId,
+        seen: version,
         private: direct && privateDetails ? priv : EMPTY_PRIVATE,
       }),
       asMessage,
@@ -523,7 +662,8 @@ function JoinerForm({
     );
     setCreating(false);
     if (!result.ok) {
-      setCreateError(result.message);
+      if (result.conflict) refuse(result.message);
+      else setCreateError(result.message);
       return;
     }
     setPriv(EMPTY_PRIVATE);
@@ -548,6 +688,24 @@ function JoinerForm({
         closeHref={closeHref}
         onClose={() => void close()}
       />
+      {save.kind === "conflict" ? (
+        <div
+          role="alert"
+          data-conflict=""
+          className="border-status-attention/40 bg-status-attention/8 flex shrink-0 flex-col items-start gap-2 border-b px-5 py-2.5 text-sm"
+        >
+          <p>{save.message}</p>
+          {loadError ? <p>{loadError}</p> : null}
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={loadingNew}
+            onClick={() => void loadNew()}
+          >
+            {loadingNew ? "Loading…" : "Load the new values"}
+          </Button>
+        </div>
+      ) : null}
       {sheet?.decisionNote ? (
         <div
           role="note"
@@ -679,6 +837,13 @@ function JoinerForm({
         {stepKey === "review" && setupId ? (
           <CancelSheet
             id={setupId}
+            version={async () => {
+              // A save on its way changes the version.
+              for (let i = 0; inFlight.current && i < 100; i++)
+                await new Promise((resolve) => setTimeout(resolve, 100));
+              return latest.current.version;
+            }}
+            onConflict={refuse}
             onDone={() => {
               router.replace(closeHref);
               router.refresh();
@@ -760,16 +925,18 @@ function SaveStatus({ state }: { state: SaveState }) {
           ? "Changes not saved yet"
           : state.kind === "held"
             ? "Not saved: the work email needs an allowed domain"
-            : state.kind === "error"
-              ? state.message
-              : "Add the work email and name to save a draft";
+            : state.kind === "conflict"
+              ? "Not saved: the sheet was changed meanwhile"
+              : state.kind === "error"
+                ? state.message
+                : "Add the work email and name to save a draft";
   return (
     <span
       aria-live="polite"
       data-save-state={state.kind}
       className={cn(
         "block",
-        (state.kind === "error" || state.kind === "held") &&
+        ["error", "held", "conflict"].includes(state.kind) &&
           "text-status-critical",
       )}
     >
@@ -2116,6 +2283,7 @@ function SubmittedView({
       {canCancel ? (
         <CancelSheet
           id={sheet.id}
+          version={async () => sheet.updatedAt}
           onDone={() => {
             router.replace(closeHref);
             router.refresh();
@@ -2126,7 +2294,19 @@ function SubmittedView({
   );
 }
 
-function CancelSheet({ id, onDone }: { id: string; onDone: () => void }) {
+function CancelSheet({
+  id,
+  version,
+  onConflict,
+  onDone,
+}: {
+  id: string;
+  /** The version the person sees when they press. */
+  version: () => Promise<string | null>;
+  /** Where the form says it; without one it is said here. */
+  onConflict?: (message: string) => void;
+  onDone: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -2160,11 +2340,12 @@ function CancelSheet({ id, onDone }: { id: string; onDone: () => void }) {
           disabled={!reason.trim()}
           onClick={async () => {
             const result = await answerOr(
-              cancelJoiner({ id, reason }),
+              cancelJoiner({ id, seen: await version(), reason }),
               asMessage,
               "harmless",
             );
             if (result.ok) onDone();
+            else if (result.conflict && onConflict) onConflict(result.message);
             else setError(result.message);
           }}
         >

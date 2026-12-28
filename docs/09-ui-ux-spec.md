@@ -272,6 +272,8 @@ When someone is hired, HR fills one **joiner sheet** in a side panel, and that s
 
 - **Opening it:** People page, **+ New joiner**, or ⌘K then "New joiner". The panel opens on the right at 560 px, under the top bar. The People list stays visible on the left, so HR can see other joiners while working: from 1180 px on the page moves aside, and the Joiners table keeps its first three columns until the panel is closed. The URL gets `?joiner=<id>`, so HR can close it and come back later.
 - **Saving:** every field saves as a draft by itself (`joiner_setups.draft`). Nothing reaches the new person until HR clicks **Create**.
+- **Two people in one draft:** a save, Create and Cancel count only for the version the form was filled from. If somebody else changed the sheet, nothing is written; the panel says who and when, keeps what was typed and offers **Load the new values**.
+- **Private details** are kept only in the open panel until Create. It stays as it is when the page reads itself again; closing or reloading it asks first.
 - **On a phone** the panel takes the whole width under the top bar, over the bottom bar, with one step per screen.
 - **Steps:** a tick stands on a step behind the one that is open when nothing red is left in it; on Private only while something is typed there, because it is not saved with the sheet. **Create** (with the first name, or **Send for approval**) stands in the foot of the last step, with the reason while it is off.
 

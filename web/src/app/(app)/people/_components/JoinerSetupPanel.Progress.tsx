@@ -44,6 +44,8 @@ export function JoinerProgressView({
   options,
   canTick,
   canAddPrivate = false,
+  typed,
+  onTyped,
 }: {
   sheet: JoinerSheet;
   progress: JoinerProgress | null;
@@ -51,6 +53,9 @@ export function JoinerProgressView({
   canTick: boolean;
   /** HR: the private step, straight to people_private (never the sheet). */
   canAddPrivate?: boolean;
+  /** What is typed in the private step: the panel holds it, so a refresh does not take it. */
+  typed: PrivateStep;
+  onTyped: (next: PrivateStep) => void;
 }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -127,7 +132,9 @@ export function JoinerProgressView({
         </span>
       </div>
 
-      {canAddPrivate ? <PrivateDetails setupId={sheet.id} /> : null}
+      {canAddPrivate ? (
+        <PrivateDetails setupId={sheet.id} value={typed} setValue={onTyped} />
+      ) : null}
 
       <Part id="pg-checklist" title="Joiner checklist">
         {error ? (
@@ -300,9 +307,16 @@ const PRIVATE_FIELDS: {
  * it here and it goes straight to people_private. The panel only learns
  * which fields are filled, never the values.
  */
-function PrivateDetails({ setupId }: { setupId: string }) {
+function PrivateDetails({
+  setupId,
+  value,
+  setValue,
+}: {
+  setupId: string;
+  value: PrivateStep;
+  setValue: (next: PrivateStep) => void;
+}) {
   const [filled, setFilled] = useState<Record<string, boolean> | null>(null);
-  const [value, setValue] = useState<PrivateStep>(EMPTY_PRIVATE);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(
     null,

@@ -56,10 +56,31 @@ Old addresses work.
 
 Server actions, `JoinerApproval*`, `HrRole*`, `SetupRequest*` and `Filled` are not touched. New reads, all as the signed-in person: role profile and KPI names (everyone reads them), the name of the department lead, the documents item (asked by HR only), and waiting leave on the first tab. The row's next step repeats `private.next_stages` to decide which button to show; the database decides again.
 
-## Found, not changed
+## Afterwards: the two points found in the first round (2026-12-28, on p5-design b7b7cda7)
 
-- **The joiner sheet has no version check.** The brief says it has one. `saveJoinerDraft` updates by id only, and none is on any p5 branch: two people in the same draft overwrite each other. The approval sends no version either; a sent sheet is frozen.
-- **A new joiner sheet may lose typed private details on a live refresh.** The panel's key changes from "new" to the sheet's id once the page is read again with the new address. Read from the code, not tried. It is older than this package, but p5-live refreshes more often.
+**1. Version check of the joiner sheet.** There was none. Now every save of an existing draft, Create and Cancel name the version the form was filled from (`updated_at`, as the database wrote it).
+- Save and Cancel compare it in the UPDATE itself, through RLS. No migration.
+- Changed meanwhile: nothing is written, what was typed stays, saving by itself stops, and the panel says for example "Isha T. changed this sheet on Thu 24 Dec, 11:30 am, after it was opened here ...", with **Load the new values**. If it was sent, created or cancelled meanwhile, it says that.
+- A save gives back the new version, so the person's own next save is no conflict. A refresh does not move the version. If a save got no answer, the next one may go on from the person's own change, never from somebody else's.
+- **Create has a small gap left.** `create_joiner` takes no version, so an UPDATE that changes nothing checks it just before. A change in the instant between the two is not seen. Closing it needs a parameter in the function (a migration).
+
+**2. Typed private details.** Reproduced first: `joiner-live.test.tsx` failed ("Expected +91 00000 11111, Received: nothing") when the page was read again after the first save. The panel had the sheet's id as its key. Now it decides itself when to start anew: only for another joiner. The details also stay when one read fails, and when somebody else sends or creates the sheet meanwhile (they then stand in the private step of the progress view). They are in the memory of the open panel only.
+This also corrects that **New joiner**, pressed right after a first save, went on in the sheet before.
+
+New tests: `joiner-live.test.tsx` (4, the real page with the real panel), 4 in `JoinerSetupPanel.test.tsx`, 5 in `JoinerSetupPanel.actions.test.ts`; a step in `f27-joiner-panel.spec.ts`, not run here. Mutants, 2 of 2 found: the UPDATE without its version (3 tests fail); the first save's id not recognised (3 tests fail).
+
+```
+people, hiring, admin/people-roles, long-lists, lib/auth, components/forms and the source guards
+                Test Files  35 passed (35)
+                Tests  678 passed (678)
+typecheck       ✓ Types generated successfully
+lint            ✖ 6 problems (0 errors, 6 warnings)
+format:check    All matched files use Prettier code style!
+```
+
+The full `pnpm test` was not run again, and the version check was not tried on a real database (the e2e step does that on GitHub).
+
+**Seen, not changed:** the approval window sends no version either (`decide_joiner_setup` takes none). If a sheet is declined, changed and sent again while an old window is open, that window approves the new text. It needs a migration.
 
 ## For the merge
 

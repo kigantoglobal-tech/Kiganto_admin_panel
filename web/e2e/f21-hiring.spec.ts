@@ -339,7 +339,26 @@ test.describe("P4-T07 hiring (F21)", () => {
     const candidate = new URL(talent.url()).pathname;
     await expect(talent.getByText(EMAIL, { exact: true })).toBeVisible();
     await moveTo(talent, "Screened");
-    await moveTo(talent, "Shortlisted");
+
+    // The first page: how many are at which step, and the next step in the row.
+    await talent.goto("/hiring");
+    const funnel = talent
+      .getByRole("table", { name: "Requisitions by step" })
+      .getByRole("row")
+      .filter({ hasText: ROLE });
+    await expect(funnel.locator('[data-l="Sourced"]')).toHaveText("1");
+    const inList = talent
+      .getByRole("table", { name: "Candidates and their stage" })
+      .getByRole("row")
+      .filter({ hasText: CANDIDATE });
+    await fits(talent, "hiring");
+    await inList
+      .getByRole("button", { name: `Move to Shortlisted, ${CANDIDATE}` })
+      .click();
+    await expect(inList).toHaveAttribute("data-stage", "shortlisted");
+    await expect(funnel.locator('[data-l="Shortlisted"]')).toHaveText("1");
+    await talent.goto(candidate);
+    await expect(chip(talent, "Shortlisted")).toBeVisible();
     await moveTo(talent, "Submitted");
 
     // The board.
@@ -352,7 +371,7 @@ test.describe("P4-T07 hiring (F21)", () => {
     await fits(talent, "candidate board");
     await talent.goto("/hiring?tab=candidates&view=list");
     await expect(
-      talent.getByRole("table", { name: "Candidates" }),
+      talent.getByRole("table", { name: "Candidates and their stage" }),
     ).toContainText(CANDIDATE);
     await fits(talent, "candidate list");
 

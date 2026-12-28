@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { ErrorState } from "@/components/data/ErrorState";
+import { Page, PageHead } from "@/components/data/Page";
+import { PageBar } from "@/components/layout/PageBar";
 import { buttonVariants } from "@/components/ui/button";
-import { PageRemarksBar } from "@/components/threads/PageRemarksBar";
 import { requireMe } from "@/lib/auth/require-me";
 import { istDateKey } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
@@ -18,7 +19,7 @@ import {
   loadPanelOptions,
 } from "./_components/JoinerSetupPanel.data";
 import { JoinersTable } from "./_components/JoinersTable";
-import { loadJoiners } from "./_components/JoinersTable.data";
+import { countJoiners, loadJoiners } from "./_components/JoinersTable.data";
 import { TabLinks } from "./_components/PeopleParts";
 import {
   DirectoryTab,
@@ -36,6 +37,13 @@ export const metadata: Metadata = { title: "People · Kiganto OS" };
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * From 1180 px on the page moves aside for the joiner panel (P:264): 560 px
+ * and a gap of 28, less what is free beside the 1320 px column anyway.
+ */
+const ASIDE =
+  "group/people min-[1180px]:has-[[data-joiner-panel]]:pr-[calc(588px-clamp(16px,3vw,40px)-max(0px,50vw-776px))]";
 
 function one(value: string | string[] | undefined): string | null {
   return (Array.isArray(value) ? value[0] : value) ?? null;
@@ -69,31 +77,52 @@ export default async function PeoplePage({
   const fillsSheets = me.role === "hr" || isTop(me.role);
   // The same three roles read the joiner sheets and may list who has left.
   const seesJoiners = seesLeavers(me.role);
-  const tabs = PEOPLE_TABS.filter((t) => t.id !== "joiners" || seesJoiners);
+  const shown = PEOPLE_TABS.filter((t) => t.id !== "joiners" || seesJoiners);
   const tab =
     joinerParam && seesJoiners
       ? "joiners"
-      : (tabs.find((t) => t.id === one(params.tab))?.id ?? "directory");
+      : (shown.find((t) => t.id === one(params.tab))?.id ?? "directory");
+  const today = istDateKey(new Date());
+  const supabase = seesJoiners ? await createClient() : null;
+  const joiners =
+    supabase && tab === "joiners" ? await loadJoiners(supabase, today) : null;
+  const open =
+    supabase && tab !== "joiners"
+      ? await countJoiners(supabase, today)
+      : (joiners?.rows.length ?? null);
+  const tabs = shown.map((t) =>
+    t.id === "joiners" && open !== null
+      ? { ...t, label: `${t.label} · ${open}` }
+      : t,
+  );
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="flex-1 text-2xl font-semibold">People</h1>
-        {fillsSheets ? (
-          <Link
-            href="/people?joiner=new"
-            scroll={false}
-            className={buttonVariants()}
-          >
-            <Plus aria-hidden="true" />
-            New joiner
-          </Link>
-        ) : null}
-      </div>
-      <PageRemarksBar pageKey="people" />
-      <TabLinks label="People tabs" tabs={tabs} current={tab} />
+    <Page className={ASIDE}>
+      <PageHead
+        above={<PageBar pageKey="people" />}
+        title="People"
+        lede={
+          me.role === "hr"
+            ? "Employee master, joiners, leave, reviews and policies. Salary, bank and identity numbers are never kept here."
+            : "Who works here, in which unit and for whom. Private details are read by HR only."
+        }
+        actions={
+          fillsSheets ? (
+            <Link
+              href="/people?joiner=new"
+              scroll={false}
+              className={buttonVariants()}
+            >
+              <Plus aria-hidden="true" />
+              New joiner
+            </Link>
+          ) : null
+        }
+      >
+        <TabLinks label="People tabs" tabs={tabs} current={tab} />
+      </PageHead>
       {tab === "joiners" ? (
-        <JoinersTab joiner={joinerParam} />
+        <JoinersTab joiner={joinerParam} joiners={joiners} today={today} />
       ) : tab === "leave" ? (
         <LeaveTab />
       ) : tab === "reviews" ? (
@@ -124,20 +153,24 @@ export default async function PeoplePage({
       ) : approvalId ? (
         <JoinerApprovalWindow setupId={approvalId} closeHref="/people" />
       ) : null}
-    </div>
+    </Page>
   );
 }
 
-/** P1-T21's tab and side panel, as they were. */
-async function JoinersTab({ joiner }: { joiner: string | null }) {
+/** P1-T21's tab and side panel. */
+async function JoinersTab({
+  joiner,
+  joiners,
+  today,
+}: {
+  joiner: string | null;
+  joiners: Awaited<ReturnType<typeof loadJoiners>>;
+  today: string;
+}) {
   const me = await requireMe();
   const fillsSheets = me.role === "hr" || isTop(me.role);
   const supabase = await createClient();
-  const today = istDateKey(new Date());
-  const [joiners, options] = await Promise.all([
-    loadJoiners(supabase, today),
-    loadPanelOptions(supabase),
-  ]);
+  const options = await loadPanelOptions(supabase);
 
   let sheet: JoinerSheet | null = null;
   let progress: JoinerProgress | null = null;

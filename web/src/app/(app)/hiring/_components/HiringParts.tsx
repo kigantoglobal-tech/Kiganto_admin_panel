@@ -4,15 +4,19 @@ import { dayText } from "@/app/(app)/decisions/_lib/registers";
 import { NoAccess } from "@/components/data/NoAccess";
 import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { StatusChip } from "@/components/data/StatusChip";
-import { enumLabel } from "@/lib/enums";
+import { Table, Td, Th } from "@/components/data/Table";
+import { buttonVariants } from "@/components/ui/button";
+import { type AppRole, enumLabel } from "@/lib/enums";
 import { formatDate, formatDateTime } from "@/lib/format";
 import {
   type CandidateRow,
   type CapacityGap,
+  FUNNEL,
   type HistoryRow,
-  inProcess,
   type Interview,
   interviewWord,
+  nextStep,
+  openFor,
   RECOMMENDATION_LABEL,
   type Requisition,
   type RequisitionEvent,
@@ -20,9 +24,8 @@ import {
   stageAge,
   STEPS,
 } from "../_lib/model";
+import { MoveNextButton } from "./HiringForms";
 
-const TH = "px-3 py-2 font-medium";
-const TD = "px-3 py-1.5 align-top";
 const LINK = "font-medium break-words underline-offset-4 hover:underline";
 /** A link inside a sentence is always underlined. */
 export const TEXT_LINK = "text-link underline underline-offset-4";
@@ -70,7 +73,7 @@ export function Note({ children }: { children: ReactNode }) {
 
 export function Facts({ facts }: { facts: [string, ReactNode][] }) {
   return (
-    <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
+    <dl className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,170px),1fr))] gap-x-6 gap-y-3 text-sm">
       {facts.map(([label, value]) => (
         <div key={label} className="min-w-0">
           <dt className="text-muted-foreground">{label}</dt>
@@ -107,57 +110,65 @@ export function CapacityGaps({ gaps }: { gaps: CapacityGap[] }) {
   );
 }
 
-export function RequisitionTable({ rows }: { rows: Requisition[] }) {
+/** Every requisition with how many people are at which step (P:1481). */
+export function RequisitionTable({
+  rows,
+  now,
+}: {
+  rows: Requisition[];
+  now: Date;
+}) {
   return (
-    // relative: the screen-reader text inside must not widen the page.
-    <ScrollRegion label="Requisitions" className="rounded-xl border">
-      <table className="w-full text-[13px]" aria-label="Requisitions">
-        <thead className="bg-muted/40 text-muted-foreground text-left">
-          <tr>
-            {[
-              "Role",
-              "Department",
-              "Status",
-              "Urgency",
-              "In process",
-              "Raised",
-            ].map((h) => (
-              <th key={h} scope="col" className={TH}>
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr
-              key={r.id}
-              data-requisition={r.id}
-              data-status={r.status}
-              className="border-t"
-            >
-              <td className={`${TD} max-w-72`}>
-                <Link href={`/hiring/${r.id}`} className={LINK}>
-                  {r.role_title}
-                </Link>
-              </td>
-              <td className={TD}>{r.department?.name ?? "Not recorded"}</td>
-              <td className={TD}>
-                <StatusChip enumName="requisition_status" value={r.status} />
-              </td>
-              <td className={TD}>{enumLabel("priority", r.urgency)}</td>
-              <td className={`${TD} tabular-nums`}>{inProcess(r.stages)}</td>
-              <td className={TD}>
-                {formatDate(r.created_at)}
-                <span className="text-muted-foreground block text-xs">
-                  {r.requester?.name ?? "By someone not recorded"}
-                </span>
-              </td>
-            </tr>
+    <Table label="Requisitions by step" stack>
+      <thead>
+        <tr>
+          <Th>Role</Th>
+          <Th>Hiring manager</Th>
+          <Th>Open for</Th>
+          {FUNNEL.map((step) => (
+            <Th key={step.label} num>
+              {step.label}
+            </Th>
           ))}
-        </tbody>
-      </table>
-    </ScrollRegion>
+          <Th>Status</Th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr key={r.id} data-requisition={r.id} data-status={r.status}>
+            <Td className="max-w-72">
+              <Link href={`/hiring/${r.id}`} className={LINK}>
+                {r.role_title}
+              </Link>
+              <span className="text-muted-foreground block text-xs">
+                {r.department?.name ?? "Department not recorded"} ·{" "}
+                {enumLabel("priority", r.urgency)} urgency
+              </span>
+            </Td>
+            <Td l="Hiring manager">
+              {r.manager?.name ?? "No department lead"}
+              <span className="text-muted-foreground block text-xs">
+                raised by {r.requester?.name ?? "someone not recorded"}
+              </span>
+            </Td>
+            <Td l="Open for">
+              {openFor(r, now)}
+              <span className="text-muted-foreground block text-xs">
+                raised {formatDate(r.created_at)}
+              </span>
+            </Td>
+            {FUNNEL.map((step) => (
+              <Td key={step.label} num l={step.label}>
+                {r.stages.filter((s) => step.stages.includes(s)).length}
+              </Td>
+            ))}
+            <Td l="Status">
+              <StatusChip enumName="requisition_status" value={r.status} />
+            </Td>
+          </tr>
+        ))}
+      </tbody>
+    </Table>
   );
 }
 
@@ -235,7 +246,7 @@ export function CandidateBoard({
             key={stage}
             data-stage={stage}
             aria-label={`${label}, ${cards.length}`}
-            className="bg-muted/30 flex w-60 shrink-0 flex-col gap-2 rounded-xl p-2"
+            className="bg-accent flex w-60 shrink-0 flex-col gap-2 rounded-xl p-2"
           >
             <h2 className="text-muted-foreground px-1 text-xs font-semibold">
               {label} <span className="tabular-nums">{cards.length}</span>
@@ -259,64 +270,95 @@ export function CandidateBoard({
 export function CandidateTable({
   rows,
   now,
+  viewer,
   role = true,
 }: {
   rows: CandidateRow[];
   now: Date;
+  /** Whose next step the last column offers. */
+  viewer: AppRole;
   /** False on a requisition's own page. */
   role?: boolean;
 }) {
+  const next = new Map(rows.map((row) => [row.id, nextStep(viewer, row)]));
+  const moves = [...next.values()].some(Boolean);
   return (
-    <ScrollRegion label="Candidates" className="rounded-xl border">
-      <table className="w-full text-[13px]" aria-label="Candidates">
-        <thead className="bg-muted/40 text-muted-foreground text-left">
-          <tr>
-            {[
-              "Candidate",
-              ...(role ? ["Role"] : []),
-              "Stage",
-              "Recruiter",
-              "Source",
-            ].map((h) => (
-              <th key={h} scope="col" className={TH}>
-                {h}
-              </th>
-            ))}
+    <Table label="Candidates and their stage" stack>
+      <thead>
+        <tr>
+          <Th>Candidate</Th>
+          {role ? <Th>Requisition</Th> : null}
+          <Th>Stage</Th>
+          <Th>Recruiter</Th>
+          <Th>Source</Th>
+          {moves ? (
+            <Th>
+              <span className="sr-only">Next step</span>
+            </Th>
+          ) : null}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.id} data-candidate={row.id} data-stage={row.stage}>
+            <Td className="max-w-72">
+              <Link href={`/hiring/candidates/${row.id}`} className={LINK}>
+                {row.name}
+              </Link>
+            </Td>
+            {role ? (
+              <Td l="Requisition" className="max-w-72 break-words">
+                {row.requisition?.role_title ?? "Not available"}
+              </Td>
+            ) : null}
+            <Td l="Stage">
+              <StatusChip enumName="candidate_stage" value={row.stage} />
+              <span className="text-muted-foreground block text-xs">
+                {stageAge(row.stage_at, now)}
+              </span>
+            </Td>
+            <Td l="Recruiter">{row.owner?.name ?? "Not chosen"}</Td>
+            <Td l="Source" className="max-w-72 break-words">
+              {row.source ?? "Not recorded"}
+            </Td>
+            {moves ? (
+              <Td>
+                <Next row={row} step={next.get(row.id) ?? null} />
+              </Td>
+            ) : null}
           </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr
-              key={row.id}
-              data-candidate={row.id}
-              data-stage={row.stage}
-              className="border-t"
-            >
-              <td className={`${TD} max-w-72`}>
-                <Link href={`/hiring/candidates/${row.id}`} className={LINK}>
-                  {row.name}
-                </Link>
-              </td>
-              {role ? (
-                <td className={`${TD} max-w-72 break-words`}>
-                  {row.requisition?.role_title ?? "Not available"}
-                </td>
-              ) : null}
-              <td className={TD}>
-                <StatusChip enumName="candidate_stage" value={row.stage} />
-                <span className="text-muted-foreground block text-xs">
-                  {stageAge(row.stage_at, now)}
-                </span>
-              </td>
-              <td className={TD}>{row.owner?.name ?? "Not chosen"}</td>
-              <td className={`${TD} max-w-72 break-words`}>
-                {row.source ?? "Not recorded"}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </ScrollRegion>
+        ))}
+      </tbody>
+    </Table>
+  );
+}
+
+/** The next step in the row: done at once, or on the candidate's page when it asks for a day. */
+function Next({
+  row,
+  step,
+}: {
+  row: CandidateRow;
+  step: ReturnType<typeof nextStep>;
+}) {
+  if (!step) return null;
+  const label = `Move to ${enumLabel("candidate_stage", step.to)}`;
+  return step.asks ? (
+    <Link
+      href={`/hiring/candidates/${row.id}#candidate-next`}
+      aria-label={`${label}, ${row.name}`}
+      className={buttonVariants({ variant: "outline", size: "sm" })}
+    >
+      {label}
+    </Link>
+  ) : (
+    <MoveNextButton
+      key={row.stage}
+      id={row.id}
+      name={row.name}
+      stage={row.stage}
+      to={step.to}
+    />
   );
 }
 
@@ -361,50 +403,45 @@ export function When({ interview: i }: { interview: Interview }) {
 
 export function InterviewTable({ rows }: { rows: Interview[] }) {
   return (
-    <ScrollRegion label="Interviews" className="rounded-xl border">
-      <table className="w-full text-[13px]" aria-label="Interviews">
-        <thead className="bg-muted/40 text-muted-foreground text-left">
-          <tr>
-            {["Candidate", "When", "Interviewers", "State"].map((h) => (
-              <th key={h} scope="col" className={TH}>
-                {h}
-              </th>
-            ))}
+    <Table label="Interviews" stack>
+      <thead>
+        <tr>
+          <Th>Candidate</Th>
+          <Th>When</Th>
+          <Th>Interviewers</Th>
+          <Th>State</Th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((i) => (
+          <tr
+            key={i.interview_id}
+            data-interview={i.interview_id}
+            data-status={i.status}
+          >
+            <Td className="max-w-72">
+              <Link
+                href={`/hiring/candidates/${i.candidate_id}`}
+                className={LINK}
+              >
+                {i.candidate_name}
+              </Link>
+              <span className="text-muted-foreground block text-xs break-words">
+                {i.role_title}
+              </span>
+            </Td>
+            <Td l="When">
+              <When interview={i} />
+            </Td>
+            <Td l="Interviewers">
+              {i.panel.map((p) => p.name ?? "Name not available").join(", ") ||
+                "Not chosen yet"}
+            </Td>
+            <Td l="State">{interviewWord(i)}</Td>
           </tr>
-        </thead>
-        <tbody>
-          {rows.map((i) => (
-            <tr
-              key={i.interview_id}
-              data-interview={i.interview_id}
-              data-status={i.status}
-              className="border-t"
-            >
-              <td className={`${TD} max-w-72`}>
-                <Link
-                  href={`/hiring/candidates/${i.candidate_id}`}
-                  className={LINK}
-                >
-                  {i.candidate_name}
-                </Link>
-                <span className="text-muted-foreground block text-xs break-words">
-                  {i.role_title}
-                </span>
-              </td>
-              <td className={TD}>
-                <When interview={i} />
-              </td>
-              <td className={TD}>
-                {i.panel
-                  .map((p) => p.name ?? "Name not available")
-                  .join(", ") || "Not chosen yet"}
-              </td>
-              <td className={TD}>{interviewWord(i)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </ScrollRegion>
+        ))}
+      </tbody>
+    </Table>
   );
 }
 

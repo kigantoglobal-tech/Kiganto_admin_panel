@@ -3,6 +3,7 @@ import {
   test,
   type APIRequestContext,
   type Browser,
+  type Locator,
   type Page,
 } from "@playwright/test";
 import { expectNoAxeViolations } from "./helpers/axe";
@@ -280,6 +281,23 @@ test.describe("P1-T21 the New joiner panel", () => {
     await panel.getByLabel("Welcome note").fill("Welcome to the desk.");
     await saved(page);
     await expectNoAxeViolations(page, "New joiner panel");
+    // Under the top bar, and the page moves aside for it.
+    const box = async (part: Locator) => {
+      const found = await part.boundingBox();
+      if (!found) throw new Error("not on the page");
+      return found;
+    };
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const side = await box(panel);
+    expect(side.y).toBeGreaterThanOrEqual(56);
+    const title = await box(page.getByRole("table", { name: "Joiners" }));
+    expect(title.x + title.width).toBeLessThanOrEqual(side.x);
+    // On a phone it is as wide as the screen, with its foot over the bottom bar.
+    await page.setViewportSize({ width: 375, height: 812 });
+    expect((await box(panel)).width).toBe(375);
+    await panel.getByRole("button", { name: "Next" }).click({ trial: true });
+    await expectNoAxeViolations(page, "New joiner panel at 375 px");
+    await page.setViewportSize({ width: 1280, height: 800 });
 
     // QA L-8: after a reload, every saved field is back.
     await page.reload();
@@ -332,8 +350,14 @@ test.describe("P1-T21 the New joiner panel", () => {
       "Welcome to the desk.",
     );
 
-    // ⑦ Review: Create waits for the checks (no manager).
+    // ⑦ Review: what the approval will make, then Create waits for the checks (no manager).
     await step(page, /^7 Review/);
+    await expect(
+      again
+        .getByRole("table", { name: "Joiner checklist" })
+        .getByText("Access: Laptop", { exact: true }),
+    ).toBeVisible();
+    await expectNoAxeViolations(page, "the review of a joiner sheet");
     await expect(again.getByText(/Google Sheet/)).toHaveCount(0);
     await saved(page);
     const send = again.getByRole("button", { name: "Send for approval" });

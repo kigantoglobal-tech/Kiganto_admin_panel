@@ -10,8 +10,10 @@ import {
 } from "@/app/(app)/decisions/_lib/registers";
 import { loadAlertBadges } from "@/app/(app)/tasks/_shared/alert-badges";
 import { writesDailyUpdates } from "@/app/(app)/updates/_lib/access";
+import { Cols } from "@/components/data/Cols";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
+import { Page, PageHead } from "@/components/data/Page";
 import { StatusChip } from "@/components/data/StatusChip";
 import { SaidArea } from "@/components/forms/SaidArea";
 import type { Me } from "@/lib/auth/me";
@@ -62,9 +64,9 @@ export const metadata: Metadata = { title: "Person · Kiganto OS" };
 
 function Facts({ facts }: { facts: [string, ReactNode][] }) {
   return (
-    <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
+    <dl className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,170px),1fr))] gap-x-6 gap-y-3 text-sm">
       {facts.map(([label, value]) => (
-        <div key={label}>
+        <div key={label} className="min-w-0">
           <dt className="text-muted-foreground">{label}</dt>
           <dd className="break-words">{value}</dd>
         </div>
@@ -153,46 +155,38 @@ export default async function PersonPage({
   const alerts = isHr ? await loadAlertBadges("person", [person.id]) : null;
 
   return (
-    <div className="flex flex-col gap-5">
-      <header
-        className="bg-card flex flex-wrap items-center gap-3 rounded-xl border p-4"
-        data-remark-anchor={personAnchor(person.id)}
-      >
-        <div className="min-w-0 flex-1 basis-56">
-          <Link
-            href="/people"
-            className="text-link text-sm underline-offset-4 hover:underline"
-          >
-            Back to People
-          </Link>
-          <h1 className="mt-1 text-2xl font-semibold break-words">
-            {person.name}
-          </h1>
-          <p className="text-muted-foreground text-sm">
-            {[
-              person.designation,
-              roleLabel(person.role),
-              person.department?.name,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
-        </div>
-        <StatusChip
-          enumName="employment_status"
-          value={person.employment_status}
-        />
-        <PersonBadges
-          person={person}
-          alert={alerts?.get(person.id)}
-          show={isHr}
-        />
+    <Page>
+      <header data-remark-anchor={personAnchor(person.id)}>
+        <PageHead
+          title={person.name}
+          lede={[
+            person.designation,
+            roleLabel(person.role),
+            person.department?.name,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+          actions={
+            <>
+              <StatusChip
+                enumName="employment_status"
+                value={person.employment_status}
+              />
+              <PersonBadges
+                person={person}
+                alert={alerts?.get(person.id)}
+                show={isHr}
+              />
+            </>
+          }
+        >
+          <TabLinks
+            label="Profile tabs"
+            tabs={tabs.filter((t) => t.show)}
+            current={tab}
+          />
+        </PageHead>
       </header>
-      <TabLinks
-        label="Profile tabs"
-        tabs={tabs.filter((t) => t.show)}
-        current={tab}
-      />
       {tab === "work" ? (
         <WorkTab person={person} reach={reach} role={me.role} />
       ) : tab === "joining" ? (
@@ -225,7 +219,7 @@ export default async function PersonPage({
       ) : (
         <AboutTab person={person} me={me} reach={reach} />
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -298,81 +292,90 @@ async function AboutTab({
       <SaidArea place="hr-role">
         <HrRoleWaits person={person} />
       </SaidArea>
-      <Card id="about-details" title="Details">
-        <Facts facts={facts} />
-      </Card>
-      {canEdit ? (
-        <Card id="about-edit" title="Edit the record">
-          {setsManager && managers === null ? (
-            <p role="status" className="text-sm">
-              The list of managers could not be loaded, so the manager cannot be
-              changed now.
-            </p>
-          ) : null}
-          <PersonForm
-            id={person.id}
-            managers={managers?.filter((m) => m.id !== person.id) ?? null}
-            writesUpdates={writesDailyUpdates(person.role)}
-            current={{
-              full_name: person.full_name,
-              display_name: person.display_name,
-              designation: person.designation,
-              employee_code: person.employee_code,
-              work_phone: person.work_phone,
-              location: person.location,
-              employment_type: person.employment_type,
-              employment_status:
-                person.employment_status === "exited"
-                  ? null
-                  : person.employment_status,
-              joined_on: person.joined_on,
-              probation_ends_on: person.probation_ends_on,
-              manager_id: person.manager?.id ?? null,
-              capacity_points_per_week: person.capacity_points_per_week,
-              daily_update_required: person.daily_update_required === true,
-              working_days: person.working_days,
-            }}
-          />
-        </Card>
-      ) : keeps ? (
-        <p className="text-muted-foreground text-sm">
-          {own
-            ? isHr
-              ? "Another HR person or the Business Head changes your own record."
-              : "Nobody changes their own record."
-            : person.employment_status === "exited"
-              ? "This person has left. Their record stays as it was."
-              : "The Founder's and the Business Head's records are not changed on this page."}
-        </p>
-      ) : null}
-      {!own && (keeps || reach.manages) ? (
-        <Card id="about-move" title="Changing role, or leaving">
-          <p className="max-w-prose text-sm">
-            Hand over the open work first: tasks, remarks and brands move to
-            someone else, and access follows the role at once.
-          </p>
-          <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-            <li>
-              <Link
-                href={`/handover?person=${person.id}`}
-                className="text-link underline underline-offset-4"
-              >
-                Hand over their work
-              </Link>
-            </li>
-            {keeps ? (
-              <li>
-                <Link
-                  href={`/admin/people-roles?person=${person.id}`}
-                  className="text-link underline underline-offset-4"
-                >
-                  Role, manager and last day
-                </Link>
-              </li>
+      <Cols
+        main={
+          <>
+            <Card id="about-details" title="Details">
+              <Facts facts={facts} />
+            </Card>
+            {canEdit ? (
+              <Card id="about-edit" title="Edit the record">
+                {setsManager && managers === null ? (
+                  <p role="status" className="text-sm">
+                    The list of managers could not be loaded, so the manager
+                    cannot be changed now.
+                  </p>
+                ) : null}
+                <PersonForm
+                  id={person.id}
+                  managers={managers?.filter((m) => m.id !== person.id) ?? null}
+                  writesUpdates={writesDailyUpdates(person.role)}
+                  current={{
+                    full_name: person.full_name,
+                    display_name: person.display_name,
+                    designation: person.designation,
+                    employee_code: person.employee_code,
+                    work_phone: person.work_phone,
+                    location: person.location,
+                    employment_type: person.employment_type,
+                    employment_status:
+                      person.employment_status === "exited"
+                        ? null
+                        : person.employment_status,
+                    joined_on: person.joined_on,
+                    probation_ends_on: person.probation_ends_on,
+                    manager_id: person.manager?.id ?? null,
+                    capacity_points_per_week: person.capacity_points_per_week,
+                    daily_update_required:
+                      person.daily_update_required === true,
+                    working_days: person.working_days,
+                  }}
+                />
+              </Card>
+            ) : keeps ? (
+              <p className="text-muted-foreground text-sm">
+                {own
+                  ? isHr
+                    ? "Another HR person or the Business Head changes your own record."
+                    : "Nobody changes their own record."
+                  : person.employment_status === "exited"
+                    ? "This person has left. Their record stays as it was."
+                    : "The Founder's and the Business Head's records are not changed on this page."}
+              </p>
             ) : null}
-          </ul>
-        </Card>
-      ) : null}
+          </>
+        }
+        side={
+          !own && (keeps || reach.manages) ? (
+            <Card id="about-move" title="Changing role, or leaving">
+              <p className="max-w-prose text-sm">
+                Hand over the open work first: tasks, remarks and brands move to
+                someone else, and access follows the role at once.
+              </p>
+              <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                <li>
+                  <Link
+                    href={`/handover?person=${person.id}`}
+                    className="text-link underline underline-offset-4"
+                  >
+                    Hand over their work
+                  </Link>
+                </li>
+                {keeps ? (
+                  <li>
+                    <Link
+                      href={`/admin/people-roles?person=${person.id}`}
+                      className="text-link underline underline-offset-4"
+                    >
+                      Role, manager and last day
+                    </Link>
+                  </li>
+                ) : null}
+              </ul>
+            </Card>
+          ) : null
+        }
+      />
     </>
   );
 }
@@ -388,78 +391,11 @@ async function WorkTab({
 }) {
   const work = await loadWork(person.id);
   return (
-    <>
-      <Card id="work-week" title="Working week">
-        <Facts
-          facts={[
-            ["Working days", weekdaysText(person.working_days)],
-            [
-              "Capacity",
-              person.capacity_points_per_week === null
-                ? "Not recorded"
-                : `${person.capacity_points_per_week} points a week`,
-            ],
-            [
-              "Daily update",
-              person.daily_update_required === null
-                ? "Not recorded"
-                : person.daily_update_required
-                  ? "Required"
-                  : "Not required",
-            ],
-          ]}
-        />
-        {role === "team_lead" && reach.manages ? (
-          <CapacityForm
-            id={person.id}
-            current={{
-              capacity_points_per_week: person.capacity_points_per_week,
-            }}
-          />
-        ) : null}
-        {reach.sees ? (
-          <p>
-            <Link
-              href={`/kpis?person=${person.id}`}
-              className="text-link text-sm underline underline-offset-4"
-            >
-              Open the KPI scorecard
-            </Link>
-          </p>
-        ) : null}
-      </Card>
-      {work === null ? (
-        <ErrorState description="The brands and tasks could not be loaded. Try again in a moment." />
-      ) : (
-        <>
-          <Card id="work-brands" title="Brands">
-            {work.brands.length === 0 ? (
-              <p className="text-muted-foreground text-sm">
-                No brand that you can see.
-              </p>
-            ) : (
-              <ul className="flex flex-col gap-1 text-sm">
-                {work.brands.map((b) => (
-                  <li key={b.id}>
-                    <Link
-                      href={`/brands/${b.slug}`}
-                      className="underline-offset-4 hover:underline"
-                    >
-                      {b.name}
-                    </Link>
-                    <span className="text-muted-foreground">
-                      {" "}
-                      ·{" "}
-                      {enumLabel(
-                        "member_role",
-                        b.role as EnumValue<"member_role">,
-                      )}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
+    <Cols
+      main={
+        work === null ? (
+          <ErrorState description="The brands and tasks could not be loaded. Try again in a moment." />
+        ) : (
           <Card id="work-tasks" title="Open tasks">
             {work.tasks.length === 0 ? (
               <p className="text-muted-foreground text-sm">
@@ -495,9 +431,82 @@ async function WorkTab({
               </p>
             ) : null}
           </Card>
+        )
+      }
+      side={
+        <>
+          <Card id="work-week" title="Working week">
+            <Facts
+              facts={[
+                ["Working days", weekdaysText(person.working_days)],
+                [
+                  "Capacity",
+                  person.capacity_points_per_week === null
+                    ? "Not recorded"
+                    : `${person.capacity_points_per_week} points a week`,
+                ],
+                [
+                  "Daily update",
+                  person.daily_update_required === null
+                    ? "Not recorded"
+                    : person.daily_update_required
+                      ? "Required"
+                      : "Not required",
+                ],
+              ]}
+            />
+            {role === "team_lead" && reach.manages ? (
+              <CapacityForm
+                id={person.id}
+                current={{
+                  capacity_points_per_week: person.capacity_points_per_week,
+                }}
+              />
+            ) : null}
+            {reach.sees ? (
+              <p>
+                <Link
+                  href={`/kpis?person=${person.id}`}
+                  className="text-link text-sm underline underline-offset-4"
+                >
+                  Open the KPI scorecard
+                </Link>
+              </p>
+            ) : null}
+          </Card>
+          {work === null ? null : (
+            <Card id="work-brands" title="Brands">
+              {work.brands.length === 0 ? (
+                <p className="text-muted-foreground text-sm">
+                  No brand that you can see.
+                </p>
+              ) : (
+                <ul className="flex flex-col gap-1 text-sm">
+                  {work.brands.map((b) => (
+                    <li key={b.id}>
+                      <Link
+                        href={`/brands/${b.slug}`}
+                        className="underline-offset-4 hover:underline"
+                      >
+                        {b.name}
+                      </Link>
+                      <span className="text-muted-foreground">
+                        {" "}
+                        ·{" "}
+                        {enumLabel(
+                          "member_role",
+                          b.role as EnumValue<"member_role">,
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          )}
         </>
-      )}
-    </>
+      }
+    />
   );
 }
 
@@ -528,106 +537,113 @@ async function JoiningTab({
   const counted = countedItems(joining.items);
   const steps = joining.steps.filter((s) => s.required);
   return (
-    <>
-      <Card id="joining-checklist" title="Joining checklist">
-        {isHr ? (
-          <p className="text-sm">
-            Joining documents:{" "}
-            {record === null
-              ? "could not be checked"
-              : record.details.documents_complete
-                ? "received"
-                : `not all received yet, due ${formatDate(record.documents_due_on, { missing: "on a day not set, there is no joining date" })}`}
-            .{" "}
-            <Link
-              href={`/people/${person.id}?tab=private`}
-              className="text-link underline underline-offset-4"
-            >
-              Open private details
-            </Link>
-          </p>
-        ) : null}
-        {joining.items.length === 0 ? (
-          <p className="text-muted-foreground text-sm">
-            No checklist was made for this person.
-          </p>
-        ) : (
-          <>
-            <p className="text-muted-foreground text-sm">
-              {reach.sees
-                ? `${counted.filter((i) => i.done_at).length} of ${counted.length} done`
-                : "Only the items shared with you are listed."}
+    <Cols
+      main={
+        <Card id="joining-checklist" title="Joining checklist">
+          {isHr ? (
+            <p className="text-sm">
+              Joining documents:{" "}
+              {record === null
+                ? "could not be checked"
+                : record.details.documents_complete
+                  ? "received"
+                  : `not all received yet, due ${formatDate(record.documents_due_on, { missing: "on a day not set, there is no joining date" })}`}
+              .{" "}
+              <Link
+                href={`/people/${person.id}?tab=private`}
+                className="text-link underline underline-offset-4"
+              >
+                Open private details
+              </Link>
             </p>
-            <ul className="flex flex-col gap-2" aria-label="Joining checklist">
-              {joining.items.map((item) => (
-                <li
-                  key={item.id}
-                  data-joining-item={item.id}
-                  className="flex flex-wrap items-center gap-x-2 text-sm"
-                >
-                  {item.can_tick ? (
-                    <TickItem
-                      id={item.id}
-                      item={item.item}
-                      done={item.done_at !== null}
-                    />
-                  ) : item.done_at ? (
-                    <Check
-                      aria-label="Done"
-                      className="text-status-ok size-4"
-                    />
-                  ) : (
-                    <Circle aria-label="Not done" className="size-4" />
-                  )}
-                  <span
-                    className={cn(
-                      "min-w-48 flex-1 break-words",
-                      item.done_at && "line-through",
-                    )}
-                  >
-                    {item.item}
-                  </span>
-                  <span className="text-muted-foreground text-xs">
-                    {item.owner?.name ?? "Nobody yet"} · due{" "}
-                    {formatDate(item.due_on, { missing: "no date" })}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-      </Card>
-      {reach.sees ? (
-        <Card id="joining-steps" title="Get-started steps">
-          {steps.length === 0 ? (
+          ) : null}
+          {joining.items.length === 0 ? (
             <p className="text-muted-foreground text-sm">
-              No steps were made for this person.
+              No checklist was made for this person.
             </p>
           ) : (
-            <ul className="flex flex-col gap-1 text-sm">
-              {steps.map((s) => (
-                <li key={s.id} className="flex items-center gap-2">
-                  {s.done ? (
-                    <Check
-                      aria-label="Done"
-                      className="text-status-ok size-4"
-                    />
-                  ) : (
-                    <Circle aria-label="Open" className="size-4" />
-                  )}
-                  <span className="flex-1">{s.label}</span>
-                  {s.skipped ? (
-                    <span className="text-muted-foreground text-xs">
-                      skipped
+            <>
+              <p className="text-muted-foreground text-sm">
+                {reach.sees
+                  ? `${counted.filter((i) => i.done_at).length} of ${counted.length} done`
+                  : "Only the items shared with you are listed."}
+              </p>
+              <ul
+                className="flex flex-col gap-2"
+                aria-label="Joining checklist"
+              >
+                {joining.items.map((item) => (
+                  <li
+                    key={item.id}
+                    data-joining-item={item.id}
+                    className="flex flex-wrap items-center gap-x-2 text-sm"
+                  >
+                    {item.can_tick ? (
+                      <TickItem
+                        id={item.id}
+                        item={item.item}
+                        done={item.done_at !== null}
+                      />
+                    ) : item.done_at ? (
+                      <Check
+                        aria-label="Done"
+                        className="text-status-ok size-4"
+                      />
+                    ) : (
+                      <Circle aria-label="Not done" className="size-4" />
+                    )}
+                    <span
+                      className={cn(
+                        "min-w-48 flex-1 break-words",
+                        item.done_at && "line-through",
+                      )}
+                    >
+                      {item.item}
                     </span>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
+                    <span className="text-muted-foreground text-xs">
+                      {item.owner?.name ?? "Nobody yet"} · due{" "}
+                      {formatDate(item.due_on, { missing: "no date" })}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
         </Card>
-      ) : null}
-    </>
+      }
+      side={
+        reach.sees ? (
+          <Card id="joining-steps" title="Get-started steps">
+            {steps.length === 0 ? (
+              <p className="text-muted-foreground text-sm">
+                No steps were made for this person.
+              </p>
+            ) : (
+              <ul className="flex flex-col gap-1 text-sm">
+                {steps.map((s) => (
+                  <li key={s.id} className="flex items-center gap-2">
+                    {s.done ? (
+                      <Check
+                        aria-label="Done"
+                        className="text-status-ok size-4"
+                      />
+                    ) : (
+                      <Circle aria-label="Open" className="size-4" />
+                    )}
+                    <span className="flex-1">{s.label}</span>
+                    {s.skipped ? (
+                      <span className="text-muted-foreground text-xs">
+                        skipped
+                      </span>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        ) : null
+      }
+    />
   );
 }
 

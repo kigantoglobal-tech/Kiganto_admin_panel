@@ -21,6 +21,7 @@ const DRAFT: JoinerRow = {
   departmentId: DEPT,
   joiningOn: "2026-12-26",
   status: "draft",
+  step: 3,
   personId: null,
   checklist: null,
   steps: null,
@@ -101,7 +102,30 @@ describe("JoinersTable", () => {
     expect(screen.getByText("Still a draft")).toBeTruthy();
     expect(screen.getByText("Next: Access: Laptop (Admin T.)")).toBeTruthy();
     expect(screen.getByText("1 waiting on Bharat T.")).toBeTruthy();
-    expect(screen.getAllByText("After Create").length).toBe(3);
+    // Where the draft stands, instead of a checklist it does not have yet.
+    expect(screen.getByText("Step 3 of 7")).toBeTruthy();
+    expect(screen.getAllByText("After Create").length).toBe(2);
+    // A sheet that was sent is no draft any more.
+    cleanup();
+    render(
+      <JoinersTable
+        rows={[{ ...DRAFT, status: "submitted" }]}
+        departments={[]}
+        today="2026-12-24"
+        selectedId={null}
+      />,
+    );
+    expect(screen.queryByText("Still a draft")).toBeNull();
+    expect(screen.getByText("Not approved yet")).toBeTruthy();
+    cleanup();
+    render(
+      <JoinersTable
+        rows={[DRAFT, CREATED]}
+        departments={[]}
+        today="2026-12-24"
+        selectedId={null}
+      />,
+    );
     // Panel only (P1-T25): no Google Sheet column.
     expect(screen.queryByText(/google sheet/i)).toBeNull();
     // A thread badge on the person once they exist (G-15).
@@ -124,7 +148,7 @@ describe("JoinersTable", () => {
     table([DRAFT], 2);
     expect(
       screen.getByText(
-        "2 joiners have finished everything and started over 30 days ago: they are in the Directory.",
+        "2 joiners have finished everything and started over 30 days ago: they are in the Employee master.",
       ),
     ).toBeTruthy();
     table([DRAFT], 0);

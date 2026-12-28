@@ -186,7 +186,11 @@ export const VISITS: Readonly<Record<string, readonly Visit[]>> = {
   "/calendar/[id]": [{ as: "team_lead", path: `/calendar/${ID.meeting}` }],
 
   "/handover": [{ as: "business_head" }],
-  "/hiring": [{ as: "business_head" }],
+  "/hiring": [
+    { as: "business_head" },
+    { as: "business_head", path: "/hiring?tab=candidates" },
+    { as: "business_head", path: "/hiring?tab=candidates&view=list" },
+  ],
   "/hiring/new": [{ as: "business_head" }],
   "/hiring/[id]": [{ as: "business_head", path: `/hiring/${ID.requisition}` }],
   "/hiring/candidates/[id]": [
@@ -204,7 +208,9 @@ export const VISITS: Readonly<Record<string, readonly Visit[]>> = {
 
   "/people": [
     { as: "hr" },
+    { as: "employee" },
     { as: "hr", path: "/people?tab=joiners" },
+    { as: "hr", path: "/people?joiner=new" },
     { as: "hr", path: "/people?tab=leave" },
     { as: "hr", path: "/people?tab=reviews" },
   ],

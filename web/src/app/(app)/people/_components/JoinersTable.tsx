@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { EmptyState } from "@/components/data/EmptyState";
-import { ScrollRegion } from "@/components/data/ScrollRegion";
+import { Chip } from "@/components/data/Chip";
+import { Table, Td, Th } from "@/components/data/Table";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
-import { roleLabel } from "@/lib/enums";
+import { roleLabel, type Tone } from "@/lib/enums";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
@@ -10,14 +11,18 @@ import {
   type JoinerRow,
   type JoinerStatus,
 } from "./JoinersTable.data";
+import { JOINER_STEPS } from "./JoinerSetupPanel.schema";
 
-const STATUS_TEXT: Readonly<Record<JoinerStatus, string>> = {
-  draft: "Draft",
-  submitted: "Waiting for approval",
-  created: "Created",
-  signed_in: "Signed in",
-  set_up: "Set up",
+const STATUS: Readonly<Record<JoinerStatus, { text: string; tone: Tone }>> = {
+  draft: { text: "Draft", tone: "attention" },
+  submitted: { text: "Waiting for approval", tone: "attention" },
+  created: { text: "Created", tone: "info" },
+  signed_in: { text: "Signed in", tone: "info" },
+  set_up: { text: "Set up", tone: "ok" },
 };
+
+/** While the side panel is open the list keeps its first three columns (P:291). */
+const ASIDE = "group-has-[[data-joiner-panel]]/people:hidden";
 
 /** Days from today to the joining date (calendar days, IST dates). */
 export function daysUntil(day: string | null, today: string): number | null {
@@ -72,143 +77,137 @@ export function JoinersTable({
     departments.find((d) => d.id === id)?.name ?? null;
   return (
     <>
-      <ScrollRegion label="Joiners" className="rounded-xl border">
-        <table className="w-full text-[13px]" aria-label="Joiners">
-          <thead className="bg-muted/40 text-muted-foreground text-left">
-            <tr>
-              <th scope="col" className="px-3 py-2 font-medium">
-                Name
-              </th>
-              <th scope="col" className="px-3 py-2 font-medium">
-                Joining
-              </th>
-              <th scope="col" className="px-3 py-2 font-medium">
-                Status
-              </th>
-              <th scope="col" className="px-3 py-2 font-medium">
-                Checklist
-              </th>
-              <th scope="col" className="px-3 py-2 font-medium">
-                Get started
-              </th>
-              <th scope="col" className="px-3 py-2 font-medium">
-                Approvals
-              </th>
-              <th scope="col" className="px-3 py-2 font-medium">
-                <span className="sr-only">Remarks</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => {
-              const soon = joiningSoon(row, today);
-              return (
-                <tr
-                  key={row.id}
-                  data-joiner-row={row.id}
-                  aria-current={row.id === selectedId ? "true" : undefined}
-                  className={cn(
-                    "group/badge h-9 border-t",
-                    row.id === selectedId && "bg-selected",
-                  )}
-                >
-                  <td className="px-3 py-1.5">
-                    <Link
-                      href={`/people?joiner=${row.id}`}
-                      scroll={false}
-                      className="font-medium underline-offset-4 hover:underline"
-                    >
-                      {row.name || "Unnamed joiner"}
-                    </Link>
-                    <span className="text-muted-foreground block text-xs">
-                      {[
-                        row.role ? roleLabel(row.role) : null,
-                        dept(row.departmentId),
-                      ]
-                        .filter(Boolean)
-                        .join(" · ") || "Role not set"}
-                    </span>
-                  </td>
-                  <td
-                    className={cn(
-                      "px-3 py-1.5",
-                      soon && "text-status-critical font-medium",
-                    )}
+      <Table label="Joiners" stack>
+        <thead>
+          <tr>
+            <Th>Joiner</Th>
+            <Th>Joining</Th>
+            <Th>Status</Th>
+            <Th className={ASIDE}>Checklist</Th>
+            <Th className={ASIDE}>Get started</Th>
+            <Th className={ASIDE}>Approvals</Th>
+            <Th className={ASIDE}>
+              <span className="sr-only">Remarks</span>
+            </Th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => {
+            const soon = joiningSoon(row, today);
+            return (
+              <tr
+                key={row.id}
+                data-joiner-row={row.id}
+                aria-current={row.id === selectedId ? "true" : undefined}
+                className={cn(
+                  "group/badge",
+                  row.id === selectedId && "bg-selected",
+                )}
+              >
+                <Td>
+                  <Link
+                    href={`/people?joiner=${row.id}`}
+                    scroll={false}
+                    className="font-medium underline-offset-4 hover:underline"
                   >
-                    {formatDate(row.joiningOn, { missing: "Not set" })}
-                    {soon ? (
-                      <span className="block text-xs">Still a draft</span>
-                    ) : null}
-                  </td>
-                  <td className="px-3 py-1.5" data-status={row.status}>
-                    {STATUS_TEXT[row.status]}
-                  </td>
-                  <td className="px-3 py-1.5">
-                    {row.checklist ? (
-                      <>
-                        {row.checklist.done}/{row.checklist.total}
-                        {row.checklist.next ? (
-                          <span className="text-muted-foreground block text-xs">
-                            Next: {row.checklist.next}
-                            {row.checklist.nextOwner
-                              ? ` (${row.checklist.nextOwner})`
-                              : ""}
-                          </span>
-                        ) : null}
-                      </>
+                    {row.name || "Unnamed joiner"}
+                  </Link>
+                  <span className="text-muted-foreground block text-xs">
+                    {[
+                      row.role ? roleLabel(row.role) : null,
+                      dept(row.departmentId),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") || "Role not set"}
+                  </span>
+                </Td>
+                <Td
+                  l="Joining"
+                  className={cn(soon && "text-status-critical font-medium")}
+                >
+                  {formatDate(row.joiningOn, { missing: "Not set" })}
+                  {soon ? (
+                    <span className="block text-xs">
+                      {row.status === "draft"
+                        ? "Still a draft"
+                        : "Not approved yet"}
+                    </span>
+                  ) : null}
+                </Td>
+                <Td l="Status" data-status={row.status}>
+                  <Chip tone={STATUS[row.status].tone}>
+                    {STATUS[row.status].text}
+                  </Chip>
+                </Td>
+                <Td l="Checklist" className={ASIDE}>
+                  {row.checklist ? (
+                    <>
+                      {row.checklist.done}/{row.checklist.total}
+                      {row.checklist.next ? (
+                        <span className="text-muted-foreground block text-xs">
+                          Next: {row.checklist.next}
+                          {row.checklist.nextOwner
+                            ? ` (${row.checklist.nextOwner})`
+                            : ""}
+                        </span>
+                      ) : null}
+                    </>
+                  ) : row.status === "draft" && row.step !== null ? (
+                    <span className="text-muted-foreground">
+                      Step {row.step} of {JOINER_STEPS.length}
+                    </span>
+                  ) : (
+                    <AfterCreate />
+                  )}
+                </Td>
+                <Td l="Get started" className={ASIDE}>
+                  {row.steps ? (
+                    `${row.steps.done}/${row.steps.total}`
+                  ) : (
+                    <AfterCreate />
+                  )}
+                </Td>
+                <Td l="Approvals" className={ASIDE}>
+                  {row.approvals ? (
+                    row.approvals.pending > 0 ? (
+                      `${row.approvals.pending} waiting${row.approvals.approver ? ` on ${row.approvals.approver}` : ""}`
                     ) : (
-                      <span className="text-muted-foreground">
-                        After Create
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-3 py-1.5">
-                    {row.steps ? (
-                      `${row.steps.done}/${row.steps.total}`
-                    ) : (
-                      <span className="text-muted-foreground">
-                        After Create
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-3 py-1.5">
-                    {row.approvals ? (
-                      row.approvals.pending > 0 ? (
-                        `${row.approvals.pending} waiting${row.approvals.approver ? ` on ${row.approvals.approver}` : ""}`
-                      ) : (
-                        "None waiting"
-                      )
-                    ) : (
-                      <span className="text-muted-foreground">
-                        After Create
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-3 py-1.5">
-                    {row.personId ? (
-                      <ThreadBadge
-                        recordType="person"
-                        recordId={row.personId}
-                        label={row.name}
-                        startPageKey="people"
-                        goTo={`/people?joiner=${row.id}`}
-                        place="People · Joiners"
-                      />
-                    ) : null}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </ScrollRegion>
-      {finished > 0 ? (
-        <p className="text-muted-foreground mt-2 text-xs">
+                      "None waiting"
+                    )
+                  ) : (
+                    <AfterCreate />
+                  )}
+                </Td>
+                <Td className={ASIDE}>
+                  {row.personId ? (
+                    <ThreadBadge
+                      recordType="person"
+                      recordId={row.personId}
+                      label={row.name}
+                      startPageKey="people"
+                      goTo={`/people?joiner=${row.id}`}
+                      place="People · Joiners"
+                    />
+                  ) : null}
+                </Td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </Table>
+      <p className="text-muted-foreground -mt-6 text-[13px]">
+        A joiner sheet stays a draft until Create. Create adds the person, their
+        checklist, get-started steps and approvals in one go.{" "}
+        <span>
           <FinishedNote count={finished} />
-        </p>
-      ) : null}
+        </span>
+      </p>
     </>
   );
+}
+
+function AfterCreate() {
+  return <span className="text-muted-foreground">After Create</span>;
 }
 
 /** Nobody is left out without a word (G-10). */
@@ -218,7 +217,7 @@ function FinishedNote({ count }: { count: number }) {
     <>
       {count === 1 ? "1 joiner has" : `${count} joiners have`} finished
       everything and started over {FINISHED_DAYS} days ago: they are in the
-      Directory.
+      Employee master.
     </>
   );
 }

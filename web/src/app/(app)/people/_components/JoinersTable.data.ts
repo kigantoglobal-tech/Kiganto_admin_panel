@@ -1,3 +1,4 @@
+import { requireMe } from "@/lib/auth/require-me";
 import type { AppRole } from "@/lib/enums";
 import { inParts, readAll } from "@/lib/supabase/read-all";
 import type { createClient } from "@/lib/supabase/server";
@@ -21,6 +22,8 @@ export interface JoinerRow {
   departmentId: string | null;
   joiningOn: string | null;
   status: JoinerStatus;
+  /** The step of the sheet HR was last on. */
+  step: number | null;
   personId: string | null;
   checklist: {
     done: number;
@@ -104,16 +107,13 @@ async function finishedAmong(
   return new Set(candidates.filter((id) => !busy.has(id)));
 }
 
-export async function loadJoiners(
-  supabase: Client,
-  /** Today in India (yyyy-mm-dd). */
-  today: string,
-): Promise<{ rows: JoinerRow[]; finished: number } | null> {
+/** The sheets that belong on the tab, the people they made, and how many are done and left out. */
+async function loadSheets(supabase: Client, today: string) {
   const sheets = await readAll((from, to) =>
     supabase
       .from("joiner_setups_public")
       .select(
-        "id, full_name, role, department_id, joining_on, status, person_id, created_at",
+        "id, full_name, role, department_id, joining_on, status, step, person_id, created_at",
       )
       .in("status", ["draft", "submitted", "created"])
       .order("joining_on", { ascending: true, nullsFirst: false })
@@ -153,6 +153,26 @@ export async function loadJoiners(
   );
   if (!finished) return null;
   const rows = all.filter((s) => !s.person_id || !finished.has(s.person_id));
+  return { rows, personOf, finished: finished.size };
+}
+
+/** How many joiners the tab lists; null when that could not be read. */
+export async function countJoiners(
+  supabase: Client,
+  today: string,
+): Promise<number | null> {
+  await requireMe();
+  return (await loadSheets(supabase, today))?.rows.length ?? null;
+}
+
+export async function loadJoiners(
+  supabase: Client,
+  /** Today in India (yyyy-mm-dd). */
+  today: string,
+): Promise<{ rows: JoinerRow[]; finished: number } | null> {
+  const sheets = await loadSheets(supabase, today);
+  if (!sheets) return null;
+  const { rows, personOf, finished } = sheets;
   const ids = rows.map((r) => r.person_id).filter((x): x is string => !!x);
   const [items, steps, requests] = await Promise.all([
     about(ids, (part, from, to) =>
@@ -223,6 +243,7 @@ export async function loadJoiners(
       departmentId: s.department_id,
       joiningOn: s.joining_on,
       status: joinerStatus(s.status as string, person),
+      step: s.step,
       personId: s.person_id,
       checklist: s.person_id
         ? {
@@ -250,5 +271,5 @@ export async function loadJoiners(
         : null,
     };
   });
-  return { rows: list, finished: finished.size };
+  return { rows: list, finished };
 }

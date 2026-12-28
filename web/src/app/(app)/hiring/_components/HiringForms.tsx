@@ -8,6 +8,7 @@ import {
 } from "@/app/(app)/people/_components/Filled";
 import { Field } from "@/app/(app)/tasks/_components/BlockerForms";
 import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
+import { useSaidAction } from "@/app/(app)/people/_components/useSaidAction";
 import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
 import { ENUM_VALUES, enumLabel } from "@/lib/enums";
@@ -38,6 +39,9 @@ import {
 import type { CandidateFields } from "../_lib/schema";
 
 const FORM = "flex max-w-xl flex-col gap-4";
+/** Two fields side by side where each gets 200 px: these forms also stand in the narrow column of a page. */
+const PAIR =
+  "grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-4";
 const PRIVATE = "Never write salary, bank, PAN or Aadhaar details here.";
 
 export function Message({ state }: { state: HiringFormState }) {
@@ -88,7 +92,7 @@ function RequisitionFields({
   return (
     <>
       {approved ? null : (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className={PAIR}>
           <Field
             id={`${prefix}-department`}
             label="Department"
@@ -391,7 +395,7 @@ function CandidateFieldset({
   const f = state.fields ?? {};
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className={PAIR}>
         <Field id={`${prefix}-name`} label="Name" error={f.name}>
           <input
             id={`${prefix}-name`}
@@ -627,6 +631,47 @@ export function MoveCandidateForm({
           {pending ? "Moving" : "Move"}
         </Button>
       </div>
+    </form>
+  );
+}
+
+/**
+ * A step that asks for nothing, from a list. It sends the stage the row shows,
+ * so a candidate somebody moved meanwhile is not moved again. What was done is
+ * said without the name: the line is kept in the browser for a moment.
+ */
+export function MoveNextButton({
+  id,
+  name,
+  stage,
+  to,
+}: {
+  id: string;
+  name: string;
+  stage: Stage;
+  to: Stage;
+}) {
+  const label = enumLabel("candidate_stage", to);
+  const [state, action, pending] = useSaidAction(
+    moveCandidate,
+    () => `The candidate is moved to ${label}.`,
+  );
+  return (
+    <form action={action} className="flex flex-col items-start gap-1">
+      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="version" value={stage} />
+      <Button
+        type="submit"
+        name="to"
+        value={to}
+        size="sm"
+        variant="outline"
+        disabled={pending}
+        aria-label={`Move to ${label}, ${name}`}
+      >
+        Move to {label}
+      </Button>
+      <Message state={state} />
     </form>
   );
 }

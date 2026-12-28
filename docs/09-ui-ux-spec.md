@@ -188,9 +188,9 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/reports` | Client reports due and sent | AM, DMH |
 | `/kpis` | **Performance**: everybody in my scope in one table, `?sort=`, `?department_of=`, `?open=<person>` unfolds the scorecard under the row; for whoever has nobody in scope their own scorecard. Scorecards: `?person=`, `?department=`, `?unit=`, `?company=1`; `?period=finished`; **Targets and weights** tab (`?tab=targets`). Score column, average and trend only for the Founder, the Business Head and HR (docs/04 §3 note 24) | all, scoped; targets: Founder, BH, TL |
 | `/kpis/[code]/[person, department, unit]/[id]`, `/kpis/[code]/company` | One KPI on one scorecard, for the latest or the last finished period (`?period=finished`): formula, inputs and who fills them, split, trend with its table, records counted, who set what. Without the scorecard it is one's own | scoped |
-| `/people`, `/people/[id]` | Directory; profile; HR tabs; **Reviews** tab (what I have to write, my own, how far everyone is; one review opens on the person's profile with `?tab=reviews&review=<id>`); **Joiners** tab and the New joiner side panel (`?joiner=<id>`, §8) | all; HR |
+| `/people`, `/people/[id]` | **Employee master** (search takes effect by itself) with, for HR, whether the joining papers are in; beside it the headcount by unit and, for who decides them, the leave requests that wait; profile; HR tabs; **Reviews** tab (what I have to write, my own, how far everyone is; one review opens on the person's profile with `?tab=reviews&review=<id>`); **Joiners** tab and the New joiner side panel (`?joiner=<id>`, §8) | all; HR |
 | `/people/holidays` | Holidays by year (`?year=`) and what a holiday changes; HR, BH and Founder add, change and remove, a passed one for 7 days after adding it | all; HR, BH, Founder |
-| `/hiring` | Requisitions, candidates | Talent, TL, HR |
+| `/hiring` | Requisitions with how many people are at each step (screened counts as Sourced, submitted as Shortlisted, accepted as Offer) and the candidates under them, with their next step in the row when it asks for nothing; `?show=closed`; **Candidate board** (`?tab=candidates`, `&view=list`, `&view=out`, `&requisition=`); **Interviews** (`?tab=interviews`) | Talent, TL, HR, Founder, BH |
 | `/decisions` | **Reviews and decisions**: tasks waiting for review (for who files tasks; rows open in place), the decision register (`?status=`, `?who=`) with the reasons under each title, **Mark decided** in the row for who it is asked of (`?decide=<id>`), and the form for who raises them | TL and above |
 | `/handover`, `/handover?person=` | People whose work can be handed over; everything one person holds, bulk reassignment with a check (F24) | whoever manages people, HR, Founder, BH |
 | `/settings` | My notifications, quiet hours, push, keyboard shortcuts on or off | all |
@@ -270,9 +270,10 @@ When someone is hired, HR fills one **joiner sheet** in a side panel, and that s
 
 **Panel only (user decision 2026-12-24, P1-T25).** Daily work is entered in the panel and saved to the database from there. Nobody gets a per-person Google Sheet, and no screen offers one. The unused sheet columns and tables stay in the database (no drop, G-17), with `sheet_setup_by` defaulting to `none`, so the feature can come back.
 
-- **Opening it:** People page, **+ New joiner**, or ⌘K then "New joiner". The panel opens on the right at 560 px. The People list stays visible on the left, so HR can see other joiners while working. The URL gets `?joiner=<id>`, so HR can close it and come back later.
+- **Opening it:** People page, **+ New joiner**, or ⌘K then "New joiner". The panel opens on the right at 560 px, under the top bar. The People list stays visible on the left, so HR can see other joiners while working: from 1180 px on the page moves aside, and the Joiners table keeps its first three columns until the panel is closed. The URL gets `?joiner=<id>`, so HR can close it and come back later.
 - **Saving:** every field saves as a draft by itself (`joiner_setups.draft`). Nothing reaches the new person until HR clicks **Create**.
-- **On a phone** the panel is full screen, with one step per screen.
+- **On a phone** the panel takes the whole width under the top bar, over the bottom bar, with one step per screen.
+- **Steps:** a tick stands on a step behind the one that is open when nothing red is left in it; on Private only while something is typed there, because it is not saved with the sheet. **Create** (with the first name, or **Send for approval**) stands in the foot of the last step, with the reason while it is off.
 
 ```
  People  [+ New joiner]                     ┌─ New joiner · Asha Rao ── Draft saved 10:42 ── ✕ ┐
@@ -328,7 +329,7 @@ In one transaction:
 3. Runs `setup.apply_role()` (F27), which sets up defaults, the KPI scorecard, the joiner checklist (role items plus one item per chosen tool, each with its owner), get-started steps, the intro meeting, and notifications. The manager is told now. The welcome email goes to the work email 1 working day before joining.
 4. Marks the joiner sheet `created`.
 
-From then on the panel for that person shows a **progress view** instead of the form:
+From then on the panel for that person shows a **progress view** instead of the form, with four figures on top (Google account, signed in, checklist, get started):
 
 - Google account found;
 - signed in;
@@ -343,8 +344,8 @@ From then on the panel for that person shows a **progress view** instead of the 
 |---|---|
 | Name, role, department | From the sheet |
 | Joining | Date, red if within 2 days and still a draft (`joiner_setup_stale`) |
-| Status | Draft, Created, Signed in, Set up |
-| Checklist | e.g. 4/9 with the next item and its owner |
+| Status | Draft, Waiting for approval, Created, Signed in, Set up |
+| Checklist | e.g. 4/9 with the next item and its owner; for a draft "Step 3 of 7" |
 | Get started | e.g. 2/7 |
 | Approvals | Pending count, with the approver's name |
 | 💬 | Thread badge |

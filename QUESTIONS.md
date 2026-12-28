@@ -535,6 +535,8 @@ Second answer (user, 28 Dec 2026), to "Should the Operations Head choose which p
 
 **Answer:** Yes (user, 28 Dec 2026), for people only: an exception to G-11. Only the Founder, the Business Head and HR see it. The person does not see their own score, and nobody else does. Everything else in G-11 stays.
 
+**Everybody gets their work as tasks (answered 28 December 2026).** Finance, HR, Talent, Sales, Sales Operations, the Account Managers and the heads get their regular work as tasks too, so that everybody is scored in the same way. There is no separate score from the KPIs of a role.
+
 ### Q-49 Google Sheets, live
 
 **Question:** On 24 December 2026 the user decided "panel only", with no Google Sheets. Is loading CSV files enough, or should Google Sheets be connected live?

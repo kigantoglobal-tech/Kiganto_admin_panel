@@ -60,7 +60,7 @@ const sent = (change: Record<string, string> = {}) => {
   for (const [name, value] of Object.entries({
     id: REQUEST,
     studio_item_id: ITEM,
-    due_on: "2027-01-04",
+    due_on: "2999-01-04",
     notes_complete: "on",
     ...change,
   }))
@@ -88,7 +88,7 @@ describe("deliverReplacement", () => {
           from_department_id: "studio",
           to_department_id: "ads",
           brand_id: "b1",
-          due_on: "2027-01-04",
+          due_on: "2999-01-04",
           requested_by: "me",
           status: "requested",
           studio_item_id: ITEM,
@@ -101,6 +101,8 @@ describe("deliverReplacement", () => {
   it("does not close without an item, or with one of another brand", async () => {
     const none = await deliverReplacement({}, sent({ studio_item_id: "" }));
     expect(none.fields?.studio_item_id).toBe("Choose the finished item.");
+    const past = await deliverReplacement({}, sent({ due_on: "2020-01-01" }));
+    expect(past.fields?.due_on).toBe("Pick today or a later day.");
     item = { brand_id: "b2" };
     const other = await deliverReplacement({}, sent());
     expect(other.fields?.studio_item_id).toMatch(/same brand/);

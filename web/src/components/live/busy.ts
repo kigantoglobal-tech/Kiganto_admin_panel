@@ -59,6 +59,8 @@ interface Touched {
 export interface Hands {
   /** Something would be disturbed now. */
   busy: () => boolean;
+  /** A form holds something that is not saved, whatever window is open. */
+  holds: () => boolean;
   /** Another page: what was touched on the last one does not count. */
   forget: () => void;
   stop: () => void;
@@ -110,25 +112,24 @@ export function watchHands(main: () => HTMLElement | null): Hands {
   ] as const;
   for (const [name, listener] of events)
     document.addEventListener(name, listener, true);
+  const holdsAny = () => {
+    const page = main();
+    if (!page) return false;
+    for (const [form, was] of touched) {
+      if (form.isConnected && holds(form, was)) return true;
+      // Sent, gone or as it was: the next time somebody goes into it counts anew.
+      if (!form.contains(document.activeElement)) touched.delete(form);
+    }
+    return [...page.querySelectorAll("form")].some(
+      (form) => !isFilter(form) && [...form.elements].some(isChanged),
+    );
+  };
   return {
-    busy: () => {
-      if (
-        document.querySelector(
-          '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]',
-        )
-      )
-        return true;
-      const page = main();
-      if (!page) return false;
-      for (const [form, was] of touched) {
-        if (form.isConnected && holds(form, was)) return true;
-        // Sent, gone or as it was: the next time somebody goes into it counts anew.
-        if (!form.contains(document.activeElement)) touched.delete(form);
-      }
-      return [...page.querySelectorAll("form")].some(
-        (form) => !isFilter(form) && [...form.elements].some(isChanged),
-      );
-    },
+    busy: () =>
+      document.querySelector(
+        '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]',
+      ) !== null || holdsAny(),
+    holds: holdsAny,
     forget: () => {
       touched = new Map();
     },

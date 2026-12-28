@@ -226,6 +226,7 @@ function Competitors({
             {load.archived.map((row) => (
               <ArchivedItem
                 key={row.competitor.id}
+                brand={brand}
                 row={row}
                 mayEdit={load.mayEdit}
               />
@@ -434,19 +435,36 @@ function CompetitorItem({
 }
 
 function ArchivedItem({
+  brand,
   row: { competitor, earlier },
   mayEdit,
 }: {
+  brand: Brand;
   row: CompetitorRow;
   mayEdit: boolean;
 }) {
   const { id, name } = competitor;
+  const website = safeHref(competitor.website);
+  const anchor = `competitor:${id}`;
   return (
     <li
       data-competitor={id}
-      className="bg-card flex flex-col gap-3 rounded-xl border p-4 text-sm"
+      data-remark-anchor={anchored(brand, anchor)}
+      className="group/badge bg-card flex flex-col gap-3 rounded-xl border p-4 text-sm"
     >
-      <h3 className="text-base font-medium wrap-anywhere">{name}</h3>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <h3 className="min-w-0 text-base font-medium wrap-anywhere">{name}</h3>
+        {website ? <Outside href={website}>Website</Outside> : null}
+        <Libraries of={competitor} />
+        <ThreadBadge
+          recordType="brand"
+          recordId={brand.id}
+          anchor={anchor}
+          label={`${brand.name} · competitor: ${name}`}
+          startPageKey={`brand:${brand.slug}`}
+          goTo={`/brands/${encodeURIComponent(brand.slug)}?tab=competitors`}
+        />
+      </div>
       <p className="text-muted-foreground">
         Archived {formatDate(competitor.archived_at)}. It is not counted any
         more.

@@ -2,7 +2,7 @@
 -- and how far the deals came. Who may do and see what, and that the numbers are those of the pages that were there before.
 -- Fictional rows only, rolled back.
 begin;
-select plan(49);
+select plan(52);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create temp table users as
@@ -75,6 +75,16 @@ select is(pg_temp.act('founder', pg_temp.pitch(3, 2, 'studio', 'photography')), 
 select is(pg_temp.act('hos', pg_temp.pitch(3, 1, 'studio', 'seo_ai_search'), true) || ' ' || pg_temp.act('hos', pg_temp.pitch(3, 1, 'hr'), true), '22023 22023', 'the service is one of that team, and the team sells something');
 select is(pg_temp.act('am', pg_temp.pitch(3, 3, 'seo', null, 'me', 'outcome=''accepted'''), true) || ' ' || pg_temp.act('am', pg_temp.pitch(3, 3, 'seo', null, 'me', 'outcome_at=now()'), true), '42501 42501', 'a new pitch waits for its answer');
 select is(pg_temp.act('am', format('insert into public.service_pitches (brand_id, department_id, pitched_by, pitched_on) values (%L, %L, public.current_person_id(), private.today() + 1)', pg_temp.b(3), pg_temp.d('seo')), true), '22023', 'and is not made tomorrow');
+-- Added on 10 March 2026; brand 1 is a client since 1 February 2026, brand 2 since later than it was added.
+set local session_replication_role = replica;
+update public.brands set created_at = '2026-03-10 10:00+05:30', client_since = case id when pg_temp.b(1) then date '2026-02-01' when pg_temp.b(2) then date '2026-04-01' end where id in (pg_temp.b(1), pg_temp.b(2));
+insert into public.brands (id, slug, name, kind, status, account_manager_id) values (pg_temp.x(90), 'l51-own', 'L51 Our own', 'internal', 'active', pg_temp.id('am'));
+set local session_replication_role = origin;
+create function pg_temp.pitch_on(p_brand uuid, p_day date) returns text language sql as $$
+  select pg_temp.act('hos', format('insert into public.service_pitches (brand_id, department_id, pitched_by, pitched_on) values (%L, %L, public.current_person_id(), %L)', p_brand, pg_temp.d('influencer'), p_day), true) $$;
+select is(array[pg_temp.pitch_on(pg_temp.b(1), '2026-02-01'), pg_temp.pitch_on(pg_temp.b(1), '2026-01-31'), pg_temp.pitch_on(pg_temp.b(1), '1900-01-01')], '{1,22023,22023}'::text[], 'nor before the brand''s first contract');
+select is(array[pg_temp.pitch_on(pg_temp.b(2), '2026-03-10'), pg_temp.pitch_on(pg_temp.b(2), '2026-03-09')], '{1,22023}'::text[], 'nor before it was added here, when that came first');
+select is(pg_temp.pitch_on(pg_temp.x(90), private.today()), '22023', 'nor to a brand of our own');
 select is(pg_temp.writes(format('update public.service_pitches set outcome = ''accepted'' where id = %L', pg_temp.x(1))),
   'founder 1, bh 1, dmh 0, oh 0, hos 0, exec 0, ops 0, am 1, tl 0, emp 0, hr 0, talent 0, fin 0, admin 0', 'changed by who logged it, the Founder and the Business Head; not by the Head of Sales');
 select is(pg_temp.act('bh', format('update public.service_pitches set outcome = ''declined'', note = ''Next quarter'' where id = %L', pg_temp.x(1))), '1', 'the Business Head sets the outcome');

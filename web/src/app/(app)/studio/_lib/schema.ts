@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { UUID } from "@/app/(app)/decisions/_lib/registers";
+import { istToday, UUID } from "@/app/(app)/decisions/_lib/registers";
 import { ENUM_VALUES } from "@/lib/enums";
 import { HTTPS_LINK } from "./model";
 
@@ -150,7 +150,10 @@ export const acceptReplacementSchema = z.object({ id });
 export const deliverReplacementSchema = z.object({
   id,
   studio_item_id: z.string().regex(UUID, "Choose the finished item."),
-  due_on: z.string().regex(DATE, "Pick the agreed date."),
+  due_on: z
+    .string()
+    .regex(DATE, "Pick the agreed date.")
+    .refine((day) => day >= istToday(), "Pick today or a later day."),
   notes_complete: checkbox,
 });
 

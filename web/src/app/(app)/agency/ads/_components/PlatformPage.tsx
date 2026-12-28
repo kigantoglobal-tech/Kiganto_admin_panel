@@ -30,17 +30,17 @@ import {
   needsFixing,
   type Platform,
   platformLink,
-  roas,
-  roasText,
   whatToDo,
 } from "../_lib/model";
 import { type Now, ofPlatform, todayOf, verdict } from "../_lib/today";
 import {
   costOf,
+  gap,
   count,
   platformPage,
   PlatformFigures,
   resultsOf,
+  roasOf,
   SpendOfCap,
   VerdictCell,
 } from "./board";
@@ -312,13 +312,13 @@ function AccountsToday({
                 <SpendOfCap rows={[row]} />
               </Td>
               <Td num l="Results">
-                {resultsOf(today) ?? "—"}
+                {resultsOf(today) ?? gap(today)}
               </Td>
               <Td num l="Cost per result">
-                {costOf(today) ?? "—"}
+                {costOf(today) ?? gap(today)}
               </Td>
               <Td num l="ROAS">
-                {today.sales ? roasText(roas(today.sales)) : "—"}
+                {roasOf(today) ?? gap(today)}
               </Td>
               <Td l="Status">
                 <VerdictCell verdict={verdict([row])} />

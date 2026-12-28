@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { asksStudio } from "./_lib/model";
 
 const requireMe = vi.fn(async () => ({
   role: "team_lead",
@@ -533,6 +534,18 @@ describe("asking Studio to replace an ad", () => {
     as("team_lead", null);
     expect((await actions.askStudio({}, form(ASK))).error).toBeTruthy();
     expect(writes).toEqual([]);
+  });
+
+  it("Studio does not hand work to itself; a head of Studio's branch asks for Performance ads", async () => {
+    result = { data: PLACES, error: null };
+    as("team_lead", { id: "studio-id" });
+    expect((await actions.askStudio({}, form(ASK))).error).toMatch(
+      /nobody to hand this to/,
+    );
+    expect(writes).toEqual([]);
+    expect(asksStudio("team_lead", "studio")).toBe(false);
+    expect(asksStudio("team_lead", "performance_ads")).toBe(true);
+    expect(asksStudio("operations_head", "studio")).toBe(true);
   });
 
   it("says that Studio was asked already, by whoever it was", async () => {

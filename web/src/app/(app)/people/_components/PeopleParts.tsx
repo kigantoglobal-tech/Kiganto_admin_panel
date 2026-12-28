@@ -55,7 +55,7 @@ export function TabLinks({
   current,
 }: {
   label: string;
-  tabs: readonly { id: string; label: string; href: string }[];
+  tabs: readonly { id: string; label: ReactNode; href: string }[];
   current: string;
 }) {
   return (

@@ -108,7 +108,10 @@ describe("what counts as today (G-10)", () => {
     }
     // The spend is known, the numbers of the day could not be read.
     const half = nowOf(row(), "failed", null);
-    expect([half.spent, half.sums]).toEqual([500, null]);
+    expect([half.spent, half.sums, half.failed]).toEqual([500, null, true]);
+    // Not read by us is no failure of the page; a state that could not be loaded is.
+    expect(nowOf(row({}, { fresh: false }), "failed", null).failed).toBe(false);
+    expect(nowOf(row({}, null), null, null).failed).toBe(true);
   });
 
   it("adds the accounts that were read, and says how many were not", () => {
@@ -137,7 +140,7 @@ describe("what counts as today (G-10)", () => {
     // Sum over sum: 1,600 for 800; the average of 3.00 and 0.33 says 1.66.
     expect(roas(today.sales!)).toBe(200);
     expect(readNote(today)).toBe(
-      "As of 10:05 am. 1 of 3 accounts not read today",
+      "As of 10:05 am. 1 of 3 accounts not read today: Demo (Meta)",
     );
     expect(todayOf([]).spent).toBeNull();
   });
@@ -148,6 +151,13 @@ describe("what counts as today (G-10)", () => {
       nowOf(row({ id: "a2" }), day({ results: null }), null),
     ]);
     expect(today.sums?.results).toBeNull();
+    expect(today.mixed).toBe(false);
+    expect(
+      todayOf([
+        nowOf(row(), day(), null),
+        nowOf(row({ id: "a2", objective: "leads" }), day(), null),
+      ]).mixed,
+    ).toBe(true);
     expect(capPct({ amount: 1000, spent: 999 })).toBe(99);
   });
 });
@@ -156,7 +166,7 @@ describe("one word for a brand", () => {
   const now = (
     a: Partial<Account> = {},
     s: Partial<AccountState> = {},
-    w: Total | null = null,
+    w: Total | null = week({ revenue: 9000 }),
   ): Now => nowOf(row(a, s), day(), w);
 
   it("the worst first, and never On track for what nobody read", () => {
@@ -172,6 +182,12 @@ describe("one word for a brand", () => {
     expect(word(now(), old)).toBe("Not read today");
     expect(word(now())).toBe("On track");
     expect(word(now({ currency: "USD" }))).toBe("Not in rupees");
+    // What could not be loaded is neither On track nor Not read.
+    expect(word(nowOf(row({}, null), null, week({ revenue: 9000 })))).toBe(
+      "Could not be loaded",
+    );
+    expect(word(now({}, {}, null))).toBe("Not known");
+    expect(word(now({ objective: "leads" }, {}, null))).toBe("On track");
   });
 
   it("low ROAS: sales accounts, whole days, the account's own floor or 2", () => {

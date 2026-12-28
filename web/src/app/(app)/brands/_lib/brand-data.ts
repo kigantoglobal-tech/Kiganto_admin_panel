@@ -12,6 +12,13 @@ import {
   type Person,
   nameOf,
 } from "./history";
+import {
+  type BrandFacts,
+  brandFacts,
+  type CatalogueService,
+  type Contract,
+  type ContractLine,
+} from "./list-model";
 
 /**
  * Reads of the brand pages (P2-T01), as the signed-in person (G-04, G-05).
@@ -80,40 +87,32 @@ export function liveServices(
 
 const SERVICE_COLUMNS = "brand_id, contract_id, service_name, end_on";
 
-interface FeeRow extends ServiceRow {
+interface LineRow extends ServiceRow {
   service_code: string | null;
-  monthly_fee: number | null;
 }
 interface CatalogueRow {
+  id: string;
   code: string;
-  department: { code: string } | null;
+  name: string;
+  department: { id: string; code: string } | null;
   unit: { code: string } | null;
 }
 
-/** The same with their branch and fee, one for each service. */
+/** The same with their branch, one for each service. */
 export function serviceLines(
-  rows: readonly FeeRow[],
+  rows: readonly LineRow[],
   catalogue: readonly CatalogueRow[],
   today: string,
   closedContracts: ReadonlySet<string>,
 ): ServiceLine[] {
   return liveServices(rows, today, closedContracts).map((name) => {
-    const live = rows.filter(
-      (r) =>
-        r.service_name === name &&
-        (!r.end_on || r.end_on >= today) &&
-        !closedContracts.has(r.contract_id),
-    );
-    const code = live[0].service_code ?? "";
+    const code = rows.find((r) => r.service_name === name)?.service_code ?? "";
     const entry = catalogue.find((s) => s.code === code);
     return {
       code,
       name,
       department: entry?.department?.code ?? null,
       unit: entry?.unit?.code ?? null,
-      monthly_fee: live.some((r) => r.monthly_fee === null)
-        ? null
-        : live.reduce((sum, r) => sum + Number(r.monthly_fee), 0),
     };
   });
 }
@@ -265,8 +264,6 @@ export interface ServiceLine {
   department: string | null;
   /** business_units.code. */
   unit: string | null;
-  /** Of all its live contract lines, in paise. null: not recorded on one, or not shown to this person. */
-  monthly_fee: number | null;
 }
 
 export interface BrandHeaderData {
@@ -274,6 +271,8 @@ export interface BrandHeaderData {
   services: ServiceLine[] | null;
   /** "hidden": contracts are not shown to this person. null: could not be loaded. */
   contracts: ContractFacts[] | "hidden" | null;
+  /** What runs and what is paid today, by the rule of the matrix on /brands. null: not shown, or could not be loaded. */
+  facts: BrandFacts | null;
   /** null: could not be loaded. */
   alerts: BrandAlert[] | null;
 }
@@ -288,14 +287,20 @@ export async function loadBrandHeader(
     allowed(supabase, "can_see_brand_fees", brandId),
     supabase
       .from("contract_services_public")
-      .select(`${SERVICE_COLUMNS}, service_code, monthly_fee`)
+      .select(
+        `${SERVICE_COLUMNS}, service_code, service_id, start_on, monthly_fee, one_time_fee`,
+      )
       .eq("brand_id", brandId),
     supabase
       .from("services")
-      .select("code, department:departments(code), unit:business_units(code)"),
+      .select(
+        "id, code, name, department:departments(id, code), unit:business_units(code)",
+      ),
     supabase
       .from("contracts_public")
-      .select("id, start_on, end_on, renewal_on, status")
+      .select(
+        "id, brand_id, start_on, end_on, renewal_on, status, monthly_fee, one_time_fee",
+      )
       .eq("brand_id", brandId)
       .order("start_on", { ascending: false }),
     supabase
@@ -307,9 +312,9 @@ export async function loadBrandHeader(
       .order("first_seen_at", { ascending: true })
       .limit(20),
   ]);
-  const all = (contracts.data ?? []) as unknown as (ContractFacts & {
-    id: string;
-  })[];
+  const all = (contracts.data ?? []) as unknown as (ContractFacts & Contract)[];
+  const lines = (services.data ?? []) as unknown as (LineRow & ContractLine)[];
+  const sold = (catalogue.data ?? []) as unknown as CatalogueRow[];
   const isShut = (c: ContractFacts) =>
     c.status === "ended" || c.status === "cancelled";
   return {
@@ -317,8 +322,8 @@ export async function loadBrandHeader(
       services.error || contracts.error
         ? null
         : serviceLines(
-            (services.data ?? []) as FeeRow[],
-            (catalogue.data ?? []) as unknown as CatalogueRow[],
+            lines,
+            sold,
             istToday(),
             new Set(all.filter(isShut).map((c) => c.id)),
           ),
@@ -327,6 +332,21 @@ export async function loadBrandHeader(
       : contracts.error
         ? null
         : all.filter((c) => !isShut(c)),
+    facts:
+      !fees || services.error || contracts.error || catalogue.error
+        ? null
+        : brandFacts(
+            brandId,
+            all,
+            lines,
+            new Map(
+              sold.map((s): [string, CatalogueService] => [
+                s.id,
+                { ...s, active: true, unit: s.unit?.code ?? null },
+              ]),
+            ),
+            istToday(),
+          ),
     alerts: alerts.error ? null : ((alerts.data ?? []) as BrandAlert[]),
   };
 }

@@ -2,14 +2,14 @@
 -- said), emails that came back, and who is told. delivery.* driven with fixed IST times as the owner. Fictional fixtures,
 -- rolled back; nothing is sent.
 begin;
-select plan(57);
+select plan(60);
 create function pg_temp.ist(t text) returns timestamptz language sql immutable as $$ select (t::timestamp at time zone 'Asia/Kolkata') $$;
 create function pg_temp.p(s text) returns uuid language sql immutable as $$ select ('ba000000-0000-4000-8000-0000000000' || s)::uuid $$;
 update public.people set auth_user_id = id where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 insert into public.people (id, work_email, full_name, display_name, role, unit_id, department_id, employment_status, auth_user_id)
 select pg_temp.p(s), 'brv' || s || '.fixture@kigantoglobal.test', 'Brevo Fixture ' || s, 'Brevo ' || s, 'employee',
        (select id from public.business_units where code = 'agency'), (select id from public.departments where code = 'social_media'), 'active', pg_temp.p(s)
-from unnest(array['01', '02', '03', '04', '05', '06', '07', '08']) s;
+from unnest(array['01', '02', '03', '04', '05', '06', '07', '08', '09']) s;
 -- mk: n notifications whose email is due at once (decision_needed), or critical ones.
 create function pg_temp.mk(who text, at text, n int default 1, pr text default 'high') returns void language sql as $$
   insert into public.notifications (recipient_id, kind, reason, title, link_path, priority, created_at)
@@ -124,6 +124,16 @@ select matches(pg_temp.alert('email_limit'), '^14 \| The daily email limit is us
 select pg_temp.rule('2027-01-21 13:00');
 select is(pg_temp.alert('email_limit'), '-', 'nothing waited at the last looks: over');
 
+-- ======== ten of ten came back: no room for ten more ========
+select pg_temp.mk('09', '2027-01-28 11:00', 20);
+select is(pg_temp.claim('2027-01-28 11:00', 10), '09:8', 'eight of a plan of ten go out');
+select pg_temp.tell('2027-01-28 11:00', '2027-01-28 11:00', true);
+do $$ begin
+  perform private.record_email_failures((select jsonb_agg(jsonb_build_object('kind', 'notification', 'id', g.notification_id, 'outcome', 'bounced', 'email', 'x@kigantoglobal.test'))
+    from got g where g.at = '2027-01-28 11:00'), pg_temp.ist('2027-01-28 11:05'));
+end $$;
+select is(pg_temp.claim('2027-01-28 11:16', 10) || ' ' || delivery.email_used(pg_temp.ist('2027-01-28 11:16')), '- 8', 'all eight came back, and the others still wait');
+
 -- ======== an email that came back ========
 select pg_temp.mk('08', '2027-02-02 11:00');
 select is(pg_temp.claim('2027-02-02 11:00', 300), '08:1', 'an email');
@@ -135,8 +145,10 @@ select is(pg_temp.mails('08'), 'sending//1:1', 'nothing changed yet');
 select pg_temp.tell('2027-02-02 11:00', '2027-02-02 11:00', true);
 select is(pg_temp.back('08', 'bounced', '2027-02-02 11:10') || ' ' || pg_temp.mails('08'), '0 failed/bounced/1:1', 'told again: not delivered after all');
 select is((select email_sent_at from public.notifications where recipient_id = pg_temp.p('08')), null, 'and no longer called sent');
+select is(array[delivery.email_used(pg_temp.ist('2027-02-02 11:10')), delivery.email_used(pg_temp.ist('2027-02-03 10:59')), delivery.email_used(pg_temp.ist('2027-02-03 11:01'))], '{1,1,0}'::int[],
+  'but it used the plan''s room, for 24 hours from when it went out');
 select is(pg_temp.back('08', 'blocked', '2027-02-02 11:20') || ' ' || pg_temp.mails('08'), '0 failed/bounced/1:1', 'a second word about it changes nothing');
-select is((select count(*)::int from public.sync_runs where error like 'email notification %: bounced'), 1, 'one line on the Sync runs page');
+select is((select count(*)::int from public.sync_runs where error like 'email notification %: bounced' and started_at > '2027-02-01'), 1, 'one line on the Sync runs page');
 select pg_temp.rule('2027-02-02 11:30');
 select is(pg_temp.alert('email:' || pg_temp.p('08')), '14 | Emails do not reach Brevo 08 | The last email came back. Check the work address and the mailbox. | /people/' || pg_temp.p('08'), 'the Portal Admin is told whose address it is');
 select is(pg_temp.alert('email'), '-', 'one bad address does not mean that email is down');

@@ -484,6 +484,19 @@ test.describe("F13 Studio", () => {
       lead.getByRole("heading", { level: 2, name: "Packages by brand" }),
     ).toBeVisible();
     await asked.getByRole("button", { name: /^Accept/ }).click();
+    await expect(asked.getByText("Replacement delivered")).toBeVisible();
+    // The handoff says which ad it is about, and is closed on the Studio page.
+    await lead.goto(`/handoffs/${wanted}`);
+    await expect(
+      lead.getByText(/^Replace the ad E2E58 tired reel\./),
+    ).toBeVisible();
+    await expect(
+      lead.getByRole("button", { name: "Mark done", exact: true }),
+    ).toHaveCount(0);
+    await lead
+      .getByRole("link", { name: /^open the replacement requests/ })
+      .click();
+    await expect(lead).toHaveURL(/\/studio#studio-replacements$/);
     await asked.getByText("Replacement delivered").click();
     const deliver = form(lead, "Replacement delivered for E2E58 tired reel");
     await expectNoAxeViolations(lead, "/studio overview");

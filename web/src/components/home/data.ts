@@ -1,5 +1,6 @@
 import { requireMe } from "@/lib/auth/require-me";
 import type { EnumValue } from "@/lib/enums";
+import { inParts } from "@/lib/supabase/read-all";
 import { createClient } from "@/lib/supabase/server";
 import type { BoardStatusRow } from "./model";
 import { ROLE_FIGURES, type Figure, type TileId } from "./tiles";
@@ -51,12 +52,16 @@ export async function loadMyUpdateToday(
 ): Promise<MyUpdateToday | null> {
   const me = await requireMe();
   const supabase = await createClient();
-  const [person, board, update] = await Promise.all([
-    supabase
-      .from("people")
-      .select("daily_update_required")
-      .eq("id", me.person.id)
-      .maybeSingle(),
+  const person = await supabase
+    .from("people")
+    .select("daily_update_required")
+    .eq("id", me.person.id)
+    .maybeSingle();
+  if (person.error) return null;
+  // Of whom no update is asked, nothing else has to be known.
+  if (person.data?.daily_update_required === false)
+    return { required: false, status: null, update: null };
+  const [board, update] = await Promise.all([
     supabase
       .rpc("daily_update_board", { p_from: today, p_to: today })
       .eq("person_id", me.person.id),
@@ -67,12 +72,12 @@ export async function loadMyUpdateToday(
       .eq("work_date", today)
       .maybeSingle(),
   ]);
-  if (person.error || board.error || update.error) return null;
+  if (board.error || update.error) return null;
   const mine = ((board.data ?? []) as BoardStatusRow[]).find(
     (row) => row.person_id === me.person.id && row.day === today,
   );
   return {
-    required: person.data?.daily_update_required !== false,
+    required: true,
     status: mine?.status ?? null,
     update: update.data?.id
       ? {
@@ -147,6 +152,39 @@ export async function loadSection(
     p_rows: list?.rows ?? LIST_ROWS,
   });
   return error ? null : (data as unknown as SectionAnswer | null);
+}
+
+/** The most numbers public.home_section answers in one call. */
+export const TILES_AT_ONCE = 20;
+
+export type ReadTiles = (
+  tiles: readonly TileId[],
+) => Promise<SectionAnswer | null>;
+
+/**
+ * The numbers of many sections, read together and handed out section by
+ * section: null for one with a number that could not be read.
+ */
+export function readTogether(tiles: readonly TileId[]): ReadTiles {
+  const parts = inParts([...new Set(tiles)], TILES_AT_ONCE).map((part) => ({
+    part,
+    answer: loadSection(part),
+  }));
+  return async (wanted) => {
+    const mine = parts.filter(({ part }) =>
+      part.some((tile) => wanted.includes(tile)),
+    );
+    const answers = await Promise.all(mine.map(({ answer }) => answer));
+    if (answers.length === 0 || answers.includes(null)) return null;
+    const known = answers as SectionAnswer[];
+    return {
+      tiles: Object.assign({}, ...known.map((answer) => answer.tiles)),
+      rows: [],
+      units: known.find((answer) => answer.units)?.units ?? null,
+      departments:
+        known.find((answer) => answer.departments)?.departments ?? null,
+    };
+  };
 }
 
 /** A page of the records behind a number; "none" when the number is not the person's. null: it could not be read. */
@@ -413,9 +451,11 @@ export interface BrandCardRow {
     label: string | null;
     url: string;
   }[];
-  /** null: I do not read its ad accounts, or it has none. */
+  /** null: I do not read its ad accounts, or it has none. Only accounts in rupees count, in every number. */
   ads: {
     accounts: number;
+    /** Accounts in another currency: in no number here. */
+    other_currency: number;
     /** Of the accounts read in the last 3 hours; null when none was. */
     spend_today: number | null;
     /** The oldest of those readings. */
@@ -424,22 +464,31 @@ export interface BrandCardRow {
     /** The daily caps together; null when an account has none (no_cap). */
     cap: number | null;
     no_cap: number;
-    /** The last 7 whole days of the accounts that sell; `counted` of `accounts` were read and are in it. */
-    sales: {
-      accounts: number;
-      counted: number;
-      spend: number | null;
-      revenue: number | null;
-      roas: number | null;
-    } | null;
+    /**
+     * The last 7 whole days of the accounts that sell, Meta and Google each by
+     * itself (docs/02 F12); `counted` of `accounts` were read and are in it.
+     */
+    sales:
+      | {
+          platform: EnumValue<"ad_platform">;
+          accounts: number;
+          counted: number;
+          spend: number | null;
+          revenue: number | null;
+          roas: number | null;
+        }[]
+      | null;
     /** The same of the accounts that bring leads; `cost` is per lead, in paise. */
-    leads: {
-      accounts: number;
-      counted: number;
-      spend: number | null;
-      leads: number | null;
-      cost: number | null;
-    } | null;
+    leads:
+      | {
+          platform: EnumValue<"ad_platform">;
+          accounts: number;
+          counted: number;
+          spend: number | null;
+          leads: number | null;
+          cost: number | null;
+        }[]
+      | null;
   } | null;
   /** This month's posts. null: I do not read its content. */
   content: { planned: number; published: number } | null;

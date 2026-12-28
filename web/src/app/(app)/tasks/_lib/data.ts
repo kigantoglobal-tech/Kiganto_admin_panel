@@ -4,6 +4,7 @@ import type { Sort } from "@/lib/sort";
 import { readAll } from "@/lib/supabase/read-all";
 import { createClient } from "@/lib/supabase/server";
 import { inMenuOrder } from "@/lib/units";
+import { adAsked, loadAdNames } from "../_components/HandoffData";
 import {
   DONE_STATUSES,
   namePattern,
@@ -547,7 +548,7 @@ export async function loadTaskOrigin(task: {
     supabase
       .from("handoffs")
       .select(
-        "id, from_department:departments!handoffs_from_department_id_fkey(name), " +
+        "id, brand_id, ad_creative_id, from_department:departments!handoffs_from_department_id_fkey(name), " +
           "to_department:departments!handoffs_to_department_id_fkey(name)",
       )
       .eq("task_id", task.id)
@@ -563,14 +564,22 @@ export async function loadTaskOrigin(task: {
   ]);
   const from = handoff.data as unknown as {
     id: string;
+    brand_id: string | null;
+    ad_creative_id: string | null;
     from_department: { name: string } | null;
     to_department: { name: string } | null;
   } | null;
+  const ad =
+    from?.ad_creative_id &&
+    adAsked({
+      id: from.ad_creative_id,
+      name: (await loadAdNames(supabase, [from])).get(from.id) ?? null,
+    });
   return {
     handoff: from
       ? {
           id: from.id,
-          label: `${from.from_department?.name ?? "A department"} to ${from.to_department?.name ?? "a department"}`,
+          label: `${from.from_department?.name ?? "A department"} to ${from.to_department?.name ?? "a department"}${ad ? `, ${ad.charAt(0).toLowerCase()}${ad.slice(1)}` : ""}`,
         }
       : null,
     decision: decision.data,

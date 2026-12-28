@@ -15,10 +15,9 @@ import type { BrandFormState } from "@/app/(app)/brands/actions";
 import { isIsoDay, istToday } from "@/app/(app)/updates/_lib/dates";
 import { requireMe } from "@/lib/auth/require-me";
 import { isUuid } from "@/lib/deeplink";
-import { type AppRole, ENUM_VALUES } from "@/lib/enums";
+import { ENUM_VALUES } from "@/lib/enums";
 import { parseRupees } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
-import { TOP_ROLES } from "@/lib/top";
 import {
   DETAILS,
   LIMITS,
@@ -26,6 +25,7 @@ import {
   readNumber,
   STUDIO_LINK,
   versionOf,
+  asksForAds,
 } from "./_lib/model";
 
 /**
@@ -309,13 +309,6 @@ export async function saveStudioLink(
   );
 }
 
-/** Heads of more than one department ask in the name of Performance ads; the others in that of their own. */
-const FOR_ADS: readonly AppRole[] = [
-  ...TOP_ROLES,
-  "digital_marketing_head",
-  "operations_head",
-];
-
 const ASK_WORDS: Words = [
   [
     /handoffs_ad_creative_id/,
@@ -345,10 +338,17 @@ export async function askStudio(
   if (lost) return { error: errorWords(lost, ASK_WORDS), values };
   const place = (code: string) =>
     (found as { id: string; code: string }[]).find((d) => d.code === code)?.id;
-  const from = FOR_ADS.includes(me.role)
+  const from = asksForAds(me.role)
     ? place("performance_ads")
     : me.department?.id;
   if (!from || !place("studio")) return refused(values);
+  // As the handoff form has it: a handoff goes to another department.
+  if (from === place("studio"))
+    return {
+      error:
+        "You work in Kiganto Studio yourself, so there is nobody to hand this to. Add the new ad on the production board.",
+      values,
+    };
   const { data, error } = await supabase
     .from("handoffs")
     .insert({

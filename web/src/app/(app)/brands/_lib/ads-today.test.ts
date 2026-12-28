@@ -55,31 +55,61 @@ describe("ads today", () => {
         ["g", sums({ results: 4 })],
       ]),
     );
-    expect(today).toMatchObject({ spend: 150_000, capPct: 30, notRead: 0 });
+    expect(today).toMatchObject({ spend: 150_000, capPct: 30, notRead: [] });
     expect(today?.platforms).toEqual([
-      { platform: "meta", results: 40, cost: 5_000, roas: 150 },
-      { platform: "google", results: 4, cost: 12_500, roas: 300 },
+      {
+        platform: "meta",
+        results: 40,
+        cost: 5_000,
+        roas: 150,
+        why: null,
+        whyRoas: null,
+      },
+      {
+        platform: "google",
+        results: 4,
+        cost: 12_500,
+        roas: 300,
+        why: null,
+        whyRoas: null,
+      },
     ]);
   });
 
   it("never counts an account that was not read as 0", () => {
     const today = adsToday(
-      [row("a"), row("b", {}, { fresh: false, spend_today: null })],
+      [
+        row("a"),
+        row("b", { name: "Second" }, { fresh: false, spend_today: null }),
+      ],
       new Map([["a", sums()]]),
     );
-    expect(today).toMatchObject({ spend: 50_000, notRead: 1 });
+    expect(today).toMatchObject({ spend: 50_000, notRead: ["Second"] });
     // Half of the results would look like all of them.
-    expect(today?.platforms[0]).toMatchObject({ results: null, roas: null });
+    expect(today?.platforms[0]).toMatchObject({
+      results: null,
+      roas: null,
+      why: "not_read",
+      whyRoas: "not_read",
+    });
     expect(
       adsToday([row("b", {}, { fresh: false, spend_today: null })], new Map()),
     ).toMatchObject({ spend: null, capPct: null });
-    expect(adsToday([row("a")], null)?.platforms[0].results).toBeNull();
+    // A page that could not load is not an account that was not read.
+    expect(adsToday([row("a")], null)?.platforms[0]).toMatchObject({
+      results: null,
+      why: "failed",
+      whyRoas: "failed",
+    });
+    expect(adsToday([{ ...row("a"), state: null }], new Map())?.failed).toBe(
+      true,
+    );
   });
 
   it("knows that an account read with no spend had no result", () => {
     expect(
       adsToday([row("a", {}, { spend_today: 0 })], new Map())?.platforms[0],
-    ).toMatchObject({ results: 0, cost: null });
+    ).toMatchObject({ results: 0, cost: null, whyRoas: "no_spend" });
   });
 
   it("compares with the caps there are, and leaves other currencies and archived ones out", () => {

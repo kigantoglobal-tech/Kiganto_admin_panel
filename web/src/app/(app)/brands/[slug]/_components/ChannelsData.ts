@@ -352,8 +352,12 @@ export async function loadOwnRow(
     google: count("google"),
     formats: formats.length > 0 ? formats : null,
     channels: used.length > 0 ? used : null,
+    // No account and no post: the panel does not follow this brand's posts, and 0 would say it posts nothing.
     posts:
-      posts && !posts.error && posts.count !== null
+      posts &&
+      !posts.error &&
+      posts.count !== null &&
+      (posts.count > 0 || used.length > 0)
         ? Math.round((posts.count * 10) / (DAYS / 7)) / 10
         : null,
   };

@@ -37,19 +37,8 @@ export async function loadCards(
   brands: readonly BrandListRow[],
 ): Promise<BrandCardRow[] | null> {
   const supabase = await createClient();
-  const [first, archived] = await Promise.all([
-    loadBrandCards({ rows: CARDS_AT_ONCE }),
-    // The function gives archived links too; one that was taken away is no button.
-    readAll<{ id: string }>((from, to) =>
-      supabase
-        .from("brand_links")
-        .select("id")
-        .not("archived_at", "is", null)
-        .order("id")
-        .range(from, to),
-    ),
-  ]);
-  if (!first || !archived) return null;
+  const first = await loadBrandCards({ rows: CARDS_AT_ONCE });
+  if (!first) return null;
   const cards = new Map(first.rows.map((card) => [card.id, card]));
   const without = () => brands.filter((brand) => !cards.has(brand.id));
 
@@ -80,7 +69,9 @@ export async function loadCards(
         .in(
           "id",
           part.map((brand) => brand.id),
-        ),
+        )
+        // One that was taken away is no button; the function above leaves them out itself.
+        .is("links.archived_at", null),
     ),
   );
   if (records.some((answer) => answer.error)) return null;
@@ -117,11 +108,7 @@ export async function loadCards(
       content: null,
     });
   }
-  const gone = new Set(archived.rows.map((link) => link.id));
-  return [...cards.values()].map((card) => ({
-    ...card,
-    links: card.links.filter((link) => !gone.has(link.id)),
-  }));
+  return [...cards.values()];
 }
 
 export interface Commerce {

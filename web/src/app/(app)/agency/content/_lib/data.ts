@@ -7,6 +7,7 @@ import {
 import type { Option } from "@/app/(app)/tasks/_components/BlockerForms";
 import { requireMe } from "@/lib/auth/require-me";
 import { enumLabel, type EnumValue } from "@/lib/enums";
+import { inParts } from "@/lib/supabase/read-all";
 import { createClient } from "@/lib/supabase/server";
 import {
   addDays,
@@ -169,6 +170,9 @@ export async function loadLatePosts(
   return error || !data ? null : asPosts(data);
 }
 
+/** The most records the functions for a list answer in one call. */
+const RIGHTS_AT_ONCE = 200;
+
 /** Of these brands, the ones whose posts this person works on, as the database answers it (G-04). None when it does not. */
 export async function loadWritable(
   brandIds: readonly string[],
@@ -176,15 +180,16 @@ export async function loadWritable(
   await requireMe();
   const supabase = await createClient();
   const answers = await Promise.all(
-    [...new Set(brandIds)].map(async (id) => {
-      const { data, error } = await supabase.rpc("can_edit_brand_work", {
-        p_brand_id: id,
-        p_department_code: "social_media",
-      });
-      return !error && data === true ? [id] : [];
-    }),
+    inParts([...new Set(brandIds)], RIGHTS_AT_ONCE).map(
+      (part) =>
+        // Not in the generated types yet (P5-FIX); the casts go when they are made again.
+        supabase.rpc(
+          "can_edit_brands_work" as never,
+          { p_brand_ids: part, p_department_code: "social_media" } as never,
+        ) as unknown as PromiseLike<{ data: string[] | null }>,
+    ),
   );
-  return new Set(answers.flat());
+  return new Set(answers.flatMap(({ data }) => data ?? []));
 }
 
 const PAGE = 1000;

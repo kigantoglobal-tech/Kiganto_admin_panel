@@ -210,11 +210,19 @@ export function ProjectTable({
                         ["Kind", kind],
                         ["Brand", brand],
                         ["Owner", owner],
-                        ...(values?.has(row.id)
-                          ? [["Value", valueText(row.id, values)] as const]
-                          : []),
+                        ...(values === null
+                          ? [["Value", "Not loaded"] as const]
+                          : values?.has(row.id)
+                            ? [["Value", valueText(row.id, values)] as const]
+                            : []),
                       ]}
-                      hiddenValue={!values?.has(row.id)}
+                      value={
+                        values === null
+                          ? "not_loaded"
+                          : values?.has(row.id)
+                            ? "shown"
+                            : "hidden"
+                      }
                     />
                   ) : null}
                   {may?.decide && !proposal ? (

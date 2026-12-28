@@ -159,7 +159,6 @@ export default async function ContentPage({
       : view === "week"
         ? "this week"
         : `in ${monthName(`${range.month}-01`)}`;
-  const failed = posts === null || late === null;
 
   return (
     <Page>
@@ -330,7 +329,13 @@ export default async function ContentPage({
           </p>
         ) : null}
 
-        {failed ? (
+        {posts !== null && late === null ? (
+          <p role="alert" className="text-sm">
+            The posts that were planned earlier and are not out yet could not be
+            loaded. Try again in a moment.
+          </p>
+        ) : null}
+        {posts === null ? (
           <ErrorState description="The posts could not be loaded. Nothing that was saved is lost. Try again in a moment." />
         ) : shown.length === 0 ? (
           <EmptyState
@@ -350,7 +355,7 @@ export default async function ContentPage({
           </EmptyState>
         ) : range === null ? (
           <DayCards
-            late={late}
+            late={late ?? []}
             posts={posts}
             alerts={alerts}
             steps={

@@ -2,10 +2,11 @@
 --   1. how the score is worked out, and when there is none
 --   2. who reads one: the Founder, the Business Head and HR, by their own role; nobody else, whatever they cover for
 --   3. that it is nowhere else: no column, function, KPI, target, remark, notification or audit entry
---   4. the rates: the same people as the scorecards, leave, days off, the first days and tasks that moved
+--   4. the people of the page, and the sums behind the score: only for who reads the score; leave, days off, the first days
+--      and tasks that moved; open and overdue tasks only for who reads the person's work
 -- Everything counted happens in March 2025. Fixtures are fictional and rolled back.
 begin;
-select plan(45);
+select plan(50);
 
 update public.people set auth_user_id = id where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create temp table users (n int primary key, who text not null, id uuid not null) on commit drop;
@@ -106,7 +107,7 @@ select is(array(select p.pronamespace::regnamespace || '.' || p.proname from pg_
                 where (p.prosrc ~ 'person_score|people_work' or p.prosrc ~ 'performance_scores') and p.pronamespace::regnamespace::text not in ('pg_catalog') and p.pronamespace <> pg_my_temp_schema() order by 1),
   '{kpi.compute_people,public.performance_people,public.performance_scores}'::text[],
   'no other function reads it: no export, alert, digest, notification, search, review or home tile');
-select ok(pg_get_functiondef('public.performance_people()'::regprocedure) !~* 'person_score|reads_score_of|order by [^\n]*(num|den)', 'the rates do not touch the score, nor come in an order that tells one');
+select ok(pg_get_functiondef('public.performance_people()'::regprocedure) !~* 'person_score|order by [^\n]*(num|den)', 'the page of the people does not touch the score, nor comes in an order that tells one');
 select is(array(select a.parameter_name::text from information_schema.parameters a where a.specific_schema = 'public' and a.specific_name like 'performance_people%' and a.parameter_name ~ 'score|rank|below|before|trend'),
   '{}'::text[], 'and have no column that says so');
 select is(array(select c.table_schema || '.' || c.table_name || '.' || c.column_name from information_schema.columns c
@@ -122,17 +123,42 @@ create function pg_temp.seen(p uuid) returns text language sql as $$
   select md5(concat_ws('|', pg_temp.val(p, 'select public.performance_scores()::text'), pg_temp.val(p, 'select string_agg(x::text, ''|'') from public.kpi_measurements x'),
     pg_temp.val(p, 'select string_agg(x::text, ''|'') from public.kpi_targets x'), pg_temp.val(p, 'select string_agg(x::text, ''|'') from public.my_alerts() x'),
     pg_temp.val(p, 'select string_agg(x::text, ''|'') from public.audit_log x'), pg_temp.val(p, 'select string_agg(x::text, ''|'') from public.notifications x'),
-    pg_temp.val(p, format('select string_agg((to_jsonb(x) - ''closure_num'')::text, ''|'') from public.performance_people() x')))) $$;
+    pg_temp.val(p, 'select string_agg(x::text, ''|'') from public.performance_people() x'))) $$;
 create temp table before_ as select u.who, pg_temp.seen(u.id) as seen from pg_temp.users u;
 create temp table log_ as select count(*) as n from public.audit_log;
 update kpi.people_work set closure_num = 1;
 select is(array(select b.who from before_ b join pg_temp.users u using (who) where pg_temp.seen(u.id) is distinct from b.seen order by u.n), '{founder,bh,hr}'::text[],
-  'everybody''s score falls from 84 to 61: only the three see any difference beside the closure rate itself');
+  'everybody''s score falls from 84 to 61: only the three see any difference, in whatever they read');
 select is((select count(*) from public.audit_log), (select n from log_), 'and the audit log says nothing of it');
 
 -- =====================================================================================================
--- 4. The rates
+-- 4. The people of the page
 -- =====================================================================================================
+-- What each of the 16 gets of each person: the sums, and the formula put on them, as an outsider could do it.
+update kpi.people_work w set closure_num = 10 + x.n, on_time_num = x.n % 11, updates_num = x.n % 21, quality_num = x.n % 5
+from (select person_id, (row_number() over (order by person_id))::int as n from kpi.people_work where part = 'now') x where w.person_id = x.person_id and w.part = 'now';
+create temp table callers as select who, id from pg_temp.users union all select v, pg_temp.i(v) from unnest('{bh2,hr2}'::text[]) v;
+create temp table got_ as
+  select c.who, p.id as person, p.role, (r ->> 'open_now') is not null as tasks,
+         num_nonnulls(r ->> 'tasks_due', r ->> 'closure_num', r ->> 'closure_den', r ->> 'on_time_num', r ->> 'updates_num', r ->> 'updates_den', r ->> 'quality_num', r ->> 'quality_den', r ->> 'unknown') as sums,
+         (select s.score from kpi.person_score(row(p.id, 'now', null, null, r ->> 'tasks_due', r ->> 'closure_num', r ->> 'closure_den', r ->> 'on_time_num', r ->> 'updates_num', r ->> 'updates_den',
+            r ->> 'quality_num', r ->> 'quality_den', 0, now())::kpi.people_work, (r ->> 'owes_updates')::boolean) s) as worked_out,
+         (select s.score from kpi.people_work w cross join lateral kpi.person_score(w, p.daily_update_required) s where w.person_id = p.id and w.part = 'now') as score,
+         case c.who when 'founder' then p.role not in ('founder', 'portal_admin') when 'bh' then p.role not in ('founder', 'portal_admin', 'business_head')
+                    when 'bh2' then p.role not in ('founder', 'portal_admin', 'business_head') when 'hr' then p.role not in ('founder', 'portal_admin', 'business_head', 'hr')
+                    when 'hr2' then p.role not in ('founder', 'portal_admin', 'business_head', 'hr') else false end as may
+  from callers c cross join lateral jsonb_array_elements(coalesce(pg_temp.val(c.id, 'select jsonb_agg(x) from public.performance_people() x')::jsonb, '[]')) r
+  join public.people p on p.id = (r ->> 'person_id')::uuid;
+select is_empty('select who, person, role, worked_out from got_ where not may and (sums > 0 or worked_out is not null)',
+  'for every role and every person: whoever may not read a score gets none of the sums it is made of');
+select is_empty('select who, person from got_ where may and (sums <> 9 or worked_out is distinct from score or score is null)', 'whoever may gets all of them, and they make the score');
+select cmp_ok((select count(*) from got_ where not may), '>=', 8::bigint, 'and there are such rows: people of the heads, the Head of Sales, the Team Lead; the Business Heads and HR among themselves');
+select is_empty('select who, person from got_ where tasks is distinct from (who not in (''hr'', ''hr2'') or pg_temp.val((select id from callers c where c.who = got_.who), format(''select public.can_see_person_work(%L)::text'', person)) = ''true'')',
+  'open and overdue tasks: for everybody of whom the caller reads the work; for HR of nobody else');
+select is_empty($q$ select g.who, g.person from got_ g where g.tasks and pg_temp.val((select id from callers c where c.who = g.who),
+    format('select x.open_now || '' '' || x.overdue_now from public.performance_people() x where x.person_id = %L', g.person)) is distinct from pg_temp.val((select id from callers c where c.who = g.who),
+    format('select count(*) || '' '' || count(*) filter (where t.due_at < now()) from public.tasks t where t.assignee_id = %L and t.status not in (''draft'', ''approved'', ''closed'', ''cancelled'')', g.person)) $q$,
+  'the numbers are those of the tasks the caller can open');
 -- The people of the scorecards, without oneself, the Founder and the Portal Admin.
 select is((select string_agg(coalesce(pg_temp.val(u.id, $q$
     select ((select coalesce(array_agg(x.person_id order by x.person_id), '{}') from public.performance_people() x)
@@ -221,8 +247,9 @@ update public.tasks set status = 'cancelled' where assignee_id = pg_temp.u('emp'
 insert into public.tasks (key, title, department_id, assigned_by, assignee_id, status, due_at)
 select 'P5L5-N' || n, 'Secret title ' || n, (select id from public.departments where code = 'social_media'), pg_temp.u('bh'), pg_temp.u('emp'), s::public.task_status, now() + make_interval(days => d)
 from (values (1, 'in_progress', -2), (2, 'blocked', -1), (3, 'assigned', 3), (4, 'closed', -3), (5, 'draft', -3)) v(n, s, d);
-select is(pg_temp.val(pg_temp.u('hr'), format('select x.overdue_now || '' of '' || x.open_now || '' '' || (x::text like ''%%Secret%%'')::text from public.performance_people() x where x.person_id = %L', pg_temp.u('emp'))),
-  '2 of 3 false', 'overdue and open now, counted; HR gets the numbers and no title');
+select is(pg_temp.val(pg_temp.u('bh'), format('select x.overdue_now || '' of '' || x.open_now || '' '' || (x::text like ''%%Secret%%'')::text from public.performance_people() x where x.person_id = %L', pg_temp.u('emp')))
+  || pg_temp.val(pg_temp.u('hr'), format('select coalesce(x.overdue_now, x.open_now) is null from public.performance_people() x where x.person_id = %L', pg_temp.u('emp'))),
+  '2 of 3 falsetrue', 'overdue and open now, counted, without a title; HR, who reads no tasks, gets no number instead of a 0');
 select is(pg_temp.val(pg_temp.u('hr'), format('select x.update_today in (''sent'', ''missing'', ''not_due'') and x.name is not null from public.performance_people() x where x.person_id = %L', pg_temp.u('emp'))),
   'true', 'and whether today''s update is in');
 

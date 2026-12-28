@@ -94,6 +94,60 @@ describe("the header", () => {
     expect((await loadBrandHeader(me, "b")).contracts).toBeNull();
   });
 
+  it("works the fee out from the contract and its lines, only for who sees fees", async () => {
+    tables.contracts_public = {
+      data: [
+        {
+          id: "c",
+          brand_id: "b",
+          status: "active",
+          start_on: "2026-01-01",
+          end_on: null,
+          renewal_on: null,
+          monthly_fee: 5000000,
+          one_time_fee: null,
+        },
+      ],
+      error: null,
+    };
+    tables.contract_services_public = {
+      data: [
+        {
+          contract_id: "c",
+          brand_id: "b",
+          service_id: "s",
+          service_name: "SEO",
+          service_code: "seo",
+          start_on: null,
+          end_on: null,
+          monthly_fee: null,
+          one_time_fee: null,
+        },
+      ],
+      error: null,
+    };
+    tables.services = {
+      data: [
+        {
+          id: "s",
+          code: "seo",
+          name: "SEO",
+          department: { id: "d", code: "seo" },
+          unit: { code: "agency" },
+        },
+      ],
+      error: null,
+    };
+    answers.can_see_brand_fees = true;
+    expect((await loadBrandHeader(me, "b")).facts?.fees).toEqual({
+      monthly: 5000000,
+      missing: 0,
+      units: { agency: 5000000 },
+    });
+    answers.can_see_brand_fees = false;
+    expect((await loadBrandHeader(me, "b")).facts).toBeNull();
+  });
+
   it("says services and alerts could not be loaded", async () => {
     tables.contract_services_public = failed;
     tables.alerts = failed;

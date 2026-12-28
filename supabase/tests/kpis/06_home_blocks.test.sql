@@ -90,19 +90,22 @@ insert into public.brand_links (id, brand_id, kind, label, url)
 values (pg_temp.x(121), pg_temp.x(1), 'instagram', 'Main', 'https://example.test/i'), (pg_temp.x(122), pg_temp.x(1), 'google_ads', null, 'https://example.test/g'),
        (pg_temp.x(123), pg_temp.x(3), 'website', null, 'https://example.test/w');
 insert into public.brand_links (id, brand_id, kind, label, url, archived_at) values (pg_temp.x(124), pg_temp.x(1), 'drive_folder', 'Taken away', 'https://example.test/d', now());
--- 1 sells: one account read whole, one never read and without a cap. 2 brings leads. 4 is read, but 4 hours ago.
+-- 1 sells: one account read whole, one never read and without a cap, one at Google, one in dollars. 2 brings leads. 4 is read, but 4 hours ago.
 insert into public.ad_accounts (id, brand_id, platform, external_id, name, currency, connection_status, objective, daily_cap, last_synced_at, history_read_at)
 values (pg_temp.x(131), pg_temp.x(1), 'meta', '4231', 'L3 one', 'INR', 'connected', 'sales', 2500000, now(), now()),
        (pg_temp.x(132), pg_temp.x(1), 'meta', '4232', 'L3 two', 'INR', 'connected', 'sales', null, null, null),
        (pg_temp.x(133), pg_temp.x(2), 'meta', '4233', 'L3 three', 'INR', 'connected', 'leads', 100000, now(), now()),
-       (pg_temp.x(134), pg_temp.x(4), 'meta', '4234', 'L3 four', 'INR', 'connected', 'sales', 100000, now() - interval '4 hours', null);
+       (pg_temp.x(134), pg_temp.x(4), 'meta', '4234', 'L3 four', 'INR', 'connected', 'sales', 100000, now() - interval '4 hours', null),
+       (pg_temp.x(135), pg_temp.x(1), 'google', '4235', 'L3 five', 'INR', 'connected', 'sales', 300000, now(), now()),
+       (pg_temp.x(136), pg_temp.x(1), 'meta', '4236', 'L3 six', 'USD', 'connected', 'sales', 7, now(), now());
 insert into public.ad_spend_intraday (ad_account_id, captured_at, spend_today)
-select pg_temp.x(n), greatest(now() - interval '5 minutes', pg_temp.d(0)::timestamp at time zone 'Asia/Kolkata'), s from (values (131, 1800000), (133, 5000), (134, 77)) v(n, s);
+select pg_temp.x(n), greatest(now() - interval '5 minutes', pg_temp.d(0)::timestamp at time zone 'Asia/Kolkata'), s from (values (131, 1800000), (133, 5000), (134, 77), (135, 100000)) v(n, s);
 -- 7 whole days. The daily ratio is 1 on one day and 3.45 on the others: the average is 3.1, the sum over the sum 2.13.
 insert into public.ad_metrics_daily (ad_account_id, date, spend, revenue, leads, impressions, clicks)
 select pg_temp.x(131), pg_temp.d(-g), case when g = 1 then 700000 else 100000 end, case when g = 1 then 700000 else 345000 end, 0, 1, 1 from generate_series(1, 7) g
 union all select pg_temp.x(133), pg_temp.d(-g), 30000, 0, 2, 1, 1 from generate_series(1, 7) g
-union all select pg_temp.x(131), pg_temp.d(-8), 999999, 999999999, 0, 1, 1;
+union all select pg_temp.x(131), pg_temp.d(-8), 999999, 999999999, 0, 1, 1
+union all select pg_temp.x(135), pg_temp.d(-1), 100000, 900000, 0, 1, 1;
 insert into public.content_items (id, brand_id, format, title, planned_publish_at, status, owner_id)
 select pg_temp.x(140 + n), pg_temp.x(b), 'post', 'L3 post ' || n, (day + time '12:00') at time zone 'Asia/Kolkata', s::public.content_status, pg_temp.u('founder')
 from (values (1, 1, pg_temp.m(0), 'published'), (2, 1, pg_temp.m(1) - 1, 'idea'), (3, 1, pg_temp.m(0) + 3, 'cancelled'), (4, 1, pg_temp.m(1), 'approved'),
@@ -198,11 +201,13 @@ create function pg_temp.card(p text, n int, k text) returns text language sql as
 select is(pg_temp.val(pg_temp.u('founder'), $$ select string_agg((x ->> 'name') || ' ' || coalesce(x ->> 'health', 'not reviewed'), ', ' order by o) from jsonb_array_elements(public.home_brands_cards(50) -> 'rows') with ordinality r(x, o) $$),
   'L3 Beta red, L3 Epsilon amber, L3 Delta not reviewed, L3 Gamma not reviewed, L3 Our own not reviewed, L3 Alpha green', 'the worst health first; a call older than 8 days is not reviewed; not the brand that left');
 select is(pg_temp.card('dmh', 1, 'ads')::jsonb - 'spend_at',
-  '{"accounts": 2, "spend_today": 1800000, "not_read": 1, "cap": null, "no_cap": 1, "leads": null, "sales": {"accounts": 2, "counted": 1, "spend": 1300000, "revenue": 2770000, "roas": 2.13}}'::jsonb,
-  'ROAS is the revenue of 7 days over their spend, not the average of the days; the account that was not read is counted beside it, and no cap of a part is shown');
-select is(pg_temp.card('am', 2, 'ads')::jsonb - 'spend_at', '{"accounts": 1, "spend_today": 5000, "not_read": 0, "cap": 100000, "no_cap": 0, "sales": null, "leads": {"accounts": 1, "counted": 1, "spend": 210000, "leads": 14, "cost": 15000}}'::jsonb,
+  '{"accounts": 3, "other_currency": 1, "spend_today": 1900000, "not_read": 1, "cap": null, "no_cap": 1, "leads": null, "sales": [
+    {"platform": "meta", "accounts": 2, "counted": 1, "spend": 1300000, "revenue": 2770000, "roas": 2.13},
+    {"platform": "google", "accounts": 1, "counted": 1, "spend": 100000, "revenue": 900000, "roas": 9.00}]}'::jsonb,
+  'Meta and Google each have a ROAS of their own, only their spend is added up; ROAS is the revenue of 7 days over their spend, not the average of the days; the one in dollars is only counted; the account that was not read is counted beside it, and no cap of a part is shown');
+select is(pg_temp.card('am', 2, 'ads')::jsonb - 'spend_at', '{"accounts": 1, "other_currency": 0, "spend_today": 5000, "not_read": 0, "cap": 100000, "no_cap": 0, "sales": null, "leads": [{"platform": "meta", "accounts": 1, "counted": 1, "spend": 210000, "leads": 14, "cost": 15000}]}'::jsonb,
   'an account for leads has a cost per lead instead');
-select is(pg_temp.card('founder', 4, 'ads')::jsonb - 'spend_at', '{"accounts": 1, "spend_today": null, "not_read": 1, "cap": 100000, "no_cap": 0, "leads": null, "sales": {"accounts": 1, "counted": 0, "spend": null, "revenue": null, "roas": null}}'::jsonb,
+select is(pg_temp.card('founder', 4, 'ads')::jsonb - 'spend_at', '{"accounts": 1, "other_currency": 0, "spend_today": null, "not_read": 1, "cap": 100000, "no_cap": 0, "leads": null, "sales": [{"platform": "meta", "accounts": 1, "counted": 0, "spend": null, "revenue": null, "roas": null}]}'::jsonb,
   'an account that was not read for 3 hours has no number, never 0');
 select is(pg_temp.card('emp', 1, 'content') || ' ' || pg_temp.card('emp', 1, 'units') || ' ' || pg_temp.card('emp', 1, 'category'), '{"planned": 2, "published": 1} ["agency", "studio"] "Food"', 'posts of this month in India, without cancelled ones');
 select is(pg_temp.val(pg_temp.u('emp'), format($$ select string_agg(l ->> 'kind' || coalesce(' ' || (l ->> 'label'), ''), ', ' order by o) from jsonb_array_elements(public.home_brands_cards(9, array[%L]::uuid[]) -> 'rows' -> 0 -> 'links') with ordinality r(l, o) $$, pg_temp.x(1))),

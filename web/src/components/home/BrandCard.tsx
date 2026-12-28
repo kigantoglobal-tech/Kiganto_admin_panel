@@ -11,7 +11,26 @@ import { plural } from "./model";
 
 type Ads = NonNullable<BrandCardRow["ads"]>;
 
-/** What the ad accounts did, each part only as far as it was read (G-10): "of ₹25,000 cap", "ROAS 3.1×, last 7 days". */
+/** "Meta 3.10×, Google 2.40×": each platform by itself, because they count differently (docs/02 F12). */
+function byPlatform<P extends NonNullable<Ads["sales"] | Ads["leads"]>[number]>(
+  parts: readonly P[] | null,
+  text: (part: P) => string | null,
+  none: string,
+): string | null {
+  if (!parts?.some((part) => text(part) !== null)) return null;
+  return parts
+    .map((part) => {
+      const partly =
+        part.counted > 0 && part.counted < part.accounts
+          ? ` (${part.counted} of ${part.accounts} accounts)`
+          : "";
+      const word = text(part) ?? (part.counted === 0 ? "not read" : none);
+      return `${part.platform === "meta" ? "Meta" : "Google"} ${word}${partly}`;
+    })
+    .join(", ");
+}
+
+/** What the ad accounts did, each part only as far as it was read (G-10): "of ₹25,000 cap", "ROAS last 7 days: Meta 3.10×, Google 2.40×". */
 export function adsWords(ads: Ads): { spend: string | null; rest: string } {
   const parts: string[] = [];
   if (ads.cap !== null)
@@ -20,18 +39,20 @@ export function adsWords(ads: Ads): { spend: string | null; rest: string } {
     parts.push(`no cap on ${plural(ads.no_cap, "account")}`);
   if (ads.spend_today !== null && ads.not_read > 0)
     parts.push(`${plural(ads.not_read, "account")} not read`);
-  const partly = (part: { accounts: number; counted: number }) =>
-    part.counted < part.accounts
-      ? ` (${part.counted} of ${part.accounts} accounts)`
-      : "";
-  if (ads.sales && ads.sales.roas !== null)
-    parts.push(
-      `ROAS ${ads.sales.roas.toFixed(2)}×, last 7 days${partly(ads.sales)}`,
-    );
-  if (ads.leads && ads.leads.cost !== null)
-    parts.push(
-      `${formatRupeesCompact(ads.leads.cost)} a lead, last 7 days${partly(ads.leads)}`,
-    );
+  if (ads.other_currency > 0 && ads.accounts > 0)
+    parts.push(`${plural(ads.other_currency, "account")} in another currency`);
+  const roas = byPlatform(
+    ads.sales,
+    (part) => (part.roas === null ? null : `${part.roas.toFixed(2)}×`),
+    "no spend",
+  );
+  if (roas) parts.push(`ROAS last 7 days: ${roas}`);
+  const lead = byPlatform(
+    ads.leads,
+    (part) => (part.cost === null ? null : formatRupeesCompact(part.cost)),
+    "no leads",
+  );
+  if (lead) parts.push(`cost per lead last 7 days: ${lead}`);
   return {
     spend:
       ads.spend_today === null ? null : formatRupeesCompact(ads.spend_today),
@@ -125,7 +146,11 @@ export function BrandCard({
         <p className="text-muted-foreground text-[13px]">
           Ads today:{" "}
           {ads.spend === null ? (
-            "not read in the last 3 hours"
+            brand.ads?.accounts === 0 ? (
+              "not in rupees"
+            ) : (
+              "not read in the last 3 hours"
+            )
           ) : (
             <b className="text-foreground font-medium">{ads.spend}</b>
           )}

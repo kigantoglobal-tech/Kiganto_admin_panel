@@ -4,7 +4,13 @@ import { Card } from "@/components/data/Section";
 import { Table, Td, Th } from "@/components/data/Table";
 import { requireMe } from "@/lib/auth/require-me";
 import { cn } from "@/lib/utils";
-import { loadSection, type SectionAnswer, type TileNumbers } from "./data";
+import {
+  loadSection,
+  type ReadTiles,
+  readTogether,
+  type SectionAnswer,
+  type TileNumbers,
+} from "./data";
 import type { HomeContext, HomeLayout } from "./model";
 import { HomeSection, NotLoaded } from "./parts";
 import { Slot } from "./Slot";
@@ -107,13 +113,15 @@ const Nothing = ({ children }: { children: ReactNode }) => (
 export async function QuietSection({
   ctx,
   id,
+  read = loadSection,
 }: {
   ctx: HomeContext;
   id: SectionId;
+  read?: ReadTiles;
 }) {
   await requireMe();
   const words = sectionOf(id);
-  const answer = await loadSection(words.tiles);
+  const answer = await read(words.tiles);
   if (!answer)
     return (
       <QuietRow id={id} title={words.title}>
@@ -300,9 +308,15 @@ function unitNote(
 }
 
 /** The branches side by side, and what belongs to none of them. The Founder's and the Business Head's. */
-export async function BranchNumbers({ ctx }: { ctx: HomeContext }) {
+export async function BranchNumbers({
+  ctx,
+  read = loadSection,
+}: {
+  ctx: HomeContext;
+  read?: ReadTiles;
+}) {
   await requireMe();
-  const answer = await loadSection(UNIT_TILES.map(({ tile }) => tile));
+  const answer = await read(UNIT_TILES.map(({ tile }) => tile));
   if (!answer) return <NotLoaded what="The numbers of the branches" />;
   if (!answer.units) return null;
   const outside = UNIT_TILES.some(
@@ -335,9 +349,13 @@ const DEPARTMENT_TILES = [
 ] as const;
 
 /** What waits in each department. The Digital Marketing Head's and the Operations Head's. */
-export async function DepartmentNumbers() {
+export async function DepartmentNumbers({
+  read = loadSection,
+}: {
+  read?: ReadTiles;
+} = {}) {
   await requireMe();
-  const answer = await loadSection(DEPARTMENT_TILES.map(({ tile }) => tile));
+  const answer = await read(DEPARTMENT_TILES.map(({ tile }) => tile));
   if (!answer) return <NotLoaded what="The departments" />;
   if (!answer.departments?.length) return null;
   return (
@@ -365,7 +383,7 @@ export async function DepartmentNumbers() {
   );
 }
 
-/** Everything else of the role's home, each line loading on its own. */
+/** Everything else of the role's home. Its numbers are read together, 20 a call, and come in while the rest already stands. */
 export async function MoreForYou({
   ctx,
   layout,
@@ -379,6 +397,14 @@ export async function MoreForYou({
   const me = await requireMe();
   const oversees =
     me.role === "digital_marketing_head" || me.role === "operations_head";
+  const branches = layout === "leadership";
+  const departments = oversees && layout === "manager";
+  const sections = ROLE_SECTIONS[me.role].filter((id) => !DECIDES.has(id));
+  const read = readTogether([
+    ...(branches ? UNIT_TILES.map(({ tile }) => tile) : []),
+    ...(departments ? DEPARTMENT_TILES.map(({ tile }) => tile) : []),
+    ...sections.flatMap((id) => sectionOf(id).tiles),
+  ]);
   return (
     <HomeSection
       id="more"
@@ -386,25 +412,23 @@ export async function MoreForYou({
       description="Also counted for you. Every number opens its list."
       card={false}
     >
-      {layout === "leadership" ? (
+      {branches ? (
         <Slot>
-          <BranchNumbers ctx={ctx} />
+          <BranchNumbers ctx={ctx} read={read} />
         </Slot>
       ) : null}
-      {oversees && layout === "manager" ? (
+      {departments ? (
         <Slot>
-          <DepartmentNumbers />
+          <DepartmentNumbers read={read} />
         </Slot>
       ) : null}
       <Card tight className="gap-0 divide-y">
         {children}
-        {ROLE_SECTIONS[me.role]
-          .filter((id) => !DECIDES.has(id))
-          .map((id) => (
-            <Slot key={id} quiet>
-              <QuietSection ctx={ctx} id={id} />
-            </Slot>
-          ))}
+        {sections.map((id) => (
+          <Slot key={id} quiet>
+            <QuietSection ctx={ctx} id={id} read={read} />
+          </Slot>
+        ))}
       </Card>
     </HomeSection>
   );

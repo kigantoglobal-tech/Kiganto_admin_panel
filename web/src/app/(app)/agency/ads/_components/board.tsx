@@ -40,6 +40,7 @@ import {
   type Now,
   objectives,
   ofPlatform,
+  partNote,
   readNote,
   type Today,
   todayOf,
@@ -61,27 +62,48 @@ const MARK = { meta: "meta_ads_manager", google: "google_ads" } as const;
 /** Every platform the page can show: its name in the menu. */
 export const platformPage = (platform: Platform): string => PAGE[platform];
 
-/** A number of today, or why there is none. */
+/** A number of today, or why there is none. `text`: null is not known, "—" is that nothing came yet. */
 const shown = (today: Today, text: string | null) =>
   today.read === 0
-    ? { words: today.accounts === 0 ? "No accounts" : "Not read today" }
-    : text === null || text === "—"
-      ? { words: "None yet" }
-      : { value: text };
+    ? {
+        words:
+          today.accounts === 0
+            ? "No accounts"
+            : today.failed
+              ? "Could not be loaded"
+              : "Not read today",
+      }
+    : text === null
+      ? { words: today.failed ? "Could not be loaded" : "Not known" }
+      : text === "—"
+        ? { words: "None yet" }
+        : { value: text };
 
 export const resultsOf = (today: Today) =>
-  today.sums === null ? null : countText(today.sums.results);
-export const costOf = (today: Today) =>
-  today.sums === null
+  (today.sums?.results ?? null) === null
     ? null
-    : costText(costPer(today.sums.spend, today.sums.results));
+    : countText(today.sums!.results);
+/** Never over accounts with different objectives: their results are not the same thing. */
+export const costOf = (today: Today) =>
+  today.mixed
+    ? MIXED
+    : (today.sums?.results ?? null) === null || today.sums!.spend === null
+      ? null
+      : costText(costPer(today.sums!.spend, today.sums!.results));
+export const roasOf = (today: Today) =>
+  (today.sales?.revenue ?? null) === null ? null : roasText(roas(today.sales!));
+const MIXED = "Mixed";
+/** In a table, where there is no number. */
+export const gap = (today: Today) => (today.failed ? "Not loaded" : "—");
 
 function RoasFigure({ today, label }: { today: Today; label: string }) {
   return (
     <Figure
       {...(today.read > 0 && today.salesAccounts === 0
         ? { words: "No sales accounts" }
-        : shown(today, today.sales && roasText(roas(today.sales))))}
+        : today.read > 0 && today.sales === null && !today.failed
+          ? { words: "Not read today" }
+          : shown(today, roasOf(today)))}
       label={label}
     />
   );
@@ -130,6 +152,7 @@ export function TodayFigures({ rows }: { rows: readonly Now[] }) {
             key={`results ${name}`}
             {...shown(today, resultsOf(today))}
             label={`Results, ${name}`}
+            note={partNote(today)}
           />
         ))}
         {each.map(({ name, today }) => (
@@ -173,7 +196,10 @@ export function PlatformTiles({ rows }: { rows: readonly Now[] }) {
         const click =
           today.sums && costPer(today.sums.spend, today.sums.clicks);
         const result =
-          today.sums && costPer(today.sums.spend, today.sums.results);
+          today.sums && !today.mixed
+            ? costPer(today.sums.spend, today.sums.results)
+            : null;
+        const part = partNote(today);
         return (
           <li key={platform}>
             <Link
@@ -193,8 +219,11 @@ export function PlatformTiles({ rows }: { rows: readonly Now[] }) {
                     <>
                       {count(brands(mine), "brand")} ·{" "}
                       {today.spent === null
-                        ? "not read today"
+                        ? today.failed
+                          ? "could not be loaded"
+                          : "not read today"
                         : `${formatRupeesCompact(today.spent)} spent today`}
+                      {part ? ` · ${part}` : null}
                       {fix > 0 ? (
                         <>
                           {" "}
@@ -254,7 +283,13 @@ export function PlatformFigures({
         />
         <SpendFigure today={today} />
         <Figure {...shown(today, resultsOf(today))} label="Results today" />
-        <Figure {...shown(today, costOf(today))} label="Cost per result" />
+        <Figure
+          {...(today.mixed
+            ? { words: "Objectives differ" }
+            : shown(today, costOf(today)))}
+          label="Cost per result"
+          note={today.mixed ? "Not one cost for sales and other results" : null}
+        />
         <RoasFigure today={today} label="ROAS, sales accounts" />
         <Figure
           value={fix}
@@ -286,8 +321,17 @@ export function VerdictCell({ verdict: v }: { verdict: Verdict }) {
 export function SpendOfCap({ rows }: { rows: readonly Now[] }) {
   const today = todayOf(rows);
   if (today.spent === null)
-    return <>{today.accounts === 0 ? "Not in rupees" : "Not read today"}</>;
+    return (
+      <>
+        {today.accounts === 0
+          ? "Not in rupees"
+          : today.failed
+            ? "Could not be loaded"
+            : "Not read today"}
+      </>
+    );
   const spent = formatRupeesCompact(today.spent);
+  const part = partNote(today);
   if (!today.cap || today.cap.spent !== today.spent)
     return (
       <>
@@ -297,6 +341,7 @@ export function SpendOfCap({ rows }: { rows: readonly Now[] }) {
             ? `${count(today.noCap, "account")} without a cap`
             : "No cap set"}
         </span>
+        {part ? <span className={NOTE}>{part}</span> : null}
       </>
     );
   const pct = capPct(today.cap);
@@ -317,6 +362,7 @@ export function SpendOfCap({ rows }: { rows: readonly Now[] }) {
         }
         className="mt-1"
       />
+      {part ? <span className={NOTE}>{part}</span> : null}
     </>
   );
 }
@@ -334,7 +380,7 @@ function Lines({
       <span className="text-muted-foreground text-xs">
         {platform === "meta" ? "Meta" : "Google"}
       </span>{" "}
-      {text(today) ?? "—"}
+      {text(today) ?? gap(today)}
     </span>
   ));
 }
@@ -416,11 +462,23 @@ export function BrandsTable({
           const spent = (platform: Platform) => {
             const found = by.find((p) => p.platform === platform);
             if (!found) return "—";
-            return found.today.spent === null
-              ? found.today.accounts === 0
+            const { accounts, failed, read, spent } = found.today;
+            if (spent === null)
+              return accounts === 0
                 ? "Not in rupees"
-                : "Not read"
-              : formatRupeesCompact(found.today.spent);
+                : failed
+                  ? "Not loaded"
+                  : "Not read";
+            return (
+              <>
+                {formatRupeesCompact(spent)}
+                {read < accounts ? (
+                  <span className={NOTE}>
+                    {accounts - read} of {accounts} not read
+                  </span>
+                ) : null}
+              </>
+            );
           };
           return (
             <tr
@@ -460,10 +518,7 @@ export function BrandsTable({
                 />
               </Td>
               <Td num l="ROAS">
-                <Lines
-                  by={by}
-                  text={(today) => today.sales && roasText(roas(today.sales))}
-                />
+                <Lines by={by} text={roasOf} />
               </Td>
               <Td l="Status">
                 <VerdictCell verdict={verdict(brand.rows)} />

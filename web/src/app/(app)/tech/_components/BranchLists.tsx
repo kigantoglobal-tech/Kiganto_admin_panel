@@ -1,5 +1,6 @@
 import { Plus } from "lucide-react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import {
   istToday,
@@ -23,6 +24,7 @@ import { NAV_ICONS } from "@/components/layout/nav-icons";
 import { PageBar } from "@/components/layout/PageBar";
 import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
+import { isUuid } from "@/lib/deeplink";
 import {
   type AppRole,
   enumLabel,
@@ -41,6 +43,7 @@ import {
   loadReleases,
   loadRowRights,
   loadTechProjects,
+  otherBranch,
   type RecordFilters,
   type TechProjectRow,
 } from "../_lib/data";
@@ -388,6 +391,17 @@ export async function BranchLists({
   if (!projectsAccess(me.role))
     return <TechNoAccess title={place.name} lede={LEDE[unit]} />;
   const params = await searchParams;
+  const thread = one(params.thread);
+  const other = await otherBranch(unit, {
+    project: one(params.project) ?? null,
+    thread: thread && isUuid(thread) ? thread : null,
+  });
+  if (other) {
+    const query = new URLSearchParams();
+    for (const [name, value] of Object.entries(params))
+      for (const part of [value ?? []].flat()) query.append(name, part);
+    redirect(`${techPlace(other).href}?${query}`);
+  }
   const wanted = one(params.tab);
   const tab: Tab = isTab(wanted) ? wanted : "projects";
   const projects = readProjectFilters(params);

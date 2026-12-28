@@ -184,6 +184,21 @@ export async function moveHandoff(
   }
   const { id, to, notes_complete, decline_reason } = parsed.data;
   const supabase = await createClient();
+  if (to === "done") {
+    const { data: asked, error: lost } = await supabase
+      .from("handoffs")
+      .select("ad_creative_id")
+      .eq("id", id)
+      .maybeSingle();
+    if (lost) return { error: registerErrorMessage(lost, "handoff"), values };
+    // An ad is replaced by an ad: deliverReplacement hands it over and closes this.
+    if (asked?.ad_creative_id)
+      return {
+        error:
+          "This one asks for a new ad. Close it in Kiganto Studio with Replacement delivered, which hands the new ad over.",
+        values,
+      };
+  }
   const patch: {
     status: typeof to;
     notes_complete?: boolean;

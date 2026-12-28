@@ -41,8 +41,12 @@ export async function HomeFigures({ children }: { children?: ReactNode }) {
   const figures = await figuresOnce();
   if (!figures)
     return (
-      <div className="bg-card rounded-xl border p-4">
-        <NotLoaded what="Your numbers" />
+      <div className="flex flex-col gap-3">
+        <div className="bg-card rounded-xl border p-4">
+          <NotLoaded what="Your numbers" />
+        </div>
+        {/* Numbers of their own read. */}
+        {children ? <Figures label="In numbers">{children}</Figures> : null}
       </div>
     );
   return (

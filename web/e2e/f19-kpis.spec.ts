@@ -23,7 +23,7 @@ import {
 //   who fills what, its periods and records, and answers a remark that opens
 //   on that KPI of that person. HR is told that a KPI made of money is not
 //   shown. The Performance page (P5-L5): the Business Head sees the score of
-//   the member, the Team Lead the same table without a trace of one, the
+//   the member, the Team Lead the table without it or its rates, the
 //   member only their own KPIs. The Team Lead sets a target for their person, and adds a milestone
 //   to a project outside AI and Tech. Pages are checked with axe, and at
 //   375 px nothing scrolls sideways.
@@ -546,7 +546,7 @@ test.describe("F19 KPIs, targets and weights", () => {
     await expect(form(member, "Add a milestone")).toHaveCount(0);
   });
 
-  test("Performance: the Business Head sees the score of a person, the Team Lead the same table without a trace of it, the person neither", async ({
+  test("Performance: the Business Head sees the score of a person, the Team Lead the people without a trace of it, the person neither", async ({
     browser,
     request,
   }) => {
@@ -591,12 +591,14 @@ test.describe("F19 KPIs, targets and weights", () => {
     await expect(tileOf(head, "EMP-09")).toBeVisible();
     await expectFitsPhone(head, `/kpis?open=${MEMBER.person}`);
 
-    // 3. The Team Lead: the same rates, and nothing about a score in what the page sends.
+    // 3. The Team Lead: tasks, today's update and the review; no score, and none of the rates it is made of.
     await lead.goto("/kpis?sort=-score");
-    await expect(rowOf(lead)).toContainText("18 of 20");
-    await expect(rowOf(lead)).not.toContainText("84");
+    await expect(rowOf(lead)).toBeVisible();
+    await expect(rowOf(lead)).not.toContainText(/84|18 of 20|%/);
     await expect(
-      lead.getByRole("columnheader", { name: "Score", exact: true }),
+      lead.getByRole("columnheader", {
+        name: /^(Score|Task closure|On time|Daily updates|Quality)/,
+      }),
     ).toHaveCount(0);
     await expect(lead.getByText(/Average score|Below 75/)).toHaveCount(0);
 

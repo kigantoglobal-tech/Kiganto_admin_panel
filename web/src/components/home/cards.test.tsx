@@ -32,7 +32,7 @@ describe("a brand card", () => {
       screen.getByText("Works with Kiganto Agency, Kiganto Studio."),
     ).toBeInTheDocument();
     expect(container).toHaveTextContent(
-      "Ads today: ₹71,000 of ₹90,000 daily cap · ROAS 3.23×, last 7 days",
+      "Ads today: ₹71,000 of ₹90,000 daily cap · ROAS last 7 days: Meta 3.23×, Google 2.40×",
     );
     expect(container).toHaveTextContent(
       "Content this month: 15 of 24 published",
@@ -67,22 +67,62 @@ describe("a brand card", () => {
 
   it("says which accounts are not in a sum", () => {
     expect(adsWords(ads({ not_read: 1, cap: null, no_cap: 1 })).rest).toBe(
-      "no cap on 1 account · 1 account not read · ROAS 3.23×, last 7 days",
+      "no cap on 1 account · 1 account not read · ROAS last 7 days: Meta 3.23×, Google 2.40×",
     );
     expect(
       adsWords(
         ads({
           sales: null,
-          leads: {
-            accounts: 3,
-            counted: 2,
-            spend: 1,
-            leads: 1,
-            cost: 15_000,
-          },
+          leads: [
+            {
+              platform: "meta",
+              accounts: 3,
+              counted: 2,
+              spend: 1,
+              leads: 1,
+              cost: 15_000,
+            },
+          ],
         }),
       ).rest,
-    ).toBe("of ₹90,000 daily cap · ₹150 a lead, last 7 days (2 of 3 accounts)");
+    ).toBe(
+      "of ₹90,000 daily cap · cost per lead last 7 days: Meta ₹150 (2 of 3 accounts)",
+    );
+  });
+
+  it("says why one platform has no ratio beside the other's, and leaves another currency out", () => {
+    const part = { accounts: 1, spend: null, revenue: null, roas: null };
+    const sold = brand({}).ads!.sales!;
+    expect(
+      adsWords(
+        ads({
+          other_currency: 1,
+          sales: [sold[0], { ...part, platform: "google", counted: 0 }],
+        }),
+      ).rest,
+    ).toBe(
+      "of ₹90,000 daily cap · 1 account in another currency · ROAS last 7 days: Meta 3.23×, Google not read",
+    );
+    // Nothing known of either: no ratio at all.
+    expect(
+      adsWords(ads({ sales: [{ ...part, platform: "meta", counted: 0 }] }))
+        .rest,
+    ).toBe("of ₹90,000 daily cap");
+    const { container } = render(
+      <BrandCard
+        brand={{
+          ...brand({}),
+          ads: ads({
+            accounts: 0,
+            other_currency: 1,
+            spend_today: null,
+            cap: null,
+            sales: null,
+          }),
+        }}
+      />,
+    );
+    expect(container).toHaveTextContent("Ads today: not in rupees");
   });
 });
 

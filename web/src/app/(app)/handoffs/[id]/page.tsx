@@ -16,6 +16,7 @@ import {
   UUID,
 } from "@/app/(app)/decisions/_lib/registers";
 import {
+  adAsked,
   handoffLabel,
   handoffState,
   loadHandoff,
@@ -84,6 +85,14 @@ export default async function HandoffPage({
       "Asked",
       `${formatDateTime(row.created_at)} (${ageText(row.created_at)} ago)`,
     ],
+    ...(row.ad
+      ? ([
+          [
+            "Ad to replace",
+            row.ad.name ?? "Its name is not shared with you, or did not load",
+          ],
+        ] as [string, React.ReactNode][])
+      : []),
     ["Brand", brandText(row.brand_id, row.brand?.name ?? null)],
     ["Agreed date", <HandoffDue key="due" row={row} today={today} />],
     ["Next to act", state.nextOwner],
@@ -153,7 +162,7 @@ export default async function HandoffPage({
           </Link>
         }
         title={handoffLabel(row)}
-        lede={`Asked by ${row.requested_by?.name ?? "someone"}. Next to act: ${state.nextOwner}.`}
+        lede={`${row.ad ? `${adAsked(row.ad)}. ` : ""}Asked by ${row.requested_by?.name ?? "someone"}. Next to act: ${state.nextOwner}.`}
       >
         <div className="flex flex-wrap items-center gap-2">
           <StatusChip enumName="handoff_status" value={row.status} />
@@ -164,7 +173,21 @@ export default async function HandoffPage({
         className="gap-9 lg:gap-x-5"
         main={
           <Section id="handoff-move" title="Next step">
-            <HandoffMoveForm id={row.id} status={row.status} start={start} />
+            {row.ad && row.status === "accepted" ? (
+              // Closed only together with the new ad (deliverReplacement).
+              <p className="text-sm">
+                It is done when the new ad is handed over:{" "}
+                <Link
+                  href="/studio#studio-replacements"
+                  className="text-link underline underline-offset-4"
+                >
+                  open the replacement requests in Kiganto Studio
+                </Link>{" "}
+                and press Replacement delivered.
+              </p>
+            ) : (
+              <HandoffMoveForm id={row.id} status={row.status} start={start} />
+            )}
             {row.status === "accepted" && start ? (
               <HandoffTaskForm
                 id={row.id}

@@ -70,11 +70,15 @@ export default async function UpdatesPage({
   const me = await requireMe();
   const params = await searchParams;
   const today = istToday();
-  const [reports, required, times, mineToday] = await Promise.all([
+  // Only "My update" shows it; the view is not known yet, so it is left out where the address says another one.
+  const early =
+    ["team", "status"].includes(one(params.view) ?? "") || one(params.update)
+      ? null
+      : loadMyUpdate(today);
+  const [reports, required, times] = await Promise.all([
     hasReports(me.person.id),
     updateRequired(me.person.id),
     loadTimes(),
-    loadMyUpdate(today),
   ]);
   const views = updatesViews(me.role, reports);
   const asked = one(params.update);
@@ -107,8 +111,10 @@ export default async function UpdatesPage({
     );
   }
 
+  const mineToday =
+    view === "mine" ? await (early ?? loadMyUpdate(today)) : null;
   const sentToday =
-    mineToday.ok && Boolean(mineToday.value.update?.submitted_at);
+    mineToday?.ok === true && Boolean(mineToday.value.update?.submitted_at);
 
   return (
     <Page>
@@ -164,7 +170,7 @@ export default async function UpdatesPage({
         <UpdateDetailPanel id={updateId} />
       ) : null}
 
-      {view === "mine" ? (
+      {mineToday ? (
         <MineView
           me={{
             id: me.person.id,

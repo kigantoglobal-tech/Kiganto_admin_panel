@@ -7,6 +7,7 @@ import { ErrorState } from "@/components/data/ErrorState";
 import { FormCard } from "@/components/data/FormCard";
 import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { Card } from "@/components/data/Section";
+import { HeldForm } from "@/components/forms/HeldForm";
 import { keyId } from "@/components/threads/model";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { formatDate, formatDateTime, formatRupees } from "@/lib/format";
@@ -72,14 +73,24 @@ export async function BudgetTab({ brand }: { brand: Brand }) {
           )
         }
         side={
-          !mayEdit ? null : now ? (
-            <FormCard title={`Change the plan for ${month}`}>
-              <PlanForm key={now.id} brandId={brand.id} plan={now} />
-            </FormCard>
-          ) : (
-            <FormCard title="Add a plan">
-              <PlanForm brandId={brand.id} startMonth={thisMonth.slice(0, 7)} />
-            </FormCard>
+          !mayEdit ? null : (
+            <HeldForm
+              form={now?.id ?? "add"}
+              news={`There is a plan for ${month} now.`}
+            >
+              {now ? (
+                <FormCard title={`Change the plan for ${month}`}>
+                  <PlanForm key={now.id} brandId={brand.id} plan={now} />
+                </FormCard>
+              ) : (
+                <FormCard title="Add a plan">
+                  <PlanForm
+                    brandId={brand.id}
+                    startMonth={thisMonth.slice(0, 7)}
+                  />
+                </FormCard>
+              )}
+            </HeldForm>
           )
         }
       />

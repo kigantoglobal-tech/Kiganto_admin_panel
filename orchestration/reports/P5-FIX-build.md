@@ -1,0 +1,74 @@
+# P5-FIX build report: the findings of the two independent checks
+
+Branch `p5-fix`, from p5-design `fb0983dc`, 28 December 2026. Not committed. No dependency added, nothing remote. The findings: `P5-DESIGN-review-web.md` (M1-M4, 1-23) and `P5-DESIGN-review-db.md` (B1, M1, m1-m3; it stands on p5-design).
+
+I read the code behind every finding before changing it. **All of them were right**; none was refused. Three are done differently from the smallest fix named there: 5, 16 and database m1 (the reason stands with each).
+
+## 1. The check of the pages
+
+| # | State | What it does now |
+|---|---|---|
+| M1 | fixed | `home_brands_cards` (in its own file, same signature) gives `sales` and `leads` as a list, one entry for each platform. The card: "₹71,000 of ₹90,000 daily cap · ROAS last 7 days: Meta 3.23×, Google 2.40×". Only the spend is added up. One platform without a number says "not read" or "no spend" beside the other |
+| M2 | fixed | The brand page asks `brandFacts()`, the rule of the matrix. A fee on the contract counts, a draft or paused contract says so and has no fee, and a rest that belongs to no branch is said ("Its share of the fee is not recorded", "₹90,000 a month in all") |
+| M3 | fixed | "1 of 2 accounts not read today" under spend and cap, "1 of 2 not read" in the platform's column, the same on the tile. The strip on top names the accounts (three, then "and 2 more") |
+| M4 | fixed | "Replace the ad Soup reel" in the list of handoffs, on the handoff, in the title its task starts with, and on the page of that task. The name comes from `ad_replacements()`, for whoever reads the handoff. Without a name: "Replace an ad" |
+| 1 | fixed | Results and ROAS that could not be read say "Could not be loaded"; "None yet" only when it is known |
+| 2 | fixed | A failed read is kept apart from "Not read today". Without the 7 days a sales account is "Not known", not "On track" |
+| 3 | fixed | No cost per result over accounts with different objectives: "Objectives differ", "Mixed" in the table |
+| 4 | fixed | Not read, not loaded, not known and "Nothing spent yet today" are four answers; the accounts that were not read are named. "2.40××" (the sign twice) is gone too |
+| 5 | fixed | Posts a week are not known when the brand has no social account and no post in the 28 days. Not "no post ever": that would be one more read for the same answer |
+| 6 | fixed | "No data for this day" |
+| 7 | fixed | "Value: Not loaded", and no Approve button until the page was loaded again |
+| 8 | fixed | With M1: "1 account in another currency", not "not read"; "not in rupees" when there is no other |
+| 9 | fixed | Connections and Roles stay when the other numbers fail |
+| 10 | fixed | "The other scorecards could not be loaded." |
+| 11 | fixed | Only the late posts say that they failed; the ten days stay |
+| 12 | fixed | The read of all archived links is gone; brands that have left leave them out in their own query |
+| 13 | fixed | Alerts of a sub-page with a menu entry are left out in the query. Kiganto AI and Kiganto Tech share their addresses, so there up to 1,000 are read and then divided |
+| 14 | fixed | Badge, anchor, website and both library links are back |
+| 15 | **not changed**, as told | An old saved sales view without a layout opens as a table; `layout=board` still works. Nobody uses the panel yet |
+| 16 | fixed | A project of the other branch, or a remark on the other branch's page (`?thread=`), goes on to that page with the same query. The remark is more than the finding's fix: its text names the case, its fix did not cover it |
+| 17 | fixed | "Your daily update is in since 10:30 am. Open today's update", one quiet line |
+| 18 | fixed | Somebody of Studio gets no button, and the action refuses. The two at the top and the two heads ask in the name of Performance ads, as before |
+| 19 | fixed | A day in the past is refused |
+| 20 | fixed | No "Mark done" for an accepted request with an ad: a link to `/studio`. The action refuses it too |
+| 21 | fixed | See section 3 |
+| 22 | fixed | The page no longer waits for the number of joiners |
+| 23 | fixed | Today's update is read for "My update" only. The home asks one question of people who write no update, not three |
+
+**Speed**
+
+| Page | Before | Now |
+|---|---|---|
+| `/sales` | 1 `onboarding_checklist` a deal | 1 `onboarding_progress` for 100 deals |
+| `/tech`, `/ai` | 1 `tech_project_rights` a waiting proposal and a place | 1 `tech_projects_rights` |
+| `/agency/content` | 1 `can_edit_brand_work` a brand | 1 `can_edit_brands_work` |
+| Home, "More for you" | 9 to 15 `home_section` | 1 for each 20 numbers: 2 for the Digital Marketing Head. The function cuts a list at 20, so not one call for all |
+
+`20261228095000_53_lists_of_rights`: the three functions run as the caller and ask the function for one record, so they can say nothing else. At most 200 ids; more is an error, never a shorter answer.
+
+Not done, as nobody asked for it: the invoice list of a brand (read whole to show 3), `can_write_handoff` for each open request on `/studio`, `meeting_conflicts` on `/calendar`.
+
+## 2. The check of the database
+
+| # | State | What it does now |
+|---|---|---|
+| B1 | fixed | `performance_people()` gives the nine sums only where `private.reads_score_of()` is true, else null. The order stays by name. The page of everybody else has open and overdue tasks, today's update and the review, no rate column, figure or sort by one, and the line "How somebody does in their KPIs stands on their own scorecard: open a person to see it." For the three, a person whose score is closed to them has "Not shown to you" for the rates too |
+| M1 | fixed | Open and overdue are null unless `can_see_person_work()`: "— not visible to you", never 0 |
+| m1 | fixed | An email that came back still counts for 24 hours from when it went out. Its line on Sync runs keeps that time (start: sent, end: came back), so no new column |
+| m2 | fixed | "Targets and weights" says "These weights add up to 80, not 100 …" above the form. They are not spread by themselves: how much a KPI matters is the Founder's to say |
+| m3 | fixed | No pitch to one of our own brands, none before the first contract or the day the brand was added (the earlier one), none after today |
+
+**One way round that is left, for the user to know.** The KPIs EMP-01 to EMP-04 of an **employee** stand on that employee's scorecard, by week and by month, and their manager may open it. They are the same four facts by the same rules. For a month of exactly 30 days a manager who knows the formula can put the monthly figures together; otherwise it is an estimate. I left this as you described it ("where the KPIs of a person stand: their scorecard"). Closing it means taking these four from managers, which is a decision.
+
+Corrected: docs/02 F3, F9, F19; docs/04 §3 note 25 and the table of functions; docs/09 `/kpis`; training of HR and Team Lead.
+
+## 3. Forms with typed text (21)
+
+- **Covered before:** a live refresh waits while a form holds something (`components/live/busy.ts`). I found no gap there.
+- **Not covered:** the person's own save of another form reads the page again at once, and a form whose place then belongs to another one is gone. `components/forms/HeldForm.tsx` keeps such a form until it is sent or let go, says what is new, and uses the same watcher.
+- **Used** in the budget plan ("Add a plan", then "Change the plan"), the one the check found. I did not search every page for a second place like it.
+
+## 4. Tests
+
+DATABASE_AND_WEB

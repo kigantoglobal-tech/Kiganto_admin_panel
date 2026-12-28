@@ -44,12 +44,17 @@ export function entersAccounts(role: AppRole): boolean {
   return WRITERS.includes(role);
 }
 
-/** Who can ask Studio for a new ad: who files handoffs (public.can_write_handoff). */
-export function asksStudio(role: AppRole): boolean {
+/** Heads of more than one department ask in the name of Performance ads; the others in that of their own. */
+export const asksForAds = (role: AppRole): boolean =>
+  [...TOP_ROLES, "digital_marketing_head", "operations_head"].includes(role);
+
+/** Who can ask Studio for a new ad: who files handoffs (public.can_write_handoff), and not Studio itself. */
+export function asksStudio(role: AppRole, department?: string | null): boolean {
   return (
-    WRITERS.includes(role) ||
-    role === "operations_head" ||
-    role === "account_manager"
+    (WRITERS.includes(role) ||
+      role === "operations_head" ||
+      role === "account_manager") &&
+    (asksForAds(role) || department !== "studio")
   );
 }
 

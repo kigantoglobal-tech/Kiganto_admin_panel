@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Plus } from "lucide-react";
@@ -86,14 +87,21 @@ export default async function PeoplePage({
   const supabase = seesJoiners ? await createClient() : null;
   const joiners =
     supabase && tab === "joiners" ? await loadJoiners(supabase, today) : null;
-  const open =
-    supabase && tab !== "joiners"
-      ? await countJoiners(supabase, today)
-      : (joiners?.rows.length ?? null);
   const tabs = shown.map((t) =>
-    t.id === "joiners" && open !== null
-      ? { ...t, label: `${t.label} · ${open}` }
-      : t,
+    t.id !== "joiners"
+      ? t
+      : {
+          ...t,
+          label:
+            tab === "joiners" ? (
+              withCount(t.label, joiners?.rows.length ?? null)
+            ) : (
+              // The page does not wait for the number.
+              <Suspense fallback={t.label}>
+                <JoinersLabel label={t.label} today={today} />
+              </Suspense>
+            ),
+        },
   );
 
   return (
@@ -155,6 +163,21 @@ export default async function PeoplePage({
       ) : null}
     </Page>
   );
+}
+
+const withCount = (label: string, count: number | null) =>
+  count === null ? label : `${label} · ${count}`;
+
+/** "Joiners · 3": how many are on their way, for who may read the sheets. */
+async function JoinersLabel({
+  label,
+  today,
+}: {
+  label: string;
+  today: string;
+}) {
+  await requireMe();
+  return withCount(label, await countJoiners(await createClient(), today));
 }
 
 /** P1-T21's tab and side panel. */

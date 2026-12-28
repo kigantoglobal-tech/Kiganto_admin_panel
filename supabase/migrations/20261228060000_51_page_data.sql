@@ -87,7 +87,15 @@ begin
   if new.pitched_on > private.today() and (tg_op = 'INSERT' or new.pitched_on is distinct from old.pitched_on) then
     raise exception using errcode = '22023', detail = 'pitched_on', message = 'A pitch is logged on or after the day it was made.';
   end if;
+  -- The brand is there from the day it was added, or from its first contract when that is older.
+  if (tg_op = 'INSERT' or new.pitched_on is distinct from old.pitched_on)
+     and exists (select 1 from public.brands b where b.id = new.brand_id and new.pitched_on < least(b.client_since, work.local_date(b.created_at))) then
+    raise exception using errcode = '22023', detail = 'pitched_on', message = 'A pitch is not made before the brand came to us.';
+  end if;
   if tg_op = 'INSERT' then
+    if exists (select 1 from public.brands b where b.id = new.brand_id and b.kind = 'internal') then
+      raise exception using errcode = '22023', detail = 'brand_id', message = 'Our own brands are not pitched to.';
+    end if;
     if new.outcome <> 'waiting' or num_nonnulls(new.outcome_by, new.outcome_at) > 0 then
       raise exception using errcode = '42501', message = 'service_pitches: a new pitch waits for its answer';
     end if;
@@ -113,7 +121,7 @@ begin
   return new;
 end $$;
 comment on function private.guard_service_pitches() is
-  'P5 A1: a pitch starts waiting, for a service of a team that sells, not after today; brand, service and author are fixed; a cancelled one is closed; outcome_by and outcome_at are the database''s.';
+  'P5 A1: a pitch starts waiting, to a client brand, for a service of a team that sells, not after today and not before the brand came to us; brand, service and author are fixed; a cancelled one is closed; outcome_by and outcome_at are the database''s.';
 revoke all on function private.guard_service_pitches() from public, anon, authenticated;
 create trigger guard_service_pitches before insert or update on public.service_pitches
   for each row execute function private.guard_service_pitches();

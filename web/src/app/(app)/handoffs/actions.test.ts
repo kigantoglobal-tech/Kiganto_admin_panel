@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 const calls: unknown[][] = [];
 let made: { data: unknown; error: unknown };
+let asked: { ad_creative_id: string | null };
 vi.mock("@/lib/auth/require-me", () => ({ requireMe: async () => ({}) }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
@@ -12,6 +13,9 @@ vi.mock("@/lib/supabase/server", () => ({
       return made;
     },
     from: (table: string) => ({
+      select: () => ({
+        eq: () => ({ maybeSingle: async () => ({ data: asked, error: null }) }),
+      }),
       update: (row: unknown) => {
         calls.push([table, row]);
         return {
@@ -44,6 +48,7 @@ const send = (values: Record<string, string>) => {
 };
 beforeEach(() => {
   calls.length = 0;
+  asked = { ad_creative_id: null };
   made = { data: [{ task_id: H, created: true }], error: null };
 });
 
@@ -78,4 +83,19 @@ it("says when there is a task already, and asks for a due time", async () => {
   calls.length = 0;
   expect((await send({ due: "" })).fields).toHaveProperty("due");
   expect(calls).toEqual([]);
+});
+
+it("a request for a new ad is not marked done without the ad", async () => {
+  expect(await send({ to: "done", notes_complete: "on" })).toEqual({
+    saved: true,
+  });
+  expect(calls).toEqual([
+    ["handoffs", { status: "done", notes_complete: true }],
+  ]);
+  calls.length = 0;
+  asked = { ad_creative_id: H };
+  expect((await send({ to: "done" })).error).toMatch(/Replacement delivered/);
+  expect(calls).toEqual([]);
+  // Accepting and declining it stay here.
+  expect(await send({ assignee_id: "" })).toEqual({ saved: true });
 });

@@ -45,6 +45,7 @@ admin_panel/                          ← repository root (git init in P0-T02)
 │   ├── schema.json  kpis.json  alert_rules.json  notification_kinds.json   🔒
 │   └── schema.sql                    🔒 reference DDL copied into the first migration
 ├── templates/import/                 🔒 CSV headers + README (load order)
+├── templates/sheets/                 🔒 headings of connected Google Sheets + README (F28)
 ├── prototype/index.html              clickable prototype: the target for design and KPIs (never shipped)
 ├── orchestration/reports/            <task-id>-build.md and <task-id>-qa.md per round
 │
@@ -153,7 +154,7 @@ admin_panel/                          ← repository root (git init in P0-T02)
 | Path | Rules |
 |---|---|
 | `spec/` | The only place where tables, columns, enums, KPIs, alert rules and notification kinds are defined. Any schema change: (1) edit `spec/spec.py`, (2) run `python spec/spec.py`, (3) add a **new** migration that makes the same change, (4) `supabase test db` must pass `00_spec_columns`. A migration without the spec edit fails CI, and so does a spec edit without the migration. |
-| `docs/*.generated.md`, `web/src/app/(app)/kpis/_lib/kpi-inputs.generated.json`, `spec/*.json`, `spec/schema.sql`, `templates/import/`, `supabase/seed/reference.sql`, `supabase/tests/schema/` | Generated. Never edit by hand. CI regenerates them and fails on any diff (`git diff --exit-code`). |
+| `docs/*.generated.md`, `web/src/app/(app)/kpis/_lib/kpi-inputs.generated.json`, `spec/*.json`, `spec/schema.sql`, `templates/import/`, `templates/sheets/`, `spec/*.sql`, `supabase/seed/reference.sql`, `supabase/tests/schema/` | Generated. Never edit by hand. CI regenerates them and fails on any diff (`git diff --exit-code`). |
 | `docs/` (hand-written) | Builders read, never write. Only the architect agent edits them, and only when a task says so or an answer in QUESTIONS.md changes the design. Each such change gets a LOG.md entry. |
 | `supabase/migrations/` | Append-only. Never edit or delete a migration that has been merged. File names come from `supabase migration new <name>`. Each file is one concern, re-runnable on a fresh database (`supabase db reset`). There is **no `drop table`, `truncate` or `delete from`** on business tables. Destructive changes need an architect decision recorded in LOG.md. |
 | `supabase/migrations/*_rls_*` | Every new table gets `enable row level security` and explicit select, insert and update policies in the same task. There are no delete policies. Policies call the `can_see_*` helpers and never use `auth.jwt() -> 'user_metadata'`. |

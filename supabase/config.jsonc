@@ -551,6 +551,15 @@
     "sync-seo": {
       "verify_jwt": false
     },
+    // sync-sheets (P5 sheets) is called the same way, every minute, and by private.call_sheets for one sheet at once.
+    "sync-sheets": {
+      "verify_jwt": false
+    },
+    // sheets-webhook (P5 sheets) is called by Google, who has no panel sign-in. The token of the channel is checked in the
+    // database (public.sheet_touched); a call that is not Google's changes nothing.
+    "sheets-webhook": {
+      "verify_jwt": false
+    },
     // lead-intake (P2-T09) is called by the website's server and by Meta, who have no panel sign-in. Each
     // route checks its own signature over the body and refuses everything else.
     "lead-intake": {

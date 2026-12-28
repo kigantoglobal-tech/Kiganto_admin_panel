@@ -176,6 +176,7 @@ The website form and Meta lead ads (P2-T09, [docs/08](08-integrations.md#lead-in
    - name `kiganto_cron_secret`, secret: the same value as `CRON_SECRET` (step 6).
 2. The settings check compares the two through their digests and prints only "match" or "differs".
 3. Provider tokens go here too, later, each under a name that starts with `integ_` (docs/08, "How to connect a provider").
+4. **Google Sheets on staging:** follow docs/12 part 11, "Google Sheets, step by step", with a service account of its own (`kiganto-sheets-staging`) and a made-up sheet. Never share a real sheet with the staging address. It needs `kiganto_functions_url` and `kiganto_cron_secret` from above, and `LIVE_CALLS` = `1`.
 
 ### 8. Google off and no accounts yet
 

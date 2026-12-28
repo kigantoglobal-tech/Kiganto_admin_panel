@@ -64,6 +64,7 @@ export type NavIcon =
   | "RefreshCw"
   | "SearchCheck"
   | "Settings"
+  | "Sheet"
   | "ShieldCheck"
   | "SquareCheckBig"
   | "Star"
@@ -563,6 +564,14 @@ const NAV: readonly (LinkSpec | GroupSpec)[] = [
         label: "Integrations",
         href: "/admin/integrations",
         icon: "Plug",
+        roles: ADMIN_PAGES,
+      },
+      {
+        // Whoever a sheet acts for opens it from the message or the alert.
+        id: "google-sheets",
+        label: "Google Sheets",
+        href: "/admin/google-sheets",
+        icon: "Sheet",
         roles: ADMIN_PAGES,
       },
       {

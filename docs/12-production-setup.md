@@ -474,6 +474,7 @@ Prepare all of this before go-live day. Nothing goes out while `LIVE_CALLS` is n
    | Meta ads, Instagram and Facebook (Q-24) | Ads lead and IT    | Meta's app review                                                                                               |
    | Google Ads (Q-23)                       | Ads lead           | Google's Basic access, in a Google Cloud project of its own                                                     |
    | Search Console and Google Analytics     | IT and SEO lead    | each client adds the service account to its website                                                             |
+   | Google Sheets                           | Founder and IT     | nothing: see "Google Sheets, step by step" below                                                                |
    | YouTube, LinkedIn                       | Social lead and IT | LinkedIn's approval; its key ends after about 60 days                                                           |
    | Website form and Meta lead ads          | website developer  | docs/11, "Lead intake"                                                                                          |
    | WhatsApp for client reports (Q-27)      | Founder            | the number and Meta's approval of the message. **Costs money** for each message. Without it reports go by email |
@@ -481,6 +482,39 @@ Prepare all of this before go-live day. Nothing goes out while `LIVE_CALLS` is n
    None of these has to be ready on go-live day. What is not connected says so in the panel.
 
 4. **Sentry** (error monitoring) is in the plan, but the app does not send anything to it yet. Skip it; errors are in the logs of Supabase and the web host. TODO(user question): add it?
+
+### Google Sheets, step by step
+
+About 20 minutes, once. After that a new sheet takes two minutes. You need a Google account that may use Google Cloud, and somebody who can open Supabase.
+
+**A. Make the panel's own Google address (once)**
+
+1. Open [console.cloud.google.com](https://console.cloud.google.com) and choose the project `kiganto-os` at the top.
+2. In the search box at the top type **Google Sheets API**, open it, press **Enable**. Do the same for **Google Drive API**.
+3. Search for **Service accounts** and open it. **Create service account**. Name: `kiganto-sheets`. **Create and continue**, then **Done**. It needs no role.
+4. Click the new address in the list, then **Keys**, **Add key**, **Create new key**, **JSON**, **Create**. A file is downloaded. It is a key to your sheets: do not send it to anybody, not by email and not in a chat.
+   - If Google says that keys are switched off by a policy (`iam.disableServiceAccountKeyCreation`): companies that came to Google Cloud after 3 May 2024 start that way. The administrator of your Google organisation has to allow it for this project.
+5. Open the file with Notepad, select everything, copy it.
+6. Supabase, your project, **Integrations**, **Vault**, **Add new secret**. Name: `integ_google_sheets`. Secret: paste the whole text, from `{` to `}`. Save.
+7. Delete the downloaded file, and empty the recycle bin.
+8. In the panel: **Admin**, **Integrations**, **Google Sheets**, **Set up**. Leave the name as it is, `integ_google_sheets`. **Save**.
+
+It worked when **Admin**, **Google Sheets** shows an address that ends in `.iam.gserviceaccount.com`.
+
+**B. Connect a sheet (for each file)**
+
+1. In Google Sheets, name each tab like the CSV file without `.csv`, for example `client_issues`. The first row has the headings exactly as in the file. Order does not matter, and columns of your own may stand beside them. Which columns you may add for the daily work is in `templates/sheets/README.md`.
+2. **Share**, paste the address of the panel, choose **Editor**, take the tick off **Notify people**, **Share**. Under **General access** choose **Restricted**.
+3. Copy the address of the sheet from the browser. In the panel: **Admin**, **Google Sheets**, paste it, **Connect**. The tabs appear after a moment.
+4. For each tab: **Use this tab**, what the rows are, whose rights it has, **Check the first rows**.
+5. Read what the check says. Correct the sheet, **Choose again** if needed.
+6. The person whose rights it has presses **Take over**. From then on every change is taken.
+
+**In which order.** The same as in part 10: units and departments, people, brands, contracts, and so on. If you get it wrong nothing breaks: a row that names a brand which is not there yet says **Waiting**, and is saved when the brand comes.
+
+**Whose rights.** For most sheets the Founder or the Business Head. For `people_private` only HR; share that file with HR and the panel's address and with nobody else, or it is refused. For `people_costs` the same with the Founder, the Business Head, HR and Finance.
+
+**If a key was seen by somebody:** Google Cloud, the service account, **Keys**, delete it, make a new one, and replace the text in Vault under the same name. The sheets stay connected.
 
 It worked when: the last settings check of **Deploy production** says "function secrets for email are all set" and the same for push, and **Admin**, **Integrations** shows each connection you prepared as set up.
 

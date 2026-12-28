@@ -63,6 +63,15 @@ export const SOURCES: readonly Source[] = [
     vault: true,
   },
   {
+    // P5 sheets (Q-49): which sheets are read stands on /admin/google-sheets.
+    provider: "google_sheets",
+    reads:
+      "What the team writes in its connected sheets; the panel's changes go back",
+    accountLabel: "Service account address",
+    account: "address",
+    vault: true,
+  },
+  {
     provider: "youtube",
     reads: "Channel views and subscribers",
     accountLabel: "Google account",

@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { importsAccess } from "@/app/(app)/admin/imports/_lib/access";
 import { readsAudit } from "@/app/(app)/admin/audit/_lib/access";
+import { connectsSheets } from "@/app/(app)/admin/google-sheets/_lib/sheets";
 import { integrationsAccess } from "@/app/(app)/admin/integrations/_lib/integrations";
 import { peopleRolesAccess } from "@/app/(app)/admin/people-roles/_lib/model";
 import { roleProfilesAccess } from "@/app/(app)/admin/role-profiles/_lib/profile";
@@ -113,6 +114,7 @@ describe("who opens them", () => {
   const opens: Readonly<Record<string, (role: Role) => boolean>> = {
     "/admin/alert-rules": readsAdminConfig,
     "/admin/audit": readsAudit,
+    "/admin/google-sheets": connectsSheets,
     "/admin/imports": (role) => importsAccess(role) === "upload",
     "/admin/integrations": (role) => integrationsAccess(role) !== "none",
     "/admin/people-roles": (role) => peopleRolesAccess(role) !== "none",

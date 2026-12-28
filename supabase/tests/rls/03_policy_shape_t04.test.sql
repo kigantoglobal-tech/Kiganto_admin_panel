@@ -51,12 +51,12 @@ insert into t04_tables values
   ('push_subscriptions', 'collab'), ('alert_rules', 'collab'), ('alerts', 'collab'), ('alert_events', 'collab'),
   ('access_requests', 'collab'),
   ('attachments', 'platform'), ('integration_connections', 'platform'), ('sync_runs', 'platform'), ('imports', 'platform'),
-  ('settings', 'platform'), ('saved_views', 'platform'), ('audit_log', 'platform');
+  ('settings', 'platform'), ('sheet_files', 'platform'), ('sheet_tabs', 'platform'), ('sheet_rows', 'platform'), ('saved_views', 'platform'), ('audit_log', 'platform');
 
 select is(
   array(select module || ' ' || count(*) from t04_tables group by module order by module),
-  '{"agency 19","collab 12","insight 7","management 5","people 20","platform 7","studio 1","tech 4","work 15"}'::text[],
-  'the 82 P1-T04 tables, calendar_busy (P2-T08) and 7 of later tasks by module (02_policy_shape has the other 33 of the 123)');
+  '{"agency 19","collab 12","insight 7","management 5","people 20","platform 10","studio 1","tech 4","work 15"}'::text[],
+  'the 82 P1-T04 tables, calendar_busy (P2-T08) and 10 of later tasks by module (02_policy_shape has the other 33 of the 126)');
 
 -- =====================================================================================================
 -- Helpers
@@ -131,7 +131,7 @@ select results_eq(
                           where p.schemaname = 'public' and p.tablename = t.t), '')
      from t04_tables t order by 1 $$,
   $$ select t, 'INSERT,SELECT,UPDATE' from t04_tables order by 1 $$,
-  'each of the 90 tables has exactly one select, one insert and one update policy (270 policies)');
+  'each of the 93 tables has exactly one select, one insert and one update policy (279 policies)');
 select is_empty(
   $$ select p.tablename || '.' || p.policyname from pg_policies p join t04_tables t on t.t = p.tablename
      where p.schemaname = 'public' and (p.roles <> '{authenticated}'::name[] or p.permissive <> 'PERMISSIVE') $$,
@@ -150,10 +150,10 @@ select is_empty(
   'every public table has RLS on and a SELECT policy (no exceptions)');
 select is(
   (select count(*)::int from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')),
-  123, 'public has 123 tables (33 in 02_policy_shape, 90 here)');
+  126, 'public has 126 tables (33 in 02_policy_shape, 93 here)');
 select is(
-  (select count(*)::int from pg_policies where schemaname = 'public'), 369,
-  'public has 369 policies: 3 per table (99 in 02_policy_shape, 270 here)');
+  (select count(*)::int from pg_policies where schemaname = 'public'), 378,
+  'public has 378 policies: 3 per table (99 in 02_policy_shape, 279 here)');
 select is_empty(
   $$ with p as (
        select p.tablename || '.' || p.policyname as name,
@@ -342,8 +342,9 @@ select is(
         'people.auth_user_id', 'people_costs.monthly_cost', 'people_private.date_of_birth',
         'people_private.documents_due_on', 'people_private.emergency_contact', 'people_private.personal_email',
         'people_private.personal_phone', 'performance_reviews.kpi_snapshot', 'projects.value', 'proposals.below_billing_rule', 'proposals.monthly_value',
-        'proposals.value', 'sync_runs.resume', 'sync_runs.secret_ref', 'work_sheets.google_file_id', 'work_sheets.url'],
-  'hidden columns: exactly these 46 are not selectable by authenticated (what an audit entry held by P5-T01, projects.value added by P1-T14 round 2, kpi_measurements.source_record_ids by P4-T01, sync_runs by P3-T01 round 2, the hiring texts by P4-T07, performance_reviews.kpi_snapshot by P4-T05, the hash of an imported file by P5 go-live)');
+        'proposals.value', 'sheet_files.channel_id', 'sheet_files.shared', 'sheet_rows.cells', 'sheet_rows.owed', 'sheet_rows.panel', 'sheet_rows.row_key', 'sheet_rows.seen',
+        'sheet_rows.seen_hash', 'sheet_tabs.content_hash', 'sync_runs.resume', 'sync_runs.secret_ref', 'work_sheets.google_file_id', 'work_sheets.url'],
+  'hidden columns: exactly these 55 are not selectable by authenticated (what an audit entry held by P5-T01, projects.value added by P1-T14 round 2, kpi_measurements.source_record_ids by P4-T01, sync_runs by P3-T01 round 2, the hiring texts by P4-T07, performance_reviews.kpi_snapshot by P4-T05, the hash of an imported file by P5 go-live, the cells and ids of connected sheets by P5 sheets)');
 select is_empty(
   $$ select c.relname || '.' || a.attname
      from pg_attribute a join pg_class c on c.oid = a.attrelid
@@ -415,8 +416,8 @@ select is_empty(
   'none of the Portal Admin''s audit tables has a hidden or personal-data column');
 select is(
   array(select s.table_name || '.' || s.column_name from audit.secret_columns() s order by 1),
-  '{candidates.name,candidates.source,imports.file_sha256,integration_connections.secret_ref,joiner_setups.draft,people.auth_user_id,people_private.documents_complete,people_private.documents_due_on,performance_reviews.correction_reason,performance_reviews.goals,performance_reviews.improvements,performance_reviews.kpi_snapshot,performance_reviews.person_comment,performance_reviews.score,performance_reviews.strengths,push_subscriptions.auth,push_subscriptions.p256dh}'::text[],
-  'audit.secret_columns: the P1-T05 four plus imports.file_sha256 (P5 go-live), people.auth_user_id, people_private.documents_complete (P5-T01) and documents_due_on, candidates.name and candidates.source (P4-T07, Q-30), and what a performance review says (P4-T05)');
+  '{candidates.name,candidates.source,imports.file_sha256,integration_connections.secret_ref,joiner_setups.draft,people.auth_user_id,people_private.documents_complete,people_private.documents_due_on,performance_reviews.correction_reason,performance_reviews.goals,performance_reviews.improvements,performance_reviews.kpi_snapshot,performance_reviews.person_comment,performance_reviews.score,performance_reviews.strengths,push_subscriptions.auth,push_subscriptions.p256dh,sheet_files.channel_id,sheet_files.shared,sheet_tabs.content_hash}'::text[],
+  'audit.secret_columns: the P1-T05 four plus imports.file_sha256 (P5 go-live), people.auth_user_id, people_private.documents_complete (P5-T01) and documents_due_on, candidates.name and candidates.source (P4-T07, Q-30), what a performance review says (P4-T05), and who a connected sheet is shared with (P5 sheets)');
 -- Every hidden column of an audited table is masked in the trail (pii comment or secret_columns), or is
 -- on this allowlist of hidden columns the Founder (the one reader of every audit row) may read on the
 -- table. A new hidden column fails this test until it is masked or allowlisted after review.

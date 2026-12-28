@@ -60,6 +60,7 @@ export function EntryItem({
       </p>
       <p className="text-muted-foreground break-words">
         {formatDateTime(entry.at, { now })}
+        {entry.source ? ` · in the ${entry.source}` : ""}
         {typeof entry.ip === "string"
           ? ` · from the address ${entry.ip.replace(/\/(32|128)$/, "")}`
           : ""}

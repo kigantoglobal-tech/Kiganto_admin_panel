@@ -785,16 +785,18 @@
   "code": "work_sheet_sync_failed",
   "module": "People",
   "name": "Google Sheet cannot be read",
-  "condition": "Reading a person's Google Sheet failed 3 times in a row (moved, unshared or header row changed).",
+  "condition": "A connected Google Sheet failed 3 times in a row (unshared, deleted, the key withdrawn), or one of its tabs stopped (heading gone, the person left or has another role).",
   "first_to": "Portal Admin",
-  "escalation": "HR",
+  "escalation": "Business Head",
   "severity": "medium",
-  "schedule": "Every 15 min",
-  "clears_when": "Next good read.",
+  "schedule": "Every 15 min, and at once when it happens",
+  "clears_when": "Next good read, or the sheet is taken off.",
   "inputs": [
-   "work_sheets.status",
-   "work_sheets.last_sync_error",
-   "work_sheets.last_synced_at"
+   "sheet_files.status",
+   "sheet_files.fails",
+   "sheet_files.error",
+   "sheet_tabs.status",
+   "sheet_tabs.stopped_for"
   ],
   "params": {
    "runs": 3
@@ -804,16 +806,17 @@
   "code": "work_sheet_rows_invalid",
   "module": "People",
   "name": "Rows in a Google Sheet could not be read",
-  "condition": "At the last read, rows failed checks: a required cell is empty or a value has the wrong type.",
-  "first_to": "The person",
+  "condition": "Rows of a connected Google Sheet are refused or wait for more than 15 minutes: a value is wrong, or what they refer to is not there.",
+  "first_to": "The person the sheet acts for",
   "escalation": "Their manager after 1 working day",
   "severity": "low",
   "schedule": "Every 15 min",
-  "clears_when": "All rows pass.",
+  "clears_when": "All rows are saved.",
   "inputs": [
-   "work_sheets.rows_invalid",
-   "work_sheet_rows.status",
-   "work_sheet_rows.errors"
+   "sheet_rows.status",
+   "sheet_rows.since",
+   "sheet_rows.message",
+   "sheet_tabs.person_id"
   ],
   "params": {
    "working_days": 1

@@ -143,6 +143,9 @@ E("setup_request_kind", "department_lead unit_head scope_grant brand_account_man
   "Reach beyond the role asked for in the New joiner panel; each goes to its approver.")
 E("sheet_setup_by", "hr joiner none", "Who makes a person's Google Sheet: HR on Create, the joiner at first sign-in, or nobody. Unused since 2026-12-24 (P1-T25, panel only: daily work is entered in the panel); kept so the feature can come back.")
 E("work_sheet_status", "pending created linked sync_error archived")
+E("sheet_file_status", "looking connected failed off", "A connected Google Sheets file (Q-49): being looked at, read live, cannot be opened, taken off")
+E("sheet_tab_status", "found checking ready first live stopped off", "One tab of it: found in the file, its first rows are being checked, waiting for a person to press Take over, first take-over running (quiet), read live, stopped with a reason, not used")
+E("sheet_row_status", "saved incomplete waiting refused gone", "One row of it: saved, a required cell is still empty, refers to something that is not there yet, refused with a reason, no longer in the sheet (the record stays)")
 E("sheet_column_type", "text number money date yes_no list")
 
 # --------------------------------------------------------------------------------------
@@ -1814,6 +1817,63 @@ applied_at: timestamptz @sys -- Applied
 file_sha256: text @sys -- SHA-256 of the checked file (apply must send the same file)
 """, when="When migrating sheets", rls="Uploader, Portal Admin, Founder.")
 
+T("sheet_files", "Platform", "Google Sheets files that are connected live (Q-49, F28). One row per file, whatever number of tabs it has. The panel stays the source of truth.", """
+file_id: text req uniq @sys -- Google's id of the file, from its link
+title: text @sys -- Its name in Google Drive
+status: enum:sheet_file_status req def:'looking' @sys -- Lifecycle
+connected_by: uuid req fk:people @sys -- Who pasted the link
+error: text @sys -- Why it cannot be read, a short code (never a provider's text)
+fails: int req def:0 @sys -- Failed reads in a row
+last_ok_at: timestamptz @sys -- Last good look
+last_change_at: timestamptz @sys -- Last look that found something new; it is looked at more often for a while after
+next_look_at: timestamptz req def:now() @sys -- When it is read again at the latest
+touched_at: timestamptz @sys -- When Google last said that it changed
+busy_until: timestamptz @sys -- A run is reading it, until then at the latest
+prepare: text[] @sys -- Kinds whose tabs are still to be made in it
+shared: jsonb @sys -- Who can open it in Google: {people: [{email, role}], domain: role, anyone: role}; empty when Google does not say. Nobody signed in reads it
+channel_id: uuid @sys -- Google's notice channel for it
+channel_until: timestamptz @sys -- When that channel ends; a new one is made before
+""", when="When a sheet is connected; then live", rls="Founder, Business Head, Portal Admin; the person a tab acts for. Written by the system only.")
+
+T("sheet_tabs", "Platform", "One tab of a connected Google Sheets file: one kind of record, with the columns of its import template (Q-49). It acts for one person and may write no more than that person.", """
+file_id: uuid req fk:sheet_files @sys -- File
+gid: bigint req @sys -- Google's number of the tab; it stays when the tab is renamed or moved
+title: text req @sys -- Its name
+kind: text @founder/bh/admin -- What its rows are: a kind of private.sheet_kinds()
+department_id: uuid fk:departments @founder/bh/admin -- Team; used when a new row leaves department_code empty
+person_id: uuid fk:people @founder/bh/admin -- Whose rights it has
+person_role: enum:app_role @sys -- Their role when they pressed Take over; another role stops the tab
+status: enum:sheet_tab_status req def:'found' @sys -- Lifecycle
+stopped_for: text @sys -- Why it stopped, in plain words
+header: text[] @sys -- Its first row as last read
+notes: jsonb @sys -- What was recognised in the header: {used, unused, missing, problem}
+preview: jsonb @sys -- The first rows as checked before the take-over: {rows, ok, problems}
+rows_total: int req def:0 @sys -- Rows with something in them at the last read
+content_hash: text @sys -- SHA-256 of the last content read; the same content is not looked at again. Nobody signed in reads it
+started_at: timestamptz @sys -- When Take over was pressed
+tried_at: timestamptz @sys -- When the waiting and refused rows were last tried
+saved_at: timestamptz @sys -- Last time a row of it was saved
+laid_out: boolean req def:false @sys -- The state and id columns are in the sheet
+""", when="When a sheet is connected; then live", rls="Founder, Business Head, Portal Admin; the person it acts for. Written by the system only.")
+
+T("sheet_rows", "Platform", "Each row of a connected tab and the record it stands for (Q-49). A hidden id column in the sheet keeps a row and its record together when rows are sorted or moved.", """
+tab_id: uuid req fk:sheet_tabs @sys -- Tab
+row_key: text req @sys -- The id in the hidden column. Nobody signed in reads it
+row_no: int @sys -- Row number at the last read
+record_id: uuid @sys -- The record
+status: enum:sheet_row_status req def:'incomplete' @sys -- Lifecycle
+message: text @sys -- What is wrong, or what was kept, in plain words; the same as in the sheet
+since: timestamptz @sys -- When it was first refused or began to wait
+saved_at: timestamptz @sys -- Last saved
+cells: jsonb @sys -- The cells as sheet and panel last agreed, by heading. Nobody signed in reads it
+seen: jsonb @sys -- The cells as last read. Nobody signed in reads it
+seen_hash: text @sys -- Hash of the row as last read. Nobody signed in reads it
+panel: jsonb @sys -- The record's values as they last agreed, by column. Nobody signed in reads it
+panel_at: timestamptz @sys -- Up to when the panel's own changes were compared
+owed: jsonb @sys -- Cells still to be written into the sheet: {heading: {v: text, panel: changed there}}. Nobody signed in reads it
+gone_at: timestamptz @sys -- When the row was no longer in the sheet; the record stays (G-02)
+""", when="Live", rls="As the tab, without the cells. Written by the system only.")
+
 T("settings", "Platform", "Company settings: thresholds, cut-offs, billing rules, report time.", """
 key: text pk @sys -- e.g. daily_update_cutoff
 value: jsonb req @founder/bh/admin -- Value
@@ -1840,6 +1900,7 @@ record_id: uuid @sys -- Record
 before: jsonb @sys -- Before (restricted fields masked)
 after: jsonb @sys -- After (restricted fields masked)
 ip: inet @sys -- Address
+source: text @sys -- Where it was changed when not in the panel: the Google Sheet and its tab (Q-49)
 """, bare=True, when="Automatic (triggers)", rls="Founder and Portal Admin. Nobody can update or delete.")
 
 # --------------------------------------------------------------------------------------
@@ -1903,6 +1964,8 @@ UNIQUES = {
     "work_sheets": [("where status <> 'archived'", "person_id")],
     "work_sheet_columns": [("unique", "work_sheet_id col_key")],
     "work_sheet_rows": [("unique", "work_sheet_id row_key")],
+    "sheet_tabs": [("unique", "file_id gid")],
+    "sheet_rows": [("unique", "tab_id row_key")],
 }
 
 # --------------------------------------------------------------------------------------
@@ -2256,8 +2319,8 @@ A("setup_incomplete","People","Get-started steps not done","Required get-started
 A("setup_request_pending","People","Setup approval waiting","A setup request from the New joiner panel pending more than 1 working day.","Approver","Business Head","medium","Hourly","Approved or declined.","setup_requests.status setup_requests.created_at setup_requests.approver_id",{"working_days":1})
 A("joiner_setup_stale","People","Joiner sheet still a draft","A joiner sheet is still a draft 2 working days before its joining date.","HR","Business Head","medium","Daily 10:00","Created or cancelled.","joiner_setups.status joiner_setups.joining_on",{"working_days":2})
 A("work_sheet_not_made","People","Google Sheet not made yet","The person was asked to make their Google Sheet and has not, 1 working day after first sign-in.","The person","HR","low","Daily 10:00","Sheet made, or HR sets it to none.","work_sheets.status work_sheets.setup_by people.first_sign_in_at",{"working_days":1})
-A("work_sheet_sync_failed","People","Google Sheet cannot be read","Reading a person's Google Sheet failed 3 times in a row (moved, unshared or header row changed).","Portal Admin","HR","medium","Every 15 min","Next good read.","work_sheets.status work_sheets.last_sync_error work_sheets.last_synced_at",{"runs":3})
-A("work_sheet_rows_invalid","People","Rows in a Google Sheet could not be read","At the last read, rows failed checks: a required cell is empty or a value has the wrong type.","The person","Their manager after 1 working day","low","Every 15 min","All rows pass.","work_sheets.rows_invalid work_sheet_rows.status work_sheet_rows.errors",{"working_days":1})
+A("work_sheet_sync_failed","People","Google Sheet cannot be read","A connected Google Sheet failed 3 times in a row (unshared, deleted, the key withdrawn), or one of its tabs stopped (heading gone, the person left or has another role).","Portal Admin","Business Head","medium","Every 15 min, and at once when it happens","Next good read, or the sheet is taken off.","sheet_files.status sheet_files.fails sheet_files.error sheet_tabs.status sheet_tabs.stopped_for",{"runs":3})
+A("work_sheet_rows_invalid","People","Rows in a Google Sheet could not be read","Rows of a connected Google Sheet are refused or wait for more than 15 minutes: a value is wrong, or what they refer to is not there.","The person the sheet acts for","Their manager after 1 working day","low","Every 15 min","All rows are saved.","sheet_rows.status sheet_rows.since sheet_rows.message sheet_tabs.person_id",{"working_days":1})
 A("capacity_overload","People","Person overloaded","Open effort points above 120% of capacity for 2 weeks.","Team Lead","Operations Head; feeds hiring requests.","low","Monday 09:00","Back under 120%.","tasks.effort tasks.status people.capacity_points_per_week",{"pct":120})
 
 # --------------------------------------------------------------------------------------
@@ -2552,6 +2615,67 @@ def loader_name(b):
         return name
     return name[:-1] + f"; {note})" if name.endswith(")") else f"{name} ({note})"
 
+# Google Sheets, live (Q-49): what a tab may have beside the columns of its import template, so that the daily work can be
+# done in the sheet. Every one is optional, and every one is a column of the table (or shown: filled by the panel).
+SHEET_EXTRAS = {
+    "opportunities": "stage next_action next_action_due_on follow_up_on lost_reason",
+    "calls": "status held_at decisions next_action next_follow_up_at",
+    "proposals": "status sent_at",
+    "projects": "status health health_reason",
+    "milestones": "status",
+    "tasks": "status deliverable_url blocked_reason blocked_needed_from cancelled_reason",
+    "seo_keywords": "current_position",
+    "studio_items": "stage delivered_on asset_url",
+    "requisitions": "status",
+    "client_issues": "status responded_at resolved_at",
+    "content_items": "status asset_url published_at published_url",
+}
+SHEET_SHOWN = {"opportunities": "code", "projects": "code", "tasks": "key"}
+# Kinds that only a sheet has: as a file they would be somebody else's update.
+SHEET_ONLY = {
+    "daily_updates": "person_work_email work_date completed in_progress pending blocker no_blocker next_step",
+    "blockers": "task_key project_code brand_slug impact needed_from_work_email required_by severity owner_work_email next_action review_on status",
+}
+SHEET_PRIVATE = {"people_private": "hr", "people_costs": "founder business_head hr finance"}
+
+def sheet_kinds(order):
+    tmap = {t["name"]: t for t in TABLES}
+    out = []
+    names = order + [t["name"] for t in TABLES if csv_header(t) and t["name"] not in order] + list(SHEET_ONLY)
+    for i, n in enumerate(names, 1):
+        cols = {c["name"] for c in tmap[n]["columns"]}
+        for x in (SHEET_EXTRAS.get(n, "") + " " + SHEET_SHOWN.get(n, "")).split():
+            assert x in cols, (n, x)
+        out.append({"kind": n, "position": i, "columns": SHEET_ONLY[n].split() if n in SHEET_ONLY else csv_header(tmap[n]),
+                    "extras": SHEET_EXTRAS.get(n, "").split(), "shown": SHEET_SHOWN.get(n, "").split(),
+                    "private_to": SHEET_PRIVATE.get(n, "").split()})
+    return out
+
+def write_sheets(order):
+    kinds = sheet_kinds(order)
+    with open(os.path.join(ROOT, "spec/sheet_kinds.json"), "w", encoding="utf8", newline="\n") as f:
+        f.write("[\n" + ",\n".join(json.dumps(k) for k in kinds) + "\n]\n")
+    arr = lambda xs: "'{" + ",".join(xs) + "}'"
+    with open(os.path.join(ROOT, "spec/sheet_kinds.sql"), "w", encoding="utf8", newline="\n") as f:
+        f.write("-- BEGIN spec/sheet_kinds.sql (generated by spec/spec.py)\n" +
+                ",\n".join(f"    ('{k['kind']}', {k['position']}, {arr(k['columns'])}, {arr(k['extras'])}, {arr(k['shown'])}, {arr(k['private_to'])})" for k in kinds) +
+                "\n-- END spec/sheet_kinds.sql\n")
+    d = os.path.join(ROOT, "templates/sheets"); os.makedirs(d, exist_ok=True)
+    for fn in os.listdir(d):
+        if fn.endswith(".csv"): os.remove(os.path.join(d, fn))
+    L = ["# Google Sheets that are read live\n\nGenerated by `spec/spec.py`. One tab for each kind, named like the file. The first row has the columns of `templates/import/` exactly; ",
+         "the columns under \"You may add\" are optional and let the daily work be done in the sheet. The columns under \"Filled by the panel\" show a number that the panel gives. ",
+         "How to connect and fill a sheet: `docs/training/google-sheets.md`. Set-up in Google: `docs/11`, `docs/12`.\n\n",
+         "Only the kinds with an addition are listed; every other kind has the columns of its import template and nothing else.\n\n",
+         "| Tab | Columns | You may add | Filled by the panel |\n|---|---|---|---|\n"]
+    for k in kinds:
+        with open(os.path.join(d, f"{k['kind']}.csv"), "w", encoding="utf8", newline="") as f:
+            csv.writer(f).writerow(k["columns"] + k["extras"] + k["shown"])
+        if k["extras"] or k["shown"] or k["kind"] in SHEET_ONLY:
+            L.append(f"| `{k['kind']}` | {', '.join(k['columns']) if k['kind'] in SHEET_ONLY else 'as `templates/import/' + k['kind'] + '.csv`'} | {', '.join(k['extras']) or 'none'} | {', '.join(k['shown']) or 'none'} |\n")
+    with open(os.path.join(d, "README.md"), "w", encoding="utf8", newline="\n") as f:
+        f.write("".join(L))
+
 def write_templates():
     d = os.path.join(ROOT, "templates/import"); os.makedirs(d, exist_ok=True)
     for fn in os.listdir(d):
@@ -2570,6 +2694,7 @@ def write_templates():
         fillers = sorted({b for c in t["columns"] if c["imp"] for b in c["by"] if b in ROLE_CODES})
         rows.append((order.index(t["name"]) if t["name"] in order else 99, t, h, fillers))
     rows.sort(key=lambda r: r[0])
+    write_sheets(order)
     L = ["# CSV import templates\n\nGenerated by `spec/spec.py`. One file per sheet, header row only. Load them in the order below (later sheets refer to earlier ones) from **Admin, Imports** in the panel. One exception to the order: `brand_members.csv` (14) comes before contracts (16, 17), so at go-live the Business Head loads it; the Digital Marketing Head, the Operations Head and the Team Lead can add people to a brand only once it has a contract with a service of their unit or department. Each file is validated row by row before anything is written; nothing is applied until every row passes.\n\n",
          "**Formats.** Dates `YYYY-MM-DD`. Times `YYYY-MM-DD HH:MM` in IST. Money columns end in `_inr` and take rupees (`35000` or `35000.50`); the importer stores paise and refuses a money column without `_inr`. Yes/no columns take `true` or `false`. Lists (e.g. `services_interested`) are separated by `;`. Columns ending in `_email`, `_slug`, `_code` or `_key` refer to another sheet by that value (a person by work email, a brand by slug, a service by code); so do `contract_number`, `invoice_number` and `sow_contract_number` (the SOW of the contract with that number). Save as **CSV UTF-8**; semicolons or tabs between the columns are taken too, an Excel workbook is not. Set phone numbers, UTRs and dates to text before typing: a number the spreadsheet cut to `9.19E+11` is refused. Capitals and spaces are taken in choices and codes (`Team Lead` is `team_lead`, `Social Media` is `social_media`). Leave a cell empty when there is nothing to fill in: `N/A` and `-` are refused. `performance_terms` looks like `{\"rate\": 10, \"basis\": \"ad_spend_pct\"}`. `rate_card` looks like `{\"reel\": 1500000}` and is in **paise**, the one amount that is.\n\n",
          "**Trying again.** At most 12 checks in 10 minutes for each person, refused files included. The same file a second time does no harm: the check says on which day it was loaded, and no row comes in twice. It is not the way to correct what is loaded: in the sheets without a key of their own (contacts, links, deals, tasks) a row comes in as a new one when a cell of it was changed in the file, or when the record was changed, archived or lost in the panel. The check compares what is stored, so another order in a list or another day of the same `period_month` makes no difference. Only payments without a reference are asked about instead of refused. How to save a sheet, step by step, and what each message means: docs/12 part 10.\n\n",

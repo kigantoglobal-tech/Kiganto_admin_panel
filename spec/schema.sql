@@ -85,6 +85,9 @@ create type public.joiner_setup_status as enum ('draft', 'submitted', 'created',
 create type public.setup_request_kind as enum ('department_lead', 'unit_head', 'scope_grant', 'brand_account_manager', 'brand_member', 'project_member', 'hr_role');
 create type public.sheet_setup_by as enum ('hr', 'joiner', 'none');
 create type public.work_sheet_status as enum ('pending', 'created', 'linked', 'sync_error', 'archived');
+create type public.sheet_file_status as enum ('looking', 'connected', 'failed', 'off');
+create type public.sheet_tab_status as enum ('found', 'checking', 'ready', 'first', 'live', 'stopped', 'off');
+create type public.sheet_row_status as enum ('saved', 'incomplete', 'waiting', 'refused', 'gone');
 create type public.sheet_column_type as enum ('text', 'number', 'money', 'date', 'yes_no', 'list');
 
 create table public.business_units (
@@ -4360,6 +4363,149 @@ comment on column public.imports.created_by is 'Creator [filled by: sys]';
 comment on column public.imports.updated_at is 'Last change [filled by: sys]';
 comment on column public.imports.updated_by is 'Last changed by [filled by: sys]';
 
+create table public.sheet_files (
+  id uuid default gen_random_uuid() primary key,
+  file_id text not null unique,
+  title text,
+  status public.sheet_file_status default 'looking' not null,
+  connected_by uuid not null,
+  error text,
+  fails int default 0 not null,
+  last_ok_at timestamptz,
+  last_change_at timestamptz,
+  next_look_at timestamptz default now() not null,
+  touched_at timestamptz,
+  busy_until timestamptz,
+  prepare text[],
+  shared jsonb,
+  channel_id uuid,
+  channel_until timestamptz,
+  created_at timestamptz default now() not null,
+  created_by uuid default current_person_id(),
+  updated_at timestamptz default now() not null,
+  updated_by uuid default current_person_id()
+);
+alter table public.sheet_files enable row level security;
+comment on table public.sheet_files is 'Google Sheets files that are connected live (Q-49, F28). One row per file, whatever number of tabs it has. The panel stays the source of truth.';
+comment on column public.sheet_files.id is 'Primary key [filled by: sys]';
+comment on column public.sheet_files.file_id is 'Google''s id of the file, from its link [filled by: sys]';
+comment on column public.sheet_files.title is 'Its name in Google Drive [filled by: sys]';
+comment on column public.sheet_files.status is 'Lifecycle [filled by: sys]';
+comment on column public.sheet_files.connected_by is 'Who pasted the link [filled by: sys]';
+comment on column public.sheet_files.error is 'Why it cannot be read, a short code (never a provider''s text) [filled by: sys]';
+comment on column public.sheet_files.fails is 'Failed reads in a row [filled by: sys]';
+comment on column public.sheet_files.last_ok_at is 'Last good look [filled by: sys]';
+comment on column public.sheet_files.last_change_at is 'Last look that found something new; it is looked at more often for a while after [filled by: sys]';
+comment on column public.sheet_files.next_look_at is 'When it is read again at the latest [filled by: sys]';
+comment on column public.sheet_files.touched_at is 'When Google last said that it changed [filled by: sys]';
+comment on column public.sheet_files.busy_until is 'A run is reading it, until then at the latest [filled by: sys]';
+comment on column public.sheet_files.prepare is 'Kinds whose tabs are still to be made in it [filled by: sys]';
+comment on column public.sheet_files.shared is 'Who can open it in Google: {people: [{email, role}], domain: role, anyone: role}; empty when Google does not say. Nobody signed in reads it [filled by: sys]';
+comment on column public.sheet_files.channel_id is 'Google''s notice channel for it [filled by: sys]';
+comment on column public.sheet_files.channel_until is 'When that channel ends; a new one is made before [filled by: sys]';
+comment on column public.sheet_files.created_at is 'Created [filled by: sys]';
+comment on column public.sheet_files.created_by is 'Creator [filled by: sys]';
+comment on column public.sheet_files.updated_at is 'Last change [filled by: sys]';
+comment on column public.sheet_files.updated_by is 'Last changed by [filled by: sys]';
+
+create table public.sheet_tabs (
+  id uuid default gen_random_uuid() primary key,
+  file_id uuid not null,
+  gid bigint not null,
+  title text not null,
+  kind text,
+  department_id uuid,
+  person_id uuid,
+  person_role public.app_role,
+  status public.sheet_tab_status default 'found' not null,
+  stopped_for text,
+  header text[],
+  notes jsonb,
+  preview jsonb,
+  rows_total int default 0 not null,
+  content_hash text,
+  started_at timestamptz,
+  tried_at timestamptz,
+  saved_at timestamptz,
+  laid_out boolean default false not null,
+  created_at timestamptz default now() not null,
+  created_by uuid default current_person_id(),
+  updated_at timestamptz default now() not null,
+  updated_by uuid default current_person_id(),
+  unique nulls not distinct (file_id, gid)
+);
+alter table public.sheet_tabs enable row level security;
+comment on table public.sheet_tabs is 'One tab of a connected Google Sheets file: one kind of record, with the columns of its import template (Q-49). It acts for one person and may write no more than that person.';
+comment on column public.sheet_tabs.id is 'Primary key [filled by: sys]';
+comment on column public.sheet_tabs.file_id is 'File [filled by: sys]';
+comment on column public.sheet_tabs.gid is 'Google''s number of the tab; it stays when the tab is renamed or moved [filled by: sys]';
+comment on column public.sheet_tabs.title is 'Its name [filled by: sys]';
+comment on column public.sheet_tabs.kind is 'What its rows are: a kind of private.sheet_kinds() [filled by: founder, bh, admin]';
+comment on column public.sheet_tabs.department_id is 'Team; used when a new row leaves department_code empty [filled by: founder, bh, admin]';
+comment on column public.sheet_tabs.person_id is 'Whose rights it has [filled by: founder, bh, admin]';
+comment on column public.sheet_tabs.person_role is 'Their role when they pressed Take over; another role stops the tab [filled by: sys]';
+comment on column public.sheet_tabs.status is 'Lifecycle [filled by: sys]';
+comment on column public.sheet_tabs.stopped_for is 'Why it stopped, in plain words [filled by: sys]';
+comment on column public.sheet_tabs.header is 'Its first row as last read [filled by: sys]';
+comment on column public.sheet_tabs.notes is 'What was recognised in the header: {used, unused, missing, problem} [filled by: sys]';
+comment on column public.sheet_tabs.preview is 'The first rows as checked before the take-over: {rows, ok, problems} [filled by: sys]';
+comment on column public.sheet_tabs.rows_total is 'Rows with something in them at the last read [filled by: sys]';
+comment on column public.sheet_tabs.content_hash is 'SHA-256 of the last content read; the same content is not looked at again. Nobody signed in reads it [filled by: sys]';
+comment on column public.sheet_tabs.started_at is 'When Take over was pressed [filled by: sys]';
+comment on column public.sheet_tabs.tried_at is 'When the waiting and refused rows were last tried [filled by: sys]';
+comment on column public.sheet_tabs.saved_at is 'Last time a row of it was saved [filled by: sys]';
+comment on column public.sheet_tabs.laid_out is 'The state and id columns are in the sheet [filled by: sys]';
+comment on column public.sheet_tabs.created_at is 'Created [filled by: sys]';
+comment on column public.sheet_tabs.created_by is 'Creator [filled by: sys]';
+comment on column public.sheet_tabs.updated_at is 'Last change [filled by: sys]';
+comment on column public.sheet_tabs.updated_by is 'Last changed by [filled by: sys]';
+
+create table public.sheet_rows (
+  id uuid default gen_random_uuid() primary key,
+  tab_id uuid not null,
+  row_key text not null,
+  row_no int,
+  record_id uuid,
+  status public.sheet_row_status default 'incomplete' not null,
+  message text,
+  since timestamptz,
+  saved_at timestamptz,
+  cells jsonb,
+  seen jsonb,
+  seen_hash text,
+  panel jsonb,
+  panel_at timestamptz,
+  owed jsonb,
+  gone_at timestamptz,
+  created_at timestamptz default now() not null,
+  created_by uuid default current_person_id(),
+  updated_at timestamptz default now() not null,
+  updated_by uuid default current_person_id(),
+  unique nulls not distinct (tab_id, row_key)
+);
+alter table public.sheet_rows enable row level security;
+comment on table public.sheet_rows is 'Each row of a connected tab and the record it stands for (Q-49). A hidden id column in the sheet keeps a row and its record together when rows are sorted or moved.';
+comment on column public.sheet_rows.id is 'Primary key [filled by: sys]';
+comment on column public.sheet_rows.tab_id is 'Tab [filled by: sys]';
+comment on column public.sheet_rows.row_key is 'The id in the hidden column. Nobody signed in reads it [filled by: sys]';
+comment on column public.sheet_rows.row_no is 'Row number at the last read [filled by: sys]';
+comment on column public.sheet_rows.record_id is 'The record [filled by: sys]';
+comment on column public.sheet_rows.status is 'Lifecycle [filled by: sys]';
+comment on column public.sheet_rows.message is 'What is wrong, or what was kept, in plain words; the same as in the sheet [filled by: sys]';
+comment on column public.sheet_rows.since is 'When it was first refused or began to wait [filled by: sys]';
+comment on column public.sheet_rows.saved_at is 'Last saved [filled by: sys]';
+comment on column public.sheet_rows.cells is 'The cells as sheet and panel last agreed, by heading. Nobody signed in reads it [filled by: sys]';
+comment on column public.sheet_rows.seen is 'The cells as last read. Nobody signed in reads it [filled by: sys]';
+comment on column public.sheet_rows.seen_hash is 'Hash of the row as last read. Nobody signed in reads it [filled by: sys]';
+comment on column public.sheet_rows.panel is 'The record''s values as they last agreed, by column. Nobody signed in reads it [filled by: sys]';
+comment on column public.sheet_rows.panel_at is 'Up to when the panel''s own changes were compared [filled by: sys]';
+comment on column public.sheet_rows.owed is 'Cells still to be written into the sheet: {heading: {v: text, panel: changed there}}. Nobody signed in reads it [filled by: sys]';
+comment on column public.sheet_rows.gone_at is 'When the row was no longer in the sheet; the record stays (G-02) [filled by: sys]';
+comment on column public.sheet_rows.created_at is 'Created [filled by: sys]';
+comment on column public.sheet_rows.created_by is 'Creator [filled by: sys]';
+comment on column public.sheet_rows.updated_at is 'Last change [filled by: sys]';
+comment on column public.sheet_rows.updated_by is 'Last changed by [filled by: sys]';
+
 create table public.settings (
   key text primary key,
   value jsonb not null,
@@ -4409,7 +4555,8 @@ create table public.audit_log (
   record_id uuid,
   before jsonb,
   after jsonb,
-  ip inet
+  ip inet,
+  source text
 );
 alter table public.audit_log enable row level security;
 comment on table public.audit_log is 'Every change: who, what, before and after. Append-only.';
@@ -4423,6 +4570,7 @@ comment on column public.audit_log.record_id is 'Record [filled by: sys]';
 comment on column public.audit_log.before is 'Before (restricted fields masked) [filled by: sys]';
 comment on column public.audit_log.after is 'After (restricted fields masked) [filled by: sys]';
 comment on column public.audit_log.ip is 'Address [filled by: sys]';
+comment on column public.audit_log.source is 'Where it was changed when not in the panel: the Google Sheet and its tab (Q-49) [filled by: sys]';
 
 -- Foreign keys (added after all tables so order does not matter)
 alter table public.business_units add foreign key (head_person_id) references public.people(id);
@@ -4925,6 +5073,17 @@ alter table public.sync_runs add foreign key (created_by) references public.peop
 alter table public.sync_runs add foreign key (updated_by) references public.people(id);
 alter table public.imports add foreign key (created_by) references public.people(id);
 alter table public.imports add foreign key (updated_by) references public.people(id);
+alter table public.sheet_files add foreign key (connected_by) references public.people(id);
+alter table public.sheet_files add foreign key (created_by) references public.people(id);
+alter table public.sheet_files add foreign key (updated_by) references public.people(id);
+alter table public.sheet_tabs add foreign key (file_id) references public.sheet_files(id);
+alter table public.sheet_tabs add foreign key (department_id) references public.departments(id);
+alter table public.sheet_tabs add foreign key (person_id) references public.people(id);
+alter table public.sheet_tabs add foreign key (created_by) references public.people(id);
+alter table public.sheet_tabs add foreign key (updated_by) references public.people(id);
+alter table public.sheet_rows add foreign key (tab_id) references public.sheet_tabs(id);
+alter table public.sheet_rows add foreign key (created_by) references public.people(id);
+alter table public.sheet_rows add foreign key (updated_by) references public.people(id);
 alter table public.saved_views add foreign key (person_id) references public.people(id);
 alter table public.saved_views add foreign key (created_by) references public.people(id);
 alter table public.saved_views add foreign key (updated_by) references public.people(id);
@@ -5213,5 +5372,10 @@ create index on public.access_requests (person_id);
 create index on public.access_requests (decider_id);
 create index on public.integration_connections (connected_by);
 create index on public.sync_runs (connection_id);
+create index on public.sheet_files (connected_by);
+create index on public.sheet_tabs (file_id);
+create index on public.sheet_tabs (department_id);
+create index on public.sheet_tabs (person_id);
+create index on public.sheet_rows (tab_id);
 create index on public.saved_views (person_id);
 create index on public.audit_log (actor_id);

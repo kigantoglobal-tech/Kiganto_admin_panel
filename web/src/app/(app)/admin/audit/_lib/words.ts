@@ -26,6 +26,8 @@ export const headSchema = z.object({
   table_name: z.string().nullable(),
   record_id: z.string().nullable(),
   ip: z.unknown(),
+  /** Where it was changed when not in the panel: a Google Sheet and its tab. */
+  source: z.string().nullish(),
 });
 export const imagesSchema = z.object({
   id: z.number(),
@@ -36,7 +38,7 @@ export const entrySchema = headSchema.extend(imagesSchema.shape);
 export type Entry = z.infer<typeof entrySchema>;
 
 export const ENTRY_COLUMNS =
-  "id, at, actor_id, actor_role, action, table_name, record_id, ip";
+  "id, at, actor_id, actor_role, action, table_name, record_id, ip, source";
 
 /** What can happen, as the filter offers it. */
 export const ACTIONS: Readonly<Record<string, string>> = {

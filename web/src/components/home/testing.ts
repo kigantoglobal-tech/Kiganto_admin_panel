@@ -342,6 +342,7 @@ export function answers(
   const none = { total: 0, rows: [] };
   return {
     home_alerts: ALERTS,
+    latest_changes: [],
     home_work: WORK(top || scoped ? "attention" : "mine"),
     home_meetings: MEETINGS,
     home_decisions:

@@ -1,4 +1,5 @@
 import { Cols } from "@/components/data/Cols";
+import { LatestChanges } from "@/components/live/LatestChanges";
 import { requireMe } from "@/lib/auth/require-me";
 import {
   AlertsSection,
@@ -107,6 +108,11 @@ export async function WorkHome({
       <Slot>
         <ScorecardSection ctx={ctx} />
       </Slot>
+      {company ? (
+        <Slot>
+          <LatestChanges now={ctx.now} />
+        </Slot>
+      ) : null}
       <MoreForYou ctx={ctx} layout={layout} />
     </div>
   );

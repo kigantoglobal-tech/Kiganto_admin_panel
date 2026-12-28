@@ -140,7 +140,7 @@ create function private.live_pages() returns table (page text, gap_s int, roles 
      '{decisions}'),
     ('updates', 15, '{founder,business_head,digital_marketing_head,operations_head,sales_head,sales_exec,sales_ops,account_manager,team_lead,employee,hr,talent,finance}',
      '{daily_updates,daily_update_items,department_summaries,leave_requests}'),
-    ('kpis', 15, '{founder,business_head,digital_marketing_head,operations_head,sales_head,sales_exec,sales_ops,account_manager,team_lead,employee,hr,talent,finance}',
+    ('kpis', 15, '{founder,business_head,digital_marketing_head,operations_head,sales_head,sales_exec,sales_ops,account_manager,team_lead,employee,hr,talent,finance,portal_admin}',
      '{kpi_measurements,kpi_targets}'),
     ('calendar', 15, '{founder,business_head,digital_marketing_head,operations_head,sales_head,sales_exec,sales_ops,account_manager,team_lead,employee,hr,talent,finance,portal_admin}',
      '{meetings,meeting_participants}');

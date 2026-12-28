@@ -107,13 +107,21 @@ const KPI = { kpi_scorecard: [kpiRow()] };
 
 describe("the blocks of each home, in the order of the prototype", () => {
   const ORDER: Record<AppRole, readonly string[]> = {
-    founder: [...COMPANY, "decisions", "approvals", "departments", "kpis"],
+    founder: [
+      ...COMPANY,
+      "decisions",
+      "approvals",
+      "departments",
+      "kpis",
+      "latest-changes",
+    ],
     business_head: [
       ...COMPANY,
       "decisions",
       "approvals",
       "departments",
       "kpis",
+      "latest-changes",
     ],
     digital_marketing_head: [...HEAD, "departments", "kpis"],
     operations_head: [...HEAD, "departments", "kpis"],

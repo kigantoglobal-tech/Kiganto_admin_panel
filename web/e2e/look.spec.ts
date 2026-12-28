@@ -76,6 +76,7 @@ const DEPARTMENTS: Readonly<Record<string, readonly [string, string]>> = {
 /** Menu entry -> the prototype's name of the same page; the others keep their own. */
 const NAMES: Readonly<Record<string, string>> = {
   "/": "home",
+  "/tasks?view=team": "tasks-team",
   "/updates": "update",
   "/agency/influencers": "creators",
   "/tech": "aitech",
@@ -96,7 +97,7 @@ const KEY_PAGES: Readonly<Record<string, readonly string[]>> = {
     "/",
     BRAND,
     "/agency/ads",
-    "/tasks",
+    "/tasks?view=team",
     "/inbox",
     "/sales",
     "/people",
@@ -315,9 +316,14 @@ async function windows(page: Page, folder: string) {
       .first();
     if ((await first.count()) === 0) return;
     await first.click();
+    await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
     await shot(page, folder, "inbox-chat-1440", false);
   });
 }
+
+/** They look at the work of others: for them the prototype's Tasks page is the team's list. */
+const LEADS =
+  /^(founder|business-head|digital-marketing-head|operations-head|team-lead|account-manager)$/;
 
 /** What a page of the menu leads to: a brand, a task, a deal, an ad account, a KPI, a joiner sheet. */
 async function deeper(page: Page, folder: string, menu: readonly string[]) {
@@ -349,8 +355,13 @@ async function deeper(page: Page, folder: string, menu: readonly string[]) {
       await tile.click();
       await shot(page, folder, "kpi-open-1440", false);
     });
+  if (LEADS.test(folder)) {
+    await page1440(page, folder, "/tasks?view=team", "tasks-team");
+    await page1440(page, folder, "/tasks?view=review", "tasks-review");
+  }
+  const tasks = LEADS.test(folder) ? "/tasks?view=team" : "/tasks";
   for (const [from, name, selector] of [
-    ["/tasks", "task-open", 'main a[href^="/tasks/KG-"]'],
+    [tasks, "task-open", 'main a[href^="/tasks/KG-"]'],
     ["/sales", "deal-open", 'main a[href^="/sales/OPP-"]'],
     [
       "/agency/ads",
@@ -364,7 +375,7 @@ async function deeper(page: Page, folder: string, menu: readonly string[]) {
       'main a[href^="/projects/"]:not([href*="/new"])',
     ],
   ] as const) {
-    if (!menu.includes(from)) continue;
+    if (!menu.includes(from.replace(/\?.*/, ""))) continue;
     await attempt(folder, `${name}-1440`, async () => {
       await visit(page, from);
       await settled(page);

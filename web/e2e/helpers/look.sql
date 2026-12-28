@@ -195,8 +195,8 @@ from look_ads a cross join generate_series(0, 62) g(n)
 cross join lateral (select (0.8 + pg_temp.dice(a.brand || a.platform || g.n) * 0.4) * case g.n when 0 then 0.75 else 1 end as f, 0.85 + pg_temp.dice(g.n || a.brand) * 0.3 as g) x
 cross join lateral (values (null::uuid, 1.0), (md5('look campaign ' || a.brand || a.platform || 1)::uuid, 0.55), (md5('look campaign ' || a.brand || a.platform || 2)::uuid, 0.3), (md5('look campaign ' || a.brand || a.platform || 3)::uuid, 0.15)) c(id, share);
 insert into public.ad_spend_intraday (ad_account_id, captured_at, spend_today)
-select md5('look account ' || a.brand || a.platform)::uuid, x.at, (a.spend * 100 * extract(epoch from x.at - pg_temp.look_at(0, '00:00')) / 86400)::bigint
-from look_ads a cross join lateral (select g as at from generate_series(greatest(pg_temp.look_at(0, '00:30'), now() - interval '10 hours'), now(), interval '1 hour') g) x;
+select md5('look account ' || a.brand || a.platform)::uuid, x.at, (a.spend * 100 * extract(epoch from x.at - pg_temp.look_at(0, '00:00')) / extract(epoch from now() - pg_temp.look_at(0, '00:00')))::bigint
+from look_ads a cross join lateral (select g as at from generate_series(now() - least(interval '10 hours', now() - pg_temp.look_at(0, '00:00')), now(), interval '30 minutes') g) x;
 insert into public.ad_creatives (ad_account_id, external_ad_id, name, format, status, spend_28d, results_28d, ctr_28d, frequency_7d, ctr_change_pct, fatigued)
 select md5('look account ' || a.brand || a.platform)::uuid, '55' || v.n || lpad((pg_temp.dice(a.brand || a.platform) * 9999)::int::text, 5, '0'), v.name, v.f::public.creative_format, 'active',
        (a.spend * 2800 * (0.08 + x.r * 0.22))::bigint, round(a.results * 28 * (0.08 + x.r * 0.2)), 0.5 + x.r * 2.2, 1.3 + (1 - x.r) * 3.2, case when x.r < 0.3 then -38 else 6 end, x.r < 0.3
@@ -355,6 +355,10 @@ from (values
   (3, 'Tiny Toes', 'Rhea Dutt', 'meta_ads', 'Mumbai', array['social_media'], 'dev', 'proposal', 25000, 3, 'Fails the billing rules', 1, 5), (4, 'Orbit Electronics', 'Joel Mathew', 'event', 'Kochi', array['performance_marketing', 'creative_design'], 'dev', 'sow', 80000, 12, 'Write the SOW with the Ads and Studio leads', 1, 6),
   (5, 'Lumen Health expansion', 'Dr Asha Nair', 'referral', 'Hyderabad', array['ai_websites'], 'ananya', 'growth_plan', 40000, 3, 'Brief to the AI Team Lead', 1, 2), (6, 'Bright Smiles', 'Karan Vij', 'google_ads', 'Delhi', array['performance_marketing'], 'dev', 'c1', 60000, 6, 'Run C1', 0, 1),
   (7, 'Hilltop Resorts', 'Mina Rai', 'outbound', 'Shimla', array['seo_ai_search', 'social_media'], 'ananya', 'c2', 85000, 12, 'Confirm the scope', 2, 9)) v(o, n, w, src, c, s, am, st, m, term, nx, f, d);
+insert into public.growth_plans (opportunity_id, version, prepared_by, presented_by, presented_on, summary, proposed_actions, status)
+select o.id, 1, o.account_manager_id, pg_temp.who(v.p), pg_temp.look_day(v.d), v.a, v.a, 'accepted'
+from (values ('Tiny Toes', 'tara', -4, 'Reels-first plan, 3 creators a month, festive bundle push'), ('Vertex Fintech', 'harsh', -14, 'Custom onboarding portal with KYC flow; phase 1 in 10 weeks'),
+             ('Orbit Electronics', 'vikram', -18, 'Meta and Google search for launch week, 12 static creatives a month')) v(n, p, d, a) join public.opportunities o on o.id = md5('look deal ' || v.n)::uuid;
 insert into public.calls (opportunity_id, kind, scheduled_at, owner_id, status)
 select md5('look deal ' || v.n)::uuid, v.k::public.call_kind, pg_temp.look_at(v.d, v.t::time), pg_temp.who(v.w), 'scheduled'
 from (values ('Lotus Bakery', 'c1', 2, '12:00', null), ('Bright Smiles', 'c1', 0, '20:30', null), ('Hilltop Resorts', 'c2', 1, '15:00', 'ananya')) v(n, k, d, t, w);
@@ -388,7 +392,7 @@ insert into look_chats values
   (6, 'kpi', pg_temp.who('farhan')::text, 'home', 'kpi:EMP-01', 'question', 'vikram', 'farhan', 0, '[["vikram", -30, "Two Urban Threads campaigns went live a day late this week. What held them up?"], ["farhan", -27, "Studio sent the winter sale creatives on Tuesday evening instead of Monday, so I launched the next morning."], ["kabir", -25, "Vikram, put the Studio handoff date on the launch checklist so we see this coming."], ["vikram", -6, "Added. Kunal now confirms the handoff date in the stand-up."]]'),
   (7, 'kpi', pg_temp.who('vikram')::text, 'home', 'kpi:TL-02', 'question', 'kabir', 'vikram', 1, '[["kabir", -52, "Task closure dipped this week. Which tasks slipped, and what is the fix?"], ["vikram", -47, "KG-1050 and KG-1051 waited on client approvals. Both close tomorrow."]]'),
   (8, 'page', null, 'content', null, 'instruction', 'meera', 'tara', 1, '[["meera", -28, "Move the Bloom Skincare festive posts up by two days; the client wants them live before their sale starts."]]'),
-  (9, 'brand', pg_temp.brand('bloom-skincare')::text, 'brands', null, 'question', 'arjun', 'ananya', 1, '[["arjun", -8, "Is the creator budget for January agreed with the client?"], ["ananya", -7, "They agreed on seven creators. I asked for three more and expect an answer tomorrow."], ["arjun", -3, "Good. Tell me here when it is signed."]]'),
+  (9, 'brand', pg_temp.brand('bloom-skincare')::text, 'brands', null, 'question', 'arjun', 'ananya', 1, '[["arjun", -8, "Is the creator budget for January agreed with the client?"], ["ananya", -7, "They agreed on seven creators. I asked for three more and expect an answer tomorrow."], ["arjun", -1, "Good. Tell me here when it is signed."]]'),
   (10, 'person', pg_temp.who('farhan')::text, 'people', null, 'instruction', 'pooja', 'farhan', -1, '[["pooja", -72, "Your review form is still pending. Please complete the self-assessment."]]'),
   (11, 'task', md5('look task KG-1041')::uuid::text, 'tasks', null, 'instruction', 'tara', 'maya', 0, '[["tara", -9, "Use the new product photos in slide 2 and 3."], ["maya", -8, "Done, slides 2 and 3 are new. Please look at the caption too."]]'),
   (12, 'task', md5('look task KG-1052')::uuid::text, 'tasks', null, 'question', 'kabir', 'vikram', 1, '[["kabir", -4, "How much of the budget moves to the late window?"], ["vikram", -2, "A third, from tonight. I report the result on Friday."]]');
@@ -402,6 +406,9 @@ begin
     for l in select x ->> 0 as w, (x ->> 1)::int as h, x ->> 2 as b from jsonb_array_elements(c.lines) with ordinality t(x, o) order by o loop
       insert into public.thread_messages (thread_id, author_id, body, created_at) values (v, pg_temp.who(l.w), l.b, now() + make_interval(hours => l.h));
     end loop;
+    -- As start_thread does for the person who raises it; and the time of the last message, not of this script.
+    perform threads.add_participant(v, pg_temp.who(c.by_who), 'raiser');
+    update public.threads set last_message_at = (select max(m.created_at) from public.thread_messages m where m.thread_id = v) where id = v;
   end loop;
 end $$;
 
@@ -452,7 +459,18 @@ select code, 'company', cadence, case unit when 'pct' then 90 else 10 end, case 
 
 -- ------------------------------------------------------------------------------------------ what the jobs make of it
 select count(*) from (select deliverables.open_month()) x;
-update public.monthly_deliverables m set correction_qty = floor(m.planned_qty * (0.35 + pg_temp.dice(m.id::text) * 0.6)), correction_note = 'Delivered before the panel counted' where m.planned_qty > 1;
+update public.monthly_deliverables m set correction_qty = floor(m.planned_qty * (0.5 + pg_temp.dice(m.id::text) * 0.5)), correction_note = 'Delivered before the panel counted', corrected_by = pg_temp.who('meera'), corrected_at = now() - interval '1 day'
+where m.planned_qty > 1 and m.delivered_qty = 0;
+update public.brands set next_review_on = pg_temp.look_day(8 + (pg_temp.dice(slug) * 60)::int) where kind = 'client';
+-- Everybody but the two who are new has worked here for long: no list of first steps on their home.
+update public.person_setup_steps s set done_at = now() - interval '20 days' from public.people p where p.id = s.person_id and p.employment_status = 'active' and s.done_at is null;
+insert into public.client_reports (brand_id, kind, service_code, period_start, period_end, due_at, status, sent_at, channel, summary)
+select b.id, v.k::public.report_kind, v.s, v.f, v.t, v.due, case when b.slug in ('bloom-skincare', 'veda-naturals', 'pixel-labs') then 'sent' else 'draft' end, case when b.slug in ('bloom-skincare', 'veda-naturals', 'pixel-labs') then v.due - interval '10 minutes' end,
+       case when b.slug in ('bloom-skincare', 'veda-naturals', 'pixel-labs') then 'email' end, 'Keep what worked, replace the weakest creatives, review the budget split.'
+from public.brands b cross join lateral (select date_trunc('month', pg_temp.look_day(0))::date as m) m
+cross join lateral (values ('monthly', 'all', (m.m - interval '1 month')::date, m.m - 1, (m.m + 4 + time '18:00') at time zone 'Asia/Kolkata'), ('daily', 'ads', pg_temp.look_day(-1), pg_temp.look_day(-1), pg_temp.look_at(0, '10:30'))) v(k, s, f, t, due)
+where b.kind = 'client' and b.slug in (select brand from look_ads union select 'pixel-labs' union select 'aurum-jewels') and (v.k = 'monthly' or b.slug in (select brand from look_ads)) and b.client_since <= v.f
+on conflict do nothing;
 do $$ begin perform private.monthly_reports_tick(); exception when others then raise notice 'monthly reports: %', sqlerrm; end $$;
 do $$
 declare d int; s text;

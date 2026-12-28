@@ -50,6 +50,7 @@ const data = vi.hoisted(() => ({
   loadFixHours: vi.fn(),
   loadNewProjectChoices: vi.fn(),
   loadNewProjectDepartments: vi.fn(),
+  otherBranch: vi.fn(),
 }));
 vi.mock("./_lib/data", () => ({
   ...data,
@@ -103,6 +104,9 @@ vi.mock("@/app/(app)/tasks/_shared/alert-badges", () => ({
   loadAlertBadges: async () => new Map(),
 }));
 vi.mock("next/navigation", () => ({
+  redirect: (to: string) => {
+    throw new Error(`REDIRECT ${to}`);
+  },
   useRouter: () => ({ refresh: vi.fn(), replace: vi.fn() }),
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
@@ -196,6 +200,7 @@ beforeEach(() => {
     load.mockResolvedValue([]);
   }
   data.loadRights.mockResolvedValue(NONE);
+  data.otherBranch.mockResolvedValue(null);
   data.loadRowRights.mockResolvedValue(new Map());
   data.loadProposals.mockResolvedValue(new Map());
   loadProjectValues.mockReset();
@@ -544,6 +549,38 @@ describe("the projects of a branch (P:1399-1402)", () => {
     expect(server.sent[0]).toMatchObject({ id: "p4", decision: "approve" });
     expect(JSON.parse(server.sent[0].seen)).toEqual(PROPOSAL);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("asks for no approval while the value could not be loaded, and does not call it hidden", async () => {
+    requireMe.mockResolvedValue(meFor("business_head"));
+    may(false, ["p4"]);
+    data.loadProposals.mockResolvedValue(new Map([["p4", PROPOSAL]]));
+    loadProjectValues.mockResolvedValue(null);
+    await list();
+    fireEvent.click(screen.getByRole("button", { name: /^Approve proposal/ }));
+    const window = await screen.findByRole("dialog");
+    expect(window).toHaveTextContent("ValueNot loaded");
+    expect(window).toHaveTextContent("Reload the page before you approve");
+    expect(window).not.toHaveTextContent("a value that you cannot see");
+    expect(
+      within(window).queryByRole("button", { name: "Approve" }),
+    ).toBeNull();
+  });
+
+  it("goes on to the page of the other branch when the address is about that one", async () => {
+    data.otherBranch.mockResolvedValue("ai_studio");
+    await expect(
+      list({ tab: "defects", project: "PRJ-0009", thread: "not-an-id" }),
+    ).rejects.toThrow(
+      "REDIRECT /ai?tab=defects&project=PRJ-0009&thread=not-an-id",
+    );
+    expect(data.otherBranch).toHaveBeenCalledWith("tech", {
+      project: "PRJ-0009",
+      thread: null,
+    });
+    data.otherBranch.mockResolvedValue(null);
+    await list();
+    expect(at(1)).not.toBeNull();
   });
 
   it("asks an approver to read a proposal again that changed while the window was open", async () => {

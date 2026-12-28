@@ -26,7 +26,6 @@ const service = (code: string, name: string, unit: string): ServiceLine => ({
   name,
   unit,
   department: null,
-  monthly_fee: null,
 });
 const SERVICES = [
   service("video_production", "Video production", "studio"),

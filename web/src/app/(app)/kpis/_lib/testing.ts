@@ -51,6 +51,19 @@ export const UNMEASURED: Partial<KpiRow> = {
   computed_at: null,
 };
 
+/** What the database leaves out for who may not read the person's score. */
+export const NO_SUMS: Partial<PersonWork> = {
+  tasks_due: null,
+  closure_num: null,
+  closure_den: null,
+  on_time_num: null,
+  updates_num: null,
+  updates_den: null,
+  quality_num: null,
+  quality_den: null,
+  unknown: null,
+};
+
 /** A row of the Performance page (fictional): 80, 90, 90 and 75%. */
 export const personWork = (over: Partial<PersonWork> = {}): PersonWork => ({
   person_id: "a0000000-0000-4000-8000-0000000000a1",

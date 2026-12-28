@@ -53,13 +53,11 @@ import {
   adsToday,
   brandAccounts,
   loadToday,
+  type Why,
 } from "../_lib/ads-today";
 import { isInternal } from "../_lib/brand";
-import type {
-  BrandHeaderData,
-  BrandRecord,
-  ServiceLine,
-} from "../_lib/brand-data";
+import type { BrandHeaderData, BrandRecord } from "../_lib/brand-data";
+import type { BrandFacts } from "../_lib/list-model";
 import { Disclosure } from "./BrandForms";
 import { Panel } from "./BrandParts";
 import { MarkSent } from "./MarkSent";
@@ -153,7 +151,7 @@ export function ServicesByUnit({
                   </span>
                 </span>
                 {seesFees && mine.length > 0 ? (
-                  <Fee services={mine} minimum={minimum} />
+                  <Fee facts={data.facts} unit={code} minimum={minimum} />
                 ) : null}
               </li>
             );
@@ -168,6 +166,7 @@ export function ServicesByUnit({
           ) : null}
         </ul>
       )}
+      {seesFees && data.facts ? <InAll facts={data.facts} /> : null}
       {contract ? (
         <p className="text-muted-foreground text-[13px]" data-brand-contract="">
           {contract}
@@ -182,34 +181,59 @@ export function ServicesByUnit({
   );
 }
 
+/** What a branch is paid a month, by the rule of the matrix on /brands (brandFacts): only what runs today counts. */
 function Fee({
-  services,
+  facts,
+  unit,
   minimum,
 }: {
-  services: readonly ServiceLine[];
+  facts: BrandFacts | null;
+  unit: Branch;
   minimum: number | null;
 }) {
-  const missing = services.filter((s) => s.monthly_fee === null).length;
-  if (missing === services.length)
-    return (
-      <span className="text-muted-foreground text-[13px]">
-        No monthly fee recorded
-      </span>
+  const quiet = (words: string) => (
+    <span className="text-muted-foreground text-[13px]">{words}</span>
+  );
+  if (!facts) return quiet("The fee could not be loaded");
+  const fee = facts.fees.units[unit];
+  if (fee === undefined)
+    return quiet(
+      facts.bought.find((b) => b.service.unit === unit && b.waits)?.waits ??
+        "Nothing runs today",
     );
-  const fee = services.reduce((sum, s) => sum + (s.monthly_fee ?? 0), 0);
+  // The contract has more than its lines say, or a line has no fee.
+  if (fee === null)
+    return quiet(
+      facts.fees.monthly === null
+        ? "No monthly fee recorded"
+        : "Its share of the fee is not recorded",
+    );
+  if (fee === 0) return quiet("No monthly fee");
   return (
     <span className="flex flex-wrap items-center gap-2 tabular-nums">
       {formatRupees(fee, { paise: "never" })} a month
-      {missing > 0 ? (
-        <span className="text-muted-foreground text-[13px]">
-          {missing === 1 ? "1 service" : `${missing} services`} without a fee
-        </span>
-      ) : minimum !== null && fee < minimum ? (
+      {minimum !== null && fee < minimum ? (
         <Chip tone="attention" data-under-minimum="">
           Under {formatRupees(minimum, { paise: "never" })}
         </Chip>
       ) : null}
     </span>
+  );
+}
+
+/** The whole fee, when the lines of the branches do not add up to it by themselves. */
+function InAll({ facts }: { facts: BrandFacts }) {
+  const { monthly, missing, units } = facts.fees;
+  const shares = Object.values(units);
+  if (monthly === null || (shares.length > 0 && !shares.includes(null)))
+    return null;
+  return (
+    <p className="text-[13px]" data-brand-fee="">
+      {formatRupees(monthly, { paise: "never" })} a month in all
+      {missing > 0
+        ? `, ${missing === 1 ? "1 service" : `${missing} services`} without a fee`
+        : ""}
+    </p>
   );
 }
 
@@ -260,9 +284,20 @@ export async function AdsToday({
 
 const accounts = (n: number) => (n === 1 ? "1 account" : `${n} accounts`);
 
+const WHY: Readonly<Record<Why | "no_spend", string>> = {
+  failed: "Could not be loaded",
+  not_read: "Not read yet today",
+  not_known: "Not known",
+  no_spend: "Nothing spent yet today",
+};
+
 export function AdsFigures({ today }: { today: Today }) {
+  const unread = today.failed ? WHY.failed : WHY.not_read;
   const notes = [
     today.at ? `As of ${formatTime(today.at)}.` : null,
+    today.notRead.length > 0 && !today.failed
+      ? `Not read in the last 3 hours: ${today.notRead.join(", ")}.`
+      : null,
     today.otherCurrency > 0
       ? `Not in these figures: ${accounts(today.otherCurrency)} in another currency.`
       : null,
@@ -275,11 +310,11 @@ export function AdsFigures({ today }: { today: Today }) {
       <Figures label="Ads today">
         <Figure
           value={today.spend === null ? null : formatRupeesCompact(today.spend)}
-          words={today.spend === null ? "Not read yet today" : undefined}
+          words={today.spend === null ? unread : undefined}
           label="Spend today"
           note={
-            today.notRead > 0 && today.spend !== null
-              ? `${accounts(today.notRead)} not read`
+            today.notRead.length > 0 && today.spend !== null
+              ? `${accounts(today.notRead.length)} not read`
               : null
           }
         />
@@ -289,7 +324,7 @@ export function AdsFigures({ today }: { today: Today }) {
             today.capPct !== null
               ? undefined
               : today.spend === null
-                ? "Not read yet today"
+                ? unread
                 : "No daily cap set"
           }
           label={
@@ -314,7 +349,7 @@ export function AdsFigures({ today }: { today: Today }) {
           <Figure
             key={p.platform}
             value={p.results === null ? null : countText(p.results)}
-            words={p.results === null ? "Not read yet today" : undefined}
+            words={p.why ? WHY[p.why] : undefined}
             label={`${PLATFORM[p.platform]} results`}
             note={p.cost === null ? null : `${costText(p.cost)} each`}
           />
@@ -324,9 +359,7 @@ export function AdsFigures({ today }: { today: Today }) {
             <Figure
               key={`roas-${p.platform}`}
               value={p.roas === null ? null : roasText(p.roas)}
-              words={
-                p.roas === null ? "Nothing to work it out from" : undefined
-              }
+              words={p.whyRoas ? WHY[p.whyRoas] : undefined}
               label={`ROAS, ${PLATFORM[p.platform]}`}
             />
           ),

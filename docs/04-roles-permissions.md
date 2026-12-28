@@ -160,7 +160,8 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 - **An employee** reads the KPIs of their own work and none of the department. The Portal Admin reads their own five, counts only: no client record opens behind them.
 - **The score of a person** is seen by three roles only. The Founder: everybody's (the Founder has none). The Business Head: the same without a Business Head's. HR: the same without a Business Head's and an HR person's, so not a colleague's either. **The person does not see their own**, and no Team Lead, head of a department, manager, Portal Admin or stand-in sees one: the rule reads `people.role`, so a cover, a grant or being the manager gives nothing.
 - **It is in no table**, so nothing else can show it: no export, alert, digest, notification, audit entry, KPI value, target or remark. `performance_scores()` answers null to everybody else, and `performance_people()` has no column, order or count that hints at it.
-- **The rates it is made of** (closure, on time, updates, quality) stay readable for whoever reads that person's scorecard anyway.
+- **The sums it is made of** (closure, on time, updates, quality of the last 30 finished days) are as closed as the score, because the formula is known: `performance_people()` gives them only where `private.reads_score_of()` is true, else null. A Team Lead, a head or the Head of Sales sees of their people the open and overdue tasks, today's update and the review; the Business Head and HR see no more of each other. An employee's own KPIs EMP-01 to EMP-04, by month or quarter, stay on their scorecard, for whoever may open that.
+- **Open and overdue tasks** there are null, shown as "not visible to you", unless I read that person's work (`can_see_person_work`): HR has no row Tasks.
 
 ## 4. How RLS is written
 
@@ -183,7 +184,7 @@ All are `security definer` with `search_path = public` and `stable`. They live i
 | `can_see_record(record_type, record_id)` | Dispatcher used by threads, alerts, notifications, attachments |
 | `can_see_kpi_scope(scope_type, scope_id)`, `can_see_kpi(code, scope_type, scope_id)` | True if I may see that scorecard; and this KPI on it (HR: none made of money, §3 note 9) |
 | `kpi_scorecards()`, `kpi_scorecard(scope_type, scope_id, finished, code)` | What `/kpis` reads: the scorecards I may open and whether I set targets for them; one of them, where a KPI not shown to me comes without any figure |
-| `performance_people()` | The Performance page: everybody whose scorecard I may open, but me, the Founder and the Portal Admin, with their rates. No score |
+| `performance_people()` | The Performance page: everybody whose scorecard I may open, but me, the Founder and the Portal Admin: today's update and the review; open and overdue tasks where I read their work; the sums of their rates only where I may read their score |
 | `performance_scores()`, `private.reads_score_of(id, role)` | The one score per person, for the Founder, the Business Head and HR; null for everybody else (§3 note 25) |
 | `private.runs_reviews()`, `performance_review_facts(ids)` | Who starts and cancels performance reviews; and what I may do with each one I read (§3 note 20) |
 | `delegated_to_me(person_id, what)` | Active delegation from that person to me covering `what` |

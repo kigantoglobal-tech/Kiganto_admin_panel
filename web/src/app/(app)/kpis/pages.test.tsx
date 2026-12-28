@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { meFor } from "@/components/layout/testing";
 import type { ScorecardChoice } from "./_lib/model";
 import type { PersonWork, Scores } from "./_lib/performance";
-import { kpiRow, personWork } from "./_lib/testing";
+import { kpiRow, NO_SUMS, personWork } from "./_lib/testing";
 
 const requireMe = vi.fn();
 vi.mock("next/navigation", () => ({
@@ -294,28 +294,46 @@ describe("/kpis, the table of people", () => {
 
   it("says of a score the viewer may not read that it is not shown, and nothing else", async () => {
     data.loadPerformance.mockResolvedValue({
-      people: PEOPLE,
+      people: [
+        PEOPLE[0],
+        { ...PEOPLE[1], ...NO_SUMS, overdue_now: null, open_now: null },
+      ],
       scores: { ...SCORES, people: [SCORES.people[0]] },
       failed: false,
     });
     await kpis();
-    expect(rows()[1]).toMatch(/Not shown to you/);
+    // Its rates neither: it is made of them. HR reads nobody's tasks, which is not 0.
+    expect(rows()[1]).toBe(
+      `Bob T.HR${"Not shown to you".repeat(5)}— not visible to youWrite review`,
+    );
   });
 
   it("has no trace of a score for whoever may not see one, whatever the address asks for", async () => {
     requireMe.mockResolvedValue(meFor("team_lead"));
     data.loadPerformance.mockResolvedValue({
-      people: PEOPLE,
+      people: PEOPLE.map((p) => ({ ...p, ...NO_SUMS })),
       scores: null,
       failed: false,
     });
-    for (const query of [{}, { sort: "-score" }, { sort: "score" }]) {
+    for (const query of [
+      {},
+      { sort: "-score" },
+      { sort: "score" },
+      { sort: "-closure" },
+    ]) {
       const { container } = await kpis(query as Record<string, string>);
       expect(container.innerHTML).not.toMatch(
         /scores?\b|average|below|75\b(?!%)|trend|points?\b/i,
       );
-      expect(rows()[0]).toMatch(/^Ann/);
-      expect(screen.getAllByRole("columnheader")).toHaveLength(7);
+      // Open and overdue tasks, today's update, the review; no empty columns of rates.
+      expect(rows()).toEqual([
+        "Ann T.Employee · SEO32SubmittedNot planned",
+        "Bob T.HR30Not due todayWrite review",
+      ]);
+      expect(container).not.toHaveTextContent(/closure|on.time|quality|rates/i);
+      expect(
+        screen.getByText(/KPIs stands on their own scorecard/),
+      ).toBeInTheDocument();
       cleanup();
     }
   });
@@ -323,7 +341,7 @@ describe("/kpis, the table of people", () => {
   it("says when records of somebody were left out", async () => {
     data.loadPerformance.mockResolvedValue({
       people: [personWork({ unknown: 2 })],
-      scores: null,
+      scores: SCORES,
       failed: false,
     });
     await kpis();
@@ -378,6 +396,17 @@ describe("/kpis, the table of people", () => {
     expect(
       screen.getByRole("link", { name: "Your scorecard" }),
     ).toHaveAttribute("aria-current");
+  });
+
+  it("says that the other scorecards could not be loaded, and still shows one's own", async () => {
+    data.loadChoices.mockResolvedValue(null);
+    await kpis();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Your scorecard" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "The other scorecards could not be loaded.",
+    );
   });
 
   it("says when the people or, to the three, the scores could not be read", async () => {

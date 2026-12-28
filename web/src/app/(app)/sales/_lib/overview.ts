@@ -228,7 +228,7 @@ export async function loadMonthInvoices(
   };
 }
 
-/** How far the checklist of each deal in onboarding is, by the same records as its own page (onboarding_checklist). */
+/** How far the checklist of each deal in onboarding is, by the same records as its own page (onboarding_progress asks onboarding_checklist). */
 export async function loadOnboardings(
   deals: readonly PipelineRow[],
 ): Promise<Map<string, OnboardingState>> {
@@ -239,22 +239,38 @@ export async function loadOnboardings(
     (part) => db.from("brands").select("id").in("id", part),
   );
   const brands = new Set((seen ?? []).map((row) => row.id));
-  const states = await Promise.all(
-    deals.map(async (deal): Promise<OnboardingState> => {
-      if (seen === null) return { state: "error" };
-      if (deal.brand_id === null) return { state: "none" };
-      if (!brands.has(deal.brand_id)) return { state: "hidden" };
-      const { data, error } = await db.rpc("onboarding_checklist", {
-        p_opportunity_id: deal.id,
-      });
-      if (error || !Array.isArray(data)) return { state: "error" };
-      if (data.length === 0) return { state: "none" };
-      return {
-        state: "started",
-        done: data.filter((item) => item.status !== "pending").length,
-        total: data.length,
-      };
+  const theirs = deals.filter((d) => d.brand_id && brands.has(d.brand_id));
+  const progress = await inParts<{
+    opportunity_id: string;
+    done: number;
+    total: number;
+  }>(
+    theirs.map((deal) => deal.id),
+    (part) =>
+      // Not in the generated types yet (P5-FIX); the casts go when they are made again.
+      db.rpc(
+        "onboarding_progress" as never,
+        { p_opportunity_ids: part } as never,
+      ),
+  );
+  const found = new Map((progress ?? []).map((p) => [p.opportunity_id, p]));
+  return new Map(
+    deals.map((deal): [string, OnboardingState] => {
+      const known = found.get(deal.id);
+      return [
+        deal.id,
+        seen === null
+          ? { state: "error" }
+          : deal.brand_id === null
+            ? { state: "none" }
+            : !brands.has(deal.brand_id)
+              ? { state: "hidden" }
+              : progress === null
+                ? { state: "error" }
+                : known
+                  ? { state: "started", done: known.done, total: known.total }
+                  : { state: "none" },
+      ];
     }),
   );
-  return new Map(deals.map((deal, index) => [deal.id, states[index]]));
 }

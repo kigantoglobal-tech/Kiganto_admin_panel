@@ -1,3 +1,4 @@
+import { prerender } from "react-dom/static";
 import {
   cleanup,
   fireEvent,
@@ -206,7 +207,7 @@ describe("/people", () => {
     expect(container.querySelectorAll("[data-badge]").length > 0).toBe(
       role === "hr",
     );
-    expect(screen.queryByRole("link", { name: "Joiners · 0" }) !== null).toBe(
+    expect(screen.queryByRole("link", { name: "Joiners" }) !== null).toBe(
       ["hr", "founder", "business_head"].includes(role),
     );
     expect(screen.queryByRole("link", { name: "New joiner" }) !== null).toBe(
@@ -216,6 +217,15 @@ describe("/people", () => {
       "person_private",
       expect.anything(),
     );
+  });
+
+  it("does not wait for the number of joiners, which comes into its tab", async () => {
+    as("hr");
+    const page = await PeoplePage({ searchParams: Promise.resolve({}) });
+    const { prelude } = await prerender(page);
+    const html = await new Response(prelude).text();
+    // A boundary of its own, so that the page can stand before it.
+    expect(html).toContain("<!--$-->Joiners · 0<!--/$-->");
   });
 
   it("filters from the address, and only HR and the top list who left", async () => {

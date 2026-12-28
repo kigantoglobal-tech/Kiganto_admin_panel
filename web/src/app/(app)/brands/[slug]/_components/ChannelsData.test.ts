@@ -1,12 +1,28 @@
 import { describe, expect, it, vi } from "vitest";
+import { meFor } from "@/components/layout/testing";
 import {
   changePct,
   googleChannel,
+  loadOwnRow,
   reachOf,
   socialChannel,
 } from "./ChannelsData";
 
-vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
+const answers: Record<string, object> = {};
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: async () => ({
+    from: (table: string) => {
+      const query: Record<string, unknown> = {};
+      for (const step of ["select", "eq", "is", "in", "limit", "gte"])
+        query[step] = () => query;
+      query.then = (resolve: (v: unknown) => unknown) =>
+        Promise.resolve(answers[table] ?? { data: [], error: null }).then(
+          resolve,
+        );
+      return query;
+    },
+  }),
+}));
 vi.mock("@/lib/auth/require-me", () => ({ requireMe: vi.fn() }));
 
 const days = (from: number, count: number, reach: number | null) =>
@@ -82,5 +98,18 @@ describe("a channel says why it has no number (G-10)", () => {
         null,
       ),
     ).toMatchObject({ value: 120, change: 20 });
+  });
+});
+
+describe("the brand's own posts a week", () => {
+  it("are not known without an account and a post, and 0 only when the panel follows the brand", async () => {
+    const posts = async (count: number, accounts: object[]) => {
+      answers.content_items = { count, error: null };
+      answers.social_accounts = { data: accounts, error: null };
+      return (await loadOwnRow(meFor("team_lead"), { id: "b" })).posts;
+    };
+    expect(await posts(0, [])).toBeNull();
+    expect(await posts(0, [{ platform: "instagram" }])).toBe(0);
+    expect(await posts(6, [])).toBe(1.5);
   });
 });

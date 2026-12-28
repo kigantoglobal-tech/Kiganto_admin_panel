@@ -21,6 +21,7 @@ import {
   type Rights,
   type Severity,
   TECH_UNITS,
+  techPlace,
   type TechBranch,
 } from "./model";
 import { nextProjectStep, type Proposal, waitsForApproval } from "./overview";
@@ -44,6 +45,7 @@ export async function techRpc<T>(
   supabase: Client,
   name:
     | "tech_project_rights"
+    | "tech_projects_rights"
     | "tech_project_people"
     | "defect_fix_hours"
     | "decide_project_proposal"
@@ -56,7 +58,11 @@ export async function techRpc<T>(
   error: { code?: string; message?: string } | null;
 }> {
   await requireMe();
-  const { data, error } = await supabase.rpc(name, args);
+  // tech_projects_rights is not in the generated types yet (P5-FIX).
+  const { data, error } = await supabase.rpc(
+    name as "tech_project_rights",
+    args as never,
+  );
   return { data: data as T | null, error };
 }
 
@@ -212,6 +218,9 @@ export async function loadTechProjects(
   }));
 }
 
+/** The most projects tech_projects_rights answers in one call. */
+const RIGHTS_AT_ONCE = 200;
+
 export interface RowRights {
   /** May move it to its next step (projects_update). */
   edit: boolean;
@@ -247,12 +256,20 @@ export async function loadRowRights(
   const ids = [
     ...new Set([...waiting.map((row) => row.id), ...asked.values()]),
   ];
-  const answers = new Map(
-    await Promise.all(
-      ids.map(async (id) => [id, await loadRights(id)] as const),
+  const supabase = await createClient();
+  const read = await Promise.all(
+    inParts(ids, RIGHTS_AT_ONCE).map((part) =>
+      techRpc<(Rights & { project_id: string })[]>(
+        supabase,
+        "tech_projects_rights",
+        { p_project_ids: part },
+      ),
     ),
   );
-  if ([...answers.values()].some((answer) => answer === null)) return null;
+  if (read.some(({ data, error }) => error || !data)) return null;
+  const answers = new Map(
+    read.flatMap(({ data }) => data ?? []).map((one) => [one.project_id, one]),
+  );
   for (const row of rows)
     rights.set(row.id, {
       edit: answers.get(asked.get(place(row)) ?? "")?.can_edit === true,
@@ -280,6 +297,42 @@ export async function loadProposals(
   for (const { id, ...proposal } of answers.flatMap(({ data }) => data ?? []))
     proposals.set(id, proposal);
   return proposals;
+}
+
+/**
+ * An address of one of the two branches that is about the other one: a filter
+ * by a project of it, or a remark on its page. From before Kiganto AI had a
+ * page of its own (/ai). Null: it is right, or nobody can say.
+ */
+export async function otherBranch(
+  unit: TechBranch,
+  { project, thread }: { project: string | null; thread: string | null },
+): Promise<TechBranch | null> {
+  await requireMe();
+  if (!project && !thread) return null;
+  const supabase = await createClient();
+  if (project) {
+    const { data } = await supabase
+      .from("projects")
+      .select("unit:business_units!inner(code)")
+      .eq("code", project)
+      .in("unit.code", TECH_UNITS)
+      .maybeSingle();
+    const code = (data as unknown as { unit: { code: TechBranch } } | null)
+      ?.unit.code;
+    if (code) return code === unit ? null : code;
+  }
+  if (!thread) return null;
+  const { data } = await supabase
+    .from("threads")
+    .select("page_key")
+    .eq("id", thread)
+    .eq("record_type", "page")
+    .maybeSingle();
+  const place = (["ai_studio", "tech"] as const).find(
+    (code) => techPlace(code).key === data?.page_key,
+  );
+  return place && place !== unit ? place : null;
 }
 
 /** The projects a list can be filtered by, or a record filed on. */

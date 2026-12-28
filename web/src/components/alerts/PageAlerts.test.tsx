@@ -83,6 +83,20 @@ it("leaves an alert to the page that has an entry of its own", async () => {
   alerts(alert("1", "/updates"), alert("2", "/updates/weekly"));
   await show("/updates");
   expect(shown()).toEqual(["/updates?alert=1"]);
+  // Not even read: a hundred of the other page would leave no room for this one's.
+  expect(db.asked).toContainEqual([
+    "alerts",
+    "neq",
+    "link_path",
+    "/updates/weekly",
+  ]);
+  expect(db.asked).toContainEqual([
+    "alerts",
+    "not",
+    "link_path",
+    "like",
+    "/updates/weekly/%",
+  ]);
 });
 
 it("puts the projects of Kiganto AI on its page and those of Kiganto Tech on the other", async () => {

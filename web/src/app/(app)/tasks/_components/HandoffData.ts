@@ -45,31 +45,85 @@ export interface HandoffRow {
     stage: string;
     handover_ok: boolean | null;
   } | null;
+  /** The running ad Studio is asked to replace; null: it asks for something else. */
+  ad: AskedAd | null;
   requested_by: PersonRef | null;
   accepted_by: PersonRef | null;
+}
+
+export interface AskedAd {
+  id: string;
+  /** null: it could not be loaded, or this person may not read it. */
+  name: string | null;
 }
 
 const COLUMNS =
   "id, status, due_on, accepted_at, notes_complete, decline_reason, created_at, " +
   `from_department:departments!handoffs_from_department_id_fkey(id, name, lead:people!departments_lead_person_id_fkey(${PERSON_EMBED})), ` +
   `to_department:departments!handoffs_to_department_id_fkey(id, name, lead:people!departments_lead_person_id_fkey(${PERSON_EMBED})), ` +
-  "brand_id, brand:brands(id, slug, name), task_id, task:tasks(id, key, title), " +
+  "ad_creative_id, brand_id, brand:brands(id, slug, name), task_id, task:tasks(id, key, title), " +
   "studio_item_id, studio_item:studio_items(id, title, stage, handover_ok), " +
   `requested_by:people!handoffs_requested_by_fkey(${PERSON_EMBED}), ` +
   `accepted_by:people!handoffs_accepted_by_fkey(${PERSON_EMBED})`;
 
-interface Raw extends Omit<HandoffRow, "requested_by" | "accepted_by"> {
+interface Raw extends Omit<HandoffRow, "ad" | "requested_by" | "accepted_by"> {
+  ad_creative_id: string | null;
   requested_by: PersonEmbed | null;
   accepted_by: PersonEmbed | null;
 }
 
-function toRow(raw: Raw): HandoffRow {
+function toRow(
+  { ad_creative_id, ...raw }: Raw,
+  names: ReadonlyMap<string, string>,
+): HandoffRow {
   return {
     ...raw,
+    ad: ad_creative_id
+      ? { id: ad_creative_id, name: names.get(raw.id) ?? null }
+      : null,
     requested_by: person(raw.requested_by),
     accepted_by: person(raw.accepted_by),
   };
 }
+
+/**
+ * What the ads are called that these handoffs name, by handoff. Studio does not
+ * read every ad account: public.ad_replacements gives the name to whoever reads
+ * the handoff, and nothing else of the ad.
+ */
+export async function loadAdNames(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  handoffs: readonly {
+    id: string;
+    ad_creative_id: string | null;
+    brand_id?: string | null;
+  }[],
+): Promise<Map<string, string>> {
+  await requireMe();
+  const named = handoffs.filter((row) => row.ad_creative_id);
+  if (named.length === 0) return new Map();
+  const { data } = await supabase
+    .rpc("ad_replacements", {
+      p_open: false,
+      ...(named.length === 1 && named[0].brand_id
+        ? { p_brand_id: named[0].brand_id }
+        : {}),
+    })
+    .in(
+      "handoff_id",
+      named.map((row) => row.id),
+    );
+  return new Map(
+    ((data ?? []) as { handoff_id: string; ad_name: string }[]).map((ad) => [
+      ad.handoff_id,
+      ad.ad_name,
+    ]),
+  );
+}
+
+/** "Replace the ad Soup reel", or plain words when the name is not known here. Null: the handoff is not about an ad. */
+export const adAsked = (ad: AskedAd | null): string | null =>
+  ad && (ad.name ? `Replace the ad ${ad.name}` : "Replace an ad");
 
 export type HandoffStatusFilter =
   "waiting" | "requested" | "accepted" | "declined" | "done" | "all";
@@ -107,7 +161,9 @@ export async function loadHandoffs(
     .order("created_at", { ascending: true })
     .limit(HANDOFF_LIMIT);
   if (error || !data) return null;
-  return (data as unknown as Raw[]).map(toRow);
+  const rows = data as unknown as Raw[];
+  const names = await loadAdNames(supabase, rows);
+  return rows.map((row) => toRow(row, names));
 }
 
 export async function loadHandoff(
@@ -121,7 +177,9 @@ export async function loadHandoff(
     .eq("id", id)
     .maybeSingle();
   if (error) return "error";
-  return data ? toRow(data as unknown as Raw) : null;
+  if (!data) return null;
+  const row = data as unknown as Raw;
+  return toRow(row, await loadAdNames(supabase, [row]));
 }
 
 export interface HandoffTaskStart {
@@ -163,11 +221,12 @@ export async function loadHandoffTaskStart(
   });
   const home = row.to_department?.id;
   const from = row.from_department?.name ?? "another department";
+  const ad = adAsked(row.ad);
   return {
     team: people.data.filter((p) => p.department_id === home).map(option),
     others: people.data.filter((p) => p.department_id !== home).map(option),
     title:
-      `Handoff from ${from}${row.brand ? ` for ${row.brand.name}` : ""}`.slice(
+      `${ad ?? `Handoff from ${from}`}${row.brand ? ` for ${row.brand.name}` : ""}`.slice(
         0,
         200,
       ),

@@ -507,6 +507,46 @@ describe("today, on top of /agency/ads", () => {
     ).toBeNull();
   });
 
+  it("the spend of a brand near its cap says that one of its accounts was not read", async () => {
+    load.loadAccounts.mockResolvedValue([
+      row({ state: state({ cap_state: "near" }) }),
+      row({ account: account({ id: "a2" }), state: state({ fresh: false }) }),
+    ]);
+    await list();
+    const line = text(`[data-brand-today="${BRAND}"]`);
+    expect(line).toContain("Near cap");
+    expect(line).toContain("1 of 2 accounts not read today");
+    expect(line).toContain("1 of 2 not read");
+    expect(text("[data-platform-tile=meta]")).toContain(
+      "1 of 2 accounts not read today",
+    );
+    expect(figure("Spend today")).toContain("Demo Foods (Meta)");
+  });
+
+  it("numbers that could not be loaded are not None yet, and sales and leads share no cost", async () => {
+    load.loadAccounts.mockResolvedValue([row()]);
+    load.loadToday.mockImplementation(async (rows: Row[]) =>
+      rows.map((r) => nowOf(r, "failed", null)),
+    );
+    await list();
+    expect(figure("Spend today")).toContain("₹8,500");
+    expect(figure("Results, Meta")).toContain("Could not be loaded");
+    expect(figure("ROAS, Meta")).toContain("Could not be loaded");
+    expect(document.body).not.toHaveTextContent("None yet");
+    cleanup();
+    load.loadToday.mockImplementation(async (rows: Row[]) =>
+      rows.map((r) => nowOf(r, TODAY, total())),
+    );
+    load.loadAccounts.mockResolvedValue([
+      row(),
+      row({ account: account({ id: "a2", objective: "leads" }) }),
+    ]);
+    render(await MetaAdsPage(query({})));
+    expect(
+      screen.getByRole("group", { name: "Meta Ads today" }),
+    ).toHaveTextContent(/Objectives differ\s*Cost per result/);
+  });
+
   it("a brand's name opens it below the table, with its links and its accounts", async () => {
     const OTHER = "54000000-0000-4000-8000-0000000000b2";
     load.loadAccounts.mockResolvedValue([

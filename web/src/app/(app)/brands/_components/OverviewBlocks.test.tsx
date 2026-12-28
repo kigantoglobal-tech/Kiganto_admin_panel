@@ -11,14 +11,24 @@ describe("the ads of today", () => {
       <AdsFigures
         today={{
           spend: 100,
-          notRead: 0,
+          notRead: [],
+          failed: false,
           at: null,
           capPct: null,
           cap: null,
           noCap: 0,
           capState: null,
           otherCurrency: 0,
-          platforms: [{ platform: "meta", results: 1, cost: 100, roas: 341 }],
+          platforms: [
+            {
+              platform: "meta",
+              results: 1,
+              cost: 100,
+              roas: 341,
+              why: null,
+              whyRoas: null,
+            },
+          ],
         }}
       />,
     );

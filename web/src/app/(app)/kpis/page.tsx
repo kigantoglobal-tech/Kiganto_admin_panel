@@ -109,7 +109,17 @@ export default async function KpisPage({
         ) : null}
       </nav>
     ) : null;
-  const above = <PageRemarksBar pageKey="performance" />;
+  // Without the choices the tabs and the table are missing, also for who has a team.
+  const above = (
+    <>
+      <PageRemarksBar pageKey="performance" />
+      {choices === null ? (
+        <p role="alert" className="text-[13px]">
+          The other scorecards could not be loaded. Try again in a moment.
+        </p>
+      ) : null}
+    </>
+  );
 
   if (targets)
     return (

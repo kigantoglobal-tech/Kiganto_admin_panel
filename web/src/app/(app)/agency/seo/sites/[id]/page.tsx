@@ -268,7 +268,7 @@ export default async function SitePage({
                   key: day,
                   label: formatDate(day),
                   value: clicks.get(day) ?? null,
-                  missing: "Not read",
+                  missing: "No data for this day",
                 };
               })}
               format={countText}

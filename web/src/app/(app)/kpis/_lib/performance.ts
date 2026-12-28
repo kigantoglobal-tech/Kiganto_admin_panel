@@ -1,6 +1,7 @@
 import type { AppRole } from "@/lib/enums";
 import { formatDate } from "@/lib/format";
 import { type Sort, sortRows } from "@/lib/sort";
+import { wholePercent } from "./model";
 
 /**
  * The Performance page (docs/02 F19): rows, figures and words. No database and
@@ -8,10 +9,15 @@ import { type Sort, sortRows } from "@/lib/sort";
  *
  * The score of a person comes from public.performance_scores(), which answers
  * null for everybody but the Founder, the Business Head and HR. The page then
- * has no score column, figure, order or note: `scores` null is the one switch.
+ * has no score column, figure, order or note, and none of the rates the score
+ * is made of: `scores` null is the one switch.
  */
 
-/** One row of public.performance_people(): sums, so that a rate is always the sum over the sum (G-11). */
+/**
+ * One row of public.performance_people(). The sums (a rate is always the sum
+ * over the sum, G-11) come only for people whose score the viewer may read:
+ * null for all others.
+ */
 export interface PersonWork {
   person_id: string;
   name: string;
@@ -33,8 +39,9 @@ export interface PersonWork {
   quality_den: number | null;
   /** Records left out of both sums, because it is not known whether they were in time. */
   unknown: number | null;
-  overdue_now: number;
-  open_now: number;
+  /** null: the viewer does not read this person's work (HR). Never 0 for that. */
+  overdue_now: number | null;
+  open_now: number | null;
   update_today: "sent" | "missing" | "not_due";
   review_id: string | null;
   review_state: "draft" | "submitted" | "acknowledged" | null;
@@ -74,7 +81,8 @@ export function rate(num: number | null, den: number | null): number | null {
   return num === null || !den ? null : (100 * num) / den;
 }
 
-export const percentText = (value: number) => `${Math.round(value)}%`;
+/** Whole percents, never rounded up to 100: 99.6 is 99. */
+export const percentText = (value: number) => `${wholePercent(value)}%`;
 
 export type Column =
   | "name"
@@ -83,10 +91,13 @@ export type Column =
   | "on_time"
   | "updates"
   | "quality"
+  | "open"
   | "overdue"
+  | "today"
   | "review";
 
-export const COLUMNS: readonly Exclude<Column, "score">[] = [
+const WITH_SCORES: readonly Column[] = [
+  "score",
   "name",
   "closure",
   "on_time",
@@ -95,12 +106,30 @@ export const COLUMNS: readonly Exclude<Column, "score">[] = [
   "overdue",
   "review",
 ];
+const WITHOUT: readonly Column[] = [
+  "name",
+  "open",
+  "overdue",
+  "today",
+  "review",
+];
 
-/** What can be sorted by; the score only when there are scores to read. */
+/** What can be sorted by; the score and its rates only when there are scores to read. */
 export function columnsOf(scores: Scores | null): readonly Column[] {
-  return scores ? ["score", ...COLUMNS] : COLUMNS;
+  return scores ? WITH_SCORES : WITHOUT;
 }
 
+const TODAY_ORDER = { missing: 1, sent: 2, not_due: 3 } as const;
+export const TODAY: Readonly<
+  Record<
+    PersonWork["update_today"],
+    { label: string; tone: "ok" | "attention" | "neutral" }
+  >
+> = {
+  sent: { label: "Submitted", tone: "ok" },
+  missing: { label: "Not submitted yet", tone: "attention" },
+  not_due: { label: "Not due today", tone: "neutral" },
+};
 const REVIEW_ORDER = { draft: 1, submitted: 2, acknowledged: 3 } as const;
 
 export function sortPeople(
@@ -120,8 +149,12 @@ export function sortPeople(
         return rate(p.updates_num, p.updates_den);
       case "quality":
         return rate(p.quality_num, p.quality_den);
+      case "open":
+        return p.open_now;
       case "overdue":
         return p.overdue_now;
+      case "today":
+        return TODAY_ORDER[p.update_today];
       case "review":
         return p.review_state && REVIEW_ORDER[p.review_state];
       default:
@@ -139,13 +172,16 @@ const sum = (
 export function figuresOf(people: readonly PersonWork[]) {
   return {
     people: people.length,
+    /** Tasks that are overdue now, of the people whose work the viewer reads; null: of nobody. */
+    overdue: people.some((p) => p.overdue_now !== null)
+      ? sum(people, (p) => p.overdue_now)
+      : null,
+    open: people.some((p) => p.open_now !== null)
+      ? sum(people, (p) => p.open_now)
+      : null,
     onTime: rate(
       sum(people, (p) => p.on_time_num),
       sum(people, (p) => p.tasks_due),
-    ),
-    closure: rate(
-      sum(people, (p) => p.closure_num),
-      sum(people, (p) => p.closure_den),
     ),
     updatedToday: people.filter((p) => p.update_today === "sent").length,
     /** Who owes an update today and has not sent it. */

@@ -196,7 +196,7 @@ export default async function AdAccountPage({
       loadDailySetup(a.brand_id),
     ]);
   const tired = (ads?.rows ?? []).filter((ad) => ad.fatigued);
-  const asks = open && asksStudio(me.role);
+  const asks = open && asksStudio(me.role, me.department?.code);
   const [adAlerts, asked, studioItems, due] = await Promise.all([
     loadAlertBadges(
       "ad_creative",

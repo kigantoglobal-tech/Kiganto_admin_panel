@@ -1,7 +1,13 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { meFor } from "@/components/layout/testing";
-import type { HomeRecord, SectionAnswer } from "./data";
+import {
+  type HomeRecord,
+  readTogether,
+  type SectionAnswer,
+  TILES_AT_ONCE,
+} from "./data";
+import { ROLE_SECTIONS, sectionOf, type TileId } from "./tiles";
 
 const requireMe = vi.fn();
 const rpc = vi.fn();
@@ -202,6 +208,37 @@ describe("a line of More for you", () => {
 });
 
 describe("side by side", () => {
+  it("lines read together are one call for each 20 numbers; only the lines of a failed call say so", async () => {
+    const all = [
+      ...ROLE_SECTIONS.digital_marketing_head.flatMap(
+        (id) => sectionOf(id).tiles,
+      ),
+    ];
+    const first = [...new Set(all)].slice(0, 20);
+    rpc.mockImplementation(async (_: string, args: { p_tiles: TileId[] }) =>
+      args.p_tiles[0] === first[0]
+        ? {
+            data: answer({
+              tiles: Object.fromEntries(
+                args.p_tiles.map((id) => [id, { ...num(1), keys: {} }]),
+              ),
+            }),
+            error: null,
+          }
+        : { data: null, error: { message: "timeout" } },
+    );
+    const read = readTogether(all);
+    expect((await read([first[0]]))?.tiles[first[0]]?.n).toBe(1);
+    expect((await read([first[1], first[2]]))?.tiles).toHaveProperty(first[2]);
+    expect(rpc).toHaveBeenCalledTimes(
+      Math.ceil(new Set(all).size / TILES_AT_ONCE),
+    );
+    // One number of it was not read.
+    expect(await readTogether([...first, "x" as TileId])(["x" as TileId])).toBe(
+      null,
+    );
+  });
+
   it("the departments have the same numbers, a real 0 for one without work", async () => {
     says(
       answer({

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { meFor } from "@/components/layout/testing";
-import { loadRowRights, type TechProjectRow } from "./data";
+import { loadRowRights, otherBranch, type TechProjectRow } from "./data";
 import {
   daysWaited,
   liveValue,
@@ -12,10 +12,17 @@ import {
 const requireMe = vi.fn();
 vi.mock("@/lib/auth/require-me", () => ({ requireMe: () => requireMe() }));
 const rpc = vi.fn();
+let found: Record<string, object> = {};
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
-    rpc: (_name: string, args: { p_project_id: string }) =>
-      rpc(args.p_project_id),
+    from: (table: string) => {
+      const query: Record<string, unknown> = {};
+      for (const step of ["select", "eq", "in"]) query[step] = () => query;
+      query.maybeSingle = async () => ({ data: found[table] ?? null });
+      return query;
+    },
+    rpc: (name: string, args: { p_project_ids: string[] }) =>
+      rpc(args.p_project_ids, name),
   }),
 }));
 
@@ -35,10 +42,7 @@ beforeEach(() => {
   requireMe.mockReset();
   requireMe.mockResolvedValue(meFor("team_lead", "tech"));
   rpc.mockReset();
-  rpc.mockResolvedValue({
-    data: [{ can_edit: true, can_decide: false }],
-    error: null,
-  });
+  rpc.mockResolvedValue({ data: [], error: null });
 });
 
 describe("what a row offers", () => {
@@ -59,8 +63,12 @@ describe("what a row offers", () => {
   });
 
   it("asks once for the projects of one department, unit and brand, and for each that waits", async () => {
-    rpc.mockImplementation(async (id: string) => ({
-      data: [{ can_edit: id !== "other", can_decide: id === "wait" }],
+    rpc.mockImplementation(async (ids: string[]) => ({
+      data: ids.map((id) => ({
+        project_id: id,
+        can_edit: id !== "other",
+        can_decide: id === "wait",
+      })),
       error: null,
     }));
     const rights = await loadRowRights([
@@ -71,7 +79,9 @@ describe("what a row offers", () => {
       row("wait", { status: "awaiting_approval" }),
       row("wait2", { status: "awaiting_approval", brand_id: "c" }),
     ]);
-    expect(rpc.mock.calls.map(([id]) => id).sort()).toEqual(["wait", "wait2"]);
+    expect(rpc.mock.calls).toEqual([
+      [["wait", "wait2"], "tech_projects_rights"],
+    ]);
     expect(rights!.get("two")).toEqual({ edit: true, decide: false });
     expect(rights!.get("wait")).toEqual({ edit: true, decide: true });
     expect(rights!.get("wait2")).toEqual({ edit: true, decide: false });
@@ -93,6 +103,25 @@ describe("what a row offers", () => {
     expect(rpc).not.toHaveBeenCalled();
     expect(rights!.get("one")).toEqual({ edit: true, decide: false });
     expect(rights!.get("wait")).toEqual({ edit: true, decide: true });
+  });
+});
+
+describe("an address of one branch that is about the other", () => {
+  const asked = { project: "PRJ-1", thread: null };
+  it("is known by its project, or by the page its remark is on", async () => {
+    found = { projects: { unit: { code: "ai_studio" } } };
+    expect(await otherBranch("tech", asked)).toBe("ai_studio");
+    expect(await otherBranch("ai_studio", asked)).toBeNull();
+    found = { threads: { page_key: "ai" } };
+    expect(await otherBranch("tech", { project: null, thread: "t" })).toBe(
+      "ai_studio",
+    );
+    expect(
+      await otherBranch("ai_studio", { project: null, thread: "t" }),
+    ).toBeNull();
+    // Not theirs to read, or of neither: the page stays, with an empty list.
+    found = {};
+    expect(await otherBranch("tech", { ...asked, thread: "t" })).toBeNull();
   });
 });
 

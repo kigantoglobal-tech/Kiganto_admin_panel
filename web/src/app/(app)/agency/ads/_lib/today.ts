@@ -33,8 +33,10 @@ export interface Now extends Row {
   spent: number | null;
   /** Today's numbers so far; null: not known. */
   sums: Sums | null;
-  /** The last 7 whole days. */
+  /** The last 7 whole days; null: could not be loaded. */
   week: Total | null;
+  /** Its state or its numbers of today could not be loaded: not the same as not read by us. */
+  failed: boolean;
 }
 
 const NOTHING_RAN: Sums = {
@@ -68,7 +70,13 @@ export function nowOf(
           ? null
           : (day ?? NOTHING_RAN)
         : day;
-  return { ...row, spent, sums, week };
+  return {
+    ...row,
+    spent,
+    sums,
+    week,
+    failed: state === null || (live && day === "failed"),
+  };
 }
 
 export interface Today {
@@ -89,6 +97,12 @@ export interface Today {
   /** The accounts that are judged by ROAS. */
   sales: Sums | null;
   salesAccounts: number;
+  /** The accounts that were not read today: in none of the sums. */
+  unread: readonly Account[];
+  /** Something of one of them could not be loaded. */
+  failed: boolean;
+  /** Those in the sums have different objectives: spend over results says nothing. */
+  mixed: boolean;
 }
 
 export function todayOf(all: readonly Now[]): Today {
@@ -122,7 +136,11 @@ export function todayOf(all: readonly Now[]): Today {
     noCap: mine.filter((row) => row.account.daily_cap === null).length,
     sums: add(read),
     sales: add(sales),
-    salesAccounts: sales.length,
+    salesAccounts: mine.filter((row) => measures(row.account.objective).sales)
+      .length,
+    unread: mine.filter((row) => row.spent === null).map((row) => row.account),
+    failed: mine.some((row) => row.failed),
+    mixed: objectives(read).length > 1,
   };
 }
 
@@ -180,6 +198,8 @@ export function verdict(rows: readonly Now[]): Verdict {
     return { word: "Low ROAS", tone: "critical", note: "Last 7 days" };
   const mine = rows.filter((row) => inRupees(row.account));
   const unread = mine.filter((row) => row.spent === null).length;
+  if (mine.some((row) => row.state === null))
+    return { word: "Could not be loaded", tone: "neutral", note: null };
   if (mine.length === 0)
     return {
       word: "Not in rupees",
@@ -191,6 +211,12 @@ export function verdict(rows: readonly Now[]): Verdict {
       word: "Not read today",
       tone: "neutral",
       note: mine.length === 1 ? null : `${unread} of ${mine.length} accounts`,
+    };
+  if (mine.some((row) => row.account.objective === "sales" && !row.week))
+    return {
+      word: "Not known",
+      tone: "neutral",
+      note: "The last 7 days could not be loaded",
     };
   return { word: "On track", tone: "ok", note: null };
 }
@@ -222,13 +248,27 @@ export function brandsNow(rows: readonly Now[]): BrandNow[] {
   }));
 }
 
-/** "As of 10:05 am. 2 of 14 accounts not read today", or null. */
+/** "1 of 2 accounts not read today", when the sums are only a part (G-10). */
+export const partNote = (today: Today): string | null =>
+  today.read > 0 && today.read < today.accounts
+    ? `${today.accounts - today.read} of ${today.accounts} accounts not read today`
+    : null;
+
+/** "As of 10:05 am. 2 of 14 accounts not read today: Demo Foods (Meta)", or null. */
 export function readNote(today: Today): string | null {
+  const part = partNote(today);
+  const names = [
+    ...new Set(
+      today.unread.map(
+        (a) => `${brandName(a)} (${a.platform === "meta" ? "Meta" : "Google"})`,
+      ),
+    ),
+  ];
+  const more = names.length - 3;
   const parts = [
     today.at === null ? null : `As of ${formatTime(today.at)}`,
-    today.read > 0 && today.read < today.accounts
-      ? `${today.accounts - today.read} of ${today.accounts} accounts not read today`
-      : null,
+    part &&
+      `${part}: ${names.slice(0, 3).join(", ")}${more > 0 ? ` and ${more} more` : ""}`,
   ].filter(Boolean);
   return parts.length > 0 ? parts.join(". ") : null;
 }

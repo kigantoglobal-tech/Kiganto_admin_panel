@@ -22,7 +22,7 @@ export function ApproveProposal({
   href,
   proposal,
   facts,
-  hiddenValue,
+  value,
 }: {
   id: string;
   code: string;
@@ -32,8 +32,8 @@ export function ApproveProposal({
   proposal: Proposal | null;
   /** Kind, brand, owner and value, in words. */
   facts: readonly (readonly [string, string])[];
-  /** The approver may not read the project's value (docs/04 §6). */
-  hiddenValue: boolean;
+  /** "hidden": the approver may not read the project's value (docs/04 §6). "not_loaded": nothing is approved without it. */
+  value: "shown" | "hidden" | "not_loaded";
 }) {
   const [open, setOpen] = useState(false);
   const [approved, setApproved] = useState(false);
@@ -75,25 +75,34 @@ export function ApproveProposal({
                   ))}
                 </dl>
                 <Scope text={proposal.description} />
-                {hiddenValue ? <HiddenValue /> : null}
-                <p className="text-muted-foreground">
-                  You approve what stands here. If any of it changes before it
-                  is sent, it needs a new approval.
-                </p>
-                <TechForm
-                  action={decideProposal}
-                  label={`Approve the proposal of ${code}`}
-                  hidden={{ id, decision: "approve" }}
-                  version={shownProposal(proposal)}
-                  changedText="The proposal changed after you opened it. Read it above again before you approve it."
-                  loadLabel="I have read it"
-                  submit="Approve"
-                  fields={[]}
-                  onSaved={() => {
-                    setApproved(true);
-                    setOpen(false);
-                  }}
-                />
+                {value === "hidden" ? <HiddenValue /> : null}
+                {value === "not_loaded" ? (
+                  <p role="alert">
+                    The value could not be loaded. Reload the page before you
+                    approve this.
+                  </p>
+                ) : (
+                  <>
+                    <p className="text-muted-foreground">
+                      You approve what stands here. If any of it changes before
+                      it is sent, it needs a new approval.
+                    </p>
+                    <TechForm
+                      action={decideProposal}
+                      label={`Approve the proposal of ${code}`}
+                      hidden={{ id, decision: "approve" }}
+                      version={shownProposal(proposal)}
+                      changedText="The proposal changed after you opened it. Read it above again before you approve it."
+                      loadLabel="I have read it"
+                      submit="Approve"
+                      fields={[]}
+                      onSaved={() => {
+                        setApproved(true);
+                        setOpen(false);
+                      }}
+                    />
+                  </>
+                )}
                 <p>
                   Something to change?{" "}
                   <Link href={href} className={`${LINK} underline`}>

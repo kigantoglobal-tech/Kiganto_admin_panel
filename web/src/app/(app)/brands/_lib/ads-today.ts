@@ -4,6 +4,7 @@ import {
   type Platform,
   type Row,
   type Sums,
+  accountLabel,
   addUp,
   costPer,
   inRupees,
@@ -59,18 +60,26 @@ export async function loadToday(
 
 export interface PlatformToday {
   platform: Platform;
-  /** null: not known. The platforms count differently, so they are never added up. */
+  /** null: not known, see `why`. The platforms count differently, so they are never added up. */
   results: number | null;
   cost: number | null;
   /** Of the accounts that sell, in hundredths; undefined when none does. */
   roas: number | null | undefined;
+  /** Why results are not known. null: they are. */
+  why: Why | null;
+  /** The same for ROAS; "no_spend": known, but nothing to divide by. */
+  whyRoas: Why | "no_spend" | null;
 }
+/** Not loaded by this page, not read by us in the last hours, or not said by the platform. */
+export type Why = "failed" | "not_read" | "not_known";
 
 export interface AdsToday {
   /** Paise, of the accounts read in the last hours; null when none was. */
   spend: number | null;
-  /** Accounts whose spend of today is not in the sum. */
-  notRead: number;
+  /** The accounts whose spend of today is not in the sum, by name. */
+  notRead: string[];
+  /** The state of the accounts could not be loaded. */
+  failed: boolean;
   /** The oldest of the readings in the sum. */
   at: string | null;
   /** Spend over the daily caps, whole percent; null without a cap to compare with. */
@@ -111,18 +120,40 @@ export function adsToday(
     const everything = sums(mine);
     const sales = mine.filter((row) => row.account.objective === "sales");
     const sold = sums(sales);
-    return [
-      {
-        platform,
-        results: everything?.results ?? null,
-        cost: everything ? costPer(everything.spend, everything.results) : null,
-        roas: sales.length === 0 ? undefined : sold ? roas(sold) : null,
-      },
-    ];
+    const why = (some: readonly Row[]): Why =>
+      today === null || some.some((row) => row.state === null)
+        ? "failed"
+        : some.some((row) => !row.state?.fresh)
+          ? "not_read"
+          : "not_known";
+    const ratio = sold ? roas(sold) : null;
+    const results = everything?.results ?? null;
+    const one: PlatformToday = {
+      platform,
+      results,
+      why: results === null ? why(mine) : null,
+      // Sales and leads are not the same result: no cost over both.
+      cost:
+        everything &&
+        new Set(mine.map((row) => row.account.objective)).size === 1
+          ? costPer(everything.spend, everything.results)
+          : null,
+      roas: sales.length === 0 ? undefined : ratio,
+      whyRoas:
+        sales.length === 0 || ratio !== null
+          ? null
+          : sold && sold.revenue !== null && sold.spend !== null
+            ? "no_spend"
+            : why(sales),
+    };
+    return [one];
   });
   return {
     spend: read.length > 0 ? sum(read) : null,
-    notRead: rows.length - read.length,
+    notRead: rows
+      .filter((row) => !read.includes(row))
+      .map((row) => accountLabel(row.account)),
+    failed: rows.some((row) => row.state === null),
     at: read.map((row) => row.state?.spend_at ?? "").sort()[0] || null,
     capPct: cap > 0 ? Math.round((sum(capped) * 100) / cap) : null,
     cap: cap > 0 ? cap : null,

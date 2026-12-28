@@ -276,9 +276,13 @@ describe("the calendar", () => {
     await calendar();
     screen.getByText("No posts planned in the next 10 days");
     cleanup();
+    // Only the late ones failed: the ten days stay.
     data.loadLatePosts.mockResolvedValue(null);
+    data.loadPosts.mockResolvedValue([POST]);
     await calendar();
-    screen.getByText(/The posts could not be loaded/);
+    screen.getByText(/planned earlier and are not out yet could not be/);
+    screen.getByRole("list", { name: "Posts by day" });
+    expect(screen.queryByText(/The posts could not be loaded/)).toBeNull();
     cleanup();
     data.loadPosts.mockResolvedValue(null);
     await calendar();

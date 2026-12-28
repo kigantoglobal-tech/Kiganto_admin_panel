@@ -2,15 +2,16 @@
 --
 --   A. kpi.people_work: what each person had due and got done in the last 30 finished days, and in the 30 before them.
 --      Worked out every night with the KPIs; a table without rights for anybody, outside the Data API and the audit log.
---   B. public.performance_people(): the rates, side by side, for whoever may open that person's scorecard already.
+--   B. public.performance_people(): the people whose scorecard the caller may open: tasks open and overdue, today's update, the
+--      review; and the sums of A only where the caller may read that person's score too.
 --   C. public.performance_scores(): the score. For the Founder, the Business Head and HR; for everybody else null.
 --
 -- WHERE THE SCORE IS
 --   Nowhere but in the answer of performance_scores(). It is in no column, so no policy, export, alert, digest, audit entry, KPI,
 --   target or remark can give it away, and nobody can type one. It is not a KPI: it has no code, no target and no tile.
---   Whoever may not read it gets the same null whatever the scores are, and performance_people() carries no trace of it: no
---   column, no order, no "below 75".
---   The rates it is made of stay readable for whoever reads them on the scorecard today.
+--   Whoever may not read it gets the same null whatever the scores are. The sums it is made of, with the shares below, ARE the
+--   score, so performance_people() gives them to the same people and nobody else (independent review B1): for everybody else
+--   they are null, and nothing in the answer changes with them, its order neither.
 -- WHO READS ONE (private.reads_score_of)
 --   the Founder         everybody's but a Founder's (the Founder has none) and a Portal Admin's (no work that is measured)
 --   the Business Head   the same without a Business Head's
@@ -124,13 +125,29 @@ begin
 ' || v_at);
 end $$;
 
+-- The rule of the head of this file. p_id and p_role: whose score.
+create function private.reads_score_of(p_id uuid, p_role public.app_role) returns boolean
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce((select p_id <> me.id and p_role not in ('founder', 'portal_admin') and case me.role
+                     when 'founder' then true
+                     when 'business_head' then p_role <> 'business_head'
+                     when 'hr' then p_role not in ('business_head', 'hr')
+                     else false end
+                   from private.me() me), false);
+$$;
+comment on function private.reads_score_of(uuid, public.app_role) is
+  'P5-L5 (user decision, 28 Dec 2026; docs/04 §3): may I read the score of this person? The Founder, the Business Head and HR only, by their own role; never one''s own; HR''s for the Founder and the Business Head, the Business Head''s for the Founder.';
+revoke all on function private.reads_score_of(uuid, public.app_role) from public, anon, authenticated;
+
 -- =====================================================================================================
--- B. The rates
+-- B. The people of the Performance page
 -- =====================================================================================================
 -- Everybody whose scorecard the caller may open (can_see_kpi_scope: the Founder, the Business Head, HR, and whoever is above the
 -- person), without themself, a Founder and a Portal Admin. By name: the order says nothing about how somebody does.
---   part of kpi.people_work   up to to_day; null when no night has counted this person yet
---   overdue_now, open_now     counted now; numbers only, no titles
+--   part of kpi.people_work   tasks_due to unknown: only where the caller reads the score (reads_score_of), else null; null too
+--                             when no night has counted this person yet
+--   overdue_now, open_now     counted now, numbers only, no titles; null where the caller does not read the person's work
+--                             (can_see_person_work): HR reads nobody's tasks (docs/04 §3)
 --   update_today              sent, missing (owed today and not sent) or not_due
 --   review_state              the newest review that is not cancelled: draft (planned or being written), submitted, acknowledged; null: none
 create function public.performance_people()
@@ -143,25 +160,25 @@ create function public.performance_people()
   with me as materialized (select m.id, m.role from private.me() m),
   today as materialized (select work.local_date(now()) as day),
   scope as materialized (
-    select p.* from public.people p, me
+    select p.*, private.reads_score_of(p.id, p.role) as sums, public.can_see_person_work(p.id) as works from public.people p, me
     where p.id <> me.id and p.employment_status <> 'exited' and p.role not in ('founder', 'portal_admin')
       and (me.role in ('founder', 'business_head', 'hr') or p.id in (select private.reach_line_people()))
   ),
   work_ as materialized (
     select t.assignee_id, count(*)::int as open, (count(*) filter (where t.due_at < now()))::int as overdue
-    from public.tasks t where t.assignee_id in (select s.id from scope s) and t.status not in ('draft', 'approved', 'closed', 'cancelled')
+    from public.tasks t where t.assignee_id in (select s.id from scope s where s.works) and t.status not in ('draft', 'approved', 'closed', 'cancelled')
     group by t.assignee_id
   ),
   due as materialized (select d.person_id from today, kpi.people_days(today.day, today.day) d where d.owes_update)
   select s.id, coalesce(s.display_name, s.full_name), s.role, s.department_id, d.name, coalesce(b.display_name, b.full_name), coalesce(s.daily_update_required, false),
          w.from_day, w.to_day, w.tasks_due, w.closure_num, w.closure_den, w.on_time_num, w.updates_num, w.updates_den, w.quality_num, w.quality_den, w.unknown,
-         coalesce(t.overdue, 0), coalesce(t.open, 0),
+         case when s.works then coalesce(t.overdue, 0) end, case when s.works then coalesce(t.open, 0) end,
          case when u.id is not null then 'sent' when s.id in (select x.person_id from due x) then 'missing' else 'not_due' end,
          r.id, r.status, r.due_on, coalesce(r.reviewer_id = me.id, false)
   from scope s cross join me cross join today
   left join public.departments d on d.id = s.department_id
   left join public.people b on b.id = s.manager_id
-  left join kpi.people_work w on w.person_id = s.id and w.part = 'now'
+  left join kpi.people_work w on w.person_id = s.id and w.part = 'now' and s.sums
   left join work_ t on t.assignee_id = s.id
   left join public.daily_updates u on u.person_id = s.id and u.work_date = today.day and u.submitted_at is not null
   left join lateral (
@@ -171,7 +188,7 @@ create function public.performance_people()
   order by 2, 1;
 $$;
 comment on function public.performance_people() is
-  'P5-L5 (docs/02 F19): the Performance page for the caller: each person whose scorecard they may open, with the sums of the last 30 finished days, tasks open and overdue now, today''s update and the state of the review. No score and no trace of one: that is performance_scores().';
+  'P5-L5 (docs/02 F19): the Performance page for the caller: each person whose scorecard they may open, with today''s update and the state of the review; tasks open and overdue now where they read that person''s work; the sums of the last 30 finished days only where they may read the score (private.reads_score_of), because the score is made of them.';
 
 -- =====================================================================================================
 -- C. The score
@@ -196,20 +213,6 @@ create function kpi.person_score(p kpi.people_work, p_owes_updates boolean, out 
                  / (r.closure + r.on_time + r.quality + case when p_owes_updates then r.updates else 0 end))::int end, l.lacks
   from r, l;
 $$;
-
--- The rule of the head of this file. p_id and p_role: whose score.
-create function private.reads_score_of(p_id uuid, p_role public.app_role) returns boolean
-  language sql stable security definer set search_path = public, pg_temp as $$
-  select coalesce((select p_id <> me.id and p_role not in ('founder', 'portal_admin') and case me.role
-                     when 'founder' then true
-                     when 'business_head' then p_role <> 'business_head'
-                     when 'hr' then p_role not in ('business_head', 'hr')
-                     else false end
-                   from private.me() me), false);
-$$;
-comment on function private.reads_score_of(uuid, public.app_role) is
-  'P5-L5 (user decision, 28 Dec 2026; docs/04 §3): may I read the score of this person? The Founder, the Business Head and HR only, by their own role; never one''s own; HR''s for the Founder and the Business Head, the Business Head''s for the Founder.';
-revoke all on function private.reads_score_of(uuid, public.app_role) from public, anon, authenticated;
 
 -- {"rule": the shares and least numbers, "people": [{"id", "score", "before", "lacks"}]}. before: the score of the 30 days
 -- before, for the trend; null when there was too little then. Somebody whose score the caller may not read is not in the list at

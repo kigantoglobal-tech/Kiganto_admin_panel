@@ -472,7 +472,7 @@ describe("a website's page", () => {
       .map((row) => row.lastChild!.textContent);
     expect(days).toHaveLength(28);
     expect(days.at(-1)).toBe("0");
-    expect(days[0]).toBe("Not read");
+    expect(days[0]).toBe("No data for this day");
   });
 
   it("gives the Employee only the fields that are theirs", async () => {

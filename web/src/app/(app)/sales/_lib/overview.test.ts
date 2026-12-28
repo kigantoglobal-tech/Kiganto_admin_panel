@@ -125,31 +125,30 @@ describe("the onboarding of each deal", () => {
   const deal = (id: string, brand_id: string | null) =>
     ({ id, brand_id }) as PipelineRow;
   it("tells a brand that is not theirs from a missing checklist and a failed read", async () => {
-    answers.brands = { data: [{ id: "b1" }, { id: "b3" }, { id: "b4" }] };
-    answers.onboarding_checklist = ([args]) => {
-      const { p_opportunity_id: id } = args as { p_opportunity_id: string };
-      if (id === "failed") return { data: null, error: { code: "x" } };
-      return {
-        data:
-          id === "running"
-            ? ["done", "pending", "not_applicable"].map((status) => ({
-                status,
-              }))
-            : [],
-      };
+    const calls: unknown[] = [];
+    answers.brands = { data: [{ id: "b1" }, { id: "b3" }] };
+    answers.onboarding_progress = ([args]) => {
+      calls.push(args);
+      return { data: [{ opportunity_id: "running", done: 2, total: 3 }] };
     };
-    const states = await loadOnboardings([
+    const deals = [
       deal("running", "b1"),
       deal("not-theirs", "b2"),
       deal("empty", "b3"),
-      deal("failed", "b4"),
       deal("no-brand", null),
-    ]);
-    expect(Object.fromEntries(states)).toEqual({
+    ];
+    expect(Object.fromEntries(await loadOnboardings(deals))).toEqual({
       running: { state: "started", done: 2, total: 3 },
       "not-theirs": { state: "hidden" },
       empty: { state: "none" },
-      failed: { state: "error" },
+      "no-brand": { state: "none" },
+    });
+    // One call for all of them.
+    expect(calls).toEqual([{ p_opportunity_ids: ["running", "empty"] }]);
+    answers.onboarding_progress = { data: null, error: { code: "x" } };
+    expect(Object.fromEntries(await loadOnboardings(deals))).toMatchObject({
+      running: { state: "error" },
+      "not-theirs": { state: "hidden" },
       "no-brand": { state: "none" },
     });
   });

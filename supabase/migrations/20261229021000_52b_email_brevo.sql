@@ -60,10 +60,14 @@ create function delivery.email_used(p_now timestamptz) returns int
         + (select count(*) from public.notifications m
            where m.email_state = 'sending' and m.email_sent_at is null and m.created_at > p_now - interval '7 days' and m.created_at <= p_now)
         + (select count(*) from public.client_report_deliveries d
-           where d.channel = 'email' and (d.state = 'sending' or d.sent_at > p_now - interval '24 hours' and d.sent_at <= p_now)))::int;
+           where d.channel = 'email' and (d.state = 'sending' or d.sent_at > p_now - interval '24 hours' and d.sent_at <= p_now))
+        -- One that came back used the plan's room all the same, and lost its email_sent_at: its line of record_email_failures.
+        + (select count(*) from public.sync_runs s
+           where s.started_at > p_now - interval '24 hours' and s.started_at <= p_now and s.finished_at > s.started_at and s.status = 'failed'
+             and s.error ~ '^email notification [0-9a-f-]{36}: (bounced|bad_address|blocked|not_taken)$'))::int;
 $$;
 comment on function delivery.email_used(timestamptz) is
-  'P5-BREVO: emails that went out in the last 24 hours, or are going out now: notifications, digests and client reports.';
+  'P5-BREVO: emails that went out in the last 24 hours, or are going out now: notifications, digests and client reports, those that came back too.';
 
 -- One claim at a time counts and takes from the limit.
 create function delivery.lock_email_room() returns void
@@ -278,6 +282,7 @@ declare
   x record;
   v_report uuid;
   v_kind text;
+  v_sent timestamptz;
   v_open int := 0;
 begin
   if p_updates is null or jsonb_typeof(p_updates) <> 'array' or jsonb_array_length(p_updates) > 1000 then
@@ -305,11 +310,14 @@ begin
       end if;
     else
       -- The stamp goes: it did not arrive, so a digest lists it again (delivery.failed_messages), and what a digest listed too.
-      update public.notifications n set email_state = 'failed', email_detail = x.outcome, email_sent_at = null, email_next_at = null
-      where n.id = x.id and (n.email_state = 'sent' or n.email_state = 'waiting' and n.email_attempts > 0)
-      returning n.kind into v_kind;
+      select n.kind, n.email_sent_at into v_kind, v_sent from public.notifications n
+      where n.id = x.id and (n.email_state = 'sent' or n.email_state = 'waiting' and n.email_attempts > 0) for update;
       if found then
-        perform delivery.log_failure('email', case when v_kind = 'digest' then 'digest' else 'dispatch' end, x.id, x.outcome, p_now, 'brevo');
+        update public.notifications n set email_state = 'failed', email_detail = x.outcome, email_sent_at = null, email_next_at = null where n.id = x.id;
+        -- As delivery.log_failure writes it, but from when it went out to when it came back: delivery.email_used still counts it.
+        insert into public.sync_runs (provider, job, started_at, finished_at, status, rows_in, rows_upserted, error)
+        values ('brevo', case when v_kind = 'digest' then 'digest' else 'dispatch' end, least(coalesce(v_sent, p_now), p_now - interval '1 second'), p_now,
+                'failed', 1, 0, format('email notification %s: %s', x.id, x.outcome));
       elsif exists (select 1 from public.notifications n where n.id = x.id and n.email_state = 'sending') then
         v_open := v_open + 1;
       end if;

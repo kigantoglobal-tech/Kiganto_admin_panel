@@ -223,6 +223,41 @@ describe("the Competitors tab", () => {
     ).toHaveAttribute("data-a", "competitor:c1");
   });
 
+  it("an archived competitor keeps its links and the badge of its remarks", async () => {
+    render(
+      await competitorsTab(
+        competitors({
+          active: [],
+          archived: [
+            {
+              competitor: {
+                ...RIVAL,
+                website: "https://rival.example",
+                archived_at: V2,
+              },
+              week: null,
+              earlier: [],
+            },
+          ],
+        }),
+      ),
+    );
+    const item = document.querySelector<HTMLElement>("[data-competitor=c1]")!;
+    expect(item).toHaveAttribute(
+      "data-remark-anchor",
+      "brand|b1||competitor:c1",
+    );
+    const inside = within(item);
+    expect(inside.getByText("Website").closest("a")).toHaveAttribute(
+      "href",
+      "https://rival.example/",
+    );
+    expect(inside.getByText("Meta").closest("a")).not.toBeNull();
+    expect(
+      item.querySelector('button[aria-label*="competitor: Rival Snacks"]'),
+    ).not.toBeNull();
+  });
+
   it("has the brand itself as the first row, with what is known of it", async () => {
     render(await competitorsTab(competitors()));
     const first = screen
@@ -404,6 +439,20 @@ describe("the Budget plan tab", () => {
     cleanup();
     render(await budgetTab(null));
     screen.getByRole("alert");
+  });
+
+  it("a half-typed plan stays when a plan for this month appears", async () => {
+    const { rerender } = render(await budgetTab(budget({ plans: [] })));
+    const total = screen.getByLabelText("Budget for the month (₹)");
+    fireEvent.focusIn(total);
+    fireEvent.input(total, { target: { value: "90000" } });
+    rerender(await budgetTab(budget()));
+    expect(screen.getByDisplayValue("90000")).toBeInTheDocument();
+    expect(
+      screen.getByText(/There is a plan for .* now\. What you typed/),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Leave it/ }));
+    expect(screen.queryByDisplayValue("90000")).toBeNull();
   });
 
   it("adds up the shares and shows the amounts while a plan is typed", async () => {

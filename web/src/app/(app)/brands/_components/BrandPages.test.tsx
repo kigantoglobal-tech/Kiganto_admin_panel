@@ -8,6 +8,8 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BrandHeaderData, BrandRecord } from "../_lib/brand-data";
 import { brandParts, brandTabs } from "../_lib/brand";
+import type { AdsToday } from "../_lib/ads-today";
+import { brandFacts } from "../_lib/list-model";
 import { ContactForm, HealthForm } from "./BrandForms";
 import { BrandAlerts, BrandHeader } from "./BrandHeader";
 import { HistoryList } from "./BrandHistory";
@@ -16,7 +18,7 @@ import { brand as brandCard } from "@/components/home/testing";
 import { BrandList } from "./BrandList";
 import { Contacts, Health, MemberTable } from "./BrandOverview";
 import { BrandPartTabs, BrandTabs } from "./BrandParts";
-import { ServicesByUnit } from "./OverviewBlocks";
+import { AdsFigures, ServicesByUnit } from "./OverviewBlocks";
 
 vi.mock("../actions", () => ({
   addMember: vi.fn(),
@@ -70,21 +72,18 @@ const DATA: BrandHeaderData = {
       name: "SEO",
       department: "seo",
       unit: "agency",
-      monthly_fee: 2000000,
     },
     {
       code: "social_media",
       name: "Social media",
       department: "social_media",
       unit: "agency",
-      monthly_fee: 1000000,
     },
     {
       code: "photography",
       name: "Photography",
       department: "studio",
       unit: "studio",
-      monthly_fee: null,
     },
   ],
   contracts: [
@@ -95,8 +94,57 @@ const DATA: BrandHeaderData = {
       status: "active",
     },
   ],
+  facts: {
+    bought: [],
+    fees: {
+      monthly: 3000000,
+      missing: 1,
+      units: { agency: 3000000, studio: null },
+    },
+  },
   alerts: [],
 };
+/** A brand with one contract; its lines are [service, monthly fee]. */
+const factsWith = (
+  contract: { status?: "active" | "draft" | "paused"; monthly_fee?: number },
+  ...lines: [service: "seo" | "studio", fee: number | null][]
+) =>
+  brandFacts(
+    "b1",
+    [
+      {
+        id: "c1",
+        brand_id: "b1",
+        status: "active",
+        start_on: "2026-01-01",
+        end_on: null,
+        monthly_fee: null,
+        one_time_fee: null,
+        ...contract,
+      },
+    ],
+    lines.map(([service_id, monthly_fee]) => ({
+      contract_id: "c1",
+      brand_id: "b1",
+      service_id,
+      start_on: null,
+      end_on: null,
+      monthly_fee,
+      one_time_fee: null,
+    })),
+    new Map(
+      (
+        [
+          ["seo", "agency"],
+          ["studio", "studio"],
+        ] as const
+      ).map(([id, unit]) => [
+        id,
+        { id, code: id, name: id, active: true, department: null, unit },
+      ]),
+    ),
+    "2026-06-01",
+  );
 
 describe("the brand header", () => {
   it("shows the Account Manager, since when, health, status and a remark badge", () => {
@@ -147,13 +195,53 @@ describe("services by unit", () => {
       document.querySelector(`[data-unit="${unit}"]`) as HTMLElement;
   };
 
+  it("says of the fee what the matrix on /brands says", () => {
+    // The fee stands on the contract, and none on its line.
+    let unit = show({
+      facts: factsWith({ monthly_fee: 5000000 }, ["seo", null]),
+    });
+    expect(unit("agency")).toHaveTextContent("₹50,000 a month");
+    expect(document.body).not.toHaveTextContent("Under");
+    // The contract has more than its line.
+    unit = show({
+      facts: factsWith({ monthly_fee: 5000000 }, ["seo", 3000000]),
+    });
+    expect(unit("agency")).toHaveTextContent("₹50,000 a month");
+    expect(document.body).not.toHaveTextContent("Under");
+    // Of two branches: nobody knows whose the rest is.
+    unit = show({
+      facts: factsWith(
+        { monthly_fee: 9000000 },
+        ["seo", 3000000],
+        ["studio", 2000000],
+      ),
+    });
+    expect(unit("agency")).toHaveTextContent(
+      "share of the fee is not recorded",
+    );
+    expect(document.body).toHaveTextContent("₹90,000 a month in all");
+    // What does not run is not paid.
+    unit = show({ facts: factsWith({ status: "paused" }, ["seo", 5000000]) });
+    expect(unit("agency")).toHaveTextContent("Paused");
+    expect(document.body).not.toHaveTextContent("₹");
+    unit = show({ facts: factsWith({ status: "draft" }, ["seo", 5000000]) });
+    expect(unit("agency")).toHaveTextContent("Contract in draft");
+    unit = show({ facts: null });
+    expect(unit("agency")).toHaveTextContent("The fee could not be loaded");
+  });
+
   it("adds the fees of a branch up, says what is missing, and what is under the minimum", () => {
     const unit = show();
     expect(unit("agency")).toHaveTextContent(
       "Kiganto Agency SEO, Social media₹30,000 a month",
     );
     expect(unit("agency")).toHaveTextContent("Under ₹35,000");
-    expect(unit("studio")).toHaveTextContent("No monthly fee recorded");
+    expect(unit("studio")).toHaveTextContent(
+      "share of the fee is not recorded",
+    );
+    expect(document.body).toHaveTextContent(
+      "₹30,000 a month in all, 1 service without a fee",
+    );
     expect(unit("tech")).toHaveTextContent("Not taken");
     expect(screen.getByText(/renews Fri 1 Jan 2027/)).toBeInTheDocument();
     // Nothing to compare with is not "fine", and not a warning either.
@@ -177,6 +265,61 @@ describe("services by unit", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("could not be loaded");
     show({ services: [], contracts: [] }, "internal");
     expect(document.querySelector("[data-brand-contract]")).toBeNull();
+  });
+});
+
+describe("ads today", () => {
+  const today = (over: Partial<AdsToday>): AdsToday => ({
+    spend: 50_000,
+    notRead: [],
+    failed: false,
+    at: null,
+    capPct: 50,
+    cap: 100_000,
+    noCap: 0,
+    capState: null,
+    otherCurrency: 0,
+    platforms: [],
+    ...over,
+  });
+  const meta = {
+    platform: "meta",
+    results: null,
+    cost: null,
+    roas: null,
+  } as const;
+
+  it("names the accounts that were not read, and tells that from a failed read and from no spend", () => {
+    const { container, rerender } = render(
+      <AdsFigures
+        today={today({
+          notRead: ["Second"],
+          platforms: [{ ...meta, why: "not_read", whyRoas: "not_read" }],
+        })}
+      />,
+    );
+    expect(container).toHaveTextContent("1 account not read");
+    expect(container).toHaveTextContent(
+      "Not read in the last 3 hours: Second.",
+    );
+    expect(container).toHaveTextContent("Not read yet today ROAS");
+    rerender(
+      <AdsFigures
+        today={today({
+          platforms: [{ ...meta, why: "failed", whyRoas: "failed" }],
+        })}
+      />,
+    );
+    expect(container).not.toHaveTextContent("Not read");
+    expect(container).toHaveTextContent("Could not be loaded ROAS");
+    rerender(
+      <AdsFigures
+        today={today({
+          platforms: [{ ...meta, results: 0, why: null, whyRoas: "no_spend" }],
+        })}
+      />,
+    );
+    expect(container).toHaveTextContent("Nothing spent yet today ROAS");
   });
 });
 

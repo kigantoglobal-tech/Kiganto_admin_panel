@@ -82,6 +82,7 @@ create function alerts.rule_tables_by_time() returns table (tbl text, why text)
   values
     ('people', 'names, roles and logins of owners; the rules about people have it in alerts.rule_tables'),
     ('departments', 'names and leads'),
+    ('audit_log', 'who led a department before (work.lead_on); written with the department itself'),
     ('services', 'names'),
     ('holidays', 'the calendar'),
     ('projects', 'the department and brand of a blocker; the rule about projects has it in alerts.rule_tables'),

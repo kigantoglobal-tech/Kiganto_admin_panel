@@ -62,6 +62,7 @@ async function show(
     people: [{ daily_update_required: true, full_name: "Asha Test" }],
     ...tables,
   });
+  const rpc = vi.spyOn(db, "rpc");
   client.mockReturnValue(db);
   const { prelude } = await prerender(await HomePage());
   document.body.innerHTML = await new Response(prelude).text();
@@ -73,6 +74,7 @@ async function show(
     place.replaceWith(...box.childNodes);
     box.remove();
   }
+  return rpc;
 }
 const sections = () =>
   [...document.querySelectorAll("[data-home-section]")]
@@ -208,7 +210,7 @@ describe("the top of the page", () => {
     expect(document.querySelector("[data-page-bar]")).toBeNull();
   });
 
-  it("asks for the daily update only while it is due", async () => {
+  it("asks for the daily update while it is due, and then says quietly since when it is in", async () => {
     await show("employee");
     expect(document.querySelector("[data-my-update=due]")).toHaveTextContent(
       "Your daily update is not submitted today.",
@@ -224,7 +226,14 @@ describe("the top of the page", () => {
         ],
       },
     );
-    expect(document.querySelector("[data-my-update]")).toBeNull();
+    const quiet = document.querySelector("[data-my-update=submitted]")!;
+    expect(text(quiet)).toBe(
+      "Your daily update is in since 10:30 am. Open today's update",
+    );
+    expect(quiet.querySelector("a")).toHaveAttribute(
+      "href",
+      "/updates?view=mine",
+    );
     // Whoever writes none is not asked (Q-12).
     await show("founder", {}, { people: [{ daily_update_required: false }] });
     expect(document.querySelector("[data-my-update]")).toBeNull();
@@ -405,6 +414,28 @@ describe("what could not be read says so, and the rest stands (G-10)", () => {
     const cell = document.querySelector("[data-figure=spend-today]");
     expect(text(cell)).toBe("Not known Ad spend today 46 accounts not counted");
   });
+});
+
+it("the Portal Admin keeps the figures of the other reads when their own numbers fail", async () => {
+  await show("portal_admin", { home_section: null });
+  expect(document.body).toHaveTextContent("Your numbers could not be loaded.");
+  expect(
+    [...document.querySelectorAll('[aria-label="In numbers"] > *')].map(text),
+  ).toEqual(["Not connected Connections", "14 Roles defined"]);
+});
+
+it("asks for all the lines of More for you together, 20 numbers a call", async () => {
+  const rpc = await show("digital_marketing_head");
+  const calls = rpc.mock.calls.flatMap(([name, args]) =>
+    name === "home_section" ? [(args as { p_tiles: string[] }).p_tiles] : [],
+  );
+  // One for what waits for a decision; it brings its records along.
+  expect(calls).toContainEqual(["approvals"]);
+  const lines = calls.filter(
+    ([first]) => first !== "approvals" && !first.startsWith("scope-"),
+  );
+  expect(lines).toHaveLength(2);
+  expect(lines[0]).toHaveLength(20);
 });
 
 it("the Portal Admin's home: who never signed in, the connections, sync runs and imports", async () => {

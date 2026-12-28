@@ -274,11 +274,11 @@ comment on function public.home_decisions(int) is
 -- ---- One card per brand ------------------------------------------------------------------------------------------------
 -- {total, rows: [{id, slug, name, kind, status, health, health_at, category, account_manager_id, account_manager, units,
 --   links: [{id, kind, label, url}],
---   ads:     null, or {accounts, spend_today, spend_at, not_read, cap, no_cap,
---                      sales: null, or {accounts, counted, spend, revenue, roas}, leads: null, or {accounts, counted, spend, leads, cost}},
+--   ads:     null, or {accounts, other_currency, spend_today, spend_at, not_read, cap, no_cap,
+--                      sales: null, or [{platform, accounts, counted, spend, revenue, roas}], leads: null, or [{platform, accounts, counted, spend, leads, cost}]},
 --   content: null, or {planned, published}}]}
 -- The worst health first. No fees. ads and content are null when the caller does not read them for this brand; ads also when
--- the brand has no ad account.
+-- the brand has no ad account. Only the spend of Meta and Google is added up; an account in another currency is only counted.
 create function public.home_brands_cards(p_rows int default null, p_brand_ids uuid[] default null) returns jsonb
   language plpgsql stable security invoker set search_path = public, pg_temp as $$
 #variable_conflict use_column
@@ -304,25 +304,33 @@ begin
       select n.brand_id, array_agg(n.unit_code order by u.sort) as codes
       from private.home_brand_units() n join public.business_units u on u.code = n.unit_code and u.code in ('agency', 'studio', 'ai_studio', 'tech') group by n.brand_id
     ), account as materialized (
-      select a.id, a.brand_id, a.daily_cap, s.spend_at, coalesce(a.objective, 'sales') = 'sales' as sales, coalesce(a.objective, 'leads') = 'leads' as leads,
+      select a.id, a.brand_id, a.platform, a.daily_cap, coalesce(a.currency = 'INR', false) as inr, s.spend_at,
+             coalesce(a.objective, 'sales') = 'sales' as sales, coalesce(a.objective, 'leads') = 'leads' as leads,
              case when a.connection_status = 'connected' and s.fresh then s.spend_today end as today
       from public.ad_accounts a join public.ads_accounts() s on s.ad_account_id = a.id
       where a.archived_at is null and a.brand_id in (select page.id from page)
     ), week as materialized (
       select w.ad_account_id, w.spend, w.revenue, w.leads from public.ads_totals() w where w.period = 'last_7' and w.complete and exists (select 1 from account)
+    ), ratio as materialized (   -- each platform by itself: they count sales and leads differently (docs/02 F12)
+      select a.brand_id, a.platform,
+             case when bool_or(a.sales) then jsonb_build_object('platform', a.platform, 'accounts', count(*) filter (where a.sales),
+                    'counted', count(*) filter (where a.sales and w.spend is not null and w.revenue is not null),
+                    'spend', sum(w.spend) filter (where a.sales and w.revenue is not null), 'revenue', sum(w.revenue) filter (where a.sales and w.spend is not null),
+                    'roas', trunc(sum(w.revenue) filter (where a.sales and w.spend is not null) / nullif(sum(w.spend) filter (where a.sales and w.revenue is not null), 0), 2)) end as sales,
+             case when bool_or(a.leads) then jsonb_build_object('platform', a.platform, 'accounts', count(*) filter (where a.leads),
+                    'counted', count(*) filter (where a.leads and w.spend is not null and w.leads is not null),
+                    'spend', sum(w.spend) filter (where a.leads and w.leads is not null), 'leads', sum(w.leads) filter (where a.leads and w.spend is not null),
+                    'cost', round(sum(w.spend) filter (where a.leads and w.leads is not null) / nullif(sum(w.leads) filter (where a.leads and w.spend is not null), 0))) end as leads
+      from account a left join week w on w.ad_account_id = a.id where a.inr group by a.brand_id, a.platform
     ), ads as materialized (
-      select a.brand_id, jsonb_build_object('accounts', count(*), 'spend_today', sum(a.today), 'spend_at', min(a.spend_at) filter (where a.today is not null),
-               'not_read', count(*) filter (where a.today is null),
-               'cap', case when count(a.daily_cap) = count(*) then sum(a.daily_cap) end, 'no_cap', count(*) filter (where a.daily_cap is null),
-               'sales', case when bool_or(a.sales) then jsonb_build_object('accounts', count(*) filter (where a.sales),
-                          'counted', count(*) filter (where a.sales and w.spend is not null and w.revenue is not null),
-                          'spend', sum(w.spend) filter (where a.sales and w.revenue is not null), 'revenue', sum(w.revenue) filter (where a.sales and w.spend is not null),
-                          'roas', trunc(sum(w.revenue) filter (where a.sales and w.spend is not null) / nullif(sum(w.spend) filter (where a.sales and w.revenue is not null), 0), 2)) end,
-               'leads', case when bool_or(a.leads) then jsonb_build_object('accounts', count(*) filter (where a.leads),
-                          'counted', count(*) filter (where a.leads and w.spend is not null and w.leads is not null),
-                          'spend', sum(w.spend) filter (where a.leads and w.leads is not null), 'leads', sum(w.leads) filter (where a.leads and w.spend is not null),
-                          'cost', round(sum(w.spend) filter (where a.leads and w.leads is not null) / nullif(sum(w.leads) filter (where a.leads and w.spend is not null), 0))) end) as facts
-      from account a left join week w on w.ad_account_id = a.id group by a.brand_id
+      select a.brand_id, jsonb_build_object('accounts', count(*) filter (where a.inr), 'other_currency', count(*) filter (where not a.inr),
+               'spend_today', sum(a.today) filter (where a.inr), 'spend_at', min(a.spend_at) filter (where a.inr and a.today is not null),
+               'not_read', count(*) filter (where a.inr and a.today is null),
+               'cap', case when count(a.daily_cap) filter (where a.inr) = count(*) filter (where a.inr) then sum(a.daily_cap) filter (where a.inr) end,
+               'no_cap', count(*) filter (where a.inr and a.daily_cap is null),
+               'sales', (select jsonb_agg(r.sales order by r.platform) from ratio r where r.brand_id = a.brand_id and r.sales is not null),
+               'leads', (select jsonb_agg(r.leads order by r.platform) from ratio r where r.brand_id = a.brand_id and r.leads is not null)) as facts
+      from account a group by a.brand_id
     ), content as materialized (
       select c.brand_id, count(*) as planned, count(*) filter (where c.status = 'published') as published
       from public.content_items c

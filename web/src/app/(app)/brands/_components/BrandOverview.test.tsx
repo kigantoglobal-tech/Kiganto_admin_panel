@@ -75,7 +75,12 @@ const BRAND: BrandRecord = {
   account_manager_id: "p8",
   updated_at: "v1",
 };
-const HEADER = { services: [], contracts: "hidden" as const, alerts: [] };
+const HEADER = {
+  services: [],
+  contracts: "hidden" as const,
+  facts: null,
+  alerts: [],
+};
 
 afterEach(cleanup);
 beforeEach(() => {

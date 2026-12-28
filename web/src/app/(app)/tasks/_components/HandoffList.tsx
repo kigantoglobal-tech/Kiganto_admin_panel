@@ -10,7 +10,12 @@ import {
 } from "@/app/(app)/decisions/_lib/registers";
 import { brandText } from "../_lib/access";
 import { AlertBadge } from "../_shared/AlertBadge";
-import { handoffLabel, type HandoffRow, handoffState } from "./HandoffData";
+import {
+  adAsked,
+  handoffLabel,
+  type HandoffRow,
+  handoffState,
+} from "./HandoffData";
 
 /**
  * The remark badge of a handoff: on its brand, else the Tasks page; anchored to
@@ -99,6 +104,11 @@ export function HandoffTable({
                 >
                   {handoffLabel(row)}
                 </Link>
+                {row.ad ? (
+                  <span className="block text-xs wrap-anywhere">
+                    {adAsked(row.ad)}
+                  </span>
+                ) : null}
                 <span className="text-muted-foreground block text-xs">
                   Asked by {row.requested_by?.name ?? "someone"}
                 </span>

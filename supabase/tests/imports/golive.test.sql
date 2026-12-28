@@ -135,6 +135,9 @@ from (values (11, 'gl.studio@kigantoglobal.test', 'team_lead', '2020-01-01', '20
              (13, 'gl.old@kigantoglobal.test', 'employee', '2020-01-01', '2026-01-01', null, null), (16, 'gl.added@kigantoglobal.test', 'employee', '2020-01-01', '2026-01-09 15:00+05:30', null, null),
              (17, 'gl.later@kigantoglobal.test', 'employee', '2026-01-12', '2026-01-01', null, null)) v(n, mail, role, joined, added, signed, account) join public.departments d on d.code = 'studio';
 update public.departments set lead_person_id = pg_temp.g(11), created_at = '2026-01-01' where code = 'studio';
+set local session_replication_role = replica;
+update public.audit_log set at = '2026-01-01' where table_name = 'departments';  -- who led it when a summary was due is asked of the log
+set local session_replication_role = origin;
 update public.people set auth_user_id = null, first_sign_in_at = null where role = 'employee';
 update public.settings set value = '""' where key = 'panel_opened_on';  -- the seed's company opened long ago
 update public.people set first_sign_in_at = null where id = pg_temp.g(11);

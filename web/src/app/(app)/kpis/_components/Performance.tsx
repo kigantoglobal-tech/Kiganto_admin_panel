@@ -14,6 +14,7 @@ import { type Sort, sortText } from "@/lib/sort";
 import { cn } from "@/lib/utils";
 import {
   type Column,
+  columnsOf,
   departmentsOf,
   figuresOf,
   lacksText,
@@ -26,6 +27,7 @@ import {
   scoreFigures,
   type Scores,
   sortPeople,
+  TODAY,
   trendOf,
 } from "../_lib/performance";
 
@@ -49,7 +51,8 @@ function address(view: PerformanceView, over: Partial<PerformanceView> = {}) {
  * Everybody in the viewer's scope in one table (docs/02 F19, as V.perf of the
  * prototype). `scores` is null for everybody but the Founder, the Business
  * Head and HR: then there is no score, average, trend, order or note about
- * one anywhere on the page. `detail` is the open person's scorecard.
+ * one anywhere on the page, and no rate it is made of, which the database does
+ * not give either. `detail` is the open person's scorecard.
  */
 export function Performance({
   people: all,
@@ -88,7 +91,7 @@ export function Performance({
       num={num}
     />
   );
-  const columns = scores ? 8 : 7;
+  const columns = columnsOf(scores).length;
   return (
     <>
       <Figures label="Performance in numbers">
@@ -107,21 +110,32 @@ export function Performance({
             countKey="average-score"
           />
         ) : null}
-        <Figure
-          {...(numbers.onTime === null
-            ? { words: "Nothing due" }
-            : { value: percentText(numbers.onTime) })}
-          label="On-time delivery"
-          countKey="on-time"
-        />
-        {score ? null : (
+        {score ? (
           <Figure
-            {...(numbers.closure === null
+            {...(numbers.onTime === null
               ? { words: "Nothing due" }
-              : { value: percentText(numbers.closure) })}
-            label="Task closure"
-            countKey="closure"
+              : { value: percentText(numbers.onTime) })}
+            label="On-time delivery"
+            countKey="on-time"
           />
+        ) : (
+          <>
+            <Figure
+              {...(numbers.open === null
+                ? { words: "Not visible to you" }
+                : { value: numbers.open })}
+              label="Open tasks"
+              countKey="open-tasks"
+            />
+            <Figure
+              {...(numbers.overdue === null
+                ? { words: "Not visible to you" }
+                : { value: numbers.overdue })}
+              label="Overdue now"
+              tone="critical"
+              countKey="overdue-tasks"
+            />
+          </>
         )}
         <Figure
           value={numbers.updatedToday}
@@ -149,7 +163,11 @@ export function Performance({
         id="performance"
         title="Scorecards"
         card={false}
-        lede="Open a person for their full scorecard."
+        lede={
+          scores
+            ? "Open a person for their full scorecard."
+            : "How somebody does in their KPIs stands on their own scorecard: open a person to see it."
+        }
       >
         {departments.length > 1 ? (
           <FilterBar
@@ -178,11 +196,18 @@ export function Performance({
               <tr>
                 {head("name", "Person")}
                 {scores ? head("score", "Score") : null}
-                {head("closure", "Task closure", true)}
-                {head("on_time", "On time", true)}
-                {head("updates", "Daily updates", true)}
-                {head("quality", "Quality", true)}
+                {scores ? (
+                  <>
+                    {head("closure", "Task closure", true)}
+                    {head("on_time", "On time", true)}
+                    {head("updates", "Daily updates", true)}
+                    {head("quality", "Quality", true)}
+                  </>
+                ) : (
+                  head("open", "Open tasks", true)
+                )}
                 {head("overdue", "Overdue now", true)}
+                {scores ? null : head("today", "Today's update")}
                 {head("review", "Review")}
               </tr>
             </thead>
@@ -229,51 +254,43 @@ export function Performance({
                         />
                       </Td>
                     ) : null}
-                    <Td l="Task closure" num className="whitespace-nowrap">
-                      <Rate
-                        num={p.closure_num}
-                        den={p.closure_den}
-                        none="None due"
-                      />
-                    </Td>
-                    <Td l="On time" num className="whitespace-nowrap">
-                      <Rate
-                        num={p.on_time_num}
-                        den={p.tasks_due}
-                        none="None due"
-                      />
-                    </Td>
-                    <Td l="Daily updates" num>
-                      {p.updates_den ? (
-                        `${p.updates_num} of ${p.updates_den}`
-                      ) : (
-                        <Words>
-                          {p.updates_den === null
-                            ? "Not counted yet"
-                            : p.owes_updates
-                              ? "None due"
-                              : "Not asked"}
-                        </Words>
-                      )}
-                    </Td>
-                    <Td l="Quality" num className="whitespace-nowrap">
-                      <Rate
-                        num={p.quality_num}
-                        den={p.quality_den}
-                        none="No reviews"
-                      />
-                    </Td>
+                    {!scores ? (
+                      <Td l="Open tasks" num>
+                        <Tasks count={p.open_now} />
+                      </Td>
+                    ) : byId.has(p.person_id) ? (
+                      <Rates p={p} />
+                    ) : (
+                      // The rates are what the score is made of.
+                      [
+                        "Task closure",
+                        "On time",
+                        "Daily updates",
+                        "Quality",
+                      ].map((label) => (
+                        <Td key={label} l={label} num>
+                          <Words>Not shown to you</Words>
+                        </Td>
+                      ))
+                    )}
                     <Td
                       l="Overdue now"
                       num
                       className={
-                        p.overdue_now > 0
+                        p.overdue_now
                           ? "text-status-critical font-medium"
                           : undefined
                       }
                     >
-                      {p.overdue_now}
+                      <Tasks count={p.overdue_now} />
                     </Td>
+                    {scores ? null : (
+                      <Td l="Today's update">
+                        <Chip tone={TODAY[p.update_today].tone}>
+                          {TODAY[p.update_today].label}
+                        </Chip>
+                      </Td>
+                    )}
                     <Td l="Review">
                       {p.review_state === "draft" &&
                       p.review_is_mine &&
@@ -295,8 +312,10 @@ export function Performance({
                       <td colSpan={columns}>
                         <div className="flex min-w-0 flex-col gap-4 py-2">
                           <p className="text-muted-foreground text-[13px]">
-                            {p.open_now} open{" "}
-                            {p.open_now === 1 ? "task" : "tasks"} ·{" "}
+                            {p.open_now === null
+                              ? "Open tasks: not visible to you"
+                              : `${p.open_now} open ${p.open_now === 1 ? "task" : "tasks"}`}{" "}
+                            ·{" "}
                             {p.manager
                               ? `manager ${p.manager}`
                               : "no manager set"}
@@ -313,12 +332,14 @@ export function Performance({
         )}
         <div className="text-muted-foreground flex max-w-[80ch] flex-col gap-1.5 text-[13px]">
           <p>
-            {counted
-              ? `The rates cover the 30 days from ${formatDate(counted.from_day)} to ${formatDate(counted.to_day)} and are worked out every night at 1:00 am. `
-              : "The rates are worked out every night at 1:00 am. "}
-            Tasks and updates that fell due on leave, a day off or a holiday, or
-            before somebody joined, are not counted. Overdue tasks, updates of
-            today and reviews are as they are now.
+            {!scores
+              ? null
+              : `${
+                  counted
+                    ? `The rates cover the 30 days from ${formatDate(counted.from_day)} to ${formatDate(counted.to_day)} and are worked out every night at 1:00 am.`
+                    : "The rates are worked out every night at 1:00 am."
+                } Tasks and updates that fell due on leave, a day off or a holiday, or before somebody joined, are not counted. `}
+            Overdue tasks, updates of today and reviews are as they are now.
           </p>
           {scores ? (
             <p>
@@ -329,6 +350,47 @@ export function Performance({
           ) : null}
         </div>
       </Section>
+    </>
+  );
+}
+
+/** A number of tasks, or that the viewer does not read this person's work (docs/04 §3). */
+function Tasks({ count }: { count: number | null }) {
+  return count === null ? (
+    <>
+      — <Words>not visible to you</Words>
+    </>
+  ) : (
+    count
+  );
+}
+
+/** The four rates the score is made of. */
+function Rates({ p }: { p: PersonWork }) {
+  return (
+    <>
+      <Td l="Task closure" num className="whitespace-nowrap">
+        <Rate num={p.closure_num} den={p.closure_den} none="None due" />
+      </Td>
+      <Td l="On time" num className="whitespace-nowrap">
+        <Rate num={p.on_time_num} den={p.tasks_due} none="None due" />
+      </Td>
+      <Td l="Daily updates" num>
+        {p.updates_den ? (
+          `${p.updates_num} of ${p.updates_den}`
+        ) : (
+          <Words>
+            {p.updates_den === null
+              ? "Not counted yet"
+              : p.owes_updates
+                ? "None due"
+                : "Not asked"}
+          </Words>
+        )}
+      </Td>
+      <Td l="Quality" num className="whitespace-nowrap">
+        <Rate num={p.quality_num} den={p.quality_den} none="No reviews" />
+      </Td>
     </>
   );
 }

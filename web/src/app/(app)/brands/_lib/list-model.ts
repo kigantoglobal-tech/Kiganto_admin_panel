@@ -377,6 +377,10 @@ export function pitchErrorMessage(
     return "This pitch was taken back as logged by mistake. Log a new one.";
   if (/on or after the day it was made/.test(text))
     return "Choose today or an earlier day.";
+  if (/not made before the brand came to us/.test(text))
+    return "Choose a day since this brand is with us.";
+  if (/Our own brands are not pitched to/.test(text))
+    return "This is one of our own brands. A pitch is for a client.";
   if (/Choose a team that sells a service/.test(text))
     return "This service is not sold any more. Choose another one.";
   if (error?.code === "42501")

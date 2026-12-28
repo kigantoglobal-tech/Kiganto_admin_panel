@@ -3,6 +3,7 @@ import {
   columnsOf,
   figuresOf,
   lacksText,
+  percentText,
   type PersonScore,
   rate,
   reviewText,
@@ -42,6 +43,21 @@ describe("performance", () => {
   it("has no rate when nothing was due or counted (G-10)", () => {
     expect([rate(0, 0), rate(null, null), rate(0, 4)]).toEqual([null, null, 0]);
     expect(figuresOf([]).onTime).toBeNull();
+    // Nobody whose work is read: not 0 overdue.
+    const hidden = personWork({ overdue_now: null, open_now: null });
+    expect(figuresOf([hidden]).overdue).toBeNull();
+    expect(
+      figuresOf([hidden, personWork({ overdue_now: 2, open_now: 3 })]),
+    ).toMatchObject({ overdue: 2, open: 3 });
+  });
+
+  it("never rounds up to 100%", () => {
+    expect([99.6, 100, 89.6, 0.4].map(percentText)).toEqual([
+      "99%",
+      "100%",
+      "90%",
+      "1%",
+    ]);
   });
 
   it("averages the scores there are of the people listed, and says of how many", () => {
@@ -64,7 +80,14 @@ describe("performance", () => {
   });
 
   it("sorts by score only when there are scores, and puts who has none last", () => {
-    expect(columnsOf(null)).not.toContain("score");
+    // Nor by a rate the score is made of.
+    expect(columnsOf(null)).toEqual([
+      "name",
+      "open",
+      "overdue",
+      "today",
+      "review",
+    ]);
     const people = ["a", "b", "c"].map((id) =>
       personWork({ person_id: id, name: id }),
     );

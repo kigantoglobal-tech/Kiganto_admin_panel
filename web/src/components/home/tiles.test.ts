@@ -10,6 +10,7 @@ import {
   keyWords,
   readKey,
   recordHref,
+  ROLE_FIGURES,
   ROLE_SECTIONS,
   SECTIONS,
   sectionOf,
@@ -19,19 +20,28 @@ import {
   wordsOf,
 } from "./tiles";
 
-/** private.home_tiles() as the migration writes it: which roles the database answers a tile to. */
-function databaseTiles(): Map<string, AppRole[]> {
-  const sql = readFileSync(
+const migration = (name: string) =>
+  readFileSync(
     join(
       dirname(fileURLToPath(import.meta.url)),
-      "../../../../supabase/migrations/20261226100000_33_home.sql",
+      `../../../../supabase/migrations/${name}.sql`,
     ),
     "utf8",
   );
-  const text = sql.slice(
-    sql.indexOf("create function private.home_tiles()"),
-    sql.indexOf("comment on function private.home_tiles()"),
-  );
+
+/** private.home_tiles() as its migrations write it: which roles the database answers a tile to. */
+function databaseTiles(): Map<string, AppRole[]> {
+  const first = migration("20261226100000_33_home");
+  const figures = migration("20261228030000_50_home_figures");
+  const text =
+    first.slice(
+      first.indexOf("create function private.home_tiles()"),
+      first.indexOf("comment on function private.home_tiles()"),
+    ) +
+    figures.slice(
+      figures.indexOf("patch_l3('private.home_tiles()'"),
+      figures.indexOf("create function private.home_task_reviews()"),
+    );
   const groups = new Map(
     [...text.matchAll(/\('([a-z_]+)', '\{([a-z_,]+)\}'/g)].map((m) => [
       m[1],
@@ -64,9 +74,9 @@ describe("the tiles of the home pages", () => {
   );
 
   it("reach every role the database gives them to, on some section or by the older ones", () => {
-    // Shown by the sections of P1-T19 (sections.tsx), the unit grid and the departments.
+    // Shown by the sections of P1-T19 (sections.tsx), the unit grid, the departments and the figures.
     const elsewhere =
-      /^(my-(open|overdue|due|waiting|alerts)|team-|handoffs-|blockers-age|board|decisions-|unit-|dept-)/;
+      /^(my-(open|overdue|due|waiting|alerts|blocked|review)|team-|handoffs-|blockers-age|board|decisions-|unit-|dept-|scope-|brands-active|spend-today|people-mapped)/;
     for (const [tile, roles] of database) {
       if (elsewhere.test(tile)) continue;
       const without = roles.filter(
@@ -78,6 +88,17 @@ describe("the tiles of the home pages", () => {
       expect(without, tile).toEqual([]);
     }
   });
+
+  it.each(APP_ROLES)(
+    "%s: every figure is a number the database gives the role, of a key and an amount it has",
+    (role) => {
+      for (const { label, tile, key, money } of ROLE_FIGURES[role]) {
+        expect(database.get(tile), `${label} (${tile})`).toContain(role);
+        if (key) expect(wordsOf(tile).keys).toHaveProperty(key);
+        if (money) expect(wordsOf(tile).amount).toBe("inr");
+      }
+    },
+  );
 
   it("list only tiles of their own section", () => {
     for (const [id, section] of Object.entries(SECTIONS)) {

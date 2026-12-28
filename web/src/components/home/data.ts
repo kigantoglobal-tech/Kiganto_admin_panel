@@ -8,7 +8,7 @@ import {
   OPEN_ALERT_STATES,
   WAITING_APPROVAL_STATUSES,
 } from "./model";
-import type { TileId } from "./tiles";
+import { ROLE_FIGURES, type Figure, type TileId } from "./tiles";
 
 /**
  * Reads for the role home pages (P1-T19), as the signed-in person (G-04,
@@ -345,4 +345,347 @@ export async function loadKpis(
     p_wanted: wanted.map((item) => ({ ...item })),
   });
   return error ? null : ((data ?? []) as unknown as HomeKpi[]);
+}
+
+// ---------------------------------------------------------------- the blocks of the prototype (P5 L3)
+//
+// 20261228030000_50_home_figures and 20261228031000_50_home_blocks. Money is in
+// paise. null from a loader: it could not be read, or it is not of the
+// person's role (`"none"`). A null inside a row is "not known" and has its
+// count beside it: never show it as 0 (G-10).
+
+export interface HomeFigure extends Figure {
+  /** null: not known, or it could not be read. */
+  value: number | null;
+  /** Records that are not in a sum of money: say how many. */
+  missing: number;
+}
+
+/** The strip at the top of the home, in one call. A cell links to tileHref(tile, key). */
+export async function loadFigures(): Promise<HomeFigure[] | null> {
+  const me = await requireMe();
+  const figures = ROLE_FIGURES[me.role];
+  const answer = await loadSection([...new Set(figures.map((f) => f.tile))]);
+  if (!answer) return null;
+  return figures.map((figure) => {
+    const tile = answer.tiles[figure.tile];
+    // A key nobody is counted under is not in the answer: a counted 0.
+    const part = tile && figure.key ? tile.keys[figure.key] : tile;
+    const counted = tile ? (part?.n ?? 0) : null;
+    return {
+      ...figure,
+      value: figure.money ? (part?.amount ?? null) : counted,
+      missing: part?.missing ?? 0,
+    };
+  });
+}
+
+async function readBlock<T>(
+  name:
+    | "home_alerts"
+    | "home_work"
+    | "home_meetings"
+    | "home_decisions"
+    | "home_cross_sell",
+  rows: number,
+): Promise<T | "none" | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc(name, { p_rows: rows });
+  if (error) return null;
+  return (data as unknown as T | null) ?? "none";
+}
+
+export interface HomeAlerts {
+  total: number;
+  keys: Partial<Record<EnumValue<"severity">, number>>;
+  rows: {
+    id: string;
+    severity: EnumValue<"severity">;
+    state: EnumValue<"alert_state">;
+    rule_code: string;
+    title: string;
+    detail: string | null;
+    path: string | null;
+    at: string;
+    owner_id: string | null;
+    owner: string | null;
+  }[];
+}
+/** Block 9: open alerts I may read, the critical first. */
+export const loadHomeAlerts = (rows = 8) =>
+  readBlock<HomeAlerts>("home_alerts", rows);
+
+export interface HomeWork {
+  /** "attention": blocked, overdue or to review in my scope. "mine": my open tasks. */
+  mode: "attention" | "mine";
+  total: number;
+  blocked: number;
+  overdue: number;
+  /** null in mode "mine". */
+  review: number | null;
+  rows: {
+    id: string;
+    key: string;
+    title: string;
+    status: EnumValue<"task_status">;
+    priority: EnumValue<"priority">;
+    due_at: string;
+    overdue: boolean;
+    blocked: boolean;
+    review: boolean;
+    assignee_id: string | null;
+    assignee: string | null;
+    department: string | null;
+    /** null: no brand, or one I may not open. */
+    brand: string | null;
+    brand_slug: string | null;
+  }[];
+}
+/** Block 11: "Needs attention first" or "My work, soonest first". */
+export const loadHomeWork = (rows = 6) =>
+  readBlock<HomeWork>("home_work", rows);
+
+export interface HomeMeetings {
+  total: number;
+  rows: {
+    id: string;
+    title: string;
+    kind: EnumValue<"meeting_kind">;
+    starts_at: string;
+    ends_at: string;
+    organizer_id: string | null;
+    organizer: string | null;
+    people: number;
+    location: string | null;
+    meet_url: string | null;
+    path: string;
+  }[];
+}
+/** Block 12: my meetings of the next 7 days. */
+export const loadHomeMeetings = (rows = 6) =>
+  readBlock<HomeMeetings>("home_meetings", rows);
+
+export interface HomeDecisions {
+  total: number;
+  late: number;
+  rows: {
+    id: string;
+    title: string;
+    context: string | null;
+    impact: string | null;
+    /** A day, YYYY-MM-DD. */
+    required_by: string | null;
+    late: boolean;
+    owner_id: string | null;
+    raised_by: string | null;
+    decider_id: string | null;
+    decider: string | null;
+    brand: string | null;
+    brand_slug: string | null;
+    can_decide: boolean;
+    path: string;
+  }[];
+}
+/** Block 13: decisions required, or those I raised. "none": my role has no decisions. */
+export const loadHomeDecisions = (rows = 4) =>
+  readBlock<HomeDecisions>("home_decisions", rows);
+
+export interface CrossSell {
+  /** Active client brands that miss at least one branch. */
+  total: number;
+  rows: {
+    brand_id: string;
+    slug: string;
+    name: string;
+    /** Per month; null when no fee is recorded. */
+    monthly_fee: number | null;
+    /** Some of its contracts have no fee, or it has no contract. */
+    fee_missing: boolean;
+    /** business_units.code, in the order of the branches. */
+    takes: string[];
+    missing: string[];
+    /** At most two, each a key of PITCH_WORDS. */
+    ideas: string[];
+  }[];
+}
+/** Founder and Business Head, "Pitch next". "none" for everybody else. */
+export const loadCrossSell = (rows = 6) =>
+  readBlock<CrossSell>("home_cross_sell", rows);
+
+/** The words of private.pitch_ideas. Before them stands the name of the branch: the code before the colon. */
+export const PITCH_WORDS: Readonly<Record<string, string>> = {
+  "studio:social_content":
+    "short videos and static posts for their social calendar",
+  "studio:ad_creatives": "ad creatives to replace tired ads",
+  "studio:campaign_creatives": "creatives for their ad campaigns",
+  "ai_studio:chatbot_or_landing_page": "a chatbot or a landing page",
+  "tech:crm": "a CRM of their own",
+  "agency:seo": "SEO",
+};
+
+export interface FeeMonth {
+  /** The first day of the month, YYYY-MM-DD. */
+  month: string;
+  /** The day the fees are of: the last of the month, or today. */
+  as_of: string;
+  /** business_units.code, or "other": fees not split by branch. */
+  unit_code: string;
+  unit_name: string | null;
+  /** null: no running contract line of the branch has a monthly fee. */
+  amount: number | null;
+  fees: number;
+  /** How many of `fees` have no fee recorded at all. */
+  missing: number;
+  /** false: before the first client contract. Show "No data". */
+  known: boolean;
+  /** The month ended before the panel was opened: contracts that had ended by then may not be in it. */
+  before_panel: boolean;
+}
+/** Founder and Business Head, "Monthly fees by branch": by month, then by branch. Empty for everybody else. */
+export async function loadFeeMonths(months = 6): Promise<FeeMonth[] | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("home_fee_months", {
+    p_months: months,
+  });
+  return error ? null : ((data ?? []) as unknown as FeeMonth[]);
+}
+
+export interface BrandCardRow {
+  id: string;
+  slug: string;
+  name: string;
+  kind: EnumValue<"brand_kind">;
+  status: EnumValue<"brand_status">;
+  /** null: not reviewed in the last 8 days. */
+  health: EnumValue<"health"> | null;
+  health_at: string | null;
+  category: string | null;
+  account_manager_id: string | null;
+  account_manager: string | null;
+  /** business_units.code of the branches that work for it today. */
+  units: string[];
+  links: {
+    id: string;
+    kind: EnumValue<"link_kind">;
+    label: string | null;
+    url: string;
+  }[];
+  /** null: I do not read its ad accounts, or it has none. */
+  ads: {
+    accounts: number;
+    /** Of the accounts read in the last 3 hours; null when none was. */
+    spend_today: number | null;
+    /** The oldest of those readings. */
+    spend_at: string | null;
+    not_read: number;
+    /** The daily caps together; null when an account has none (no_cap). */
+    cap: number | null;
+    no_cap: number;
+    /** The last 7 whole days of the accounts that sell; `counted` of `accounts` were read and are in it. */
+    sales: {
+      accounts: number;
+      counted: number;
+      spend: number | null;
+      revenue: number | null;
+      roas: number | null;
+    } | null;
+    /** The same of the accounts that bring leads; `cost` is per lead, in paise. */
+    leads: {
+      accounts: number;
+      counted: number;
+      spend: number | null;
+      leads: number | null;
+      cost: number | null;
+    } | null;
+  } | null;
+  /** This month's posts. null: I do not read its content. */
+  content: { planned: number; published: number } | null;
+}
+export interface BrandCards {
+  total: number;
+  rows: BrandCardRow[];
+}
+/** Block 8, and /brands. Without `rows`: 12 for an Employee or Account Manager, else 6. */
+export async function loadBrandCards(
+  options: { rows?: number; brandIds?: string[] } = {},
+): Promise<BrandCards | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("home_brands_cards", {
+    p_rows: options.rows,
+    p_brand_ids: options.brandIds,
+  });
+  return error ? null : (data as unknown as BrandCards | null);
+}
+
+/** How today's daily update of somebody stands. */
+export type UpdateState =
+  | "submitted"
+  | "late"
+  /** Asked for today, and there is still time. */
+  | "due"
+  | "missing"
+  | "off"
+  | "leave"
+  | "not_due"
+  /** No daily update is asked of them. */
+  | "not_asked"
+  /** I do not read their updates. */
+  | "not_shown";
+
+export interface DepartmentRow {
+  id: string;
+  code: string;
+  name: string;
+  unit_code: string;
+  unit_name: string;
+  /** null: "To confirm". */
+  lead_id: string | null;
+  lead_name: string | null;
+  people: number;
+  open: number;
+  overdue: number;
+  blocked: number;
+  /** The lead's; null without a lead. */
+  update_state: UpdateState | null;
+  /** The day of the lead's last update, YYYY-MM-DD. */
+  last_update: string | null;
+  /** Overdue and blocked together: 3 or more red, 1 or 2 amber. */
+  health: EnumValue<"health">;
+}
+/** Block 14 and /departments: the departments of my scope, in the order of the menu. Empty for roles without any. */
+export async function loadDepartments(): Promise<DepartmentRow[] | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("departments_overview");
+  return error ? null : ((data ?? []) as unknown as DepartmentRow[]);
+}
+
+export interface TeamRow {
+  person_id: string;
+  name: string;
+  role: EnumValue<"app_role">;
+  designation: string | null;
+  is_lead: boolean;
+  brands: number;
+  open: number;
+  overdue: number;
+  blocked: number;
+  update_state: UpdateState;
+  last_update: string | null;
+  /** false: somebody of another line; the counts are the tasks I can open. */
+  reads_work: boolean;
+}
+/** /departments: the people of one department, its lead first. Empty for a department outside my scope. */
+export async function loadDepartmentTeam(
+  departmentId: string,
+): Promise<TeamRow[] | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("department_team", {
+    p_department_id: departmentId,
+  });
+  return error ? null : ((data ?? []) as unknown as TeamRow[]);
 }

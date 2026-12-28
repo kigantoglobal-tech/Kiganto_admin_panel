@@ -737,7 +737,43 @@ test.describe("F8 tasks", () => {
     await expect(card.getByText(/next dates/)).toBeVisible();
     expect(active()).toBe("t");
 
-    // 5. An employee of the department reads it, and the database refuses a change.
+    // 5. Given to one person instead of the lead: the page says who gets it and who checks it, and the job does the same.
+    await lead.getByRole("link", { name: `Change ${RECURRING}` }).click();
+    await change
+      .getByLabel("Who gets the tasks (required)")
+      .selectOption("person");
+    await change
+      .getByLabel("Person (required)")
+      .selectOption({ label: `${WORKER.display} (Employee)` });
+    // The client is the department's; the worker does not have it, so the task is internal.
+    await change.getByLabel("Brand (optional)").selectOption("");
+    // For every Account Manager: not a Team Lead's choice.
+    await expect(
+      change
+        .getByLabel("Who gets the tasks (required)")
+        .locator('option[value="brand_managers"]'),
+    ).toHaveCount(0);
+    await change.getByRole("button", { name: "Save changes" }).click();
+    await expect(change.getByText("Saved.")).toBeVisible();
+    await lead.goto(HERE);
+    await expect(
+      card.getByText(`Goes to ${WORKER.display}. ${LEAD.display} checks it.`, {
+        exact: true,
+      }),
+    ).toBeVisible();
+    expect(
+      localSql(
+        `begin;
+         update public.task_templates set active = false where id <> :'id';
+         select tasks.create_recurring((now() at time zone 'Asia/Kolkata')::date + 1) > 0;
+         select string_agg(distinct (t.assignee_id = :'worker') || ' ' || (t.reviewer_id = :'lead'), ', ')
+         from public.tasks t where t.template_id = :'id';
+         rollback;`,
+        { id, worker: WORKER.person, lead: LEAD.person },
+      ),
+    ).toBe("t\ntrue true");
+
+    // 6. An employee of the department reads it, and the database refuses a change.
     const worker = await newPage(browser);
     await signInAndLink(worker, request, WORKER);
     await worker.goto(`${HERE}&open=${id}`);

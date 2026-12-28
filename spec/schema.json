@@ -347,6 +347,15 @@
    ],
    "note": "Weights 1, 2, 3, 5, 8 so a large AI integration and a small design fix do not count the same."
   },
+  "recurring_receiver": {
+   "values": [
+    "lead",
+    "person",
+    "role",
+    "brand_managers"
+   ],
+   "note": "Who gets the tasks of recurring work: the lead of the department; one person; everybody who has a role; the Account Manager of each active client brand, one task for each brand."
+  },
   "task_source": {
    "values": [
     "manual",
@@ -11177,59 +11186,116 @@
      "pii": false
     },
     {
+     "name": "gives_to",
+     "type": "enum:recurring_receiver",
+     "sql": "recurring_receiver",
+     "flags": [
+      "req",
+      "imp"
+     ],
+     "fk": null,
+     "default": "'lead'",
+     "by": [
+      "tl"
+     ],
+     "desc": "Who gets the tasks: lead, person, role or brand_managers",
+     "imp": true,
+     "pii": false
+    },
+    {
+     "name": "person_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "imp"
+     ],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "tl"
+     ],
+     "desc": "With person: who; somebody of the department when there is one",
+     "imp": true,
+     "pii": false
+    },
+    {
+     "name": "for_role",
+     "type": "enum:app_role",
+     "sql": "app_role",
+     "flags": [
+      "imp"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "tl"
+     ],
+     "desc": "With role: everybody who has it, in the department when there is one",
+     "imp": true,
+     "pii": false
+    },
+    {
      "name": "brand_id",
      "type": "uuid",
      "sql": "uuid",
-     "flags": [],
+     "flags": [
+      "imp"
+     ],
      "fk": "brands",
      "default": null,
      "by": [
       "tl"
      ],
      "desc": "Client the tasks are for; one the writer may use",
-     "imp": false,
+     "imp": true,
      "pii": false
     },
     {
      "name": "instructions",
      "type": "text",
      "sql": "text",
-     "flags": [],
+     "flags": [
+      "imp"
+     ],
      "fk": null,
      "default": null,
      "by": [
       "tl"
      ],
      "desc": "What to do; every task it makes gets a copy",
-     "imp": false,
+     "imp": true,
      "pii": false
     },
     {
      "name": "due_time",
      "type": "time",
      "sql": "time",
-     "flags": [],
+     "flags": [
+      "imp"
+     ],
      "fk": null,
      "default": null,
      "by": [
       "tl"
      ],
      "desc": "Time of day the tasks are due, in India; empty is the end of the working day",
-     "imp": false,
+     "imp": true,
      "pii": false
     },
     {
      "name": "starts_on",
      "type": "date",
      "sql": "date",
-     "flags": [],
+     "flags": [
+      "imp"
+     ],
      "fk": null,
      "default": null,
      "by": [
       "tl"
      ],
      "desc": "First day; nothing is made for a day before it",
-     "imp": false,
+     "imp": true,
      "pii": false
     },
     {

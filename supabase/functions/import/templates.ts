@@ -33,7 +33,7 @@ export const TEMPLATES: Readonly<Record<string, Template>> = {
   projects: { order: 26, columns: ["brand_slug", "unit_code", "department_code", "name", "kind", "owner_work_email", "start_on", "target_end_on", "value_inr", "description"] },
   milestones: { order: 27, columns: ["project_code", "name", "due_on", "acceptance_criteria"] },
   tasks: { order: 28, columns: ["title", "description", "acceptance_criteria", "brand_slug", "project_code", "department_code", "assignee_work_email", "reviewer_work_email", "priority", "effort", "due_at", "meet_url"] },
-  task_templates: { order: 29, columns: ["name", "department_code", "service_code", "items", "recurrence"] },
+  task_templates: { order: 29, columns: ["name", "department_code", "service_code", "items", "recurrence", "gives_to", "person_work_email", "for_role", "brand_slug", "instructions", "due_time", "starts_on"] },
   ad_accounts: { order: 30, columns: ["brand_slug", "platform", "external_id", "objective", "daily_cap_inr", "monthly_budget_inr", "roas_floor", "cpl_target_inr", "cpa_target_inr", "owner_work_email"] },
   social_accounts: { order: 31, columns: ["brand_slug", "platform", "handle", "posts_per_month_target", "owner_work_email"] },
   seo_sites: { order: 32, columns: ["brand_slug", "domain", "gsc_property", "ga4_property_id", "owner_work_email"] },

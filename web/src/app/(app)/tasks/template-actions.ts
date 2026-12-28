@@ -10,6 +10,7 @@ import { ruleOf } from "./_lib/recurrence";
 import {
   fieldErrors,
   itemsToStore,
+  namesClient,
   startOf,
   type Stored,
   type TemplateInput,
@@ -24,7 +25,7 @@ import {
  */
 
 const COLUMNS =
-  "id, name, department_id, service_id, recurrence, items, brand_id, instructions, due_time, starts_on";
+  "id, name, department_id, service_id, recurrence, items, brand_id, instructions, due_time, starts_on, gives_to, person_id, for_role";
 const LIST = "/tasks?tab=templates";
 const REFUSED =
   "You cannot set up recurring work for this department. Its Team Lead or the Business Head does.";
@@ -41,7 +42,13 @@ const words = (error: DbError) =>
       : FAILED;
 
 /** The fields guard_task_templates speaks about; its words are plain ones. */
-const GUARDED: Record<string, string> = { brand_id: "brand", due_time: "time" };
+const GUARDED: Record<string, string> = {
+  brand_id: "brand",
+  due_time: "time",
+  gives_to: "gives",
+  person_id: "person",
+  for_role: "role",
+};
 
 function refusal(error: DbError): BrandFormState {
   const field = error?.code === "22023" && GUARDED[error.details ?? ""];
@@ -82,7 +89,11 @@ export async function saveTemplate(
     name: value.name,
     department_id: value.department,
     service_id: value.service,
-    brand_id: value.brand,
+    gives_to: value.gives,
+    // What another choice left in the form is not stored.
+    person_id: value.gives === "person" ? value.person : null,
+    for_role: value.gives === "role" ? value.role : null,
+    brand_id: namesClient(value.gives) ? value.brand : null,
     instructions: value.instructions,
     due_time: value.time,
     starts_on: value.start,

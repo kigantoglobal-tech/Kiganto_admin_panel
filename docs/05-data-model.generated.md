@@ -2,7 +2,7 @@
 
 # Data model (Supabase Postgres)
 
-123 tables, 75 enums. Every table has row level security on. Unless marked otherwise, each table also has `id` (uuid, primary key), `created_at`, `created_by`, `updated_at` and `updated_by`, filled by the system.
+123 tables, 76 enums. Every table has row level security on. Unless marked otherwise, each table also has `id` (uuid, primary key), `created_at`, `created_by`, `updated_at` and `updated_by`, filled by the system.
 
 **Conventions.** Money is `bigint` paise (columns typed `money` below; the CSV templates use rupees with an `_inr` suffix and the importer converts). Times are `timestamptz` stored in UTC and shown in Asia/Kolkata. Dates that belong to a working day (`work_date`, `period_month`) are IST dates. Nothing is hard-deleted: records are cancelled, ended or archived, and the audit log keeps before and after values. People are linked by id, never by name.
 
@@ -42,6 +42,7 @@
 | `task_status` | draft, assigned, acknowledged, in_progress, blocked, submitted, under_review, changes_requested, approved, closed, cancelled | From the blueprint, section 5.2. |
 | `priority` | low, normal, high, urgent |  |
 | `effort` | xs, s, m, l, xl | Weights 1, 2, 3, 5, 8 so a large AI integration and a small design fix do not count the same. |
+| `recurring_receiver` | lead, person, role, brand_managers | Who gets the tasks of recurring work: the lead of the department; one person; everybody who has a role; the Account Manager of each active client brand, one task for each brand. |
 | `task_source` | manual, remark, alert, decision, template, recurring, improvement, import |  |
 | `review_decision` | approved, changes_requested, rejected |  |
 | `blocker_status` | open, resolved, cancelled |  |
@@ -990,10 +991,13 @@ Reusable checklists and recurring work (monthly SEO report, onboarding, campaign
 | `service_id` | uuid | imp, → `services` | Team Lead (department head) | Service |
 | `items` | jsonb | required, imp | Team Lead (department head) | [{title, effort, offset_days, reviewer_role}] |
 | `recurrence` | text | imp | Team Lead (department head) | RRULE, e.g. FREQ=MONTHLY;BYMONTHDAY=25 |
-| `brand_id` | uuid | → `brands` | Team Lead (department head) | Client the tasks are for; one the writer may use |
-| `instructions` | text |  | Team Lead (department head) | What to do; every task it makes gets a copy |
-| `due_time` | time |  | Team Lead (department head) | Time of day the tasks are due, in India; empty is the end of the working day |
-| `starts_on` | date |  | Team Lead (department head) | First day; nothing is made for a day before it |
+| `gives_to` | enum recurring_receiver | required, imp, default `'lead'` | Team Lead (department head) | Who gets the tasks: lead, person, role or brand_managers |
+| `person_id` | uuid | imp, → `people` | Team Lead (department head) | With person: who; somebody of the department when there is one |
+| `for_role` | enum app_role | imp | Team Lead (department head) | With role: everybody who has it, in the department when there is one |
+| `brand_id` | uuid | imp, → `brands` | Team Lead (department head) | Client the tasks are for; one the writer may use |
+| `instructions` | text | imp | Team Lead (department head) | What to do; every task it makes gets a copy |
+| `due_time` | time | imp | Team Lead (department head) | Time of day the tasks are due, in India; empty is the end of the working day |
+| `starts_on` | date | imp | Team Lead (department head) | First day; nothing is made for a day before it |
 | `active` | boolean | default `true` | Team Lead (department head) | On or off |
 
 ### blockers

@@ -718,8 +718,9 @@ Not faults: this is how the panel works today (27 December 2026).
 
 **Work and people**
 
-- Recurring tasks go to the lead of the department, without a reviewer. They have a client, instructions and a due time when these were set. A department that the Founder leads gets none.
-- Recurring work for a client who left, is paused or has no contract any more, or whom the lead of the department does not have, makes no tasks. **Tasks**, **Recurring work** says why, and the lead is told once. What was missed is not made later.
+- Recurring tasks go to whoever the list names: the lead of the department, one person, everybody with a role, or the Account Manager of each active client. The lead gets them without a reviewer when they can hand them on; everybody else has their nearest manager who approves tasks, else the Business Head. A department that the Founder leads gets none.
+- Nobody gets a recurring task that is due on their leave, before they start or after they left. Leave approved later than a task was made (up to 7 days ahead) leaves the task there; it does not count for their score.
+- Recurring work for a client who left, is paused or has no contract any more, or whom the lead or the person does not have, makes no tasks. **Tasks**, **Recurring work** says why, and the lead is told once. What was missed is not made later.
 - A department without a lead gets no weekly summary, no recurring work, and its handoffs wait for the head of the unit or the Operations Head. **Admin**, **Access mapping**, **Who leads what** names each one.
 - A department may be led by somebody who is not a Team Lead, such as HR for HR. The weekly summary is asked of Team Leads only.
 - Somebody who worked here before the panel and never signs in gets no alert and never counts as "missing". Only **People to set up** on the Portal Admin's Overview names them.

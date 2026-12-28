@@ -537,6 +537,8 @@ Second answer (user, 28 Dec 2026), to "Should the Operations Head choose which p
 
 **Everybody gets their work as tasks (answered 28 December 2026).** Finance, HR, Talent, Sales, Sales Operations, the Account Managers and the heads get their regular work as tasks too, so that everybody is scored in the same way. There is no separate score from the KPIs of a role.
 
+**Who checks this regular work (answered 28 December 2026).** The Head of Sales checks the tasks of the sales people (Sales and Sales Operations), HR checks those of Talent, and the Business Head the rest that has no Team Lead or unit head. The starter list (`templates/starter/task_templates.csv`) is accepted.
+
 ### Q-49 Google Sheets, live
 
 **Question:** On 24 December 2026 the user decided "panel only", with no Google Sheets. Is loading CSV files enough, or should Google Sheets be connected live?

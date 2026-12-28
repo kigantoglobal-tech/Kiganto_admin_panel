@@ -29,11 +29,11 @@ beforeAll(() => {
 afterEach(cleanup);
 
 describe("quickLinks", () => {
-  it("are Home, Inbox, Tasks and Update for a role that has them", () => {
+  it("are Overview, Inbox, Tasks and Update for a role that has them", () => {
     expect(
       quickLinks(navForRole("employee")).map((l) => [l.label, l.href]),
     ).toEqual([
-      ["Home", "/"],
+      ["Overview", "/"],
       ["Inbox", "/inbox"],
       ["Tasks", "/tasks"],
       ["Update", "/updates"],

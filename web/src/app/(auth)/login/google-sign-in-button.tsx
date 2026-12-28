@@ -36,7 +36,7 @@ export function GoogleSignInButton({
       <Button
         type="button"
         size="lg"
-        className="w-full"
+        className="h-11 w-full"
         onClick={signIn}
         disabled={disabled || pending}
         focusableWhenDisabled={pending}

@@ -13,8 +13,10 @@ import {
   chatForThread,
   useThreads,
 } from "@/components/threads/PopoverProvider";
+import { BAR_BUTTON, BAR_COUNT } from "@/components/layout/bar-button";
 import { Button } from "@/components/ui/button";
 import { formatRelative } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { initials } from "@/components/threads/model";
 import {
   dockSignature,
@@ -174,14 +176,14 @@ export function NotificationBell() {
         aria-label={
           unseen > 0 ? `Notifications, ${unseen} new` : "Notifications"
         }
-        className="hover:bg-accent hover:text-accent-foreground relative flex size-9 shrink-0 items-center justify-center rounded-lg"
+        className={BAR_BUTTON}
       >
         <Bell aria-hidden="true" className="size-4" />
         {unseen > 0 ? (
           <span
             aria-hidden="true"
             data-bell-count=""
-            className="bg-primary text-primary-foreground absolute -top-0.5 -right-0.5 min-w-4 rounded-full px-1 text-[10px] leading-4 font-semibold tabular-nums"
+            className={cn(BAR_COUNT, "bg-destructive text-sidebar")}
           >
             {unseen > 99 ? "99+" : unseen}
           </span>

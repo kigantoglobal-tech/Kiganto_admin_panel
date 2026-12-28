@@ -23,7 +23,7 @@ export function UserMenu({ person }: { person: ShellPerson }) {
         {/* The name starts with the initials shown on the button (WCAG 2.5.3). */}
         <Menu.Trigger
           aria-label={`${person.initials}, account menu for ${person.name}`}
-          className="bg-selected text-link hover:ring-border data-popup-open:ring-ring flex size-9 items-center justify-center rounded-full text-xs font-semibold ring-2 ring-transparent transition-shadow"
+          className="bg-surface-4 border-input text-soft hover:border-line data-popup-open:ring-ring flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold ring-2 ring-transparent transition-shadow pointer-coarse:size-10"
         >
           <span aria-hidden="true">{person.initials}</span>
         </Menu.Trigger>

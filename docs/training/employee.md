@@ -2,7 +2,7 @@
 
 Read [For everyone](everyone.md) first.
 
-**Your Home:** **My tasks** (overdue, today, this week), **Today's update**, **My open alerts**, **Waiting for my decision** (only if you cover for someone), **Remarks and meetings**, **My blockers**, **Handoffs waiting**, **Your KPIs**.
+**Your Overview:** **My tasks** (overdue, today, this week), **Today's update**, **My open alerts**, **Waiting for my decision** (only if you cover for someone), **Remarks and meetings**, **My blockers**, **Handoffs waiting**, **Your KPIs**.
 
 ## Every day
 
@@ -31,7 +31,7 @@ Read [For everyone](everyone.md) first.
 
 A post or a Studio item is checked by someone who did not work on it. That is a rule, not distrust.
 
-**7. Your numbers.** **KPIs**: closed on time, right the first time, updates sent, remarks answered.
+**7. Your numbers.** **Performance**: closed on time, right the first time, updates sent, remarks answered.
 
 ## What you cannot do, and who can
 

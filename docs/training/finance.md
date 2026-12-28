@@ -2,7 +2,7 @@
 
 Read [For everyone](everyone.md) first. You keep invoices and payments right.
 
-**Your Home:** **My tasks**, **Today's update**, **My open alerts**, **Billing** (to send, unpaid, received this month), **Remarks and meetings**.
+**Your Overview:** **My tasks**, **Today's update**, **My open alerts**, **Billing** (to send, unpaid, received this month), **Remarks and meetings**.
 
 ## Every day
 

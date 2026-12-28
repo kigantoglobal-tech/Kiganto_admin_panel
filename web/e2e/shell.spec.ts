@@ -250,6 +250,18 @@ test.describe("the app shell", () => {
           navForRole(who.role, { department: who.department }),
         ).map((link) => link.href);
         const sidebar = page.getByRole("navigation", { name: "Main" });
+        // The pages one needs least are behind "More" of their group. Again if
+        // nothing opened: a click can land before the page has hydrated.
+        for (const more of await sidebar
+          .getByRole("button", { name: /^More in / })
+          .all())
+          await expect(async () => {
+            if ((await more.getAttribute("aria-expanded")) !== "true")
+              await more.click();
+            await expect(more).toHaveAttribute("aria-expanded", "true", {
+              timeout: 1_000,
+            });
+          }).toPass({ timeout: 15_000 });
         await expect(sidebar.getByRole("link")).toHaveCount(expected.length);
         const hrefs = await sidebar
           .getByRole("link")
@@ -258,7 +270,7 @@ test.describe("the app shell", () => {
           );
         expect(hrefs).toEqual(expected);
         await expect(
-          sidebar.getByRole("link", { name: "Home" }),
+          sidebar.getByRole("link", { name: "Overview" }),
         ).toHaveAttribute("aria-current", "page");
 
         const header = page.getByRole("banner");
@@ -382,6 +394,35 @@ test.describe("the app shell", () => {
         unlink(who);
       }
     });
+  });
+
+  test("an account without a person reads what happens next, and passes axe at desktop and 375 px", async ({
+    page,
+    request,
+  }) => {
+    const who = PEOPLE.finance;
+    try {
+      unlink(who);
+      await ensureTestAccount(request, who.email);
+      await signIn(page, who.email);
+      await expect(page).toHaveURL((url) => url.pathname === "/no-access");
+      await expect(
+        page
+          .getByRole("region", { name: "What happens next" })
+          .getByRole("listitem"),
+      ).toHaveCount(3);
+      for (const width of [1280, 375]) {
+        await page.setViewportSize({ width, height: 812 });
+        await expectNoAxeViolations(page, `/no-access at ${width} px`);
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= window.innerWidth,
+          ),
+        ).toBe(true);
+      }
+    } finally {
+      unlink(who);
+    }
   });
 
   test("the account menu signs out", async ({ page, request }) => {

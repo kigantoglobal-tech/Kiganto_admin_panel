@@ -3,6 +3,7 @@
 import { Moon, Sun } from "lucide-react";
 import { useEffect, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import {
   applyTheme,
   currentTheme,
@@ -42,9 +43,12 @@ export function ThemeToggle({ className }: { className?: string }) {
   return (
     <Button
       type="button"
-      variant="ghost"
+      variant="outline"
       size="icon"
-      className={className}
+      className={cn(
+        "text-soft hover:text-foreground size-8.5 pointer-coarse:size-10",
+        className,
+      )}
       aria-label={
         next === "dark" ? "Switch to night theme" : "Switch to day theme"
       }

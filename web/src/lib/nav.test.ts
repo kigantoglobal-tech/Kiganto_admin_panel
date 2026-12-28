@@ -15,6 +15,7 @@ import {
   isNavGroup,
   navForRole,
   placePath,
+  STILL_TO_COME,
 } from "./nav";
 import { BRANCHES, DELIVERY_DEPARTMENTS } from "./units";
 import { handoffsAccess, tasksAccess } from "@/app/(app)/tasks/_lib/access";
@@ -60,7 +61,7 @@ const ROUTES = new Set([
 ]);
 
 /** Words allowed to keep capitals inside a sentence-case label. */
-const PROPER_WORDS = new Set(["KPIs", "SEO", "Agency", "Studio", "AI", "Tech"]);
+const PROPER_WORDS = new Set(["SEO", "Agency", "Studio", "AI", "Tech", "Ads"]);
 
 /**
  * Icon names declared in the installed lucide-react typings, and those marked
@@ -105,7 +106,7 @@ const ALL_ENTRIES: NavEntry[] = APP_ROLES.flatMap((role) =>
     "ai",
     "tech",
   ].flatMap((department) => {
-    const entries = navForRole(role, { department });
+    const entries = navForRole(role, { department, without: [] });
     return [...entries, ...flattenNav(entries)];
   }),
 );
@@ -140,14 +141,15 @@ describe("role list", () => {
 
 describe("navForRole", () => {
   it.each(APP_ROLES)(
-    "gives %s a nav list that starts with Home and Inbox",
+    "gives %s a nav list that starts with Overview and Inbox",
     (role) => {
       const entries = navForRole(role);
-      expect(entries.length).toBeGreaterThan(2);
-      expect(entries.slice(0, 2).map((entry) => entry.id)).toEqual([
-        "home",
-        "inbox",
-      ]);
+      expect(entries.length).toBeGreaterThan(1);
+      expect(
+        flattenNav(entries)
+          .slice(0, 2)
+          .map((link) => link.id),
+      ).toEqual(["home", "inbox"]);
     },
   );
 
@@ -312,14 +314,14 @@ describe("navForRole", () => {
       "/tasks",
       "/calendar",
       "/people",
+      "/admin/people-roles",
+      "/admin/audit",
       "/admin/settings",
       "/admin/alert-rules",
       "/admin/role-profiles",
-      "/admin/people-roles",
       "/admin/integrations",
       "/admin/sync-runs",
       "/admin/imports",
-      "/admin/audit",
     ]);
   });
 
@@ -399,20 +401,20 @@ describe("navForRole", () => {
 });
 
 /**
- * What each role saw before the branches became entries of their own
- * (28 Dec 2026), "/tech" being Kiganto AI and Kiganto Tech in one.
+ * What each role saw before the menu got the prototype's groups and names
+ * (28 Dec 2026): nobody gained or lost an entry. The order has its own test.
  */
 const WORK = "/tasks /handoffs /blockers /projects /updates";
 const AGENCY = "/agency/content /agency/ads /agency/seo /agency/influencers";
 const MINE = "/access-requests /settings/delegation";
 const ADMIN =
   "/admin/settings /admin/alert-rules /admin/role-profiles /admin/people-roles /admin/integrations /admin/sync-runs /admin/imports /admin/audit";
-const TOP_MENU = `/ /inbox /brands /sales /billing /reports ${WORK} /updates/weekly /calendar ${AGENCY} /studio /tech /kpis /people /hiring /handover /decisions ${MINE} ${ADMIN}`;
+const TOP_MENU = `/ /inbox /brands /sales /billing /reports ${WORK} /updates/weekly /calendar ${AGENCY} /studio /ai /tech /kpis /people /hiring /handover /decisions ${MINE} ${ADMIN}`;
 const BEFORE: Readonly<Record<AppRole, string>> = {
   founder: TOP_MENU,
   business_head: TOP_MENU,
   digital_marketing_head: `/ /inbox /brands /reports ${WORK} /updates/weekly /calendar ${AGENCY} /studio /kpis /people /handover /decisions ${MINE} /admin/imports`,
-  operations_head: `/ /inbox /brands ${WORK} /updates/weekly /calendar ${AGENCY} /studio /tech /kpis /people /handover /decisions ${MINE} /admin/imports`,
+  operations_head: `/ /inbox /brands ${WORK} /updates/weekly /calendar ${AGENCY} /studio /ai /tech /kpis /people /handover /decisions ${MINE} /admin/imports`,
   sales_head: `/ /inbox /brands /sales /billing ${WORK} /updates/weekly /calendar ${AGENCY} /studio /kpis /people /handover /decisions ${MINE} /admin/imports`,
   sales_exec: `/ /inbox /sales ${WORK} /calendar /kpis /people ${MINE}`,
   sales_ops: `/ /inbox /brands /sales ${WORK} /calendar /kpis /people ${MINE}`,
@@ -424,12 +426,86 @@ const BEFORE: Readonly<Record<AppRole, string>> = {
   finance: `/ /inbox /brands /sales /billing /tasks /updates /calendar /kpis /people ${MINE} /admin/imports`,
   portal_admin: `/ /inbox /tasks /calendar /people ${ADMIN}`,
 };
+const sorted = (list: string) => list.split(" ").sort();
+
+/** Heading, then its entries; ">" one step in, "+" behind More. */
+function drawn(entries: NavEntry[]): string[] {
+  return entries.map((entry) =>
+    isNavGroup(entry)
+      ? `${entry.label}: ${entry.items
+          .map((l) => `${l.under ? "> " : ""}${l.more ? "+ " : ""}${l.label}`)
+          .join(", ")}`
+      : entry.label,
+  );
+}
+
+describe("the menu of the prototype (user decision, 28 Dec 2026)", () => {
+  const BRANCH_LINES = ["Kiganto Studio", "Kiganto AI", "Kiganto Tech"];
+
+  it("has its groups, names and order, with the branches between them", () => {
+    expect(drawn(navForRole("founder", { without: [] }))).toEqual([
+      "Workspace: Overview, Inbox, Tasks, Daily update, Calendar, + Projects, + Handoffs, + Blockers",
+      "Clients: Brands, Sales pipeline, Billing, Client reports",
+      "Kiganto Agency: Social media, Performance ads, > Meta Ads, > Google Ads, SEO, Influencers",
+      ...BRANCH_LINES,
+      "Management: Reviews and decisions, Departments, People, Performance, Hiring, Weekly summaries, + Handover, + Access requests, + Delegation",
+      "Admin: Roles and visibility, Access mapping, Audit log, Settings, Alert rules, Role profiles, Integrations, Sync runs, Imports",
+    ]);
+  });
+
+  it("shows no entry for a page that is still being built, and names each one", () => {
+    const all = flattenNav(navForRole("founder", { without: [] }));
+    const now = hrefs("founder");
+    for (const page of STILL_TO_COME) {
+      expect(all.map((link) => link.href)).toContain(page);
+      expect(now).not.toContain(page);
+    }
+    expect(all).toHaveLength(now.length + STILL_TO_COME.length);
+  });
+
+  it("gives each new page to its people only", () => {
+    const sees = (href: string, department?: string) =>
+      APP_ROLES.filter((role) =>
+        flattenNav(navForRole(role, { department, without: [] })).some(
+          (link) => link.href === href,
+        ),
+      );
+    expect(sees("/admin/roles")).toEqual(["founder", "business_head"]);
+    expect(sees("/departments")).toEqual([
+      "founder",
+      "business_head",
+      "digital_marketing_head",
+      "operations_head",
+      "team_lead",
+    ]);
+    for (const department of [undefined, "performance_ads", "seo"])
+      for (const page of ["/agency/ads/meta", "/agency/ads/google"])
+        expect(sees(page, department)).toEqual(
+          whoSees("/agency/ads", department),
+        );
+  });
+
+  it("finds a renamed page by its old name too", () => {
+    const also = Object.fromEntries(
+      flattenNav(navForRole("founder")).flatMap((l) =>
+        l.also ? [[l.also, l.label]] : [],
+      ),
+    );
+    expect(also).toEqual({
+      Home: "Overview",
+      Updates: "Daily update",
+      Sales: "Sales pipeline",
+      "Content calendar": "Social media",
+      Decisions: "Reviews and decisions",
+      KPIs: "Performance",
+      "People and roles": "Access mapping",
+    });
+  });
+});
 
 describe("the branches of the company (user decision, 28 Dec 2026)", () => {
   it.each(APP_ROLES)("%s sees the entries they saw before", (role) => {
-    expect(hrefs(role).join(" ")).toBe(
-      BEFORE[role].replace(" /tech ", " /ai /tech "),
-    );
+    expect(hrefs(role).sort()).toEqual(sorted(BEFORE[role]));
   });
 
   it("a Team Lead and an employee see their own department's page on top, no one else does", () => {
@@ -445,13 +521,8 @@ describe("the branches of the company (user decision, 28 Dec 2026)", () => {
     for (const role of APP_ROLES)
       for (const department of DELIVERY_DEPARTMENTS) {
         const widens = role === "team_lead" || role === "employee";
-        expect(hrefs(role, department).join(" "), `${role} ${department}`).toBe(
-          widens
-            ? BEFORE[role].replace(
-                "/calendar /kpis",
-                `/calendar ${own[department]} /kpis`,
-              )
-            : hrefs(role).join(" "),
+        expect(hrefs(role, department).sort(), `${role} ${department}`).toEqual(
+          sorted(widens ? `${BEFORE[role]} ${own[department]}` : BEFORE[role]),
         );
       }
   });
@@ -549,11 +620,14 @@ describe("breadcrumbs (docs/09 §2)", () => {
     ["/tasks", "Tasks"],
     ["/tasks/KG-1091", "Tasks > KG-1091"],
     ["/tasks/new", "Tasks > New"],
-    ["/kpis/AM-08/person/a0000000-0000-4000-8000-000000000001", "KPIs > AM-08"],
+    [
+      "/kpis/AM-08/person/a0000000-0000-4000-8000-000000000001",
+      "Performance > AM-08",
+    ],
     ["/agency/seo/sites/a0000000-0000-4000-8000-000000000001", "SEO > Site"],
     ["/people/holidays", "People > Holidays"],
     ["/people/a0000000-0000-4000-8000-000000000001", "People > Details"],
-    ["/home/tasks_overdue", "Home > Details"],
+    ["/home/tasks_overdue", "Overview > Details"],
     // Outside the menu: before, all of these were called "Kiganto OS".
     ["/settings", "Settings"],
     ["/settings/profile", "Settings > My profile"],

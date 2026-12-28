@@ -2,17 +2,17 @@
 
 Read [For everyone](everyone.md) first. You see every deal and every brand with its prices, and the people in sales and account management.
 
-**Your Home:** **Pipeline by stage**, **Waiting in sales** (leads and calls without an owner, proposals, SOWs, invoices), **Renewals**, **Waiting for my decision**, **Team updates today**, then your tasks, alerts and KPIs.
+**Your Overview:** **Pipeline by stage**, **Waiting in sales** (leads and calls without an owner, proposals, SOWs, invoices), **Renewals**, **Waiting for my decision**, **Team updates today**, then your tasks, alerts and KPIs.
 
 ## Every day
 
-**1. Leads and calls.** **Sales**, **Leads to assign**: **Assign** each lead within two working hours. A call without an owner: **Take this call**, or ask somebody.
+**1. Leads and calls.** **Sales pipeline**, **Leads to assign**: **Assign** each lead within two working hours. A call without an owner: **Take this call**, or ask somebody.
 
-**2. Your people's updates.** **Updates**, **Team**.
+**2. Your people's updates.** **Daily update**, **Team**.
 
 ## Every week
 
-**3. The pipeline.** **Sales**, as board or table. Look for deals that stand still and deals without a next step. Write a remark to the owner.
+**3. The pipeline.** **Sales pipeline**, as board or table. Look for deals that stand still and deals without a next step. Write a remark to the owner.
 
 **4. Move a deal.** Open it, **Move deal**. The panel says what is missing. **Lost** needs a reason.
 

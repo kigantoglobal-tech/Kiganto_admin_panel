@@ -11,6 +11,7 @@ import {
 import { flattenNav, type NavEntry } from "@/lib/nav";
 import { CommandPalette, paletteActions } from "./CommandPalette";
 import { ConnectionBanner } from "./ConnectionBanner";
+import { Crumbs } from "./Crumbs";
 import { MobileNav } from "./MobileNav";
 import { MenuCountsProvider } from "./MenuCounts";
 import type { ShellPerson } from "./shell-types";
@@ -29,8 +30,8 @@ export function isPaletteShortcut(event: KeyboardEvent): boolean {
 }
 
 /**
- * The signed-in frame (docs/09 §2): sidebar, top bar, page, the bottom bar on
- * phones, the ⌘K palette and the keyboard shortcuts. Built by app/(app)/layout.tsx from the person's
+ * The signed-in frame (docs/09 §2): the top bar over the whole width, below it
+ * the menu and the page, the bottom bar on phones, the ⌘K palette and the keyboard shortcuts. Built by app/(app)/layout.tsx from the person's
  * role; it receives only the nav for that role and a few display fields.
  */
 export function AppShell({
@@ -70,36 +71,39 @@ export function AppShell({
   }, []);
 
   const frame = (
-    <div className="flex w-full flex-1">
+    <div className="flex w-full flex-1 flex-col">
       <a
         href="#main"
         className="bg-primary text-primary-foreground sr-only z-50 rounded-md px-3 py-2 text-sm focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
       >
         Skip to content
       </a>
-      <Sidebar entries={entries} />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="sticky top-0 z-30">
-          <TopBar
-            entries={entries}
-            person={person}
-            onOpenSearch={() => setPaletteOpen(true)}
-            remarks={viewer !== undefined}
-          />
-          <ConnectionBanner />
+      <TopBar
+        person={person}
+        onOpenSearch={() => setPaletteOpen(true)}
+        remarks={viewer !== undefined}
+      />
+      <div className="flex min-w-0 flex-1">
+        <Sidebar entries={entries} />
+        <div className="flex min-w-0 flex-1 flex-col">
+          {/* Under the top bar, also after scrolling. */}
+          <div className="sticky top-14 z-20">
+            <ConnectionBanner />
+          </div>
+          <main
+            id="main"
+            tabIndex={-1}
+            data-bleed={fullBleed ? "" : undefined}
+            className={
+              fullBleed
+                ? "flex min-h-0 w-full flex-1 flex-col pb-16 outline-none md:pb-0"
+                : "mx-auto w-full max-w-[1320px] flex-1 px-[clamp(16px,3vw,40px)] pt-7 pb-24 outline-none md:pb-20"
+            }
+          >
+            <Crumbs entries={entries} />
+            {children}
+          </main>
         </div>
-        <main
-          id="main"
-          tabIndex={-1}
-          data-bleed={fullBleed ? "" : undefined}
-          className={
-            fullBleed
-              ? "flex min-h-0 w-full flex-1 flex-col pb-16 outline-none md:pb-0"
-              : "mx-auto w-full max-w-[1320px] flex-1 px-[clamp(16px,3vw,40px)] pt-7 pb-24 outline-none md:pb-20"
-          }
-        >
-          {children}
-        </main>
       </div>
       <MobileNav entries={entries} person={person} />
       <CommandPalette

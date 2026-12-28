@@ -3,40 +3,9 @@ import type { ReactNode } from "react";
 import { safeHref } from "@/app/(app)/brands/_lib/brand";
 import { ENUM_VALUES, enumLabel, type EnumValue } from "@/lib/enums";
 import { cn } from "@/lib/utils";
+import { GOOGLE_ADS, META } from "./platform-drawings";
 
 export type LinkKind = EnumValue<"link_kind">;
-
-/** The two drawings of the prototype (P:394, P:403); every other platform has letters. No logo files. */
-const META = (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth={2.5}
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className="size-3.5"
-  >
-    <path d="M12 12c-2-2.7-3.6-4-5.4-4a4 4 0 0 0 0 8c1.8 0 3.4-1.3 5.4-4Zm0 0c2 2.7 3.6 4 5.4 4a4 4 0 0 0 0-8c-1.8 0-3.4 1.3-5.4 4Z" />
-  </svg>
-);
-const GOOGLE_ADS = (
-  <svg viewBox="0 0 24 24" className="size-3.5">
-    <path
-      d="M12 5.5 5.5 17"
-      stroke="#fbbc04"
-      strokeWidth={5}
-      strokeLinecap="round"
-    />
-    <path
-      d="M12 5.5 18.5 17"
-      stroke="#4285f4"
-      strokeWidth={5}
-      strokeLinecap="round"
-    />
-    <circle cx="5.5" cy="17" r="2.6" fill="#34a853" />
-  </svg>
-);
 
 /**
  * The square of each platform: its own colour, the same by day and by night,

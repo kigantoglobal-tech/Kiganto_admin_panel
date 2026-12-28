@@ -26,7 +26,7 @@ const strip = (alerts: StripAlert[]) => (
   />
 );
 
-it("shows the first three alerts of a record, and the rest one press away", () => {
+it("shows the first four alerts of a record, and the rest one press away", () => {
   render(strip([1, 2, 3, 4, 5].map(alert)));
   const region = screen.getByRole("region", { name: "Alerts on this task" });
   expect(region).toContainElement(
@@ -36,10 +36,35 @@ it("shows the first three alerts of a record, and the rest one press away", () =
     "href",
     "/tasks/KG-1?alert=a1",
   );
-  const more = screen.getByText("2 more alerts").closest("details");
+  const more = screen.getByText("1 more alert").closest("details");
   expect(more).not.toHaveAttribute("open");
   expect(more).toContainElement(screen.getByText("Alert 5"));
-  expect(more).not.toContainElement(screen.getByText("Alert 3"));
+  expect(more).not.toContainElement(screen.getByText("Alert 4"));
+  expect(region).toHaveTextContent("5 alerts on this task");
+  // The severity is said in words: a dot alone says nothing to many.
+  expect(screen.getByRole("link", { name: /^Alert 1/ })).toHaveAccessibleName(
+    /High, raised .* Open$/,
+  );
+});
+
+it("counts one in the singular, says whose it is, and more than it read as more", () => {
+  const one = render(strip([{ ...alert(1), about: "Demo Foods" }]));
+  expect(screen.getByRole("region")).toHaveTextContent(
+    /^1 alert on this task\s*Demo Foods: Alert 1/,
+  );
+  one.unmount();
+  render(
+    <AlertStrip
+      label="Alerts on this page"
+      alerts={[alert(1)]}
+      hrefOf={() => "/"}
+      pageKey="tasks"
+      more
+    />,
+  );
+  expect(screen.getByRole("region")).toHaveTextContent(
+    /^More than 1 alerts on this page/,
+  );
 });
 
 it("is not there without an alert", () => {

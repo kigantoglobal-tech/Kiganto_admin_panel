@@ -51,7 +51,7 @@ The prototype (`prototype/index.html`) is the **target for design and KPIs** (us
 - **Fields:** 40 px, white, 8 px corners.
 - **Chips:** a grey pill with a coloured dot; the word has the same ink in every chip. Only the word "Critical" is a red pill. The health of a brand or project is a dot and its word, without a pill.
 - **Where this is written:** the block `#main` in `web/src/app/globals.css` gives every page these sizes, also over the size classes in the page. `data-plain` on a table or a block keeps it out; the Inbox, windows and the menu are not touched by it.
-- **Density:** sidebar 240 px (collapsible to 56 px).
+- **Density:** menu 232 px (folds to 56 px), top bar 56 px.
 - **Status colours:**
   - green: ok or on track;
   - amber: needs attention;
@@ -86,32 +86,47 @@ The prototype (`prototype/index.html`) is the **target for design and KPIs** (us
 ## 2. Layout
 
 ```
-┌ Sidebar ─────┬ Top bar: page title · breadcrumbs ············ ⌘K search · 💬 remarks · 🔔 · avatar ┐
-│ Home         │ Alert strip (only alerts for this page / record)                                    │
-│ Inbox    •3  ├─────────────────────────────────────────────────────────────────────────────────────┤
-│ Brands       │                                                                                     │
-│ Sales     2  │   Page content (tables, boards, tabs)   [💬 3 •]  ┌─ RemarkWindow ─┐          │
-│ Work         │                                          clicked  │ 540 px, centred │          │
-│  Tasks       │                                                          │                          │
-│  Updates     │                                                          │                          │
-│  Calendar    │                                                          │                          │
-│ ■ Agency   ▾ │                                                          │                          │
-│    SEO …     │                                                          │                          │
-│ ■ Studio     │                                                          │                          │
-│ ■ AI         │                                                          │                          │
-│ ■ Tech       │                                                          │                          │
-│ KPIs         │                                                          │                          │
-│ People       │                                                          │                          │
-│ Decisions    │                                                          │                          │
-│ Admin        │                                                          │                          │
-└──────────────┴─────────────────────────────────────────────────────────────────────────────────────┘
+┌ K Kiganto OS ······················· Search ⌘K · name and role (AK) · theme · remarks 1 · bell 3 ┐
+├ Workspace ───┬────────────────────────────────────────────────────────────────────────────────────┤
+│ ▪ Overview   │                Remarks here go to Bharat T. unless ...  [Remarks on this page]     │
+│ ▪ Inbox    3 │ ┌ 7 alerts on this page ─────────────────────────────────────────────────────────┐ │
+│ ▪ Tasks    1 │ │ • Demo Foods: Daily cap reached  ...                                   [Open]  │ │
+│   More     › │ └────────────────────────────────────────────────────────────────────────────────┘ │
+│ Clients      │ Page title                                                      [Main button]      │
+│ ▪ Brands     │ One line that says what the page is for                                            │
+│ ▪ Agency   ⌄ │                                                                                    │
+│   ▪ SEO    2 │ Figures, sections, tables                                                          │
+│ ▪ Studio     │                                                                                    │
+│ Management   │                                                                                    │
+│ Admin        │                                                                                    │
+└──────────────┴────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-The sidebar shows only the modules the role can open (04 §3). The number beside an entry is what waits for me there: remarks and alerts (03 §4, "Counts in the menu").
+**Top bar:** 56 px, over the whole width, always there. The product at the left is the one link home. At the right: the search, name and role, the account menu (Settings, Sign out), the theme, the Remarks list and the bell; icon buttons are 34 px with a border (40 px on touch), the number on the corner is blue for remarks and red for the bell.
+
+**The menu** is 232 px, below the top bar, and folds to 56 px on request (kept on the device). It shows only the modules the role can open (04 §3). Names, groups, order and colours are the prototype's (user decision, 28 Dec 2026):
+
+| Group | Entries |
+|---|---|
+| Workspace | Overview, Inbox, Tasks, Daily update, Calendar; under More: Projects, Handoffs, Blockers |
+| Clients | Brands, Sales pipeline, Billing, Client reports |
+| The branches, without a heading | Kiganto Agency (Social media, Performance ads with Meta Ads and Google Ads, SEO, Influencers), Kiganto Studio, Kiganto AI, Kiganto Tech |
+| Management | Reviews and decisions, Departments, People, Performance, Hiring, Weekly summaries; under More: Handover, Access requests, Delegation |
+| Admin | Roles and visibility, Access mapping (`/admin/people-roles`), Audit log, Settings, Alert rules, Role profiles, Integrations, Sync runs, Imports |
+
+- An entry is 34 px (44 on touch), 14 px in weight 500, with a 22 px square in its own colour (`NavMark.tsx`): the icon on a 16 % tint, filled on the current page. By day the colour is mixed with black (`--icp`). Icon and square are 3:1 or more (`NavMark.test.ts`). An entry under another one is 30 px, its square 18 px.
+- The number beside an entry is what waits for me there: remarks and alerts (03 §4, "Counts in the menu"). It is plain and red.
+- **More** is closed until somebody opens it, or is on one of its pages; its number is the sum. The list on a phone has no More.
+- A page that is still being built has its entry in `STILL_TO_COME` (`web/src/lib/nav.ts`) and shows for nobody.
+- The search window finds a page by its former name too ("KPIs" for Performance).
 
 **The branches** (user decision, 28 Dec 2026) are entries of their own, each with its coloured square and icon (§1), in this order: **Kiganto Agency**, which opens and closes and has Social media (the content calendar), Performance ads, SEO and Influencers below it; **Kiganto Studio**; **Kiganto AI**; **Kiganto Tech**. The number of Kiganto Agency is the sum of its parts, which show their own. Who sees which entry is as before (04 §3). Every form, filter and report that offers a branch or a department has this order; the other departments follow by name.
 
-The breadcrumbs are the entry of the menu, as a link, and the record: its code, or what it is ("Site", "Details"). A page outside the menu has its own name there (Settings, Handoffs, Blockers).
+**The page bar** (`PageBar`, in `above` of the page head) stands above the title of a list page: to the right who its remarks go to and **Remarks on this page** with the number of open ones; below it a red-tinted box with the open alerts of the page and of the records under it that the person may read, the worst first: four, the rest one press away. An alert somebody is on, or that sleeps, is not in it. The home has no such box.
+
+**Breadcrumbs** stand above the page of a record only: the entry of the menu, as a link, and the record: its code, or what it is ("Site", "Details"). A page outside the menu has its own name there (Settings). A list has none: its title and the menu say where one is.
+
+**Before somebody is in** (`SplitPage`): `/login` has the button on the left and on the right, in four steps, how the panel decides who one is; it never says whether an address is known. An account without a person sees the same frame with what happens next. Below 960 px the halves stand under each other.
 
 **The Inbox** uses the whole content area, with no page bar and no page padding:
 - the conversation list, 340 px;
@@ -126,7 +141,7 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 |---|---|
 | ⌘K / Ctrl+K palette | Search brands, people, tasks (by key), leads and pages; actions by role: "New task" (who files tasks), "Write daily update" (not the Founder and the Business Head, who owe none), "New remark on this page" (where the page or its record takes one), "Go to inbox", "New joiner" (HR, Business Head, Founder) and "Keyboard shortcuts". Results respect RLS (server search RPC) |
 | Thread badges | On every record row, card, tile and SOW line (03 §2) |
-| Remarks on this page | Page bar button: opens the page's own conversation and says who page remarks go to (03 §2) |
+| Remarks on this page | Page bar button (§2), above the title: opens the page's own conversation and says who page remarks go to (03 §2) |
 | Remarks list | Top bar button next to the bell: every conversation the person can see, unread first, with filters and Go to (03 §2) |
 | Remark window | Every remark and alert opens as a chat in the middle of the screen; the page behind never moves; **Go to** opens the exact page and item (03 §2) |
 | Deep links | `?thread=`, `?alert=`, `?tab=` and filter state in the URL, so every view is shareable |
@@ -135,7 +150,7 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | Keyboard | `?` shows the shortcuts; `G` then `I` inbox, `G` `H` home, `G` `B` brands; `C` remarks on the row in focus, or on the page; `N` new task (who files tasks). They never fire while somebody types, with a window or menu open, or with Ctrl, Alt or Meta. They can be switched off for the device in the `?` window and in Settings (WCAG 2.1.4) |
 | Toasts | Saves, errors (with Retry), and high or critical notifications |
 | Offline | A banner under the top bar says so; it moves the page down and covers nothing. A save that gets no answer keeps the form as it is and says that it may or may not have been saved. Pressing again adds nothing twice, or the form says to look first (§6). The same banner says when the session has ended, with a sign-in link that opens a new tab |
-| Mobile | The sidebar becomes a bottom bar (Home, Inbox, Tasks, Update, More); the remark window becomes a sheet at 90% height; tables become cards |
+| Mobile | The menu becomes a bottom bar (Overview, Inbox, Tasks, Update, More); the remark window becomes a sheet at 90% height; tables become cards |
 | PWA | Installable, with PNG icons of 192 and 512 px and a maskable one (`web/public/icons`; a plain K until Q-22). The push permission is asked after the first assigned remark, not on first visit |
 
 ## 4. Routes (App Router)
@@ -153,7 +168,7 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/tasks` | My tasks, team tasks (TL), review queue; board and table; `?brand=`, `?person=` (assignee), `?sort=` a column, `-` before it for the other way; `?tab=templates` recurring work: the department reads, its Team Lead and the Business Head add (`&open=new`), change (`&open=<id>`), switch off and on | all |
 | `/tasks/[key]` | Task detail, with **Edit the task** for the people who may assign it | scoped |
 | `/tasks/new` | New task; `?decision=<id>` a follow-up task of a decision | who files tasks (04 §3) |
-| `/handoffs`, `/blockers` | Work between departments, and what stops work; both under Work in the menu and linked from `/tasks` | the roles of "Tasks and projects" (04 §3) |
+| `/handoffs`, `/blockers` | Work between departments, and what stops work; both under Workspace, More in the menu and linked from `/tasks` | the roles of "Tasks and projects" (04 §3) |
 | `/projects`, `/projects/[code]` | Projects (`?brand=`, `?person=` the owner, `?sort=`) with milestones; whoever may change one gets the forms here (step, details, members), for Kiganto AI and Kiganto Tech on its page under `/tech`. A closed project offers Request access (F17) | scoped |
 | `/projects/new` | New project for every department that delivers work, with the five steps of Q-33 ticked | whoever may write a project (04 §3) |
 | `/updates` | My daily update form, with optional time per task or client; team view (TL): submitted, late or missing | all |
@@ -200,7 +215,8 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `Composer` | Plain textarea with @mention popover (people who can see the record), type chips, owner and reply-by pickers, Enter sends |
 | `AlertPopover` | The same centred window for an alert: title, detail, record, owner, who was told and who is next, timeline, actions (I'm on it, Snooze, Resolve, Hand over, Create task, Comment); 03 §5. `useAlerts().openAlert(id)` opens it; a strip uses `AlertLink`, a record row `AlertBadge` with `alertId` |
 | `NotificationBell` | Pop window in the middle of the screen (440 px, light backdrop) with the latest 20; reason chips; clicking a line swaps the window to the remark, alert or approval itself, with a back arrow to the list. The page underneath does not move |
-| `AlertStrip` | The open alerts of a record on its page, highest first: three, and the rest behind "2 more alerts". On a brand, ad account, task, project, deal, Studio item, post, client report and meeting. Pages that list records have the alert badge on each row and no strip |
+| `PageBar` | The row above the title of a list page (§2): `PageRemarksBar` and `PageAlerts`. One prop, `pageKey` (a key of `PAGES`). Server only |
+| `AlertStrip` | The open alerts of a record on its page, or of a list (`PageAlerts`), highest first, in a red-tinted box: four, and the rest behind "2 more alerts". A line is a dot, the title, the detail with the severity in words, and **Open**. On a brand, ad account, task, project, deal, Studio item, post, client report and meeting. Pages that list records have the alert badge on each row and the box of the page bar on top |
 | `Page`, `PageHead` | The stack of a page (36 px) and its top: title, the line that says what the page is for (required), the main button on the right, the page bar above. One h1 a page |
 | `Figures`, `Figure` | The strip of numbers on top. Each links to the list it counts; red (`critical`) only above 0; null is "Not loaded", `words` says why there is no number (G-10). Compact amounts (₹4.2L) |
 | `Section`, `Card` | A titled part: heading above, at most one small button on the right, then the card. `card={false}` when what is inside brings its own (Table, Figures, CardGrid, EmptyState) |

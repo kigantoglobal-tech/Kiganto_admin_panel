@@ -2,13 +2,13 @@
 
 Read [For everyone](everyone.md) first. You run a department: its people, its work, and what it owes others.
 
-**Your Home:** **Waiting for my decision**, **Waiting for quality control**, **Capacity** (who has too much), **This month's deliverables**, **Client issues**, **Weekly summaries**, **Team work**, **Team updates today**, **Handoffs waiting**, **Open blockers**, then your own tasks, alerts, decisions and KPIs.
+**Your Overview:** **Waiting for my decision**, **Waiting for quality control**, **Capacity** (who has too much), **This month's deliverables**, **Client issues**, **Weekly summaries**, **Team work**, **Team updates today**, **Handoffs waiting**, **Open blockers**, then your own tasks, alerts, decisions and KPIs.
 
 ## Every day
 
-**1. Decide what waits.** The first box on Home holds work to review, handoffs, leave, access requests. In **Tasks**, **Review queue**: **Start review**, then **Approve** or **Request changes** with a note that says what. Your bell tells you when work is handed in; they are told what you decide. While you are away, the Business Head or HR decides your team's leave, and its access requests too if nobody covers your approvals.
+**1. Decide what waits.** The first box on Overview holds work to review, handoffs, leave, access requests. In **Tasks**, **Review queue**: **Start review**, then **Approve** or **Request changes** with a note that says what. Your bell tells you when work is handed in; they are told what you decide. While you are away, the Business Head or HR decides your team's leave, and its access requests too if nobody covers your approvals.
 
-**2. Ten minutes for the team.** **Updates**, **Team**: who submitted, who is blocked? **Blockers**: each open one needs an owner, a next action and a review date (**Manage the blocker**).
+**2. Ten minutes for the team.** **Daily update**, **Team**: who submitted, who is blocked? **Blockers**: each open one needs an owner, a next action and a review date (**Manage the blocker**).
 
 **3. Handoffs** within one working day: choose **Who does it** and the due time, then **Accept**: their task is made at once. Or **Decline** with a reason. If you do not know the person yet, accept without one and **Make the task** later. At the end **Mark done** with notes and links.
 
@@ -26,7 +26,7 @@ Read [For everyone](everyone.md) first. You run a department: its people, its wo
 
 ## Now and then
 
-- **KPIs**, **Targets and weights**: targets for your people and your department.
+- **Performance**, **Targets and weights**: targets for your people and your department.
 - **People**, **Reviews**, **Reviews to write**: score, what went well, what to improve, goals. It saves by itself. **Share the review** fixes it, with the KPI numbers of the period. HR starts the reviews.
 - **Projects**, **New project**: for work larger than a task. It starts with five steps (Research, Strategy, Planning, Execution, Reporting); give a start and a target end, then check the day of each step; later, **Change** at a milestone moves its day. On the project's page you move it, say how it stands (**Health**) and add members. An AI or Tech project with a proposal: **Kiganto AI** or **Kiganto Tech**, **New project**.
 - **Hiring**, **Raise a requisition**; later the interviews and your feedback.

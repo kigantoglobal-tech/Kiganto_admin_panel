@@ -2,7 +2,7 @@
 
 Read [For everyone](everyone.md) first. You find new colleagues, from the approved request to the first day.
 
-**Your Home:** **My tasks**, **Today's update**, **My open alerts**, **Hiring** (requisitions, candidates by stage, interviews to book and of the next 7 days), **Remarks and meetings**, **Your KPIs**.
+**Your Overview:** **My tasks**, **Today's update**, **My open alerts**, **Hiring** (requisitions, candidates by stage, interviews to book and of the next 7 days), **Remarks and meetings**, **Your KPIs**.
 
 ## Every day
 

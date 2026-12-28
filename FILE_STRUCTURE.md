@@ -123,11 +123,11 @@ admin_panel/                          ← repository root (git init in P0-T02)
         │           each route: page.tsx (server), _components/*.tsx, actions.ts, queries.ts
         ├── components/
         │   ├── ui/                   🔒-ish: shadcn generated; change via `pnpm dlx shadcn add`
-        │   ├── layout/               Sidebar, TopBar, MobileNav, CommandPalette
+        │   ├── layout/               Sidebar, TopBar, MobileNav, CommandPalette, NavMark, PageBar, Crumbs, SplitPage
         │   ├── threads/              ThreadBadge, RemarkWindow, RemarksList, KpiRemarkButton, Composer,
         │   │                         MentionPopover, BadgeProvider, PopoverProvider,
         │   │                         MiniWindowDock, useThread
-        │   ├── alerts/               AlertStrip, AlertPopover, AlertBadge
+        │   ├── alerts/               AlertStrip, PageAlerts, AlertPopover, AlertBadge
         │   ├── notifications/        NotificationBell, InboxLayout, ConversationList,
         │   │                         ConversationDetails, Toasts, PushPrompt
         │   ├── data/                 DataTable, StatusChip, KpiTile, FreshnessTag,

@@ -2,7 +2,7 @@
 
 Read [For everyone](everyone.md) first; you owe no daily update. You see and may do everything, except: private details of staff (HR only), other people's updates, and your own leave.
 
-**Your Home:** **Business units** side by side (overdue work, alerts, clients, pipeline, monthly fees, three KPIs), **Waiting for my decision**, **What changed in the last 7 days**, **Work across the company**, **Decisions past their date**, **Weekly summaries**, **Updates today, everyone**, **My open alerts**, **Remarks and meetings**, **My tasks**, **Your KPIs**. Every number opens its list.
+**Your Overview:** **Business units** side by side (overdue work, alerts, clients, pipeline, monthly fees, three KPIs), **Waiting for my decision**, **What changed in the last 7 days**, **Work across the company**, **Decisions past their date**, **Weekly summaries**, **Updates today, everyone**, **My open alerts**, **Remarks and meetings**, **My tasks**, **Your KPIs**. Every number opens its list.
 
 ## Every day, ten minutes
 
@@ -26,7 +26,7 @@ You get a message whenever the amount of a deal changes or is below our minimum.
 
 **7. Reviews.** **People**, **Reviews**: you review the Business Head and whoever reports to you.
 
-**8. The rules.** **Admin**: **Settings** (times, minimums), **Alert rules** (limits, who is told, on or off), **People and roles** with **Who leads what**, **Audit log** (who changed what). Only you make somebody Founder or Business Head.
+**8. The rules.** **Admin**: **Settings** (times, minimums), **Alert rules** (limits, who is told, on or off), **Access mapping** with **Who leads what**, **Audit log** (who changed what). Only you make somebody Founder or Business Head.
 
 ## Two things only you can do
 

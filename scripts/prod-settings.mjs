@@ -42,17 +42,17 @@ export const GUIDE = "docs/12-production-setup.md";
 const PROVIDER_KEY = /^external_[a-z0-9_]+_enabled$/;
 const HOOK_KEY = /^hook_[a-z0-9_]+_enabled$/;
 export const HOOKS_ON = new Set(["hook_before_user_created_enabled"]);
-/** What email and push need besides LIVE_CALLS (supabase/functions/_shared/config.ts; Q-03 answer B, Gmail). */
-export const SENDING_SECRETS = {
-  email: [
-    "EMAIL_PROVIDER",
-    "EMAIL_FROM",
-    "GMAIL_CLIENT_ID",
-    "GMAIL_CLIENT_SECRET",
-    "GMAIL_REFRESH_TOKEN",
-  ],
-  push: ["VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"],
+/** What each email service needs besides LIVE_CALLS, EMAIL_PROVIDER and EMAIL_FROM (supabase/functions/_shared/config.ts; Q-03: Brevo). */
+export const EMAIL_KEYS = {
+  brevo: ["BREVO_API_KEY"],
+  gmail: ["GMAIL_CLIENT_ID", "GMAIL_CLIENT_SECRET", "GMAIL_REFRESH_TOKEN"],
+  resend: ["RESEND_API_KEY"],
 };
+export const PUSH_KEYS = [
+  "VAPID_PUBLIC_KEY",
+  "VAPID_PRIVATE_KEY",
+  "VAPID_SUBJECT",
+];
 
 export function prodOrigin(value) {
   const r = parseOrigin(value);
@@ -258,7 +258,31 @@ export function checkProdSecrets(origin, secrets, db) {
     lines.push(
       `WARN function secret LIVE_CALLS is not set: no email, phone notification or sync leaves the panel; right before go-live, wrong after ${step}`,
     );
-  for (const [what, names] of Object.entries(SENDING_SECRETS)) {
+  // The API gives a digest of EMAIL_PROVIDER, which says which service it names. Without one: Brevo, the chosen one.
+  const named = byName.get("EMAIL_PROVIDER");
+  const known = typeof named === "string" && HEX64.test(named);
+  const service = known
+    ? Object.keys(EMAIL_KEYS).find((n) => sha256(n) === named.toLowerCase())
+    : "brevo";
+  if (service === undefined)
+    lines.push(
+      `WARN email is off: EMAIL_PROVIDER is none of ${Object.keys(EMAIL_KEYS).join(", ")} (small letters, no spaces) ${step}`,
+    );
+  const needs = {
+    ...(service === undefined
+      ? {}
+      : { email: ["EMAIL_PROVIDER", "EMAIL_FROM", ...EMAIL_KEYS[service]] }),
+    push: PUSH_KEYS,
+  };
+  if (
+    service === "brevo" &&
+    byName.has("BREVO_API_KEY") &&
+    !byName.has("BREVO_WEBHOOK_SECRET")
+  )
+    lines.push(
+      `WARN BREVO_WEBHOOK_SECRET is not set: nobody is told when an email comes back ${step}`,
+    );
+  for (const [what, names] of Object.entries(needs)) {
     const missing = names.filter((n) => !byName.has(n));
     if (missing.length === 0)
       lines.push(`ok   function secrets for ${what} are all set`);

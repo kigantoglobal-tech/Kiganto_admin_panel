@@ -26,7 +26,7 @@
 | YouTube Data and Analytics API | OAuth of the channel owner or manager | views, subscribers | — | daily | `social_metrics_daily` | 3 |
 | LinkedIn Community Management API | OAuth, app approval needed | page followers, post stats | — | daily | `social_metrics_daily` | 3 (if approved) |
 | WhatsApp Cloud API | System user token, WhatsApp Business Account, approved templates | delivery status and STOP, by webhook | template messages | on event | `client_report_deliveries`, `brand_contacts` (later `notifications`) | 3 |
-| Email (Resend or Gmail API) | API key, or a Workspace service account sending as the sender | nothing yet: bounces are not read (Q-03), so a mail to a dead address counts as sent | emails | on event | `notifications` | 1 |
+| Email (Brevo; also Gmail API or Resend) | API key | with Brevo: emails that came back, by webhook | emails | on event | `notifications`, `client_report_deliveries` | 1 |
 | Web Push | VAPID keys | — | push messages | on event | `push_subscriptions` | 1 |
 | Google Drive | links only (phase 1); optional Picker later | — | — | — | `brand_links`, `*_url` columns | 1 |
 | Google Sheets and Drive (people sheets), **parked: panel only (F28)** | Service account, a member of the shared drive "People sheets" (no domain-wide delegation needed) | changed rows of each person's sheet | make the sheet, header row, protection, validation, sharing; add columns | 15 min; on Create | `work_sheets`, `work_sheet_columns`, `work_sheet_rows` | 1 |
@@ -259,12 +259,31 @@ No answer says whether a lead like it exists. The website should have its own pr
 
 ### Email
 
-- **Option A (Resend):**
-  - verify the sending domain (SPF, DKIM, DMARC);
-  - from address per Q-03, e.g. `notifications@kiganto.com`.
-- **Option B (Gmail API):**
-  - a Workspace service account with domain-wide delegation sends as a group address;
-  - the Workspace sending limits apply.
+**Brevo** sends our email (Q-03, decided 28 Dec 2026). `EMAIL_PROVIDER` = `brevo`, `EMAIL_FROM`, `BREVO_API_KEY`; the steps, one by one, are in [docs/12](12-production-setup.md), part 11. `gmail` and `resend` still work (the end of that part). Code: `supabase/functions/_shared/brevo.ts`, chosen in `config.ts`. Nothing is sent without `LIVE_CALLS` = `1`, so staging never calls Brevo.
+
+What we rely on in Brevo's documentation, read on 28 Dec 2026:
+
+| What | Where |
+|---|---|
+| `POST https://api.brevo.com/v3/smtp/email`, header `api-key`; 201 with a `messageId` | [Send a transactional email](https://developers.brevo.com/reference/send-transac-email) |
+| `headers.idempotencyKey` in the body, a UUID, kept 30 minutes; a repeat is answered `duplicate_parameter` and not sent | [Idempotency](https://developers.brevo.com/docs/heterogenous-versions-batch-emails) |
+| 401 key, 402 no credits, 403 not allowed, 429 too many calls; error codes | [How it works](https://developers.brevo.com/docs/how-it-works) |
+| 1,000 calls a second on every plan | [Rate limits](https://developers.brevo.com/docs/api-limits) |
+| Free plan: 300 emails a day; up to 1,000 more wait at Brevo, the rest are **not delivered**; "Sent with Brevo" under each | [Limits of the free plan](https://help.brevo.com/hc/en-us/articles/208580669-FAQs-What-are-the-limits-of-the-Free-plan) |
+| Unknown IP addresses can be refused, also with a good key; Brevo switches this on by itself after 30 days without a new address | [IP security](https://developers.brevo.com/docs/ip-security), [help page](https://help.brevo.com/hc/en-us/articles/5740111683858-Authorize-and-block-IP-addresses-for-API-and-SMTP-security) |
+| Brevo code, DKIM, DMARC | [Authenticate your domain](https://help.brevo.com/hc/en-us/articles/12163873383186-Authenticate-your-domain-with-Brevo-Brevo-code-DKIM-DMARC) |
+| Events, and the token of a webhook; after a 4xx or 5xx other than 429 an event is thrown away | [Events](https://developers.brevo.com/docs/transactional-webhooks), [Token](https://developers.brevo.com/docs/secured-webhooks), [Retries](https://developers.brevo.com/docs/retry-mechanism) |
+| `removeTrackingPixel` works on the Enterprise plan only; links are always rewritten | [Change of 29 Oct 2026](https://developers.brevo.com/changelog/2026/10/29) |
+
+The help pages (help.brevo.com) refuse automatic reading; what stands here about them comes from a search engine's extract. Whoever sets it up reads them once.
+
+- **No email twice.** Each email has a key made from our own id and the address. When Brevo does not answer, the panel asks once more at once with the same key: the answer says whether the first one had arrived. A client's report without an answer after that is "no answer", for a person to decide. A staff message is tried again, at most four times in all.
+- **What ends a try.** Tried again: 429, 5xx, no answer. Final, and a person has to act: `key_refused`, `ip_refused`, `sender_refused`, `account_refused`. Each writes a failed row on **Admin**, **Sync runs**, and the Portal Admin gets the alert "Email is not going out" (`integration_stale`) until an email goes out again.
+- **The daily limit.** `EMAIL_DAILY_LIMIT` is what the plan allows (without it: 300 with Brevo, no limit with the others). The database counts what went out in the last 24 hours. Notifications and digests stop at 80% of it, client reports at 90%, critical messages at 100%. What is over it waits and is looked at every 15 minutes: a notification up to 48 hours (then it is in the next digest), a digest three hours, a daily report until 9:00 pm. The Portal Admin gets the alert "The daily email limit is used up".
+- **Emails that come back** (edge function `email-webhook`; secret `BREVO_WEBHOOK_SECRET`, 32 characters or more). Hard bounce, blocked and invalid address: the email counts as not delivered. For a colleague, the Portal Admin gets the alert "Emails do not reach ...". For a client's contact, the report says so beside the name and the Account Manager gets an alert. Opens and clicks are never read or stored. With Gmail and Resend nothing comes back: an email to a dead address counts as sent.
+- **Privacy.** Every email asks Brevo not to track it, but Brevo follows that only on its Enterprise plan. So **Anonymous email tracking** has to be on in the account. Links in emails still go through an address of Brevo. Brevo keeps a log with addresses and subjects.
+- **No unsubscribe link:** these are messages about work and reports a client asked for. A colleague switches kinds off under **Settings**; a client's contact is unticked on the brand. None of our emails has an attachment.
+- **To check on the first real email** (the tests use answers written from the documentation): that a wrong key, a blocked address and an unknown sender give the codes above; that the webhook's token arrives as `Authorization`; and that `X-Mailin-custom` comes back with an event.
 - **Content:** every email has the title, record, a short preview and a button to the deep link. No sensitive figures (fees, personal data) in email bodies; they say "Open in Kiganto OS".
 - **Client reports (P3-T09)** go out through the same provider and the same address (`EMAIL_FROM`), but read differently: the whole report is in the email, with no link and no word about the panel. Before the first one: the address has to be one a client may see (for example `Kiganto <reports@…>`, Q-03; TODO(user question, 2026-12-26): one address for both, or its own for clients), and its domain needs SPF, DKIM and DMARC, or clients' mail servers put it in spam. Replies are not read; the email names the Account Manager and their address.
 

@@ -52,10 +52,11 @@ Prices were read on 26 December 2026 on the pages linked here. They are in US do
 |                                                                              | Team, only if it becomes private    | $4 a person                                                                                                  | same page. Read part 1, decision 2 first                              |
 | Restore to any minute (optional, Q-29)                                       | Supabase add-on                     | about $100 for 7 days of history                                                                             | [Supabase backups](https://supabase.com/docs/guides/platform/backups) |
 | Error monitoring (optional)                                                  | Sentry                              | $0 for one user, $29 for a team                                                                              | [Sentry pricing](https://sentry.io/pricing/)                          |
+| Email (Brevo, Q-03)                                                          | free, or a paid plan                | $0 for 300 emails a day with "Sent with Brevo" under each; a paid plan before clients get reports            | [Brevo pricing](https://www.brevo.com/pricing/)                       |
 | WhatsApp (later, Q-27)                                                       | for each message                    | see Meta's rate card for India                                                                               | docs/08                                                               |
-| Email from your own Google mailbox, Google and Meta connections, the address | existing                            | $0                                                                                                           | docs/07 §11                                                           |
+| Google and Meta connections, the address                                     | existing                            | $0                                                                                                           | docs/07 §11                                                           |
 
-With the defaults that is **about $45 a month**: Supabase and one Vercel seat.
+With the defaults that is **about $45 a month**: Supabase and one Vercel seat. Brevo's paid plan comes on top.
 
 **The size of the database server.** The server inside the $25 is the size Micro, with 1 GB of memory. The next size, Small, has 2 GB and costs about $5 a month more ([Supabase, compute](https://supabase.com/docs/guides/platform/compute-and-disk), read on 27 December 2026). **Advice: take Small from go-live day on.** In our test one busy connection to the database grew to about 120 MB, and the panel keeps several open. Change it in the project's settings under **Infrastructure**; the panel is away for about two minutes. It can be made smaller again in the same place.
 
@@ -460,11 +461,58 @@ It worked when: the check above holds no surprise, **Billing**, **Renewals** sho
 
 Prepare all of this before go-live day. Nothing goes out while `LIVE_CALLS` is not set. **`LIVE_CALLS` is one switch for everything:** once it is on, every connection whose keys are in place is live.
 
-1. **Email** (Q-03: Gmail, from `admin@kigantoglobal.com`):
-   1. Google Cloud, project `kiganto-os`: enable the **Gmail API**. **Clients**, **Create client**, **Web application**, name `Kiganto OS mail`, redirect URI `https://developers.google.com/oauthplayground`.
-   2. Open the [OAuth Playground](https://developers.google.com/oauthplayground), click the gear, **Use your own OAuth credentials**, and enter that client. Scope: only `https://www.googleapis.com/auth/gmail.send`. Sign in **as the sending mailbox**, exchange the code, and copy the **refresh token**.
-   3. Supabase, **Edge Functions**, **Secrets**: `EMAIL_PROVIDER` = `gmail`, `EMAIL_FROM` = `Kiganto OS <admin@kigantoglobal.com>`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`.
-   - If somebody changes the password of that mailbox, Google ends this key and emails stop ([Google says so](https://developers.google.com/identity/protocols/oauth2)). Then make a new refresh token (docs/runbook.md, Emails or phone notifications do not arrive).
+1. **Email with Brevo** (Q-03, decided 28 December 2026). About 30 minutes of work, then up to two days until the domain is known everywhere. Brevo changes its menus from time to time: a label can read a little differently.
+
+   1. **Account.** On [brevo.com](https://www.brevo.com), **Sign up free**, with a company address (Q-04), not a private one. Fill in the company's details and confirm the email and the phone number. Keep the password in the password manager and switch on two-step sign-in. If Brevo says that the account is still being checked, answer its message first: until then it sends nothing.
+   2. **Which plan.** The free plan sends **300 emails in a day** and puts **"Sent with Brevo" under every email** ([limits of the free plan](https://help.brevo.com/hc/en-us/articles/208580669-FAQs-What-are-the-limits-of-the-Free-plan)). That is fine for a trial. Before the first client gets a report, take a paid plan that leaves the line out ([plans](https://www.brevo.com/pricing/)). The panel counts along: it holds what is over the limit, critical messages go first, and it tells the Portal Admin.
+   3. **Domain.** Click your name or **Settings**, **Senders, domains, IPs**, **Domains**, **Add a domain**: `kigantoglobal.com`. Choose to do it yourself. Brevo shows the records below, with your own values. Leave this page open.
+   4. **DNS records.** Whoever manages the domain opens the place where its DNS records are kept and **adds** these. Copy each value from Brevo's page; do not type it.
+
+      | Type  | Name                | Value                                                           | What for                         |
+      | ----- | ------------------- | --------------------------------------------------------------- | -------------------------------- |
+      | TXT   | `@`                 | `brevo-code:...`                                                | shows that the domain is ours    |
+      | CNAME | `brevo1._domainkey` | as shown                                                        | signs our emails (DKIM)          |
+      | CNAME | `brevo2._domainkey` | as shown                                                        | signs our emails (DKIM)          |
+      | TXT   | `_dmarc`            | as shown, **only if there is no `_dmarc` record yet**           | tells others to trust the signature |
+
+      - Brevo can show one TXT record `mail._domainkey` in place of the two CNAME ones. Take what your page shows.
+      - **There may be only one `_dmarc` record.** If there is one already, keep it, and add only Brevo's `rua=` address to the end of it.
+      - **Do not touch any other record.** The MX and SPF records belong to Google Workspace: without them nobody gets email.
+      - At Cloudflare: set the two CNAME records to **DNS only** (grey cloud).
+
+   5. Back at Brevo: **Authenticate this email domain**. It worked when the domain says **Authenticated**. If not, wait: it can take up to 48 hours ([Brevo's page](https://help.brevo.com/hc/en-us/articles/12163873383186-Authenticate-your-domain-with-Brevo-Brevo-code-DKIM-DMARC)).
+   6. **Sender.** Same place, **Senders**, **Add a sender**: name `Kiganto OS`, address `admin@kigantoglobal.com`. If Brevo sends a code to that mailbox, type it in. Clients see this address on their reports too.
+   7. **Do not block unknown addresses.** **Settings**, **Security**, **Authorized IPs**: for **API keys**, the blocking of unknown IP addresses must be **off** (**Deactivate blocking**). Our server calls from changing addresses, so with blocking on, emails stop. Brevo switches the blocking on **by itself** when it saw no new address for 30 days ([Brevo's page](https://help.brevo.com/hc/en-us/articles/5740111683858-Authorize-and-block-IP-addresses-for-API-and-SMTP-security)), so look here again a month after go-live. If it happens, the panel tells the Portal Admin, and Brevo writes to the owner of the account.
+   8. **No tracking.** **Settings**, **Automations**, **Transactional emails**, **Tracking**: **Anonymous email tracking** = **Yes**, and **Save** ([Brevo's page](https://help.brevo.com/hc/en-us/articles/11643306229906-Can-I-anonymize-the-tracking-of-opens-and-clicks-for-my-emails)). Then nobody can see who opened what. Brevo cannot switch the counting off altogether for an account like ours; the panel asks for it with every email and never reads opens or clicks.
+   9. **Key.** **Settings**, **SMTP & API**, **API keys**, **Generate a new API key**, name `Kiganto OS production`. If it asks for the access: **Restricted**, with sending transactional emails only. If it asks for an end date: none, or write the date in the calendar. **The key is shown once:** copy it straight into the password manager. It must be an API key, not an SMTP key. Never into a chat, an email, a file or the panel.
+   10. **A test, before the panel uses it.** In PowerShell on your own computer, paste this. It asks for the key, which you do not see while you paste it, and for your own address:
+
+       ```powershell
+       $k = [Net.NetworkCredential]::new('', (Read-Host 'API key' -AsSecureString)).Password
+       $to = Read-Host 'Your own email address'
+       $body = @{ sender = @{ name = 'Kiganto OS'; email = 'admin@kigantoglobal.com' }; to = @(@{ email = $to }); subject = 'Test from Kiganto OS'; textContent = 'It works.' } | ConvertTo-Json -Depth 4
+       Invoke-RestMethod -Method Post -Uri 'https://api.brevo.com/v3/smtp/email' -Headers @{ 'api-key' = $k } -ContentType 'application/json' -Body $body
+       Remove-Variable k
+       ```
+
+       It worked when it answers with a `messageId` and the email is in your inbox, not in spam. In Gmail, **Show original** says `DKIM: PASS` and `DMARC: PASS`. An answer with `unauthorized` means the key (line 9) or blocked addresses (line 7); one about the sender means lines 5 and 6.
+
+   11. **Tell the panel.** Supabase, project `kiganto-os-prod`, **Edge Functions**, **Secrets**, **Add new secret**, one after the other:
+
+       | Name                   | Value                                                                                                          |
+       | ---------------------- | -------------------------------------------------------------------------------------------------------------- |
+       | `EMAIL_PROVIDER`       | `brevo` (small letters)                                                                                        |
+       | `EMAIL_FROM`           | `Kiganto OS <admin@kigantoglobal.com>`, exactly the sender of line 6                                           |
+       | `BREVO_API_KEY`        | the key from line 9                                                                                            |
+       | `BREVO_WEBHOOK_SECRET` | a new random value, made as `CRON_SECRET` in part 5                                                            |
+       | `EMAIL_DAILY_LIMIT`    | **only with a paid plan:** the emails it allows in a day, or `none`. Without this line the panel stops at 300  |
+
+   12. **Emails that come back.** Brevo tells the panel when an address does not exist. At Brevo open [Webhooks for transactional email](https://app-smtp.brevo.com/webhook#modal-add-webhook), add one:
+       - address (URL): `https://<project reference>.supabase.co/functions/v1/email-webhook`;
+       - authentication: **Token**, with the value of `BREVO_WEBHOOK_SECRET`;
+       - events: only **Hard bounce**, **Blocked** and **Invalid email**. Not opens, not clicks.
+
+   Nothing goes out yet: the panel starts sending with `LIVE_CALLS` on go-live day. **To check that day:** give one test contact on a brand of our own the address `nobody-here@kigantoglobal.com` and send it a report. Within some minutes the report must say that the email came back. If it does not, line 12 is not right.
 2. **Phone notifications:** function secrets `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (part 5) and `VAPID_SUBJECT` = `mailto:admin@kigantoglobal.com`. The public key is also on the web host (part 3); if you added it after the last deploy, deploy once more.
 3. **Connections.** The steps for each are in [docs/08](08-integrations.md). Each key goes into **Vault** under a name that starts with `integ_`. In the panel, **Admin**, **Integrations**, **Set up** holds only the account number and that name.
 
@@ -481,6 +529,11 @@ Prepare all of this before go-live day. Nothing goes out while `LIVE_CALLS` is n
    None of these has to be ready on go-live day. What is not connected says so in the panel.
 
 4. **Sentry** (error monitoring) is in the plan, but the app does not send anything to it yet. Skip it; errors are in the logs of Supabase and the web host. TODO(user question): add it?
+
+**Other ways to send email.** Brevo is the way we use. Two others stay possible, with other secrets instead of the `BREVO_` ones:
+
+- **Gmail**, from one mailbox of our own. Google Cloud, project `kiganto-os`: enable the **Gmail API**; **Clients**, **Create client**, **Web application**, name `Kiganto OS mail`, redirect URI `https://developers.google.com/oauthplayground`. In the [OAuth Playground](https://developers.google.com/oauthplayground), the gear, **Use your own OAuth credentials**, that client; scope only `https://www.googleapis.com/auth/gmail.send`; sign in **as the sending mailbox**, exchange the code, copy the **refresh token**. Secrets: `EMAIL_PROVIDER` = `gmail`, `EMAIL_FROM`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`. When somebody changes the password of that mailbox, Google ends this key ([Google says so](https://developers.google.com/identity/protocols/oauth2)). Emails that come back are not noticed.
+- **Resend:** its own domain records, then `EMAIL_PROVIDER` = `resend`, `EMAIL_FROM`, `RESEND_API_KEY`. Emails that come back are not noticed.
 
 It worked when: the last settings check of **Deploy production** says "function secrets for email are all set" and the same for push, and **Admin**, **Integrations** shows each connection you prepared as set up.
 

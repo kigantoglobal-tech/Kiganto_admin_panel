@@ -133,7 +133,7 @@ select is(pg_temp.claimed('2027-01-05 11:21', '2'), '21:email:4', 'the fourth tr
 select pg_temp.fail('21', 'email', 4, '2027-01-05 11:21', true);
 select is(pg_temp.st('21'), 'push sent/mock | email failed/http_503 | wa skipped/off', 'after 4 tries: failed for good');
 select is((select count(*)::int from public.sync_runs
-           where job = 'dispatch' and provider = 'resend' and status = 'failed'
+           where job = 'dispatch' and provider = 'brevo' and status = 'failed'
              and error = 'email notification c1000000-0000-4000-8000-000000000021: http_503'),
   1, 'the give-up writes one sync_runs row with the error (no address or title in it)');
 select is(pg_temp.claimed('2027-01-05 13:00', '21'), '-', 'a failed channel is never claimed again');
@@ -146,7 +146,7 @@ select delivery.report(jsonb_build_array(jsonb_build_object('notification_id', '
 select is((select string_agg(provider::text || ' ' || error, ', ') from public.sync_runs
            where error like 'email notification c1000000-0000-4000-8000-000000000023:%'),
   'gmail email notification c1000000-0000-4000-8000-000000000023: token_invalid_grant',
-  'a Gmail failure is logged under provider gmail (an unknown provider name counts as resend)');
+  'a Gmail failure is logged under provider gmail (an unknown provider name counts as Brevo, Q-03)');
 
 -- a run that never reports: the lease (5 min) runs out and the channel is claimed again; on the last try
 -- it fails instead of risking a second send

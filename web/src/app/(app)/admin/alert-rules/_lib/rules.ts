@@ -324,7 +324,8 @@ export const RULES: Readonly<Record<string, RuleWords>> = {
   },
   integration_stale: {
     area: "Platform",
-    watches: "A connected source has not been read for too long.",
+    watches:
+      "A connected source has not been read for too long, or emails do not go out or do not arrive.",
     owner: "The Portal Admin",
     also: "the Digital Marketing Head after 1 working day, for ads data",
   },

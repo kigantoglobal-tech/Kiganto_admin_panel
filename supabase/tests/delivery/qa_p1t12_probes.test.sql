@@ -168,7 +168,7 @@ select is(pg_temp.cl('2027-01-12 12:00', '14'), '14:email:1 14:push:1', 'another
 select is(pg_temp.rep('14', 'email', 1, '2027-01-12 12:00', false, false, 'http_400'), 1, 'a permanent failure');
 select is(pg_temp.st('14', 'email') || ' ' ||
           (select count(*)::text || ' ' || min(provider::text) from public.sync_runs where error like '%' || pg_temp.nid('14') || '%'),
-  'failed/http_400/1 1 resend', 'fails at once, no retry; sync_runs provider falls back to resend (TODO(Q-03))');
+  'failed/http_400/1 1 brevo', 'fails at once, no retry; sync_runs provider falls back to brevo (Q-03)');
 select is(pg_temp.rep('14', 'email', 1, '2027-01-12 12:01', false, true, 'x<b>@evil.test</b> long detail with personal data'), 0,
   'a report on a failed channel changes nothing');
 

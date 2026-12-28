@@ -47,12 +47,11 @@ const secrets = [
   { name: "APP_URL", value: sha(ORIGIN) },
   { name: "CRON_SECRET", value: db.vault_cron_secret_sha256 },
   { name: "LIVE_CALLS", value: sha("1") },
+  { name: "EMAIL_PROVIDER", value: sha("brevo") },
   ...[
-    "EMAIL_PROVIDER",
     "EMAIL_FROM",
-    "GMAIL_CLIENT_ID",
-    "GMAIL_CLIENT_SECRET",
-    "GMAIL_REFRESH_TOKEN",
+    "BREVO_API_KEY",
+    "BREVO_WEBHOOK_SECRET",
     "VAPID_PUBLIC_KEY",
     "VAPID_PRIVATE_KEY",
     "VAPID_SUBJECT",
@@ -222,11 +221,39 @@ test("function secrets: a wrong address or a different cron secret FAILs; no ema
   );
   const early = checkProdSecrets(
     ORIGIN,
-    without("LIVE_CALLS", "GMAIL_REFRESH_TOKEN", "VAPID_PRIVATE_KEY"),
+    without("LIVE_CALLS", "BREVO_API_KEY", "VAPID_PRIVATE_KEY"),
     db,
   );
   assert.equal(early.ok, true);
   assert.equal(early.lines.filter((l) => l.startsWith("WARN")).length, 3);
+});
+
+test("email: the keys of the service that EMAIL_PROVIDER names", () => {
+  const without = (...names) => secrets.filter((s) => !names.includes(s.name));
+  const warned = (...list) =>
+    checkProdSecrets(ORIGIN, list, db).lines.filter((l) =>
+      l.startsWith("WARN"),
+    );
+  assert.deepEqual(warned(...secrets), []);
+  const gmail = [
+    ...without("EMAIL_PROVIDER", "BREVO_API_KEY", "BREVO_WEBHOOK_SECRET"),
+    { name: "EMAIL_PROVIDER", value: sha("gmail") },
+  ];
+  assert.match(
+    warned(...gmail).join(),
+    /^WARN email is off, not set: GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN /,
+  );
+  assert.match(
+    warned(...without("EMAIL_PROVIDER"), {
+      name: "EMAIL_PROVIDER",
+      value: sha("Brevo"),
+    }).join(),
+    /^WARN email is off: EMAIL_PROVIDER is none of brevo, gmail, resend/,
+  );
+  assert.match(
+    warned(...without("BREVO_WEBHOOK_SECRET")).join(),
+    /^WARN BREVO_WEBHOOK_SECRET is not set/,
+  );
 });
 
 test("daily backups: fresh is ok, none or an old one is a WARN, never a FAIL", () => {

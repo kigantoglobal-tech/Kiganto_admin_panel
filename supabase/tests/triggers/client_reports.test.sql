@@ -456,7 +456,7 @@ select ok((select q.headers ->> 'x-cron-signature' = private.cron_signature('fix
              split_part(substr(q.headers ->> 'x-cron-signature', 3), ',', 1)::bigint, 'daily-client-report')
              and position('fixture-cron-secret' in q.headers::text) = 0 from net.http_request_queue q where q.id = (select id from req)),
   'signed for this function, without the secret');
-select is(array(select f || ' ' || r from unnest(array['public.client_report_claim(text[], int)', 'public.client_report_result(jsonb)',
+select is(array(select f || ' ' || r from unnest(array['public.client_report_claim(text[], int, int)', 'public.client_report_result(jsonb)',
                   'public.whatsapp_delivery_updates(jsonb)', 'public.whatsapp_stop(jsonb)', 'public.whatsapp_start(jsonb)']) f cross join unnest(array['anon', 'authenticated', 'service_role']) r
                 where has_function_privilege(r, f, 'EXECUTE') and r <> 'service_role'), '{}'::text[], 'sending and the webhook''s functions: the service role only');
 select is((select count(*)::int from pg_proc p where p.pronamespace = 'private'::regnamespace

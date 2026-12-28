@@ -39,7 +39,7 @@ export interface DigestReport {
   ok: boolean;
   retry: boolean;
   detail: string | null;
-  /** The adapter that answered (gmail, resend; mock in tests): only a live provider's success is stamped. */
+  /** The adapter that answered (brevo, gmail, resend; mock in tests): only a live provider's success is stamped. */
   provider?: string;
 }
 

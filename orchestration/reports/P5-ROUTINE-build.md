@@ -212,3 +212,68 @@ Four mutants on the database, all caught by `delivery/09`: a Team Lead may name 
 ?? templates/starter/
 ?? web/public/starter/
 ```
+
+---
+
+# Second part: who checks (28 Dec 2026)
+
+User decision (Q-48): the Head of Sales checks Sales and Sales Operations, HR checks Talent, the Business Head the rest that has no Team Lead or unit head. With it: the points N2, 8 and 9 of `P5-DESIGN-review-2.md`, and two leftovers of part one. On 1fd986d7, nothing committed. **This replaces what part one says about who checks** (decision 2, the "Business Head" of Sales and Talent in the table, and the first point under Left).
+
+**Types must be regenerated** once more: `public.can_check_task` (called with `as never` until then).
+
+## What changed
+
+| Where | What |
+|---|---|
+| `20261229031000_06_who_checks.sql` | The rule stands in one list, role and department code: `private.task_check_rule`. `private.reach_checked_people` (whose tasks I read and check, covers of approvals included) and `private.check_holders` (the same the other way round, for messages) are asked by `tasks_select`, `can_see_task_row`, `can_edit_task`, `can_write_task`, `work_tasks_flow`, `can_be_task_reviewer`, `can_approve_task`, `home_task_reviews`, `readers_of`, `readable_record_ids` |
+| Same file, D | `private.task_checker`: the nearest Team Lead or unit head above; else the Team Lead of the department; else the rule; else the Business Head; else the Founder. A Business Head has the Founder only (review 9) |
+| Same file, D | Somebody with `working_days = '{}'` gets no recurring task and no longer stops the list for the others (review 8) |
+| Same file, E | Handover: new kind "recurring work that names them". If nobody changed it, whoever may is told once, with the existing kind `decision_needed` |
+| Same file, F | A list without a department is read by who gets it, who reads the tasks of one of those, the Business Head and the Founder; the same in `recurring_people` and `recurring_stops` (review N2) |
+| Web | The Head of Sales and HR have **Team tasks**, **Waiting for my review** on Overview, and the Head of Sales the queue on Reviews and decisions; only the buttons of the decision; under each task that waits, "Counts as closed in time only if it is approved by ...", or "Too late to count as closed in time."; the hint of the instructions; "change what is loaded already here, not in the file" |
+| Docs | docs/02 F8 and F24; docs/04 §2, a new row "Checking tasks" and note 26 (the TODO is gone); the Roles page; runbook; training of the Head of Sales, HR and the Business Head; the starter README |
+
+## Decisions
+
+1. **What the check gives:** reading these tasks from the start, as a named reviewer does; once handed in: start the review, approve, ask for changes, close what is approved. Title, day, person, reviewer, cancelling and notes are refused.
+2. **Never** one's own, nor of somebody with the same role: both go to the Business Head.
+3. **By the department of the person**, not of the task, and for all their tasks, not only recurring ones.
+4. **A cover of approvals** does the same, but not for the tasks of the person who is away. A cover without another list of tasks finds them under Waiting for my decision.
+5. **HR reads the tasks of Talent and no others**, but for their own and of whoever reports to them, as before.
+6. **A project the checker cannot open** still stops the approval, as for every named reviewer. Tasks of Sales and Talent have none as a rule.
+7. **A list for the lead that names no department** makes nothing and is still read by all, as before. One for a person with a department is read by the department, and the form says so.
+8. The two lines about time are for the row of the table, not for the board.
+
+## Results
+
+```
+kdb.sh all on a fresh up (205 migrations):
+kdb summary: files=225 tests=20057 failed_files=3
+FAIL auth/session_check #10          the known gap of kdb
+FAIL rls/34_role_sales_head #6       expected: a plain update of a task of Sales is refused by the guard now, before it hit no row
+FAIL triggers/work_tasks #122        expected: HR is refused on a task of Talent in the new words
+Both pins corrected and the files run again on the same database, with delivery/10:
+ok triggers/work_tasks.test.sql plan=147 ok=147 not_ok=0 errors=0
+ok rls/34_role_sales_head.test.sql plan=317 ok=317 not_ok=0 errors=0
+ok delivery/10_who_checks.test.sql plan=34 ok=34 not_ok=0 errors=0
+kdb summary: files=3 tests=498 failed_files=0
+removed kdb-rtn
+
+Whole web run (vitest --maxWorkers=1):  1 failed | 4656 passed
+  lib/enums.test.ts     database.ts on this branch does not have recurring_receiver yet
+typecheck, lint, format:check   clean
+node --test scripts/*.test.mjs  109 tests, 108 pass, 1 skipped
+spec check                      no change
+```
+
+`delivery/10_who_checks.test.sql` (34): each of the 14 roles tries 13 things on a task of somebody of each of the 14 departments and of four people more (3276 tries), in this database and in the same one with an empty rule. The difference is exactly the Head of Sales with Sales and Sales Operations and HR with Talent, for reading and deciding, and nothing else. Also: own tasks, covers, who is told against who reads, the lists, Handover, and who reads a list without a department as all 14 roles.
+
+Other tests changed because the rule changed: `delivery/09`, `handover/02` (one kind more), `rls/90_perf` (pins of the reach functions and their copies), `rls/34`, `triggers/work_tasks`.
+
+Three mutants, all caught by `delivery/10`: whoever checks may change the rest too, any cover counts as a cover of approvals, everybody reads the list for one person.
+
+## Left
+
+- Regenerate the types. The browser step ("HR checks a task of Talent") is only typechecked and linted; GitHub must run it.
+- Tasks the job made before this migration keep the reviewer they have. The new checkers may decide on them, but they wait on the other one's list.
+- The sheets part (N1 of the review) is done by p5-sheets.

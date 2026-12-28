@@ -24,7 +24,9 @@ Read [For everyone](everyone.md) first. You see every deal and every brand with 
 
 **7. A client changes hands.** On the brand, **Edit the brand**, **Account Manager**. The old one no longer sees it, unless they are on the brand.
 
-**8. Reviews.** **People**, **Reviews**, **Reviews to write**, for the people who report to you.
+**8. Check the work of Sales and Sales Operations.** Their regular work comes to them as tasks, and you check it: **Tasks**, **Team tasks**, **In review** (or **Waiting for my review** on Overview). **Approve**, or **Request changes** with a note. The line under a task says until when it counts as closed in time: check it before that, or the person loses the point. Your own tasks go to the Business Head.
+
+**9. Reviews.** **People**, **Reviews**, **Reviews to write**, for the people who report to you.
 
 Contracts from before the panel are loaded once: **Imports**, `contracts.csv`, then `contract_services.csv`. Dates as 2026-12-31, amounts without commas; how to save a sheet, and what the check says: [docs/12](../12-production-setup.md), part 10. What those clients have signed is loaded by the Business Head or the Founder.
 

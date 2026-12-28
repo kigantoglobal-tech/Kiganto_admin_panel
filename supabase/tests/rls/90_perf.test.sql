@@ -139,8 +139,8 @@ select is(
      and has_function_privilege('authenticated', p.oid, 'EXECUTE')
      and not has_function_privilege('anon', p.oid, 'EXECUTE')
      and not has_function_privilege('public', p.oid, 'EXECUTE')),
-  '{reach_access_people,reach_alerts_for_remarks,reach_brands,reach_campaign_creators,reach_delivery_brands,reach_home_departments,reach_hr_access_people,reach_line_meetings,reach_line_people,reach_managed_brands,reach_project_teams,reach_projects,reach_service_contracts,reach_sows_by_line,reach_work_departments,reach_work_units}'::text[],
-  'the 16 reach sets of ids (7 of 02c, 7 of P5 speed, 2 of P5 cover): no arguments, setof uuid, definer, stable, search_path = public, pg_temp; authenticated may run them, anon and PUBLIC may not');
+  '{reach_access_people,reach_alerts_for_remarks,reach_brands,reach_campaign_creators,reach_checked_people,reach_delivery_brands,reach_home_departments,reach_hr_access_people,reach_line_meetings,reach_line_people,reach_managed_brands,reach_project_teams,reach_projects,reach_service_contracts,reach_sows_by_line,reach_task_people,reach_work_departments,reach_work_units}'::text[],
+  'the 18 reach sets of ids (7 of 02c, 7 of P5 speed, 2 of P5 cover, 2 of Q-48): no arguments, setof uuid, definer, stable, search_path = public, pg_temp; authenticated may run them, anon and PUBLIC may not');
 select is(
   (select count(*)::int from private.reach_line_people()) + (select count(*)::int from private.reach_work_departments())
   + (select count(*)::int from private.reach_work_units()) + (select count(*)::int from private.reach_brands())
@@ -877,7 +877,7 @@ select is_empty(
   ('public.can_see_brand_row(uuid, uuid)', 'f515c8749b102414d6aca92212e7c67c'),
   ('public.can_see_page(text)', '41617912e3267650b1ceeb01ec825161'),
   ('public.can_see_project_row(uuid, uuid, uuid, uuid, uuid)', 'c89f25a9ba3d5a0486f274f963e6942c'),
-  ('public.can_see_task_row(uuid, uuid, uuid, uuid, uuid, uuid)', '541f8c4098a2a4009e1fa4dd0b43363b'),
+  ('public.can_see_task_row(uuid, uuid, uuid, uuid, uuid, uuid)', '250065c7de61d22e8b6e3c6df2e39a1c'),
   ('public.can_see_thread_record(text, uuid, text)', '07ca5ec5ade3880457ebd85d5b934685'),
   ('public.current_person_id()', '8d85178b71e63f43963346d5c6250d15'),
   ('public.in_line_of(uuid)', '8ccc6c952590c533440683d50cd38761'),
@@ -890,6 +890,8 @@ select is_empty(
   ('private.me()', '86e862d6fdd892325b652eaebef89cf4'),
   ('private.reach_brands()', 'bf2062bba8dd647bf4ad134fc42368af'),
   ('private.reach_delivery_brands()', '6f601f724ef3a22dc026b660e320739b'),
+  ('private.reach_checked_people()', 'c00f34a020b28a63f2a14cf84d351bda'),
+  ('private.task_check_rule()', '9ce90e79abd71b20a0e3a76f2684ea2f'),
   ('private.reach_line_people()', '586d9a3e9d965529d3cc040c1c954775'),
   ('private.reach_project_teams()', 'c8b7e9aa67d067b7b799fbb384e4e462'),
   ('private.reach_projects()', '781eacf9d952aa87ff078ec3b81875ab'),
@@ -904,12 +906,13 @@ select is_empty(
   -- the copies (02d; department_holders, unit_holders and brand_reach_holders as 02e re-mirrors them after
   -- P1-T07's 07_write_grants, round 3)
   ('private.brand_reach_holders(uuid)', 'b09d4ad9a6893433d7c84589d75ebe4d'),
+  ('private.check_holders(uuid)', 'f7ee513e2622c31bbad72ea6389da327'),
   ('private.delivery_holders(uuid)', '291bda353824af878805d931e46aec39'),
   ('private.department_holders(uuid)', 'f8f637fd9e47ed29288f4716af224f92'),
   ('private.line_holders(uuid)', 'cd9e3035f5e0c081f5cc0ca2039b03c5'),
   ('private.project_holders(uuid, boolean)', 'b4f42e5f01964eddc9d4ef2b02437453'),
-  ('private.readable_record_ids(text, uuid[])', '9580447d5c693b8461d4f60cdd5b627c'),
-  ('private.readers_of(text, uuid, text)', 'f44d45ff6f174cd95f0d3af3599e979b'),
+  ('private.readable_record_ids(text, uuid[])', '2cc54a5cefbd8132c436c24ef9394259'),
+  ('private.readers_of(text, uuid, text)', 'd39d52fa7fe51234d03530880c3ec41d'),
   ('private.signed_in_people()', '5351ff1fadec2dd10583d429f30dac80'),
   ('private.unit_holders(uuid, public.app_role[])', '9ea2475bcc4e81125a088214cb3a4fb4'),
   ('private.work_department_holders(uuid)', '44e6c767d33937d924f37095eccd06a5'),
@@ -922,7 +925,7 @@ select is_empty(
      where h.h is distinct from v.h
      union all
      select v.t || '_select: md5 now ' || coalesce(md5(p.qual), 'missing') || ', pinned ' || v.h
-     from (values ('tasks', '6bc50d277256ee1a109b787d5e5ef826'), ('brands', 'f09720e74b9b116d35b8c87fdc46a72b'),
+     from (values ('tasks', 'f8437aada525201af64aaeb86826bcce'), ('brands', 'f09720e74b9b116d35b8c87fdc46a72b'),
                   ('projects', '1d3ce34c5c2ef0007fc0506594898f57')) v (t, h)
      left join pg_policies p on p.schemaname = 'public' and p.tablename = v.t and p.policyname = v.t || '_select'
      where md5(p.qual) is distinct from v.h $$,

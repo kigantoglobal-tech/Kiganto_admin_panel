@@ -51,6 +51,8 @@ export interface TaskDetail extends TaskListRow {
   acceptance_criteria: string | null;
   assigned_by: string;
   assigner: PersonRef | null;
+  /** The signed-in person checks the assignee's work, and changes nothing else on it (Q-48). */
+  checks?: boolean;
   assignee_id: string;
   reviewer_id: string | null;
   acknowledged_at: string | null;
@@ -379,7 +381,7 @@ export async function loadTask(key: string): Promise<TaskLoad> {
   if (!data) return { state: "missing" };
   const raw = data as unknown as DetailRaw;
 
-  const [events, reviews] = await Promise.all([
+  const [events, reviews, checks] = await Promise.all([
     readAll((from, to) =>
       supabase
         .from("task_events")
@@ -399,8 +401,9 @@ export async function loadTask(key: string): Promise<TaskLoad> {
       .eq("record_type", "task")
       .eq("record_id", raw.id)
       .order("round", { ascending: true }),
+    supabase.rpc("can_check_task" as never, { p_task_id: raw.id } as never),
   ]);
-  if (!events || reviews.error) return { state: "error" };
+  if (!events || reviews.error || checks.error) return { state: "error" };
 
   return {
     state: "found",
@@ -412,6 +415,7 @@ export async function loadTask(key: string): Promise<TaskLoad> {
       assigner: person(raw.assigner),
       assignee_id: raw.assignee_id,
       reviewer_id: raw.reviewer_id,
+      checks: (checks.data as unknown) === true,
       acknowledged_at: raw.acknowledged_at,
       started_at: raw.started_at,
       submitted_at: raw.submitted_at,

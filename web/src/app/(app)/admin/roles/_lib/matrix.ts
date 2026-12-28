@@ -136,6 +136,12 @@ export const MATRIX: readonly Row[] = [
     cells: ["RW", "RW", "S W", "S W", "S", "O", "O", "S W", "S W", "O W", _, _, _, _], // prettier-ignore
   },
   {
+    module: "Checking tasks",
+    name: "Checking tasks",
+    note: "Approving the work of others or asking for changes, never their own. The Head of Sales does it for Sales and Sales Operations, HR for Talent, and neither changes anything else on these tasks. The Business Head checks whoever has no Team Lead or head.",
+    cells: ["RW, approve", "RW, approve", "S decide", "S decide", "S decide", _, _, "S decide", "S decide", _, "S decide", _, _, _], // prettier-ignore
+  },
+  {
     module: "Content, ads, SEO, influencer, studio",
     name: "Content, ads, SEO, influencers and Studio",
     note: "Caps and budgets of an ad account are set by the Team Lead, the Digital Marketing Head, the Business Head and the Founder. The panel never changes a campaign.",

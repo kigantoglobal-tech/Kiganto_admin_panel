@@ -457,6 +457,10 @@ describe("adding", () => {
     expect(ways()).toContain("brand_managers");
     type("Who gets the tasks (required)", "brand_managers");
     expect(box("Department (optional)")).toHaveValue("");
+    // Without a department the department does not read it.
+    expect(box("Instructions (optional)")).toHaveAccessibleDescription(
+      /read by who gets the tasks, who checks them and their managers/,
+    );
     expect(
       within(box("Department (optional)")).getByRole("option", {
         name: "The whole company",

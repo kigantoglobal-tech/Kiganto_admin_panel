@@ -188,12 +188,11 @@ describe("/decisions, Reviews and decisions (P:1466)", () => {
     expect(reads.loadDecision).not.toHaveBeenCalled();
   });
 
-  it("reads no queue for a role without one, and keeps the others out", async () => {
+  it("gives the Head of Sales the queue too (Q-48), and keeps the others out", async () => {
     requireMe.mockResolvedValue(meFor("sales_head"));
-    await show({ open: "KG-1" });
-    expect(reads.loadTaskList).not.toHaveBeenCalled();
-    expect(reads.loadOpenedTask).not.toHaveBeenCalled();
-    expect(screen.queryByText(/^Waiting for review/)).toBeNull();
+    await show();
+    expect(reads.loadTaskList).toHaveBeenCalled();
+    expect(screen.getByText(/^Waiting for review/)).toBeInTheDocument();
     cleanup();
     reads.loadDecisions.mockClear();
     requireMe.mockResolvedValue(meFor("employee"));

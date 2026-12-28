@@ -54,7 +54,9 @@ const ready =
 interface Person {
   person: string;
   email: string;
-  role: "team_lead" | "employee";
+  role: "team_lead" | "employee" | "hr" | "talent";
+  /** Social media unless said otherwise. */
+  department?: string;
   name: string;
   display: string;
 }
@@ -72,6 +74,24 @@ const WORKER: Person = {
   role: "employee",
   name: "E2E Worker Fixture",
   display: "E2E Worker",
+};
+
+/** HR checks the work of Talent (Q-48). */
+const HR: Person = {
+  person: "e2e14000-0000-4000-8000-000000000003",
+  email: "e2e14.hr@kigantoglobal.test",
+  role: "hr",
+  department: "hr",
+  name: "E2E HR Fixture",
+  display: "E2E HR",
+};
+const RECRUITER: Person = {
+  person: "e2e14000-0000-4000-8000-000000000004",
+  email: "e2e14.talent@kigantoglobal.test",
+  role: "talent",
+  department: "talent",
+  name: "E2E Talent Fixture",
+  display: "E2E Talent",
 };
 
 const TITLE = "E2E14 write the March caption set";
@@ -104,7 +124,7 @@ function addFixture(who: Person) {
                                 manager_id, employment_status)
      select :'person', :'email', :'name', :'display', :'role'::public.app_role, d.unit_id, d.id,
             case when :'role' = 'employee' then :'lead'::uuid end, 'active'
-     from public.departments d where d.code = 'social_media'
+     from public.departments d where d.code = :'department'
      on conflict (id) do update set employment_status = 'active', exit_on = null, auth_user_id = null;`,
     {
       person: who.person,
@@ -112,6 +132,7 @@ function addFixture(who: Person) {
       name: who.name,
       display: who.display,
       role: who.role,
+      department: who.department ?? "social_media",
       lead: LEAD.person,
     },
   );
@@ -254,7 +275,7 @@ test.describe("F8 tasks", () => {
   });
   test.afterAll(() => {
     removeTaskData();
-    for (const who of [WORKER, LEAD]) unlink(who);
+    for (const who of [WORKER, LEAD, RECRUITER, HR]) unlink(who);
   });
 
   test("assign, acknowledge, submit, changes requested, approve; first_pass; the assignee cannot move due_at", async ({
@@ -592,6 +613,60 @@ test.describe("F8 tasks", () => {
 
     await lead.context().close();
     await worker.context().close();
+  });
+
+  // Who checks the regular work (Q-48, docs/04 §3 note 26).
+  test("HR checks a task of Talent, in time, and cannot change anything else on it", async ({
+    browser,
+    request,
+  }) => {
+    test.setTimeout(120_000);
+    for (const who of [LEAD, HR, RECRUITER]) {
+      unlink(who);
+      addFixture(who);
+    }
+    const add = (title: string, assignee: Person) =>
+      localSql(
+        `insert into public.tasks (key, title, department_id, unit_id, assigned_by, assignee_id, due_at, status, submitted_at)
+         select '', :'title', p.department_id, p.unit_id, :'lead', p.id, now() + interval '2 days', 'submitted', now()
+         from public.people p where p.id = :'assignee'
+         returning key;`,
+        { title, lead: LEAD.person, assignee: assignee.person },
+      ).split("\n")[0];
+    const key = add("E2E14 bring the open positions up to date", RECRUITER);
+    // Somebody else's work, of a department HR does not check.
+    addFixture(WORKER);
+    const other = add("E2E14 not for HR", WORKER);
+
+    const hr = await newPage(browser);
+    await signInAndLink(hr, request, HR);
+    await hr.goto("/tasks?view=team&show=review");
+    const row = hr.locator(`tr[data-task-key="${key}"]`);
+    await expect(row).toBeVisible();
+    await expect(
+      row.getByText(/^Counts as closed in time only if it is approved by/),
+    ).toBeVisible();
+    await expect(hr.locator(`tr[data-task-key="${other}"]`)).toHaveCount(0);
+    await expect(hr.getByRole("link", { name: "New task" })).toHaveCount(0);
+    expect(
+      asPerson(
+        HR,
+        `update public.tasks set title = 'E2E14 changed' where key = :'key'`,
+        { key },
+      ),
+    ).toMatch(/changes nothing else on it/);
+
+    await hr.goto(`/tasks/${key}`);
+    await expect(hr.getByRole("button", { name: "Cancel task" })).toHaveCount(
+      0,
+    );
+    await move(hr, "Approve");
+    await hr
+      .getByRole("form", { name: "Approve this task" })
+      .getByRole("button", { name: "Approve" })
+      .click();
+    await expectStatus(hr, "Approved");
+    await hr.context().close();
   });
 
   // Recurring work (docs/02 F8, /tasks?tab=templates). The dates on the page

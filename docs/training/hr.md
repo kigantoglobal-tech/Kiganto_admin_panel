@@ -20,11 +20,13 @@ Read [For everyone](everyone.md) first. You look after people: joining, details,
 
 **6. Files.** `people_private.csv` is loaded by HR only. Set phone numbers to text before you type, dates as 2026-12-31, save as "CSV UTF-8". How to, and what the check says: [docs/12](../12-production-setup.md), part 10. HR cannot be anybody's manager in the panel: a second person in HR reports to the Business Head.
 
+**Check the work of Talent.** Their regular work comes to them as tasks, and you check it: **Tasks**, **Team tasks**, **In review** (or **Waiting for my review** on Overview). **Approve**, or **Request changes** with a note. The line under a task says until when it counts as closed in time: check it before that, or the person loses the point. Your own tasks go to the Business Head.
+
 ## Every quarter and year
 
 **7. Reviews.** **People**, **Reviews**, **Start reviews**: the quarter, the day, everyone or one person. The panel names the nearest manager as reviewer and tells you who was left out. **No reminder is sent**, so look at **Appraisals** on Overview and ask. You can change the reviewer.
 
-**Performance.** **KPIs** shows everybody in one table: tasks closed and in time, daily updates, first reviews passed, the review. Overdue tasks are not visible to you: HR reads nobody's tasks. Click a person for their KPIs. The **score** is worked out from these four; nobody types it. You see it for everybody but HR and the Business Head. **The person does not see it, nor does their manager: do not pass it on.** "No score yet" means too little to go by, not a bad result.
+**Performance.** **KPIs** shows everybody in one table: tasks closed and in time, daily updates, first reviews passed, the review. Overdue tasks are not visible to you: HR reads only the tasks of Talent. Click a person for their KPIs. The **score** is worked out from these four; nobody types it. You see it for everybody but HR and the Business Head. **The person does not see it, nor does their manager: do not pass it on.** "No score yet" means too little to go by, not a bad result.
 
 **8. Holidays.** **People**, **Holidays**, **Add a holiday**, or the whole year with `holidays.csv` in **Imports**. Do this before the year begins: without it, due times count those days as working days.
 

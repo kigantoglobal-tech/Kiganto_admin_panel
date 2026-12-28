@@ -1266,7 +1266,8 @@ const own = (brands?: string, reviews = false): readonly Figure[] => [
 /**
  * The strip at the top of each home (P5 L3), in the order of the prototype.
  * "Waiting for my review" is left out for roles that can approve no task
- * (sales, HR, Talent, Finance): the database has no such number for them.
+ * (Sales, Talent, Finance): the database has no such number for them. The Head
+ * of Sales and HR check the work of Sales and of Talent (Q-48).
  */
 export const ROLE_FIGURES: Readonly<Record<AppRole, readonly Figure[]>> = {
   founder: COMPANY_FIGURES,
@@ -1274,12 +1275,12 @@ export const ROLE_FIGURES: Readonly<Record<AppRole, readonly Figure[]>> = {
   digital_marketing_head: LEAD_FIGURES,
   operations_head: LEAD_FIGURES,
   team_lead: LEAD_FIGURES,
-  sales_head: own("Brands in scope"),
+  sales_head: own("Brands in scope", true),
   sales_ops: own("Brands in scope"),
   sales_exec: own(),
   account_manager: own("My brands", true),
   employee: own("My brands", true),
-  hr: own(),
+  hr: own(undefined, true),
   talent: own(),
   finance: own(),
   portal_admin: [

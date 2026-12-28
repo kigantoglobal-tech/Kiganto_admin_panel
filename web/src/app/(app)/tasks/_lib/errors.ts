@@ -51,6 +51,10 @@ const KNOWN: readonly [RegExp, string][] = [
     "You can change only the tasks assigned to you.",
   ],
   [
+    /whoever checks this work/,
+    "You check this work: approve it or ask for changes once it is submitted. Everything else on it is for its approvers.",
+  ],
+  [
     /submitted the task does not approve it/,
     "You submitted this task, so someone else approves it.",
   ],

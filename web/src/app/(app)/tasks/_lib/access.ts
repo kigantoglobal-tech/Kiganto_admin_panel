@@ -15,6 +15,8 @@ import { isTop } from "@/lib/top";
  * task filed by an "own" role and any change by an "own" role to a
  * task not assigned to it (06_triggers_work F6, F8).
  *
+ * The Head of Sales and HR also check the work of others (checksTasks).
+ *
  * /projects follows docs/04 §3 strictly: the Tasks-and-projects roles only.
  */
 export type TasksAccess = "work" | "own";
@@ -31,6 +33,20 @@ const FILERS: readonly AppRole[] = [
 
 export function tasksAccess(role: AppRole): TasksAccess {
   return FILERS.includes(role) ? "work" : "own";
+}
+
+/**
+ * Who checks the tasks of people of certain departments without filing any
+ * (user decision, 28 Dec 2026, Q-48; docs/04 §3 note 26): the Head of Sales
+ * those of Sales and Sales Operations, HR those of Talent. The database says
+ * which tasks (private.task_check_rule); whoever covers their approvals finds
+ * them on the home, under Waiting for my decision.
+ */
+const CHECKERS: readonly AppRole[] = ["sales_head", "hr"];
+
+/** The role has a list of other people's tasks, not only its own. */
+export function seesTeamTasks(role: AppRole): boolean {
+  return tasksAccess(role) === "work" || CHECKERS.includes(role);
 }
 
 /**

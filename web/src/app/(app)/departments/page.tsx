@@ -6,6 +6,7 @@ import { NoAccess } from "@/components/data/NoAccess";
 import { Page, PageHead } from "@/components/data/Page";
 import { loadDepartments } from "@/components/home/data";
 import { DepartmentTable } from "@/components/home/DepartmentTable";
+import { PageBar } from "@/components/layout/PageBar";
 import { requireMe } from "@/lib/auth/require-me";
 import type { AppRole } from "@/lib/enums";
 import { Team } from "./_components/Team";
@@ -48,6 +49,7 @@ export default async function DepartmentsPage() {
   return (
     <Page>
       <PageHead
+        above={<PageBar pageKey="depts" />}
         title={
           lead
             ? rows?.length === 1

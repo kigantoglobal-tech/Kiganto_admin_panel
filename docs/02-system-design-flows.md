@@ -314,7 +314,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - **Cap protection:** `ad_spend_cap` fires at 85% and 100% of the daily cap. The panel **does not pause campaigns by itself** in phase 3; it shows a direct link to the campaign in Ads Manager. Automatic pause is a phase 6 option (Q-25).
 - **Change log:** every optimisation is recorded with what, why, the expected effect, and the result after 3 to 7 days. Only the person who recorded a change can correct it; everyone who works on the account can add the result.
 - **Tracking QA:** a weekly check of pixel, CAPI and events on priority campaigns: who checked when, what works, and when the next one is due (7 days later). The Team Lead marks the priority campaigns.
-- **Creative fatigue:** computed from 7-day frequency and the week-on-week CTR change, and sent as a replacement brief to Studio (F9): **Ask Studio to replace** in the row of the tired ad, with the day it is needed by. The row then says when Studio was asked. Heads ask in the name of Performance ads, everybody else in that of their own department.
+- **Creative fatigue:** computed from 7-day frequency and the week-on-week CTR change, and sent as a replacement brief to Studio (F9): **Ask Studio to replace** in the row of the tired ad, with the day it is needed by. The agreed day is filled in: 5 working days after today (user decision, 28 Dec 2026; **Settings**, Time to replace a tired ad; `ad_replacement_due()`), and the person may choose another. The row then says when Studio was asked. Heads ask in the name of Performance ads, everybody else in that of their own department.
 - **Alerts:** `ad_spend_cap`, `roas_below_floor`, `budget_pacing_off`, `ad_account_disconnected`, `creative_fatigue`, `tracking_check_due`, `integration_stale`.
 - **KPIs:** ADS-01 to ADS-07.
 - **API notes:**
@@ -638,7 +638,7 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 
 ## Scheduled jobs
 
-All times IST. The jobs run as pg_cron in Postgres, on staging and production only; the ones that call outside APIs go through an edge function using `pg_net`. `scripts/scheduled-jobs.test.mjs` compares this table with what the migrations schedule: a job named here without a schedule fails CI, and so does a schedule that is not named here. A job with — under When is not built.
+All times IST. The jobs run as pg_cron in Postgres, on staging and production only; the ones that call outside APIs go through an edge function using `pg_net`. `scripts/scheduled-jobs.test.mjs` compares this table with what the migrations schedule: a job named here without a schedule fails CI, and so does a schedule that is not named here. A job that works in the database may run for 15 minutes: its command sets that limit itself, because the hosted database stops everything else after 2 minutes, and it keeps its warnings to the log, because pg_cron starts no other job while a command of several statements says something (`20261228081000_52_job_time_limit`; how one sees a job that was cut off: the runbook, Background jobs). A job with — under When is not built.
 
 | Job | When | What |
 |---|---|---|

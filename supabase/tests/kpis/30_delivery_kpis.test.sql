@@ -914,7 +914,7 @@ select throws_ok($$ select private.schedule_kpi_late_ads_job() $$, '55000', null
 select is(private.schedule_kpi_late_ads_job(true), 0, 'and a migration there schedules nothing');
 select set_config('app.environment', 'staging', true);
 select is(array[private.schedule_kpi_late_ads_job(), private.schedule_kpi_late_ads_job()], array[1, 1], 'staging: scheduled, and safe to repeat');
-select results_eq($$ select schedule::text, command::text from cron.job where jobname = 'kiganto-kpi-late-ads' $$, $$ values ('45 19 * * *', 'select kpi.delivery_late_ads()') $$, 'one job: 19:45 UTC, 01:15 IST');
+select results_eq($$ select schedule::text, command::text from cron.job where jobname = 'kiganto-kpi-late-ads' $$, $$ values ('45 19 * * *', 'set client_min_messages = error; set statement_timeout = ''15min''; select kpi.delivery_late_ads()') $$, 'one job: 19:45 UTC, 01:15 IST');
 
 select * from finish();
 rollback;

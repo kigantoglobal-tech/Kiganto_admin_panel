@@ -14,6 +14,9 @@ vi.mock("@/components/home/data", () => ({
   loadDepartmentTeam: (id: string) => loadDepartmentTeam(id),
 }));
 
+vi.mock("@/components/layout/PageBar", () => ({
+  PageBar: ({ pageKey }: { pageKey: string }) => <p>Remarks on {pageKey}</p>,
+}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => undefined }),
 }));
@@ -47,11 +50,17 @@ describe("/departments", () => {
     async (role) => {
       await show(role);
       expect(loadDepartments).not.toHaveBeenCalled();
+      expect(screen.queryByText("Remarks on depts")).toBeNull();
       expect(
         screen.getByRole("heading", { name: "You do not have access to this" }),
       ).toBeInTheDocument();
     },
   );
+
+  it("has the remarks of the page, for a Team Lead too", async () => {
+    await show("team_lead");
+    expect(screen.getByText("Remarks on depts")).toBeInTheDocument();
+  });
 
   it("is one table for who oversees several, with the rule of the health", async () => {
     // More than four: without their teams.

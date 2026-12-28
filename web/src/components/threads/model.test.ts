@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   actionsFor,
@@ -23,6 +25,7 @@ import {
   NO_BADGE,
   notificationPreview,
   outlineTargets,
+  PAGES,
   type ParticipantRow,
   passesFilter,
   reactionsByMessage,
@@ -623,5 +626,27 @@ describe("correcting, removing, reacting (docs/03 §1, §2)", () => {
     expect(canMute(thread({ type: "note" }), rights)).toBe(false);
     expect(canMute(thread({ status: "resolved" }), rights)).toBe(false);
     expect(canMute(thread(), null)).toBe(false);
+  });
+});
+
+describe("the pages with remarks of their own", () => {
+  it("are those with an owner in the settings (threads.pages())", () => {
+    const seed = readFileSync(
+      resolve(__dirname, "../../../../supabase/seed/reference.sql"),
+      "utf8",
+    );
+    const owners = /values \('page_owners', '(.*?)'::jsonb/.exec(seed)?.[1];
+    expect(Object.keys(PAGES).sort()).toEqual(
+      Object.keys(JSON.parse(owners ?? "{}")).sort(),
+    );
+  });
+
+  it("lead to their page; the closed one to the home of the two who read it", () => {
+    expect(PAGES.decisions).toEqual({
+      label: "Reviews and decisions",
+      href: "/decisions",
+    });
+    expect(PAGES.depts.href).toBe("/departments");
+    expect(PAGES.reviews).toEqual({ label: "Overview", href: "/" });
   });
 });

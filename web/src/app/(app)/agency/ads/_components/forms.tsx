@@ -706,15 +706,19 @@ function StudioLinkFields({
 
 /**
  * Asks Studio to replace a tired ad (P:1344), as a handoff that names it. The
- * day is the person's to say: a handoff has an agreed date. When it is sent,
- * the form goes and the row says when Studio was asked.
+ * day of the settings is filled in (public.ad_replacement_due); the person may
+ * choose another. When it is sent, the form goes and the row says when Studio
+ * was asked.
  */
 export function AskStudioForm({
   ad,
   today,
+  due,
 }: {
   ad: { id: string; brand_id: string; label: string };
   today: string;
+  /** The day it has to be replaced by when asked today; null when it could not be read. */
+  due: string | null;
 }) {
   const [state, action, pending] = useAnnouncedAction(
     askStudio,
@@ -741,14 +745,23 @@ export function AskStudioForm({
       >
         <input type="hidden" name="ad_creative_id" value={ad.id} />
         <input type="hidden" name="brand_id" value={ad.brand_id} />
-        <Field id={id} label="Needed by" error={state.fields?.due_on}>
+        <Field
+          id={id}
+          label="Needed by"
+          hint={
+            due
+              ? "The time agreed for a tired ad, in working days. You can choose another day."
+              : undefined
+          }
+          error={state.fields?.due_on}
+        >
           <input
             id={id}
             type="date"
             name="due_on"
             min={today}
             required
-            defaultValue={state.values?.due_on}
+            defaultValue={state.values?.due_on ?? due ?? undefined}
             className={WIDE}
           />
         </Field>

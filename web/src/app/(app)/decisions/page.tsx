@@ -150,7 +150,7 @@ export default async function DecisionsPage({
   return (
     <Page>
       <PageHead
-        above={<PageBar pageKey="reviews" />}
+        above={<PageBar pageKey="decisions" />}
         title="Reviews and decisions"
         lede={LEDE}
       />

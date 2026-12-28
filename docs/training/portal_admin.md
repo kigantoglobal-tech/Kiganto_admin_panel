@@ -22,7 +22,7 @@ Read [For everyone](everyone.md) first. You keep the panel running: connections,
 
 ## Every week and quarter
 
-**KPIs**: your five. Who has signed in, requests for access that wait, connections that work, exits recorded in time; the review of access rights has no number yet.
+**Performance** (in the menu under Management): your five KPIs. Who has signed in, requests for access that wait, connections that work, exits recorded in time; the review of access rights has no number yet.
 
 **7.** GitHub, **Actions**, **Backup** is green. Every quarter the restore drill. Every 80 days new keys for the web host (the runbook, The calendar).
 

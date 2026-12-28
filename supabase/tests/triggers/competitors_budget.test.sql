@@ -190,7 +190,7 @@ select set_config('app.environment', 'staging', true);
 select is(private.schedule_competitor_job(), 1, 'staging: scheduled');
 select is(private.schedule_competitor_job(), 1, 'and again');
 select results_eq($$select schedule::text, command::text from cron.job where jobname = 'kiganto-competitor-snapshots'$$,
-  $$values ('30 0 * * 1', 'select private.open_competitor_snapshots()')$$, 'once, Monday 00:30 UTC (06:00 IST)');
+  $$values ('30 0 * * 1', 'set client_min_messages = error; set statement_timeout = ''15min''; select private.open_competitor_snapshots()')$$, 'once, Monday 00:30 UTC (06:00 IST)');
 select set_config('app.environment', '', true);
 select is(
   array(select f || ' ' || r from unnest(array['private.open_competitor_snapshots()', 'private.schedule_competitor_job(boolean)',

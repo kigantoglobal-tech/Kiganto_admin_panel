@@ -217,6 +217,15 @@ export interface Asked {
   created_at: string;
 }
 
+/** The day a tired ad has to be replaced by when Studio is asked today, from the settings; null: not known. */
+export async function loadReplacementDue(): Promise<string | null> {
+  await requireMe();
+  const supabase = await createClient();
+  // Not in the generated types yet (20261228083000): drop "as never" when they are made again.
+  const { data } = await supabase.rpc("ad_replacement_due" as never);
+  return (data as string | null) ?? null;
+}
+
 /** The newest request to Studio for each of these ads, of those this person reads. */
 export async function loadAsked(
   ads: readonly string[],

@@ -209,7 +209,7 @@ select is(private.schedule_deliverables_job(true), 0, 'quietly: nothing');
 select set_config('app.environment', 'staging', true);
 select is(private.schedule_deliverables_job(), 1, 'on staging it is');
 select is((select schedule || ' ' || command from cron.job where jobname = 'kiganto-deliverables-open-month'),
-  '0 19 * * * select deliverables.open_month()', 'at 00:30 India time');
+  '0 19 * * * set client_min_messages = error; set statement_timeout = ''15min''; select deliverables.open_month()', 'at 00:30 India time');
 select set_config('app.environment', '', true);
 
 -- =====================================================================================================

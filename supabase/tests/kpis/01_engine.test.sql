@@ -187,7 +187,7 @@ select is(private.schedule_kpi_job(true), 0, 'and a migration there schedules no
 select set_config('app.environment', 'staging', true);
 select is(array[private.schedule_kpi_job(), private.schedule_kpi_job()], array[1, 1], 'staging: scheduled, and safe to repeat');
 select results_eq($$ select jobname::text, schedule::text, command::text, username::text from cron.job where jobname = 'kiganto-kpi-compute' $$,
-  $$ values ('kiganto-kpi-compute', '30 19 * * *', 'select kpi.compute_all()', 'postgres') $$, 'one job: 19:30 UTC, 01:00 IST');
+  $$ values ('kiganto-kpi-compute', '30 19 * * *', 'set client_min_messages = error; set statement_timeout = ''15min''; select kpi.compute_all()', 'postgres') $$, 'one job: 19:30 UTC, 01:00 IST');
 
 select * from finish();
 rollback;

@@ -403,6 +403,12 @@ test.describe("F12: performance ads", () => {
     await page.goto(path);
     const ad = page.locator("tr[data-ad]").filter({ hasText: "soup reel" });
     await ad.getByText("Ask Studio to replace").first().click();
+    // The agreed day is filled in: the setting, in working days from today.
+    await expect(ad.getByLabel("Needed by")).toHaveValue(
+      localSql(
+        `select private.ad_replacement_day(work.local_date(now()))::text;`,
+      ),
+    );
     await ad.getByLabel("Needed by").fill("2099-01-05");
     await ad.getByRole("button", { name: "Send to Studio" }).click();
     await expect(ad.locator('[data-asked="requested"]')).toContainText("Asked");

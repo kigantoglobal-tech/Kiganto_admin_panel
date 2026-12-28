@@ -355,7 +355,7 @@ test.describe("a linked person", () => {
       page.getByRole("heading", { level: 1, name: LINKED_BRAND.name }),
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { level: 2, name: "History" }),
+      page.getByRole("heading", { level: 2, name: "Timeline" }),
     ).toBeVisible();
   });
 

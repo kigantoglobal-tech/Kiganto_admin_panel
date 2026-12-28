@@ -177,13 +177,16 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - On the brand page, under **This month**, it gets a last day, and one that is still ahead can be taken off again. For 30 days (TODO(user question, 2026-12-27)) it can be taken back as if it had never been loaded, while nothing was delivered on it (`end_loaded_sow`). A new scope is written on a deal and approved there.
   - It ends with its contract, on the last day that somebody decided, and rests while the contract is paused. SOWs of a deal do not (F20).
 - **Alerts:** `deliverables_behind` (not in the month a scope was loaded from a file; from the 16th, more than 20% below the pro-rated plan: planned × working days run so far ÷ working days of the month). It goes on for a brand on notice until its last day. The Team Lead of the line's department has it; after 1 working day the Account Manager is told, after 3 the Digital Marketing Head or the Operations Head, whoever runs that department and can open the brand.
-- **Brand page:** a "This month" strip shows planned against delivered for every line, the correction and what is behind, then the five months before, without prices. A brand without a signed SOW says so.
+- **Brand page:** under Services and scope, "This month" shows planned against delivered for every line, the correction and what is behind, then the five months before, without prices. A brand without a signed SOW says so.
 
 ### F7. Brand page and account management
 
 - **What the page holds:**
-  - header: health, AM, services, contract and renewal date, thread badge;
-  - tabs: Overview, Work, Content, Ads, SEO, Influencers, Studio, Reports, Billing, Files and links, History.
+  - the open alerts, then the name with sector, client since, AM and health, the status and the thread badge;
+  - five tabs, as in the prototype: Overview, Services and scope, Competitors and channels, Budget plan, History. Under Services and scope stand Work, Content, Ads, SEO, Influencers, Studio and Billing, under History the Reports. A part of a team the brand buys nothing from stays, apart from the others ("Not in the contract"); a part a role may not open is not shown (docs/04);
+  - Overview: Quick access (the brand's links as buttons, one form for all usual platforms), health, services by unit with the monthly fee for who reads fees, the team, ads today, what was delivered this month, the last three invoices for who reads them, the open tasks; then client issues, contacts, account reviews and about the brand;
+  - Services and scope: what the client bought, line by line from the signed SOW. A service of the contract without a line reads "Not recorded";
+  - addresses from before still work: every `?tab=` of the old tabs, `?line=` (opens Services and scope) and `?tab=links` (opens the form of Quick access).
 - **Health:**
   - the AM sets it weekly, and amber or red needs a reason;
   - `brand_health_red` alerts the Business Head and Founder;
@@ -197,7 +200,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - the Founder, the Business Head and the Head of Sales add a brand and set its Account Manager, who must be an Account Manager who still works here; they and the brand's AM edit its name, notes and "client since";
   - the address (`slug`) is made from the name once and never changes, so old links still open a renamed brand;
   - contacts and links are archived, never deleted: they leave the lists, stay in History and can be brought back. The only day-to-day contact goes only with a successor, and the last contact only once that is confirmed.
-- **History tab:** every remark, decision, stage change, SOW version, member change and alert on the brand, and every change of its health or Account Manager and every archived contact or link, newest first. This is the handover record the Script asked for (the 3-month history example).
+- **History tab:** the monthly reports and the newest remarks beside the timeline: every remark, decision, stage change, SOW version, member change and alert on the brand, and every change of its health or Account Manager and every archived contact or link, newest first. This is the handover record the Script asked for (the 3-month history example).
 
 ### F8. Tasks, reviews and recurring work
 
@@ -506,6 +509,8 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
   - each brand has competitors with their Meta page id and Google advertiser id;
   - every Monday at 06:00 a job opens an empty snapshot for each competitor that is not archived. The team opens the Meta Ad Library and the Google Ads Transparency Center from the page, counts the active ads and notes formats, channels and cadence (docs/08 says why it is not automatic). Until then the week reads "Not counted yet", never 0; a week that was not counted stays that way;
   - a competitor is archived, never deleted; its snapshots stay;
+  - the brand itself is the first row of the table: its running ads, posts a week and channels as far as the panel has read them, else "Not known";
+  - above the table, each channel of the brand by itself: 28 days against the 28 before (reach of each day added up; for Google the clicks from search). A channel without a number says why. WhatsApp conversations are not counted;
   - recommendations are tracked to done.
 - **Budget plans:** one per month and brand. The shares add up to exactly 100%, each with a reason; the database works out the amounts in paise. A plan is a draft until the brand's Account Manager or the Digital Marketing Head approves it. The approval covers only the version that was on their screen, and any change makes the plan a draft again.
 

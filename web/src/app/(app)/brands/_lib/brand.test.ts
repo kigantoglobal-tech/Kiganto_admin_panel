@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   brandErrorMessage,
+  brandParts,
   brandTabs,
   deliveryText,
+  groupOf,
   isHealthStale,
   isHttpsAddress,
   pickTab,
@@ -10,48 +12,107 @@ import {
 } from "./brand";
 import { buildHistory, HISTORY_KINDS, type HistoryRows } from "./history";
 
-const ids = (kind: string, all?: boolean) =>
-  brandTabs(kind, all).map((t) => t.id);
+const ids = (tabs: readonly { id: string }[]) => tabs.map((t) => t.id);
+
+/** Every ?tab= of the 13 tabs before P5-B2: alerts, messages and bookmarks have them. */
+const OLD_TABS = [
+  ["overview", "overview", "overview"],
+  ["work", "work", "scope"],
+  ["content", "content", "scope"],
+  ["ads", "ads", "scope"],
+  ["seo", "seo", "scope"],
+  ["influencers", "influencers", "scope"],
+  ["studio", "studio", "scope"],
+  ["competitors", "competitors", "competitors"],
+  ["budget", "budget", "budget"],
+  ["reports", "reports", "history"],
+  ["billing", "billing", "scope"],
+  ["links", "overview", "overview"],
+  ["history", "history", "history"],
+] as const;
 
 describe("the brand's tabs", () => {
-  it("shows the built ones, in docs/09 order", () => {
-    expect(ids("client")).toEqual([
+  it("are the five of the prototype, in its order", () => {
+    expect(ids(brandTabs())).toEqual([
       "overview",
+      "scope",
+      "competitors",
+      "budget",
+      "history",
+    ]);
+    // A tab opens a part that every person and every brand has.
+    for (const { id } of brandTabs())
+      expect(pickTab("internal", id, {}, ["billing", "ads"])).toBe(id);
+  });
+
+  it.each(OLD_TABS)("?tab=%s still opens %s, under %s", (old, part, group) => {
+    expect(pickTab("client", old)).toBe(part);
+    expect(groupOf(part)).toBe(group);
+  });
+
+  it("have a row of parts only where there is more than one", () => {
+    expect(ids(brandParts("client", "scope").parts)).toEqual([
+      "scope",
       "work",
       "content",
       "ads",
       "seo",
       "influencers",
       "studio",
-      "competitors",
-      "budget",
-      "reports",
       "billing",
-      "links",
-      "history",
     ]);
+    expect(ids(brandParts("client", "reports").parts)).toEqual([
+      "history",
+      "reports",
+    ]);
+    expect(brandParts("client", "budget").parts).toEqual([]);
+    // Without Reports there is nothing beside History.
+    expect(brandParts("internal", "history").parts).toEqual([]);
   });
 
-  it("never has a Billing or Reports tab for an internal brand, even once it is built (Q-14)", () => {
-    expect(ids("client", true)).toContain("billing");
-    expect(ids("internal", true)).not.toContain("billing");
-    expect(ids("internal", true)).not.toContain("reports");
-    expect(ids("internal", true)).toHaveLength(ids("client", true).length - 2);
+  it("set the teams the brand buys nothing from apart, and never take them away", () => {
+    const of = (current: string, departments: string[] | null) => {
+      const { parts, others } = brandParts("client", current, [], departments);
+      return [ids(parts), ids(others)];
+    };
+    expect(of("scope", ["seo", "tech"])).toEqual([
+      ["scope", "work", "seo", "billing"],
+      ["content", "ads", "influencers", "studio"],
+    ]);
+    // The one on screen stands with the others, or nothing would be marked.
+    expect(of("ads", ["seo"])[0]).toContain("ads");
+    // Not known, or no contract recorded: nothing is said about a contract.
+    expect(of("scope", null)[1]).toEqual([]);
+    expect(of("scope", [])[1]).toEqual([]);
   });
 
-  it("opens the asked tab, Work for a link with dates, else Overview", () => {
-    expect(pickTab("client", "history", false)).toBe("history");
-    expect(pickTab("client", undefined, true)).toBe("work");
-    expect(pickTab("client", "links", true)).toBe("links");
-    expect(pickTab("client", undefined, false)).toBe("overview");
-    expect(pickTab("client", "nope", false)).toBe("overview");
-    expect(pickTab("internal", "billing", false)).toBe("overview");
-    expect(pickTab("client", "billing", false)).toBe("billing");
-    // Billing is left out for a role that does not read it (docs/04), by link too.
-    expect(pickTab("client", "billing", false, ["billing"])).toBe("overview");
-    expect(
-      brandTabs("client", false, ["billing"]).map((t) => t.id),
-    ).not.toContain("billing");
+  it("never have Billing or Reports for an internal brand (Q-14)", () => {
+    expect(ids(brandParts("internal", "scope").parts)).not.toContain("billing");
+    expect(pickTab("internal", "billing")).toBe("overview");
+    expect(pickTab("internal", "reports")).toBe("overview");
+  });
+
+  it("leave out what a role does not get, by link too (docs/04)", () => {
+    expect(pickTab("client", "billing", {}, ["billing"])).toBe("overview");
+    const { parts, others } = brandParts(
+      "client",
+      "scope",
+      ["billing", "ads"],
+      ["seo"],
+    );
+    expect(ids([...parts, ...others])).not.toContain("billing");
+    expect(ids([...parts, ...others])).not.toContain("ads");
+  });
+
+  it("open Work for a link with dates, the scope for a SOW line, else Overview", () => {
+    expect(pickTab("client", undefined)).toBe("overview");
+    expect(pickTab("client", "nope")).toBe("overview");
+    expect(pickTab("client", undefined, { workDates: true })).toBe("work");
+    expect(pickTab("client", "history", { workDates: true })).toBe("history");
+    // Alerts and remarks lead to /brands/<id>?line=<id>.
+    expect(pickTab("client", undefined, { line: true })).toBe("scope");
+    expect(pickTab("client", "overview", { line: true })).toBe("scope");
+    expect(pickTab("client", "work", { line: true })).toBe("work");
   });
 });
 

@@ -227,6 +227,9 @@ async function signIn(
 const header = (page: Page) => page.getByRole("main").locator("header").first();
 const tabs = (page: Page) =>
   page.getByRole("navigation", { name: "Brand pages" });
+/** The table with End and Add a person is folded in under the team. */
+const openTeam = (page: Page) =>
+  page.locator("#brand-members").getByText("Change the team").click();
 
 test.describe("F7: working a brand", () => {
   test.skip(
@@ -370,7 +373,8 @@ test.describe("F7: working a brand", () => {
     await expect(list).toContainText("contact@e2e31.example");
     await expect(list).toContainText("WhatsApp agreed");
 
-    await tabs(page).getByRole("link", { name: "Files and links" }).click();
+    // The tab of before is a part of Quick access; its address still opens it.
+    await page.goto(`/brands/${CLIENT.slug}?tab=links`);
     await page.getByText("Add a link", { exact: true }).click();
     const link = page.getByRole("form", { name: "Add a link" });
     await link.getByLabel("Name (optional)").fill("E2E31 creatives");
@@ -379,9 +383,43 @@ test.describe("F7: working a brand", () => {
     await expect(link).toContainText("Use a full https address");
     await link.getByLabel("Address").fill("https://drive.example/e2e31");
     await link.getByRole("button", { name: "Add link" }).click();
+    const chips = page.getByRole("list", { name: `Links of ${CLIENT.name}` });
     await expect(
-      page.getByRole("link", { name: /E2E31 creatives/ }),
+      chips.getByRole("link", { name: /E2E31 creatives/ }),
     ).toHaveAttribute("href", "https://drive.example/e2e31");
+  });
+
+  test("Quick access saves the links of several platforms at once", async () => {
+    const { page } = am;
+    await page.goto(`/brands/${CLIENT.slug}`);
+    await page.getByRole("link", { name: "Edit links", exact: true }).click();
+    const form = page.getByRole("form", { name: "Edit links", exact: true });
+    await form.getByLabel("Instagram").fill("http://instagram.example/e2e31");
+    await form.getByLabel("Website").fill("https://www.example.com/e2e31");
+    await form.getByRole("button", { name: "Save links" }).click();
+    await expect(form).toContainText("Use a full https address");
+    await expect(form.getByLabel("Website")).toHaveValue(
+      "https://www.example.com/e2e31",
+    );
+    await form.getByLabel("Instagram").fill("https://instagram.example/e2e31");
+    await form.getByRole("button", { name: "Save links" }).click();
+    await expect(form.getByRole("status")).toHaveText("Saved.");
+    const chips = page.getByRole("list", { name: `Links of ${CLIENT.name}` });
+    await expect(
+      chips.getByRole("link", { name: /^Instagram/ }),
+    ).toHaveAttribute("href", "https://instagram.example/e2e31");
+    // Again, without loading the page: only the changed one is written.
+    await form.getByLabel("Instagram").fill("https://instagram.example/two");
+    await form.getByRole("button", { name: "Save links" }).click();
+    await expect(
+      chips.getByRole("link", { name: /^Instagram/ }),
+    ).toHaveAttribute("href", "https://instagram.example/two");
+    expect(
+      localSql(
+        `select count(*) from public.brand_links where brand_id = :'client'::uuid and kind in ('instagram', 'website');`,
+        { client: IDS.client },
+      ),
+    ).toBe("2");
   });
 
   test("members keep their history when someone leaves", async () => {
@@ -390,6 +428,7 @@ test.describe("F7: working a brand", () => {
     const members = page.locator("#brand-members");
     await expect(members.locator('[data-member="past"]')).toHaveCount(1);
     await expect(members.locator('[data-member="current"]')).toHaveCount(1);
+    await openTeam(page);
     await members.getByText(`End ${WORKER.name}`, { exact: true }).click();
     const form = members.getByRole("form", {
       name: `End ${WORKER.name}'s time on the brand`,
@@ -402,6 +441,7 @@ test.describe("F7: working a brand", () => {
     // A wrong last day is corrected in place. (The latest one is listed first;
     // the reload closes the form that was just used.)
     await page.reload();
+    await openTeam(page);
     const latest = members.locator('[data-member="past"]').first();
     await latest
       .getByText(`Correct ${WORKER.name}'s last day`, { exact: true })
@@ -464,12 +504,15 @@ test.describe("F7: working a brand", () => {
     await page.goto(`/brands/${INTERNAL.slug}?tab=billing`);
     await expect(header(page).locator("[data-brand-internal]")).toBeVisible();
     await expect(header(page).locator("[data-brand-contract]")).toHaveCount(0);
-    await expect(tabs(page).getByRole("link", { name: "Billing" })).toHaveCount(
-      0,
-    );
     await expect(
       tabs(page).getByRole("link", { name: "Overview" }),
     ).toHaveAttribute("aria-current", "page");
+    await tabs(page).getByRole("link", { name: "Services and scope" }).click();
+    const parts = page.getByRole("navigation", {
+      name: "Parts of Services and scope",
+    });
+    await expect(parts.getByRole("link", { name: "Work" })).toBeVisible();
+    await expect(parts.getByRole("link", { name: "Billing" })).toHaveCount(0);
   });
 
   test("an executor on the brand reads it and changes nothing", async () => {
@@ -525,6 +568,7 @@ test.describe("F7: working a brand", () => {
       await expect(page.getByText(words, { exact: true })).toHaveCount(0);
 
     const members = page.locator("#brand-members");
+    await openTeam(page);
     await members.getByText(`End ${WORKER.name}`, { exact: true }).click();
     await members
       .getByRole("form", { name: `End ${WORKER.name}'s time on the brand` })
@@ -535,6 +579,7 @@ test.describe("F7: working a brand", () => {
     ).toHaveCount(0);
 
     await page.reload();
+    await openTeam(page);
     await members.getByText("Add a person", { exact: true }).click();
     const add = members.getByRole("form", {
       name: "Add a person to the brand",
@@ -564,7 +609,7 @@ test.describe("F7: working a brand", () => {
   });
 
   test("the list and every tab pass axe, at desktop and 375 px", async () => {
-    test.setTimeout(120_000);
+    test.setTimeout(180_000);
     const { page } = am;
     for (const viewport of [
       { width: 1280, height: 900 },
@@ -573,14 +618,29 @@ test.describe("F7: working a brand", () => {
       await page.setViewportSize(viewport);
       for (const path of [
         "/brands",
-        ...["overview", "work", "billing", "links", "history"].map(
-          (tab) => `/brands/${CLIENT.slug}?tab=${tab}`,
-        ),
+        ...[
+          "overview",
+          "scope",
+          "work",
+          "billing",
+          "competitors",
+          "budget",
+          "links",
+          "history",
+        ].map((tab) => `/brands/${CLIENT.slug}?tab=${tab}`),
       ]) {
         await page.goto(path);
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
         await page.waitForLoadState("networkidle");
         await expectNoAxeViolations(page, `${path} at ${viewport.width} px`);
+        expect(
+          await page.evaluate(
+            () =>
+              document.documentElement.scrollWidth -
+              document.documentElement.clientWidth,
+          ),
+          `${path} does not scroll sideways at ${viewport.width} px`,
+        ).toBeLessThanOrEqual(0);
       }
     }
   });

@@ -8,9 +8,10 @@ import {
   type Option,
 } from "@/app/(app)/tasks/_components/BlockerForms";
 import { FormSelect } from "@/components/forms/FormSelect";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { ENUM_VALUES, enumLabel, type EnumValue } from "@/lib/enums";
 import { keepTyped } from "@/lib/keep-typed";
+import { cn } from "@/lib/utils";
 import { addDays } from "../../updates/_lib/dates";
 import {
   addMember,
@@ -41,7 +42,11 @@ function useForm(action: Action) {
   );
 }
 
-/** A form that opens in place, so the page behind never moves away (docs/09 §6). */
+/**
+ * A form that opens in place, so the page behind never moves away (docs/09
+ * §6). It looks like a small button; several in a wrapping row stay beside
+ * each other, and an open one takes the whole width.
+ */
 export function Disclosure({
   label,
   about,
@@ -53,10 +58,15 @@ export function Disclosure({
   children: ReactNode;
 }) {
   return (
-    <details className="text-sm">
+    <details className="max-w-full min-w-0 text-sm open:w-full">
       <summary
         aria-label={about ? `${label}: ${about}` : undefined}
-        className="text-link focus-visible:ring-ring/50 w-fit max-w-full cursor-pointer rounded py-0.5 font-medium break-words outline-none focus-visible:ring-3"
+        className={cn(
+          buttonVariants({ variant: "outline", size: "sm" }),
+          "h-auto min-h-7.5 w-fit max-w-full cursor-pointer list-none text-left break-words whitespace-normal [&::-webkit-details-marker]:hidden",
+          // Turned when open. A drawing, not a letter: the name stays the label.
+          "after:size-1.5 after:shrink-0 after:-translate-y-px after:rotate-45 after:border-r-[1.5px] after:border-b-[1.5px] after:border-current after:content-[''] [[open]>&]:after:translate-y-px [[open]>&]:after:rotate-225",
+        )}
       >
         {label}
       </summary>

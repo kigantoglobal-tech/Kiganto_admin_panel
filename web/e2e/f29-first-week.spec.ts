@@ -330,7 +330,7 @@ test.describe("the first week with real people", () => {
       "sow_contract_number,service_code,deliverable,quantity_per_month,unit\r\nE2E88-C1,performance_marketing,E2E88 creatives,12,creatives\r\n",
       "1 row",
     );
-    await page.goto("/brands/e2e88-client");
+    await page.goto("/brands/e2e88-client?tab=scope");
     const month = page.locator("#deliverables");
     await expect(month).toContainText("E2E88 creatives");
     await expect(month).toContainText("0 of 12 delivered");
@@ -339,7 +339,7 @@ test.describe("the first week with real people", () => {
 
     // The Head of Sales reads it and ends nothing: that takes who approves a SOW.
     const sales = await as(SALES, { browser, request });
-    await sales.goto("/brands/e2e88-client");
+    await sales.goto("/brands/e2e88-client?tab=scope");
     await expect(sales.locator("#deliverables")).toContainText(
       "contract E2E88-C1 covers was signed on",
     );

@@ -18,7 +18,7 @@ Read [For everyone](everyone.md) first. You run a department: its people, its wo
 
 **5. The weekly summary, by Monday 11:00.** **Weekly summaries**, **Submit summary**. The first one is owed for the first week in which you were in the panel from its Monday on.
 
-**6. Keep the month's promise.** On a brand, **This month**: promised and delivered. The count comes from finished work; only if it is wrong, **Correct the count** with a reason.
+**6. Keep the month's promise.** On a brand, **Services and scope**, **This month**: promised and delivered; press a line for its details. The count comes from finished work; only if it is wrong, **Correct the count** with a reason.
 
 **7. Quality.** You do QC on posts (**Pass QC**) and the internal review of Studio items, but never on what you worked on yourself.
 
@@ -30,7 +30,7 @@ Read [For everyone](everyone.md) first. You run a department: its people, its wo
 - **People**, **Reviews**, **Reviews to write**: score, what went well, what to improve, goals. It saves by itself. **Share the review** fixes it, with the KPI numbers of the period. HR starts the reviews.
 - **Projects**, **New project**: for work larger than a task. It starts with five steps (Research, Strategy, Planning, Execution, Reporting); give a start and a target end, then check the day of each step; later, **Change** at a milestone moves its day. On the project's page you move it, say how it stands (**Health**) and add members. An AI or Tech project with a proposal: **Kiganto AI** or **Kiganto Tech**, **New project**.
 - **Hiring**, **Raise a requisition**; later the interviews and your feedback.
-- **Who works on which client**, for your own department: on the brand, **People on this brand**, **Add a person** or **End**. The client's contract must have a service of your department. The Operations Head can do it too, for every department.
+- **Who works on which client**, for your own department: on the brand, **Change the team**, **Add a person** or **End**; the list shows only people you can add. The client's contract must have a service of your department. The Operations Head can do it too, for every department.
 - **Handover**, when somebody leaves: tick, choose who takes it, **Check**, **Hand over**.
 - Your department's settings: caps and targets in **Performance ads**, **Social accounts** and **QC checklists**, **Add website** in **SEO**.
 

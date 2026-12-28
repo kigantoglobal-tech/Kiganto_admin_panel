@@ -80,6 +80,44 @@ export function liveServices(
 
 const SERVICE_COLUMNS = "brand_id, contract_id, service_name, end_on";
 
+interface FeeRow extends ServiceRow {
+  service_code: string | null;
+  monthly_fee: number | null;
+}
+interface CatalogueRow {
+  code: string;
+  department: { code: string } | null;
+  unit: { code: string } | null;
+}
+
+/** The same with their branch and fee, one for each service. */
+export function serviceLines(
+  rows: readonly FeeRow[],
+  catalogue: readonly CatalogueRow[],
+  today: string,
+  closedContracts: ReadonlySet<string>,
+): ServiceLine[] {
+  return liveServices(rows, today, closedContracts).map((name) => {
+    const live = rows.filter(
+      (r) =>
+        r.service_name === name &&
+        (!r.end_on || r.end_on >= today) &&
+        !closedContracts.has(r.contract_id),
+    );
+    const code = live[0].service_code ?? "";
+    const entry = catalogue.find((s) => s.code === code);
+    return {
+      code,
+      name,
+      department: entry?.department?.code ?? null,
+      unit: entry?.unit?.code ?? null,
+      monthly_fee: live.some((r) => r.monthly_fee === null)
+        ? null
+        : live.reduce((sum, r) => sum + Number(r.monthly_fee), 0),
+    };
+  });
+}
+
 export async function loadBrands(
   me: Me,
   /** Only the brands this person is the Account Manager of. */
@@ -219,9 +257,21 @@ export interface BrandAlert {
   first_seen_at: string;
 }
 
+/** A service the brand buys now, with the team and the branch it belongs to. */
+export interface ServiceLine {
+  code: string;
+  name: string;
+  /** departments.code; null when the catalogue could not be read. */
+  department: string | null;
+  /** business_units.code. */
+  unit: string | null;
+  /** Of all its live contract lines, in paise. null: not recorded on one, or not shown to this person. */
+  monthly_fee: number | null;
+}
+
 export interface BrandHeaderData {
   /** null: could not be loaded. */
-  services: string[] | null;
+  services: ServiceLine[] | null;
   /** "hidden": contracts are not shown to this person. null: could not be loaded. */
   contracts: ContractFacts[] | "hidden" | null;
   /** null: could not be loaded. */
@@ -234,12 +284,15 @@ export async function loadBrandHeader(
   brandId: string,
 ): Promise<BrandHeaderData> {
   const supabase = await createClient();
-  const [fees, services, contracts, alerts] = await Promise.all([
+  const [fees, services, catalogue, contracts, alerts] = await Promise.all([
     allowed(supabase, "can_see_brand_fees", brandId),
     supabase
       .from("contract_services_public")
-      .select(SERVICE_COLUMNS)
+      .select(`${SERVICE_COLUMNS}, service_code, monthly_fee`)
       .eq("brand_id", brandId),
+    supabase
+      .from("services")
+      .select("code, department:departments(code), unit:business_units(code)"),
     supabase
       .from("contracts_public")
       .select("id, start_on, end_on, renewal_on, status")
@@ -263,8 +316,9 @@ export async function loadBrandHeader(
     services:
       services.error || contracts.error
         ? null
-        : liveServices(
-            (services.data ?? []) as ServiceRow[],
+        : serviceLines(
+            (services.data ?? []) as FeeRow[],
+            (catalogue.data ?? []) as unknown as CatalogueRow[],
             istToday(),
             new Set(all.filter(isShut).map((c) => c.id)),
           ),
@@ -397,6 +451,21 @@ export async function loadTeamChoices(
     people: new Set(answer.people),
     members: new Set(answer.members),
   };
+}
+
+/** The minimum a month for one branch, in paise (settings.billing_rules, Q-15). Null: not set, or not loaded. */
+export async function loadServiceMinimum(me: Me): Promise<number | null> {
+  void me; // only proof that requireMe() has run
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("settings")
+    .select("value")
+    .eq("key", "billing_rules")
+    .maybeSingle();
+  const least = (
+    data?.value as { min_monthly_per_category_paise?: unknown } | null
+  )?.min_monthly_per_category_paise;
+  return typeof least === "number" ? least : null;
 }
 
 /** People to choose from when adding a member. */

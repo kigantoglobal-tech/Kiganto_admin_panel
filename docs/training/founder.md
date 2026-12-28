@@ -16,7 +16,7 @@ You get a message whenever the amount of a deal changes or is below our minimum.
 
 ## Every week
 
-**4. Weekly summaries**, red brands, **Billing** with **Unpaid** and **Of that, overdue**.
+**4. Weekly summaries**, red brands, **Billing** with **Unpaid** and **Of that, overdue**. **Brands**, **Cross-sell matrix**: which brand buys what, what it pays, and what was offered (**Pitch log**). **Billing rules** beside it are the minimums; you can change them there.
 
 **5. Decisions past their date**, yours and others'.
 

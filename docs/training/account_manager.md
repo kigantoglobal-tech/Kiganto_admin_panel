@@ -16,7 +16,7 @@ Read [For everyone](everyone.md) first. You are the bridge between a client and 
 
 **4. Health.** On each brand, **Review health**: green, amber or red. Amber and red need a reason that everyone on the brand reads. After 8 days it says "not reviewed".
 
-**5. The brand's page.** **Overview**: the links (**Edit links**), the team (**Change the team**, **Add a person**), contacts, **Edit the brand** with its **Status** (a client leaves: the Head of Sales ends the contracts first, then you change the status). **Services and scope**: what the client bought and what was delivered this month; under it **Work**: who did what on your brand, and **Billing**. **History** is the story for whoever comes after you.
+**5. The brand's page.** **Overview**: the links (**Edit links**), the team (**Change the team**, **Add a person**), contacts, **Edit the brand** with its **Status** (a client leaves: the Head of Sales ends the contracts first, then you change the status). **Services and scope**: what the client bought and what was delivered this month; under it **Work**: who did what on your brand, and **Billing**. **History** is the story for whoever comes after you. **What to offer next.** **Brands**, **Cross-sell matrix**: which brand buys what of the brands you manage, and what it pays. You offered something: press **Pitch**. When the client answers, **Accepted** or **Declined** in the **Pitch log**. Pressed by mistake: **Logged by mistake**.
 
 **6. Account reviews.** Every three months, or as set under **Edit the brand**. On the brand's **Overview**, **Record an account review**: when it was held, the summary, the next step. A time still to come plans it and puts it in the calendar; open it again afterwards and add the summary.
 

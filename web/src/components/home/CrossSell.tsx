@@ -41,7 +41,11 @@ export async function CrossSell() {
           : "Pitch next"
       }
       card={!loaded}
-      seeAll={{ href: "/brands", label: "All brands", button: true }}
+      seeAll={{
+        href: "/brands#cross-sell",
+        label: "Cross-sell matrix",
+        button: true,
+      }}
     >
       {!loaded ? (
         <NotLoaded what="The brands to pitch" />

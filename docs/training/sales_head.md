@@ -12,7 +12,7 @@ Read [For everyone](everyone.md) first. You see every deal and every brand with 
 
 ## Every week
 
-**3. The pipeline.** **Sales pipeline**: **Proposals waiting for a reply**, **Growth plans**, **Where clients drop**, then **Every opportunity**, as table or board. A click on a row opens it there. Look for deals that stand still and deals without a next step. Write a remark to the owner.
+**3. The pipeline.** **Sales pipeline**: **Proposals waiting for a reply**, **Growth plans**, **Where clients drop**, then **Every opportunity**, as table or board. A click on a row opens it there. Look for deals that stand still and deals without a next step. Write a remark to the owner. **What to offer next.** **Brands**, **Cross-sell matrix**: which brand buys what, what it pays, and what is under our minimum. You offered something: press **Pitch**. When the client answers, **Accepted** or **Declined** in the **Pitch log**. Pressed by mistake: **Logged by mistake**.
 
 **4. Move a deal.** Open its row or its page, **Move deal**. The panel says what is missing. **Lost** needs a reason.
 

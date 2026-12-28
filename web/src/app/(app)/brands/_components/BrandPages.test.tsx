@@ -12,6 +12,7 @@ import { ContactForm, HealthForm } from "./BrandForms";
 import { BrandAlerts, BrandHeader } from "./BrandHeader";
 import { HistoryList } from "./BrandHistory";
 import { LinkList } from "./BrandLinks";
+import { brand as brandCard } from "@/components/home/testing";
 import { BrandList } from "./BrandList";
 import { Contacts, Health, MemberTable } from "./BrandOverview";
 import { BrandPartTabs, BrandTabs } from "./BrandParts";
@@ -530,6 +531,13 @@ describe("the list", () => {
       services: [],
       delivery: "none" as const,
       alerts: { recordId: "b1", open: 1, severity: "high" } as never,
+      card: brandCard({
+        id: "b1",
+        slug: "demo-lab",
+        name: "Demo Lab",
+        health: null,
+        links: [],
+      }),
     };
     const { rerender } = render(<BrandList brands={[row]} />);
     const item = screen.getByRole("listitem");

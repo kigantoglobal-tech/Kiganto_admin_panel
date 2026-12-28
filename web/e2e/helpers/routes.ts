@@ -169,7 +169,12 @@ export const VISITS: Readonly<Record<string, readonly Visit[]>> = {
     { as: "business_head", path: `/decisions/${ID.decision}` },
   ],
 
-  "/brands": [{ as: "account_manager" }],
+  "/brands": [
+    { as: "account_manager" },
+    { as: "founder" },
+    { as: "founder", path: "/brands?add=1" },
+    { as: "employee" },
+  ],
   "/brands/[slug]": [
     { as: "account_manager", path: "/brands/demo-foods" },
     { as: "account_manager", path: "/brands/demo-foods?tab=scope" },

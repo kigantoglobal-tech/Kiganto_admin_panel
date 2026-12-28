@@ -25,6 +25,8 @@ export interface JoinerReviewRequest {
 
 export interface JoinerReview {
   id: string;
+  /** Which version of the sheet this is: the decision names it. */
+  version: string;
   status: "draft" | "submitted" | "created" | "cancelled";
   fullName: string;
   displayName: string | null;
@@ -65,12 +67,14 @@ export type ReviewResult =
   { ok: true; review: JoinerReview } | { ok: false; message: string };
 export type JoinerDecideResult =
   | { ok: true; outcome: "created" | "declined" }
-  | { ok: false; message: string };
+  /** `review`: the sheet is another one now, and this is it. */
+  | { ok: false; message: string; review?: JoinerReview };
 
 const id = z.guid();
 const str = z.string().nullable().catch(null);
 const reviewSchema = z.object({
   id: z.string(),
+  version: z.string().min(1),
   status: z.enum(["draft", "submitted", "created", "cancelled"]),
   full_name: z.string(),
   display_name: str,
@@ -124,6 +128,7 @@ export async function parseReview(
   const r = parsed.data;
   return {
     id: r.id,
+    version: r.version,
     status: r.status,
     fullName: r.full_name,
     displayName: r.display_name,
@@ -201,8 +206,8 @@ export async function loadJoinerReview(input: unknown): Promise<ReviewResult> {
 
 const decideSchema = z.strictObject({
   id,
-  /** When the sheet that was read had been sent: a newer one is read first. */
-  sent: z.string().nullable(),
+  /** The version that was read: the database decides no other. */
+  seen: z.string().min(1).max(64),
   approve: z.boolean(),
   note: z.string().trim().max(500).optional(),
 });
@@ -217,24 +222,26 @@ export async function decideJoinerSetup(
     return { ok: false, message: "Add a note to decline" };
   }
   const supabase = await createClient();
-  const now = await supabase.rpc("joiner_sheet_review", {
-    p_setup_id: parsed.data.id,
-  });
-  if (now.error)
-    return { ok: false, message: joinerMessage("approve", now.error) };
-  const sheet = now.data ? await parseReview(now.data) : null;
-  if (sheet?.status === "submitted" && sheet.submittedAt !== parsed.data.sent)
-    return {
-      ok: false,
-      message:
-        "HR sent this sheet again after you opened it. Close it, open it again and read it before you decide.",
-    };
   const { data, error } = await supabase.rpc("decide_joiner_setup", {
     p_setup_id: parsed.data.id,
+    p_seen: parsed.data.seen,
     p_approve: parsed.data.approve,
     p_note: parsed.data.note || undefined,
   });
-  if (error) return { ok: false, message: joinerMessage("approve", error) };
+  if (error) {
+    // Changed, declined, cancelled or sent again since: show it as it is now.
+    const now = await supabase.rpc("joiner_sheet_review", {
+      p_setup_id: parsed.data.id,
+    });
+    const review = now.data ? await parseReview(now.data) : null;
+    return review && review.version !== parsed.data.seen
+      ? {
+          ok: false,
+          message: `This sheet was changed after you opened it, so nothing was done now. Below is how it is now${review.canDecide ? ": read it, then decide" : ""}.`,
+          review,
+        }
+      : { ok: false, message: joinerMessage("approve", error) };
+  }
   revalidatePath("/people");
   return { ok: true, outcome: data === "created" ? "created" : "declined" };
 }

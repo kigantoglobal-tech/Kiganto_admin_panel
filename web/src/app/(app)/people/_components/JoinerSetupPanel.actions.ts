@@ -16,7 +16,7 @@ import {
   privateStepSchema,
   rowFromForm,
 } from "./JoinerSetupPanel.schema";
-import { joinerMessage } from "./JoinerSetupPanel.messages";
+import { CHANGED_MEANWHILE, joinerMessage } from "./JoinerSetupPanel.messages";
 
 /**
  * Server Functions of the New joiner panel (P1-T21, docs/09 §8). Each checks
@@ -271,11 +271,9 @@ export async function checkJoinerEmail(input: unknown): Promise<EmailResult> {
 }
 
 /**
- * Create, for the sheet the reviewer read: a write that changes nothing finds
- * out first whether the draft still has that version. (create_joiner takes no
- * version, so a change in the instant between the two is not seen.)
- * Then, in one transaction (public.create_joiner); the private step goes
- * with it, once. For a role that is approved first the database sends the
+ * Create, in one transaction (public.create_joiner), for the version the form
+ * holds: the database compares it under the lock of the row. The private step
+ * goes with it, once. For a role that is approved first the database sends the
  * sheet to its approver instead and returns no person (sent: true).
  */
 export async function createJoiner(input: unknown): Promise<CreateResult> {
@@ -295,21 +293,18 @@ export async function createJoiner(input: unknown): Promise<CreateResult> {
   }
   const priv = privateValues(parsed.data.private);
   const supabase = await createClient();
-  const same = await supabase
-    .from("joiner_setups")
-    .update({ status: "draft" })
-    .eq("id", parsed.data.id)
-    .eq("status", "draft")
-    .eq("updated_at", parsed.data.seen)
-    .select("id");
-  if (same.error)
-    return { ok: false, message: joinerMessage("create", same.error) };
-  if (!same.data?.length) return changedMeanwhile(supabase, parsed.data.id);
   const { data, error } = await supabase.rpc("create_joiner", {
     p_setup_id: parsed.data.id,
+    p_seen: parsed.data.seen,
     p_private: priv,
   });
-  if (error) return { ok: false, message: joinerMessage("create", error) };
+  if (error) {
+    // Another version, or no draft any more: who did it and when.
+    const now = await sheetNow(supabase, parsed.data.id);
+    return now && (now.status !== "draft" || error.code === CHANGED_MEANWHILE)
+      ? changedMeanwhile(supabase, parsed.data.id)
+      : { ok: false, message: joinerMessage("create", error) };
+  }
   refresh();
   return data
     ? { ok: true, personId: data, sent: false }

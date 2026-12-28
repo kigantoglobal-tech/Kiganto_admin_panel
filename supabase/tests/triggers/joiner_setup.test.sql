@@ -105,12 +105,12 @@ select ok(not has_function_privilege('authenticated', 'setup.strip_private(jsonb
           and not has_function_privilege('authenticated', 'setup.tell_decider(uuid, text, text, text, text, text, uuid, uuid[])', 'execute')
           and not has_function_privilege('authenticated', 'setup.joiner_checks(public.joiner_setups)', 'execute'),
           'the setup helpers are the owner''s only');
-select ok(has_function_privilege('authenticated', 'public.create_joiner(uuid, jsonb)', 'execute')
+select ok(has_function_privilege('authenticated', 'public.create_joiner(uuid, timestamptz, jsonb)', 'execute')
           and has_function_privilege('authenticated', 'public.decide_setup_request(uuid, boolean, text)', 'execute')
-          and has_function_privilege('authenticated', 'public.decide_joiner_setup(uuid, boolean, text)', 'execute')
-          and not has_function_privilege('anon', 'public.create_joiner(uuid, jsonb)', 'execute')
+          and has_function_privilege('authenticated', 'public.decide_joiner_setup(uuid, timestamptz, boolean, text)', 'execute')
+          and not has_function_privilege('anon', 'public.create_joiner(uuid, timestamptz, jsonb)', 'execute')
           and not has_function_privilege('anon', 'public.decide_setup_request(uuid, boolean, text)', 'execute')
-          and not has_function_privilege('anon', 'public.decide_joiner_setup(uuid, boolean, text)', 'execute')
+          and not has_function_privilege('anon', 'public.decide_joiner_setup(uuid, timestamptz, boolean, text)', 'execute')
           and not has_function_privilege('anon', 'public.joiner_sheet_review(uuid)', 'execute')
           and not has_function_privilege('anon', 'public.save_joiner_private(uuid, jsonb)', 'execute')
           and not has_function_privilege('anon', 'public.setup_request_card(uuid)', 'execute')
@@ -307,7 +307,7 @@ select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000011', $q$
   select (public.joiner_setup_checks('f9100000-0000-4000-8000-000000000002') ->> 'blocking') $q$), '4',
   'joiner_setup_checks gives HR the same answer');
 select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000011', $q$
-  select public.create_joiner('f9100000-0000-4000-8000-000000000002')::text $q$), '22023', 'Create is blocked by red checks');
+  select public.create_joiner('f9100000-0000-4000-8000-000000000002', (public.joiner_sheet_review('f9100000-0000-4000-8000-000000000002') ->> 'version')::timestamptz)::text $q$), '22023', 'Create is blocked by red checks');
 select is((select status::text from public.joiner_setups where id = 'f9100000-0000-4000-8000-000000000002'), 'draft',
           'and the sheet stays a draft');
 -- A Digital Marketing Head is a unit head post: the Founder approves.
@@ -320,15 +320,15 @@ select is((select checks ->> 'sheet_approver_id' from public.joiner_setups where
 
 -- ---------------------------------------------------------------- approval first (H-1)
 select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000009', $q$
-  select public.create_joiner('f9100000-0000-4000-8000-000000000001')::text $q$), '42501', 'only HR clicks Create');
+  select public.create_joiner('f9100000-0000-4000-8000-000000000001', (public.joiner_sheet_review('f9100000-0000-4000-8000-000000000001') ->> 'version')::timestamptz)::text $q$), '42501', 'only HR clicks Create');
 select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000011', $q$
-  select public.create_joiner('f9100000-0000-4000-8000-000000000001', '{"personal_phone": "+91 00000 99901", "salary": "1"}')::text $q$),
+  select public.create_joiner('f9100000-0000-4000-8000-000000000001', (public.joiner_sheet_review('f9100000-0000-4000-8000-000000000001') ->> 'version')::timestamptz, '{"personal_phone": "+91 00000 99901", "salary": "1"}')::text $q$),
   '22023', 'the private step takes only its four fields (never salary, bank, PAN or Aadhaar)');
 select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000011', $q$
-  select public.create_joiner('f9100000-0000-4000-8000-000000000001', '{"personal_phone": "+91 00000 99901"}')::text $q$),
+  select public.create_joiner('f9100000-0000-4000-8000-000000000001', (public.joiner_sheet_review('f9100000-0000-4000-8000-000000000001') ->> 'version')::timestamptz, '{"personal_phone": "+91 00000 99901"}')::text $q$),
   '22023', 'a sheet that is approved first takes the private step only after approval');
 select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000011', $q$
-  select coalesce(public.create_joiner('f9100000-0000-4000-8000-000000000001')::text, 'sent') $q$),
+  select coalesce(public.create_joiner('f9100000-0000-4000-8000-000000000001', (public.joiner_sheet_review('f9100000-0000-4000-8000-000000000001') ->> 'version')::timestamptz)::text, 'sent') $q$),
   'sent', 'H-1: HR clicks Create on a Team Lead: the sheet is sent, nobody is made');
 select is((select status::text || ' ' || approver_id::text || ' ' || (submitted_at is not null)::text || ' ' || (person_id is null)::text
            from public.joiner_setups where id = 'f9100000-0000-4000-8000-000000000001'),
@@ -345,13 +345,13 @@ select is(pg_temp.as_person('a0000000-0000-4000-8000-000000000011', $q$
   update public.joiner_setups set full_name = 'Changed While Waiting' where id = 'f9100000-0000-4000-8000-000000000001' $q$), '42501',
   'a sheet waiting for approval is not edited');
 select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000011', $q$
-  select public.decide_joiner_setup('f9100000-0000-4000-8000-000000000001', true) $q$), '42501',
+  select public.decide_joiner_setup('f9100000-0000-4000-8000-000000000001', (public.joiner_sheet_review('f9100000-0000-4000-8000-000000000001') ->> 'version')::timestamptz, true) $q$), '42501',
   'HR, who sent it, cannot approve it');
 select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000009', $q$
-  select public.decide_joiner_setup('f9100000-0000-4000-8000-000000000001', true) $q$), '42501',
+  select public.decide_joiner_setup('f9100000-0000-4000-8000-000000000001', (public.joiner_sheet_review('f9100000-0000-4000-8000-000000000001') ->> 'version')::timestamptz, true) $q$), '42501',
   'the current department lead cannot');
 select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000014', $q$
-  select public.decide_joiner_setup('f9100000-0000-4000-8000-000000000001', true) $q$), '42501',
+  select public.decide_joiner_setup('f9100000-0000-4000-8000-000000000001', (public.joiner_sheet_review('f9100000-0000-4000-8000-000000000001') ->> 'version')::timestamptz, true) $q$), '42501',
   'the Portal Admin cannot');
 -- P2-T11: the Founder may decide it as well, though the Business Head is its approver (access/04_full_rights does).
 select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000001', $q$
@@ -374,10 +374,10 @@ select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000014', $q$
   select coalesce(public.joiner_sheet_review('f9100000-0000-4000-8000-000000000001')::text, 'none') $q$), 'none',
   'the Portal Admin reads no sheet');
 select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000002', $q$
-  select public.decide_joiner_setup('f9100000-0000-4000-8000-000000000001', false) $q$), '22023',
+  select public.decide_joiner_setup('f9100000-0000-4000-8000-000000000001', (public.joiner_sheet_review('f9100000-0000-4000-8000-000000000001') ->> 'version')::timestamptz, false) $q$), '22023',
   'a decline needs a note');
 select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000002', $q$
-  select public.decide_joiner_setup('f9100000-0000-4000-8000-000000000001', false, 'Check the joining date (fictional)') $q$),
+  select public.decide_joiner_setup('f9100000-0000-4000-8000-000000000001', (public.joiner_sheet_review('f9100000-0000-4000-8000-000000000001') ->> 'version')::timestamptz, false, 'Check the joining date (fictional)') $q$),
   'declined', 'the Business Head declines with a note');
 select is((select status::text || ' ' || decision_note || ' ' || (person_id is null)::text
            from public.joiner_setups where id = 'f9100000-0000-4000-8000-000000000001'),
@@ -390,10 +390,10 @@ select is((select count(*)::int from public.notifications
            where record_id = 'f9100000-0000-4000-8000-000000000001' and record_type = 'joiner_setup' and done_at is null), 0,
           'the approver''s notification is done');
 select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000011', $q$
-  select coalesce(public.create_joiner('f9100000-0000-4000-8000-000000000001')::text, 'sent') $q$),
+  select coalesce(public.create_joiner('f9100000-0000-4000-8000-000000000001', (public.joiner_sheet_review('f9100000-0000-4000-8000-000000000001') ->> 'version')::timestamptz)::text, 'sent') $q$),
   'sent', 'HR sends it again');
 select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000002', $q$
-  select public.decide_joiner_setup('f9100000-0000-4000-8000-000000000001', true) $q$),
+  select public.decide_joiner_setup('f9100000-0000-4000-8000-000000000001', (public.joiner_sheet_review('f9100000-0000-4000-8000-000000000001') ->> 'version')::timestamptz, true) $q$),
   'created', 'the Business Head approves: the person is created');
 
 create temp table j1 as
@@ -453,7 +453,7 @@ select is((select n.title from public.notifications n
              and n.link_query = 'joiner=f9100000-0000-4000-8000-000000000001' and n.title like 'Approved%'),
           'Approved: Joiner Lead is in Kiganto OS. Add their private details', 'HR is told to add the private step');
 select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000002', $q$
-  select public.decide_joiner_setup('f9100000-0000-4000-8000-000000000001', true) $q$), '22023', 'the approval runs once');
+  select public.decide_joiner_setup('f9100000-0000-4000-8000-000000000001', (public.joiner_sheet_review('f9100000-0000-4000-8000-000000000001') ->> 'version')::timestamptz, true) $q$), '22023', 'the approval runs once');
 select is(pg_temp.as_person('a0000000-0000-4000-8000-000000000011', $q$
   update public.joiner_setups set full_name = 'Renamed' where id = 'f9100000-0000-4000-8000-000000000001' $q$), '42501',
   'a created sheet is not edited');
@@ -508,7 +508,7 @@ select is(pg_temp.as_person('a0000000-0000-4000-8000-000000000011', $q$
                                                             'role_on_brand', 'executor')))
   from public.departments d where d.code = 'social_media' $q$), '1', 'HR saves J5, an employee asking to join Sample Skincare');
 select ok(pg_temp.value_as('a0000000-0000-4000-8000-000000000011', $q$
-  select public.create_joiner('f9100000-0000-4000-8000-000000000005',
+  select public.create_joiner('f9100000-0000-4000-8000-000000000005', (public.joiner_sheet_review('f9100000-0000-4000-8000-000000000005') ->> 'version')::timestamptz,
     '{"personal_phone": "+91 00000 99903"}')::text $q$) ~ '^[0-9a-f-]{36}$',
   'an employee is created at once by HR, with the private step');
 create temp table j5 as select p.* from public.people p where p.work_email = 'p1t21.emp@kigantoglobal.test';
@@ -658,7 +658,7 @@ select is(pg_temp.as_person('a0000000-0000-4000-8000-000000000011', $q$
          'a0000000-0000-4000-8000-000000000009', work.local_date(now()) + 10
   from public.departments d where d.code = 'social_media' $q$), '1', 'HR saves J6');
 select ok(pg_temp.value_as('a0000000-0000-4000-8000-000000000011', $q$
-  select public.create_joiner('f9100000-0000-4000-8000-000000000006')::text $q$) ~ '^[0-9a-f-]{36}$', 'HR creates J6');
+  select public.create_joiner('f9100000-0000-4000-8000-000000000006', (public.joiner_sheet_review('f9100000-0000-4000-8000-000000000006') ->> 'version')::timestamptz)::text $q$) ~ '^[0-9a-f-]{36}$', 'HR creates J6');
 create temp table j6 as select p.* from public.people p where p.work_email = 'p1t21.fix@kigantoglobal.test';
 update public.people set role = 'talent' where id = (select id from j6);
 select is((select count(*)::int from public.notifications where kind = 'role_changed' and recipient_id = (select id from j6)), 0,
@@ -674,7 +674,7 @@ select is((select count(*)::int from public.notifications where kind = 'role_cha
 -- ---------------------------------------------------------------- alerts
 -- setup_request_pending: J7's request (an employee's brand) waits more than 1 working day of the approver.
 select ok(pg_temp.value_as('a0000000-0000-4000-8000-000000000011', $q$
-  select public.create_joiner('f9100000-0000-4000-8000-000000000007')::text $q$) ~ '^[0-9a-f-]{36}$', 'HR creates J7');
+  select public.create_joiner('f9100000-0000-4000-8000-000000000007', (public.joiner_sheet_review('f9100000-0000-4000-8000-000000000007') ->> 'version')::timestamptz)::text $q$) ~ '^[0-9a-f-]{36}$', 'HR creates J7');
 create temp table j7r as select r.id from public.setup_requests r join public.people p on p.id = r.person_id
 where p.work_email = 'p1t21.allow@kigantoglobal.test';
 select is((select count(*)::int from alerts.rule_setup_request_pending(now()) h where h.record_id = (select id from j7r)), 0,
@@ -708,7 +708,7 @@ select is(pg_temp.as_person('a0000000-0000-4000-8000-000000000011', $q$
          'a0000000-0000-4000-8000-000000000002', work.local_date(now()) + 1, jsonb_build_object('unit_id', u.id)
   from public.business_units u where u.code = 'shared' $q$), '1', 'HR saves J9, a Finance joiner');
 select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000011', $q$
-  select coalesce(public.create_joiner('f9100000-0000-4000-8000-000000000009')::text, 'sent') $q$), 'sent',
+  select coalesce(public.create_joiner('f9100000-0000-4000-8000-000000000009', (public.joiner_sheet_review('f9100000-0000-4000-8000-000000000009') ->> 'version')::timestamptz)::text, 'sent') $q$), 'sent',
   'H-1: a Finance joiner is not made by HR alone: sent');
 select is((select count(*)::int from public.people where work_email = 'p1t21.fin@kigantoglobal.test'), 0,
           'H-1: and nobody was made');
@@ -759,7 +759,7 @@ select is(pg_temp.as_person('a0000000-0000-4000-8000-000000000011', $q$
          'a0000000-0000-4000-8000-000000000002', work.local_date(now()) + 6, jsonb_build_object('unit_id', u.id)
   from public.business_units u where u.code = 'shared' $q$), '1', 'r3: HR1 starts a Portal Admin draft');
 select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000099', $q$
-  select coalesce(public.create_joiner('f9100000-0000-4000-8000-000000000012')::text, 'sent') $q$), 'sent',
+  select coalesce(public.create_joiner('f9100000-0000-4000-8000-000000000012', (public.joiner_sheet_review('f9100000-0000-4000-8000-000000000012') ->> 'version')::timestamptz)::text, 'sent') $q$), 'sent',
   'r3: HR2 sends it');
 select is((select (created_by = 'a0000000-0000-4000-8000-000000000011')::text || ' '
                   || (submitted_by = 'a0000000-0000-4000-8000-000000000099')::text || ' ' || status::text
@@ -773,7 +773,7 @@ select is((select string_agg(n.recipient_id::text || ' ' || coalesce(n.on_behalf
           'a0000000-0000-4000-8000-000000000002 -, a0000000-0000-4000-8000-000000000004 a0000000-0000-4000-8000-000000000002',
           'r3 (a): the Business Head and their Ops Head delegate are told; never the HR delegate or the Portal Admin');
 select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000099', $q$
-  select public.decide_joiner_setup('f9100000-0000-4000-8000-000000000012', true) $q$), '42501',
+  select public.decide_joiner_setup('f9100000-0000-4000-8000-000000000012', (public.joiner_sheet_review('f9100000-0000-4000-8000-000000000012') ->> 'version')::timestamptz, true) $q$), '42501',
   'R2-H1: HR2, the Business Head''s approvals delegate, cannot approve what HR2 sent');
 select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000099', $q$
   select (public.joiner_sheet_review('f9100000-0000-4000-8000-000000000012') ->> 'can_decide') $q$), 'false',
@@ -782,14 +782,14 @@ select is((select count(*)::int from public.people where work_email = 'p1t21.pa2
           'R2-H1: no Portal Admin was made');
 -- MPA: the Portal Admin as the Business Head's approvals delegate.
 select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000014', $q$
-  select public.decide_joiner_setup('f9100000-0000-4000-8000-000000000012', true) $q$), '42501',
+  select public.decide_joiner_setup('f9100000-0000-4000-8000-000000000012', (public.joiner_sheet_review('f9100000-0000-4000-8000-000000000012') ->> 'version')::timestamptz, true) $q$), '42501',
   'MPA: the Portal Admin, as the Business Head''s approvals delegate, cannot decide a sheet');
 -- MS: the sender is excluded even when not HR. A sheet whose sender (owner-written) is the Ops Head
 -- delegate: the delegate may not decide it; with HR2 as the sender again, the delegate may.
 update public.joiner_setups set submitted_by = 'a0000000-0000-4000-8000-000000000004'
 where id = 'f9100000-0000-4000-8000-000000000012';
 select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000004', $q$
-  select public.decide_joiner_setup('f9100000-0000-4000-8000-000000000012', false, 'Fictional') $q$), '42501',
+  select public.decide_joiner_setup('f9100000-0000-4000-8000-000000000012', (public.joiner_sheet_review('f9100000-0000-4000-8000-000000000012') ->> 'version')::timestamptz, false, 'Fictional') $q$), '42501',
   'MS: whoever sent a sheet never decides it, as a delegate either');
 select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000004', $q$
   select (public.joiner_sheet_review('f9100000-0000-4000-8000-000000000012') ->> 'can_decide') $q$), 'false',
@@ -809,7 +809,7 @@ select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000004', $q$
   select (public.joiner_sheet_review('f9100000-0000-4000-8000-000000000012') ->> 'can_decide') $q$), 'true',
   'the Ops Head delegate (not the sender) may decide it');
 select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000002', $q$
-  select public.decide_joiner_setup('f9100000-0000-4000-8000-000000000012', true) $q$), 'created',
+  select public.decide_joiner_setup('f9100000-0000-4000-8000-000000000012', (public.joiner_sheet_review('f9100000-0000-4000-8000-000000000012') ->> 'version')::timestamptz, true) $q$), 'created',
   'the Business Head approves it');
 select is((select role::text from public.people where work_email = 'p1t21.pa2@kigantoglobal.test'), 'portal_admin',
           'only then is the Portal Admin made');

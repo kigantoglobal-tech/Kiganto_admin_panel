@@ -197,11 +197,11 @@ create function pg_temp.sheet(n int, r text) returns text language sql as $$
     values (%L, %L, ''T211 Joiner'', %L, %L, %L, %L, ''{"requests": []}'')', pg_temp.f(150 + n), 't211.j' || n || '@kigantoglobal.test', r, pg_temp.dept('studio'), pg_temp.p(4), pg_temp.today() + 10);
 $$;
 select is(pg_temp.act(2, pg_temp.sheet(1, 'team_lead')), 'done 1', 'the Business Head fills a joiner sheet');
-select matches(pg_temp.act(2, format('select public.create_joiner(%L, ''{"personal_phone": "+910000000000"}'')', pg_temp.f(151))), '^42501: HR adds the private details', 'without private details');
-select is(pg_temp.act(2, format('select public.create_joiner(%L, ''{}'')', pg_temp.f(151))), 'done 1', 'and creates a Team Lead at once, being the approver of one');
+select matches(pg_temp.act(2, format('select public.create_joiner(%1$L, (public.joiner_sheet_review(%1$L) ->> ''version'')::timestamptz, ''{"personal_phone": "+910000000000"}'')', pg_temp.f(151))), '^42501: HR adds the private details', 'without private details');
+select is(pg_temp.act(2, format('select public.create_joiner(%1$L, (public.joiner_sheet_review(%1$L) ->> ''version'')::timestamptz, ''{}'')', pg_temp.f(151))), 'done 1', 'and creates a Team Lead at once, being the approver of one');
 select is((select j.status || ' ' || p.role || ' ' || right(j.approver_id::text, 2) from public.joiner_setups j join public.people p on p.id = j.person_id where j.id = pg_temp.f(151)), 'created team_lead 02', 'the person is there, and the sheet names who created them as its approver');
-select is(pg_temp.act(11, pg_temp.sheet(2, 'team_lead')) || ', ' || pg_temp.act(11, format('select public.create_joiner(%L, ''{}'')', pg_temp.f(152)))
-  || ', ' || pg_temp.act(2, format('select public.decide_joiner_setup(%L, false, ''Not yet'')', pg_temp.f(152))) || ', ' || pg_temp.act(1, format('select public.create_joiner(%L, ''{}'')', pg_temp.f(152))),
+select is(pg_temp.act(11, pg_temp.sheet(2, 'team_lead')) || ', ' || pg_temp.act(11, format('select public.create_joiner(%1$L, (public.joiner_sheet_review(%1$L) ->> ''version'')::timestamptz, ''{}'')', pg_temp.f(152)))
+  || ', ' || pg_temp.act(2, format('select public.decide_joiner_setup(%1$L, (public.joiner_sheet_review(%1$L) ->> ''version'')::timestamptz, false, ''Not yet'')', pg_temp.f(152))) || ', ' || pg_temp.act(1, format('select public.create_joiner(%1$L, (public.joiner_sheet_review(%1$L) ->> ''version'')::timestamptz, ''{}'')', pg_temp.f(152))),
   'done 1, done 1, done 1, done 1', 'HR sends a sheet, the Business Head declines it, the Founder creates it after all');
 select is((select status || ' ' || right(approver_id::text, 2) || ' ' || coalesce(decision_note, '-') from public.joiner_setups where id = pg_temp.f(152)), 'created 01 -', 'then the Founder is its approver, without the other one''s no');
 insert into public.attachments (id, record_type, record_id, storage_path, name) values (pg_temp.f(159), 'joiner_setup', pg_temp.f(151), 'joiner/x.pdf', 'scan.pdf');
@@ -357,9 +357,9 @@ create function pg_temp.scope_of(n int) returns text language sql stable as $$
   select concat_ws(' ', r.status, right(r.approver_id::text, 2), (select count(*) from public.access_grants g where g.person_id = j.person_id))
   from public.joiner_setups j join public.setup_requests r on r.person_id = j.person_id and r.kind = 'scope_grant' where j.id = pg_temp.f(230 + n);
 $$;
-select is(pg_temp.act(15, format('select public.decide_joiner_setup(%L, true, null)', pg_temp.f(231))), 'done 1', 'who covers for the Founder approves the sheet');
+select is(pg_temp.act(15, format('select public.decide_joiner_setup(%1$L, (public.joiner_sheet_review(%1$L) ->> ''version'')::timestamptz, true, null)', pg_temp.f(231))), 'done 1', 'who covers for the Founder approves the sheet');
 select is(pg_temp.scope_of(1), 'pending 02 0', 'and the units to oversee wait for the Business Head, as they did before');
-select is(pg_temp.act(1, format('select public.decide_joiner_setup(%L, true, null)', pg_temp.f(232))), 'done 1', 'the Founder approves the other sheet');
+select is(pg_temp.act(1, format('select public.decide_joiner_setup(%1$L, (public.joiner_sheet_review(%1$L) ->> ''version'')::timestamptz, true, null)', pg_temp.f(232))), 'done 1', 'the Founder approves the other sheet');
 select is(pg_temp.scope_of(2), 'approved 01 1', 'and gives the units with it');
 
 -- L-1: somebody comes back as Portal Admin, or is made one by who covers. (1 was HR: an Employee until the Founder approves.)
@@ -371,7 +371,7 @@ from (values (1, 'done 1 -'), (2, 'done 1 role_changed Bharat T. brought back T2
 select is(pg_temp.act(2, format('update public.people set exit_on = %L where id = %L', pg_temp.today() + 30, pg_temp.f(242))) || ' ' || (select count(*) from public.notifications where kind = 'role_changed' and recipient_id = pg_temp.p(1) and title ~ 'T211 Back 2'), 'done 1 1', 'a last day of someone who works here is no news');
 insert into public.joiner_setups (id, work_email, full_name, role, department_id, manager_id, joining_on, draft, created_by, submitted_by, submitted_at, approver_id, status)
 select pg_temp.f(245), 't211.hr5@kigantoglobal.test', 'T211 Admin five', 'portal_admin', d.id, pg_temp.p(2), pg_temp.today() + 10, '{"requests": []}', pg_temp.p(11), pg_temp.p(11), now(), pg_temp.p(2), 'submitted' from public.departments d where d.code = 'hr';
-select is(pg_temp.act(16, format('select public.decide_joiner_setup(%L, true, null)', pg_temp.f(245))), 'done 1', 'who covers for the Business Head approves HR''s sheet for a Portal Admin');
+select is(pg_temp.act(16, format('select public.decide_joiner_setup(%1$L, (public.joiner_sheet_review(%1$L) ->> ''version'')::timestamptz, true, null)', pg_temp.f(245))), 'done 1', 'who covers for the Business Head approves HR''s sheet for a Portal Admin');
 select is(pg_temp.told(n, 'T211 Admin five'), 'role_changed T211 Cover 16, who covers for Bharat T., made T211 Admin five Portal Admin /people/' || (select person_id from public.joiner_setups where id = pg_temp.f(245)), 'and both are told: ' || pg_temp.who(n)) from generate_series(1, 2) n;
 
 -- A sheet without an approver is not for whoever has its number.

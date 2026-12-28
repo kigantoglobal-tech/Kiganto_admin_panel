@@ -6254,7 +6254,7 @@ isOneToOne: false
 { Args: { "p_id": string,"p_reason": string }; Returns: string
                            },
 "create_joiner":
-{ Args: { "p_private"?: Json,"p_setup_id": string }; Returns: string
+{ Args: { "p_private"?: Json,"p_seen": string,"p_setup_id": string }; Returns: string
                            },
 "create_project":
 { Args: { "p_project": Json,"p_steps"?: Json }; Returns: string
@@ -6291,7 +6291,7 @@ isOneToOne: false
         isSetofReturn: true
       } },
 "decide_joiner_setup":
-{ Args: { "p_approve": boolean,"p_note"?: string,"p_setup_id": string }; Returns: string
+{ Args: { "p_approve": boolean,"p_note"?: string,"p_seen": string,"p_setup_id": string }; Returns: string
                            },
 "decide_project_proposal":
 { Args: { "p_approve": boolean,"p_note"?: string,"p_project_id": string,"p_seen"?: Json }; Returns: undefined

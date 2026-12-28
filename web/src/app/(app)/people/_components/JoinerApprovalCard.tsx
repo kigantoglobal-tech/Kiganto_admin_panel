@@ -98,6 +98,12 @@ export function JoinerApprovalCard({
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Said on top, above the sheet that has to be read again. */
+  const [changed, setChanged] = useState<string | null>(null);
+  const changedLine = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (changed) changedLine.current?.focus();
+  }, [changed]);
   const [done, setDone] = useState<"created" | "declined" | null>(null);
 
   useEffect(() => {
@@ -136,10 +142,11 @@ export function JoinerApprovalCard({
   async function decide(approve: boolean) {
     setBusy(true);
     setError(null);
+    setChanged(null);
     const result = await answerOr(
       decideJoinerSetup({
         id: r.id,
-        sent: r.submittedAt,
+        seen: r.version,
         approve,
         ...(approve ? {} : { note }),
       }),
@@ -148,7 +155,12 @@ export function JoinerApprovalCard({
     );
     setBusy(false);
     if (!result.ok) {
-      setError(result.message);
+      // The sheet is another one now: it stands here in place of the one that was read.
+      if (result.review) {
+        setState({ kind: "ready", review: result.review });
+        setChanged(result.message);
+        setDeclining(false);
+      } else setError(result.message);
       return;
     }
     setDone(result.outcome);
@@ -175,6 +187,17 @@ export function JoinerApprovalCard({
       data-joiner-approval={r.id}
       data-status={done ?? r.status}
     >
+      {changed ? (
+        <p
+          ref={changedLine}
+          role="alert"
+          tabIndex={-1}
+          data-changed=""
+          className="border-status-attention/40 bg-status-attention/8 rounded-[10px] border px-3 py-2.5 outline-none"
+        >
+          {changed}
+        </p>
+      ) : null}
       <div>
         <p className="font-semibold">
           {r.fullName}

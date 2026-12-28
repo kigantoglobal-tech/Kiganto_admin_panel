@@ -1,6 +1,6 @@
 # P5-B10 build report: People and Hiring
 
-Branch p5-b10, from p5-design ef25849e, 2026-12-28. Package B10 of look-pages.md (sections 15, 16, 21). Not committed. **No database change**, no migration, no new dependency.
+Branch p5-b10, from p5-design ef25849e, 2026-12-28. Package B10 of look-pages.md (sections 15, 16, 21). Not committed. No new dependency. No database change in the first two rounds; one migration in the third.
 
 ## What changed
 
@@ -62,7 +62,7 @@ Server actions, `JoinerApproval*`, `HrRole*`, `SetupRequest*` and `Filled` are n
 - Save and Cancel compare it in the UPDATE itself, through RLS. No migration.
 - Changed meanwhile: nothing is written, what was typed stays, saving by itself stops, and the panel says for example "Isha T. changed this sheet on Thu 24 Dec, 11:30 am, after it was opened here ...", with **Load the new values**. If it was sent, created or cancelled meanwhile, it says that.
 - A save gives back the new version, so the person's own next save is no conflict. A refresh does not move the version. If a save got no answer, the next one may go on from the person's own change, never from somebody else's.
-- **Create has a small gap left.** `create_joiner` takes no version, so an UPDATE that changes nothing checks it just before. A change in the instant between the two is not seen. Closing it needs a parameter in the function (a migration).
+- Create had a small gap left here; closed below.
 
 **2. Typed private details.** Reproduced first: `joiner-live.test.tsx` failed ("Expected +91 00000 11111, Received: nothing") when the page was read again after the first save. The panel had the sheet's id as its key. Now it decides itself when to start anew: only for another joiner. The details also stay when one read fails, and when somebody else sends or creates the sheet meanwhile (they then stand in the private step of the progress view). They are in the memory of the open panel only.
 This also corrects that **New joiner**, pressed right after a first save, went on in the sheet before.
@@ -80,7 +80,35 @@ format:check    All matched files use Prettier code style!
 
 The full `pnpm test` was not run again, and the version check was not tried on a real database (the e2e step does that on GitHub).
 
-**Seen, not changed:** the approval window sends no version either (`decide_joiner_setup` takes none). If a sheet is declined, changed and sent again while an old window is open, that window approves the new text. It needs a migration.
+## Third round: the version in the database (2026-12-28, on 9acbe080)
+
+**Correction.** The second round said here that an old approval window approves text that was never read. That was wrong: since QA L-3 the server read the sheet again before the decision and refused one that was sent again. What was open was the instant between that read and the decision, and Create the same way.
+
+Migration `20261228090000_52_joiner_versions.sql`, no table or column:
+- `create_joiner(p_setup_id, p_seen, p_private)` and `decide_joiner_setup(p_setup_id, p_seen, p_approve, p_note)`: `p_seen` is `updated_at` as the caller saw it, compared under the row lock. Another version, or none, is refused with 55000 and nothing changes. It comes after "may you" and "does it wait", so nobody learns more than before.
+- Built from the newest text in the database (`pg_get_functiondef`), so all later patches stay. Compared before and after: only the parameter and the check differ. Rights and owner are the same. The functions without the version are dropped, and `p_seen` has no default.
+- `joiner_sheet_review` gives `version` with the sheet. A stand-in cannot read the table, and version and text must come from one read.
+
+Web: Create and the decision send the version. The two extra reads before them are gone. After a refusal the approval window shows the sheet as it is now, with one sentence on top; the note that was typed stays. Create still says who changed the sheet and when. `database.ts`: only these two entries, by hand.
+
+Tests: `triggers/joiner_versions.test.sql` (29): older, missing and shortened versions refused for both; the own newest accepted; declined, changed and sent again while the old window is open; notification still open after a refusal. Six test files name the version now (the pins for the signatures in `joiner_setup`). Web: 2 in `JoinerApprovalCard.test.tsx`, `JoinerApproval.actions.test.ts` rewritten (3), 1 changed for Create. One step in `f27-joiner-panel.spec.ts`, not run here.
+
+Mutants, 3 of 3 found: the check in the approval left out (5 tests fail); a missing version accepted by Create (`<>`, 8 fail); the window keeps the old sheet after a refusal (2 fail).
+
+```
+kdb joi, fresh with the migration: every file that names joiners, all of triggers, the rls shape, grant and speed files
+                kdb summary: files=91 tests=13539 failed_files=0      (then `down joi`)
+people, hiring, admin/people-roles, long-lists, src/lib and the source guards
+                Test Files  54 passed (54)
+                Tests  1083 passed (1083)
+typecheck       ✓ Types generated successfully
+lint            ✖ 6 problems (0 errors, 6 warnings)
+format:check    All matched files use Prettier code style!
+```
+
+Not run: the whole pgTAP suite, the full `pnpm test`, the e2e step. Two sessions at the same moment were not tried; the check stands after `for update`, as the status check does.
+
+**Deploy:** migration and web go together. A page opened before gets "could not be created" or "could not be saved" until it is loaded again; nothing is written.
 
 ## For the merge
 

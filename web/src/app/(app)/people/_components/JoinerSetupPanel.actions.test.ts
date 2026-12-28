@@ -205,21 +205,7 @@ describe("saveJoinerDraft (security M1)", () => {
   });
 });
 
-/** The write that changes nothing: whether the draft has the version that was read. */
-const CLAIM = [
-  ["from", "joiner_setups"],
-  ["update", { status: "draft" }],
-  ["eq", "id", ID],
-  ["eq", "status", "draft"],
-  ["eq", "updated_at", V1],
-  ["select", "id"],
-];
-
 describe("createJoiner", () => {
-  beforeEach(() => {
-    writes = [{ data: [{ id: ID }], error: null }];
-  });
-
   it("creates only the version that was read", async () => {
     const empty = {
       personal_email: "",
@@ -227,12 +213,27 @@ describe("createJoiner", () => {
       date_of_birth: "",
       emergency_contact: "",
     };
-    writes = [NONE];
+    const create = () => createJoiner({ id: ID, seen: V1, private: empty });
+    result = {
+      data: null,
+      error: { code: "55000", message: "This joiner sheet changed" },
+    };
     now = { status: "draft", updated_at: V2, updated_by: "someone" };
-    expect(
-      await createJoiner({ id: ID, seen: V1, private: empty }),
-    ).toMatchObject({ ok: false, conflict: true });
-    expect(calls).toEqual(CLAIM);
+    const out = await create();
+    expect(out).toMatchObject({ ok: false, conflict: true });
+    expect(!out.ok && out.message).toMatch(/^Isha T\. changed this sheet/);
+    // Sent or created by somebody else: said with the name too.
+    result = {
+      data: null,
+      error: { code: "22023", message: "This joiner sheet was already sent" },
+    };
+    now = { ...now, status: "submitted" };
+    expect(await create()).toMatchObject({
+      ok: false,
+      conflict: true,
+      message: expect.stringContaining("sent this sheet for approval"),
+    });
+    expect(calls.every(([name]) => name === "rpc")).toBe(true);
   });
 
   it("cancels only the version that was read", async () => {
@@ -257,11 +258,15 @@ describe("createJoiner", () => {
         },
       }),
     ).resolves.toEqual({ ok: true, personId: "p-new", sent: false });
-    expect(calls.slice(CLAIM.length)).toEqual([
+    expect(calls).toEqual([
       [
         "rpc",
         "create_joiner",
-        { p_setup_id: ID, p_private: { personal_phone: "+91 00000 11111" } },
+        {
+          p_setup_id: ID,
+          p_seen: V1,
+          p_private: { personal_phone: "+91 00000 11111" },
+        },
       ],
     ]);
   });
@@ -296,8 +301,8 @@ describe("createJoiner", () => {
         },
       }),
     ).resolves.toEqual({ ok: true, personId: null, sent: true });
-    expect(calls.slice(CLAIM.length)).toEqual([
-      ["rpc", "create_joiner", { p_setup_id: ID, p_private: {} }],
+    expect(calls).toEqual([
+      ["rpc", "create_joiner", { p_setup_id: ID, p_seen: V1, p_private: {} }],
     ]);
   });
 

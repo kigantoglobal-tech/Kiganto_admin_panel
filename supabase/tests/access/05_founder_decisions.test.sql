@@ -99,15 +99,15 @@ select pg_temp.f(50 + k), 't215.sheet' || k || '@kigantoglobal.test', 'T215 Shee
 from (values (1, 2, null::int, false), (2, 11, 2, true), (3, 11, 1, true), (4, 11, 2, true)) v(k, c, a, s);
 create function pg_temp.of_sheet(k int) returns text language sql stable as $$ select pg_temp.is_now(j.person_id) from public.joiner_setups j where j.id = pg_temp.f(50 + k) $$;
 select matches(pg_temp.val(2, format('select string_agg(i ->> ''text'', '' '') from jsonb_array_elements(public.joiner_setup_checks(%L) -> ''items'') i', pg_temp.f(51))), 'HR starts when the Founder approves; until then their role is Employee', 'the New joiner panel says it before Create');
-select is(pg_temp.act(2, format('select public.create_joiner(%L, ''{}'')', pg_temp.f(51))), 'done 1', 'a joiner sheet of the Business Head');
+select is(pg_temp.act(2, format('select public.create_joiner(%1$L, (public.joiner_sheet_review(%1$L) ->> ''version'')::timestamptz, ''{}'')', pg_temp.f(51))), 'done 1', 'a joiner sheet of the Business Head');
 select is(pg_temp.of_sheet(1), 'employee onboarding pending by 02', 'an Employee meanwhile');
-select is(pg_temp.act(16, format('select public.decide_joiner_setup(%L, true, null)', pg_temp.f(52))), 'done 1', 'HR''s sheet, approved by who covers for the Business Head');
+select is(pg_temp.act(16, format('select public.decide_joiner_setup(%1$L, (public.joiner_sheet_review(%1$L) ->> ''version'')::timestamptz, true, null)', pg_temp.f(52))), 'done 1', 'HR''s sheet, approved by who covers for the Business Head');
 select is(pg_temp.of_sheet(2), 'employee onboarding pending by 16', 'the same');
 update public.people set exit_on = pg_temp.today() - 1 where id = pg_temp.p(2);
-select is(pg_temp.act(15, format('select public.decide_joiner_setup(%L, true, null)', pg_temp.f(53))), 'done 1', 'without a Business Head it goes to the Founder: approved by who covers for the Founder');
+select is(pg_temp.act(15, format('select public.decide_joiner_setup(%1$L, (public.joiner_sheet_review(%1$L) ->> ''version'')::timestamptz, true, null)', pg_temp.f(53))), 'done 1', 'without a Business Head it goes to the Founder: approved by who covers for the Founder');
 update public.people set exit_on = null where id = pg_temp.p(2);
 select is(pg_temp.of_sheet(3), 'employee onboarding pending by 15', 'even then the Founder in person decides');
-select is(pg_temp.act(2, format('select public.decide_joiner_setup(%L, true, null)', pg_temp.f(54))) , 'done 1', 'HR''s sheet, approved by the Business Head');
+select is(pg_temp.act(2, format('select public.decide_joiner_setup(%1$L, (public.joiner_sheet_review(%1$L) ->> ''version'')::timestamptz, true, null)', pg_temp.f(54))) , 'done 1', 'HR''s sheet, approved by the Business Head');
 select is(pg_temp.of_sheet(4), 'employee onboarding pending by 02', 'the same');
 
 -- Somebody who was HR comes back.

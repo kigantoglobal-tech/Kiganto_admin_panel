@@ -56,7 +56,7 @@ select is(pg_temp.as_p(9, format('insert into public.meeting_participants (meeti
 
 -- ==== L-7: a sheet without an approver ===========================================================================
 insert into public.joiner_setups (id, work_email, full_name, role, created_by, status) values (pg_temp.f(110), 't216.sheet@kigantoglobal.test', 'T216 Sheet', 'employee', pg_temp.p(11), 'draft');
-select is(pg_temp.as_p(10, format('select public.decide_joiner_setup(%L, true, null)', pg_temp.f(110))), '42501: You cannot decide this joiner sheet', 'nobody else is told what state it is in');
+select is(pg_temp.as_p(10, format('select public.decide_joiner_setup(%1$L, (public.joiner_sheet_review(%1$L) ->> ''version'')::timestamptz, true, null)', pg_temp.f(110))), '42501: You cannot decide this joiner sheet', 'nobody else is told what state it is in');
 
 select * from finish();
 rollback;

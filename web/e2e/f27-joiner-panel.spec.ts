@@ -460,7 +460,27 @@ test.describe("P1-T21 the New joiner panel", () => {
     // Panel only (P1-T25): nothing to approve about a Google Sheet.
     await expect(dialog.getByText(/Google Sheet/)).toHaveCount(0);
     await expectNoAxeViolations(page, "Joiner approval window");
-    await dialog.getByRole("button", { name: "Approve and create" }).click();
+    // The sheet is another one since this window was opened: nothing is approved, and the new one is there to read.
+    localSql(
+      `update public.joiner_setups set welcome_note = 'Sent again.', updated_at = now() where id = :'id';`,
+      { id: sheetId },
+    );
+    const approve = dialog.getByRole("button", { name: "Approve and create" });
+    await approve.click();
+    await expect(dialog.locator("[data-changed]")).toContainText(
+      "This sheet was changed after you opened it",
+      { timeout: 30_000 },
+    );
+    await expect(
+      dialog.getByText("Sent again.", { exact: true }),
+    ).toBeVisible();
+    expect(
+      localSql(`select status from public.joiner_setups where id = :'id';`, {
+        id: sheetId,
+      }),
+    ).toBe("submitted");
+    await expectNoAxeViolations(page, "a joiner sheet changed before approval");
+    await approve.click();
     await expect(dialog.getByRole("status")).toHaveText(/^Approved: /, {
       timeout: 30_000,
     });

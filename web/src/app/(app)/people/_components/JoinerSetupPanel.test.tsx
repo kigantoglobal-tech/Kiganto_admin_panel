@@ -56,8 +56,10 @@ vi.mock("./JoinerSetupPanel.actions", () => ({
 const replace = vi.fn();
 const refresh = vi.fn();
 const push = vi.fn();
+// One object for every render, as Next.js has it.
+const router = { replace, refresh, push };
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace, refresh, push }),
+  useRouter: () => router,
   useSearchParams: () => new URLSearchParams("joiner=x"),
   unstable_rethrow: () => {},
   unstable_isUnrecognizedActionError: () => false,
@@ -487,6 +489,8 @@ describe("JoinerSetupPanel", () => {
       vi.advanceTimersByTime(AUTOSAVE_MS + 10);
     });
     expect(saveJoinerDraft).toHaveBeenCalledTimes(1);
+    // The list behind the panel shows the new sheet.
+    expect(refresh).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole("button", { name: /^2 Private/ }));
     expect(

@@ -359,7 +359,7 @@ test.describe("F12: performance ads", () => {
     const line = page.locator(`[data-brand-today="${BRAND}"]`);
     await expect(line).toContainText("₹10,000 / ₹20,000");
     await expect(line).toContainText("Low ROAS");
-    await line.getByRole("link", { name: "E2E54 Foods" }).click();
+    await line.getByRole("link", { name: "E2E54 Foods", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`open=${BRAND}#ads-brand$`));
     await expect(
       page

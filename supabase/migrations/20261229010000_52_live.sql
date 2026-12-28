@@ -58,7 +58,7 @@ create function alerts.rule_tables() returns table (code text, tbl text)
     ('{integration_stale}', '{integration_connections,sync_runs,ad_accounts}'),
     ('{posts_behind_plan}', '{content_items,social_accounts,brands}'),
     ('{qc_skipped}', '{content_items}'),
-    ('{client_report_not_sent}', '{client_reports,brand_contacts,brands}'),
+    ('{client_report_not_sent}', '{client_reports,client_report_deliveries,brand_contacts,brands}'),
     ('{studio_item_late}', '{studio_items}'),
     ('{deliverables_behind}', '{monthly_deliverables,contracts,sows,sow_items,brands}'),
     ('{meeting_conflict}', '{meetings,meeting_participants,calendar_busy}'),
@@ -89,6 +89,8 @@ create function alerts.rule_tables_by_time() returns table (tbl text, why text)
     ('task_events', 'written with the task itself'),
     ('opportunity_stage_history', 'written with the deal itself'),
     ('sow_contract_prices', 'written with the SOW itself'),
+    ('client_report_deliveries', 'whether emails go out: no email for a while is a matter of time; the rule about reports has it in alerts.rule_tables'),
+    ('notifications', 'whether emails go out, likewise'),
     ('brand_stops', 'written with the brand itself'),
     ('contract_stops', 'written with the contract itself'),
     ('alerts', 'the engine''s own record; a rule that asks how long an alert has been open waits for time'),
@@ -437,9 +439,10 @@ begin
     end if;
     raise exception 'the live job runs only on staging or production (app.environment is %)', v_env using errcode = '55000';
   end if;
-  perform cron.schedule('kiganto-live', '5 seconds', $j$select private.live_tick()$j$);
+  -- Each command sets its limit first, as every job here (20261228081000).
+  perform cron.schedule('kiganto-live', '5 seconds', $j$set client_min_messages = error; set statement_timeout = '15min'; select private.live_tick()$j$);
   -- 22:50 UTC = 04:20 IST.
-  perform cron.schedule('kiganto-job-history', '50 22 * * *', $j$select private.remove_old_job_runs()$j$);
+  perform cron.schedule('kiganto-job-history', '50 22 * * *', $j$set client_min_messages = error; set statement_timeout = '15min'; select private.remove_old_job_runs()$j$);
 end $$;
 comment on function private.schedule_live_jobs(boolean) is
   'P5 live: schedules the live job, every 5 seconds, and the nightly clearing of the job history (idempotent; staging and production only). postgres only.';

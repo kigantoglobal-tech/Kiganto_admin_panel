@@ -14,7 +14,7 @@ select is_empty($$ select jobname::text, command::text from cron.job
   where jobname like 'kiganto-%' and command !~ '^select private\.call_(edge_function|sync_job)\(''[^'']+''\)$'
     and command !~ '^set client_min_messages = error; set statement_timeout = ''15min''; select [^;]+$' $$,
   'a job calls one edge function, or it sets its time limit first, keeps its warnings to the log and does one thing');
-select is((select count(*)::int from cron.job where jobname like 'kiganto-%' and command like 'set %'), 20, '20 of them do their work in the database');
+select is((select count(*)::int from cron.job where jobname like 'kiganto-%' and command like 'set %'), 22, '22 of them do their work in the database');
 
 -- The commands as they stand, one after the other, as pg_cron sends them.
 do $$ begin execute (select command from cron.job where jobname = 'kiganto-contracts-end'); end $$;

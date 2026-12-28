@@ -2,7 +2,7 @@
 -- evidence; the two KPIs that left the scorecards; CPL / CPR as one KPI; the 12 new ones on a seed worked out by hand; who
 -- reads those of the Portal Admin and of an employee. Fixtures are fictional and rolled back.
 begin;
-select plan(42);
+select plan(44);
 
 update public.people set auth_user_id = id where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create temp table users (n int primary key, who text not null, id uuid not null) on commit drop;
@@ -129,6 +129,13 @@ from (values (1, 10, 14, null::int), (2, 10, 5, -1), (3, 30, 30, null), (4, 0, 2
 select is(pg_temp.got('STU-07', 'department', pg_temp.dept('studio'), '2025-03-01', '2025-03-09'), '14/20 70 complete', 'STU-07: 10 of 10 (14 were made) and 4 of 10; no social posts, nothing that was not planned');
 update public.monthly_deliverables set delivered_qty = null where id = pg_temp.i('D1');
 select is(pg_temp.got('STU-07', 'department', pg_temp.dept('studio'), '2025-03-01', '2025-03-09'), '4/10 40 incomplete', 'STU-07: a line nobody counted yet is missing, not 0');
+-- The scope of both lines was loaded from a file on 5 March: only the corrected line counts.
+update public.monthly_deliverables set delivered_qty = 0 where id = pg_temp.i('D1');
+update public.sows set imported_on = '2025-03-05' where id = pg_temp.i('S');
+select is(pg_temp.got('STU-07', 'department', pg_temp.dept('studio'), '2025-03-01', '2025-03-09'), '4/10 40 incomplete', 'STU-07: what was delivered before the scope was loaded is not known, so not 0');
+update public.sows set imported_on = '2025-03-01' where id = pg_temp.i('S');
+select is(pg_temp.got('STU-07', 'department', pg_temp.dept('studio'), '2025-03-01', '2025-03-09'), '4/20 20 complete', 'STU-07: loaded on the first day, the whole month is in the panel');
+update public.sows set imported_on = null where id = pg_temp.i('S');
 delete from public.contract_services;
 insert into public.contracts (id, brand_id, pricing_model, status, start_on, end_on)
 select pg_temp.i(c), pg_temp.i(b), 'retainer', s::public.contract_status, '2025-01-01', e::date from (values ('K1', 'B1', 'active', null), ('K2', 'B1', 'active', null), ('K3', 'B2', 'paused', null), ('K4', 'BI', 'active', null), ('K5', 'B2', 'active', '2025-02-01')) v(c, b, s, e);

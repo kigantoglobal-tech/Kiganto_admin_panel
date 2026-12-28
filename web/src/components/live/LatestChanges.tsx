@@ -73,7 +73,7 @@ function Where({ change }: { change: Change }) {
       {change.label && change.path ? (
         <Link
           href={change.path}
-          className="text-link underline-offset-4 hover:underline focus-visible:underline"
+          className="text-link underline underline-offset-4"
         >
           {change.label}
         </Link>

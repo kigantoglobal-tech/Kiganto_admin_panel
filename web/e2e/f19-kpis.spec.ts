@@ -212,6 +212,7 @@ function removeData() {
   );
 }
 
+/** The first sign-in of a person links them; a later one of the same run opens their home. */
 async function signInAndLink(
   page: Page,
   request: APIRequestContext,
@@ -224,8 +225,14 @@ async function signInAndLink(
   await page
     .getByRole("button", { name: "Sign in with a test account" })
     .click();
-  await expect(page).toHaveURL((url) => url.pathname === "/no-access");
-  link(who);
+  const linked = localSql(
+    `select auth_user_id is not null from public.people where id = :'person';`,
+    { person: who.person },
+  );
+  await expect(page).toHaveURL(
+    (url) => url.pathname === (linked === "t" ? "/" : "/no-access"),
+  );
+  if (linked !== "t") link(who);
 }
 
 async function newPage(browser: Browser) {

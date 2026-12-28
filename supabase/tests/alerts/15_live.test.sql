@@ -197,7 +197,7 @@ select throws_ok($$ select private.schedule_live_jobs() $$, '55000', null, 'not 
 select set_config('app.environment', 'staging', true) is not null as staging \gset
 select private.schedule_live_jobs();
 select results_eq($$ select jobname::text, schedule::text, command::text from cron.job where jobname in ('kiganto-live', 'kiganto-job-history') order by 1 $$,
-  $$ values ('kiganto-job-history', '50 22 * * *', 'select private.remove_old_job_runs()'), ('kiganto-live', '5 seconds', 'select private.live_tick()') $$,
+  $$ values ('kiganto-job-history', '50 22 * * *', 'set client_min_messages = error; set statement_timeout = ''15min''; select private.remove_old_job_runs()'), ('kiganto-live', '5 seconds', 'set client_min_messages = error; set statement_timeout = ''15min''; select private.live_tick()') $$,
   'staging and production: the job every 5 seconds, and its history cleared at night');
 select is_empty($$ select p.oid::regprocedure::text || ' ' || r from pg_proc p cross join unnest('{anon,authenticated,service_role}'::text[]) r
                    where (p.pronamespace = 'private'::regnamespace and p.proname ~ '^(live_|remove_old_job_runs|schedule_live)' or p.oid in ('alerts.rule_tables()'::regprocedure, 'alerts.rule_tables_by_time()'::regprocedure))

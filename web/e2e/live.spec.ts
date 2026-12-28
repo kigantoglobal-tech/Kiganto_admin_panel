@@ -162,7 +162,11 @@ function unlink(who: Person) {
      delete from auth.users where lower(email) = :'email';
      delete from public.people where id = :'person'
        and not exists (select 1 from public.audit_log where actor_id = :'person' or record_id = :'person')
-       and not exists (select 1 from public.brands where account_manager_id = :'person');`,
+       and not exists (select 1 from public.brands where account_manager_id = :'person');
+     -- A fixture the audit log keeps must not count as a second Business Head
+     -- (threads.page_owner needs exactly one).
+     update public.people set employment_status = 'exited', exit_on = current_date - 1
+     where id = :'person' and role = 'business_head';`,
     { person: who.person, email: who.email },
   );
 }
@@ -179,10 +183,17 @@ function removeData() {
   );
 }
 
-/** The job of staging and production (private.schedule_live_jobs), under a name of this file. */
+/**
+ * The job of staging and production (private.schedule_live_jobs), under a name of this file. What other files and the
+ * fixtures here changed is forgotten first: it would raise alerts on the seeded people, and they stay for the files after
+ * this one.
+ */
 function startJob() {
   localSql(
-    `select cron.schedule('e2e74-live', '5 seconds', 'select private.live_tick()');`,
+    `delete from private.live_marks;
+     update private.live_rules set marked_at = null;
+     update private.live_sent set marked_at = null;
+     select cron.schedule('e2e74-live', '5 seconds', 'select private.live_tick()');`,
     {},
   );
 }
@@ -241,7 +252,6 @@ test.describe("Q-49 live", () => {
     for (const who of PEOPLE) unlink(who);
     for (const who of PEOPLE) addFixture(who);
     addBrand();
-    startJob();
   });
   test.afterAll(() => {
     stopJob();
@@ -256,12 +266,20 @@ test.describe("Q-49 live", () => {
     test.setTimeout(240_000);
     const head = await newPage(browser);
     await signInAndLink(head, request, HEAD);
+    const am = await newPage(browser);
+    await signInAndLink(am, request, AM);
+    // The first page of each writes down that they were here: before the job.
+    await am.goto(`/brands/${BRAND.slug}`);
     await head.goto(`/brands/${BRAND.slug}`);
+    startJob();
     const watched = head.locator("section#issues");
     await expect(
       watched.getByRole("heading", { name: "No open client issues" }),
     ).toBeVisible();
-    const line = head.locator("[data-live]").filter({ visible: true });
+    // Not [data-live] alone: the bell has that one too.
+    const live = (page: Page) =>
+      page.locator("[data-live-read]").filter({ visible: true });
+    const line = live(head);
     await expect(line).toHaveAttribute("data-live", "live", {
       timeout: ON_THE_PAGE,
     });
@@ -270,9 +288,6 @@ test.describe("Q-49 live", () => {
     await mark(head);
 
     // 1. Somebody else writes down a problem of the client.
-    const am = await newPage(browser);
-    await signInAndLink(am, request, AM);
-    await am.goto(`/brands/${BRAND.slug}`);
     const section = am.locator("section#issues");
     await section.getByRole("button", { name: "Log an issue" }).click();
     const form = section.getByRole("form", { name: "Log a client issue" });
@@ -309,17 +324,15 @@ test.describe("Q-49 live", () => {
     await section.getByRole("button", { name: "Log an issue" }).click();
     const text = form.getByLabel("What the client asked or complained about");
     await text.fill("E2E74 half a sentence");
-    await expect(
-      am.locator("[data-live]").filter({ visible: true }),
-    ).toHaveAttribute("data-live", "live", { timeout: ON_THE_PAGE });
+    await expect(live(am)).toHaveAttribute("data-live", "live", {
+      timeout: ON_THE_PAGE,
+    });
     localSql(
       `insert into public.client_issues (brand_id, raised_on, summary, severity)
        values (:'brand'::uuid, now(), :'text', 'high');`,
       { brand: BRAND.id, text: SECOND },
     );
-    await expect(
-      am.locator("[data-live]").filter({ visible: true }),
-    ).toContainText("changes show when you are done", {
+    await expect(live(am)).toContainText("changes show when you are done", {
       timeout: 2 * ON_THE_PAGE,
     });
     await expect(text).toHaveValue("E2E74 half a sentence");

@@ -18,7 +18,7 @@ import type { Names, PipelineRow } from "../_lib/data";
 import type { CallOwner } from "../_lib/overview";
 import { deedOf, type LatestProposal } from "../_lib/overview-model";
 import { daysInStage, daysText, type Show, type Stage } from "../_lib/stages";
-import { OpenRow } from "./OpenRow";
+import { OpenRow } from "@/components/data/OpenRow";
 
 export interface PipelineProps {
   rows: PipelineRow[];

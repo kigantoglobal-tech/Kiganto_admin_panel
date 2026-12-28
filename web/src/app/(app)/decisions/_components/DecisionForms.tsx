@@ -7,6 +7,7 @@ import {
   useFilled,
   useFilledAction,
 } from "@/app/(app)/brands/_components/Filled";
+import { FormActions, FormGrid, FormWide } from "@/components/data/FormCard";
 import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
 import type { RegisterFormState } from "@/app/(app)/blockers/actions";
@@ -33,83 +34,83 @@ export function DecisionRaiseForm({
   );
   const v = state.values ?? {};
   const f = state.fields ?? {};
-  const area = (name: string, label: string, rows = 3) => (
+  const area = (name: string, label: string) => (
     <Field id={`decision-${name}`} label={label} error={f[name]}>
       <textarea
         id={`decision-${name}`}
         name={name}
-        rows={rows}
+        rows={2}
         defaultValue={v[name] ?? ""}
         className={INPUT}
       />
     </Field>
   );
   return (
-    <form
-      action={action}
-      className="flex max-w-xl flex-col gap-4"
-      aria-label="Raise a decision"
-    >
-      <Field id="decision-title" label="Decision needed" error={f.title}>
-        <input
-          id="decision-title"
-          name="title"
-          required
-          maxLength={200}
-          defaultValue={v.title ?? ""}
-          className={INPUT}
-        />
-      </Field>
-      {area("context", "Context (optional)")}
-      {area("options", "Options considered (optional)")}
-      {area("recommendation", "Recommendation (optional)", 2)}
-      {area("impact_if_delayed", "Impact if delayed (optional)", 2)}
-      <Field id="decision-decider" label="Decider" error={f.decider_id}>
-        <FormSelect
-          id="decision-decider"
-          name="decider_id"
-          required
-          defaultValue={v.decider_id ?? deciders[0]?.id ?? ""}
-          className={INPUT}
-        >
-          {deciders.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.label}
-            </option>
-          ))}
-        </FormSelect>
-      </Field>
-      <Field id="decision-by" label="Needed by" error={f.required_by}>
-        <input
-          id="decision-by"
-          name="required_by"
-          type="date"
-          required
-          defaultValue={v.required_by ?? ""}
-          className={INPUT}
-        />
-      </Field>
-      <Field id="decision-brand" label="Brand (optional)" error={f.brand_id}>
-        <FormSelect
-          id="decision-brand"
-          name="brand_id"
-          defaultValue={v.brand_id ?? ""}
-          className={INPUT}
-        >
-          <option value="">No brand</option>
-          {brands.map((b) => (
-            <option key={b.id} value={b.id}>
-              {b.label}
-            </option>
-          ))}
-        </FormSelect>
-      </Field>
-      <FormMessage state={state} />
-      <div>
-        <Button type="submit" disabled={pending}>
-          {pending ? "Saving" : "Raise decision"}
-        </Button>
-      </div>
+    <form action={action} aria-label="Raise a decision">
+      <FormGrid>
+        <FormWide>
+          <Field id="decision-title" label="Decision needed" error={f.title}>
+            <input
+              id="decision-title"
+              name="title"
+              required
+              maxLength={200}
+              defaultValue={v.title ?? ""}
+              className={INPUT}
+            />
+          </Field>
+        </FormWide>
+        {area("context", "Context (optional)")}
+        {area("options", "Options considered (optional)")}
+        {area("recommendation", "Recommendation (optional)")}
+        {area("impact_if_delayed", "Impact if delayed (optional)")}
+        <Field id="decision-decider" label="Decider" error={f.decider_id}>
+          <FormSelect
+            id="decision-decider"
+            name="decider_id"
+            required
+            defaultValue={v.decider_id ?? deciders[0]?.id ?? ""}
+            className={INPUT}
+          >
+            {deciders.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.label}
+              </option>
+            ))}
+          </FormSelect>
+        </Field>
+        <Field id="decision-by" label="Needed by" error={f.required_by}>
+          <input
+            id="decision-by"
+            name="required_by"
+            type="date"
+            required
+            defaultValue={v.required_by ?? ""}
+            className={INPUT}
+          />
+        </Field>
+        <Field id="decision-brand" label="Brand (optional)" error={f.brand_id}>
+          <FormSelect
+            id="decision-brand"
+            name="brand_id"
+            defaultValue={v.brand_id ?? ""}
+            className={INPUT}
+          >
+            <option value="">No brand</option>
+            {brands.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.label}
+              </option>
+            ))}
+          </FormSelect>
+        </Field>
+        <FormActions>
+          <Button type="submit" disabled={pending}>
+            {pending ? "Saving" : "Raise decision"}
+          </Button>
+          <FormMessage state={state} />
+        </FormActions>
+      </FormGrid>
     </form>
   );
 }

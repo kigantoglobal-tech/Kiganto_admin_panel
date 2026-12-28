@@ -1,5 +1,6 @@
 import type { AppRole, EnumValue } from "@/lib/enums";
 import { isTop } from "@/lib/top";
+import { tasksAccess } from "./access";
 
 /**
  * Which status moves the task page offers (docs/02 F8, docs/04 §4). UI only:
@@ -180,4 +181,29 @@ export function availableMoves(ctx: MoveContext): Move[] {
     return approverMoves(ctx);
   }
   return [];
+}
+
+/**
+ * The moves on one task for the signed-in person. The roles that file no task
+ * make only the assignee's moves on their own (D9 (a)).
+ */
+export function movesFor(
+  me: { person: { id: string }; role: AppRole },
+  task: {
+    status: TaskStatus;
+    assignee_id: string;
+    assigned_by: string;
+    reviewer_id: string | null;
+  },
+): Move[] {
+  const works = tasksAccess(me.role) === "work";
+  const isAssignee = task.assignee_id === me.person.id;
+  if (!works && !isAssignee) return [];
+  return availableMoves({
+    status: task.status,
+    isAssignee,
+    isAssigner: works && task.assigned_by === me.person.id,
+    isReviewer: works && task.reviewer_id === me.person.id,
+    role: me.role,
+  });
 }

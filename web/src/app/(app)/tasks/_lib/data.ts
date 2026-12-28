@@ -4,6 +4,17 @@ import type { Sort } from "@/lib/sort";
 import { readAll } from "@/lib/supabase/read-all";
 import { createClient } from "@/lib/supabase/server";
 import { inMenuOrder } from "@/lib/units";
+import {
+  DONE_STATUSES,
+  namePattern,
+  peopleNamed,
+  REVIEW_STATUSES,
+  searchFilter,
+  TASK_SORTS,
+  type TaskShow,
+  type TaskSort,
+  type TaskView,
+} from "./list";
 import type { TaskStatus } from "./moves";
 
 /**
@@ -12,8 +23,6 @@ import type { TaskStatus } from "./moves";
  * a task the person may not see is simply not found (G-04). Null means the
  * database could not answer (the page shows the error state).
  */
-
-export type TaskView = "mine" | "team" | "review";
 
 export interface PersonRef {
   id: string;
@@ -105,67 +114,179 @@ const LIST_COLUMNS =
 /** How many tasks a list shows (nearest due first). */
 export const LIST_LIMIT = 200;
 
-const FINISHED: readonly TaskStatus[] = ["closed", "cancelled"];
+const DONE = `(${DONE_STATUSES.join(",")})`;
 
-/** The columns a list of tasks sorts by, and the brand and person it can be narrowed to. */
-export const TASK_SORTS = {
-  key: "key",
-  title: "title",
-  status: "status",
-  due: "due_at",
-  priority: "priority",
-} as const;
-export type TaskSort = keyof typeof TASK_SORTS;
-
+/** What a list of tasks is narrowed to. */
 export interface TaskFilters {
   brand: string | null;
   person: string | null;
-  sort: Sort<TaskSort> | null;
+  /** From loadTaskSearch. */
+  search: string | null;
 }
-const NO_FILTERS: TaskFilters = { brand: null, person: null, sort: null };
+const NO_FILTERS: TaskFilters = { brand: null, person: null, search: null };
+
+/** How many brands, people or departments one search takes: their ids stand in the address of the request. */
+const NAMES_LIMIT = 60;
 
 /**
- * - mine: tasks assigned to me;
- * - team: tasks I can see that are someone else's (Team Leads and above see their scope);
- * - review: submitted or under review, someone else's (the review queue).
- * Closed and cancelled tasks are left out unless `finished` is set.
+ * What a typed text looks for: in the key and the title of a task, and in the
+ * names of its brand, assignee and department. Only names the person can read
+ * count (RLS). `cut`: more names hold the text than one search takes.
  */
+export async function loadTaskSearch(
+  text: string,
+): Promise<{ filter: string; cut: boolean } | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const [brands, people, departments] = await Promise.all([
+    supabase
+      .from("brands")
+      .select("id")
+      .ilike("name", namePattern(text))
+      .order("name")
+      .limit(NAMES_LIMIT),
+    supabase
+      .from("people")
+      .select("id")
+      .or(peopleNamed(text))
+      .order("full_name")
+      .limit(NAMES_LIMIT),
+    supabase.from("departments").select("id").ilike("name", namePattern(text)),
+  ]);
+  if (brands.error || people.error || departments.error) return null;
+  const ids = (rows: { id: string }[] | null) =>
+    (rows ?? []).map((row) => row.id);
+  return {
+    filter: searchFilter(text, {
+      brands: ids(brands.data),
+      people: ids(people.data),
+      departments: ids(departments.data),
+    }),
+    cut: [brands.data, people.data].some(
+      (rows) => (rows ?? []).length >= NAMES_LIMIT,
+    ),
+  };
+}
+
+/** The part of a query on tasks that this file narrows. */
+interface Narrowed<Q> {
+  eq(column: string, value: string): Q;
+  neq(column: string, value: string): Q;
+  in(column: string, values: readonly string[]): Q;
+  not(column: string, operator: string, value: string): Q;
+  lt(column: string, value: string): Q;
+  or(filters: string): Q;
+}
+
+/**
+ * - mine: tasks assigned to me; team: tasks I can see that are someone else's
+ *   (Team Leads and above see their scope);
+ * - open: not approved, closed or cancelled; overdue: open and due before now;
+ *   review: submitted or under review; done: the rest.
+ */
+function narrow<Q extends Narrowed<Q>>(
+  start: Q,
+  meId: string,
+  view: TaskView,
+  show: TaskShow,
+  { brand, person: assignee, search }: TaskFilters,
+  now: Date = new Date(),
+): Q {
+  let query =
+    view === "mine"
+      ? start.eq("assignee_id", meId)
+      : start.neq("assignee_id", meId);
+  if (show === "open" || show === "overdue")
+    query = query.not("status", "in", DONE);
+  if (show === "overdue") query = query.lt("due_at", now.toISOString());
+  if (show === "blocked") query = query.eq("status", "blocked");
+  if (show === "review") query = query.in("status", REVIEW_STATUSES);
+  if (show === "done") query = query.in("status", DONE_STATUSES);
+  if (brand) query = query.eq("brand_id", brand);
+  if (assignee && view === "team") query = query.eq("assignee_id", assignee);
+  return search ? query.or(search) : query;
+}
+
 export async function loadTaskList(
   view: TaskView,
-  finished: boolean,
-  { brand, person: assignee, sort }: TaskFilters = NO_FILTERS,
+  show: TaskShow,
+  filters: TaskFilters = NO_FILTERS,
+  sort: Sort<TaskSort> | null = null,
+  now?: Date,
 ): Promise<TaskListRow[] | null> {
   const me = await requireMe();
   const supabase = await createClient();
-  let query = supabase.from("tasks").select(LIST_COLUMNS);
-  if (view === "mine") query = query.eq("assignee_id", me.person.id);
-  else query = query.neq("assignee_id", me.person.id);
-  if (view === "review") {
-    query = query.in("status", ["submitted", "under_review"]);
-  } else if (!finished) {
-    query = query.not("status", "in", `(${FINISHED.join(",")})`);
-  }
-  if (brand) query = query.eq("brand_id", brand);
-  if (assignee && view !== "mine") query = query.eq("assignee_id", assignee);
-  if (sort) {
-    const { data, error } = await query
-      .order(TASK_SORTS[sort.key], { ascending: !sort.down })
-      .order("key")
-      .limit(LIST_LIMIT);
-    return error || !data
-      ? null
-      : (data as unknown as ListRowRaw[]).map(toListRow);
-  }
-  // Nearest due first. With the finished ones the list only grows at its end,
+  const query = narrow(
+    supabase.from("tasks").select(LIST_COLUMNS) as unknown as ListQuery,
+    me.person.id,
+    view,
+    show,
+    filters,
+    now,
+  );
+  // Nearest due first. With the done ones the list only grows at its end,
   // so then it is the end that is read, and turned round.
+  const fromEnd = !sort && (show === "done" || show === "all");
   const { data, error } = await query
-    .order("due_at", { ascending: !finished })
-    .order("key", { ascending: !finished })
+    .order(sort ? TASK_SORTS[sort.key] : "due_at", {
+      ascending: sort ? !sort.down : !fromEnd,
+    })
+    .order("key", { ascending: !fromEnd })
     .limit(LIST_LIMIT);
   if (error || !data) return null;
-  const rows = (data as unknown as ListRowRaw[]).map(toListRow);
-  return finished ? rows.reverse() : rows;
+  const rows = data.map(toListRow);
+  return fromEnd ? rows.reverse() : rows;
 }
+
+interface ListQuery
+  extends
+    Narrowed<ListQuery>,
+    PromiseLike<{ data: ListRowRaw[] | null; error: unknown }> {
+  order(column: string, options: { ascending: boolean }): ListQuery;
+  limit(count: number): ListQuery;
+}
+
+export type TaskTabCounts = Record<TaskShow, number>;
+
+/** How many tasks each tab holds, with the same filters. Null when one could not be counted. */
+export async function loadTaskCounts(
+  view: TaskView,
+  filters: TaskFilters = NO_FILTERS,
+  now?: Date,
+): Promise<TaskTabCounts | null> {
+  const me = await requireMe();
+  const supabase = await createClient();
+  const count = async (show: TaskShow) => {
+    const answer = await narrow(
+      supabase
+        .from("tasks")
+        .select("id", { count: "exact", head: true }) as unknown as CountQuery,
+      me.person.id,
+      view,
+      show,
+      filters,
+      now,
+    );
+    return answer.error ? null : answer.count;
+  };
+  const [open, overdue, blocked, review, done] = await Promise.all(
+    (["open", "overdue", "blocked", "review", "done"] as const).map(count),
+  );
+  if (
+    open === null ||
+    overdue === null ||
+    blocked === null ||
+    review === null ||
+    done === null
+  )
+    return null;
+  return { open, overdue, blocked, review, done, all: open + done };
+}
+
+interface CountQuery
+  extends
+    Narrowed<CountQuery>,
+    PromiseLike<{ count: number | null; error: unknown }> {}
 
 interface ListRowRaw {
   id: string;

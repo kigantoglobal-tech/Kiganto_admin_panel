@@ -1,9 +1,10 @@
-import { OctagonAlert, Plus } from "lucide-react";
+import { OctagonAlert } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
+import { Page, PageHead } from "@/components/data/Page";
 import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
 import {
@@ -20,8 +21,8 @@ import {
   loadBlockers,
 } from "@/app/(app)/tasks/_components/BlockerData";
 import {
-  BlockerHandoffNav,
   FilterLink,
+  WorkBar,
 } from "@/app/(app)/tasks/_components/BlockerHandoffNav";
 import { BlockerTable } from "@/app/(app)/tasks/_components/BlockerList";
 import { handoffsAccess } from "@/app/(app)/tasks/_lib/access";
@@ -49,6 +50,9 @@ function href(f: BlockerFilters) {
   return q ? `/blockers?${q}` : "/blockers";
 }
 
+const LEDE =
+  "What stops work, oldest first: who owns it, what happens next and by when.";
+
 /**
  * /blockers (docs/02 F8, spec blockers): the blocker register, oldest first,
  * with who owns each one, how long it has been open, and what P1-T13's
@@ -63,8 +67,8 @@ export default async function BlockersPage({
   const me = await requireMe();
   if (!handoffsAccess(me.role)) {
     return (
-      <div className="flex flex-col gap-6">
-        <h1 className="text-2xl font-semibold">Blockers</h1>
+      <Page>
+        <PageHead title="Blockers" lede={LEDE} />
         <NoAccess
           actions={
             <Link href="/" className={buttonVariants({ variant: "outline" })}>
@@ -75,7 +79,7 @@ export default async function BlockersPage({
           Blockers belong to the work in tasks and projects. The Portal Admin
           looks after integrations, imports and access instead.
         </NoAccess>
-      </div>
+      </Page>
     );
   }
   const params = await searchParams;
@@ -94,79 +98,83 @@ export default async function BlockersPage({
     : new Map();
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Blockers</h1>
-        <Link href="/blockers/new" className={buttonVariants()}>
-          <Plus aria-hidden="true" />
-          Raise blocker
-        </Link>
-      </div>
-      <BlockerHandoffNav current="/blockers" />
-      <div className="flex flex-col gap-2">
-        <nav aria-label="Blocker status" className="flex flex-wrap gap-2">
-          {STATUSES.map((s) => (
+    <Page>
+      <PageHead
+        above={<WorkBar role={me.role} current="/blockers" />}
+        title="Blockers"
+        lede={LEDE}
+        actions={
+          <Link href="/blockers/new" className={buttonVariants()}>
+            Raise blocker
+          </Link>
+        }
+      />
+      <div className="flex min-w-0 flex-col gap-4">
+        <div className="flex flex-col gap-2">
+          <nav aria-label="Blocker status" className="flex flex-wrap gap-1">
+            {STATUSES.map((s) => (
+              <FilterLink
+                key={s.id}
+                href={href({ ...filters, status: s.id })}
+                active={filters.status === s.id}
+              >
+                {s.label}
+              </FilterLink>
+            ))}
+          </nav>
+          <nav aria-label="Blocker state" className="flex flex-wrap gap-1">
+            {STATES.map((s) => (
+              <FilterLink
+                key={s.id}
+                href={href({ ...filters, state: s.id })}
+                active={filters.state === s.id}
+              >
+                {s.label}
+              </FilterLink>
+            ))}
             <FilterLink
-              key={s.id}
-              href={href({ ...filters, status: s.id })}
-              active={filters.status === s.id}
+              href={href({ ...filters, mine: !filters.mine })}
+              active={filters.mine}
             >
-              {s.label}
+              {filters.mine ? "Showing mine" : "Only mine"}
             </FilterLink>
-          ))}
-        </nav>
-        <nav aria-label="Blocker state" className="flex flex-wrap gap-2">
-          {STATES.map((s) => (
-            <FilterLink
-              key={s.id}
-              href={href({ ...filters, state: s.id })}
-              active={filters.state === s.id}
-            >
-              {s.label}
-            </FilterLink>
-          ))}
-          <FilterLink
-            href={href({ ...filters, mine: !filters.mine })}
-            active={filters.mine}
+          </nav>
+        </div>
+        {rows === null ? (
+          <ErrorState description="The blockers could not be loaded. Nothing that was saved is lost. Try again in a moment." />
+        ) : rows.length === 0 ? (
+          <EmptyState
+            title="No blockers here"
+            icon={OctagonAlert}
+            action={
+              <Link
+                href="/blockers/new"
+                className={buttonVariants({ variant: "outline" })}
+              >
+                Raise blocker
+              </Link>
+            }
           >
-            {filters.mine ? "Showing mine" : "Only mine"}
-          </FilterLink>
-        </nav>
+            Blockers on the tasks and projects you can see show here, oldest
+            first, with their owner and next step.
+          </EmptyState>
+        ) : (
+          <>
+            {rows.length >= BLOCKER_LIMIT ? (
+              <p className="text-muted-foreground text-sm" role="status">
+                Showing the first {BLOCKER_LIMIT} blockers. Narrow the filters
+                to see the rest.
+              </p>
+            ) : null}
+            <BlockerTable
+              rows={rows}
+              alerts={alerts}
+              today={today}
+              caption="Blockers"
+            />
+          </>
+        )}
       </div>
-      {rows === null ? (
-        <ErrorState description="The blockers could not be loaded. Nothing that was saved is lost. Try again in a moment." />
-      ) : rows.length === 0 ? (
-        <EmptyState
-          title="No blockers here"
-          icon={OctagonAlert}
-          action={
-            <Link
-              href="/blockers/new"
-              className={buttonVariants({ variant: "outline" })}
-            >
-              Raise blocker
-            </Link>
-          }
-        >
-          Blockers on the tasks and projects you can see show here, oldest
-          first, with their owner and next step.
-        </EmptyState>
-      ) : (
-        <>
-          {rows.length >= BLOCKER_LIMIT ? (
-            <p className="text-muted-foreground text-sm" role="status">
-              Showing the first {BLOCKER_LIMIT} blockers. Narrow the filters to
-              see the rest.
-            </p>
-          ) : null}
-          <BlockerTable
-            rows={rows}
-            alerts={alerts}
-            today={today}
-            caption="Blockers"
-          />
-        </>
-      )}
-    </div>
+    </Page>
   );
 }

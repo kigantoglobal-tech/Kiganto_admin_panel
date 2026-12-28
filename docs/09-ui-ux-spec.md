@@ -165,7 +165,7 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/brands/[slug]` | Brand page with tabs `overview, work, content, ads, seo, influencers, studio, competitors, budget, reports, billing, links, history` | scoped |
 | `/sales` | Pipeline board and table; stage filters; days in stage | sales roles, AM |
 | `/sales/[code]` | Opportunity: stages, calls (C1/C2 forms), growth plan, proposals, pro forma, payment, **SOW** (`#sow` anchor kept from the prototype), onboarding | sales roles, AM |
-| `/tasks` | My tasks, team tasks (TL), review queue; board and table; `?brand=`, `?person=` (assignee), `?sort=` a column, `-` before it for the other way; `?tab=templates` recurring work: the department reads, its Team Lead and the Business Head add (`&open=new`), change (`&open=<id>`), switch off and on | all |
+| `/tasks` | My tasks or team tasks (`?view=`; it opens on the team's, for an employee on their own), tabs Open, Overdue, Blocked, In review, Done, All with counts (`?show=`), search (`?q=`: task, ID, brand, person, department); a click opens the row in its place (`?open=<key>`: facts, blocker, brand links, status buttons, last 5 changes); New task as a card above the list (`?new=1`); board and table; `?brand=`, `?person=` (owner), `?sort=` a column, `-` before it for the other way. The old `?view=review` and `?finished=1` still work; `?tab=templates` recurring work: the department reads, its Team Lead and the Business Head add (`&open=new`), change (`&open=<id>`), switch off and on | all |
 | `/tasks/[key]` | Task detail, with **Edit the task** for the people who may assign it | scoped |
 | `/tasks/new` | New task; `?decision=<id>` a follow-up task of a decision | who files tasks (04 §3) |
 | `/handoffs`, `/blockers` | Work between departments, and what stops work; both under Workspace, More in the menu and linked from `/tasks` | the roles of "Tasks and projects" (04 §3) |
@@ -188,7 +188,7 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/people`, `/people/[id]` | Directory; profile; HR tabs; **Reviews** tab (what I have to write, my own, how far everyone is; one review opens on the person's profile with `?tab=reviews&review=<id>`); **Joiners** tab and the New joiner side panel (`?joiner=<id>`, §8) | all; HR |
 | `/people/holidays` | Holidays by year (`?year=`) and what a holiday changes; HR, BH and Founder add, change and remove, a passed one for 7 days after adding it | all; HR, BH, Founder |
 | `/hiring` | Requisitions, candidates | Talent, TL, HR |
-| `/decisions` | Decision register | TL and above |
+| `/decisions` | **Reviews and decisions**: tasks waiting for review (for who files tasks; rows open in place), the decision register (`?status=`, `?who=`) with the reasons under each title, **Mark decided** in the row for who it is asked of (`?decide=<id>`), and the form for who raises them | TL and above |
 | `/handover`, `/handover?person=` | People whose work can be handed over; everything one person holds, bulk reassignment with a check (F24) | whoever manages people, HR, Founder, BH |
 | `/settings` | My notifications, quiet hours, push, keyboard shortcuts on or off | all |
 | `/settings/profile`, `/settings/calendar`, `/settings/access` | To read, for Get started: what the panel has about me and who changes it; whether Google Calendar is connected (the company does that once); my role, units, departments and grants | all |

@@ -235,9 +235,7 @@ async function move(page: Page, label: string) {
 
 async function expectStatus(page: Page, label: string) {
   await expect(
-    page
-      .getByRole("heading", { level: 1 })
-      .locator("xpath=following-sibling::*[1]"),
+    page.locator("[data-task-status]").filter({ visible: true }),
   ).toHaveText(label);
 }
 
@@ -269,8 +267,36 @@ test.describe("F8 tasks", () => {
     await signInAndLink(lead, request, LEAD);
     await signInAndLink(worker, request, WORKER);
 
+    // 0. Above the list: the common fields, and the new task is open in the list (P:1442, P:1235).
+    await lead.getByRole("link", { name: "New task" }).click();
+    const card = lead.getByRole("region", { name: "New task" });
+    await card.getByLabel("Title (required)").fill(`${TITLE} (own)`);
+    await expect(card.getByLabel("Expected outcome")).toBeHidden();
+    await card.getByRole("button", { name: "More fields" }).click();
+    await card.getByLabel("Expected outcome").fill("The list of posts.");
+    await expectNoAxeViolations(lead, "/tasks?new=1");
+    await card.getByRole("button", { name: "Create task" }).click();
+    await expect(lead).toHaveURL(/\/tasks\?view=mine&open=KG-\d+$/);
+    const opened = lead.locator("[data-task-opened]").filter({ visible: true });
+    await expect(opened).toContainText("The list of posts.");
+    await expect(opened).toContainText("Filed and assigned");
+    await opened.getByRole("button", { name: "Start work" }).click();
+    await expect(opened).toContainText("Status: Assigned to In progress");
+    await expectNoAxeViolations(lead, "/tasks with an open row");
+    // The search finds it by its title, and a word that is nowhere finds nothing.
+    const search = lead.getByRole("searchbox", {
+      name: "Search task, brand or person",
+    });
+    await search.fill("caption set (own)");
+    await expect(lead).toHaveURL(/q=caption/);
+    await expect(
+      lead.getByRole("link", { name: `${TITLE} (own)` }),
+    ).toBeVisible();
+    await search.fill("E2E14 no such thing");
+    await expect(lead.getByText("No tasks match these filters")).toBeVisible();
+
     // 1. The Team Lead assigns a task (docs/02 F8); the database gives the key.
-    await lead.getByRole("link", { name: "New task" }).first().click();
+    await lead.goto("/tasks/new");
     await expect(
       lead.getByRole("heading", { level: 1, name: "New task" }),
     ).toBeVisible();

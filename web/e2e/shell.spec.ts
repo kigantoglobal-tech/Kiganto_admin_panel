@@ -638,7 +638,7 @@ test.describe("the app shell", () => {
       );
       await expect(
         page
-          .getByRole("columnheader", { name: "Due (IST)" })
+          .getByRole("columnheader", { name: "Due" })
           .filter({ visible: true }),
       ).toHaveAttribute("aria-sort", "descending");
 

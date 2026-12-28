@@ -43,7 +43,6 @@ describe("what cannot shrink by itself", () => {
 describe.each([
   "tasks/[key]/page.tsx",
   "tasks/_components/TaskList.tsx",
-  "tasks/_components/NewTaskForm.tsx",
   "projects/[code]/page.tsx",
   "decisions/[id]/page.tsx",
   "billing/[id]/page.tsx",

@@ -12464,6 +12464,7 @@ export type Database = {
         Args: { p_path: string; p_thread_id: string }
         Returns: boolean
       }
+      can_check_task: { Args: { p_task_id: string }; Returns: boolean }
       can_correct_deliverable: {
         Args: { p_brand_id: string; p_month: string; p_sow_item_id: string }
         Returns: boolean
@@ -13299,6 +13300,10 @@ export type Database = {
         Returns: undefined
       }
       email_not_delivered: { Args: { p_updates: Json }; Returns: number }
+      end_ad_request: {
+        Args: { p_handoff_id: string; p_reason: string }
+        Returns: undefined
+      }
       end_delegation: { Args: { p_delegation_id: string }; Returns: undefined }
       end_loaded_sow: {
         Args: {
@@ -13336,6 +13341,7 @@ export type Database = {
         Args: { p_from: string; p_requested_by: string; p_to: string }
         Returns: string
       }
+      handoffs_to_move: { Args: { p_ids: string[] }; Returns: string[] }
       handover_items: {
         Args: { p_person_id: string }
         Returns: {
@@ -13702,6 +13708,16 @@ export type Database = {
           p_response: Database["public"]["Enums"]["rsvp"]
         }
         Returns: undefined
+      }
+      meetings_busy: {
+        Args: { p_asks: Json }
+        Returns: {
+          busy_from: string
+          busy_to: string
+          meeting_id: string
+          person_id: string
+          title: string
+        }[]
       }
       menu_counts: {
         Args: Record<PropertyKey, never>

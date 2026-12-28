@@ -32,6 +32,8 @@ export interface TileWords {
 
 const DUE_WORK =
   "Not approved, closed or cancelled, with a due time that has passed.";
+const IN_SCOPE =
+  "Tasks of your departments, and those you have, gave or review. For the Founder and the Business Head: every task.";
 const IN_REVIEW = "Submitted or under review: nobody has decided yet.";
 const SEVERITY_KEYS = {
   critical: ["Critical", "critical"],
@@ -629,6 +631,99 @@ export const TILES = {
       no_department: ["No department", "attention"],
     },
   },
+
+  // The figures at the top of a home (P5 L3, 20261228030000_50_home_figures).
+  "my-blocked": {
+    title: "My blocked tasks",
+    counts: "Tasks assigned to you that are blocked.",
+    at: "Due",
+    who: "Needed from",
+  },
+  "my-review": {
+    title: "Waiting for my review",
+    counts:
+      "Submitted work you can approve now: it names you, someone you cover for, or nobody.",
+    at: "Submitted",
+    who: "By",
+  },
+  "scope-open": {
+    title: "Open tasks in scope",
+    counts: `${IN_SCOPE} Not approved, closed or cancelled.`,
+    at: "Due",
+    who: "With",
+  },
+  "scope-overdue": {
+    title: "Overdue tasks in scope",
+    counts: `${IN_SCOPE} ${DUE_WORK}`,
+    at: "Was due",
+    who: "With",
+  },
+  "scope-blocked": {
+    title: "Blocked tasks in scope",
+    counts: `${IN_SCOPE} Only blocked ones.`,
+    at: "Due",
+    who: "With",
+  },
+  "scope-brands": {
+    title: "Brands in scope",
+    counts: "Brands you can open that have not left.",
+    who: "Account Manager",
+  },
+  "scope-alerts": {
+    title: "Open alerts in scope",
+    counts:
+      "Alerts you can open, not only your own, that are open, acknowledged or snoozed.",
+    at: "Raised",
+    who: "Owner",
+    keys: SEVERITY_KEYS,
+  },
+  "decisions-open": {
+    title: "Open decisions",
+    counts: "Decisions you raised or can decide that are still open.",
+    at: "Needed by",
+    who: "Raised by",
+    keys: {
+      late: ["Past the needed-by date", "critical"],
+      open: ["Not past it"],
+    },
+  },
+  "brands-active": {
+    title: "Active client brands",
+    counts:
+      "Client brands that are active or on notice, each counted once, whatever number of branches works for it.",
+    who: "Account Manager",
+  },
+  "spend-today": {
+    title: "Ad spend today",
+    counts:
+      "What the ad accounts spent today, by their last reading. An account that was not read for 3 hours, is not connected or does not run in rupees is not in the sum and says so.",
+    at: "Read",
+    who: "Owner",
+    amount: "inr",
+    missing: "Not in the sum",
+    keys: {
+      read: ["Read in the last 3 hours"],
+      not_read: ["Not read in the last 3 hours", "attention"],
+      not_connected: ["Not connected", "critical"],
+      other_currency: ["Not in rupees", "attention"],
+    },
+  },
+  "unit-people": {
+    title: "People by branch",
+    counts:
+      "People who work here, by the branch of their department. Management, Shared functions and people without a department are outside the branches.",
+    who: "Manager",
+  },
+  "people-mapped": {
+    title: "People and their sign-in",
+    counts:
+      "People who work here, by whether an account that can sign in belongs to them.",
+    at: "Joined",
+    keys: {
+      mapped: ["With a sign-in"],
+      not_mapped: ["Without a sign-in yet", "attention"],
+    },
+  },
 } as const satisfies Readonly<Record<string, TileWords>>;
 
 export type TileId = keyof typeof TILES;
@@ -1030,4 +1125,76 @@ export const ROLE_SECTIONS: Readonly<Record<AppRole, readonly SectionId[]>> = {
   talent: ["hiring", "approvals-some"],
   finance: ["billing", "approvals-some"],
   portal_admin: ["people-setup"],
+};
+
+// ------------------------------------------------------------------ figures
+
+export interface Figure {
+  /** Its words on the strip; the list behind it has its own (TILES). */
+  label: string;
+  tile: TileId;
+  /** Only this part of the tile. */
+  key?: string;
+  /** The sum in paise instead of how many. */
+  money?: boolean;
+  /** Red when it is above 0. */
+  hot?: boolean;
+}
+
+const COMPANY_FIGURES: readonly Figure[] = [
+  { label: "Active brands", tile: "brands-active" },
+  { label: "Monthly billing", tile: "unit-revenue", money: true },
+  { label: "Ad spend today", tile: "spend-today", money: true },
+  { label: "Overdue", tile: "unit-overdue", hot: true },
+  { label: "Blocked", tile: "scope-blocked", hot: true },
+  { label: "Alerts", tile: "scope-alerts", hot: true },
+  { label: "Decisions open", tile: "decisions-open" },
+];
+const LEAD_FIGURES: readonly Figure[] = [
+  { label: "Open tasks in scope", tile: "scope-open" },
+  { label: "Brands in scope", tile: "scope-brands" },
+  { label: "Overdue", tile: "scope-overdue", hot: true },
+  { label: "Blocked", tile: "scope-blocked", hot: true },
+  { label: "Alerts", tile: "scope-alerts", hot: true },
+  { label: "Waiting for my review", tile: "my-review" },
+];
+const own = (brands?: string, reviews = false): readonly Figure[] => [
+  { label: "My open tasks", tile: "my-open" },
+  ...(brands ? [{ label: brands, tile: "scope-brands" } as const] : []),
+  { label: "Overdue", tile: "my-overdue", hot: true },
+  { label: "Blocked", tile: "my-blocked", hot: true },
+  { label: "Alerts", tile: "scope-alerts", hot: true },
+  ...(reviews
+    ? [{ label: "Waiting for my review", tile: "my-review" } as const]
+    : []),
+];
+
+/**
+ * The strip at the top of each home (P5 L3), in the order of the prototype.
+ * "Waiting for my review" is left out for roles that can approve no task
+ * (sales, HR, Talent, Finance): the database has no such number for them.
+ */
+export const ROLE_FIGURES: Readonly<Record<AppRole, readonly Figure[]>> = {
+  founder: COMPANY_FIGURES,
+  business_head: COMPANY_FIGURES,
+  digital_marketing_head: LEAD_FIGURES,
+  operations_head: LEAD_FIGURES,
+  team_lead: LEAD_FIGURES,
+  sales_head: own("Brands in scope"),
+  sales_ops: own("Brands in scope"),
+  sales_exec: own(),
+  account_manager: own("My brands", true),
+  employee: own("My brands", true),
+  hr: own(),
+  talent: own(),
+  finance: own(),
+  portal_admin: [
+    { label: "Mapped employees", tile: "people-mapped", key: "mapped" },
+    {
+      label: "Never signed in",
+      tile: "people-setup",
+      key: "not_signed_in",
+      hot: true,
+    },
+  ],
 };

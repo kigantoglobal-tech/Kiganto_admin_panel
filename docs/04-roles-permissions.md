@@ -42,6 +42,19 @@ What each number counts is in `private.home_facts`, and which role has it in `pr
 | Finance | Invoices to send, unpaid, payments received |
 | Portal Admin | Integration health, sync runs, imports, people who never signed in or have no department (a user without a role cannot exist: `people.role` is required) |
 
+**The figures and blocks of the prototype** (P5 L3, 2026-12-28; `20261228030000_50_home_figures`, `20261228031000_50_home_blocks`). No right is widened: they read as the person (RLS), and a part the role does not read is left out, not shown as 0.
+
+| Block | Who | What it reads |
+|---|---|---|
+| Figures strip (`ROLE_FIGURES` in `components/home/tiles.ts`) | everybody, own set per role | Tiles of `private.home_tiles()`; each opens its list |
+| Tasks "in scope" | Founder, Business Head: all. Digital Marketing Head, Operations Head, Team Lead: of their departments, and those they have, gave or review | `private.home_scope_tasks()`. Narrower than what a Team Lead can open (work of other departments for a brand of theirs) |
+| Waiting for my review | roles that can approve a task | `private.home_task_reviews()`, the rule of `can_write_task`. Sales, HR, Talent and Finance approve no task and have no such number |
+| Ad spend today, monthly fees by branch and by month, pitch next | Founder, Business Head | Nobody else is answered, also when they read a part of it on another page |
+| Brand card (`home_brands_cards`) | whoever can open the brand | Never a fee. Ads only for who reads the brand's ad accounts, posts only for who reads its content: Sales Ops have neither |
+| Alerts | everybody | Every open alert they can open, not only their own |
+| Departments (`departments_overview`, `department_team`; page `/departments`) | Founder, Business Head: all but Management. Digital Marketing Head, Operations Head, Team Lead: their own. Nobody else | Counts of tasks they can open. The daily update of a person only for whoever reads that person's updates: the Operations Head does not see those of Agency people who report to somebody else ("not shown") |
+| Mapped employees | Portal Admin | Only whether a person has a sign-in, never the account |
+
 ## 3. Module access matrix
 
 R = read, W = write, O = own records only, S = scoped (own brands, own department, the units they oversee), — = none. Column fees, contact details and `pii` columns have their own column-level rules in §6.

@@ -54,6 +54,17 @@ insert into pg_what (name, q) values
   ('home my update, own row', $q$select u.* from public.daily_updates_public u where u.person_id = {me} and u.work_date = current_date - 1$q$),
   ('home my alerts', $q$select t.id, t.rule_code, t.severity, t.state, t.title, t.detail, t.link_path, t.link_query, t.first_seen_at from public.alerts t
      where t.owner_id = {me} and t.state in ('open', 'acknowledged', 'snoozed') order by t.first_seen_at limit 500$q$),
+  -- the blocks of the home, and /departments (P5 L3)
+  ('home block alerts', $q$select public.home_alerts() as a$q$),
+  ('home block work', $q$select public.home_work() as a$q$),
+  ('home block meetings', $q$select public.home_meetings() as a$q$),
+  ('home block decisions', $q$select public.home_decisions() as a$q$),
+  ('home block brand cards', $q$select public.home_brands_cards() as a$q$),
+  ('home block all brand cards', $q$select public.home_brands_cards(200) as a$q$),
+  ('home block fee months', $q$select t.* from public.home_fee_months() t$q$),
+  ('home block cross-sell', $q$select public.home_cross_sell() as a$q$),
+  ('home block departments', $q$select t.* from public.departments_overview() t$q$),
+  ('home block team', $q$select t.* from public.department_team((select d.id from public.departments d where d.code = 'social_media')) t$q$),
   -- updates
   ('updates board 7 days', $q$select b.* from public.daily_update_board(current_date - 6, current_date) b$q$),
   ('updates weekly', $q$select b.* from public.weekly_summary_board(4) b$q$),
@@ -148,6 +159,13 @@ insert into pg_what (name, q) values
 insert into pg_what (name, q)
 select 'home tile ' || x.tile, format('select public.home_section(array[%L], %L, null, 5) as a where %L = any (%L::text[])', x.tile, x.tile, '{role}', array_agg(x.role))
 from (select t.tile, unnest(t.roles) as role from private.home_tiles() t) x group by x.tile order by x.tile;
+-- the strip of figures in one call, as components/home/tiles.ts ROLE_FIGURES asks for it
+insert into pg_what (name, q)
+select 'home tile figures ' || x.what, format('select public.home_section(%L) as a where %L = any (%L::text[])', x.tiles, '{role}', x.roles)
+from (values ('company', '{brands-active,unit-revenue,spend-today,unit-overdue,scope-blocked,scope-alerts,decisions-open}', '{founder,business_head}'),
+             ('lead', '{scope-open,scope-brands,scope-overdue,scope-blocked,scope-alerts,my-review}', '{digital_marketing_head,operations_head,team_lead}'),
+             ('own', '{my-open,scope-brands,my-overdue,my-blocked,scope-alerts,my-review}', '{sales_head,sales_ops,sales_exec,account_manager,employee,hr,talent,finance}'),
+             ('admin', '{people-mapped,people-setup}', '{portal_admin}')) x(what, tiles, roles);
 
 -- What a page has in hand before it asks: keys and ids. Read as the owner, handed over as plain rows.
 create temp table vol_brand_thread on commit drop as

@@ -355,10 +355,23 @@ insert into checks values
 ('candidates', $q$select c.stage::text, count(*) from public.candidates c where c.stage not in ('joined', 'rejected', 'withdrawn') and c.requisition_id in (select id from public.requisitions where status in ('approved', 'open', 'on_hold')) group by 1$q$),
 ('interviews', $q$select case when i.meeting_id is null then 'to_book' else 'booked' end, count(*) from public.interviews i left join public.meetings m on m.id = i.meeting_id where i.cancelled_at is null and (m.id is null or (m.status <> 'cancelled' and m.ends_at > now() and m.starts_at < now() + interval '6 days')) group by 1$q$),
 ('people-setup', $q$select k, n from (select 'not_signed_in' k, count(*) n from public.people where first_sign_in_at is null and employment_status <> 'exited' and joined_on <= (now() at time zone 'Asia/Kolkata')::date
-   union all select 'no_department', count(*) from public.people where department_id is null and role in ('employee', 'team_lead') and employment_status <> 'exited') x where n > 0$q$);
+   union all select 'no_department', count(*) from public.people where department_id is null and role in ('employee', 'team_lead') and employment_status <> 'exited') x where n > 0$q$),
+-- The figures (P5 L3, 20261228030000).
+('my-blocked', $q$select null, count(*) from public.tasks where assignee_id = me and status = 'blocked'$q$),
+('scope-open', $q$select null, count(*) from public.tasks where status = any ('{draft,assigned,acknowledged,in_progress,blocked,submitted,under_review,changes_requested}') and (public.my_role() in ('founder', 'business_head') or department_id in (select d.id from public.departments d join public.business_units u on u.id = d.unit_id where case public.my_role() when 'team_lead' then d.lead_person_id = me when 'digital_marketing_head' then u.code = 'agency' else u.code in ('agency', 'studio', 'ai_studio', 'tech') end) or me in (assignee_id, reviewer_id, assigned_by))$q$),
+('scope-overdue', $q$select null, count(*) from public.tasks where now() > due_at and status = any ('{draft,assigned,acknowledged,in_progress,blocked,submitted,under_review,changes_requested}') and (public.my_role() in ('founder', 'business_head') or department_id in (select d.id from public.departments d join public.business_units u on u.id = d.unit_id where case public.my_role() when 'team_lead' then d.lead_person_id = me when 'digital_marketing_head' then u.code = 'agency' else u.code in ('agency', 'studio', 'ai_studio', 'tech') end) or me in (assignee_id, reviewer_id, assigned_by))$q$),
+('scope-blocked', $q$select null, count(*) from public.tasks where status = 'blocked' and (public.my_role() in ('founder', 'business_head') or department_id in (select d.id from public.departments d join public.business_units u on u.id = d.unit_id where case public.my_role() when 'team_lead' then d.lead_person_id = me when 'digital_marketing_head' then u.code = 'agency' else u.code in ('agency', 'studio', 'ai_studio', 'tech') end) or me in (assignee_id, reviewer_id, assigned_by))$q$),
+('scope-brands', $q$select null, count(*) from public.brands where status = any ('{onboarding,active,paused,notice}')$q$),
+('scope-alerts', $q$select severity::text, count(*) from public.alerts where resolved_at is null and state not in ('resolved', 'auto_resolved') group by 1$q$),
+('decisions-open', $q$select case when required_by >= (now() at time zone 'Asia/Kolkata')::date then 'open' else 'late' end, count(*) from public.decisions where status = 'open' group by 1$q$),
+('brands-active', $q$select null, count(*) from public.brands where kind = 'client' and status in ('active', 'notice')$q$),
+('spend-today', $q$select case when a.connection_status <> 'connected' then 'not_connected' when a.last_synced_at < now() - interval '3 hours' or i.s is null then 'not_read' else 'read' end, count(*)
+   from public.ad_accounts a left join lateral (select max(spend_today) s from public.ad_spend_intraday where ad_account_id = a.id and (captured_at at time zone 'Asia/Kolkata')::date = (now() at time zone 'Asia/Kolkata')::date) i on true where a.archived_at is null group by 1$q$),
+('unit-people', $q$select coalesce((select u.code from public.departments d join public.business_units u on u.id = d.unit_id where d.id = p.department_id and u.code not in ('management', 'shared')), 'other'), count(*) from public.people p where employment_status <> 'exited' group by 1$q$),
+('people-mapped', $q$select case when id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$' then 'mapped' else 'not_mapped' end, count(*) from public.people where employment_status <> 'exited' group by 1$q$);
 grant select on checks to authenticated;
 select is((select string_agg(t.tile, ' ' order by t.tile) from private.home_tiles() t left join checks c on c.tile = t.tile where c.tile is null),
-  'appraisals approvals reports-due', 'every tile has an independent count here but these three, which are checked on their own below');
+  'appraisals approvals my-review reports-due', 'every tile has an independent count here but these four, which are checked on their own below (my-review in 06_home_blocks)');
 
 -- What the page gets for a tile, as "key=n key=n", or "=n" for a tile without keys.
 create function pg_temp.shown(p uuid, t text) returns text language sql as $$
@@ -450,7 +463,7 @@ select is((select string_agg(x.tile || ':' || pg_temp.has(x.tile), ' | ' order b
 select is(pg_temp.val(pg_temp.x(3), $$ select (public.home_section('{my-open,my-alerts}') ->> 'tiles') || coalesce(public.home_records('my-open')::text, ' none') $$), '{} none', 'someone who is not signed in to the panel gets nothing');
 select is((select string_agg(p.oid::regprocedure::text, ', ') from pg_proc p where p.proname ~ '^(home_|brands_delivery)' and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('service_role', p.oid, 'execute')) and p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)), null,
   'anon and the service role run none of these functions');
-select is((select string_agg(p.proname, ' ' order by p.proname) from pg_proc p where p.proname ~ '^(home_|brands_delivery)' and p.prosecdef and p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)), 'home_blockers home_brand_units home_brands home_deliverables home_department_alerts home_record_card home_top_alerts home_top_fees home_waiting',
+select is((select string_agg(p.proname, ' ' order by p.proname) from pg_proc p where p.proname ~ '^(home_|brands_delivery)' and p.prosecdef and p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)), 'home_blockers home_brand_services home_brand_units home_brands home_deliverables home_department_alerts home_fees_on home_open_alerts home_people_mapped home_record_card home_task_reviews home_top_alerts home_top_fees home_waiting',
   'only these helpers run with the owner''s rights; every count is the caller''s own reading (RLS)');
 select is(pg_temp.values_of($$ select md5(coalesce(string_agg(x::text, ',' order by x), '')) from private.home_brands() x $$), pg_temp.values_of($$ select md5(coalesce(string_agg(id::text, ',' order by id), '')) from public.brands $$),
   'home_brands is exactly the brands each of the 14 roles can read');
@@ -494,7 +507,7 @@ select is(pg_temp.sum_of('dmh', 'ad-spend', 'not_read') || ' | ' || pg_temp.sum_
   'an account not read for 3 hours is missing, whatever its last number was; near the cap is not over it');
 select is((select string_agg(distinct t.tile, ' ' order by t.tile) from private.home_tiles() t join users u on u.role = any (t.roles)
            where pg_temp.val(u.id, format('select public.home_section(array[%1$L]) -> ''tiles'' -> %1$L ->> ''amount''', t.tile)) is not null),
-  'ad-spend capacity changes invoices-unpaid payments-month pipeline unit-pipeline unit-revenue', 'no other tile carries an amount');
+  'ad-spend capacity changes invoices-unpaid payments-month pipeline spend-today unit-pipeline unit-revenue', 'no other tile carries an amount');
 
 -- =====================================================================================================
 -- 5. Modules without data yet

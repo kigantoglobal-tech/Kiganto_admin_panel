@@ -36,7 +36,9 @@ export async function loadSheets(): Promise<SheetsData> {
     await Promise.all([
       db
         .from("sheet_files")
-        .select("id, file_id, title, status, error, fails, last_ok_at, prepare")
+        .select(
+          "id, file_id, title, status, error, fails, last_ok_at, prepare, share_note, share_warning",
+        )
         .neq("status", "off")
         .order("created_at"),
       db
@@ -47,7 +49,7 @@ export async function loadSheets(): Promise<SheetsData> {
         .order("gid"),
       db
         .from("sheet_rows")
-        .select("tab_id, row_no, status, message")
+        .select("id, tab_id, row_no, status, message, same_as")
         .neq("status", "saved")
         .order("row_no")
         .limit(500),

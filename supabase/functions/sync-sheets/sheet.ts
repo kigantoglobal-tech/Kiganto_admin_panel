@@ -3,12 +3,15 @@
 // The person's own columns stay where they are, in any order. Two columns of ours stand at the right end:
 //   panel_state   what became of the row: "Saved 28 Dec, 3:42 pm", or what is wrong
 //   panel_id      a hidden id that keeps a row and its record together when rows are sorted, moved or inserted
+// Neither is protected: Google may refuse ordinary editors to sort or delete rows across a protected column, and a lost id does
+// no harm (the row is found again by what it says). The headings get a note each, from spec/sheet_words.py: what to write,
+// needed or not, an example; the colour of a heading says whether its cells are needed.
 
 import type { Cell, Grid, Requests } from "./google.ts";
+import { HELP } from "./help.gen.ts";
 
 export const STATE = "panel_state";
 export const ID = "panel_id";
-const PROTECT_OURS = "Kiganto OS: written by the panel";
 const PROTECT_HEAD = "Kiganto OS: the panel finds the columns by these words";
 
 export interface LayoutColumn {
@@ -83,16 +86,17 @@ export function putColumn(gid: number, column: number, texts: ReadonlyMap<number
   return out;
 }
 
-function lists(gid: number, heads: readonly string[], layout: readonly LayoutColumn[]): Requests {
-  return layout.flatMap((c) => {
-    const at = heads.indexOf(c.header);
-    if (at < 0 || !c.choices?.length || c.choices.length > 200) return [];
+/** The lists to choose from, by heading. */
+export function listRequests(gid: number, heads: readonly string[], lists: Readonly<Record<string, string[]>>): Requests {
+  return Object.entries(lists).flatMap(([header, choices]) => {
+    const at = heads.indexOf(header);
+    if (at < 0 || choices.length === 0 || choices.length > 200) return [];
     return [{
       setDataValidation: {
         range: { sheetId: gid, startRowIndex: 1, startColumnIndex: at, endColumnIndex: at + 1 },
         // strict false: "Team Lead" for team_lead is fine; the panel says what is not.
         rule: {
-          condition: { type: "ONE_OF_LIST", values: c.choices.map((x) => ({ userEnteredValue: x })) },
+          condition: { type: "ONE_OF_LIST", values: choices.map((x) => ({ userEnteredValue: x })) },
           showCustomUi: true,
           strict: false,
         },
@@ -101,9 +105,31 @@ function lists(gid: number, heads: readonly string[], layout: readonly LayoutCol
   });
 }
 
-/** Our two columns, protected; the id hidden. */
-function ours(gid: number, state: number, id: number, address: string, known: readonly string[]): Requests {
-  const column = (at: number) => ({ sheetId: gid, startColumnIndex: at, endColumnIndex: at + 1 });
+/** The same colours as in templates/sheets/*.xlsx (spec/xlsx.py). */
+const COLOURS = {
+  needed: { red: 1, green: 217 / 255, blue: 102 / 255 },
+  optional: { red: 217 / 255, green: 226 / 255, blue: 243 / 255 },
+  panel: { red: 217 / 255, green: 217 / 255, blue: 217 / 255 },
+} as const;
+
+/** A note and a colour on every heading we know. The heading itself, and columns that are not ours, stay as they are. */
+export function noteRequests(gid: number, heads: readonly string[], kind: string): Requests {
+  const help = HELP[kind] ?? {};
+  return heads.flatMap((header, at) => {
+    const words = Object.hasOwn(help, header) && heads.indexOf(header) === at ? help[header] : undefined;
+    if (!words) return [];
+    return [{
+      updateCells: {
+        range: { sheetId: gid, startRowIndex: 0, endRowIndex: 1, startColumnIndex: at, endColumnIndex: at + 1 },
+        rows: [{ values: [{ note: words.note, userEnteredFormat: { backgroundColorStyle: { rgbColor: COLOURS[words.need] } } }] }],
+        fields: "note,userEnteredFormat.backgroundColorStyle",
+      },
+    }];
+  });
+}
+
+/** Our two columns; the id hidden. */
+function ours(gid: number, state: number, id: number, known: readonly string[]): Requests {
   const out: Requests = [
     put(gid, 0, state, { v: STATE, t: "text" }),
     put(gid, 0, id, { v: ID, t: "text" }),
@@ -122,11 +148,6 @@ function ours(gid: number, state: number, id: number, address: string, known: re
       },
     },
   ];
-  if (!known.includes(PROTECT_OURS)) {
-    for (const at of [state, id]) {
-      out.push({ addProtectedRange: { protectedRange: { range: column(at), description: PROTECT_OURS, editors: { users: [address] } } } });
-    }
-  }
   if (!known.includes(PROTECT_HEAD)) {
     // A warning only: people may add columns of their own.
     out.push({
@@ -142,8 +163,7 @@ function ours(gid: number, state: number, id: number, address: string, known: re
 export function layOut(
   tab: { gid: number; columns: number; protections: readonly string[] },
   grid: Grid,
-  layout: readonly LayoutColumn[] | null,
-  address: string,
+  kind: string,
 ): { state: number; id: number; requests: Requests } {
   const heads = (grid[0] ?? []).map(heading);
   let state = heads.indexOf(STATE);
@@ -154,7 +174,7 @@ export function layOut(
   if (id < 0) id = next++;
   const need = Math.max(state, id) + 1;
   const requests: Requests = need > tab.columns ? [{ appendDimension: { sheetId: tab.gid, dimension: "COLUMNS", length: need - tab.columns } }] : [];
-  requests.push(...ours(tab.gid, state, id, address, tab.protections), ...lists(tab.gid, heads, layout ?? []));
+  requests.push(...ours(tab.gid, state, id, tab.protections), ...noteRequests(tab.gid, heads, kind));
   return { state, id, requests };
 }
 
@@ -188,7 +208,8 @@ export function newTab(gid: number, kind: string, layout: readonly LayoutColumn[
       },
     });
   });
-  return [...out, ...lists(gid, heads, layout)];
+  const choices = Object.fromEntries(layout.flatMap((c) => (c.choices ? [[c.header, c.choices]] : [])));
+  return [...out, ...noteRequests(gid, heads, kind), ...listRequests(gid, heads, choices)];
 }
 
 const hex = (bytes: ArrayBuffer) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");

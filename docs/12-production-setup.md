@@ -554,18 +554,35 @@ About 20 minutes, once. After that a new sheet takes two minutes. You need a Goo
 
 It worked when **Admin**, **Google Sheets** shows an address that ends in `.iam.gserviceaccount.com`.
 
-**B. Connect a sheet (for each file)**
+**B. Upload the workbooks**
 
-1. In Google Sheets, name each tab like the CSV file without `.csv`, for example `client_issues`. The first row has the headings exactly as in the file. Order does not matter, and columns of your own may stand beside them. Which columns you may add for the daily work is in `templates/sheets/README.md`.
-2. **Share**, paste the address of the panel, choose **Editor**, take the tick off **Notify people**, **Share**. Under **General access** choose **Restricted**.
-3. Copy the address of the sheet from the browser. In the panel: **Admin**, **Google Sheets**, paste it, **Connect**. The tabs appear after a moment.
-4. For each tab: **Use this tab**, what the rows are, whose rights it has, **Check the first rows**.
-5. Read what the check says. Correct the sheet, **Choose again** if needed.
-6. The person whose rights it has presses **Take over**. From then on every change is taken.
+They are in `templates/sheets/`. Upload the `.xlsx` files, not the CSV files. **Whoever can open a Google file reads every tab in it**, so there are five, split by who may read them in the panel:
 
-**In which order.** The same as in part 10: units and departments, people, brands, contracts, and so on. If you get it wrong nothing breaks: a row that names a brand which is not there yet says **Waiting**, and is saved when the brand comes.
+| File | What is in it | Share it with |
+| --- | --- | --- |
+| `Kiganto-setup.xlsx` | what is set up once: branches, teams, people, services, brands, targets, creators, requisitions | the Founder and the Business Head |
+| `Kiganto-sales.xlsx` | deals, calls, growth plans | the Founder, the Business Head, the Head of Sales, Sales Operations |
+| `Kiganto-money.xlsx` | contracts, scopes of work, proposals, invoices, payments, what projects are worth | the Founder, the Business Head, the Head of Sales, Finance |
+| `Kiganto-daily.xlsx` | tasks, client issues, blockers, projects, content, studio, SEO. No money | the team. Make one copy for each branch or team, with its own work in it: whoever opens a copy reads all its rows |
+| `Kiganto-private.xlsx` | private details and what people cost | HR only |
 
-**Whose rights.** For most sheets the Founder or the Business Head. For `people_private` only HR; share that file with HR and the panel's address and with nobody else, or it is refused. For `people_costs` the same with the Founder, the Business Head, HR and Finance.
+1. [drive.google.com](https://drive.google.com), **New**, **File upload**, choose the file. Open it. When ".XLSX" stands beside its name: **File**, **Save as Google Sheets**, and go on with the new one. Delete the uploaded one, so that nobody fills in the wrong file.
+2. Read its first tab, **Guide**: which tab is for what, who fills it in, in which order, and one made-up example for each. The second tab, **Headings**, explains every heading. The same is in `docs/training/sheet-headings.generated.md`.
+3. Yellow headings are needed, blue ones may stay empty, grey ones are filled by the panel. Point at a heading: its note says what to write.
+
+**C. Connect a file (for each of them)**
+
+1. **Share**, paste the address of the panel, choose **Editor**, take the tick off **Notify people**, **Share**. Then add the people of the table above, one by one. Under **General access** choose **Restricted**.
+2. Copy the address of the sheet from the browser. In the panel: **Admin**, **Google Sheets**, paste it, **Connect**. The tabs appear after a moment. Guide and Headings are not among them.
+3. Read what the page says about the sharing: who can edit the file, and in red whether somebody can open it who may not read all of that in the panel, or whether money and the daily work stand in one file.
+4. For each tab you want to use: **Use this tab**, whose rights it has, **Check the first rows**. Correct the sheet, **Choose again** if needed.
+5. The person whose rights it has presses **Take over**. From then on every change is taken. In the tab `people` the page first names everybody who would get a leading role, HR, Finance or Portal Admin; confirm it only when you know each of them.
+
+**In which order.** The numbers in the Guide, also from file to file: branches and teams, people, brands, contracts, and so on. If you get it wrong nothing breaks: a row that names a brand which is not there yet says **Waiting**, and is saved when the brand comes.
+
+**Not in a sheet:** daily updates (everybody writes their own in the panel), who stands in for whom, and which email endings may sign in. The last two are set in the panel under Admin, or loaded once as a CSV file in part 10.
+
+**Whose rights.** For most sheets the Founder or the Business Head; for a team's copy of the daily file its Team Lead is better, because the sheet can then do no more than they can. For `people_private` only HR; share that file with HR and the panel's address and with nobody else, or it is refused. For `people_costs` the same with the Founder, the Business Head, HR and Finance.
 
 **If a key was seen by somebody:** Google Cloud, the service account, **Keys**, delete it, make a new one, and replace the text in Vault under the same name. The sheets stay connected.
 

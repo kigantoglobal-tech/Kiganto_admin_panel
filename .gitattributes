@@ -5,6 +5,7 @@
 *.ico binary
 *.jpg binary
 *.woff2 binary
+*.xlsx binary
 # Byte-for-byte as written: spec.py writes the import CSVs with CRLF (Python csv default),
 # and the source extracts are kept exactly as received.
 *.csv -text

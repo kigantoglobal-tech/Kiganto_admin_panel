@@ -12,7 +12,7 @@ import {
   type SheetTab,
   tabState,
 } from "../_lib/sheets";
-import { setTab, startTab, stopTab } from "../actions";
+import { answerRow, setTab, startTab, stopTab } from "../actions";
 import { useSheetAction } from "./useSheetAction";
 
 const field = "bg-background h-9 w-full min-w-0 rounded-lg border px-2";
@@ -27,6 +27,7 @@ export function TabCard({
   departments,
   meId,
   manages,
+  shareNote,
 }: {
   tab: SheetTab;
   rows: OpenRow[];
@@ -35,10 +36,12 @@ export function TabCard({
   departments: Choice[];
   meId: string;
   manages: boolean;
+  shareNote: string | null;
 }) {
   const ids = { kind: useId(), person: useId(), team: useId() };
   const { busy, run, message } = useSheetAction();
   const [open, setOpen] = useState(false);
+  const [sure, setSure] = useState(false);
   const [kind, setKind] = useState(tab.kind ?? "");
   const [person, setPerson] = useState(tab.person_id ?? meId);
   const [team, setTeam] = useState(tab.department_id ?? "");
@@ -53,6 +56,8 @@ export function TabCard({
   );
   const gone = rows.filter((r) => r.status === "gone").length;
   const chosen = kinds.find((k) => k.kind === kind);
+  const leaders = tab.preview?.leaders ?? [];
+  const asking = problems.filter((r) => r.same_as !== null);
   return (
     <li className="flex flex-col gap-3 rounded-lg border p-3 text-sm">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -113,14 +118,46 @@ export function TabCard({
                 start. The first take-over sends no messages; after it, every
                 change does what it does in the panel, alerts included.
               </p>
+              {shareNote ? (
+                <p className="font-medium break-words">{shareNote}</p>
+              ) : null}
+              {leaders.length > 0 ? (
+                <div className="flex flex-col gap-1">
+                  <p>
+                    <strong>
+                      {leaders.length === 1
+                        ? "This person would get a leading role:"
+                        : "These people would get a leading role:"}
+                    </strong>
+                  </p>
+                  <ul className="list-disc pl-5 break-words">
+                    {leaders.map((p) => (
+                      <li key={p.row}>
+                        Row {p.row}: {p.name ?? "no name"}, {p.email} (
+                        {p.role.replaceAll("_", " ")})
+                      </li>
+                    ))}
+                  </ul>
+                  <label className="flex items-start gap-2">
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      checked={sure}
+                      onChange={(event) => setSure(event.target.checked)}
+                    />
+                    I know them, and they are to have these roles. Nobody else
+                    comes in with one through this sheet.
+                  </label>
+                </div>
+              ) : null}
               <div>
                 <Button
                   type="button"
                   size="sm"
-                  disabled={busy}
+                  disabled={busy || (leaders.length > 0 && !sure)}
                   onClick={() =>
                     run(
-                      () => startTab(tab.id),
+                      () => startTab(tab.id, tab.preview?.leaders_key ?? null),
                       "The rows are being taken over.",
                     )
                   }
@@ -144,7 +181,55 @@ export function TabCard({
             {problems.length} {problems.length === 1 ? "row is" : "rows are"}{" "}
             not saved
           </p>
-          <Problems rows={problems} />
+          <Problems rows={problems.filter((r) => r.same_as === null)} />
+          {asking.length > 0 ? (
+            <ul className="flex flex-col gap-2">
+              {asking.map((r) => (
+                <li
+                  key={r.id}
+                  className="flex flex-col gap-2 rounded-lg border p-3"
+                >
+                  <p>
+                    <span className="font-medium">Row {r.row_no ?? "?"}:</span>{" "}
+                    something in the panel looks the same. Is it the same one,
+                    or a second one?
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      aria-label={`The same one: row ${r.row_no ?? "?"}`}
+                      onClick={() =>
+                        run(
+                          () => answerRow(r.id, "same"),
+                          "Good: the row stands for it, and nothing is added.",
+                        )
+                      }
+                    >
+                      The same one
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      aria-label={`A second one: row ${r.row_no ?? "?"}`}
+                      onClick={() =>
+                        run(
+                          () => answerRow(r.id, "other"),
+                          "Good: it is saved as another one.",
+                        )
+                      }
+                    >
+                      A second one
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </div>
       ) : null}
 
@@ -252,13 +337,6 @@ export function TabCard({
               person may write in the panel, and no more. The person starts it
               themselves.
             </p>
-            {kind === "daily_updates" ? (
-              <p>
-                Each row is handed in as the daily update of the person it
-                names. That works for the chosen person and for those they stand
-                above.
-              </p>
-            ) : null}
             {chosen && chosen.private_to.length > 0 ? (
               <p>
                 Private data: the sheet may be shared only with those who read

@@ -4,6 +4,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { cronSignature } from "../_shared/auth.ts";
 import { FakeGoogle, fakeTab, keyFile } from "./fixtures.ts";
+import { HELP } from "./help.gen.ts";
 import { type Cell, createGoogle, type Grid } from "./google.ts";
 import { type Counts, type Deps, type FileJob, handle, type RowIn, type RowOut, runSheets, type SheetsDb, type TabJob } from "./handler.ts";
 import { cellData, heading, hashOf } from "./sheet.ts";
@@ -21,6 +22,7 @@ class Store {
   laidOut = false;
   status: TabJob["status"] = "live";
   done: Record<string, number> | null = null;
+  finished = false;
   out: RowOut[] = [];
   owed: string[] = [];
   errors: (string | null)[] = [];
@@ -31,6 +33,13 @@ class Store {
   prepare: FileJob["prepare"] = null;
   watch: FileJob["watch"] = null;
   begins = true;
+  /** Our turn at the file, and what the last reading of the lists said. */
+  mine = true;
+  lists: Record<string, string[]> | null = null;
+  known = "";
+  second = false;
+  begun: string[] = [];
+  people: unknown = undefined;
   turns = 1;
   /** Rows one call has time for. */
   perCall = 1000;
@@ -39,12 +48,26 @@ class Store {
     key: () => keyFile(),
     claim: () => {
       if (this.turns-- <= 0) return Promise.resolve([]);
-      const tab: TabJob = { id: TAB, gid: 0, title: "tasks", kind: "tasks", status: this.status, laid_out: this.laidOut, layout: null, hash: this.hash };
-      return Promise.resolve([{ file: FILE, file_id: GID, look: this.look, prepare: this.prepare, watch: this.watch, tabs: [tab] }]);
+      const tab: TabJob = { id: TAB, gid: 0, title: "tasks", kind: "tasks", status: this.status, laid_out: this.laidOut, hash: this.hash };
+      const tabs = this.second ? [tab, { ...tab, id: "b0000000-0000-4000-8000-000000000002", gid: 5, title: "other" }] : [tab];
+      return Promise.resolve([{ file: FILE, run: "e0000000-0000-4000-8000-000000000001", file_id: GID, look: this.look, prepare: this.prepare, watch: this.watch, tabs }]);
     },
     looked: (...args) => Promise.resolve(void this.lookedAt.push(args)),
     watched: (...args) => Promise.resolve(void this.lookedAt.push(args)),
-    begin: () => Promise.resolve(this.begins ? { ok: true, rows: Object.fromEntries([...this.rows].map(([k, r]) => [k, r.hash])) } : { ok: false }),
+    hold: () => Promise.resolve(this.mine),
+    match: (_tab, _header, rows, present) => {
+      const free = [...this.rows].filter(([key]) => !present.includes(key));
+      const out: Record<string, string> = {};
+      for (const row of rows) {
+        const at = free.findIndex(([, r]) => JSON.stringify(r.v) === JSON.stringify(row.v));
+        if (at >= 0) out[String(row.n)] = free.splice(at, 1)[0][0];
+      }
+      return Promise.resolve(out);
+    },
+    here: (_tab, rows) => Promise.resolve(void (this.done = rows)),
+    lists: () => Promise.resolve(this.lists === null ? null : { lists: this.lists, hash: JSON.stringify(this.lists), same: this.known === JSON.stringify(this.lists) }),
+    listed: (_tab, hash) => Promise.resolve(void (this.known = hash)),
+    begin: (tab) => (this.begun.push(tab), Promise.resolve(this.begins ? { ok: true, rows: Object.fromEntries([...this.rows].map(([k, r]) => [k, r.hash])) } : { ok: false })),
     take: (_tab, _header, rows, dry) => {
       const now = rows.slice(0, this.perCall);
       const out: RowOut[] = now.map((r) => {
@@ -58,9 +81,9 @@ class Store {
       });
       return Promise.resolve({ done: now.length, saved: out.filter((r) => r.status === "saved").length, rows: out });
     },
-    checked: (_tab, preview) => Promise.resolve(void (this.preview = preview)),
-    tabDone: (_tab, rows, hash) => {
-      this.done = rows;
+    checked: (_tab, preview, _header, rows) => Promise.resolve(void ((this.preview = preview), (this.people = rows))),
+    tabDone: (_tab, hash) => {
+      this.finished = true;
       this.hash = hash;
       this.laidOut = true;
       return Promise.resolve();
@@ -97,7 +120,7 @@ Deno.test("the first look: our two columns at the right end, an id for every row
   const w = world([HEAD, ["Edit", "demo", "x"], [], ["Half"]]);
   await w.run();
   assertEquals(w.tab.grid, [[...HEAD, "panel_state", "panel_id"], ["Edit", "demo", "x", "Saved", id(1)], [], ["Half", null, null, "Not complete yet", id(2)]]);
-  assertEquals([w.tab.hidden, w.tab.protections.length], [[4], 3]);
+  assertEquals([w.tab.hidden, w.tab.protections.length], [[4], 1]);
   assertEquals(w.store.done, { [id(1)]: 2, [id(2)]: 4 });
 });
 
@@ -148,6 +171,138 @@ Deno.test("a row that moved while we worked: its state is written where it stand
   assertEquals([w.tab.grid[1][3] ?? null, w.tab.grid[2][3]], [null, "Saved"]);
 });
 
+Deno.test("cells cut and pasted lower down, and an id column that was emptied: the rows get their own ids back", async () => {
+  const w = world([HEAD, ["A", "demo"], ["B", "demo"]]);
+  await w.run();
+  w.store.taken = [];
+  const a = w.tab.grid[1];
+  w.tab.grid[1] = [null, null, null, null, a[4]];
+  w.tab.grid[5] = ["A", "demo"];
+  for (const at of [3, 4]) w.tab.grid[at] = [];
+  await w.run();
+  assertEquals([w.tab.grid[5][4], w.tab.grid[1][4] ?? null, w.store.saves], [id(1), null, 2]);
+  assertEquals(w.store.done, { [id(2)]: 3, [id(1)]: 6 });
+  for (const row of w.tab.grid.slice(1)) if (row.length > 4) row[4] = null;
+  await w.run();
+  assertEquals([w.tab.grid[2][4], w.tab.grid[5][4], w.store.saves], [id(2), id(1), 2]);
+});
+
+Deno.test("a run that lost its turn writes nothing more, in the sheet or on the file", async () => {
+  const w = world([HEAD, ["A", "demo"]]);
+  w.store.mine = false;
+  await w.run();
+  assertEquals([w.google.count(":batchUpdate"), w.store.errors, w.store.saves], [0, [], 0]);
+  assert(w.lines.some((l) => l.includes("another run has it")));
+});
+
+Deno.test("a tab that Google does not let us write in does not hold up the one after it", async () => {
+  const w = world([HEAD, ["A", "demo"]]);
+  w.google.files.get(GID)!.tabs.push(fakeTab(5, "other", [HEAD, ["B", "demo"]]));
+  w.tab.locked = true;
+  w.store.second = true;
+  await w.run();
+  assertEquals([w.store.begun.length, w.store.taken.map((r) => r.v[0]), w.store.errors], [2, ["B"], ["write_refused"]]);
+});
+
+Deno.test("columns that change places before we write: the panel's value goes under its own heading", async () => {
+  const w = world([HEAD, ["A", "demo", "mine"]]);
+  await w.run();
+  w.store.out = [{ id: id(1), n: 2, status: "saved", text: "Changed", set: { brand_slug: { v: "from-panel", t: "text" } } }];
+  let first = true;
+  w.google.meanwhile = (asked) => {
+    if (!first || !asked.path.endsWith("batchGetByDataFilter") || asked.body.dataFilters.length !== 2) return;
+    first = false;
+    for (const row of w.tab.grid) [row[1], row[2]] = [row[2], row[1]];
+  };
+  await w.run();
+  assertEquals([w.tab.grid[0].slice(0, 3), w.tab.grid[1].slice(0, 3)], [["title", "my notes", "brand_slug"], ["A", "mine", "from-panel"]]);
+});
+
+Deno.test("every heading we know gets a note and a colour, columns get their lists; other headings stay as they are", async () => {
+  const w = world([HEAD, ["A", "demo"]]);
+  w.store.lists = { brand_slug: ["demo", "other"], not_here: ["x"] };
+  await w.run();
+  assertEquals([w.tab.notes[0], w.tab.notes[2], w.tab.grid[0].slice(0, 3)], [HELP.tasks.title.note, undefined, HEAD]);
+  assertEquals(w.tab.lists, { 1: ["demo", "other"] });
+  const writes = w.google.count(":batchUpdate");
+  w.store.look = true;
+  await w.run();
+  assertEquals(w.google.count(":batchUpdate"), writes);
+  w.store.lists = { brand_slug: ["demo", "other", "new"] };
+  await w.run();
+  assertEquals(w.tab.lists[1], ["demo", "other", "new"]);
+});
+
+Deno.test("a tab of people is handed over whole for the check, so that nobody comes in unnamed", async () => {
+  const w = world([HEAD, ...Array.from({ length: 30 }, (_, i) => [`P${i}`, "demo"])]);
+  w.store.status = "checking";
+  const claim = w.store.db.claim;
+  w.store.db.claim = async (...args) => (await claim(...args)).map((f) => ({ ...f, tabs: f.tabs.map((t) => ({ ...t, kind: "people" })) }));
+  await w.run();
+  assertEquals([(w.store.people as unknown[]).length, w.store.preview?.checked], [30, 20]);
+});
+
+/** The parts of a workbook that spec/xlsx.py wrote: stored, not compressed. */
+async function workbook(name: string): Promise<Map<string, string>> {
+  const raw = await Deno.readFile(new URL(`../../../templates/sheets/${name}`, import.meta.url));
+  const bytes = new Uint8Array(raw);
+  const view = new DataView(bytes.buffer);
+  const parts = new Map<string, string>();
+  for (let at = 0; view.getUint32(at, true) === 0x04034b50;) {
+    const [size, nameSize, extra] = [view.getUint32(at + 18, true), view.getUint16(at + 26, true), view.getUint16(at + 28, true)];
+    assertEquals(view.getUint16(at + 8, true), 0);
+    const start = at + 30 + nameSize + extra;
+    const decode = (from: number, length: number) => new TextDecoder().decode(bytes.subarray(from, from + length));
+    parts.set(decode(at + 30, nameSize), decode(start, size));
+    at = start + size;
+  }
+  return parts;
+}
+const plain = (xml: string) => xml.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+
+Deno.test("the workbooks: a tab for each kind with its headings and notes, and one of them can be connected as it is", async () => {
+  const kinds = JSON.parse(await Deno.readTextFile(new URL("../../../spec/sheet_kinds.json", import.meta.url))) as {
+    kind: string; columns: string[]; extras: string[]; shown: string[]; private_to: string[]; book: string; readers: string[]; apart: string[];
+  }[];
+  // What the spec marks as money or as private data of a person.
+  const schema = JSON.parse(await Deno.readTextFile(new URL("../../../spec/schema.json", import.meta.url))) as {
+    tables: { name: string; columns: { name: string; type: string; pii: boolean }[] }[];
+  };
+  const marked = (kind: string, header: string) => {
+    const c = schema.tables.find((t) => t.name === kind)!.columns.find((x) => x.name === header || `${x.name}_inr` === header);
+    return header.endsWith("_inr") || c?.type === "money" || c?.pii === true;
+  };
+  for (const book of ["setup", "sales", "money", "daily", "private"]) {
+    const name = `Kiganto-${book}.xlsx`;
+    const own = kinds.filter((k) => k.book === book || (book === "money" && k.apart.length > 0)).map((k) => ({
+      ...k,
+      heads: [...k.columns.filter((h) => book !== "daily" || !k.apart.includes(h)), ...k.extras, ...k.shown],
+    }));
+    const parts = await workbook(name);
+    const strings = [...parts.get("xl/sharedStrings.xml")!.matchAll(/<si><t[^>]*>([\s\S]*?)<\/t><\/si>/g)].map((m) => plain(m[1]));
+    const tabs = [...parts.get("xl/workbook.xml")!.matchAll(/<sheet name="([^"]+)"/g)].map((m) => m[1]);
+    assertEquals([...tabs].sort(), ["Guide", "Headings", ...own.map((k) => k.kind)].sort());
+    assertEquals(tabs.slice(0, 2), ["Guide", "Headings"]);
+    const row1 = (n: number) => [...parts.get(`xl/worksheets/sheet${n}.xml`)!.matchAll(/<c r="[A-Z]+1"[^>]*t="s"><v>(\d+)<\/v>/g)].map((m) => strings[Number(m[1])]);
+    for (const k of own) {
+      const at = tabs.indexOf(k.kind) + 1;
+      assertEquals(row1(at), k.heads);
+      // One row only: an example in here would be taken for a record.
+      assertEquals((parts.get(`xl/worksheets/sheet${at}.xml`)!.match(/<row /g) ?? []).length, 1);
+      const notes = [...parts.get(`xl/comments${at}.xml`)!.matchAll(/<t [^>]*>([\s\S]*?)<\/t>/g)].map((m) => plain(m[1]));
+      assertEquals(notes, k.heads.map((h) => HELP[k.kind][h].note));
+      if (book === "daily") assertEquals([k.heads.filter((h) => marked(k.kind, h)), k.readers, k.private_to], [[], [], []]);
+      if (book !== "private") assertEquals(k.private_to, []);
+    }
+    if (book === "daily") {
+      // As the file comes from Google Drive: connected without a change, a row typed, saved.
+      const w = world([row1(tabs.indexOf("tasks") + 1), ["Edit the reel", "with captions"]]);
+      await w.run();
+      assertEquals([w.store.saves, w.store.errors], [1, [null]]);
+    }
+  }
+});
+
 Deno.test("the panel's change goes into its cell, as what it is; a text is never a formula", async () => {
   const w = world([HEAD, ["A", "demo"]]);
   await w.run();
@@ -184,11 +339,11 @@ Deno.test("5,000 rows: in parts, each once; an unfinished tab is not called done
     return take(...args);
   };
   await w.run();
-  assertEquals(w.store.done, null);
+  assertEquals(w.store.finished, false);
   assert(w.store.saves > 3000 && w.store.saves < 5000);
   w.pass(60_000);
   await w.run();
-  assertEquals([w.store.saves, Object.keys(w.store.done ?? {}).length, w.store.taken.length], [5000, 5000, 5000]);
+  assertEquals([w.store.saves, Object.keys(w.store.done ?? {}).length, w.store.taken.length, w.store.finished], [5000, 5000, 5000, true]);
 });
 
 Deno.test("a new, empty sheet: a tab for each kind that is asked for, those that are there stay as they are", async () => {
@@ -247,6 +402,7 @@ Deno.test("while somebody writes the run stays and looks again; for one file it 
   w.store.db.claim = (...args) => (claims++, claim(...args));
   await w.run();
   assert(claims > 5, String(claims));
+  w.pass(60_000);
   claims = 0;
   w.tab.grid[1][1] = "other";
   w.store.turns = 9;
@@ -279,10 +435,10 @@ Deno.test("the kinds: the migration, the spec and the templates say the same", a
   const sql = await read("../../../spec/sheet_kinds.sql");
   const migration = await read("../../migrations/20261229000000_52_sheets.sql");
   assert(migration.includes(sql.trim()), "spec/sheet_kinds.sql is not the block in the migration");
-  const kinds = JSON.parse(await read("../../../spec/sheet_kinds.json")) as { kind: string; columns: string[]; extras: string[]; shown: string[] }[];
-  assertEquals(kinds.length, 43);
+  const kinds = JSON.parse(await read("../../../spec/sheet_kinds.json")) as { kind: string; columns: string[]; extras: string[]; shown: string[]; apart: string[] }[];
+  assertEquals(kinds.length, 40);
   for (const k of kinds) {
-    assertEquals((await read(`../../../templates/sheets/${k.kind}.csv`)).trim(), [...k.columns, ...k.extras, ...k.shown].join(","));
-    if (!["daily_updates", "blockers"].includes(k.kind)) assertEquals((await read(`../../../templates/import/${k.kind}.csv`)).trim(), k.columns.join(","));
+    assertEquals((await read(`../../../templates/sheets/${k.kind}.csv`)).trim(), [...k.columns.filter((h) => !k.apart.includes(h)), ...k.extras, ...k.shown].join(","));
+    if (k.kind !== "blockers") assertEquals((await read(`../../../templates/import/${k.kind}.csv`)).trim(), k.columns.join(","));
   }
 });

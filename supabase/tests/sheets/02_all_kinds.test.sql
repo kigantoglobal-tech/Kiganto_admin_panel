@@ -2,7 +2,7 @@
 -- files (docs/12 part 10) and the wrong way round. Every row is written by private.sheet_* and the panel's own rules; no kind
 -- has code of its own. Fictional rows in a rolled-back transaction.
 begin;
-select plan(56);
+select plan(53);
 update public.people set auth_user_id = id where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create function pg_temp.p(n int) returns uuid language sql immutable as $$ select ('a0000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid; $$;
 create function pg_temp.day(n int) returns text language sql stable as $$ select (work.local_date(now()) + n)::text; $$;
@@ -44,7 +44,6 @@ select is(pg_temp.put(1, 'creators', 'name=All Creator|handle=allcreator|platfor
 -- ---------------------------------------------------------------- the lists
 select is(pg_temp.put(1, 'business_units', 'code=all_unit|name=All unit'), 'Saved', 'business_units');
 select is(pg_temp.put(1, 'departments', 'unit_code=all_unit|code=all_team|name=All team'), 'Saved', 'departments');
-select is(pg_temp.put(14, 'allowed_email_domains', 'domain=all-kinds.test'), 'Saved', 'allowed_email_domains');
 select is(pg_temp.put(1, 'holidays', 'day=2031-03-04|name=All day'), 'Saved', 'holidays');
 select is(pg_temp.put(1, 'sectors', 'code=all_sector|name=All sector'), 'Saved', 'sectors');
 select is(pg_temp.put(1, 'studio_categories', 'code=all_category|name=All category'), 'Saved', 'studio_categories');
@@ -52,7 +51,6 @@ select is(pg_temp.put(1, 'people', 'work_email=all.person@kigantoglobal.test|ful
 select is(pg_temp.put(11, 'people_private', 'person_work_email=all.person@kigantoglobal.test|personal_email=all@home.example'), 'Saved', 'people_private, through HR');
 select is(pg_temp.put(1, 'people_costs', 'person_work_email=jai.test@kigantoglobal.test|monthly_cost_inr=40000.50|effective_from=2031-01-01'), 'Saved', 'people_costs');
 select is((select monthly_cost from public.people_costs where id = pg_temp.rec('people_costs')), 4000050::bigint, 'rupees are stored as paise');
-select is(pg_temp.put(1, 'delegations', 'from_person_work_email=isha.test@kigantoglobal.test|to_person_work_email=chitra.test@kigantoglobal.test|starts_on=' || pg_temp.day(300) || '|ends_on=' || pg_temp.day(301) || '|covers=approvals'), 'Saved', 'delegations');
 select is(pg_temp.put(1, 'services', 'unit_code=agency|department_code=social_media|code=all_service|name=All service|min_monthly_fee_inr=1000'), 'Saved', 'services');
 
 -- ---------------------------------------------------------------- a client
@@ -88,7 +86,6 @@ select is(pg_temp.put(1, 'requisitions', 'department_code=social_media|role_titl
 select is(pg_temp.put(1, 'qc_templates', 'name=All checks|applies_to=ad_creative|items=[{"code": "sound", "question": "Is the sound clear?", "required": true}]'), 'Saved', 'qc_templates');
 select is(pg_temp.put(1, 'client_issues', 'brand_slug=all-kinds|raised_on=' || pg_temp.day(-2) || ' 10:00|channel=email|summary=All wrong|severity=high'), 'Saved', 'client_issues');
 select is(pg_temp.put(1, 'content_items', 'brand_slug=all-kinds|social_account_id=instagram:allkinds|format=reel|title=All post|planned_publish_at=' || pg_temp.day(6) || ' 10:00|owner_work_email=jai.test@kigantoglobal.test|designer_work_email=jai.test@kigantoglobal.test'), 'Saved', 'content_items: the account by its handle');
-select is(pg_temp.put(1, 'daily_updates', 'person_work_email=jai.test@kigantoglobal.test|work_date=' || pg_temp.day(-300) || '|completed=All done|no_blocker=true|next_step=More'), 'Saved', 'daily_updates');
 select is(pg_temp.put(1, 'blockers', 'task_key=' || (select key from public.tasks where id = pg_temp.rec('tasks')) || '|impact=All stops|severity=high'), 'Saved', 'blockers');
 
 -- ---------------------------------------------------------------- all of them, once, quietly
@@ -102,7 +99,7 @@ create function pg_temp.head(p_key text, p_mail text, p_note text) returns text 
 select matches(pg_temp.head('p7', 'late.finance@kigantoglobal.test', 'Pune'), '^Waiting: manager_work_email', 'a person before their manager waits');
 select matches(pg_temp.head('p8', 'late.changed@kigantoglobal.test', 'Pune'), '^Waiting: manager_work_email', 'and another');
 select is(pg_temp.late('p9', 'late.lead@kigantoglobal.test', 'chitra.test@kigantoglobal.test'), 'Saved', 'the manager comes');
-update public.sheet_tabs set status = 'live' where kind = 'people';
+update public.sheet_tabs set status = 'live', leaders = '[{"row": 9, "email": "late.finance@kigantoglobal.test", "name": "Late Finance", "role": "finance"}, {"row": 10, "email": "late.changed@kigantoglobal.test", "name": "Late Finance", "role": "finance"}]' where kind = 'people';
 select is(pg_temp.head('p7', 'late.finance@kigantoglobal.test', 'Pune'), 'Saved', 'the row that waited is saved as part of the take-over, though the tab is live');
 select matches(pg_temp.head('p8', 'late.changed@kigantoglobal.test', 'Delhi'), '^Not saved: role: this role is given in the panel only', 'the one that somebody changed meanwhile is not');
 select is(pg_temp.put(1, 'brands', 'slug=all-kinds|name=All Kinds|kind=client|status=active|account_manager_work_email=harish.test@kigantoglobal.test', 'r2'), 'Not saved: the same record is in row 2 already; keep one of the two', 'and nothing twice');

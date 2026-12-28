@@ -98,12 +98,41 @@ export async function setTab(input: unknown): Promise<SheetResult> {
   });
 }
 
-export async function startTab(tab: unknown): Promise<SheetResult> {
+/** leaders: the list of people with a leading role that the person saw and confirmed, by its key. */
+export async function startTab(
+  tab: unknown,
+  leaders: unknown = null,
+): Promise<SheetResult> {
   const refused = await signedOut();
   if (refused) return refused;
-  return byId("sheet_tab_start", "p_tab", tab);
+  const parsed = z
+    .object({ tab: z.uuid(), leaders: z.string().max(64).nullable() })
+    .safeParse({ tab, leaders });
+  return parsed.success
+    ? call("sheet_tab_start", {
+        p_tab: parsed.data.tab,
+        p_leaders: parsed.data.leaders,
+      })
+    : invalid;
 }
 
+/** A payment or invoice that looks like one in the panel: the same one, or another. */
+export async function answerRow(
+  row: unknown,
+  answer: unknown,
+): Promise<SheetResult> {
+  const refused = await signedOut();
+  if (refused) return refused;
+  const parsed = z
+    .object({ row: z.uuid(), answer: z.enum(["same", "other"]) })
+    .safeParse({ row, answer });
+  return parsed.success
+    ? call("sheet_row_answer", {
+        p_row: parsed.data.row,
+        p_answer: parsed.data.answer,
+      })
+    : invalid;
+}
 export async function stopTab(tab: unknown): Promise<SheetResult> {
   const refused = await signedOut();
   if (refused) return refused;

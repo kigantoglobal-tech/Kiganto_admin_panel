@@ -39,6 +39,7 @@ vi.mock("./actions", () => ({
   stopTab: (...a: unknown[]) => action("stop")(...a),
   lookNow: (...a: unknown[]) => action("look")(...a),
   disconnectSheet: (...a: unknown[]) => action("off")(...a),
+  answerRow: (...a: unknown[]) => action("answer")(...a),
 }));
 
 const FILE: SheetFile = {
@@ -50,6 +51,8 @@ const FILE: SheetFile = {
   fails: 0,
   last_ok_at: new Date().toISOString(),
   prepare: null,
+  share_note: "Can edit: asha@example.test.",
+  share_warning: null as string | null,
 };
 const TAB: SheetTab = {
   id: "b0000000-0000-4000-8000-000000000001",
@@ -78,6 +81,13 @@ const kind = (name: string, private_to: string[] = []) => ({
   extras: ["status"],
   shown: [],
   private_to,
+  book: (private_to.length > 0
+    ? "private"
+    : name === "payments"
+      ? "money"
+      : name === "people"
+        ? "setup"
+        : "daily") as "private" | "money" | "setup" | "daily",
 });
 
 function setUp(role: AppRole) {
@@ -90,7 +100,7 @@ function setUp(role: AppRole) {
     kinds: [
       kind("client_issues"),
       kind("tasks"),
-      kind("daily_updates"),
+      kind("payments"),
       kind("people_private", ["hr"]),
     ],
     people: [
@@ -167,16 +177,13 @@ describe("/admin/google-sheets", () => {
     );
     expect(form.getByText(/^Everybody who can edit the sheet/)).toBeVisible();
     fireEvent.change(form.getByLabelText("What the rows are"), {
-      target: { value: "daily_updates" },
+      target: { value: "tasks" },
     });
-    expect(
-      form.getByText(/handed in as the daily update of the person it names/),
-    ).toBeVisible();
     fireEvent.click(form.getByRole("button", { name: "Check the first rows" }));
     await waitFor(() =>
       expect(calls).toHaveBeenCalledWith("set", {
         tab: TAB.id,
-        kind: "daily_updates",
+        kind: "tasks",
         person: me,
         department: "",
       }),
@@ -192,6 +199,7 @@ describe("/admin/google-sheets", () => {
       problems: [
         { row: 3, status: "refused", text: "channel: must be one of" },
       ],
+      leaders: [],
     };
     data.tabs = [{ ...TAB, status: "ready", person_id: me, preview }];
     await show();
@@ -204,7 +212,9 @@ describe("/admin/google-sheets", () => {
     expect(screen.getByText("channel: must be one of")).toBeVisible();
     expect(screen.getByText("my_notes")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Take over" }));
-    await waitFor(() => expect(calls).toHaveBeenCalledWith("start", TAB.id));
+    await waitFor(() =>
+      expect(calls).toHaveBeenCalledWith("start", TAB.id, null),
+    );
 
     cleanup();
     data.tabs = [
@@ -236,12 +246,21 @@ describe("/admin/google-sheets", () => {
     ];
     data.rows = [
       {
+        id: "a",
+        same_as: null,
         tab_id: TAB.id,
         row_no: 4,
         status: "waiting",
         message: "brand_slug: no brand has this slug",
       },
-      { tab_id: TAB.id, row_no: null, status: "gone", message: null },
+      {
+        id: "a",
+        same_as: null,
+        tab_id: TAB.id,
+        row_no: null,
+        status: "gone",
+        message: null,
+      },
     ];
     await show();
     expect(screen.getByText("1 row is not saved")).toBeVisible();
@@ -254,12 +273,108 @@ describe("/admin/google-sheets", () => {
     expect(screen.getByText('The heading "title" is gone.')).toBeVisible();
   });
 
+  it("says that daily updates are written in the panel", async () => {
+    setUp("founder");
+    const problem =
+      "Daily updates are written in the panel: everybody writes their own, under Daily update. This tab is not read.";
+    data.tabs = [
+      {
+        ...TAB,
+        title: "daily_updates",
+        kind: null,
+        notes: { ...TAB.notes!, problem },
+      },
+    ];
+    await show();
+    expect(screen.getByText(problem)).toBeVisible();
+  });
+
+  it("names everybody who would get a leading role, and starts only when confirmed", async () => {
+    const me = setUp("founder");
+    data.tabs = [
+      {
+        ...TAB,
+        kind: "people",
+        status: "ready",
+        person_id: me,
+        preview: {
+          rows: 40,
+          checked: 20,
+          ok: 20,
+          problems: [],
+          leaders: [
+            { row: 35, email: "new.hr@x.test", name: "New Hr", role: "hr" },
+          ],
+          leaders_key: "abc",
+        },
+      },
+    ];
+    await show();
+    expect(
+      screen.getAllByText("Can edit: asha@example.test.").length,
+    ).toBeGreaterThan(0);
+    expect(screen.getByText(/Row 35: New Hr, new\.hr@x\.test/)).toBeVisible();
+    const start = screen.getByRole("button", { name: "Take over" });
+    expect(start).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(start);
+    await waitFor(() =>
+      expect(calls).toHaveBeenCalledWith("start", TAB.id, "abc"),
+    );
+  });
+
+  it("says when whoever can open the file reads more there than in the panel", async () => {
+    setUp("founder");
+    data.files = [
+      {
+        ...FILE,
+        share_warning:
+          "invoices and the daily work of the team stand in one file.",
+      },
+    ];
+    await show();
+    expect(
+      screen.getByText(/invoices and the daily work of the team/),
+    ).toHaveAttribute("role", "alert");
+  });
+
+  it("asks whether a payment is the same one", async () => {
+    const me = setUp("founder");
+    data.tabs = [{ ...TAB, kind: "payments", status: "live", person_id: me }];
+    data.rows = [
+      {
+        id: "c0000000-0000-4000-8000-000000000001",
+        tab_id: TAB.id,
+        row_no: 7,
+        status: "refused",
+        message: "a payment of the same amount",
+        same_as: "c0000000-0000-4000-8000-000000000002",
+      },
+    ];
+    await show();
+    fireEvent.click(
+      screen.getByRole("button", { name: "A second one: row 7" }),
+    );
+    await waitFor(() =>
+      expect(calls).toHaveBeenCalledWith(
+        "answer",
+        "c0000000-0000-4000-8000-000000000001",
+        "other",
+      ),
+    );
+  });
+
   it("makes tabs, but never one for private data", async () => {
     setUp("founder");
     await show();
     fireEvent.click(screen.getByRole("button", { name: "Make tabs for me" }));
     const form = within(screen.getByRole("form", { name: "Make tabs" }));
     expect(form.queryByLabelText("People private")).toBeNull();
+    // Money stands in a file of its own, and this one has daily work.
+    expect(form.queryByLabelText("Payments")).toBeNull();
+    expect(
+      form.queryByRole("option", { name: "Contracts and money" }),
+    ).toBeNull();
     // It is in the sheet already.
     expect(form.queryByLabelText("Client issues")).toBeNull();
     fireEvent.click(form.getByLabelText("Tasks"));

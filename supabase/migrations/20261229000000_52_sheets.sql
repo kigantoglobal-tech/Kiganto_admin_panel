@@ -2,7 +2,7 @@
 -- of the day; the panel takes each change within seconds, with the checks of the CSV imports, and writes its own changes back.
 --
 --   A. sheet_files, sheet_tabs, sheet_rows (spec); who reads them; the audit log says from which sheet a change came
---   B. the kinds: 41 of the imports, daily updates and blockers; a task by its key, a website by its domain
+--   B. the kinds: 39 of the imports, and blockers; a task by its key, a website by its domain
 --   C. cells: from what Google gives to the text the import checks, and back
 --   D. sheet_rows_take: rows of a sheet into records, as the person the tab acts for; sheet_outbox: the panel's changes back
 --   E. what the function sync-sheets asks: who is due, what was known, what was found; Google's notice (sheets-webhook)
@@ -11,8 +11,8 @@
 --
 -- Who writes. The function runs as the service role, but a record is only ever written as the person a tab acts for: the
 -- role and the claims of a signed-in request of theirs, so row security, column rights, guards, history and messages are
--- the panel's. Nothing here widens what a person may write, with one exception that is asked for: a daily update may be
--- handed in from a sheet for the person the row names, by somebody who stands above them and reads their updates.
+-- the panel's. Nothing here widens what a person may write. A daily update never comes from a sheet (user decision, 28 Dec
+-- 2026): whoever can edit the sheet could write it in the name of somebody else.
 -- A record is never deleted, and a row that leaves the sheet changes nothing in the panel (G-02).
 create function pg_temp.patch_sheets(p_fn regprocedure, p_old text, p_new text) returns void language plpgsql as $$
 declare
@@ -43,6 +43,9 @@ create table public.sheet_files (
   next_look_at timestamptz default now() not null,
   touched_at timestamptz,
   busy_until timestamptz,
+  run_id uuid,
+  share_note text,
+  share_warning text,
   prepare text[],
   shared jsonb,
   channel_id uuid,
@@ -66,6 +69,9 @@ comment on column public.sheet_files.last_change_at is 'Last look that found som
 comment on column public.sheet_files.next_look_at is 'When it is read again at the latest [filled by: sys]';
 comment on column public.sheet_files.touched_at is 'When Google last said that it changed [filled by: sys]';
 comment on column public.sheet_files.busy_until is 'A run is reading it, until then at the latest [filled by: sys]';
+comment on column public.sheet_files.run_id is 'That run; one that lost its turn writes nothing [filled by: sys]';
+comment on column public.sheet_files.share_note is 'Who can write in it, in words, as Google says it [filled by: sys]';
+comment on column public.sheet_files.share_warning is 'Whoever can open it reads more there than in the panel: which tabs, and who [filled by: sys]';
 comment on column public.sheet_files.prepare is 'Kinds whose tabs are still to be made in it [filled by: sys]';
 comment on column public.sheet_files.shared is 'Who can open it in Google: {people: [{email, role}], domain: role, anyone: role}; empty when Google does not say. Nobody signed in reads it [filled by: sys]';
 comment on column public.sheet_files.channel_id is 'Google''s notice channel for it [filled by: sys]';
@@ -91,9 +97,11 @@ create table public.sheet_tabs (
   rows_total int default 0 not null,
   content_hash text,
   started_at timestamptz,
+  leaders jsonb,
   tried_at timestamptz,
   saved_at timestamptz,
   laid_out boolean default false not null,
+  lists_hash text,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -118,9 +126,11 @@ comment on column public.sheet_tabs.preview is 'The first rows as checked before
 comment on column public.sheet_tabs.rows_total is 'Rows with something in them at the last read [filled by: sys]';
 comment on column public.sheet_tabs.content_hash is 'SHA-256 of the last content read; the same content is not looked at again. Nobody signed in reads it [filled by: sys]';
 comment on column public.sheet_tabs.started_at is 'When Take over was pressed [filled by: sys]';
+comment on column public.sheet_tabs.leaders is 'The people with a leading role that were named and confirmed with it: [{row, email, name, role}] [filled by: sys]';
 comment on column public.sheet_tabs.tried_at is 'When the waiting and refused rows were last tried [filled by: sys]';
 comment on column public.sheet_tabs.saved_at is 'Last time a row of it was saved [filled by: sys]';
 comment on column public.sheet_tabs.laid_out is 'The state and id columns are in the sheet [filled by: sys]';
+comment on column public.sheet_tabs.lists_hash is 'Hash of the lists last written on its columns; they are written again when a brand, a person or a code was added [filled by: sys]';
 comment on column public.sheet_tabs.created_at is 'Created [filled by: sys]';
 comment on column public.sheet_tabs.created_by is 'Creator [filled by: sys]';
 comment on column public.sheet_tabs.updated_at is 'Last change [filled by: sys]';
@@ -142,6 +152,9 @@ create table public.sheet_rows (
   panel_at timestamptz,
   owed jsonb,
   gone_at timestamptz,
+  held boolean default false not null,
+  same_as uuid,
+  answer text,
   from_start boolean default false not null,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
@@ -167,6 +180,9 @@ comment on column public.sheet_rows.panel is 'The record''s values as they last 
 comment on column public.sheet_rows.panel_at is 'Up to when the panel''s own changes were compared [filled by: sys]';
 comment on column public.sheet_rows.owed is 'Cells still to be written into the sheet: {heading: {v: text, panel: changed there}}. Nobody signed in reads it [filled by: sys]';
 comment on column public.sheet_rows.gone_at is 'When the row was no longer in the sheet; the record stays (G-02) [filled by: sys]';
+comment on column public.sheet_rows.held is 'Its cells belong to another row (moved without the hidden id): nothing is written either way until that is put right [filled by: sys]';
+comment on column public.sheet_rows.same_as is 'A payment or invoice in the panel that looks the same: somebody says whether it is [filled by: sys]';
+comment on column public.sheet_rows.answer is 'What they said: same or other [filled by: sys]';
 comment on column public.sheet_rows.from_start is 'It was in the sheet when it was taken over, was not changed since and is not saved yet: saved quietly when what it waits for arrives [filled by: sys]';
 comment on column public.sheet_rows.created_at is 'Created [filled by: sys]';
 comment on column public.sheet_rows.created_by is 'Creator [filled by: sys]';
@@ -238,10 +254,10 @@ grant select (source) on public.audit_log to authenticated;  -- the policy decid
 select pg_temp.patch_sheets('audit.excluded_tables()', 'calendar_busy}', 'calendar_busy,sheet_rows}');
 select pg_temp.patch_sheets('audit.ignored_columns()', $q$('client_reports', 'updated_at')$q$,
   $q$('sheet_files', 'title'), ('sheet_files', 'error'), ('sheet_files', 'fails'), ('sheet_files', 'last_ok_at'), ('sheet_files', 'last_change_at'),
-         ('sheet_files', 'next_look_at'), ('sheet_files', 'touched_at'), ('sheet_files', 'busy_until'), ('sheet_files', 'prepare'),
+         ('sheet_files', 'next_look_at'), ('sheet_files', 'touched_at'), ('sheet_files', 'busy_until'), ('sheet_files', 'run_id'), ('sheet_files', 'share_note'), ('sheet_files', 'share_warning'), ('sheet_files', 'prepare'),
          ('sheet_files', 'shared'), ('sheet_files', 'channel_id'), ('sheet_files', 'channel_until'), ('sheet_files', 'updated_at'),
          ('sheet_tabs', 'title'), ('sheet_tabs', 'header'), ('sheet_tabs', 'notes'), ('sheet_tabs', 'preview'), ('sheet_tabs', 'rows_total'),
-         ('sheet_tabs', 'content_hash'), ('sheet_tabs', 'tried_at'), ('sheet_tabs', 'saved_at'), ('sheet_tabs', 'laid_out'), ('sheet_tabs', 'updated_at'),
+         ('sheet_tabs', 'content_hash'), ('sheet_tabs', 'tried_at'), ('sheet_tabs', 'saved_at'), ('sheet_tabs', 'laid_out'), ('sheet_tabs', 'lists_hash'), ('sheet_tabs', 'updated_at'),
          ('client_reports', 'updated_at')$q$);
 -- Hidden in the tables, so hidden in the trail too: who a file is shared with, its notice channel, the hash.
 select pg_temp.patch_sheets('audit.secret_columns()', $q$('candidates', 'source')$q$, $q$('candidates', 'source'),
@@ -255,58 +271,55 @@ select audit.attach_all();
 -- B. The kinds, in one place (spec/spec.py sheet_kinds; sync-sheets/kinds.test.ts compares them)
 -- =====================================================================================================
 create function public.sheet_kinds()
-  returns table (kind text, place int, columns text[], extras text[], shown text[], private_to text[])
+  returns table (kind text, place int, columns text[], extras text[], shown text[], private_to text[], book text, readers text[], apart text[])
   language sql immutable set search_path = public, pg_temp as $$
-  select x.a, x.b, x.c::text[], x.d::text[], x.e::text[], x.f::text[] from (values
+  select x.a, x.b, x.c::text[], x.d::text[], x.e::text[], x.f::text[], x.g, x.h::text[], x.i::text[] from (values
 -- BEGIN spec/sheet_kinds.sql (generated by spec/spec.py)
-    ('business_units', 1, '{code,name,tagline,head_person_work_email}', '{}', '{}', '{}'),
-    ('departments', 2, '{unit_code,code,name,lead_person_work_email}', '{}', '{}', '{}'),
-    ('allowed_email_domains', 3, '{domain}', '{}', '{}', '{}'),
-    ('holidays', 4, '{day,name}', '{}', '{}', '{}'),
-    ('sectors', 5, '{code,name}', '{}', '{}', '{}'),
-    ('studio_categories', 6, '{code,name}', '{}', '{}', '{}'),
-    ('people', 7, '{work_email,full_name,display_name,role,unit_code,department_code,manager_work_email,designation,employee_code,probation_ends_on,employment_status,employment_type,joined_on,exit_on,work_phone,location,daily_update_required,capacity_points_per_week,working_days}', '{}', '{}', '{}'),
-    ('people_private', 8, '{person_work_email,personal_email,personal_phone,date_of_birth,emergency_contact,documents_complete}', '{}', '{}', '{hr}'),
-    ('people_costs', 9, '{person_work_email,monthly_cost_inr,effective_from}', '{}', '{}', '{founder,business_head,hr,finance}'),
-    ('delegations', 10, '{from_person_work_email,to_person_work_email,starts_on,ends_on,covers}', '{}', '{}', '{}'),
-    ('services', 11, '{unit_code,department_code,code,name,description,deliverable_unit,min_monthly_fee_inr}', '{}', '{}', '{}'),
-    ('brands', 12, '{slug,name,legal_name,kind,status,health,health_reason,sector_code,industry,city,website,gstin,account_manager_work_email,client_since,drive_folder_url,review_cadence_months,notes}', '{}', '{}', '{}'),
-    ('brand_contacts', 13, '{brand_slug,name,designation,email,phone,is_primary,is_decision_maker,is_billing,is_approver,receives_daily_report,whatsapp_opt_in}', '{}', '{}', '{}'),
-    ('brand_members', 14, '{brand_slug,person_work_email,role_on_brand,department_code,from_date,to_date}', '{}', '{}', '{}'),
-    ('brand_links', 15, '{brand_slug,kind,label,url}', '{}', '{}', '{}'),
-    ('contracts', 16, '{brand_slug,number,pricing_model,status,start_on,end_on,term_months,monthly_fee_inr,one_time_fee_inr,performance_terms,gst_rate,payment_terms_days,signed_on,signed_deed_url}', '{}', '{}', '{}'),
-    ('contract_services', 17, '{contract_number,service_code,monthly_fee_inr,one_time_fee_inr,start_on,end_on}', '{}', '{}', '{}'),
-    ('sows', 18, '{contract_number,start_on,end_on,signed_on,signed_file_url,client_signatory,reporting_cadence}', '{}', '{}', '{}'),
-    ('sow_items', 19, '{sow_contract_number,service_code,deliverable,quantity_per_month,unit,owner_department_code,owner_person_work_email,timeline,exclusions,acceptance_criteria,goal_metric}', '{}', '{}', '{}'),
-    ('opportunities', 20, '{company_name,contact_name,contact_email,contact_phone,source,source_detail,sector_code,city,services_interested,owner_work_email,account_manager_work_email,qualification,expected_monthly_value_inr,expected_term_months}', '{stage,next_action,next_action_due_on,follow_up_on,lost_reason}', '{code}', '{}'),
-    ('calls', 21, '{opportunity_code,brand_slug,kind,scheduled_at}', '{status,held_at,decisions,next_action,next_follow_up_at}', '{}', '{}'),
-    ('growth_plans', 22, '{opportunity_code,prepared_by,presented_by,presented_on,summary,proposed_actions,file_url}', '{}', '{}', '{}'),
-    ('proposals', 23, '{opportunity_code,prepared_by,value_inr,monthly_value_inr,term_months,file_url,valid_until,decision_due_on}', '{status,sent_at}', '{}', '{}'),
-    ('invoices', 24, '{brand_slug,contract_number,kind,number,period_month,issued_on,due_on,amount_inr,gst_inr,total_inr}', '{}', '{}', '{}'),
-    ('payments', 25, '{brand_slug,invoice_number,amount_inr,received_on,method,reference,tds_inr}', '{}', '{}', '{}'),
-    ('projects', 26, '{brand_slug,unit_code,department_code,name,kind,owner_work_email,start_on,target_end_on,value_inr,description}', '{status,health,health_reason}', '{code}', '{}'),
-    ('milestones', 27, '{project_code,name,due_on,acceptance_criteria}', '{status}', '{}', '{}'),
-    ('tasks', 28, '{title,description,acceptance_criteria,brand_slug,project_code,department_code,assignee_work_email,reviewer_work_email,priority,effort,due_at,meet_url}', '{status,deliverable_url,blocked_reason,blocked_needed_from,cancelled_reason}', '{key}', '{}'),
-    ('task_templates', 29, '{name,department_code,service_code,items,recurrence}', '{}', '{}', '{}'),
-    ('ad_accounts', 30, '{brand_slug,platform,external_id,objective,daily_cap_inr,monthly_budget_inr,roas_floor,cpl_target_inr,cpa_target_inr,owner_work_email}', '{}', '{}', '{}'),
-    ('social_accounts', 31, '{brand_slug,platform,handle,posts_per_month_target,owner_work_email}', '{}', '{}', '{}'),
-    ('seo_sites', 32, '{brand_slug,domain,gsc_property,ga4_property_id,owner_work_email}', '{}', '{}', '{}'),
-    ('seo_keywords', 33, '{site_id,keyword,target_position,url,priority}', '{current_position}', '{}', '{}'),
-    ('creators', 34, '{name,handle,platform,profile_url,sector_code,categories,city,followers,avg_views,engagement_rate,rate_card,contact_email,contact_phone,manager_name}', '{}', '{}', '{}'),
-    ('studio_items', 35, '{brand_slug,category_code,type,title,owner_work_email,shoot_date,due_on}', '{stage,delivered_on,asset_url}', '{}', '{}'),
-    ('competitors', 36, '{brand_slug,name,website,meta_page_id,google_advertiser_id,notes}', '{}', '{}', '{}'),
-    ('kpi_targets', 37, '{kpi_code,scope_type,scope_id,period_type,target_value,baseline_value,effective_from}', '{}', '{}', '{}'),
-    ('requisitions', 38, '{department_code,role_title,skills,urgency,reason}', '{status}', '{}', '{}'),
-    ('qc_templates', 39, '{name,applies_to,items}', '{}', '{}', '{}'),
-    ('client_issues', 40, '{brand_slug,raised_on,channel,summary,severity,owner_work_email,department_code}', '{status,responded_at,resolved_at}', '{}', '{}'),
-    ('content_items', 41, '{brand_slug,social_account_id,format,title,caption,planned_publish_at,owner_work_email,designer_work_email}', '{status,asset_url,published_at,published_url}', '{}', '{}'),
-    ('daily_updates', 42, '{person_work_email,work_date,completed,in_progress,pending,blocker,no_blocker,next_step}', '{}', '{}', '{}'),
-    ('blockers', 43, '{task_key,project_code,brand_slug,impact,needed_from_work_email,required_by,severity,owner_work_email,next_action,review_on,status}', '{}', '{}', '{}')
+    ('business_units', 1, '{code,name,tagline,head_person_work_email}', '{}', '{}', '{}', 'setup', '{}', '{}'),
+    ('departments', 2, '{unit_code,code,name,lead_person_work_email}', '{}', '{}', '{}', 'setup', '{}', '{}'),
+    ('holidays', 3, '{day,name}', '{}', '{}', '{}', 'setup', '{}', '{}'),
+    ('sectors', 4, '{code,name}', '{}', '{}', '{}', 'setup', '{}', '{}'),
+    ('studio_categories', 5, '{code,name}', '{}', '{}', '{}', 'setup', '{}', '{}'),
+    ('people', 6, '{work_email,full_name,display_name,role,unit_code,department_code,manager_work_email,designation,employee_code,probation_ends_on,employment_status,employment_type,joined_on,exit_on,work_phone,location,daily_update_required,capacity_points_per_week,working_days}', '{}', '{}', '{}', 'setup', '{}', '{}'),
+    ('people_private', 7, '{person_work_email,personal_email,personal_phone,date_of_birth,emergency_contact,documents_complete}', '{}', '{}', '{hr}', 'private', '{}', '{}'),
+    ('people_costs', 8, '{person_work_email,monthly_cost_inr,effective_from}', '{}', '{}', '{founder,business_head,hr,finance}', 'private', '{}', '{}'),
+    ('services', 9, '{unit_code,department_code,code,name,description,deliverable_unit,min_monthly_fee_inr}', '{}', '{}', '{}', 'setup', '{}', '{}'),
+    ('brands', 10, '{slug,name,legal_name,kind,status,health,health_reason,sector_code,industry,city,website,gstin,account_manager_work_email,client_since,drive_folder_url,review_cadence_months,notes}', '{}', '{}', '{}', 'setup', '{}', '{}'),
+    ('brand_contacts', 11, '{brand_slug,name,designation,email,phone,is_primary,is_decision_maker,is_billing,is_approver,receives_daily_report,whatsapp_opt_in}', '{}', '{}', '{}', 'setup', '{founder,business_head,sales_head}', '{}'),
+    ('brand_members', 12, '{brand_slug,person_work_email,role_on_brand,department_code,from_date,to_date}', '{}', '{}', '{}', 'setup', '{}', '{}'),
+    ('brand_links', 13, '{brand_slug,kind,label,url}', '{}', '{}', '{}', 'setup', '{}', '{}'),
+    ('contracts', 14, '{brand_slug,number,pricing_model,status,start_on,end_on,term_months,monthly_fee_inr,one_time_fee_inr,performance_terms,gst_rate,payment_terms_days,signed_on,signed_deed_url}', '{}', '{}', '{}', 'money', '{founder,business_head,sales_head,finance}', '{}'),
+    ('contract_services', 15, '{contract_number,service_code,monthly_fee_inr,one_time_fee_inr,start_on,end_on}', '{}', '{}', '{}', 'money', '{founder,business_head,sales_head,finance}', '{}'),
+    ('sows', 16, '{contract_number,start_on,end_on,signed_on,signed_file_url,client_signatory,reporting_cadence}', '{}', '{}', '{}', 'money', '{}', '{}'),
+    ('sow_items', 17, '{sow_contract_number,service_code,deliverable,quantity_per_month,unit,owner_department_code,owner_person_work_email,timeline,exclusions,acceptance_criteria,goal_metric}', '{}', '{}', '{}', 'money', '{}', '{}'),
+    ('opportunities', 18, '{company_name,contact_name,contact_email,contact_phone,source,source_detail,sector_code,city,services_interested,owner_work_email,account_manager_work_email,qualification,expected_monthly_value_inr,expected_term_months}', '{stage,next_action,next_action_due_on,follow_up_on,lost_reason}', '{code}', '{}', 'sales', '{founder,business_head,sales_head,sales_ops}', '{}'),
+    ('calls', 19, '{opportunity_code,brand_slug,kind,scheduled_at}', '{status,held_at,decisions,next_action,next_follow_up_at}', '{}', '{}', 'sales', '{founder,business_head,sales_head,sales_ops}', '{}'),
+    ('growth_plans', 20, '{opportunity_code,prepared_by,presented_by,presented_on,summary,proposed_actions,file_url}', '{}', '{}', '{}', 'sales', '{founder,business_head,sales_head,sales_ops}', '{}'),
+    ('proposals', 21, '{opportunity_code,prepared_by,value_inr,monthly_value_inr,term_months,file_url,valid_until,decision_due_on}', '{status,sent_at}', '{}', '{}', 'money', '{founder,business_head,sales_head,finance}', '{}'),
+    ('invoices', 22, '{brand_slug,contract_number,kind,number,period_month,issued_on,due_on,amount_inr,gst_inr,total_inr}', '{}', '{}', '{}', 'money', '{founder,business_head,sales_head,finance}', '{}'),
+    ('payments', 23, '{brand_slug,invoice_number,amount_inr,received_on,method,reference,tds_inr}', '{}', '{}', '{}', 'money', '{founder,business_head,sales_head,finance}', '{}'),
+    ('projects', 24, '{brand_slug,unit_code,department_code,name,kind,owner_work_email,start_on,target_end_on,value_inr,description}', '{status,health,health_reason}', '{code}', '{}', 'daily', '{}', '{value_inr}'),
+    ('milestones', 25, '{project_code,name,due_on,acceptance_criteria}', '{status}', '{}', '{}', 'daily', '{}', '{}'),
+    ('tasks', 26, '{title,description,acceptance_criteria,brand_slug,project_code,department_code,assignee_work_email,reviewer_work_email,priority,effort,due_at,meet_url}', '{status,deliverable_url,blocked_reason,blocked_needed_from,cancelled_reason}', '{key}', '{}', 'daily', '{}', '{}'),
+    ('task_templates', 27, '{name,department_code,service_code,items,recurrence,gives_to,person_work_email,for_role,brand_slug,instructions,due_time,starts_on}', '{}', '{}', '{}', 'setup', '{}', '{}'),
+    ('ad_accounts', 28, '{brand_slug,platform,external_id,objective,daily_cap_inr,monthly_budget_inr,roas_floor,cpl_target_inr,cpa_target_inr,owner_work_email}', '{}', '{}', '{}', 'setup', '{}', '{}'),
+    ('social_accounts', 29, '{brand_slug,platform,handle,posts_per_month_target,owner_work_email}', '{}', '{}', '{}', 'daily', '{}', '{}'),
+    ('seo_sites', 30, '{brand_slug,domain,gsc_property,ga4_property_id,owner_work_email}', '{}', '{}', '{}', 'daily', '{}', '{}'),
+    ('seo_keywords', 31, '{site_id,keyword,target_position,url,priority}', '{current_position}', '{}', '{}', 'daily', '{}', '{}'),
+    ('creators', 32, '{name,handle,platform,profile_url,sector_code,categories,city,followers,avg_views,engagement_rate,rate_card,contact_email,contact_phone,manager_name}', '{}', '{}', '{}', 'setup', '{founder,business_head,sales_head,digital_marketing_head}', '{}'),
+    ('studio_items', 33, '{brand_slug,category_code,type,title,owner_work_email,shoot_date,due_on}', '{stage,delivered_on,asset_url}', '{}', '{}', 'daily', '{}', '{}'),
+    ('competitors', 34, '{brand_slug,name,website,meta_page_id,google_advertiser_id,notes}', '{}', '{}', '{}', 'daily', '{}', '{}'),
+    ('kpi_targets', 35, '{kpi_code,scope_type,scope_id,period_type,target_value,baseline_value,effective_from}', '{}', '{}', '{}', 'setup', '{founder,business_head,hr}', '{}'),
+    ('requisitions', 36, '{department_code,role_title,skills,urgency,reason}', '{status}', '{}', '{}', 'setup', '{founder,business_head,hr,talent}', '{}'),
+    ('qc_templates', 37, '{name,applies_to,items}', '{}', '{}', '{}', 'setup', '{}', '{}'),
+    ('client_issues', 38, '{brand_slug,raised_on,channel,summary,severity,owner_work_email,department_code}', '{status,responded_at,resolved_at}', '{}', '{}', 'daily', '{}', '{}'),
+    ('content_items', 39, '{brand_slug,social_account_id,format,title,caption,planned_publish_at,owner_work_email,designer_work_email}', '{status,asset_url,published_at,published_url}', '{}', '{}', 'daily', '{}', '{}'),
+    ('blockers', 40, '{task_key,project_code,brand_slug,impact,needed_from_work_email,required_by,severity,owner_work_email,next_action,review_on,status}', '{}', '{}', '{}', 'daily', '{}', '{}')
 -- END spec/sheet_kinds.sql
-  ) x(a, b, c, d, e, f) order by x.b;
+  ) x(a, b, c, d, e, f, g, h, i) order by x.b;
 $$;
 comment on function public.sheet_kinds() is
-  'P5 sheets: every kind a tab of a Google Sheet can hold: the columns of its import template, the optional ones, the ones the panel fills, and the roles a private kind is kept to.';
+  'P5 sheets: every kind a tab of a Google Sheet can hold: the columns of its import template, the optional ones, the ones the panel fills, the roles a private kind is kept to; the workbook it stands in, the roles that read all of it (empty: whoever works on it), and the columns kept out of the file of the team.';
 revoke all on function public.sheet_kinds() from public, anon;
 grant execute on function public.sheet_kinds() to authenticated, service_role;
 
@@ -318,9 +331,11 @@ select pg_temp.patch_sheets('private.import_ref(regclass,text,text,boolean,text)
 $q$  if v_key = 'id' and p_value !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
     if p_target = 'public.seo_sites'::regclass then
       v_key := 'domain';
+      p_value := regexp_replace(lower(p_value), '^(https?://)?(www\.)?([^/]+).*$', '\3');
     elsif p_target = 'public.social_accounts'::regclass then
-      select array(select to_jsonb(s.id) from public.social_accounts s
-                   where lower(replace(p_value, '@', '')) in (lower(replace(s.handle, '@', '')), s.platform || ':' || lower(replace(s.handle, '@', '')))
+      -- The page by its name, by network and name, or by client and network when the client has one page there.
+      select array(select to_jsonb(s.id) from public.social_accounts s left join public.brands b on b.id = s.brand_id
+                   where regexp_replace(lower(replace(p_value, '@', '')), '\s*:\s*', ':') in (lower(replace(s.handle, '@', '')), s.platform || ':' || lower(replace(s.handle, '@', '')), b.slug || ':' || s.platform)
                    limit 2) into v_found;
       if cardinality(v_found) = 0 then
         raise exception using errcode = '22023', message = 'no social account has this handle, or you may not see it; write platform:handle, e.g. instagram:urbanthreads';
@@ -335,6 +350,31 @@ select pg_temp.patch_sheets('private.import_ref_missing(regclass,text)', $q$    
   $q$    when 'public.tasks'::regclass then 'no task has this key, or you may not see it'
     when 'public.seo_sites'::regclass then 'no website has this domain, or you may not see it; write it as in the sheet of websites'
     when 'public.projects'::regclass then$q$);
+-- Whom a KPI target is for: the work email of the person, or the code of the department or the unit; the id still works.
+create function private.import_scope(p_value text, p_type text) returns jsonb
+  language plpgsql stable set search_path = public, pg_temp as $$
+begin
+  if p_value ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+    return to_jsonb(p_value::uuid);
+  end if;
+  case lower(btrim(coalesce(p_type, '')))
+    when 'person' then return private.import_ref('public.people'::regclass, 'work_email', 'id', false, p_value);
+    when 'department' then return private.import_ref('public.departments'::regclass, 'code', 'id', false, p_value);
+    when 'unit' then return private.import_ref('public.business_units'::regclass, 'code', 'id', false, p_value);
+    when 'role', 'company' then raise exception using errcode = '22023', message = 'leave the cell empty: a target for a role or the company names nobody';
+    else raise exception using errcode = '22023', message = 'say in scope_type first whom it is for: person, department, unit, role or company';
+  end case;
+end $$;
+revoke all on function private.import_scope(text, text) from public, anon;
+grant execute on function private.import_scope(text, text) to authenticated, service_role;
+select pg_temp.patch_sheets('private.import_columns(regclass,text[])', '        v_cols := v_cols || col;',
+$q$        if p_table = 'public.kpi_targets'::regclass and col = 'scope_id' then
+          kind := 'scope';
+        end if;
+        v_cols := v_cols || col;$q$);
+select pg_temp.patch_sheets('public.import_rows(uuid,text[],jsonb,boolean)', $q$private.import_cell(v_text, a_typ[i], a_typmod[i], a_kind[i] = 'money')$q$,
+$q$case when a_kind[i] = 'scope' then private.import_scope(v_text, v_vals ->> (array_position(a_col, 'scope_type') - 1))
+                         else private.import_cell(v_text, a_typ[i], a_typmod[i], a_kind[i] = 'money') end$q$);
 -- A load is quiet for client issues too, as it was for tasks (private.quiet_change): their owners are not told one by one.
 select pg_temp.patch_sheets('private.work_client_issue_assigned()', 'if v_actor is null or',
                             'if v_actor is null or private.importing_sheet() is not null or');
@@ -393,19 +433,62 @@ end $$;
 -- Never kept anywhere in the panel (G-07): the import takes no column for them, and a sheet that has one is not read at all.
 create function private.sheet_forbidden_heading(p_heading text) returns boolean
   language sql immutable set search_path = public, pg_temp as $$
-  select p_heading ~ '^(.*_)?(password|passcode|passwd|pwd|otp|cvv|card_(number|no)|(credit|debit)_card|account_(number|no)|bank(_account|_details)?|ifsc(_code)?|aadhaar|aadhar|adhaar|pan|pan_(number|no|card)|(upi|atm)_pin|api_key|access_token|secret)(_.*)?$'
-     and p_heading !~ '^(external_id|account_external_id)$';
+  select btrim(regexp_replace(lower(p_heading), '[^a-z0-9]+', '_', 'g'), '_') ~
+    ('^(.*_)?(password|passcode|passwd|pwd|otp|cvv|cvc|credentials?|login(_(id|name|details|data))?|card_(number|no|details)|(credit|debit|atm)_card|a_c(_(number|no))?|ac_no|account_(number|no)'
+     || '|bank(_(account|details|name))?|ifsc(_code)?|swift(_code)?|iban|aadhaar|aadhar|adhaar|pan|pan_(number|no|card)|(upi|atm)(_(pin|id))?|api_key|access_token|secret)(_.*)?$');
 $$;
-create function private.sheet_forbidden(p_col text, p_text text) returns text
+-- The check digits of a card number (Luhn) and of an Aadhaar number (Verhoeff).
+create function private.luhn_ok(p text) returns boolean
   language sql immutable set search_path = public, pg_temp as $$
-  select case
-    when p_col in ('gstin', 'number', 'reference', 'external_id', 'employee_code') then null
-    when p_text ~ '\m[A-Z]{5}[0-9]{4}[A-Z]\M' then 'looks like a PAN; never write one in a sheet'
-    when p_text ~ '(^|[^0-9])[2-9][0-9]{3}[ -][0-9]{4}[ -][0-9]{4}($|[^0-9 -])' then 'looks like an Aadhaar number; never write one in a sheet'
-    when p_text ~ '(^|[^0-9])[3-6][0-9]{3}[ -][0-9]{4}[ -][0-9]{4}[ -][0-9]{4}($|[^0-9])' then 'looks like a card number; never write one in a sheet'
-    when p_text ~* '\m(password|passcode|passwd|pwd|otp|cvv)\M\s*(is|[:=-])\s*\S' then 'looks like a password or a code; never write one in a sheet'
-  end;
+  select sum(case when i % 2 = 0 then case when d > 4 then d * 2 - 9 else d * 2 end else d end) % 10 = 0
+  from (select o as i, x::int as d from unnest(string_to_array(reverse(p), null)) with ordinality u(x, o)) z;
 $$;
+create function private.verhoeff_ok(p text) returns boolean
+  language plpgsql immutable set search_path = public, pg_temp as $$
+declare
+  d constant int[] := array[[0,1,2,3,4,5,6,7,8,9],[1,2,3,4,0,6,7,8,9,5],[2,3,4,0,1,7,8,9,5,6],[3,4,0,1,2,8,9,5,6,7],[4,0,1,2,3,9,5,6,7,8],
+                            [5,9,8,7,6,0,4,3,2,1],[6,5,9,8,7,1,0,4,3,2],[7,6,5,9,8,2,1,0,4,3],[8,7,6,5,9,3,2,1,0,4],[9,8,7,6,5,4,3,2,1,0]];
+  q constant int[] := array[[0,1,2,3,4,5,6,7,8,9],[1,5,7,6,2,8,3,0,9,4],[5,8,0,3,7,9,6,1,4,2],[8,9,1,6,0,4,3,5,2,7],[9,4,5,3,1,2,6,8,7,0],
+                            [4,2,8,6,5,7,3,9,0,1],[2,7,9,3,8,0,6,4,1,5],[7,0,4,6,9,1,3,2,5,8]];
+  c int := 0;
+  r text := reverse(p);
+begin
+  for i in 1 .. length(r) loop
+    c := d[c + 1][q[((i - 1) % 8) + 1][substr(r, i, 1)::int + 1] + 1];
+  end loop;
+  return c = 0;
+end $$;
+-- What a cell holds that is never written in a sheet, in words, or null. Phone numbers, links and numbers of accounts with a
+-- platform are none of it, whatever their digits add up to.
+create function private.sheet_forbidden(p_col text, p_text text) returns text
+  language plpgsql immutable set search_path = public, pg_temp as $$
+declare
+  m text[];
+  v text;
+begin
+  if p_text is null or p_col in ('gstin', 'number', 'reference', 'external_id', 'employee_code', 'meta_page_id', 'google_advertiser_id', 'ga4_property_id', 'gsc_property') then
+    return null;
+  end if;
+  if p_text ~* '\m(password|passcode|passwd|pwd|otp|cvv|cvc)\M\s*(is|[:=-])\s*\S' then
+    return 'looks like a password or a code; never write one in a sheet';
+  elsif p_text ~* '\m[a-z]{3}[abcfghjlpt][a-z][0-9]{4}[a-z]\M' then
+    return 'looks like a PAN; never write one in a sheet';
+  elsif p_text ~ '\m[A-Z]{4}0[A-Z0-9]{6}\M' and p_text ~ '(^|[^0-9])[0-9]{9,18}($|[^0-9])' then
+    return 'looks like a bank account; never write one in a sheet';
+  end if;
+  if p_col ~ '(phone|url|website|handle)' or p_text ~* '^https?://' then
+    return null;
+  end if;
+  for m in select regexp_matches(p_text, '(?:^|[^0-9/])([0-9](?:[ -]?[0-9]){11,18})(?![0-9])', 'g') loop
+    v := regexp_replace(m[1], '[ -]', '', 'g');
+    if length(v) between 13 and 19 and v ~ '^[3-6]' and private.luhn_ok(v) then
+      return 'looks like a card number; never write one in a sheet';
+    elsif length(v) = 12 and v ~ '^[2-9]' and (v !~ '^91[6-9]' or p_text ~* 'aad?h') and private.verhoeff_ok(v) then
+      return 'looks like an Aadhaar number; never write one in a sheet';
+    end if;
+  end loop;
+  return null;
+end $$;
 
 -- A value of a record as the sheet shows it: what private.import_cell reads back to the same value.
 create function private.sheet_show(p_value jsonb, p_kind text, p_type regtype, p_ref regclass, p_ref_key text, p_ref_col text) returns text
@@ -426,6 +509,10 @@ begin
   elsif p_kind = 'ref' and p_ref = 'public.social_accounts'::regclass then
     select s.platform || ':' || replace(s.handle, '@', '') into o from public.social_accounts s where s.id = v::uuid;
     return o;
+  elsif p_kind = 'scope' then
+    select coalesce((select p.work_email::text from public.people p where p.id = v::uuid), (select d.code from public.departments d where d.id = v::uuid),
+                    (select u.code from public.business_units u where u.id = v::uuid)) into o;
+    return coalesce(o, v);
   elsif p_kind = 'ref' then
     execute format('select t.%I::text from %s t where t.%I::text = $1', p_ref_key, p_ref, p_ref_col) into o using v;
     return coalesce(o, v);
@@ -505,10 +592,10 @@ create function private.sheet_header_notes(p_kind text, p_header text[]) returns
 $$;
 
 revoke all on function private.sheet_heading(text), private.sheet_cell(jsonb, regtype, text), private.sheet_forbidden_heading(text),
-  private.sheet_forbidden(text, text), private.sheet_show(jsonb, text, regtype, regclass, text, text), private.sheet_columns(text, text[]),
+  private.luhn_ok(text), private.verhoeff_ok(text), private.sheet_forbidden(text, text), private.sheet_show(jsonb, text, regtype, regclass, text, text), private.sheet_columns(text, text[]),
   private.sheet_header_notes(text, text[]) from public, anon, authenticated;
 grant execute on function private.sheet_heading(text), private.sheet_cell(jsonb, regtype, text), private.sheet_forbidden_heading(text),
-  private.sheet_forbidden(text, text), private.sheet_columns(text, text[]), private.sheet_header_notes(text, text[]) to authenticated, service_role;
+  private.luhn_ok(text), private.verhoeff_ok(text), private.sheet_forbidden(text, text), private.sheet_columns(text, text[]), private.sheet_header_notes(text, text[]) to authenticated, service_role;
 grant execute on function private.sheet_show(jsonb, text, regtype, regclass, text, text) to service_role;
 
 -- =====================================================================================================
@@ -523,10 +610,14 @@ begin
   return v;
 end $$;
 
--- The record a new row speaks of: the one with the same key (slug, address, number, code, or whatever is unique in that
--- table), else one with the same value in every filled cell that no row of this tab stands for yet, so that a sheet which
--- was loaded as a file before does not double it. The caller still has to see it (sheet_rows_take asks as the person).
-create function private.sheet_find(p_tab uuid, p_table regclass, p_id_col text, p_rec jsonb) returns uuid
+-- The record a new row speaks of, and how it was found:
+--   key    the same slug, address, number, code, or whatever is unique in that table; a payment by its invoice, amount, day
+--          and reference
+--   gone   the same in every filled cell as a record whose row in this tab is gone: the row came back without its id
+--   same   the same in every filled cell as a record that no row of this tab stands for (it was loaded as a file, or typed)
+--   live   the same in every filled cell as another row of this tab
+-- The caller still has to see it (sheet_rows_take asks as the person).
+create function private.sheet_find(p_tab uuid, p_table regclass, p_id_col text, p_rec jsonb) returns table (id uuid, how text)
   language plpgsql stable security definer set search_path = public, extensions, pg_temp as $$
 declare
   x record;
@@ -536,8 +627,25 @@ declare
   v_has text[] := array(select a.attname::text from pg_catalog.pg_attribute a where a.attrelid = p_table and a.attnum > 0 and not a.attisdropped);
 begin
   if p_table = 'public.contracts'::regclass and p_rec ->> 'number' is not null then
-    select c.id into v from public.contracts c where private.contract_number_key(c.number) = private.contract_number_key(p_rec ->> 'number') limit 1;
-    return v;
+    return query select c.id, 'key'::text from public.contracts c where private.contract_number_key(c.number) = private.contract_number_key(p_rec ->> 'number') limit 1;
+    return;
+  elsif p_table = 'public.payments'::regclass and p_rec ->> 'reference' is not null then
+    return query select p.id, 'key'::text from public.payments p
+      where p.invoice_id = (p_rec ->> 'invoice_id')::uuid and p.amount = (p_rec ->> 'amount')::bigint and p.received_on = (p_rec ->> 'received_on')::date
+        and private.payment_reference_key(p.reference) = private.payment_reference_key(p_rec ->> 'reference') and p.cancelled_at is null limit 1;
+    if found then
+      return;
+    end if;
+  elsif p_table = 'public.projects'::regclass and p_rec ->> 'name' is not null then
+    -- It has no number of its own that anybody types. The tab of the money names the same projects as the tab of the team.
+    return query select p.id, 'key'::text from public.projects p
+      where p.brand_id is not distinct from (p_rec ->> 'brand_id')::uuid and lower(btrim(p.name)) = lower(btrim(p_rec ->> 'name'))
+        and p.status::text <> 'cancelled'
+        and not exists (select 1 from public.sheet_rows r where r.tab_id = p_tab and r.record_id = p.id and r.gone_at is null)
+      order by p.created_at desc limit 1;
+    if found then
+      return;
+    end if;
   end if;
   for x in
     select array_agg(a.attname::text) as cols
@@ -551,22 +659,31 @@ begin
     execute format('select t.%I from %s t, jsonb_populate_record(null::%s, $1) n where %s limit 1', p_id_col, p_table, p_table, v_where)
       into v using p_rec;
     if v is not null then
-      return v;
+      return query select v, 'key'::text;
+      return;
     end if;
   end loop;
   if cardinality(v_filled) < 2 then
-    return null;
+    return;
   end if;
   select string_agg(format('t.%1$I is not distinct from n.%1$I', c), ' and ') into v_where from unnest(v_filled) c;
   v_where := v_where || case when 'archived_at' = any (v_has) then ' and t.archived_at is null' else '' end
                      || case when 'cancelled_at' = any (v_has) then ' and t.cancelled_at is null' else '' end
                      || case when 'stage' = any (v_has) then ' and t.stage::text <> ''lost''' else '' end
                      || case when 'status' = any (v_has) then ' and t.status::text not in (''cancelled'', ''void'')' else '' end;
-  execute format('select t.%1$I from %2$s t, jsonb_populate_record(null::%2$s, $1) n where %3$s
-                    and not exists (select 1 from public.sheet_rows r where r.tab_id = $2 and r.record_id = t.%1$I) order by t.%1$I limit 1',
-                 p_id_col, p_table, v_where) into v using p_rec, p_tab;
-  return v;
+  return query execute format(
+    'select z.id, z.how from (
+       select t.%1$I as id, case when exists (select 1 from public.sheet_rows r where r.tab_id = $2 and r.record_id = t.%1$I and r.gone_at is null) then ''live''
+                                 when exists (select 1 from public.sheet_rows r where r.tab_id = $2 and r.record_id = t.%1$I) then ''gone'' else ''same'' end as how
+       from %2$s t, jsonb_populate_record(null::%2$s, $1) n where %3$s) z
+     order by array_position(array[''gone'', ''same'', ''live''], z.how), z.id limit 1', p_id_col, p_table, v_where) using p_rec, p_tab;
 end $$;
+
+-- Roles that are given in the panel, or with a take-over that named the person and was confirmed.
+create function private.leading_roles() returns text[]
+  language sql immutable set search_path = public, pg_temp as $$
+  select '{founder,business_head,digital_marketing_head,operations_head,sales_head,hr,finance,portal_admin}'::text[];
+$$;
 
 -- An error of the database in the words of the import (public.import_rows has the same cases): the heading, then what is wrong.
 create function private.sheet_says(p_kind text, p_state text, p_message text, p_column text, p_constraint text, p_cols jsonb) returns text
@@ -632,60 +749,65 @@ create function private.sheet_state_text(p_status public.sheet_row_status, p_mes
     else 'No longer in the sheet' end, 500);
 $$;
 
--- May this person's sheet hand in the daily update of that person? Their own, or of somebody whose updates they read
--- because they stand above them. Asked as the person the tab acts for.
-create function private.sheet_may_hand_in(p_author uuid) returns boolean
-  language sql stable security definer set search_path = public, pg_temp as $$
-  select p_author = public.current_person_id()
-      or public.my_role() in ('founder', 'business_head')
-      or (public.my_role() <> 'hr' and p_author in (select private.reach_line_people()));
-$$;
-
 -- May what the panel has in this column be written into the sheet of that role? Hidden columns (fees, costs, contact
 -- details) only for the roles that read them in the panel.
 create function private.sheet_may_show(p_kind text, p_col text, p_role public.app_role) returns boolean
   language sql stable security definer set search_path = public, pg_temp as $$
   select pg_catalog.has_column_privilege('authenticated', to_regclass('public.' || quote_ident(p_kind)), p_col, 'SELECT')
-      or p_kind = 'daily_updates'
       or (p_kind = 'people_private' and p_role = 'hr')
       or (p_kind <> 'people_private' and p_role in ('founder', 'business_head'))
       or (p_kind = 'people_costs' and p_role in ('finance', 'hr'))
       or (p_kind in ('contracts', 'contract_services') and p_role in ('finance', 'sales_head'));
 $$;
 
+-- Does this run still hold its file? Then for two minutes more. One that was too slow lost its turn, and writes nothing.
+create function public.sheet_hold(p_run uuid) returns boolean
+  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+begin
+  update public.sheet_files f set busy_until = clock_timestamp() + interval '2 minutes' where f.run_id = p_run and f.busy_until > clock_timestamp() and f.status <> 'off';
+  return found;
+end $$;
+revoke all on function public.sheet_hold(uuid) from public, anon, authenticated;
+grant execute on function public.sheet_hold(uuid) to service_role;
+
 -- What a run needs to know of a tab, or null when it may not run.
 create function private.sheet_tab_for(p_tab uuid, p_dry boolean) returns jsonb
   language sql stable security definer set search_path = public, pg_temp as $$
   select jsonb_build_object('kind', b.kind, 'status', b.status, 'auth', p.auth_user_id, 'person', p.id, 'role', p.role,
-           'department', (select d.code from public.departments d where d.id = b.department_id),
+           'leaders', b.leaders, 'department', (select d.code from public.departments d where d.id = b.department_id),
            'source', left('Google Sheet "' || coalesce(f.title, 'without a name') || '", tab ' || b.title, 300))
   from public.sheet_tabs b join public.sheet_files f on f.id = b.file_id join public.people p on p.id = b.person_id
-  where b.id = p_tab and b.kind is not null and p.auth_user_id is not null and auth_hooks.person_has_access(p.id)
+  -- Only a kind of the list, whatever stands on the tab: a daily update never comes from a sheet.
+  where b.id = p_tab and b.kind in (select k.kind from public.sheet_kinds() k) and p.auth_user_id is not null and auth_hooks.person_has_access(p.id)
     and case when p_dry then b.status = 'checking' else b.status in ('first', 'live') and p.role = b.person_role and f.status <> 'off' end;
 $$;
 
 -- Takes rows of a tab as they stand in the sheet and brings the records up to them, each row by itself.
+--   p_run      the run that holds the file: one that lost its turn writes nothing
 --   p_header   the first row; p_rows [{id, n, hash, v: [cell, ...]}] with the cells as Google gives them
 --   p_dry      check only: everything is undone and nothing is kept
 -- Only what changed in the sheet since the two last agreed is written. A cell that was changed in the panel as well keeps
 -- the panel's value, and the row says so. Every write is made as the person the tab acts for (role and JWT claims of a
 -- signed-in request), so row security, the guards and the messages are those of the panel; this function has no rights of
--- its own over a record. It stops after 4 seconds (the caller sends the rest again): a call may take 8.
-create function public.sheet_rows_take(p_tab uuid, p_header text[], p_rows jsonb, p_dry boolean default false) returns jsonb
+-- its own over a record. One call at a time for a tab. It stops after 4 seconds (the caller sends the rest again): a call may take 8.
+create function public.sheet_rows_take(p_tab uuid, p_header text[], p_rows jsonb, p_dry boolean default false, p_run uuid default null) returns jsonb
   language plpgsql volatile security invoker set search_path = public, pg_temp as $$
 #variable_conflict use_variable
 declare
-  c_end constant timestamptz := clock_timestamp() + interval '4 seconds';
-  t jsonb := private.sheet_tab_for(p_tab, p_dry);
-  v_kind text := t ->> 'kind';
+  v_lead text[] := private.leading_roles();  -- read here: below the role is that of the person
+  c_end timestamptz;
+  t jsonb;
+  v_kind text;
   v_table regclass;
   v_id_col text;
   v_role_was text := coalesce(nullif(current_setting('role', true), ''), 'none');
   v_claims_was text := coalesce(current_setting('request.jwt.claims', true), '');
   v_sub_was text := coalesce(current_setting('request.jwt.claim.sub', true), '');
-  v_me text := t ->> 'auth';
-  v_first boolean := t ->> 'status' = 'first';
+  v_me text;
+  v_first boolean;
   v_quiet boolean;
+  a_text jsonb[] := '{}'; a_raw jsonb[] := '{}'; a_secret text[] := '{}'; a_key text[] := '{}';
+  v_moved jsonb; v_hold boolean := false; v_how text; v_ask uuid; v_answer text;
   v_heads jsonb := '{}';     -- column -> heading, for messages
   m record;
   a_head text[] := '{}'; a_col text[] := '{}'; a_kind text[] := '{}'; a_typ regtype[] := '{}'; a_typmod int[] := '{}';
@@ -696,16 +818,21 @@ declare
   r public.sheet_rows;
   v_key text; v_text jsonb; v_raw jsonb; v_was jsonb;
   v_changed boolean[]; v_val jsonb[]; v_kept text[];
-  v_rec jsonb; v_later jsonb; v_cols text[]; v_id uuid; v_cur jsonb; v_new boolean; v_author uuid; v_author_auth text;
+  v_rec jsonb; v_later jsonb; v_cols text[]; v_id uuid; v_cur jsonb; v_new boolean;
   v_blank text[]; v_bad text[]; v_wait text[];
   v_status public.sheet_row_status; v_message text; v_set jsonb; v_panel jsonb; v_owed jsonb;
   v_state text; v_msg text; v_colname text; v_cons text; v_count int; v_word text;
   v_done int := 0; v_saved int := 0; v_out jsonb := '[]';
   i int;
 begin
-  if t is null then
+  -- Two runs that overlap wait for each other here: the second one then finds the rows of the first.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('sheet_rows_take'), pg_catalog.hashtext(p_tab::text));
+  c_end := clock_timestamp() + interval '4 seconds';
+  t := private.sheet_tab_for(p_tab, p_dry);
+  if t is null or (p_run is not null and not public.sheet_hold(p_run)) then
     return jsonb_build_object('stopped', true, 'done', 0, 'rows', '[]'::jsonb);
   end if;
+  v_kind := t ->> 'kind'; v_me := t ->> 'auth'; v_first := t ->> 'status' = 'first';
   v_table := to_regclass('public.' || quote_ident(v_kind));
   v_id_col := case v_kind when 'people_private' then 'person_id' else 'id' end;
 
@@ -731,21 +858,39 @@ begin
   -- The first take-over is quiet, as a load is; contracts, scopes and invoices of a sheet follow the rules of a load always.
   perform set_config('kiganto.import_cells', '', true);
 
+  -- What every row says, without what never may stand in a sheet: that is refused, and kept nowhere (G-07).
+  for v_item in select e.value from jsonb_array_elements(p_rows) e loop
+    v_text := '{}'; v_raw := '{}'; v_word := null;
+    for i in 1 .. v_n loop
+      v_msg := private.sheet_cell(v_item -> 'v' -> (a_ord[i] - 1), a_typ[i], a_col[i]);
+      continue when v_msg is null;
+      if private.sheet_forbidden(a_col[i], v_msg) is not null then
+        v_word := concat_ws('; ', v_word, a_head[i] || ': ' || private.sheet_forbidden(a_col[i], v_msg));
+      elsif a_part[i] = 'shown' then
+        v_raw := v_raw || jsonb_build_object(a_head[i], v_msg);
+      else
+        v_text := v_text || jsonb_build_object(a_head[i], v_msg);
+      end if;
+    end loop;
+    a_text := a_text || v_text; a_raw := a_raw || v_raw; a_secret := a_secret || coalesce(v_word, ''); a_key := a_key || (v_item ->> 'id');
+  end loop;
+  -- Rows whose cells are those of another record: cells were sorted, pasted or moved up without the hidden id. While there is
+  -- one, no changed row of this tab is taken and nothing is written into it: nobody could say which record it means.
+  if not p_dry then
+    select coalesce(jsonb_object_agg(z.k, z.row_no), '{}') into v_moved
+    from (select distinct on (k.key) k.key as k, coalesce(o.row_no, 0) as row_no
+          from unnest(a_key, a_text) k(key, text)
+          join public.sheet_rows x on x.tab_id = p_tab and x.row_key = k.key and x.record_id is not null and x.seen is distinct from k.text
+          join public.sheet_rows o on o.tab_id = p_tab and o.seen = k.text and o.row_key <> k.key and o.record_id is not null and o.record_id <> x.record_id
+          where k.text <> '{}' order by k.key, o.gone_at nulls first) z;
+    v_hold := v_moved <> '{}' or exists (select 1 from public.sheet_rows x where x.tab_id = p_tab and x.held and x.gone_at is null and x.row_key <> all (a_key));
+  end if;
+
   for v_item in select e.value from jsonb_array_elements(p_rows) e loop
     exit when v_done > 0 and clock_timestamp() > c_end;
     v_done := v_done + 1;
     v_key := v_item ->> 'id';
-    v_text := '{}'; v_raw := '{}';
-    for i in 1 .. v_n loop
-      v_word := private.sheet_cell(v_item -> 'v' -> (a_ord[i] - 1), a_typ[i], a_col[i]);
-      if v_word is not null then
-        if a_part[i] = 'shown' then
-          v_raw := v_raw || jsonb_build_object(a_head[i], v_word);
-        else
-          v_text := v_text || jsonb_build_object(a_head[i], v_word);
-        end if;
-      end if;
-    end loop;
+    v_text := a_text[v_done]; v_raw := a_raw[v_done];
     r := null;
     if not p_dry then
       select x.* into r from public.sheet_rows x where x.tab_id = p_tab and x.row_key = v_key;
@@ -755,8 +900,9 @@ begin
     v_quiet := coalesce(v_quiet, false);
     perform set_config('kiganto.quiet', case when v_quiet then 'on' else '' end, true);
     perform set_config('kiganto.import_sheet',
-      case when v_quiet or v_kind in ('contracts', 'contract_services', 'sows', 'sow_items', 'invoices') then v_kind else '' end, true);    -- Every cell was emptied: the row is gone, the record stays (G-02).
-    if v_text = '{}' then
+      case when v_quiet or v_kind in ('contracts', 'contract_services', 'sows', 'sow_items', 'invoices') then v_kind else '' end, true);
+    -- Every cell was emptied: the row is gone, the record stays (G-02).
+    if v_text = '{}' and a_secret[v_done] = '' then
       if r.id is not null and r.status <> 'gone' then
         update public.sheet_rows x set status = 'gone', gone_at = now(), message = null, seen_hash = v_item ->> 'hash', row_no = (v_item ->> 'n')::int, updated_at = now()
         where x.id = r.id;
@@ -764,11 +910,20 @@ begin
       end if;
       continue;
     end if;
-
+    if v_hold and r.record_id is not null and v_text is distinct from r.seen then
+      v_message := case when v_moved ? v_key
+        then 'the cells of this row are those of ' || case when v_moved ->> v_key = '0' then 'another row' else 'row ' || (v_moved ->> v_key) end || ', but its hidden number did not move with them. Nothing was changed. '
+             || 'Undo the move; or show the last column (panel_id), empty its cell in every row that says this, and the panel finds the right records'
+        else 'other rows were moved without their hidden number, so it is not sure which record this row means. Nothing was changed. Put those rows right first' end;
+      update public.sheet_rows x set held = true, status = 'refused', message = v_message, since = coalesce(x.since, now()), row_no = (v_item ->> 'n')::int, updated_at = now() where x.id = r.id;
+      v_out := v_out || jsonb_build_object('id', v_key, 'n', v_item -> 'n', 'status', 'refused', 'text', private.sheet_state_text('refused', v_message, now()), 'set', '{}'::jsonb);
+      continue;
+    end if;
 
     v_status := 'saved'; v_message := null; v_set := '{}'; v_owed := '{}'; v_kept := '{}'; v_id := r.record_id; v_new := false;
-    v_blank := '{}'; v_bad := '{}'; v_wait := '{}'; v_rec := '{}'; v_later := '{}'; v_cur := null; v_author := null; v_author_auth := null;
+    v_blank := '{}'; v_bad := '{}'; v_wait := '{}'; v_rec := '{}'; v_later := '{}'; v_cur := null;
     v_was := coalesce(r.cells, '{}');
+    v_ask := null; v_answer := case when r.seen = v_text then r.answer end;
     v_changed := '{}'; v_val := array_fill(null::jsonb, array[greatest(v_n, 1)]);
     for i in 1 .. v_n loop
       v_changed := v_changed || (a_part[i] <> 'shown' and (v_id is null or (v_text ->> a_head[i]) is distinct from (v_was ->> a_head[i])));
@@ -777,7 +932,10 @@ begin
       end if;
     end loop;
 
-    if cardinality(v_blank) > 0 then
+    if a_secret[v_done] <> '' then
+      v_status := 'refused';
+      v_message := a_secret[v_done];
+    elsif cardinality(v_blank) > 0 then
       v_status := case when v_id is null then 'incomplete' else 'refused' end;
       v_message := array_to_string(v_blank, ', ') || case when cardinality(v_blank) = 1 then ' is empty' else ' are empty' end;
     else
@@ -788,15 +946,15 @@ begin
         continue when not v_changed[i] or v_text ->> a_head[i] is null;
         begin
           perform private.import_cell_check(coalesce(a_col[i], a_head[i]), a_typ[i], v_text ->> a_head[i]);
-          v_word := private.sheet_forbidden(a_col[i], v_text ->> a_head[i]);
-          if v_word is not null then
-            raise exception using errcode = '22023', message = v_word;
+          if v_text ->> a_head[i] ~* '^loading *(\.\.\.|…)$' then
+            raise exception using errcode = '22023', message = 'no value yet: the sheet is still working it out';
           end if;
-          v_val[i] := case when a_rtab[i] is not null then private.import_ref(a_rtab[i], a_rkey[i], a_rcol[i], a_byid[i], v_text ->> a_head[i])
+          v_val[i] := case when a_kind[i] = 'scope' then private.import_scope(v_text ->> a_head[i], v_text ->> 'scope_type')
+                           when a_rtab[i] is not null then private.import_ref(a_rtab[i], a_rkey[i], a_rcol[i], a_byid[i], v_text ->> a_head[i])
                            else private.import_cell(v_text ->> a_head[i], a_typ[i], a_typmod[i], a_kind[i] = 'money') end;
         exception when others then
           v_word := replace(replace(sqlerrm, ', type the number again and save', ' and type the number again'), ' and save the file as CSV UTF-8', '');
-          if a_rtab[i] is not null and v_word ~ '^(no |nothing has|is not one of the codes)' then
+          if v_word ~ '^no value yet' or (a_rtab[i] is not null or a_kind[i] = 'scope') and v_word ~ '^(no |nothing has|is not one of the codes)' then
             v_wait := v_wait || (a_head[i] || ': ' || v_word);
           else
             v_bad := v_bad || (a_head[i] || ': ' || v_word);
@@ -819,33 +977,28 @@ begin
         v_rec := v_rec || jsonb_build_object('department_id', private.import_ref('public.departments'::regclass, 'code', 'id', false, t ->> 'department'));
       end if;
 
-      -- 2. A daily update is handed in by its author: the row names them, and the person of the sheet must stand above.
-      if v_kind = 'daily_updates' then
-        v_author := coalesce((v_rec ->> 'person_id')::uuid, (r.panel ->> 'person_id')::uuid);
-        if not private.sheet_may_hand_in(v_author) then
-          v_bad := array['person_work_email: the person this sheet acts for does not stand above them, so their update cannot come from here'];
-          raise exception using errcode = 'KS001';
-        end if;
-        perform set_config('role', v_role_was, true);
-        select p.auth_user_id::text into v_author_auth from public.people p where p.id = v_author;
-        if v_author_auth is null then
-          v_wait := array['person_work_email: this person has not signed in to the panel yet'];
-          raise exception using errcode = 'KS001';
-        end if;
-        perform set_config('request.jwt.claims', json_build_object('sub', v_author_auth, 'role', 'authenticated')::text, true);
-        perform set_config('request.jwt.claim.sub', v_author_auth, true);
-        perform set_config('role', 'authenticated', true);
-      end if;
-
-      -- 3. New, or a record that is there already.
+      -- 2. New, or a record that is there already.
       if v_id is null then
         perform set_config('role', v_role_was, true);
-        v_id := private.sheet_find(p_tab, v_table, v_id_col, (select coalesce(jsonb_object_agg(e.k, e.j), '{}') from jsonb_each(v_rec) e(k, j)
-                                                              where e.k = any (a_col) and jsonb_typeof(e.j) <> 'null'));
-        if v_id is not null and exists (select 1 from public.sheet_rows x where x.tab_id = p_tab and x.record_id = v_id and x.gone_at is null and x.row_key <> v_key) then
-          select x.row_no::text into v_word from public.sheet_rows x where x.tab_id = p_tab and x.record_id = v_id and x.gone_at is null and x.row_key <> v_key limit 1;
-          v_bad := array['the same record is in row ' || coalesce(v_word, '?') || ' already; keep one of the two'];
+        v_how := null;
+        select f.id, f.how into v_id, v_how
+        from private.sheet_find(p_tab, v_table, v_id_col, (select coalesce(jsonb_object_agg(e.k, e.j), '{}') from jsonb_each(v_rec) e(k, j)
+                                                           where e.k = any (a_col) and jsonb_typeof(e.j) <> 'null')) f;
+        select x.row_no::text into v_word from public.sheet_rows x where x.tab_id = p_tab and x.record_id = v_id and x.gone_at is null and x.row_key <> v_key limit 1;
+        if found then
+          v_bad := array[case when v_how = 'key' then 'the same record is in row ' || coalesce(v_word, '?') || ' already; keep one of the two'
+                              else 'the same as row ' || coalesce(v_word, '?') || ' in every cell. Change what is different, or take one of the two rows away' end];
           raise exception using errcode = 'KS001';
+        elsif v_how = 'same' and v_kind in ('payments', 'invoices') then
+          -- Never guessed with money.
+          if v_answer is null then
+            v_ask := v_id;
+            v_bad := array[case v_kind when 'payments' then 'a payment of the same amount on the same day is in the panel already. Is it this one? Say so in the panel, under Admin, Google Sheets. If it is a second one, write its own reference'
+                                       else 'an invoice that says the same is in the panel already. Is it this one? Say so in the panel, under Admin, Google Sheets. If it is another one, write its own number' end];
+            raise exception using errcode = 'KS001';
+          elsif v_answer = 'other' then
+            v_id := null;
+          end if;
         end if;
         perform set_config('role', 'authenticated', true);
         if v_id is not null then
@@ -856,10 +1009,13 @@ begin
           end if;
         else
           v_new := true;
-          -- Whoever can edit the sheet would hand out the rights of the person it acts for. With the take-over that person
-          -- looked at the rows and pressed the button; afterwards such a role is given in the panel only.
-          if v_kind = 'people' and not v_quiet and not p_dry and v_rec ->> 'role' in ('founder', 'business_head', 'digital_marketing_head', 'operations_head', 'sales_head', 'hr', 'finance', 'portal_admin') then
-            v_bad := array['role: this role is given in the panel only, under People or Access mapping'];
+          -- Whoever can edit the sheet would hand out the rights of the person it acts for. So a leading role comes in only
+          -- with the take-over, and only for the people who were named on the page and confirmed.
+          if v_kind = 'people' and not p_dry and v_rec ->> 'role' = any (v_lead)
+             and not (v_quiet and exists (select 1 from jsonb_array_elements(case jsonb_typeof(t -> 'leaders') when 'array' then t -> 'leaders' else '[]' end) l
+                                          where l ->> 'email' = lower(v_rec ->> 'work_email') and l ->> 'role' = v_rec ->> 'role')) then
+            v_bad := array['role: ' || case when v_quiet then 'this person was not among those named and confirmed at the take-over. Add them in the panel, under People'
+                                            else 'this role is given in the panel only, under People or Access mapping' end];
             raise exception using errcode = 'KS001';
           end if;
           select private.import_say(e ->> 'message') into v_word from jsonb_array_elements(private.import_row_problems(v_kind, (v_item ->> 'n')::int, a_head, v_rec)) e limit 1;
@@ -882,7 +1038,7 @@ begin
         end if;
       end if;
 
-      -- 4. What the record says now, against what the two last agreed on: only that decides who changed a cell.
+      -- 3. What the record says now, against what the two last agreed on: only that decides who changed a cell.
       perform set_config('role', v_role_was, true);
       v_cur := private.sheet_current(v_table, v_id_col, v_id);
       if v_cur is null then
@@ -900,8 +1056,9 @@ begin
                           or private.sheet_show(v_cur -> a_col[i], a_kind[i], a_typ[i], a_rtab[i], a_rkey[i], a_rcol[i])
                              is distinct from private.sheet_show(r.panel -> a_col[i], a_kind[i], a_typ[i], a_rtab[i], a_rkey[i], a_rcol[i])) then
           v_kept := v_kept || a_head[i];
-        elsif v_kind = 'people' and a_col[i] = 'role' then
-          v_bad := array['role: a role is changed in the panel only, under Access mapping; put back ' || (v_cur ->> 'role')];
+        elsif v_kind = 'people' and a_col[i] in ('role', 'work_email') then
+          v_bad := array[case a_col[i] when 'role' then 'role: a role is changed in the panel only, under Access mapping; put back ' || (v_cur ->> 'role')
+                                       else 'work_email: the address somebody signs in with is changed in the panel only, under People; put back ' || (v_cur ->> 'work_email') end];
           raise exception using errcode = 'KS001';
         elsif a_part[i] = 'plain' then
           v_rec := v_rec || jsonb_build_object(a_col[i], v_val[i]);
@@ -926,26 +1083,6 @@ begin
           raise exception using errcode = 'KS001';
         end if;
       end loop;
-      if v_kind = 'daily_updates' then
-        perform set_config('role', v_role_was, true);
-        v_cur := private.sheet_current(v_table, v_id_col, v_id);
-        if v_cur ->> 'submitted_at' is null then
-          v_blank := array_remove(array[case when nullif(v_cur ->> 'completed', '') is null then 'completed' end,
-                                        case when nullif(v_cur ->> 'blocker', '') is null and not coalesce((v_cur ->> 'no_blocker')::boolean, false)
-                                             then 'blocker (or true in no_blocker)' end,
-                                        case when nullif(v_cur ->> 'next_step', '') is null then 'next_step' end], null);
-          if cardinality(v_blank) > 0 then
-            v_status := 'incomplete';
-            v_message := 'kept as a draft; to hand it in fill ' || array_to_string(v_blank, ', ');
-          else
-            perform set_config('role', 'authenticated', true);
-            update public.daily_updates d set submitted_at = now() where d.id = v_id;
-          end if;
-        end if;
-        perform set_config('role', v_role_was, true);
-        perform set_config('request.jwt.claims', json_build_object('sub', v_me, 'role', 'authenticated')::text, true);
-        perform set_config('request.jwt.claim.sub', v_me, true);
-      end if;
       perform set_config('role', v_role_was, true);
       if p_dry then
         raise exception using errcode = 'KS002';
@@ -971,7 +1108,7 @@ begin
       continue;
     end if;
 
-    -- 5. What both sides hold now, and what the sheet still has to be told.
+    -- 4. What both sides hold now, and what the sheet still has to be told.
     if v_id is not null and v_status in ('saved', 'incomplete') then
       v_cur := private.sheet_current(v_table, v_id_col, v_id);
       v_panel := '{}';
@@ -997,15 +1134,15 @@ begin
     end if;
     if r.id is not null and r.status = v_status and v_status = 'saved' and v_set = '{}' and not (true = any (v_changed)) then
       -- Nothing new (our own writing, read back).
-      update public.sheet_rows x set seen_hash = v_item ->> 'hash', seen = v_text, row_no = (v_item ->> 'n')::int where x.id = r.id;
+      update public.sheet_rows x set seen_hash = v_item ->> 'hash', seen = v_text, row_no = (v_item ->> 'n')::int, held = false where x.id = r.id;
       continue;
     end if;
-    insert into public.sheet_rows as x (tab_id, row_key, row_no, record_id, status, message, since, saved_at, cells, seen, seen_hash, panel, panel_at, owed, from_start)
+    insert into public.sheet_rows as x (tab_id, row_key, row_no, record_id, status, message, since, saved_at, cells, seen, seen_hash, panel, panel_at, owed, from_start, same_as, answer)
     values (p_tab, v_key, (v_item ->> 'n')::int, v_id, v_status, v_message, case when v_status <> 'saved' then now() end,
             case when v_status = 'saved' then now() end, case when v_id is not null and v_status in ('saved', 'incomplete') then v_text end, v_text,
-            v_item ->> 'hash', v_panel, now(), nullif(v_owed, '{}'), v_quiet and v_id is null)
+            v_item ->> 'hash', v_panel, now(), nullif(v_owed, '{}'), v_quiet and v_id is null, v_ask, v_answer)
     on conflict (tab_id, row_key) do update set
-      row_no = excluded.row_no, record_id = excluded.record_id, status = excluded.status, message = excluded.message, gone_at = null, from_start = excluded.from_start,
+      row_no = excluded.row_no, record_id = excluded.record_id, status = excluded.status, message = excluded.message, gone_at = null, from_start = excluded.from_start, held = false, same_as = excluded.same_as, answer = excluded.answer,
       since = case when excluded.status = 'saved' then null when x.status = excluded.status then coalesce(x.since, now()) else now() end,
       saved_at = coalesce(excluded.saved_at, x.saved_at), seen = excluded.seen, seen_hash = excluded.seen_hash,
       cells = coalesce(excluded.cells, x.cells), panel = case when excluded.cells is not null then excluded.panel else x.panel end,
@@ -1041,7 +1178,7 @@ $$;
 
 -- What was changed in the panel since the two last agreed, for the rows of a tab: the cells to write, or those a run
 -- could not write before. Only records the person of the tab still sees.
-create function public.sheet_outbox(p_tab uuid, p_header text[], p_limit int default 500) returns jsonb
+create function public.sheet_outbox(p_tab uuid, p_header text[], p_limit int default 500, p_run uuid default null) returns jsonb
   language plpgsql volatile security invoker set search_path = public, pg_temp as $$
 #variable_conflict use_variable
 declare
@@ -1059,13 +1196,13 @@ declare
   c record;
   v_set jsonb; v_owed jsonb; v_panel jsonb; v_word text;
 begin
-  if t is null then
+  if t is null or (p_run is not null and not public.sheet_hold(p_run)) then
     return '[]';
   end if;
   v_table := to_regclass('public.' || quote_ident(v_kind));
   v_id_col := case v_kind when 'people_private' then 'person_id' else 'id' end;
   execute format('select array_agg(x.record_id) from (select s.record_id from public.sheet_rows s join %s x on x.%I = s.record_id
-                  where s.tab_id = $1 and s.gone_at is null and s.cells is not null and (s.owed is not null or %s) order by s.owed is null, s.panel_at limit $2) x',
+                  where s.tab_id = $1 and s.gone_at is null and not s.held and s.cells is not null and (s.owed is not null or %s) order by s.owed is null, s.panel_at limit $2) x',
                  v_table, v_id_col, case when v_kind = 'people_private' then 'true' else 'x.updated_at > s.panel_at - interval ''1 minute''' end)
     into v_ids using p_tab, p_limit;
   if v_ids is null then
@@ -1118,18 +1255,38 @@ create function public.sheet_written(p_tab uuid, p_keys text[]) returns int
   select count(*)::int from w;
 $$;
 
-revoke all on function private.sheet_current(regclass, text, uuid), private.sheet_find(uuid, regclass, text, jsonb),
+-- Rows without an id, against the rows of the tab that are not in the sheet now: the one that said the same gives its id back.
+-- Compared by the cells the panel reads, so a note in a column of one's own changes nothing. {row number: id}
+create function public.sheet_rows_match(p_tab uuid, p_header text[], p_rows jsonb, p_present text[]) returns jsonb
+  language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  v_kind text := (select b.kind from public.sheet_tabs b where b.id = p_tab);
+begin
+  return (
+    with c as materialized (select k.ord, k.header, k.typ, k.col from private.sheet_columns(v_kind, p_header) k where k.part in ('plain', 'later', 'check') and k.problem is null),
+    said as materialized (
+      select (e ->> 'n')::int as n, coalesce((select jsonb_object_agg(c.header, x.v) from c cross join lateral (select private.sheet_cell(e -> 'v' -> (c.ord - 1), c.typ, c.col) as v) x
+                                              where x.v is not null and private.sheet_forbidden(c.col, x.v) is null), '{}') as text
+      from jsonb_array_elements(p_rows) e),
+    a as (select s.n, s.text, row_number() over (partition by s.text order by s.n) as place from said s where (select count(*) from jsonb_object_keys(s.text)) >= 2),
+    b as (select r.row_key, r.seen, row_number() over (partition by r.seen order by r.record_id is null, r.gone_at nulls first, r.row_no) as place
+          from public.sheet_rows r where r.tab_id = p_tab and r.row_key <> all (p_present))
+    select coalesce(jsonb_object_agg(a.n, b.row_key), '{}') from a join b on b.seen = a.text and b.place = a.place);
+end $$;
+
+revoke all on function private.sheet_current(regclass, text, uuid), private.sheet_find(uuid, regclass, text, jsonb), private.leading_roles(),
   private.sheet_says(text, text, text, text, text, jsonb), private.sheet_time(timestamptz),
-  private.sheet_state_text(public.sheet_row_status, text, timestamptz), private.sheet_may_hand_in(uuid),
+  private.sheet_state_text(public.sheet_row_status, text, timestamptz),
   private.sheet_may_show(text, text, public.app_role), private.sheet_tab_for(uuid, boolean), private.sheet_type(text, regtype) from public, anon, authenticated;
-grant execute on function private.sheet_current(regclass, text, uuid), private.sheet_find(uuid, regclass, text, jsonb),
+grant execute on function private.sheet_current(regclass, text, uuid), private.sheet_find(uuid, regclass, text, jsonb), private.leading_roles(),
   private.sheet_says(text, text, text, text, text, jsonb), private.sheet_time(timestamptz),
   private.sheet_state_text(public.sheet_row_status, text, timestamptz),
   private.sheet_may_show(text, text, public.app_role), private.sheet_tab_for(uuid, boolean), private.sheet_type(text, regtype) to service_role;
-grant execute on function private.sheet_may_hand_in(uuid) to authenticated;
-revoke all on function public.sheet_rows_take(uuid, text[], jsonb, boolean), public.sheet_outbox(uuid, text[], int), public.sheet_written(uuid, text[])
+revoke all on function public.sheet_rows_take(uuid, text[], jsonb, boolean, uuid), public.sheet_outbox(uuid, text[], int, uuid), public.sheet_written(uuid, text[]),
+  public.sheet_rows_match(uuid, text[], jsonb, text[])
   from public, anon, authenticated;
-grant execute on function public.sheet_rows_take(uuid, text[], jsonb, boolean), public.sheet_outbox(uuid, text[], int), public.sheet_written(uuid, text[])
+grant execute on function public.sheet_rows_take(uuid, text[], jsonb, boolean, uuid), public.sheet_outbox(uuid, text[], int, uuid), public.sheet_written(uuid, text[]),
+  public.sheet_rows_match(uuid, text[], jsonb, text[])
   to service_role;
 
 -- =====================================================================================================
@@ -1217,7 +1374,7 @@ begin
   return true;
 end $$;
 
--- What a tab's columns are made of, for the drop-down lists and the state and id columns.
+-- What the columns of a new tab are made of.
 create function private.sheet_layout(p_kind text) returns jsonb
   language sql stable security definer set search_path = public, pg_temp as $$
   select jsonb_agg(jsonb_build_object('header', c.header, 'type', private.sheet_type(c.kind, c.typ), 'required', c.required, 'part', c.part,
@@ -1227,10 +1384,62 @@ create function private.sheet_layout(p_kind text) returns jsonb
                then (select jsonb_agg(x.code order by x.code) from (select d.code from public.departments d where c.ref_table = 'public.departments'::regclass
                                                                      union all select u.code from public.business_units u where c.ref_table = 'public.business_units'::regclass) x)
              when c.typ = 'boolean'::regtype then '["true", "false"]'::jsonb end) order by c.ord)
-  from public.sheet_kinds() k cross join lateral private.sheet_columns(k.kind, k.columns || k.extras || k.shown) c
+  from public.sheet_kinds() k cross join lateral private.sheet_columns(k.kind, array(select h from unnest(k.columns) with ordinality u(h, o) where not h = any (k.apart) order by o) || k.extras || k.shown) c
   left join pg_catalog.pg_type t on t.oid = c.typ
   where k.kind = p_kind;
 $$;
+
+-- The lists of a connected tab, by heading: fixed choices, and the panel's own people, brands and codes as they are today,
+-- at most 200 of them. Nothing is listed that the person the tab acts for may not see: people and codes are read by
+-- everybody who is signed in (people_select), brands are asked for as that person.
+create function public.sheet_lists(p_tab uuid) returns jsonb
+  language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  b public.sheet_tabs;
+  c record;
+  v text[];
+  v_seen jsonb := '{}';
+  v_lists jsonb := '{}';
+begin
+  select * into b from public.sheet_tabs x where x.id = p_tab and x.status in ('first', 'live');
+  if not found then
+    return null;
+  end if;
+  for c in select k.header, k.typ, k.ref_table, t.typtype from public.sheet_kinds() s cross join lateral private.sheet_columns(s.kind, s.columns || s.extras) k
+           left join pg_catalog.pg_type t on t.oid = k.typ where s.kind = b.kind order by k.ord loop
+    v := null;
+    if c.ref_table is null then
+      v := case when c.typtype = 'e' then array(select e.enumlabel::text from pg_catalog.pg_enum e where e.enumtypid = c.typ order by e.enumsortorder)
+                when c.typ = 'boolean'::regtype then '{true,false}'
+                when b.kind = 'kpi_targets' and c.header = 'scope_type' then '{person,department,unit,role,company}'
+                when b.kind = 'qc_templates' and c.header = 'applies_to' then '{content_item,ad_creative,studio_item}' end;
+    elsif v_seen ? c.ref_table::text then
+      v := array(select jsonb_array_elements_text(v_seen -> c.ref_table::text));
+    else
+      v := case c.ref_table
+        when 'public.people'::regclass then array(select p.work_email::text from public.people p where p.employment_status <> 'exited' order by 1 limit 201)
+        when 'public.departments'::regclass then array(select d.code from public.departments d where coalesce(d.active, true) order by 1 limit 201)
+        when 'public.business_units'::regclass then array(select u.code from public.business_units u where coalesce(u.active, true) order by 1 limit 201)
+        when 'public.services'::regclass then array(select s.code from public.services s where coalesce(s.active, true) order by 1 limit 201)
+        when 'public.sectors'::regclass then array(select s.code from public.sectors s order by 1 limit 201)
+        when 'public.studio_categories'::regclass then array(select s.code from public.studio_categories s where s.active order by 1 limit 201)
+        when 'public.brands'::regclass then (
+          select case when count(*) <= 200 then array_agg(x.slug order by x.slug) filter (where threads.person_sees(b.person_id, 'brand', x.id, null)) end
+          from public.brands x where x.status <> 'churned') end;
+      v_seen := v_seen || jsonb_build_object(c.ref_table::text, to_jsonb(coalesce(v, '{}')));
+    end if;
+    if cardinality(v) between 1 and 200 then
+      v_lists := v_lists || jsonb_build_object(c.header, to_jsonb(v));
+    end if;
+  end loop;
+  return jsonb_build_object('lists', v_lists, 'hash', md5(v_lists::text), 'same', md5(v_lists::text) is not distinct from b.lists_hash);
+end $$;
+create function public.sheet_listed(p_tab uuid, p_hash text) returns void
+  language sql volatile security definer set search_path = public, pg_temp as $$
+  update public.sheet_tabs b set lists_hash = p_hash where b.id = p_tab;
+$$;
+revoke all on function public.sheet_lists(uuid), public.sheet_listed(uuid, text) from public, anon, authenticated;
+grant execute on function public.sheet_lists(uuid), public.sheet_listed(uuid, text) to service_role;
 
 -- Which kind a tab holds: named like the file, or else the one whose columns its first row has.
 create function private.sheet_guess(p_file text, p_tab text, p_header text[]) returns text
@@ -1242,6 +1451,18 @@ create function private.sheet_guess(p_file text, p_tab text, p_header text[]) re
         and k.columns <@ array(select private.sheet_heading(h) from unnest(p_header) h) order by cardinality(k.columns) desc limit 1));
 $$;
 
+-- Tabs that people will try and that are no kinds: said in words. What is set in the panel only, because whoever can edit a
+-- sheet would write it in the name, or with the rights, of somebody else.
+create function private.sheet_not_live(p_file text, p_tab text) returns text
+  language sql immutable set search_path = public, pg_temp as $$
+  select case case when p_tab ~* '^(sheet|tabellenblatt|page)? ?1?$' then private.sheet_heading(regexp_replace(p_file, '\.csv$', '', 'i'))
+                   else private.sheet_heading(regexp_replace(p_tab, '\.csv$', '', 'i')) end
+    when 'daily_updates' then 'Daily updates are written in the panel: everybody writes their own, under Daily update. This tab is not read.'
+    when 'daily_update' then 'Daily updates are written in the panel: everybody writes their own, under Daily update. This tab is not read.'
+    when 'delegations' then 'Who stands in for whom is set in the panel, under Settings, Delegation. This tab is not read.'
+    when 'allowed_email_domains' then 'Which email endings may sign in is set in the panel, or loaded as a file under Admin, Imports. This tab is not read.' end;
+$$;
+
 -- Anybody with the link may write in it, or a private kind is shared with somebody it is not for: why, in words, or null.
 -- Google's answer is kept as it came (sheet_files.shared); when it does not say who can open a file, a private kind is
 -- not connected, because nobody could know.
@@ -1251,6 +1472,9 @@ create function private.sheet_shared_wrong(p_shared jsonb, p_kind text) returns 
   select case
     when p_shared ->> 'anyone' in ('writer', 'fileOrganizer', 'organizer', 'owner') then
       'Everybody who has the link can write in this sheet, and what they write is written into the panel. In Google Sheets choose Share, General access, Restricted.'
+    when p_shared ->> 'domain' in ('writer', 'fileOrganizer', 'organizer', 'owner')
+         and p_kind in ('people', 'contracts', 'contract_services', 'sows', 'sow_items', 'proposals', 'invoices', 'payments') then
+      'The whole company can write in this sheet. For people, contracts and money, name the few who may: in Google Sheets choose Share, General access, Restricted, and add them one by one.'
     when cardinality(k.private_to) = 0 then null
     when p_shared is null then
       'This kind holds private data, and Google does not say who can open the sheet. Make the address of the panel an editor of it (Share), then look again.'
@@ -1267,6 +1491,48 @@ create function private.sheet_shared_wrong(p_shared jsonb, p_kind text) returns 
          and not exists (select 1 from public.people p where p.work_email = (e ->> 'email')::extensions.citext and p.role::text = any (k.private_to) and auth_hooks.person_has_access(p.id)))
       || '. It may be shared with ' || case p_kind when 'people_private' then 'HR' else 'the Founder, the Business Head, HR and Finance' end || ' only. Take the others out, then look again.'
   end from (select coalesce((select k.private_to from k), '{}') as private_to) k;
+$$;
+
+-- Who can write in it, for the page: nobody should press Take over without knowing.
+create function private.sheet_share_note(p_shared jsonb) returns text
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select case when p_shared is null then 'Google does not say who can edit this sheet. Look under Share in the sheet yourself before you take it over.'
+    else 'Can edit: ' || coalesce((select string_agg(z.x, ', ' order by z.o) from (
+        select 0 as o, 'everybody with the link' as x where p_shared ->> 'anyone' not in ('reader', 'commenter')
+        union all select 1, 'the whole company' where p_shared ->> 'domain' not in ('reader', 'commenter')
+        union all (select 2, w.mail from (select e ->> 'email' as mail from jsonb_array_elements(p_shared -> 'people') e where e ->> 'role' not in ('reader', 'commenter')
+          and e ->> 'email' is distinct from (public.sheets_key()::jsonb ->> 'client_email') order by 1 limit 12) w)) z), 'nobody but the panel') || '.' end;
+$$;
+
+-- Whoever can open a Google file reads every tab in it: what somebody would read there and not in the panel (docs/04 sections
+-- 3 and 6). A warning; the kinds that are private are refused above.
+create function private.sheet_share_warning(p_file uuid) returns text
+  language sql stable security definer set search_path = public, pg_temp as $$
+  with f as (select x.shared from public.sheet_files x where x.id = p_file),
+  t as (
+    select b.title, k.kind, k.book, case when m.apart then (select c.readers from public.sheet_kinds() c where c.kind = 'contracts') else k.readers end as readers,
+           case when m.apart or k.book not in ('daily', 'private') then 'Kiganto-' || case when m.apart then 'money' else k.book end end as home
+    from public.sheet_tabs b join public.sheet_kinds() k on k.kind = b.kind
+    cross join lateral (select exists (select 1 from unnest(b.header) h where private.sheet_heading(h) = any (k.apart)) as apart) m
+    where b.file_id = p_file and b.status <> 'off' and coalesce(b.stopped_for, '') !~ '^This tab is not in the file' and cardinality(k.private_to) = 0),
+  r as (select * from t where cardinality(t.readers) > 0),
+  w as (
+    select e ->> 'email' as mail, string_agg(r.title, ', ' order by r.title) as tabs
+    from f cross join lateral jsonb_array_elements(f.shared -> 'people') e cross join r
+    where e ->> 'email' is distinct from (public.sheets_key()::jsonb ->> 'client_email')
+      and not exists (select 1 from public.people p left join public.departments d on d.id = p.department_id
+                      where p.work_email = (e ->> 'email')::extensions.citext and auth_hooks.person_has_access(p.id)
+                        and (p.role::text = any (r.readers) or r.kind = 'creators' and d.code = 'influencer'))
+    group by 1)
+  select nullif(concat_ws(' ',
+    (select string_agg(r.title, ', ' order by r.title) || ' and the daily work of the team stand in one file. Whoever opens it for the work reads the rest as well. Put it in a file of its own: '
+              || string_agg(distinct r.home, ', ') || '.'
+     from r where exists (select 1 from t where t.book = 'daily' and cardinality(t.readers) = 0) having count(*) > 0),
+    (select case when f.shared ? 'anyone' then 'Everybody with the link' else 'The whole company' end || ' can open it, and not everybody may read ' || (select string_agg(r.title, ', ' order by r.title) from r)
+              || ' in the panel. In Google Sheets choose Share, General access, Restricted.'
+     from f where (f.shared ? 'anyone' or f.shared ? 'domain') and exists (select 1 from r)),
+    (select string_agg(w.mail || ' (' || w.tabs || ')', ', ' order by w.mail) || ' can open it, but may not read all of that in the panel. Take them out under Share, or move those tabs to another file.'
+     from (select * from w order by w.mail limit 12) w having count(*) > 0)), '');
 $$;
 
 -- Hands out the files that are due, each to one run at a time (a lease of 2 minutes). A tab whose person left, or has
@@ -1288,11 +1554,11 @@ begin
   from public.people p
   where b.file_id = any (v_ids) and p.id = b.person_id and b.status in ('first', 'live')
     and (p.role is distinct from b.person_role or not auth_hooks.person_has_access(p.id));
-  update public.sheet_files f set busy_until = now() + interval '2 minutes', touched_at = null where f.id = any (v_ids);
+  update public.sheet_files f set busy_until = clock_timestamp() + interval '2 minutes', run_id = gen_random_uuid(), touched_at = null where f.id = any (v_ids);
   select rtrim(ds.decrypted_secret, '/') into v_url from vault.decrypted_secrets ds where ds.name = 'kiganto_functions_url' and ds.decrypted_secret ~ '^https://';
   return coalesce((
     select jsonb_agg(jsonb_build_object(
-      'file', f.id, 'file_id', f.file_id, 'status', f.status, 'title', f.title,
+      'file', f.id, 'run', f.run_id, 'file_id', f.file_id, 'status', f.status, 'title', f.title,
       -- A new look at the whole file: first, asked for, after a fault, and every hour.
       'look', f.status <> 'connected' or f.prepare is not null or f.last_ok_at is null or exists (select 1 from public.sheet_tabs b where b.file_id = f.id and b.status = 'checking')
               or date_trunc('hour', f.last_ok_at) < date_trunc('hour', now()),
@@ -1300,7 +1566,6 @@ begin
       'watch', case when v_url is not null and coalesce(f.channel_until, '-infinity') < now() + interval '3 hours' and private.sheet_channel_token(f.id) is not null
                     then (select jsonb_build_object('id', c.id, 'token', private.sheet_channel_token(c.id), 'address', v_url || '/sheets-webhook') from (select gen_random_uuid() as id) c) end,
       'tabs', coalesce((select jsonb_agg(jsonb_build_object('id', b.id, 'gid', b.gid, 'title', b.title, 'kind', b.kind, 'status', b.status, 'laid_out', b.laid_out,
-                 'layout', case when not b.laid_out then private.sheet_layout(b.kind) end,
                  -- Rows that wait or were refused are tried again when something was saved since, and every 10 minutes.
                  'hash', case when b.status = 'live' and not (coalesce(b.tried_at, '-infinity') < now() - interval '10 minutes'
                                     or exists (select 1 from public.sheet_tabs o where o.saved_at > b.tried_at))
@@ -1317,7 +1582,7 @@ create function public.sheet_looked(p_file uuid, p_title text, p_shared jsonb, p
   language plpgsql volatile security definer set search_path = public, pg_temp as $$
 begin
   update public.sheet_files f
-  set title = left(p_title, 200), shared = p_shared, status = 'connected', prepare = case when p_prepared then null else f.prepare end, updated_at = now()
+  set title = left(p_title, 200), shared = p_shared, share_note = private.sheet_share_note(p_shared), status = 'connected', prepare = case when p_prepared then null else f.prepare end, updated_at = now()
   where f.id = p_file and f.status <> 'off';
   if not found then
     return;
@@ -1326,12 +1591,16 @@ begin
   select p_file, (e ->> 'gid')::bigint, left(e ->> 'title', 200), h.header, private.sheet_guess(p_title, e ->> 'title', h.header)
   from jsonb_array_elements(p_tabs) e
   cross join lateral (select coalesce(array(select jsonb_array_elements_text(e -> 'header')), '{}') as header) h
+  where private.sheet_heading(e ->> 'title') not in ('guide', 'headings')  -- the two tabs of our workbook that explain the others
   on conflict (file_id, gid) do update set title = excluded.title, header = excluded.header,
     kind = coalesce(b.kind, excluded.kind), updated_at = now();
   update public.sheet_tabs b set notes = private.sheet_header_notes(b.kind, b.header)
   where b.file_id = p_file and b.kind is not null and b.status in ('found', 'checking', 'ready');
+  update public.sheet_tabs b set notes = jsonb_build_object('used', '[]'::jsonb, 'unused', '[]'::jsonb, 'missing', '[]'::jsonb, 'may_add', '[]'::jsonb, 'problem', private.sheet_not_live(p_title, b.title))
+  where b.file_id = p_file and b.kind is null and private.sheet_not_live(p_title, b.title) is not null;
   update public.sheet_tabs b set status = 'stopped', stopped_for = 'This tab is not in the file any more. Its records stay in the panel.', updated_at = now()
   where b.file_id = p_file and b.status not in ('off', 'stopped') and b.gid not in (select (e ->> 'gid')::bigint from jsonb_array_elements(p_tabs) e);
+  update public.sheet_files f set share_warning = private.sheet_share_warning(p_file) where f.id = p_file and f.share_warning is distinct from private.sheet_share_warning(p_file);
   -- Shared more widely than the kind allows, since then too.
   update public.sheet_tabs b set status = 'stopped', stopped_for = private.sheet_shared_wrong(p_shared, b.kind), updated_at = now()
   where b.file_id = p_file and b.status in ('checking', 'ready', 'first', 'live') and private.sheet_shared_wrong(p_shared, b.kind) is not null;
@@ -1370,19 +1639,41 @@ begin
 end $$;
 
 -- After a check: what the first rows said.
-create function public.sheet_tab_checked(p_tab uuid, p_preview jsonb) returns void
-  language sql volatile security definer set search_path = public, pg_temp as $$
-  update public.sheet_tabs b set status = 'ready', preview = p_preview, updated_at = now() where b.id = p_tab and b.status = 'checking';
-$$;
+-- For people, every row is looked at, not only the first: whoever would come in with a leading role is named, and only
+-- those can be confirmed.
+create function public.sheet_tab_checked(p_tab uuid, p_preview jsonb, p_header text[] default null, p_rows jsonb default null) returns void
+  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  v_leaders jsonb := '[]';
+begin
+  if (select b.kind from public.sheet_tabs b where b.id = p_tab) = 'people' then
+    select coalesce(jsonb_agg(jsonb_build_object('row', z.n, 'email', z.mail, 'name', z.name, 'role', z.role) order by z.n), '[]') into v_leaders
+    from (select (e ->> 'n')::int as n, max(lower(x.v)) filter (where c.header = 'work_email') as mail, max(x.v) filter (where c.header = 'full_name') as name,
+                 max(lower(regexp_replace(x.v, '[\s_-]+', '_', 'g'))) filter (where c.header = 'role') as role
+          from jsonb_array_elements(p_rows) e cross join private.sheet_columns('people', p_header) c
+          cross join lateral (select private.sheet_cell(e -> 'v' -> (c.ord - 1), c.typ, c.col) as v) x
+          where c.header in ('work_email', 'full_name', 'role') and c.problem is null group by 1) z
+    where z.role = any (private.leading_roles()) and not exists (select 1 from public.people p where p.work_email = z.mail::extensions.citext);
+  end if;
+  update public.sheet_tabs b
+  set status = 'ready', preview = p_preview || jsonb_build_object('leaders', v_leaders, 'leaders_key', md5(v_leaders::text)), updated_at = now()
+  where b.id = p_tab and b.status = 'checking';
+end $$;
 
--- After every row of a tab was handed over: where each row stands, and those that are no longer there.
-create function public.sheet_tab_done(p_tab uuid, p_rows jsonb, p_hash text, p_laid_out boolean) returns void
+-- Before rows are handed over: where each row stands, and those that are no longer in the sheet.
+create function public.sheet_rows_here(p_tab uuid, p_rows jsonb) returns void
   language plpgsql volatile security definer set search_path = public, pg_temp as $$
 begin
   update public.sheet_rows r set row_no = (p_rows ->> r.row_key)::int
   where r.tab_id = p_tab and p_rows ? r.row_key and r.row_no is distinct from (p_rows ->> r.row_key)::int;
-  update public.sheet_rows r set status = 'gone', gone_at = now(), message = null, owed = null, updated_at = now()
+  update public.sheet_rows r set status = 'gone', gone_at = now(), message = null, owed = null, held = false, updated_at = now()
   where r.tab_id = p_tab and r.status <> 'gone' and not p_rows ? r.row_key;
+end $$;
+
+-- After every row of a tab was handed over.
+create function public.sheet_tab_done(p_tab uuid, p_hash text, p_laid_out boolean) returns void
+  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+begin
   update public.sheet_tabs b
   set status = case when b.status = 'first' then 'live' else b.status end, content_hash = p_hash, tried_at = now(), laid_out = b.laid_out or p_laid_out,
       rows_total = (select count(*) from public.sheet_rows r where r.tab_id = p_tab and r.status <> 'gone'), updated_at = now()
@@ -1397,25 +1688,27 @@ $$;
 -- Lets go of a file. p_error: a short code when it could not be read. p_changed: something new was found, so it is looked at
 -- again in a few seconds, for ten minutes. True: Google said meanwhile that it changed, look again now.
 -- Google takes 60 readings a minute from one service account: with many files each waits its turn.
-create function public.sheet_file_done(p_file uuid, p_error text, p_changed boolean) returns boolean
+create function public.sheet_file_done(p_file uuid, p_error text, p_changed boolean, p_run uuid default null) returns boolean
   language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
   f public.sheet_files;
   v_wait numeric;
   v_code text := case when p_error is null then null
-                      when p_error ~ '^(http_[1-5][0-9]{2}|google\.[0-9]{1,6})$' or p_error in ('timeout', 'network', 'rate_limited', 'too_large', 'bad_json', 'token_missing', 'token_refused', 'not_a_sheet', 'internal_error') then p_error
+                      when p_error ~ '^(http_[1-5][0-9]{2}|google\.[0-9]{1,6})$' or p_error in ('timeout', 'network', 'rate_limited', 'too_large', 'bad_json', 'token_missing', 'token_refused', 'not_a_sheet', 'write_refused', 'internal_error') then p_error
                       else 'unspecified_error' end;
 begin
   select * into f from public.sheet_files x where x.id = p_file for update;
-  if not found or f.status = 'off' then
+  if not found or f.status = 'off' or (p_run is not null and f.run_id is distinct from p_run) then
     return false;
   end if;
   v_wait := greatest((select count(*) from public.sheet_files x where x.status = 'connected') * 1.4,
-                     case when p_error is not null then least(60 * 2 ^ least(f.fails, 4), 900)
+                     case when p_error in ('write_refused', 'internal_error') then 50  -- one tab; the others go on
+                          when p_error is not null then least(60 * 2 ^ least(f.fails, 4), 900)
                           when p_changed or f.last_change_at > now() - interval '10 minutes' then 12 else 50 end);
   update public.sheet_files x
-  set busy_until = null, error = v_code, fails = case when v_code is null then 0 else x.fails + 1 end,
-      status = case when v_code is null then x.status when x.last_ok_at is null or x.fails + 1 >= 3 then 'failed' else x.status end,
+  -- "Slow down" is no fault of the sheet.
+  set busy_until = null, error = v_code, fails = case when v_code is null then 0 when v_code = 'rate_limited' then x.fails else x.fails + 1 end,
+      status = case when v_code is null or v_code = 'rate_limited' then x.status when x.last_ok_at is null or x.fails + 1 >= 3 then 'failed' else x.status end,
       last_ok_at = case when v_code is null then now() else x.last_ok_at end,
       last_change_at = case when p_changed then now() else x.last_change_at end,
       next_look_at = now() + make_interval(secs => v_wait), updated_at = now()
@@ -1459,13 +1752,13 @@ begin
 end $$;
 
 revoke all on function private.sheets_connection(), private.sheet_channel_token(uuid), private.sync_registry_sheets(), private.call_sheets(uuid),
-  private.sheet_layout(text), private.sheet_guess(text, text, text[]), private.sheet_shared_wrong(jsonb, text) from public, anon, authenticated, service_role;
+  private.sheet_layout(text), private.sheet_guess(text, text, text[]), private.sheet_not_live(text, text), private.sheet_shared_wrong(jsonb, text), private.sheet_share_note(jsonb), private.sheet_share_warning(uuid) from public, anon, authenticated, service_role;
 revoke all on function public.sheets_key(), public.sheet_touched(uuid, text), public.sheet_claim(int, uuid), public.sheet_looked(uuid, text, jsonb, jsonb, boolean),
-  public.sheet_tab_begin(uuid, text[], int), public.sheet_tab_checked(uuid, jsonb), public.sheet_tab_done(uuid, jsonb, text, boolean),
-  public.sheet_watched(uuid, uuid, timestamptz), public.sheet_file_done(uuid, text, boolean), public.sheet_run_note(jsonb, text) from public, anon, authenticated;
+  public.sheet_tab_begin(uuid, text[], int), public.sheet_tab_checked(uuid, jsonb, text[], jsonb), public.sheet_rows_here(uuid, jsonb), public.sheet_tab_done(uuid, text, boolean),
+  public.sheet_watched(uuid, uuid, timestamptz), public.sheet_file_done(uuid, text, boolean, uuid), public.sheet_run_note(jsonb, text) from public, anon, authenticated;
 grant execute on function public.sheets_key(), public.sheet_touched(uuid, text), public.sheet_claim(int, uuid), public.sheet_looked(uuid, text, jsonb, jsonb, boolean),
-  public.sheet_tab_begin(uuid, text[], int), public.sheet_tab_checked(uuid, jsonb), public.sheet_tab_done(uuid, jsonb, text, boolean),
-  public.sheet_watched(uuid, uuid, timestamptz), public.sheet_file_done(uuid, text, boolean), public.sheet_run_note(jsonb, text) to service_role;
+  public.sheet_tab_begin(uuid, text[], int), public.sheet_tab_checked(uuid, jsonb, text[], jsonb), public.sheet_rows_here(uuid, jsonb), public.sheet_tab_done(uuid, text, boolean),
+  public.sheet_watched(uuid, uuid, timestamptz), public.sheet_file_done(uuid, text, boolean, uuid), public.sheet_run_note(jsonb, text) to service_role;
 revoke all on function public.sheets_address() from public, anon;
 grant execute on function public.sheets_address() to authenticated;
 
@@ -1511,6 +1804,11 @@ begin
   if coalesce(cardinality(p_kinds), 0) = 0 or not p_kinds <@ array(select k.kind from public.sheet_kinds() k where cardinality(k.private_to) = 0) then
     raise exception using errcode = '22023', message = 'Choose what to make. Private details and staff costs get a sheet of their own.';
   end if;
+  -- Whoever can open the file reads every tab, so the panel never makes a file that mixes them.
+  if (select count(distinct k.book) from public.sheet_kinds() k
+      where k.kind = any (p_kinds) or k.kind in (select b.kind from public.sheet_tabs b where b.file_id = p_file and b.status <> 'off')) > 1 then
+    raise exception using errcode = '22023', message = 'Not everybody may read all of these in the panel, and whoever can open a sheet reads every tab in it. Connect one file for the work of the team, one for deals, one for contracts and money, and one for what is set up once.';
+  end if;
   update public.sheet_files f set prepare = p_kinds, next_look_at = now(), updated_at = now() where f.id = p_file and f.status = 'connected';
   if not found then
     raise exception using errcode = '55000', message = 'The sheet is not connected. Look at it again first.';
@@ -1536,7 +1834,7 @@ begin
   end if;
   select * into k from public.sheet_kinds() x where x.kind = p_kind;
   if not found then
-    raise exception using errcode = '22023', message = 'Choose what the rows of this tab are.';
+    raise exception using errcode = '22023', message = coalesce(private.sheet_not_live(null, p_kind), 'Choose what the rows of this tab are.');
   end if;
   if b.kind is distinct from p_kind and exists (select 1 from public.sheet_rows r where r.tab_id = p_tab) then
     raise exception using errcode = '55000', message = 'Rows of this tab were saved already, so what it holds does not change. Use another tab.';
@@ -1560,12 +1858,12 @@ begin
   set kind = p_kind, person_id = p_person, department_id = p_department, person_role = null, status = 'checking', stopped_for = null, preview = null,
       content_hash = null, notes = private.sheet_header_notes(p_kind, x.header), updated_at = now(), updated_by = public.current_person_id()
   where x.id = p_tab;
-  update public.sheet_files f set next_look_at = now() where f.id = b.file_id;
+  update public.sheet_files f set next_look_at = now(), share_warning = private.sheet_share_warning(f.id) where f.id = b.file_id;
   perform private.call_sheets(b.file_id);
 end $$;
 
 -- Take over: only by the person whose rights the tab has, so that nobody lends themselves the rights of somebody else.
-create function public.sheet_tab_start(p_tab uuid) returns void
+create function public.sheet_tab_start(p_tab uuid, p_leaders text default null) returns void
   language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
   b public.sheet_tabs;
@@ -1582,13 +1880,38 @@ begin
   if v_wrong is not null then
     raise exception using errcode = '55000', message = v_wrong;
   end if;
+  if jsonb_array_length(coalesce(b.preview -> 'leaders', '[]')) > 0 and p_leaders is distinct from b.preview ->> 'leaders_key' then
+    raise exception using errcode = '55000', message = 'Some people in this sheet would get a leading role. Look at the list and confirm it first.';
+  end if;
   update public.sheet_tabs x
   -- Taken over before: it goes on where it was, and its messages are sent.
   set status = case when x.started_at is null then 'first' else 'live' end::public.sheet_tab_status,
-      person_role = public.my_role(), started_at = coalesce(x.started_at, now()), stopped_for = null, content_hash = null, updated_at = now(), updated_by = public.current_person_id()
+      leaders = b.preview -> 'leaders', person_role = public.my_role(), started_at = coalesce(x.started_at, now()), stopped_for = null, content_hash = null, updated_at = now(), updated_by = public.current_person_id()
   where x.id = p_tab;
   update public.sheet_files f set next_look_at = now(), last_change_at = now() where f.id = b.file_id;
   perform private.call_sheets(b.file_id);
+end $$;
+
+-- A payment or an invoice that looks like one in the panel: the same one, or another. Said by the person the tab acts for, the
+-- Founder or the Business Head.
+create function public.sheet_row_answer(p_row uuid, p_answer text) returns void
+  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  v_file uuid;
+begin
+  if p_answer is null or p_answer not in ('same', 'other') then
+    raise exception using errcode = '22023', message = 'Say whether it is the same one or another one.';
+  end if;
+  update public.sheet_rows r set answer = p_answer, updated_at = now(), updated_by = public.current_person_id()
+  from public.sheet_tabs b
+  where r.id = p_row and b.id = r.tab_id and r.same_as is not null and (b.person_id = public.current_person_id() or public.is_top())
+  returning b.file_id into v_file;
+  if v_file is null then
+    raise exception using errcode = '42501', message = 'There is nothing to answer in this row any more, or it is not yours to answer.';
+  end if;
+  update public.sheet_tabs b set content_hash = null where b.id = (select r.tab_id from public.sheet_rows r where r.id = p_row);
+  update public.sheet_files f set next_look_at = now() where f.id = v_file;
+  perform private.call_sheets(v_file);
 end $$;
 
 -- Stops a tab, or a whole file. What was saved stays; the sheet in Google is not touched.
@@ -1623,9 +1946,9 @@ begin
 end $$;
 
 revoke all on function private.connects_sheets() from public, anon, authenticated, service_role;
-revoke all on function public.sheet_connect(text), public.sheet_prepare(uuid, text[]), public.sheet_tab_set(uuid, text, uuid, uuid), public.sheet_tab_start(uuid),
+revoke all on function public.sheet_connect(text), public.sheet_prepare(uuid, text[]), public.sheet_tab_set(uuid, text, uuid, uuid), public.sheet_tab_start(uuid, text), public.sheet_row_answer(uuid, text),
   public.sheet_tab_stop(uuid), public.sheet_disconnect(uuid), public.sheet_look_now(uuid) from public, anon;
-grant execute on function public.sheet_connect(text), public.sheet_prepare(uuid, text[]), public.sheet_tab_set(uuid, text, uuid, uuid), public.sheet_tab_start(uuid),
+grant execute on function public.sheet_connect(text), public.sheet_prepare(uuid, text[]), public.sheet_tab_set(uuid, text, uuid, uuid), public.sheet_tab_start(uuid, text), public.sheet_row_answer(uuid, text),
   public.sheet_tab_stop(uuid), public.sheet_disconnect(uuid), public.sheet_look_now(uuid) to authenticated;
 
 -- =====================================================================================================

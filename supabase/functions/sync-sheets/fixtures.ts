@@ -18,6 +18,9 @@ export interface FakeTab {
   hidden: number[];
   protections: string[];
   lists: Record<number, string[]>;
+  notes: Record<number, string>;
+  /** Writing is refused: somebody protected the cells. */
+  locked?: boolean;
 }
 export interface FakeFile {
   title: string;
@@ -31,7 +34,7 @@ export interface Asked {
   body: any;
 }
 
-export const fakeTab = (gid: number, title: string, grid: Grid): FakeTab => ({ gid, title, columns: 26, grid: grid.map((row) => [...row]), hidden: [], protections: [], lists: {} });
+export const fakeTab = (gid: number, title: string, grid: Grid): FakeTab => ({ gid, title, columns: 26, grid: grid.map((row) => [...row]), hidden: [], protections: [], lists: {}, notes: {} });
 
 let pair: Promise<string> | null = null;
 /** A service account's key file, with a key of this run. */
@@ -112,6 +115,10 @@ export class FakeGoogle {
       }
       return answer(200, { valueRanges });
     }
+    const gids = JSON.stringify(body.requests).matchAll(/"sheetId":(\d+)/g);
+    for (const [, gid] of gids) {
+      if (file.tabs.find((t) => t.gid === Number(gid))?.locked) return answer(400, { error: { code: 400, message: "You are trying to edit a protected cell", status: "INVALID_ARGUMENT" } });
+    }
     for (const request of body.requests) this.apply(file, request);
     return answer(200, { replies: body.requests.map(() => ({})) });
   }
@@ -130,11 +137,13 @@ export class FakeGoogle {
       file.tabs.push({ ...fakeTab(p.sheetId, p.title, []), columns: p.gridProperties.columnCount });
     } else if (kind === "updateCells") {
       const t = tab(what.range.sheetId);
-      what.rows.forEach((row: { values: { userEnteredValue?: Record<string, Cell> }[] }, i: number) =>
+      what.rows.forEach((row: { values: { userEnteredValue?: Record<string, Cell>; note?: string }[] }, i: number) =>
         row.values.forEach((cell, j) => {
           const r = what.range.startRowIndex + i;
           const c = what.range.startColumnIndex + j;
           if (c >= t.columns) throw new Error("outside the grid");
+          if (what.fields.split(",").includes("note")) t.notes[c] = cell.note ?? "";
+          if (!what.fields.split(",").includes("userEnteredValue")) return;
           while (t.grid.length <= r) t.grid.push([]);
           while (t.grid[r].length <= c) t.grid[r].push(null);
           t.grid[r][c] = Object.values(cell.userEnteredValue ?? {})[0] ?? null;

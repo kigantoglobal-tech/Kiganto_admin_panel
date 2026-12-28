@@ -17,7 +17,7 @@
 --      refused before any work; a run cancelled by the statement timeout recorded failed, not repeatable
 -- Fixtures are fictional and live in this rolled-back transaction. Users: the 14 seeded people.
 begin;
-select plan(97);
+select plan(102);
 
 -- ---- sign-in (the harness of 24_security_r2 and 26_security_r3) ----------------------------------------
 update public.people set auth_user_id = id
@@ -694,6 +694,25 @@ select is((select (v ->> 'status') || ' ' || (v ->> 'reason') || ' ' || i.status
 select is(pg_temp.rows('a0000000-0000-4000-8000-000000000011', (select (v #>> '{}')::uuid from answers where k = 'slow_id'),
                        (select v from h where k = 'people'), (select v from answers where k = 'slow_rows'), false) ->> 'reason',
   'import_not_open', 'L6: so the same upload cannot be run again at once (a new attempt needs a new, rate-limited upload)');
+
+-- =====================================================================================================
+-- Names where a file asked for an id that nobody can type (P5 sheets): a website, a social account, whose target it is
+-- =====================================================================================================
+create function pg_temp.f1(sheet text, headers text[], vals text[]) returns text language sql as $$
+  select coalesce(nullif(string_agg(x #>> '{}', ' '), ''), 'nothing') from (select pg_temp.check_apply('a0000000-0000-4000-8000-000000000001', sheet, headers, jsonb_build_array(pg_temp.r(2, vals))) as x) y; $$;
+insert into public.brands (id, slug, name, kind, status, account_manager_id) values ('18e00000-0000-4000-8000-000000000001', 'names-for-ids', 'Names', 'client', 'active', 'a0000000-0000-4000-8000-000000000008');
+insert into public.seo_sites (id, brand_id, domain) values ('18e00000-0000-4000-8000-000000000002', '18e00000-0000-4000-8000-000000000001', 'names.example');
+insert into public.social_accounts (id, brand_id, platform, handle) values ('18e00000-0000-4000-8000-000000000003', '18e00000-0000-4000-8000-000000000001', 'instagram', 'names.page');
+select pg_temp.f1('seo_keywords', '{site_id,keyword}', '{https://www.names.example/shop,by domain}') as a, pg_temp.f1('seo_keywords', '{site_id,keyword}', '{18e00000-0000-4000-8000-000000000002,by id}') as b;
+select is((select count(*)::int from public.seo_keywords where site_id = '18e00000-0000-4000-8000-000000000002'), 2, 'a website by its domain, and still by its id');
+select pg_temp.f1('content_items', '{brand_slug,social_account_id,format,title,planned_publish_at,owner_work_email}', array['names-for-ids', 'instagram:@names.page', (enum_range(null::public.content_format))[1]::text, 'By network and page', '2027-03-02 10:00', 'jai.test@kigantoglobal.test']);
+select is((select social_account_id::text from public.content_items where title = 'By network and page'), '18e00000-0000-4000-8000-000000000003', 'a social account by network and name');
+select pg_temp.f1('content_items', '{brand_slug,social_account_id,format,title,planned_publish_at,owner_work_email}', array['names-for-ids', 'names-for-ids:instagram', (enum_range(null::public.content_format))[1]::text, 'By client and network', '2027-03-02 10:00', 'jai.test@kigantoglobal.test']);
+select is((select social_account_id::text from public.content_items where title = 'By client and network'), '18e00000-0000-4000-8000-000000000003', 'or by client and network');
+select pg_temp.f1('content_items', '{brand_slug,social_account_id,format,title,planned_publish_at,owner_work_email}', array['names-for-ids', 'instagram:nobody', (enum_range(null::public.content_format))[1]::text, 'Unknown', '2027-03-02 10:00', 'jai.test@kigantoglobal.test']);
+select is((select count(*)::int from public.content_items where title = 'Unknown'), 0, 'an unknown one makes nothing');
+select pg_temp.f1('kpi_targets', '{kpi_code,scope_type,scope_id,period_type,target_value,effective_from}', array[(select code from public.kpi_definitions order by code limit 1), 'department', 'social_media', 'week', '12', '2027-03-01']);
+select is((select t.scope_id = d.id from public.kpi_targets t cross join public.departments d where d.code = 'social_media' and t.effective_from = '2027-03-01' and t.target_value = 12), true, 'whose target it is by the code of the team');
 
 select * from finish();
 rollback;

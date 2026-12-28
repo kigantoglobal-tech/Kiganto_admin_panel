@@ -30946,6 +30946,48 @@
      "pii": false
     },
     {
+     "name": "run_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "That run; one that lost its turn writes nothing",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "share_note",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who can write in it, in words, as Google says it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "share_warning",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Whoever can open it reads more there than in the panel: which tabs, and who",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "prepare",
      "type": "text[]",
      "sql": "text[]",
@@ -31316,6 +31358,20 @@
      "pii": false
     },
     {
+     "name": "leaders",
+     "type": "jsonb",
+     "sql": "jsonb",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The people with a leading role that were named and confirmed with it: [{row, email, name, role}]",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "tried_at",
      "type": "timestamptz",
      "sql": "timestamptz",
@@ -31356,6 +31412,20 @@
       "sys"
      ],
      "desc": "The state and id columns are in the sheet",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "lists_hash",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Hash of the lists last written on its columns; they are written again when a brand, a person or a code was added",
      "imp": false,
      "pii": false
     },
@@ -31668,6 +31738,50 @@
       "sys"
      ],
      "desc": "When the row was no longer in the sheet; the record stays (G-02)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "held",
+     "type": "boolean",
+     "sql": "boolean",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "false",
+     "by": [
+      "sys"
+     ],
+     "desc": "Its cells belong to another row (moved without the hidden id): nothing is written either way until that is put right",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "same_as",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "A payment or invoice in the panel that looks the same: somebody says whether it is",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "answer",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "What they said: same or other",
      "imp": false,
      "pii": false
     },

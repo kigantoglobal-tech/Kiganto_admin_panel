@@ -22,3 +22,9 @@ create trigger zz_live_mark after insert or update or delete on public.sheet_row
 --    sheet acts for, mostly the Founder or the Business Head, and somebody else typed it: they are told.
 select pg_temp.patch_sheets_live('alerts.knows_already(public.alerts)', 'from public.client_issues i where i.id = p_alert.record_id',
   'from public.client_issues i where i.id = p_alert.record_id and not exists (select 1 from public.sheet_rows r where r.record_id = i.id)');
+
+-- 3. The first take-over of more than 50 rows is a load like that of a file: the alerts wait until it is through.
+select pg_temp.patch_sheets_live('private.live_file_loading(timestamptz)', $q$i.applied_at > p_now - interval '30 seconds')$q$,
+  $q$i.applied_at > p_now - interval '30 seconds')
+      or exists (select 1 from public.sheet_tabs b join public.sheet_files f on f.id = b.file_id
+                 where b.status = 'first' and f.status = 'connected' and (b.preview ->> 'rows')::int > 50 and b.started_at > p_now - interval '15 minutes')$q$);

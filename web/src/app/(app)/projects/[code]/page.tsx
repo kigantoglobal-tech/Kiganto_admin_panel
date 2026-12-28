@@ -4,8 +4,10 @@ import { RequestAccessPanel } from "@/components/access/RequestAccessPanel";
 import { RecordAlerts } from "@/components/alerts/RecordAlerts";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
-import { ScrollRegion } from "@/components/data/ScrollRegion";
+import { Page, PageHead } from "@/components/data/Page";
+import { Section } from "@/components/data/Section";
 import { StatusChip } from "@/components/data/StatusChip";
+import { Table, Td, Th } from "@/components/data/Table";
 import { buttonVariants } from "@/components/ui/button";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { requireMe } from "@/lib/auth/require-me";
@@ -20,6 +22,7 @@ import {
 import { brandText, projectsAccess } from "../../tasks/_lib/access";
 import { AlertBadge } from "../../tasks/_shared/AlertBadge";
 import { loadAlertBadges } from "../../tasks/_shared/alert-badges";
+import { BackLink, Fact } from "../../tech/_components/parts";
 import { StepButtons } from "../../tech/_components/TechForm";
 import { AddMilestone } from "../../tech/_components/AddMilestone";
 import {
@@ -52,20 +55,7 @@ export async function generateMetadata({
   };
 }
 
-function Fact({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex flex-col gap-0.5">
-      <dt className="text-muted-foreground text-xs">{label}</dt>
-      <dd className="text-sm">{children}</dd>
-    </div>
-  );
-}
+const LEDE = "A project's step and dates, its milestones, tasks and members.";
 
 /**
  * /projects/[code] (docs/09 §4): the project, its milestones, its members
@@ -85,32 +75,32 @@ export default async function ProjectPage({ params }: { params: Params }) {
   );
   if (!projectsAccess(me.role)) {
     return (
-      <div className="flex flex-col gap-6">
-        <h1 className="text-2xl font-semibold">Project</h1>
+      <Page>
+        <PageHead title="Project" lede={LEDE} />
         <NoAccess actions={back} />
-      </div>
+      </Page>
     );
   }
   const load = await loadProject(code);
   if (load.state === "error") {
     return (
-      <div className="flex flex-col gap-6">
-        <h1 className="text-2xl font-semibold">Project {code}</h1>
+      <Page>
+        <PageHead title={`Project ${code}`} lede={LEDE} />
         <ErrorState description="This project could not be loaded. Try again in a moment." />
-      </div>
+      </Page>
     );
   }
   if (load.state === "missing") {
     return (
-      <div className="flex flex-col gap-6">
-        <h1 className="text-2xl font-semibold">Project {code}</h1>
+      <Page>
+        <PageHead title={`Project ${code}`} lede={LEDE} />
         <RequestAccessPanel
           scopeType="project"
           reference={code}
           canRequest={me.role !== "portal_admin"}
           actions={back}
         />
-      </div>
+      </Page>
     );
   }
   const { project, milestones, members, tasks, rights } = load;
@@ -133,19 +123,21 @@ export default async function ProjectPage({ params }: { params: Params }) {
   ]);
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-2">
-        <Link
-          href="/projects"
-          className="text-link text-sm underline-offset-4 hover:underline"
-        >
-          Back to projects
-        </Link>
-        <div className="group/badge flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-semibold">
+    <Page>
+      <PageHead
+        above={<BackLink href="/projects">Back to projects</BackLink>}
+        title={
+          <>
             <span className="tabular-nums">{project.code}</span> {project.name}
-          </h1>
+          </>
+        }
+        lede={`${enumLabel("project_kind", project.kind)}, ${brandText(project.brand_id, project.brand)}. ${project.owner ? `Owned by ${project.owner}` : "No owner set"}, ${project.target_end_on ? `to end ${formatDate(project.target_end_on, { now })}` : "no target end set"}.`}
+      >
+        <div className="group/badge flex flex-wrap items-center gap-2">
           <StatusChip enumName="project_status" value={project.status} />
+          {project.health ? (
+            <StatusChip enumName="health" value={project.health} />
+          ) : null}
           <ThreadBadge
             recordType="project"
             recordId={project.id}
@@ -155,7 +147,7 @@ export default async function ProjectPage({ params }: { params: Params }) {
           />
           <AlertBadge label={project.code} count={alerts.get(project.id)} />
         </div>
-      </div>
+      </PageHead>
 
       {alerts.has(project.id) ? (
         <RecordAlerts
@@ -166,13 +158,7 @@ export default async function ProjectPage({ params }: { params: Params }) {
           pageKey="projects"
         />
       ) : null}
-      <section
-        aria-labelledby="project-facts"
-        className="bg-card rounded-xl border p-4"
-      >
-        <h2 id="project-facts" className="mb-3 text-base font-semibold">
-          Details
-        </h2>
+      <Section id="project-facts" title="Details">
         <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Fact label="Kind">{enumLabel("project_kind", project.kind)}</Fact>
           <Fact label="Health">
@@ -219,7 +205,7 @@ export default async function ProjectPage({ params }: { params: Params }) {
           </Fact>
         </dl>
         {project.tech ? (
-          <p className="mt-4 text-sm">
+          <p className="text-sm">
             <Link
               href={`/tech/projects/${encodeURIComponent(project.code)}`}
               className="text-link underline-offset-4 hover:underline"
@@ -229,33 +215,27 @@ export default async function ProjectPage({ params }: { params: Params }) {
           </p>
         ) : null}
         {project.description ? (
-          <p className="mt-4 text-sm whitespace-pre-line">
-            {project.description}
-          </p>
+          <p className="text-sm whitespace-pre-line">{project.description}</p>
         ) : null}
         {edits ? (
-          <div className="mt-4">
-            <StepButtons
-              action={moveProject}
-              label="Move the project"
-              id={project.id}
-              from={project.status}
-              steps={otherProjectSteps(project.status).map((to) => ({
-                to,
-                label: projectStepLabel(project.status, to),
-              }))}
-            />
-          </div>
+          <StepButtons
+            action={moveProject}
+            label="Move the project"
+            id={project.id}
+            from={project.status}
+            steps={otherProjectSteps(project.status).map((to) => ({
+              to,
+              label: projectStepLabel(project.status, to),
+            }))}
+          />
         ) : null}
-      </section>
+      </Section>
 
-      <section
-        aria-labelledby="project-milestones"
-        className="flex flex-col gap-2"
+      <Section
+        id="project-milestones"
+        title="Milestones"
+        card={milestones.length === 0}
       >
-        <h2 id="project-milestones" className="text-base font-semibold">
-          Milestones
-        </h2>
         {rights === null && milestones.length > 0 ? (
           <p className="text-muted-foreground text-sm">
             What you may do with these milestones could not be checked. Reload
@@ -268,90 +248,67 @@ export default async function ProjectPage({ params }: { params: Params }) {
             planning.
           </p>
         ) : (
-          <ScrollRegion
-            label="Milestones, earliest first"
-            className="rounded-xl border"
-          >
-            <table
-              className="w-full text-[13px]"
-              aria-label="Milestones, earliest first"
-            >
-              <thead className="bg-muted/40 text-muted-foreground text-left">
-                <tr>
-                  <th scope="col" className="px-3 py-2 font-medium">
-                    Milestone
-                  </th>
-                  <th scope="col" className="px-3 py-2 font-medium">
-                    Due
-                  </th>
-                  <th scope="col" className="px-3 py-2 font-medium">
-                    Status
-                  </th>
-                  <th scope="col" className="px-3 py-2 font-medium">
-                    Accepted
-                  </th>
+          <Table label="Milestones, earliest first" stack>
+            <thead>
+              <tr>
+                <Th>Milestone</Th>
+                <Th>Due</Th>
+                <Th>Status</Th>
+                <Th>Accepted</Th>
+                {anySteps ? <Th>Next step</Th> : null}
+              </tr>
+            </thead>
+            <tbody>
+              {milestoneRows.map((row) => (
+                <tr key={row.id}>
+                  <Td l="Milestone">
+                    {row.name}
+                    {rights?.can_edit ? (
+                      <EditMilestone milestone={row} />
+                    ) : null}
+                  </Td>
+                  <Td l="Due" className="whitespace-nowrap">
+                    {formatDate(row.due_on, { now })}
+                  </Td>
+                  <Td l="Status">
+                    <StatusChip
+                      enumName="milestone_status"
+                      value={row.status}
+                    />
+                  </Td>
+                  <Td l="Accepted">
+                    {formatDateTime(row.accepted_at, {
+                      now,
+                      missing:
+                        row.status === "accepted"
+                          ? "Time not recorded"
+                          : "Not yet",
+                    })}
+                  </Td>
                   {anySteps ? (
-                    <th scope="col" className="px-3 py-2 font-medium">
-                      Next step
-                    </th>
+                    <Td l="Next step">
+                      {row.steps.length > 0 ? (
+                        <StepButtons
+                          action={moveMilestone}
+                          label={`Move the milestone ${row.name}`}
+                          id={row.id}
+                          steps={row.steps.map((to) => ({
+                            to,
+                            label: MILESTONE_STEP_LABEL[to],
+                          }))}
+                        />
+                      ) : null}
+                    </Td>
                   ) : null}
                 </tr>
-              </thead>
-              <tbody>
-                {milestoneRows.map((row) => (
-                  <tr key={row.id} className="h-9 border-t">
-                    <td className="px-3 py-1.5">
-                      {row.name}
-                      {rights?.can_edit ? (
-                        <EditMilestone milestone={row} />
-                      ) : null}
-                    </td>
-                    <td className="px-3 py-1.5 whitespace-nowrap">
-                      {formatDate(row.due_on, { now })}
-                    </td>
-                    <td className="px-3 py-1.5">
-                      <StatusChip
-                        enumName="milestone_status"
-                        value={row.status}
-                      />
-                    </td>
-                    <td className="px-3 py-1.5">
-                      {formatDateTime(row.accepted_at, {
-                        now,
-                        missing:
-                          row.status === "accepted"
-                            ? "Time not recorded"
-                            : "Not yet",
-                      })}
-                    </td>
-                    {anySteps ? (
-                      <td className="px-3 py-1.5">
-                        {row.steps.length > 0 ? (
-                          <StepButtons
-                            action={moveMilestone}
-                            label={`Move the milestone ${row.name}`}
-                            id={row.id}
-                            steps={row.steps.map((to) => ({
-                              to,
-                              label: MILESTONE_STEP_LABEL[to],
-                            }))}
-                          />
-                        ) : null}
-                      </td>
-                    ) : null}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </ScrollRegion>
+              ))}
+            </tbody>
+          </Table>
         )}
         {rights?.can_edit ? <AddMilestone projectId={project.id} /> : null}
-      </section>
+      </Section>
 
-      <section aria-labelledby="project-tasks" className="flex flex-col gap-2">
-        <h2 id="project-tasks" className="text-base font-semibold">
-          Tasks
-        </h2>
+      <Section id="project-tasks" title="Tasks">
         {tasks.length === 0 ? (
           <p className="text-muted-foreground text-sm">
             No tasks you can see on this project yet.
@@ -389,15 +346,9 @@ export default async function ProjectPage({ params }: { params: Params }) {
             ))}
           </ul>
         )}
-      </section>
+      </Section>
 
-      <section
-        aria-labelledby="project-members"
-        className="flex flex-col gap-2"
-      >
-        <h2 id="project-members" className="text-base font-semibold">
-          Members
-        </h2>
+      <Section id="project-members" title="Members">
         {members.length === 0 ? (
           <p className="text-muted-foreground text-sm">
             No members listed. Brand and department access still applies.
@@ -420,13 +371,10 @@ export default async function ProjectPage({ params }: { params: Params }) {
         {edits && people ? (
           <AddMember projectId={project.id} people={people} />
         ) : null}
-      </section>
+      </Section>
 
       {edits ? (
-        <section aria-labelledby="project-edit" className="flex flex-col gap-3">
-          <h2 id="project-edit" className="text-base font-semibold">
-            Change the details
-          </h2>
+        <Section id="project-edit" title="Change the details">
           {people ? (
             <ProjectDetailsForm
               project={{
@@ -441,8 +389,8 @@ export default async function ProjectPage({ params }: { params: Params }) {
               try again.
             </p>
           )}
-        </section>
+        </Section>
       ) : null}
-    </div>
+    </Page>
   );
 }

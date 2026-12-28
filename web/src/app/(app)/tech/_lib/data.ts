@@ -9,8 +9,9 @@ import {
 import type { Option } from "@/app/(app)/tasks/_components/BlockerForms";
 import { requireMe } from "@/lib/auth/require-me";
 import type { EnumValue } from "@/lib/enums";
-import { readAll } from "@/lib/supabase/read-all";
+import { inParts, readAll } from "@/lib/supabase/read-all";
 import { createClient } from "@/lib/supabase/server";
+import { isTop } from "@/lib/top";
 import {
   asDefectStatus,
   type DefectStatus,
@@ -22,6 +23,7 @@ import {
   TECH_UNITS,
   type TechBranch,
 } from "./model";
+import { nextProjectStep, type Proposal, waitsForApproval } from "./overview";
 import { readSteps } from "./steps";
 
 /**
@@ -80,15 +82,20 @@ export interface TechProject extends ProjectRef {
   department: { name: string } | null;
   unit: { code: string; name: string } | null;
   owner: PersonRef | null;
+  approver_id: string | null;
+  approver: PersonRef | null;
+  needs_approval: boolean | null;
+}
+/** A project of the list, with what decides who may change it. */
+export interface TechProjectRow extends TechProject {
+  unit_id: string | null;
+  department_id: string | null;
 }
 export interface TechProjectDetail extends TechProject {
   description: string | null;
   owner_id: string;
-  approver_id: string | null;
-  approver: PersonRef | null;
   approved_by: PersonRef | null;
   proposal_version: number;
-  needs_approval: boolean | null;
 }
 export interface Milestone {
   id: string;
@@ -152,10 +159,10 @@ const UNIT = "unit:business_units!inner(code, name)";
 const PROJECT: string =
   "id, code, name, kind, status, health, health_reason, start_on, target_end_on, docs_complete, " +
   "waiting_since, approved_at, brand_id, brand:brands(name), department:departments(name), " +
-  `${UNIT}, owner:people!projects_owner_id_fkey(${PERSON_EMBED})`;
+  `approver_id, needs_approval, ${UNIT}, owner:people!projects_owner_id_fkey(${PERSON_EMBED}), ` +
+  `approver:people!projects_approver_id_fkey(${PERSON_EMBED})`;
 const PROJECT_DETAIL: string =
-  `${PROJECT}, description, owner_id, approver_id, proposal_version, needs_approval, ` +
-  `approver:people!projects_approver_id_fkey(${PERSON_EMBED}), ` +
+  `${PROJECT}, description, owner_id, proposal_version, ` +
   `approved_by:people!projects_approved_by_fkey(${PERSON_EMBED})`;
 const OF_PROJECT =
   "project:projects!inner(id, code, name, unit:business_units!inner(code))";
@@ -169,9 +176,6 @@ const COLUMNS: Readonly<Record<keyof RecordOf, string>> = {
 type WithPeople<T, K extends keyof T> = Omit<T, K> &
   Record<K, PersonEmbed | null>;
 
-function toProject(raw: WithPeople<TechProject, "owner">): TechProject {
-  return { ...raw, owner: person(raw.owner) };
-}
 function toDefect(raw: WithPeople<Defect, "owner">): Defect {
   return {
     ...raw,
@@ -180,32 +184,102 @@ function toDefect(raw: WithPeople<Defect, "owner">): Defect {
   };
 }
 
-export interface ProjectFilters {
-  unit: TechBranch;
-  status: ProjectStatus | null;
-  health: EnumValue<"health"> | null;
-  /** Only projects whose documentation is not confirmed. */
-  docs: boolean;
-}
-
+/**
+ * Every project of the branch the person can open. The numbers above the list
+ * count them all, so the page filters and orders what was read here.
+ */
 export async function loadTechProjects(
-  filters: ProjectFilters,
-): Promise<TechProject[] | null> {
+  unit: TechBranch,
+): Promise<TechProjectRow[] | null> {
   await requireMe();
   const supabase = await createClient();
-  let query = supabase
-    .from("projects")
-    .select(PROJECT)
-    .eq("unit.code", filters.unit);
-  if (filters.status) query = query.eq("status", filters.status);
-  if (filters.health) query = query.eq("health", filters.health);
-  if (filters.docs)
-    query = query.or("docs_complete.is.null,docs_complete.eq.false");
-  const { data, error } = await query
-    .order("code", { ascending: true })
-    .limit(LIST_LIMIT);
-  if (error || !data) return null;
-  return (data as unknown as WithPeople<TechProject, "owner">[]).map(toProject);
+  const found = await readAll((from, to) =>
+    supabase
+      .from("projects")
+      .select(`${PROJECT}, unit_id, department_id`)
+      .eq("unit.code", unit)
+      .order("code", { ascending: true })
+      .order("id")
+      .range(from, to),
+  );
+  if (!found) return null;
+  return (
+    found.rows as unknown as WithPeople<TechProjectRow, "owner" | "approver">[]
+  ).map((raw) => ({
+    ...raw,
+    owner: person(raw.owner),
+    approver: person(raw.approver),
+  }));
+}
+
+export interface RowRights {
+  /** May move it to its next step (projects_update). */
+  edit: boolean;
+  /** May decide on its proposal. */
+  decide: boolean;
+}
+
+/**
+ * What the person may do in each row, as the database says it: which buttons
+ * show. Who decides on a proposal is asked for each one that waits. Who may
+ * change a project depends on its department, unit and brand alone
+ * (can_edit_project), so one project answers for all that share them. The
+ * Founder and the Business Head may do both everywhere (docs/04 ¹⁵). Null
+ * when it could not be asked.
+ */
+export async function loadRowRights(
+  rows: readonly TechProjectRow[],
+): Promise<Map<string, RowRights> | null> {
+  const me = await requireMe();
+  const rights = new Map<string, RowRights>();
+  if (isTop(me.role)) {
+    for (const row of rows)
+      rights.set(row.id, { edit: true, decide: waitsForApproval(row) });
+    return rights;
+  }
+  const place = (row: TechProjectRow) =>
+    [row.department_id, row.unit_id, row.brand_id].join("|");
+  const waiting = rows.filter(waitsForApproval);
+  const asked = new Map(waiting.map((row) => [place(row), row.id]));
+  for (const row of rows)
+    if (nextProjectStep(row) && !asked.has(place(row)))
+      asked.set(place(row), row.id);
+  const ids = [
+    ...new Set([...waiting.map((row) => row.id), ...asked.values()]),
+  ];
+  const answers = new Map(
+    await Promise.all(
+      ids.map(async (id) => [id, await loadRights(id)] as const),
+    ),
+  );
+  if ([...answers.values()].some((answer) => answer === null)) return null;
+  for (const row of rows)
+    rights.set(row.id, {
+      edit: answers.get(asked.get(place(row)) ?? "")?.can_edit === true,
+      decide: answers.get(row.id)?.can_decide === true,
+    });
+  return rights;
+}
+
+/** The proposals that wait, as an approver reads them; one that could not be read is not in it. */
+export async function loadProposals(
+  ids: readonly string[],
+): Promise<Map<string, Proposal>> {
+  await requireMe();
+  const proposals = new Map<string, Proposal>();
+  if (ids.length === 0) return proposals;
+  const supabase = await createClient();
+  const answers = await Promise.all(
+    inParts([...ids]).map((part) =>
+      supabase
+        .from("projects")
+        .select("id, name, kind, brand_id, description, proposal_version")
+        .in("id", part),
+    ),
+  );
+  for (const { id, ...proposal } of answers.flatMap(({ data }) => data ?? []))
+    proposals.set(id, proposal);
+  return proposals;
 }
 
 /** The projects a list can be filtered by, or a record filed on. */
@@ -317,7 +391,7 @@ export async function loadEvaluations(
   if (f.unit) query = query.eq("project.unit.code", f.unit);
   if (f.project) query = query.eq("project.code", f.project);
   if (f.metric)
-    query = query.ilike("metric", f.metric.replace(/[\\%_]/g, "\\$&"));
+    query = query.ilike("metric", `%${f.metric.replace(/[\\%_]/g, "\\$&")}%`);
   const { data, error } = await query
     .order("run_at", { ascending: false })
     .limit(limit);

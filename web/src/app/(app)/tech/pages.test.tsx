@@ -7,6 +7,10 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  axeFindings,
+  namesWithoutTheirText,
+} from "@/app/(app)/admin/axe-testing";
 import { meFor } from "@/components/layout/testing";
 import type {
   Defect,
@@ -14,6 +18,7 @@ import type {
   Incident,
   Release,
   TechProjectDetail,
+  TechProjectRow,
 } from "./_lib/data";
 import { rowVersion } from "./_lib/model";
 import NewRecordPage from "./[kind]/new/page";
@@ -28,6 +33,8 @@ const requireMe = vi.fn();
 vi.mock("@/lib/auth/require-me", () => ({ requireMe: () => requireMe() }));
 const data = vi.hoisted(() => ({
   loadTechProjects: vi.fn(),
+  loadRowRights: vi.fn(),
+  loadProposals: vi.fn(),
   loadProjectOptions: vi.fn(),
   loadDefects: vi.fn(),
   loadReleases: vi.fn(),
@@ -56,6 +63,8 @@ vi.mock("./_lib/data", () => ({
     metric: null,
   },
 }));
+const loadProjectValues = vi.hoisted(() => vi.fn());
+vi.mock("@/app/(app)/projects/_lib/data", () => ({ loadProjectValues }));
 const server = vi.hoisted(() => ({
   sent: [] as Record<string, string>[],
   answer: (values: Record<string, string>): object => ({ values }),
@@ -94,7 +103,7 @@ vi.mock("@/app/(app)/tasks/_shared/alert-badges", () => ({
   loadAlertBadges: async () => new Map(),
 }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: vi.fn() }),
+  useRouter: () => ({ refresh: vi.fn(), replace: vi.fn() }),
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
@@ -109,8 +118,8 @@ vi.mock("@/components/threads/ThreadBadge", () => ({
     />
   ),
 }));
-vi.mock("@/components/threads/PageRemarksBar", () => ({
-  PageRemarksBar: ({ pageKey }: { pageKey: string }) => (
+vi.mock("@/components/layout/PageBar", () => ({
+  PageBar: ({ pageKey }: { pageKey: string }) => (
     <button type="button">Remarks on this page: {pageKey}</button>
   ),
 }));
@@ -157,6 +166,8 @@ const PROJECT: TechProjectDetail = {
   proposal_version: 3,
   needs_approval: true,
 };
+/** The same project in the list. */
+const ROW: TechProjectRow = { ...PROJECT, unit_id: "u", department_id: "d" };
 const DEFECT: Defect = {
   id: ID,
   title: "Cart total is wrong",
@@ -185,6 +196,10 @@ beforeEach(() => {
     load.mockResolvedValue([]);
   }
   data.loadRights.mockResolvedValue(NONE);
+  data.loadRowRights.mockResolvedValue(new Map());
+  data.loadProposals.mockResolvedValue(new Map());
+  loadProjectValues.mockReset();
+  loadProjectValues.mockResolvedValue(new Map());
 });
 afterEach(cleanup);
 
@@ -217,9 +232,7 @@ describe("Kiganto AI and Kiganto Tech, an entry each (28 Dec 2026)", () => {
       expect(
         screen.getByRole("heading", { level: 1, name }),
       ).toBeInTheDocument();
-      expect(data.loadTechProjects).toHaveBeenCalledWith(
-        expect.objectContaining({ unit }),
-      );
+      expect(data.loadTechProjects).toHaveBeenCalledWith(unit);
       // An empty list with no filter of the person's is not "no match".
       expect(
         screen.getByRole("heading", { name: "No projects yet" }),
@@ -302,12 +315,12 @@ describe("/tech", () => {
   );
 
   it("shows what is missing as missing, with a remark badge on each project", async () => {
-    data.loadTechProjects.mockResolvedValue([PROJECT]);
+    data.loadTechProjects.mockResolvedValue([ROW]);
     await list();
-    const row = screen.getByRole("link", { name: /PRJ-0001/ }).closest("tr")!;
+    const row = screen.getByRole("link", { name: "PRJ-0001" }).closest("tr")!;
     expect(row).toHaveTextContent("not reviewed");
     expect(row).toHaveTextContent("Brand hidden");
-    expect(row).toHaveTextContent("Not confirmed");
+    expect(row).toHaveTextContent("Documentation not confirmed");
     expect(
       within(row).getByRole("button", { name: /Remarks on PRJ-0001/ }),
     ).toHaveAttribute("data-goto", "/tech/projects/PRJ-0001");
@@ -330,7 +343,7 @@ describe("/tech", () => {
       metric: null,
     });
     expect(screen.getByLabelText("Severity")).toHaveValue("high");
-    expect(screen.getByLabelText("Overdue only")).toBeChecked();
+    expect(screen.getByLabelText("Fix by")).toHaveDisplayValue("Overdue only");
     expect(
       screen.getByRole("heading", { name: "No defects match these filters" }),
     ).toBeInTheDocument();
@@ -363,6 +376,226 @@ describe("/tech", () => {
     expect(
       screen.getByRole("link", { name: /New project/ }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("the projects of a branch (P:1399-1402)", () => {
+  const NOW = new Date("2026-12-28T06:00:00Z");
+  beforeEach(() => vi.useFakeTimers({ now: NOW, toFake: ["Date"] }));
+  afterEach(() => vi.useRealTimers());
+
+  const row = (n: number, change: Partial<TechProjectRow> = {}) => ({
+    ...ROW,
+    id: `p${n}`,
+    code: `PRJ-000${n}`,
+    needs_approval: false,
+    ...change,
+  });
+  const waiting = (n: number, since: string, change = {}) =>
+    row(n, {
+      status: "awaiting_approval",
+      waiting_since: since,
+      approver_id: PERSON,
+      approver: { id: PERSON, name: "Arjun K." },
+      needs_approval: true,
+      ...change,
+    });
+  const ROWS = [
+    row(1, { status: "live" }),
+    row(2, { status: "build", brand: { name: "Demo Foods" } }),
+    waiting(3, "2026-12-25T06:00:00Z"),
+    waiting(4, "2026-12-22T06:00:00Z"),
+    waiting(5, "2026-12-01T06:00:00Z", {
+      approved_at: "2026-12-24T06:00:00Z",
+      waiting_since: null,
+      needs_approval: false,
+    }),
+    row(6, { status: "uat" }),
+    row(7, { status: "live" }),
+  ];
+  const may = (edit: boolean, decide: readonly string[] = []) =>
+    data.loadRowRights.mockImplementation(
+      async (rows: TechProjectRow[]) =>
+        new Map(
+          rows.map((r) => [r.id, { edit, decide: decide.includes(r.id) }]),
+        ),
+    );
+  const codes = () =>
+    [...document.querySelectorAll("[data-project-code]")].map((r) =>
+      r.getAttribute("data-project-code")!.slice(-1),
+    );
+  const at = (n: number) =>
+    document.querySelector<HTMLElement>(`[data-project-code="PRJ-000${n}"]`)!;
+  const strip = () =>
+    screen.getByRole("group", { name: "Kiganto Tech in numbers" });
+  const PROPOSAL = {
+    name: "Store",
+    kind: "website",
+    brand_id: ID,
+    description: "Twenty pages.",
+    proposal_version: 3,
+  };
+
+  beforeEach(() => data.loadTechProjects.mockResolvedValue(ROWS));
+
+  it("puts what waits first, the longest on top, with whom it waits for, red from five days", async () => {
+    await list();
+    expect(codes()).toEqual(["4", "3", "1", "2", "5", "6", "7"]);
+    const late = within(at(4)).getByText("6 days · Arjun K.");
+    expect(late).toHaveClass("text-status-critical");
+    expect(within(at(3)).getByText("3 days · Arjun K.")).not.toHaveClass(
+      "text-status-critical",
+    );
+    expect(at(5)).toHaveTextContent("approved, not sent");
+    expect(at(5)).toHaveTextContent("Not waiting");
+  });
+
+  it("counts the whole branch above the list, whatever is filtered", async () => {
+    await list({ status: "making" });
+    expect(codes()).toEqual(["2", "6"]);
+    expect(strip()).toHaveTextContent(
+      "2 Waiting for approval 1 approved, not sent",
+    );
+    expect(strip()).toHaveTextContent("2 In build or UAT");
+    expect(strip()).toHaveTextContent("2 Live");
+    cleanup();
+    await list({ q: "demo" });
+    expect(codes()).toEqual(["2"]);
+    expect(strip()).toHaveTextContent("2 Live");
+  });
+
+  it("asks for no value, and has no place for one, for whoever may not read it (docs/04 §6)", async () => {
+    await list();
+    expect(loadProjectValues).not.toHaveBeenCalled();
+    expect(document.body).not.toHaveTextContent(/value/i);
+  });
+
+  it("adds up what is known, and says what is left out", async () => {
+    requireMe.mockResolvedValue(meFor("account_manager"));
+    loadProjectValues.mockResolvedValue(new Map([["p1", 4_000_000]]));
+    await list();
+    expect(strip()).toHaveTextContent(
+      "₹40,000 Value of live projects 1 not shown to you",
+    );
+    expect(at(1)).toHaveTextContent("₹40,000");
+    expect(at(7)).toHaveTextContent("Not shown");
+    cleanup();
+    loadProjectValues.mockResolvedValue(null);
+    await list();
+    expect(strip()).toHaveTextContent("Not loaded Value of live projects");
+  });
+
+  it("offers the next step to whoever may change the project, and takes it only from where it stood", async () => {
+    may(true);
+    await list();
+    const steps = ROWS.map((r, i) =>
+      within(at(i + 1))
+        .queryAllByRole("button")
+        .map((b) => b.textContent)
+        .filter(Boolean),
+    );
+    // Live: nothing more. Waiting: not before its approval.
+    expect(steps).toEqual([
+      [],
+      ["Move to UAT"],
+      [],
+      [],
+      ["Mark the proposal sent"],
+      ["Move to live"],
+      [],
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Move to live" }));
+    await waitFor(() =>
+      expect(server.sent).toEqual([{ id: "p6", from: "uat", to: "live" }]),
+    );
+  });
+
+  it("shows no button to a reader, and says when that could not be asked", async () => {
+    await list();
+    expect(
+      screen.queryByRole("button", { name: /^(Move|Approve)/ }),
+    ).toBeNull();
+    cleanup();
+    data.loadRowRights.mockResolvedValue(null);
+    await list();
+    expect(screen.getByRole("alert")).toHaveTextContent(/no buttons show/);
+  });
+
+  it("lets the approver approve what the window shows, and nothing else", async () => {
+    may(false, ["p4"]);
+    data.loadProposals.mockResolvedValue(new Map([["p4", PROPOSAL]]));
+    server.answer = () => ({ saved: true });
+    await list();
+    expect(data.loadProposals).toHaveBeenCalledWith(["p4", "p3"]);
+    expect(
+      screen.getAllByRole("button", { name: /^Approve proposal/ }),
+    ).toHaveLength(1);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Approve proposal of PRJ-0004" }),
+    );
+    const window = await screen.findByRole("dialog", { name: "Store" });
+    expect(window).toHaveTextContent("Twenty pages.");
+    expect(window).toHaveTextContent("a value that you cannot see");
+    expect(
+      within(window).getByRole("link", { name: /Return it/ }),
+    ).toHaveAttribute("href", "/tech/projects/PRJ-0004#approval");
+    fireEvent.click(within(window).getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(server.sent).toHaveLength(1));
+    expect(server.sent[0]).toMatchObject({ id: "p4", decision: "approve" });
+    expect(JSON.parse(server.sent[0].seen)).toEqual(PROPOSAL);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("asks an approver to read a proposal again that changed while the window was open", async () => {
+    may(false, ["p4"]);
+    data.loadProposals.mockResolvedValue(new Map([["p4", PROPOSAL]]));
+    const { rerender } = await list();
+    fireEvent.click(screen.getByRole("button", { name: /^Approve proposal/ }));
+    await screen.findByRole("dialog");
+    data.loadProposals.mockResolvedValue(
+      new Map([["p4", { ...PROPOSAL, proposal_version: 4 }]]),
+    );
+    rerender(await TechPage({ searchParams: Promise.resolve({}) }));
+    const press = async (times: number) => {
+      fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+      await waitFor(() => expect(server.sent).toHaveLength(times));
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Approve" })).toBeEnabled(),
+      );
+      return JSON.parse(server.sent[times - 1].seen).proposal_version;
+    };
+    expect(await press(1)).toBe(3);
+    fireEvent.click(screen.getByRole("button", { name: "I have read it" }));
+    expect(await press(2)).toBe(4);
+  });
+
+  it("has no finding of axe, with every button and the window open", async () => {
+    may(true, ["p3", "p4"]);
+    data.loadProposals.mockResolvedValue(new Map([["p4", PROPOSAL]]));
+    await list();
+    expect(namesWithoutTheirText(document.body)).toEqual([]);
+    expect(await axeFindings(document.body)).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: /^Approve proposal/ }));
+    expect(await axeFindings(await screen.findByRole("dialog"))).toEqual([]);
+  });
+
+  it("leads to the project when the proposal was not read, or is not the one of the row", async () => {
+    may(false, ["p4"]);
+    // Not read, or changed between the two reads: the row shows another brand.
+    for (const read of [
+      new Map(),
+      new Map([["p4", { ...PROPOSAL, brand_id: PERSON }]]),
+    ]) {
+      data.loadProposals.mockResolvedValue(read);
+      await list();
+      expect(
+        screen.getByRole("link", { name: "Decide on the proposal" }),
+      ).toHaveAttribute("href", "/tech/projects/PRJ-0004#approval");
+      expect(
+        screen.queryByRole("button", { name: /^Approve proposal/ }),
+      ).toBeNull();
+      cleanup();
+    }
   });
 });
 
@@ -762,12 +995,14 @@ describe("the approval is for what the page showed (review S-2, S-3)", () => {
 
 describe("on a phone (375 px)", () => {
   it("keeps the hidden heading text inside the frame that scrolls", async () => {
-    data.loadTechProjects.mockResolvedValue([PROJECT]);
+    data.loadTechProjects.mockResolvedValue([ROW]);
     data.loadDefects.mockResolvedValue([DEFECT]);
     const lists: Record<string, string>[] = [{}, { tab: "defects" }];
     for (const params of lists) {
       await list(params);
-      const frame = screen.getByRole("region", { name: /scrolls sideways/ });
+      const frame = screen.getByRole("region", {
+        name: params.tab ? "Defects" : "Projects",
+      });
       expect(frame.querySelector(".sr-only")).not.toBeNull();
       expect(frame).toHaveClass("relative", "overflow-x-auto");
       cleanup();

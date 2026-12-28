@@ -3,13 +3,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
-import { FilterSelect } from "@/components/data/FilterSelect";
+import { FilterBar } from "@/components/data/FilterBar";
 import { NoAccess } from "@/components/data/NoAccess";
-import { ScrollRegion } from "@/components/data/ScrollRegion";
+import { OpenRow } from "@/components/data/OpenRow";
+import { Page, PageHead } from "@/components/data/Page";
 import { SortHead } from "@/components/data/SortHead";
 import { StatusChip } from "@/components/data/StatusChip";
+import { Table, Td, Th } from "@/components/data/Table";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
 import { ENUM_VALUES, enumLabel } from "@/lib/enums";
 import { formatDate, formatRupees, MISSING } from "@/lib/format";
@@ -70,6 +72,9 @@ function sortValue(row: ProjectRow, key: ProjectSort): string | number | null {
   }
 }
 
+const LEDE =
+  "Work of every department that has an owner, an end and milestones. Projects of Kiganto AI and Kiganto Tech stand here too.";
+
 /**
  * /projects (docs/09 §4): projects the person can see (RLS: brand
  * visibility, project members, internal projects by unit and department).
@@ -87,8 +92,8 @@ export default async function ProjectsPage({
   const me = await requireMe();
   if (!projectsAccess(me.role)) {
     return (
-      <div className="flex flex-col gap-6">
-        <h1 className="text-2xl font-semibold">Projects</h1>
+      <Page>
+        <PageHead title="Projects" lede={LEDE} />
         <NoAccess
           actions={
             <Link href="/" className={buttonVariants({ variant: "outline" })}>
@@ -99,7 +104,7 @@ export default async function ProjectsPage({
           Projects are for the delivery, sales and account teams (docs/04). Ask
           your manager if you need to see one.
         </NoAccess>
-      </div>
+      </Page>
     );
   }
   const showValue = projectValueColumn(me.role);
@@ -115,10 +120,11 @@ export default async function ProjectsPage({
     options.find((option) => option.id === one(params[name]))?.id ?? null;
   const brand = pick("brand", brands);
   const person = pick("person", people);
+  const q = (one(params.q) ?? "").trim().slice(0, 80);
   const sort = sortOf(one(params.sort), SORTS);
   const href = (change: Record<string, string | null>) => {
     const query = new URLSearchParams();
-    const now = { brand, person, sort: sortText(sort), ...change };
+    const now = { q, brand, person, sort: sortText(sort), ...change };
     for (const [name, value] of Object.entries(now))
       if (value) query.set(name, value);
     return `/projects${query.size > 0 ? `?${query}` : ""}`;
@@ -127,7 +133,10 @@ export default async function ProjectsPage({
     all?.filter(
       (row) =>
         (!brand || row.brand_id === brand) &&
-        (!person || row.owner_id === person),
+        (!person || row.owner_id === person) &&
+        `${row.code} ${row.name} ${row.brand ?? ""}`
+          .toLowerCase()
+          .includes(q.toLowerCase()),
     ) ?? null;
   const rows = wanted && sort ? sortRows(wanted, sort, sortValue) : wanted;
   const head = (label: string, column: ProjectSort) => (
@@ -147,138 +156,121 @@ export default async function ProjectsPage({
   const now = new Date();
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Projects</h1>
-        {departments?.length ? (
-          <Link href="/projects/new" className={buttonVariants()}>
-            <Plus aria-hidden="true" />
-            New project
-          </Link>
-        ) : null}
-      </div>
-      {all && all.length > 0 ? (
-        <form
-          key={href({})}
-          method="get"
-          action="/projects"
-          aria-label="Filter the projects"
-          className="flex flex-wrap items-end gap-3"
-        >
-          {sort ? (
-            <input type="hidden" name="sort" value={sortText(sort)} />
-          ) : null}
-          <FilterSelect
-            name="brand"
-            label="Brand"
-            all="All brands"
-            options={brands}
-            value={brand}
-          />
-          <FilterSelect
-            name="person"
-            label="Owner"
-            all="Everyone"
-            options={people}
-            value={person}
-          />
-          <Button type="submit" variant="outline">
-            Apply filters
-          </Button>
-          {brand || person ? (
-            <Link
-              href={href({ brand: null, person: null })}
-              className="text-link text-sm leading-9 underline-offset-4 hover:underline"
-            >
-              Clear filters
+    <Page>
+      <PageHead
+        title="Projects"
+        lede={LEDE}
+        actions={
+          departments?.length ? (
+            <Link href="/projects/new" className={buttonVariants()}>
+              <Plus aria-hidden="true" />
+              New project
             </Link>
-          ) : null}
-        </form>
-      ) : null}
-      {rows === null ? (
-        <ErrorState description="The projects could not be loaded. Try again in a moment." />
-      ) : rows.length === 0 && (brand || person) ? (
-        <EmptyState title="No projects match these filters" icon={FolderKanban}>
-          Clear a filter to see more.
-        </EmptyState>
-      ) : rows.length === 0 ? (
-        <EmptyState title="No projects you can see yet" icon={FolderKanban}>
-          Projects of your brands, your department and the projects you are a
-          member of show here once they are planned.
-        </EmptyState>
-      ) : (
-        <ScrollRegion label="Projects" className="rounded-xl border">
-          <table className="w-full text-[13px]" aria-label="Projects">
-            <thead className="bg-muted/40 text-muted-foreground text-left">
+          ) : null
+        }
+      />
+      <div className="flex min-w-0 flex-col gap-4">
+        {all && all.length > 0 ? (
+          <FilterBar
+            action="/projects"
+            label="Filter the projects"
+            keep={{ sort: sortText(sort) }}
+            search={{ label: "Search project or brand", value: q }}
+            filters={[
+              {
+                name: "brand",
+                label: "Brand",
+                all: "All brands",
+                options: brands,
+                value: brand,
+              },
+              {
+                name: "person",
+                label: "Owner",
+                all: "Everyone",
+                options: people,
+                value: person,
+              },
+            ]}
+            found={
+              rows
+                ? `${rows.length} ${rows.length === 1 ? "project" : "projects"}`
+                : undefined
+            }
+          />
+        ) : null}
+        {rows === null ? (
+          <ErrorState description="The projects could not be loaded. Try again in a moment." />
+        ) : rows.length === 0 && (q || brand || person) ? (
+          <EmptyState
+            title="No projects match these filters"
+            icon={FolderKanban}
+          >
+            Clear a filter to see more.
+          </EmptyState>
+        ) : rows.length === 0 ? (
+          <EmptyState title="No projects you can see yet" icon={FolderKanban}>
+            Projects of your brands, your department and the projects you are a
+            member of show here once they are planned.
+          </EmptyState>
+        ) : (
+          <Table label="Projects" stack>
+            <thead>
               <tr>
                 {head("Code", "code")}
                 {head("Project", "name")}
-                <th scope="col" className="px-3 py-2 font-medium">
-                  Kind
-                </th>
+                <Th>Kind</Th>
                 {head("Status", "status")}
                 {head("Health", "health")}
-                <th scope="col" className="px-3 py-2 font-medium">
-                  Brand
-                </th>
-                <th scope="col" className="px-3 py-2 font-medium">
-                  Owner
-                </th>
+                <Th>Brand</Th>
+                <Th>Owner</Th>
                 {head("Target end", "end")}
-                {showValue ? (
-                  <th scope="col" className="px-3 py-2 text-right font-medium">
-                    Value
-                  </th>
-                ) : null}
-                <th scope="col" className="px-3 py-2 font-medium">
+                {showValue ? <Th num>Value</Th> : null}
+                <Th>
                   <span className="sr-only">Remarks and alerts</span>
-                </th>
+                </Th>
               </tr>
             </thead>
             <tbody>
               {rows.map((row) => (
-                <tr
-                  key={row.id}
-                  data-project-code={row.code}
-                  className="h-9 border-t"
-                >
-                  <td className="px-3 py-1.5 font-medium whitespace-nowrap tabular-nums">
+                <OpenRow key={row.id} data-project-code={row.code}>
+                  <Td
+                    l="Code"
+                    className="font-medium whitespace-nowrap tabular-nums"
+                  >
                     <Link
                       href={`/projects/${encodeURIComponent(row.code)}`}
+                      data-open-row=""
                       className="text-link underline-offset-4 hover:underline"
                     >
                       {row.code}
                     </Link>
-                  </td>
-                  <td className="px-3 py-1.5">{row.name}</td>
-                  <td className="px-3 py-1.5">
-                    {enumLabel("project_kind", row.kind)}
-                  </td>
-                  <td className="px-3 py-1.5">
+                  </Td>
+                  <Td l="Project">{row.name}</Td>
+                  <Td l="Kind">{enumLabel("project_kind", row.kind)}</Td>
+                  <Td l="Status">
                     <StatusChip enumName="project_status" value={row.status} />
-                  </td>
-                  <td className="px-3 py-1.5">
+                  </Td>
+                  <Td l="Health">
                     {row.health ? (
                       <StatusChip enumName="health" value={row.health} />
                     ) : (
                       "not reviewed"
                     )}
-                  </td>
-                  <td className="px-3 py-1.5">
-                    {brandText(row.brand_id, row.brand)}
-                  </td>
-                  <td className="px-3 py-1.5">{row.owner ?? MISSING}</td>
-                  <td className="px-3 py-1.5 whitespace-nowrap">
+                  </Td>
+                  <Td l="Brand">{brandText(row.brand_id, row.brand)}</Td>
+                  <Td l="Owner">{row.owner ?? MISSING}</Td>
+                  <Td l="Target end" className="whitespace-nowrap">
                     {formatDate(row.target_end_on, { now })}
-                  </td>
+                  </Td>
                   {showValue ? (
-                    <td className="px-3 py-1.5 text-right tabular-nums">
+                    <Td l="Value" num>
                       {row.valueVisible
                         ? formatRupees(row.value, { paise: "never" })
                         : "Not shown"}
-                    </td>
+                    </Td>
                   ) : null}
-                  <td className="px-3 py-1.5">
+                  <Td>
                     <span className="group/badge inline-flex items-center gap-1">
                       <ThreadBadge
                         recordType="project"
@@ -289,13 +281,13 @@ export default async function ProjectsPage({
                       />
                       <AlertBadge label={row.code} count={alerts.get(row.id)} />
                     </span>
-                  </td>
-                </tr>
+                  </Td>
+                </OpenRow>
               ))}
             </tbody>
-          </table>
-        </ScrollRegion>
-      )}
-    </div>
+          </Table>
+        )}
+      </div>
+    </Page>
   );
 }

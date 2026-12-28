@@ -66,7 +66,7 @@ export function SiteTable({
                   row.brand ? (
                     <Link
                       href={`/brands/${row.brand.slug}?tab=seo`}
-                      className={`block font-medium wrap-anywhere ${LINK}`}
+                      className={`block w-fit py-0.5 font-medium wrap-anywhere ${LINK}`}
                     >
                       {row.brand.name}
                     </Link>
@@ -78,7 +78,7 @@ export function SiteTable({
                 ) : null}
                 <Link
                   href={`${BASE}/sites/${row.id}`}
-                  className={`wrap-anywhere ${LINK}`}
+                  className={`block w-fit py-0.5 ${LINK}`}
                 >
                   {row.domain}
                 </Link>

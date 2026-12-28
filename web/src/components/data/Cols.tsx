@@ -27,6 +27,7 @@ export function Cols({
   const alone = side === null || side === undefined || side === false;
   return (
     <div
+      data-cols={alone ? undefined : ""}
       className={cn(
         "grid grid-cols-1 gap-5",
         !alone &&

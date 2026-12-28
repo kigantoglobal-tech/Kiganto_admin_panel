@@ -10,7 +10,7 @@ import { StatusChip } from "@/components/data/StatusChip";
 import { Table, Td, Th } from "@/components/data/Table";
 import { keyId } from "@/components/threads/model";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
-import { roleLabel } from "@/lib/enums";
+import { roleWithDepartment } from "@/lib/enums";
 import { formatDate, formatDateTime } from "@/lib/format";
 import {
   cancelLabel,
@@ -171,8 +171,11 @@ export function DirectoryTable({
                 </span>
               </Td>
               <Td l="Role">
-                {roleLabel(row.role)} ·{" "}
-                {row.department?.name ?? "No department"}
+                {roleWithDepartment(
+                  row.role,
+                  row.department?.name,
+                  "No department",
+                )}
                 <span className="text-muted-foreground block text-xs">
                   {row.designation ?? "Designation not recorded"} ·{" "}
                   {row.unit?.name ?? "Unit not recorded"}

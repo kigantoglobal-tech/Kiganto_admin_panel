@@ -572,7 +572,7 @@ describe("today, on top of /agency/ads", () => {
     ).toHaveAttribute("href", "/brands/demo-foods#issues");
     expect(broken.getAllByText("Not read today").length).toBeGreaterThan(0);
     expect(
-      broken.getByRole("link", { name: /^Open in Ads Manager/ }),
+      broken.getByRole("link", { name: /^Open Ads Manager/ }),
     ).toHaveAttribute("href", expect.stringContaining("act=987654321"));
     expect(text("[data-count=ads-to-fix]")).toContain("1");
     expect(

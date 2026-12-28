@@ -3,6 +3,7 @@ import { Fragment, type ReactNode } from "react";
 import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { StatusChip } from "@/components/data/StatusChip";
 import { Table, Td, Th } from "@/components/data/Table";
+import { BEHIND_TEXT } from "@/components/threads/behind-text";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { enumLabel } from "@/lib/enums";
 import {
@@ -12,6 +13,7 @@ import {
   istDateKey,
   MISSING,
 } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { AlertBadge } from "../../tasks/_shared/AlertBadge";
 import type { AlertBadgeCount } from "../../tasks/_shared/alert-badges";
 import type { Names, PipelineRow } from "../_lib/data";
@@ -51,13 +53,14 @@ function Badges({
   alerts: Map<string, AlertBadgeCount>;
 }) {
   return (
-    <span className="group/badge inline-flex items-center gap-1">
+    <span className={BEHIND_TEXT}>
       <ThreadBadge
         recordType="opportunity"
         recordId={row.id}
         label={row.company_name}
         startPageKey="sales"
         goTo={dealHref(row.code)}
+        follows
       />
       <AlertBadge label={row.company_name} count={alerts.get(row.id)} />
     </span>
@@ -203,22 +206,22 @@ export function PipelineTable({
             <Fragment key={row.id}>
               <OpenRow data-deal={row.code}>
                 <Td l="Client">
-                  <span className="group/badge flex flex-wrap items-center gap-x-2">
+                  <span className="group/badge block">
                     <Link
                       href={openHref(isOpen ? null : row.code)}
                       scroll={false}
                       data-open-row=""
                       aria-expanded={isOpen}
-                      className="min-w-0 font-medium wrap-anywhere underline-offset-4 hover:underline"
+                      className="font-medium wrap-anywhere underline-offset-4 hover:underline"
                     >
                       {row.company_name}
-                    </Link>
+                    </Link>{" "}
                     <Link
                       href={dealHref(row.code)}
                       className="text-link text-[13px] tabular-nums underline-offset-4 hover:underline"
                     >
                       {row.code}
-                    </Link>
+                    </Link>{" "}
                     <Badges row={row} alerts={alerts} />
                   </span>
                   <span className="text-muted-foreground block text-xs">
@@ -269,7 +272,10 @@ export function PipelineTable({
                 {exit ? null : (
                   <Td
                     l="Follow-up"
-                    className={late ? "text-status-critical" : undefined}
+                    className={cn(
+                      "whitespace-nowrap",
+                      late && "text-status-critical",
+                    )}
                   >
                     {formatDate(row.follow_up_on, {
                       now,
@@ -335,7 +341,7 @@ export function PipelineBoard({
                   <li
                     key={row.id}
                     data-deal={row.code}
-                    className="bg-card flex flex-col gap-1 rounded-lg border p-2 text-[13px]"
+                    className="group/badge bg-card flex flex-col gap-1 rounded-lg border p-2 text-[13px]"
                   >
                     <Link
                       href={dealHref(row.code)}

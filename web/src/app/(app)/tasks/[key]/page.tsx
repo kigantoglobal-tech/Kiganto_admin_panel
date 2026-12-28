@@ -13,7 +13,7 @@ import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { requireMe } from "@/lib/auth/require-me";
 import { isTop } from "@/lib/top";
 import { enumLabel } from "@/lib/enums";
-import { formatDateTime, MISSING, MISSING_LABEL } from "@/lib/format";
+import { formatDateTime, MISSING, MISSING_LABEL, oneStop } from "@/lib/format";
 import { TaskActions } from "../_components/TaskActions";
 import { TaskEditForm } from "../_components/TaskEditForm";
 import { TaskHistory } from "../_components/TaskHistory";
@@ -156,7 +156,9 @@ export default async function TaskPage({ params }: { params: Params }) {
             <span className="tabular-nums">{task.key}</span> {task.title}
           </>
         }
-        lede={`Assigned by ${task.assigner?.name ?? MISSING}. Reviewer: ${task.reviewer?.name ?? "not named yet"}. Due ${formatDateTime(task.due_at, { now })}.`}
+        lede={oneStop(
+          `Assigned by ${task.assigner?.name ?? MISSING}. Reviewer: ${task.reviewer?.name ?? "not named yet"}. Due ${formatDateTime(task.due_at, { now })}.`,
+        )}
       >
         <div className="group/badge flex flex-wrap items-center gap-2">
           <span data-task-status="">

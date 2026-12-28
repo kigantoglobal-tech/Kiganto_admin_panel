@@ -332,6 +332,9 @@ async function windows(page: Page, folder: string) {
 const LEADS =
   /^(founder|business-head|digital-marketing-head|operations-head|team-lead|account-manager)$/;
 
+/** A link to a record itself, not to an alert on it. */
+const PLAIN = ':not([href*="alert="])';
+
 /** What a page of the menu leads to: a brand, a task, a deal, an ad account, a KPI, a joiner sheet. */
 async function deeper(page: Page, folder: string, menu: readonly string[]) {
   if (menu.includes("/brands"))
@@ -372,14 +375,15 @@ async function deeper(page: Page, folder: string, menu: readonly string[]) {
   }
   const tasks = LEADS.test(folder) ? "/tasks?view=team" : "/tasks";
   for (const [from, name, selector] of [
-    [tasks, "task-open", 'main a[href^="/tasks/KG-"]'],
-    ["/sales", "deal-open", 'main a[href^="/sales/OPP-"]'],
+    // Not the first link of all: that one opens an alert (?alert=), whose window lies over the page and hides its title from the reader of the test.
+    [tasks, "task-open", `main a[href^="/tasks/KG-"]${PLAIN}`],
+    ["/sales", "deal-open", `main a[href^="/sales/OPP-"]${PLAIN}`],
     ["/agency/ads", "ads-brand", '#ads-brand a[href^="/agency/ads/"]'],
     ["/hiring", "role-open", 'main a[href^="/hiring/"]:not([href*="/new"])'],
     [
       "/projects",
       "project-open",
-      'main a[href^="/projects/"]:not([href*="/new"])',
+      `main a[href^="/projects/"]:not([href*="/new"])${PLAIN}`,
     ],
   ] as const) {
     if (!menu.includes(from.replace(/\?.*/, ""))) continue;

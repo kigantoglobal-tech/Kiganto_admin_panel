@@ -147,7 +147,7 @@ describe("/decisions, Reviews and decisions (P:1466)", () => {
       `[data-decision-id="${TWO}"]`,
     ) as HTMLElement;
     expect(within(other).queryByRole("link", { name: /^Mark/ })).toBeNull();
-    expect(other).toHaveTextContent("Wed, 20 Jan");
+    expect(other).toHaveTextContent("Wed 20 Jan");
     expect(
       screen.getByRole("link", { name: "Raise decision" }),
     ).toHaveAttribute("href", "/decisions/new");

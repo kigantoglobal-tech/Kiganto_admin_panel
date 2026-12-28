@@ -3,6 +3,7 @@ import { Fragment, type ReactNode } from "react";
 import { SortHead } from "@/components/data/SortHead";
 import { StatusChip } from "@/components/data/StatusChip";
 import { Table, Td, Th } from "@/components/data/Table";
+import { BEHIND_TEXT } from "@/components/threads/behind-text";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { enumLabel, type EnumValue } from "@/lib/enums";
 import { formatDateTime, MISSING } from "@/lib/format";
@@ -64,13 +65,14 @@ function Badges({
   alerts: Map<string, AlertBadgeCount>;
 }) {
   return (
-    <span className="group/badge inline-flex items-center gap-1">
+    <span className={BEHIND_TEXT}>
       <ThreadBadge
         recordType="task"
         recordId={row.id}
         label={taskLabel(row)}
         startPageKey="tasks"
         goTo={`/tasks/${encodeURIComponent(row.key)}`}
+        follows
       />
       <AlertBadge label={row.key} count={alerts.get(row.id)} />
     </span>
@@ -141,16 +143,16 @@ export function TaskTable({
                 </Link>
               </Td>
               <Td l="Task">
-                <span className="group/badge flex flex-wrap items-center gap-x-2">
+                <span className="group/badge block">
                   <Link
                     href={openHref ? openHref(isOpen ? null : row.key) : page}
                     scroll={!openHref}
                     data-open-row={openHref ? "" : undefined}
                     aria-expanded={openHref ? isOpen : undefined}
-                    className="min-w-0 font-medium wrap-anywhere underline-offset-4 hover:underline"
+                    className="font-medium wrap-anywhere underline-offset-4 hover:underline"
                   >
                     {row.title}
-                  </Link>
+                  </Link>{" "}
                   <Badges row={row} alerts={alerts} />
                 </span>
                 <span className="text-muted-foreground block text-xs">
@@ -163,8 +165,10 @@ export function TaskTable({
                     .join(" · ")}
                 </span>
               </Td>
-              <Td l="Owner">{row.assignee?.name ?? MISSING}</Td>
-              <Td l="Due">
+              <Td l="Owner" className="whitespace-nowrap">
+                {row.assignee?.name ?? MISSING}
+              </Td>
+              <Td l="Due" className="whitespace-nowrap">
                 <Due row={row} now={now} />
               </Td>
               <Td l="Status">
@@ -232,7 +236,7 @@ export function TaskBoard({ rows, alerts, now, caption }: TaskListProps) {
                   <li
                     key={row.id}
                     data-task-key={row.key}
-                    className="bg-card flex flex-col gap-1 rounded-lg border p-2 text-[13px]"
+                    className="group/badge bg-card flex flex-col gap-1 rounded-lg border p-2 text-[13px]"
                   >
                     <Link
                       href={`/tasks/${encodeURIComponent(row.key)}`}

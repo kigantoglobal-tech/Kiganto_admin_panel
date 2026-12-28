@@ -8,6 +8,7 @@ import {
   formatRupees,
   formatRupeesCompact,
   formatTime,
+  oneStop,
   istDateKey,
   parseRupees,
   toRupeesString,
@@ -348,5 +349,14 @@ describe("formatRelative", () => {
 
   it("accepts ISO strings", () => {
     expect(formatRelative("2027-01-10T03:00:00Z", { now })).toBe("3 hours ago");
+  });
+});
+
+describe("oneStop", () => {
+  it("leaves one full stop after a short name, and an ellipsis alone", () => {
+    expect(oneStop("Account Manager Dev S.. High")).toBe(
+      "Account Manager Dev S. High",
+    );
+    expect(oneStop("Wait... Then go.")).toBe("Wait... Then go.");
   });
 });

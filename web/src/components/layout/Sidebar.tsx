@@ -79,7 +79,7 @@ interface MenuState {
 /** One line of the menu: 34 px, 44 on touch, the current page tinted. */
 const line = (current: boolean) =>
   cn(
-    "relative flex h-8.5 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-medium transition-colors pointer-coarse:h-11",
+    "relative flex h-8.5 w-full items-center gap-2.5 rounded-md pr-1.5 pl-2.5 text-left text-sm font-medium transition-colors pointer-coarse:h-11",
     "sidebar-collapsed:justify-center sidebar-collapsed:px-0",
     current
       ? "bg-sidebar-accent text-sidebar-accent-foreground"

@@ -165,7 +165,7 @@ export default async function ProjectPage({ params }: { params: Params }) {
             {project.health ? (
               <StatusChip enumName="health" value={project.health} />
             ) : (
-              "not reviewed"
+              "Not reviewed"
             )}
             {project.health_reason ? (
               <span className="text-muted-foreground">

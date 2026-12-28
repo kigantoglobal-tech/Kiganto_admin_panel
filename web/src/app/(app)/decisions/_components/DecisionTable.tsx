@@ -2,10 +2,12 @@ import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 import { StatusChip } from "@/components/data/StatusChip";
 import { Table, Td, Th } from "@/components/data/Table";
+import { BEHIND_TEXT } from "@/components/threads/behind-text";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { buttonVariants } from "@/components/ui/button";
 import { dayWords } from "@/app/(app)/tasks/_lib/list";
 import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
+import { cn } from "@/lib/utils";
 import type { DecisionRow } from "../_lib/data";
 import {
   type AlertBadgeCount,
@@ -36,7 +38,7 @@ export function DecisionBadges({
   alerts: Map<string, AlertBadgeCount>;
 }) {
   return (
-    <span className="group/badge inline-flex items-center gap-1">
+    <span className={cn("group/badge", BEHIND_TEXT)}>
       {remark ? (
         <ThreadBadge
           recordType={remark.recordType}
@@ -47,6 +49,7 @@ export function DecisionBadges({
           startPageKey={remark.startPageKey}
           goTo={`/decisions/${row.id}`}
           place="Decisions"
+          follows
         />
       ) : null}
       <AlertBadge label={`Decision: ${row.title}`} count={alerts.get(row.id)} />
@@ -140,13 +143,13 @@ export function DecisionTable({
             <Fragment key={row.id}>
               <tr data-decision-id={row.id}>
                 <Td l="Decision">
-                  <span className="group/badge flex flex-wrap items-center gap-x-2">
+                  <span className="group/badge block">
                     <Link
                       href={`/decisions/${row.id}`}
-                      className="min-w-0 font-medium wrap-anywhere underline-offset-4 hover:underline"
+                      className="font-medium wrap-anywhere underline-offset-4 hover:underline"
                     >
                       {row.title}
-                    </Link>
+                    </Link>{" "}
                     <DecisionBadges
                       row={row}
                       remark={remarks.get(row.id)}
@@ -160,14 +163,16 @@ export function DecisionTable({
                   ) : null}
                   <Why row={row} />
                 </Td>
-                <Td l="Raised by">
+                <Td l="Raised by" className="whitespace-nowrap">
                   {row.owner?.name ?? "Someone"}
                   <span className="text-muted-foreground block text-xs">
                     {ageWords(row.created_at)}
                   </span>
                 </Td>
-                <Td l="Decider">{row.decider?.name ?? "Not named"}</Td>
-                <Td l="Needed by">
+                <Td l="Decider" className="whitespace-nowrap">
+                  {row.decider?.name ?? "Not named"}
+                </Td>
+                <Td l="Needed by" className="whitespace-nowrap">
                   {words ? (
                     <span
                       title={dayText(row.required_by)}

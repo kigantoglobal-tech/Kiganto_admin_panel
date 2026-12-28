@@ -75,6 +75,7 @@ export async function CrossSell() {
                       label={row.name}
                       startPageKey={`brand:${row.slug}`}
                       goTo={`/brands/${encodeURIComponent(row.slug)}`}
+                      follows
                     />
                   </span>
                   <span className="text-muted-foreground block text-[13px]">

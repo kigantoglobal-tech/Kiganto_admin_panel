@@ -122,3 +122,21 @@ it("the page bar has the remarks of every page, and no alerts on the home", () =
   ).toBeInTheDocument();
   expect(db.asked).toEqual([]);
 });
+
+it("says which task and which client, not only their numbers", async () => {
+  alerts(
+    alert("1", "/tasks/KG-1", { record_id: "t1" }),
+    alert("2", "/tasks/KG-2", { record_type: "opportunity", record_id: "o1" }),
+    alert("3", "/tasks/KG-3", { record_id: "t2" }),
+  );
+  db.answers.tasks = { data: [{ id: "t1", title: "Write it" }], error: null };
+  db.answers.opportunities = {
+    data: [{ id: "o1", company_name: "Demo Hotels" }],
+    error: null,
+  };
+  await show("/tasks");
+  const [task, deal, unread] = screen.getAllByRole("link");
+  expect(task).toHaveTextContent("Alert 1 Write it. Since two days.");
+  expect(deal).toHaveTextContent("Demo Hotels: Alert 2 Since two days.");
+  expect(unread).toHaveTextContent("Alert 3 Since two days.");
+});

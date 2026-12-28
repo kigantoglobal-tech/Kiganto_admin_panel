@@ -5,6 +5,7 @@ import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
 import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { StatusChip } from "@/components/data/StatusChip";
+import { BEHIND_TEXT } from "@/components/threads/behind-text";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
@@ -229,84 +230,86 @@ export function WorkLines({
                   {totalText(person)}
                 </p>
               </div>
-              <table className="w-full text-sm">
-                <caption className="sr-only">
-                  {person.name}: lines for this brand by day
-                </caption>
-                <thead>
-                  <tr className="text-muted-foreground text-left text-xs">
-                    <th scope="col" className="px-4 py-1.5 font-medium">
-                      Date
-                    </th>
-                    <th scope="col" className="px-4 py-1.5 font-medium">
-                      Task
-                    </th>
-                    <th
-                      scope="col"
-                      className="px-4 py-1.5 text-right font-medium"
-                    >
-                      Hours
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {person.days.flatMap((day) =>
-                    day.lines.length === 0
-                      ? [
-                          <tr key={day.day} data-work-day={day.status}>
-                            <td className="px-4 py-1.5 tabular-nums">
-                              {formatDate(day.day)}
-                            </td>
-                            <td
-                              colSpan={2}
-                              className={cn(
-                                "px-4 py-1.5",
-                                day.status === "missing"
-                                  ? "text-status-attention font-medium"
-                                  : "text-muted-foreground",
-                              )}
-                            >
-                              {DAY_TEXT[day.status]}
-                            </td>
-                          </tr>,
-                        ]
-                      : day.lines.map((line) => (
-                          <tr key={line.id} data-work-line="">
-                            <td className="px-4 py-1.5 tabular-nums">
-                              {formatDate(day.day)}
-                            </td>
-                            <td className="px-4 py-1.5">
-                              {line.task ? (
-                                <Link
-                                  href={`/tasks/${encodeURIComponent(line.task.key)}`}
-                                  className="hover:underline"
-                                >
-                                  {line.task.key} · {line.task.title}
-                                </Link>
-                              ) : line.taskHidden ? (
-                                <span className="text-muted-foreground">
-                                  A task not shared with you
-                                </span>
-                              ) : (
-                                <span className="text-muted-foreground">
-                                  No task linked
-                                </span>
-                              )}
-                            </td>
-                            <td className="px-4 py-1.5 text-right tabular-nums">
-                              {line.hundredths === null ? (
-                                <span className="text-muted-foreground">
-                                  Not given
-                                </span>
-                              ) : (
-                                hoursText(line.hundredths)
-                              )}
-                            </td>
-                          </tr>
-                        )),
-                  )}
-                </tbody>
-              </table>
+              <div className="px-4 pb-1.5">
+                <table className="w-full text-sm">
+                  <caption className="sr-only">
+                    {person.name}: lines for this brand by day
+                  </caption>
+                  <thead>
+                    <tr className="text-muted-foreground text-left text-xs">
+                      <th scope="col" className="px-4 py-1.5 font-medium">
+                        Date
+                      </th>
+                      <th scope="col" className="px-4 py-1.5 font-medium">
+                        Task
+                      </th>
+                      <th
+                        scope="col"
+                        className="px-4 py-1.5 text-right font-medium"
+                      >
+                        Hours
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {person.days.flatMap((day) =>
+                      day.lines.length === 0
+                        ? [
+                            <tr key={day.day} data-work-day={day.status}>
+                              <td className="px-4 py-1.5 tabular-nums">
+                                {formatDate(day.day)}
+                              </td>
+                              <td
+                                colSpan={2}
+                                className={cn(
+                                  "px-4 py-1.5",
+                                  day.status === "missing"
+                                    ? "text-status-attention font-medium"
+                                    : "text-muted-foreground",
+                                )}
+                              >
+                                {DAY_TEXT[day.status]}
+                              </td>
+                            </tr>,
+                          ]
+                        : day.lines.map((line) => (
+                            <tr key={line.id} data-work-line="">
+                              <td className="px-4 py-1.5 tabular-nums">
+                                {formatDate(day.day)}
+                              </td>
+                              <td className="px-4 py-1.5">
+                                {line.task ? (
+                                  <Link
+                                    href={`/tasks/${encodeURIComponent(line.task.key)}`}
+                                    className="hover:underline"
+                                  >
+                                    {line.task.key} · {line.task.title}
+                                  </Link>
+                                ) : line.taskHidden ? (
+                                  <span className="text-muted-foreground">
+                                    A task not shared with you
+                                  </span>
+                                ) : (
+                                  <span className="text-muted-foreground">
+                                    No task linked
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-4 py-1.5 text-right tabular-nums">
+                                {line.hundredths === null ? (
+                                  <span className="text-muted-foreground">
+                                    Not given
+                                  </span>
+                                ) : (
+                                  hoursText(line.hundredths)
+                                )}
+                              </td>
+                            </tr>
+                          )),
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </li>
           ))}
         </ul>
@@ -455,20 +458,25 @@ export function Tasks({
               data-brand-task={task.key}
             >
               <div className="flex flex-wrap items-center gap-2">
-                <Link
-                  href={`/tasks/${encodeURIComponent(task.key)}`}
-                  className="min-w-0 flex-1 basis-56 font-medium hover:underline"
-                >
-                  {task.key} · {task.title}
-                </Link>
+                <span className="min-w-0 flex-1 basis-56">
+                  <Link
+                    href={`/tasks/${encodeURIComponent(task.key)}`}
+                    className="font-medium hover:underline"
+                  >
+                    {task.key} · {task.title}
+                  </Link>{" "}
+                  <span className={BEHIND_TEXT}>
+                    <ThreadBadge
+                      recordType="task"
+                      recordId={task.id}
+                      label={`${task.key} · ${task.title}`}
+                      startPageKey="brands"
+                      goTo={`/tasks/${encodeURIComponent(task.key)}`}
+                      follows
+                    />
+                  </span>
+                </span>
                 <StatusChip enumName="task_status" value={task.status} />
-                <ThreadBadge
-                  recordType="task"
-                  recordId={task.id}
-                  label={`${task.key} · ${task.title}`}
-                  startPageKey="brands"
-                  goTo={`/tasks/${encodeURIComponent(task.key)}`}
-                />
               </div>
               <p className="text-muted-foreground text-xs">
                 {task.assignee ?? "Someone you cannot see"} · due{" "}

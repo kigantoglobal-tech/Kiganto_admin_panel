@@ -71,3 +71,34 @@ it("is not there without an alert", () => {
   const { container } = render(strip([]));
   expect(container).toBeEmptyDOMElement();
 });
+
+it("puts one alert before the title on a phone, and says there how many more", () => {
+  render(strip([1, 2, 3].map(alert)));
+  const row = (id: string) =>
+    document.querySelector(`[data-alert="${id}"]`)!.className;
+  expect(row("a1")).not.toContain("max-sm:hidden");
+  expect(row("a2")).toContain("max-sm:hidden");
+  // Three fit on a wide screen, so there is nothing to open there.
+  const more = screen.getByText("2 more alerts").closest("details");
+  expect(more).toHaveClass("sm:hidden");
+});
+
+it("names the task and the brand once, and ends a name with one full stop", () => {
+  render(
+    strip([
+      {
+        ...alert(1),
+        title: "Brand turned red: Demo Foods",
+        about: "Demo Foods",
+        detail: "Account Manager Dev S..",
+      },
+      { ...alert(4), title: "Task overdue: KG-1", record: "Write the brief" },
+    ]),
+  );
+  expect(screen.getByRole("link", { name: /^Brand/ })).toHaveTextContent(
+    /^Brand turned red: Demo Foods Account Manager Dev S\. High, raised/,
+  );
+  expect(screen.getByRole("link", { name: /^Task/ })).toHaveTextContent(
+    /^Task overdue: KG-1 Write the brief\. Due two days ago High/,
+  );
+});

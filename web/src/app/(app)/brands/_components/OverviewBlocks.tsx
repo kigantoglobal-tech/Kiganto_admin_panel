@@ -128,13 +128,13 @@ export function ServicesByUnit({
     (s) => !BRANCHES.some((branch) => branch.code === s.unit),
   );
   return (
-    <Panel id="brand-services" title="Services by unit" card>
+    <Panel id="brand-services" title="Services by branch" card>
       {data.services === null ? (
         <p role="alert" className="text-sm">
           Services could not be loaded.
         </p>
       ) : (
-        <ul className="divide-y text-sm" aria-label="Services by unit">
+        <ul className="divide-y text-sm" aria-label="Services by branch">
           {BRANCHES.map(({ code, name }) => {
             const mine = data.services!.filter((s) => s.unit === code);
             return (
@@ -323,7 +323,7 @@ export function AdsFigures({ today }: { today: Today }) {
           p.roas === undefined ? null : (
             <Figure
               key={`roas-${p.platform}`}
-              value={p.roas === null ? null : `${roasText(p.roas)}×`}
+              value={p.roas === null ? null : roasText(p.roas)}
               words={
                 p.roas === null ? "Nothing to work it out from" : undefined
               }
@@ -434,6 +434,7 @@ export function Bars({
                     : (done / row.planned_qty) * 100
                 }
                 tone={behind ? "attention" : "accent"}
+                words
                 text={
                   row.delivered_qty === null
                     ? "Not counted yet"
@@ -504,7 +505,9 @@ export async function LastInvoices({
               <Th num>Total with GST</Th>
               <Th>Status</Th>
               <Th>Due</Th>
-              <Th>Change</Th>
+              <Th>
+                <span className="sr-only">Open or change</span>
+              </Th>
             </tr>
           </thead>
           <tbody>
@@ -513,14 +516,18 @@ export async function LastInvoices({
               return (
                 <tr key={row.id} data-last-invoice={row.id}>
                   <Td l="Invoice">
-                    <span className="flex flex-wrap items-center gap-x-2">
+                    <span className="group/badge block">
                       <Link
                         href={`/billing/${row.id}`}
                         className={cn(LINK, "font-medium")}
                       >
                         {name}
-                      </Link>
-                      <InvoiceBadges row={row} alert={alerts.get(row.id)} />
+                      </Link>{" "}
+                      <InvoiceBadges
+                        row={row}
+                        alert={alerts.get(row.id)}
+                        follows
+                      />
                     </span>
                   </Td>
                   <Td l="Month">{monthText(row.period_month)}</Td>
@@ -533,7 +540,7 @@ export async function LastInvoices({
                   <Td l="Due">
                     <DueDate row={row} today={today} />
                   </Td>
-                  <Td l="Change">
+                  <Td>
                     <span className="flex flex-wrap gap-2">
                       {mark && isUnsent(row) ? (
                         <Disclosure label="Mark sent" about={name}>

@@ -23,6 +23,10 @@ export const MISSING_LABEL = {
   notReviewed: "not reviewed",
 } as const;
 
+/** One full stop, not two, where a sentence ends with a name that has its own: "Account Manager Dev S." */
+export const oneStop = (text: string): string =>
+  text.replace(/(?<!\.)\.\.(?!\.)/g, ".");
+
 // ---------------------------------------------------------------- money
 
 /** Whole paise. `number` must be a safe integer. */

@@ -167,6 +167,7 @@ describe("the team list", () => {
         today="2026-03-10"
         members={[
           { ...member, id: "1", person: "Now N." },
+          { ...member, id: "4", person: "Zed L.", role: "team_lead" },
           { ...member, id: "2", person: "Past P.", to_date: "2026-03-09" },
           { ...member, id: "3", person: "Later L.", from_date: "2026-03-11" },
         ]}
@@ -174,7 +175,11 @@ describe("the team list", () => {
     );
     expect(
       screen.getAllByRole("listitem").map((item) => item.textContent),
-    ).toEqual(["Harish T.Account manager", "Now N.Executor · Studio"]);
+    ).toEqual([
+      "Harish T.Account manager",
+      "Zed L.Team lead · Studio",
+      "Now N.Employee · Studio",
+    ]);
   });
 });
 

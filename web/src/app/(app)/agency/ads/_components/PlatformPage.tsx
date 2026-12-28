@@ -17,6 +17,7 @@ import { pillClass } from "@/components/data/pill";
 import { StatusChip } from "@/components/data/StatusChip";
 import { Table, Td, Th } from "@/components/data/Table";
 import { PageBar } from "@/components/layout/PageBar";
+import { BEHIND_TEXT } from "@/components/threads/behind-text";
 import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
 import { enumLabel } from "@/lib/enums";
@@ -259,7 +260,7 @@ function AccountsToday({
           const link = platformLink(a);
           return (
             <tr key={a.id} data-account-today={a.id} className="group/badge">
-              <th scope="row" className="min-w-40 text-left font-normal">
+              <th scope="row" className="min-w-36 text-left font-normal">
                 {a.brand ? (
                   <Link
                     href={`/brands/${encodeURIComponent(a.brand.slug)}?tab=ads`}
@@ -269,7 +270,14 @@ function AccountsToday({
                   </Link>
                 ) : (
                   brandName(a)
-                )}
+                )}{" "}
+                <span className={BEHIND_TEXT}>
+                  <AccountBadge account={a} follows />
+                  <AlertBadge
+                    label={accountLabel(a)}
+                    count={alerts.get(a.id)}
+                  />
+                </span>
                 <span className="text-muted-foreground block text-xs">
                   {[
                     a.objective
@@ -284,7 +292,7 @@ function AccountsToday({
               <Td l={number} className="tabular-nums">
                 {accountNumber(a)}
               </Td>
-              <Td l="Connection" className="max-w-72 min-w-40">
+              <Td l="Connection" className="max-w-72 min-w-32">
                 {a.connection_status ? (
                   <StatusChip
                     enumName="connection_status"
@@ -331,7 +339,10 @@ function AccountsToday({
                     rel="noopener noreferrer"
                     className={buttonVariants({ size: "sm" })}
                   >
-                    {link.label} <span aria-hidden="true">↗</span>
+                    {/* The head of the column says "Open". */}
+                    <span className="sr-only">Open</span>{" "}
+                    {link.label.replace(/^Open (in )?/, "")}{" "}
+                    <span aria-hidden="true">↗</span>
                     <span className="sr-only">
                       {" "}
                       for {accountLabel(a)} (opens in a new tab)
@@ -347,11 +358,6 @@ function AccountsToday({
                     Details{" "}
                     <span className="sr-only">of {accountLabel(a)}</span>
                   </Link>
-                  <AlertBadge
-                    label={accountLabel(a)}
-                    count={alerts.get(a.id)}
-                  />
-                  <AccountBadge account={a} />
                 </span>
               </Td>
             </tr>

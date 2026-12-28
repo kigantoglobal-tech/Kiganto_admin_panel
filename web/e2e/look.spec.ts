@@ -204,6 +204,14 @@ async function signIn(page: Page, key: string) {
     .getByRole("button", { name: "Sign in with a test account" })
     .click();
   await expect(page).toHaveURL((url) => url.pathname === "/");
+  await settled(page);
+  // The first sign-in writes the list of first steps. These people have worked
+  // here for long, so it is done and gone from their home.
+  localSql(
+    `update public.person_setup_steps s set done_at = now() - interval '20 days'
+     from public.people p where p.id = s.person_id and p.work_email = :'email' and s.done_at is null;`,
+    { email: email(key) },
+  );
 }
 
 /** The parts that load on their own are there, and nothing moves any more. */
@@ -435,7 +443,6 @@ test.describe("pictures of the panel", () => {
       const before = missing.length;
       const page = await open(browser, "1440");
       await signIn(page, key);
-      await settled(page);
       const menu = await menuOf(page);
       console.log(`look: ${folder}: ${menu.join(" ")}`);
       expect(menu.length).toBeGreaterThan(2);
@@ -474,7 +481,6 @@ test.describe("pictures of the panel", () => {
       const before = missing.length;
       const page = await open(browser, "1440");
       await signIn(page, key);
-      await settled(page);
       for (const path of (await menuOf(page)).filter(
         (p) => p === "/" || p.endsWith(`/${own}`),
       ))

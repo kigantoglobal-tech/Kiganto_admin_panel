@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
 import {
+  endAdRequest,
   makeHandoffTask,
   moveHandoff,
   requestHandoff,
@@ -242,6 +243,46 @@ export function HandoffTaskForm({
       <div>
         <Button type="submit" variant="outline" disabled={pending}>
           {pending ? "Saving" : "Make the task"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** The way out for a request whose ad was stopped, or whose client left: closed with the reason, by either side. */
+export function EndRequestForm({ id, task }: { id: string; task: boolean }) {
+  const [state, action, pending] = useActionState<RegisterFormState, FormData>(
+    keepTyped(endAdRequest, "harmless"),
+    {},
+  );
+  return (
+    <form
+      action={action}
+      className="flex max-w-xl flex-col gap-3"
+      aria-label="No longer needed"
+      noValidate
+    >
+      <h3 className="text-base font-semibold">No longer needed?</h3>
+      <input type="hidden" name="id" value={id} />
+      <Field
+        id="handoff-end-reason"
+        label="Why no new ad is needed"
+        error={state.fields?.reason}
+        hint={`For example: the ad was stopped. The same ad can be asked for again later.${task ? " Its task stays open: close it there." : ""}`}
+      >
+        <textarea
+          id="handoff-end-reason"
+          name="reason"
+          rows={2}
+          maxLength={500}
+          defaultValue={state.values?.reason ?? ""}
+          className={INPUT}
+        />
+      </Field>
+      <FormMessage state={state} />
+      <div>
+        <Button type="submit" variant="outline" disabled={pending}>
+          {pending ? "Saving" : "Close the request"}
         </Button>
       </div>
     </form>

@@ -21,8 +21,10 @@ import {
   handoffState,
   loadHandoff,
   loadHandoffTaskStart,
+  mayEndRequest,
 } from "@/app/(app)/tasks/_components/HandoffData";
 import {
+  EndRequestForm,
   HandoffMoveForm,
   HandoffTaskForm,
 } from "@/app/(app)/tasks/_components/HandoffForms";
@@ -31,6 +33,7 @@ import {
   HandoffDue,
 } from "@/app/(app)/tasks/_components/HandoffList";
 import { brandText } from "@/app/(app)/tasks/_lib/access";
+import { isEnded } from "@/app/(app)/tasks/_lib/handoff";
 
 export const metadata: Metadata = { title: "Handoff · Kiganto OS" };
 
@@ -75,9 +78,10 @@ export default async function HandoffPage({
   const today = istToday();
   const state = handoffState(row, today);
   const open = row.status === "requested" || row.status === "accepted";
-  const [alerts, start] = await Promise.all([
+  const [alerts, start, mayEnd] = await Promise.all([
     loadRecordAlerts("handoff", [row.id]),
     open ? loadHandoffTaskStart(row) : null,
+    open && row.ad ? mayEndRequest(row.id) : false,
   ]);
   const facts: [string, React.ReactNode][] = [
     ["Asked by", row.requested_by?.name ?? "Someone"],
@@ -104,10 +108,12 @@ export default async function HandoffPage({
     ],
     ["Notes handed over", row.notes_complete ? "Yes" : "Not confirmed"],
     ...(row.status === "declined"
-      ? ([["Declined because", row.decline_reason ?? "Not given"]] as [
-          string,
-          React.ReactNode,
-        ][])
+      ? ([
+          [
+            isEnded(row) ? "Closed because" : "Declined because",
+            row.decline_reason ?? "Not given",
+          ],
+        ] as [string, React.ReactNode][])
       : []),
     [
       "Task",
@@ -194,6 +200,9 @@ export default async function HandoffPage({
                 start={start}
                 made={row.task_id !== null}
               />
+            ) : null}
+            {mayEnd ? (
+              <EndRequestForm id={row.id} task={row.task_id !== null} />
             ) : null}
           </Section>
         }

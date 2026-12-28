@@ -1,18 +1,21 @@
 import { addDays, dayRange } from "@/app/(app)/updates/_lib/dates";
 import { requireMe } from "@/lib/auth/require-me";
 import { formatDate, formatTime, istDateKey } from "@/lib/format";
+import { inParts } from "@/lib/supabase/read-all";
 import { createClient } from "@/lib/supabase/server";
 import type { MeetingRow } from "./data";
 import type { Conflict } from "./schema";
 
 /**
  * Who of a meeting is booked elsewhere at the same time (docs/02 F16, P:801).
- * public.meeting_conflicts decides what may be said: the title of a meeting
+ * public.meeting_conflicts, asked through meetings_busy, decides what may be said: the title of a meeting
  * the reader may open, and of anything else only that the person is busy.
  */
 
 /** How many people one question takes. */
 const PEOPLE = 50;
+/** How many questions one call of public.meetings_busy takes. */
+const ASKS = 40;
 
 /** Those whose time counts, as in the rule meeting_conflict: required, and not declined. */
 function needed(meeting: MeetingRow) {
@@ -56,19 +59,28 @@ export async function loadBusy(
         ),
       ];
       return Array.from({ length: Math.ceil(ids.length / PEOPLE) }, (_, i) => ({
-        p_starts_at: span.from,
-        p_ends_at: span.to,
-        p_person_ids: ids.slice(i * PEOPLE, (i + 1) * PEOPLE),
+        ...span,
+        people: ids.slice(i * PEOPLE, (i + 1) * PEOPLE),
       }));
     });
   if (asks.length === 0) return [];
   const supabase = await createClient();
   const answers = await Promise.all(
-    asks.map((ask) => supabase.rpc("meeting_conflicts", ask)),
+    inParts(asks, ASKS).map(
+      (part) =>
+        // Not in the generated types yet (P5-FIX); the casts go when they are made again.
+        supabase.rpc(
+          "meetings_busy" as never,
+          { p_asks: part } as never,
+        ) as unknown as PromiseLike<{
+          data: Conflict[] | null;
+          error: unknown;
+        }>,
+    ),
   );
   if (answers.some(({ data, error }) => error || !Array.isArray(data)))
     return null;
-  return answers.flatMap(({ data }) => data as unknown as Conflict[]);
+  return answers.flatMap(({ data }) => data ?? []);
 }
 
 /**

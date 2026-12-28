@@ -10,6 +10,7 @@ import {
   inRupees,
   roas,
 } from "@/app/(app)/agency/ads/_lib/model";
+import { capPct } from "@/app/(app)/agency/ads/_lib/today";
 import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
 
@@ -155,7 +156,7 @@ export function adsToday(
       .map((row) => accountLabel(row.account)),
     failed: rows.some((row) => row.state === null),
     at: read.map((row) => row.state?.spend_at ?? "").sort()[0] || null,
-    capPct: cap > 0 ? Math.round((sum(capped) * 100) / cap) : null,
+    capPct: cap > 0 ? capPct({ amount: cap, spent: sum(capped) }) : null,
     cap: cap > 0 ? cap : null,
     noCap: read.length - capped.length,
     capState: states.includes("over")

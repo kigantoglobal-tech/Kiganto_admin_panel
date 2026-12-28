@@ -23,7 +23,7 @@ const meeting = (starts_at: string, ends_at: string, people: string[]) =>
     })),
   }) as unknown as MeetingRow;
 
-it("asks once for each day from today on, for the people of that day", async () => {
+it("asks one question for each day from today on, in one call, for the people of that day", async () => {
   rpc.mockResolvedValue({ data: [], error: null });
   const rows = [
     meeting("2027-01-04T05:30:00Z", "2027-01-04T06:30:00Z", ["old"]),
@@ -34,32 +34,33 @@ it("asks once for each day from today on, for the people of that day", async () 
   expect(await loadBusy("2027-01-04", "2027-01-05", rows)).toEqual([]);
   expect(rpc.mock.calls).toEqual([
     [
-      "meeting_conflicts",
+      "meetings_busy",
       {
-        p_starts_at: "2027-01-06T00:00:00+05:30",
-        p_ends_at: "2027-01-07T00:00:00+05:30",
-        p_person_ids: ["a", "b", "c"],
-      },
-    ],
-    [
-      "meeting_conflicts",
-      {
-        p_starts_at: "2027-01-07T00:00:00+05:30",
-        p_ends_at: "2027-01-08T00:00:00+05:30",
-        p_person_ids: ["a", "b"],
+        p_asks: [
+          {
+            from: "2027-01-06T00:00:00+05:30",
+            to: "2027-01-07T00:00:00+05:30",
+            people: ["a", "b", "c"],
+          },
+          {
+            from: "2027-01-07T00:00:00+05:30",
+            to: "2027-01-08T00:00:00+05:30",
+            people: ["a", "b"],
+          },
+        ],
       },
     ],
   ]);
 });
 
 it("asks for at most 50 people at a time, and one failure is a failure", async () => {
-  rpc
-    .mockResolvedValueOnce({ data: [], error: null })
-    .mockResolvedValueOnce({ data: null, error: { message: "no" } });
+  rpc.mockResolvedValue({ data: null, error: { message: "no" } });
   const many = Array.from({ length: 51 }, (_, i) => `p${i}`);
   const rows = [meeting("2027-01-06T05:30:00Z", "2027-01-06T06:30:00Z", many)];
   expect(await loadBusy("2027-01-04", "2027-01-05", rows)).toBeNull();
-  expect(rpc.mock.calls.map(([, ask]) => ask.p_person_ids.length)).toEqual([
-    50, 1,
-  ]);
+  expect(
+    rpc.mock.calls[0][1].p_asks.map(
+      (ask: { people: string[] }) => ask.people.length,
+    ),
+  ).toEqual([50, 1]);
 });

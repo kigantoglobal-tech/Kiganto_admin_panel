@@ -76,6 +76,14 @@ describe("ads today", () => {
     ]);
   });
 
+  it("99.6% of the cap is not yet the cap, as on the ads board", () => {
+    const today = adsToday(
+      [row("a", { daily_cap: 100_000 }, { spend_today: 99_600 })],
+      null,
+    );
+    expect(today?.capPct).toBe(99);
+  });
+
   it("never counts an account that was not read as 0", () => {
     const today = adsToday(
       [

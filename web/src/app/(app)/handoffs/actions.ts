@@ -163,6 +163,42 @@ export async function makeHandoffTask(
       };
 }
 
+/** Closes a request for a new ad that nobody needs any more, for either side (public.end_ad_request). */
+export async function endAdRequest(
+  _previous: RegisterFormState,
+  formData: FormData,
+): Promise<RegisterFormState> {
+  await requireMe();
+  const values = valuesOf(formData);
+  const reason = (values.reason ?? "").trim();
+  if (!UUID.test(values.id ?? ""))
+    return { error: "Open the page again.", values };
+  if (!reason || reason.length > 500)
+    return {
+      fields: {
+        reason: reason ? "At most 500 characters." : "Say why, in a few words.",
+      },
+      values,
+    };
+  const supabase = await createClient();
+  // Not in the generated types yet (P5-FIX); the casts go when they are made again.
+  const { error } = (await supabase.rpc(
+    "end_ad_request" as never,
+    { p_handoff_id: values.id, p_reason: reason } as never,
+  )) as { error: { code?: string; message?: string } | null };
+  if (error)
+    return {
+      error: /this request is closed/.test(error.message ?? "")
+        ? "This request is closed already. Load the page again."
+        : registerErrorMessage(error, "handoff"),
+      values,
+    };
+  revalidatePath("/handoffs");
+  revalidatePath(`/handoffs/${values.id}`);
+  revalidatePath("/studio");
+  return { saved: true };
+}
+
 /** Accept, decline (receiving side) or close with notes (docs/02 F9 steps 2 and 3). */
 export async function moveHandoff(
   previous: RegisterFormState,

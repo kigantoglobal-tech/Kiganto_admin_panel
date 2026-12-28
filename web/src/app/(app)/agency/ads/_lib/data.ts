@@ -214,6 +214,7 @@ export interface Asked {
   id: string;
   ad_creative_id: string;
   status: EnumValue<"handoff_status">;
+  decline_reason?: string | null;
   created_at: string;
 }
 
@@ -234,7 +235,7 @@ export async function loadAsked(
   const supabase = await createClient();
   const { data } = await supabase
     .from("handoffs")
-    .select("id, ad_creative_id, status, created_at")
+    .select("id, ad_creative_id, status, decline_reason, created_at")
     .in("ad_creative_id", ads)
     .order("created_at", { ascending: true });
   // The later one takes the place of the one before.

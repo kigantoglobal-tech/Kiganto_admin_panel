@@ -541,6 +541,8 @@ Second answer (user, 28 Dec 2026), to "Should the Operations Head choose which p
 
 **Answer:** Connected live (user, 28 Dec 2026). The team fills in sheets at any time of the day; the panel takes each change in real time, open pages show it, and an issue written in a sheet raises its alert at once, not when somebody uploads a file. This replaces the decision of 24 December (docs/02 F28, Q-42). Entering data in the panel and loading CSV files stay possible.
 
+**Client problems (answered 28 December 2026).** The Founder is told at once about **every** new client problem, a small one too, together with whoever answers it and the Business Head (alert rule `client_issue_raised`).
+
 ---
 
 ## 🟢 Later

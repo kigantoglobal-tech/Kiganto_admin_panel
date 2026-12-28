@@ -6,6 +6,7 @@ import {
 import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
 import { TOP_ROLES } from "@/lib/top";
+import { inMenuOrder } from "@/lib/units";
 import {
   type Candidate,
   type CandidateRow,
@@ -139,20 +140,20 @@ export async function loadDepartments(): Promise<Place[] | null> {
   const me = await requireMe();
   if (!raisesRequisitions(me.role)) return [];
   const supabase = await createClient();
-  const { data, error } = await supabase
+  const { data: rows, error } = await supabase
     .from("departments")
-    .select("id, name")
-    .neq("active", false)
-    .order("name");
-  if (error || !data) return null;
-  if (me.role !== "team_lead") return data as Place[];
+    .select("id, code, name")
+    .neq("active", false);
+  if (error || !rows) return null;
+  const data = inMenuOrder(rows).map(({ id, name }): Place => ({ id, name }));
+  if (me.role !== "team_lead") return data;
   const may = await Promise.all(
     data.map((d) =>
       supabase.rpc("can_edit_requisition", { p_department_id: d.id }),
     ),
   );
   if (may.some((m) => m.error)) return null;
-  return (data as Place[]).filter((_, i) => may[i]?.data === true);
+  return data.filter((_, i) => may[i]?.data === true);
 }
 
 const CANDIDATE =

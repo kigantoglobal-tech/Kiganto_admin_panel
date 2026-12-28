@@ -8,30 +8,24 @@
  * How the lists are chosen:
  * - a role gets a module when docs/04 §3 gives it any reach there (R, W, S or O);
  * - docs/04 §3 lumps content, ads, SEO, influencer and studio into one row, so
- *   for those pages (and AI and Tech) the roles named in docs/09 §4 decide;
+ *   for those pages (and Kiganto AI and Tech) the roles named in docs/09 §4 decide;
  *   Founder, Business Head, Operations Head and Head of Sales see every one of
  *   them in their reach, the Digital Marketing Head sees the Agency ones and
  *   Studio, the Account Manager sees Studio (user decision 2026-12-25), and
  *   team leads and employees see their own department's page;
+ * - the four branches of the company are entries of their own (lib/units.ts;
+ *   user decision 2026-12-28): Kiganto Agency opens to its four parts, and
+ *   Kiganto AI and Kiganto Tech each show their half of what /tech was;
  * - routes are the `web/src/app/(app)/` folders in FILE_STRUCTURE.md.
  */
 
 import { TOP_ROLES } from "@/lib/top";
 import { APP_ROLES, type AppRole } from "./enums";
+import { type Branch, branchOf, type DeliveryDepartment } from "./units";
 
 // The roles come from the generated types through enums.ts (P1-T08).
 // nav.test.ts still checks them against spec/schema.json.
 export { APP_ROLES, type AppRole };
-
-/** `departments.code` values (supabase/seed/reference.sql) that have their own delivery page. */
-export type DeliveryDepartment =
-  | "social_media"
-  | "performance_ads"
-  | "seo"
-  | "influencer"
-  | "studio"
-  | "ai"
-  | "tech";
 
 /**
  * Names of lucide-react icons; the layout maps them to components. None may be
@@ -40,6 +34,7 @@ export type DeliveryDepartment =
 export type NavIcon =
   | "ArrowLeftRight"
   | "BellRing"
+  | "Bot"
   | "Briefcase"
   | "CalendarCheck"
   | "CalendarDays"
@@ -79,13 +74,21 @@ export interface NavLink {
   label: string;
   href: string;
   icon: NavIcon;
+  /** A branch of the company: shown with its coloured square. */
+  branch?: Branch;
+  /** Another name of the page, for the search window. */
+  also?: string;
 }
 
-/** A heading with links under it (Work, Agency, Admin). Shown only when it has links. */
+/**
+ * Links under a heading (Work, Admin), or the parts of a branch, which opens
+ * and closes (Kiganto Agency). Shown only when it has links.
+ */
 export interface NavGroup {
   id: string;
   label: string;
   icon: NavIcon;
+  branch?: Branch;
   items: NavLink[];
 }
 
@@ -106,6 +109,7 @@ interface GroupSpec {
   id: string;
   label: string;
   icon: NavIcon;
+  branch?: Branch;
   items: readonly LinkSpec[];
 }
 
@@ -126,6 +130,12 @@ const WORK_ROLES = [
 /** Every role but Portal Admin, which sees no business records (docs/04 §1). */
 const NOT_ADMIN = ALL.filter((role) => role !== "portal_admin");
 const ADMIN_PAGES = [...TOP, "portal_admin"] as const;
+
+const branchEntry = (branch: Branch) => ({
+  label: branchOf(branch).name,
+  icon: branchOf(branch).icon,
+  branch,
+});
 
 const NAV: readonly (LinkSpec | GroupSpec)[] = [
   { id: "home", label: "Home", href: "/", icon: "LayoutDashboard", roles: ALL },
@@ -250,12 +260,12 @@ const NAV: readonly (LinkSpec | GroupSpec)[] = [
   },
   {
     id: "agency",
-    label: "Agency",
-    icon: "Layers",
+    ...branchEntry("agency"),
     items: [
       {
         id: "content",
-        label: "Content calendar",
+        label: "Social media",
+        also: "Content calendar",
         href: "/agency/content",
         icon: "Images",
         roles: [
@@ -269,7 +279,7 @@ const NAV: readonly (LinkSpec | GroupSpec)[] = [
       },
       {
         id: "ads",
-        label: "Ads",
+        label: "Performance ads",
         href: "/agency/ads",
         icon: "Megaphone",
         roles: [
@@ -313,9 +323,8 @@ const NAV: readonly (LinkSpec | GroupSpec)[] = [
   },
   {
     id: "studio",
-    label: "Studio",
+    ...branchEntry("studio"),
     href: "/studio",
-    icon: "Clapperboard",
     // The Account Manager records the client's answer there (P3-T08 round 2).
     roles: [
       ...TOP,
@@ -327,12 +336,18 @@ const NAV: readonly (LinkSpec | GroupSpec)[] = [
     departments: ["studio"],
   },
   {
-    id: "tech",
-    label: "AI and Tech",
-    href: "/tech",
-    icon: "Cpu",
+    id: "ai",
+    ...branchEntry("ai_studio"),
+    href: "/ai",
     roles: [...TOP, "operations_head"],
-    departments: ["ai", "tech"],
+    departments: ["ai"],
+  },
+  {
+    id: "tech",
+    ...branchEntry("tech"),
+    href: "/tech",
+    roles: [...TOP, "operations_head"],
+    departments: ["tech"],
   },
   { id: "kpis", label: "KPIs", href: "/kpis", icon: "Gauge", roles: NOT_ADMIN },
   { id: "people", label: "People", href: "/people", icon: "Users", roles: ALL },
@@ -492,8 +507,15 @@ function sees(
   );
 }
 
-function toLink({ id, label, href, icon }: LinkSpec): NavLink {
-  return { id, label, href, icon };
+function toLink({ id, label, href, icon, branch, also }: LinkSpec): NavLink {
+  return {
+    id,
+    label,
+    href,
+    icon,
+    ...(branch && { branch }),
+    ...(also && { also }),
+  };
 }
 
 /** The sidebar for a role, in display order. Groups without links are left out. */
@@ -513,6 +535,7 @@ export function navForRole(
           id: spec.id,
           label: spec.label,
           icon: spec.icon,
+          ...(spec.branch && { branch: spec.branch }),
           items,
         });
       }
@@ -528,6 +551,17 @@ export function flattenNav(entries: readonly NavEntry[]): NavLink[] {
   return entries.flatMap((entry) =>
     isNavGroup(entry) ? entry.items : [entry],
   );
+}
+
+/**
+ * The projects and records of Kiganto AI and Kiganto Tech share the addresses
+ * under /tech. On a page of a Kiganto AI one (it says so itself:
+ * components/layout/branch-page.tsx) this is the address as the menu sees it.
+ */
+export function placePath(pathname: string, branch: Branch | null): string {
+  return branch === "ai_studio" && pathname.startsWith("/tech/")
+    ? `/ai${pathname.slice("/tech".length)}`
+    : pathname;
 }
 
 /**
@@ -561,6 +595,9 @@ const OUTSIDE: readonly { href: string; label: string }[] = [
   { href: "/settings", label: "Settings" },
   { href: "/handoffs", label: "Handoffs" },
   { href: "/blockers", label: "Blockers" },
+  // For who may open a project there without the entry in their menu.
+  { href: "/ai", label: branchOf("ai_studio").name },
+  { href: "/tech", label: branchOf("tech").name },
 ];
 
 /** The last part of a path in words; a path holds no more than this about the page. */

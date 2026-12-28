@@ -1,5 +1,6 @@
 import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
+import { inMenuOrder } from "@/lib/units";
 import type { BoardRow } from "./board";
 import type { TimeChoices, TimeLine } from "./lines";
 import { type DeptField, parseDeptFields } from "./schema";
@@ -230,10 +231,9 @@ export async function loadDepartments(): Promise<Department[]> {
   const supabase = await createClient();
   const { data } = await supabase
     .from("departments")
-    .select("id, name")
-    .order("name")
+    .select("id, code, name")
     .limit(200);
-  return (data ?? []).map((d) => ({ id: d.id, name: d.name }));
+  return inMenuOrder(data ?? []).map((d) => ({ id: d.id, name: d.name }));
 }
 
 // ---------------------------------------------------------------- weekly

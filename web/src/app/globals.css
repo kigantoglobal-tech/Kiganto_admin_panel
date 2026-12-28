@@ -47,6 +47,10 @@
   --color-tertiary: var(--ter);
   --color-link: var(--acc2);
   --color-selected: var(--accs);
+  --color-branch-agency: var(--agency);
+  --color-branch-studio: var(--studio);
+  --color-branch-ai: var(--ai);
+  --color-branch-tech: var(--tech);
   --color-status-ok: var(--ok);
   --color-status-attention: var(--orn);
   --color-status-critical: var(--red);
@@ -64,7 +68,8 @@
 /*
  * docs/09 §1 theme tokens (day here, night in .dark), then the shadcn names
  * mapped onto them. One accent, cobalt (TODO(Q-22): brand assets). Status
- * colours are for status only. Every text token is 4.5:1 or more on every
+ * colours are for status only, branch colours for the square of a branch
+ * (components/layout/BranchMark.tsx), 3:1 or more. Every text token is 4.5:1 or more on every
  * surface it sits on (bg, s1, s2, s3, accs) in both themes, and the focus
  * ring 3:1: components/layout/theme-contrast.test.ts measures this file.
  */
@@ -88,6 +93,10 @@
   --orn: #a8530a;
   --yel: #8a6700;
   --blu: #0a6fae;
+  --agency: #2f5bff;
+  --studio: #c8365c;
+  --ai: #b35309;
+  --tech: #1a7f35;
 
   --background: var(--bg);
   --foreground: var(--ink);
@@ -143,6 +152,10 @@
   --orn: #f2994a;
   --yel: #f2c94c;
   --blu: #4eb4fc;
+  --agency: #7391ff;
+  --studio: #ee7090;
+  --ai: #f2994a;
+  --tech: #2fb457;
   --sidebar: var(--bg);
 }
 

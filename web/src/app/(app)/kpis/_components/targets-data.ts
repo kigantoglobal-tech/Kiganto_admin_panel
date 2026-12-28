@@ -2,6 +2,7 @@ import { requireMe } from "@/lib/auth/require-me";
 import { type AppRole, roleLabel } from "@/lib/enums";
 import { istDateKey, toRupeesString } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
+import { menuOrder } from "@/lib/units";
 import {
   type Cadence,
   measuredText,
@@ -114,7 +115,9 @@ export async function targetChoices(
     out.push(
       ...[...lists.values()].sort(
         (a, b) =>
-          b.group.localeCompare(a.group) || a.label.localeCompare(b.label),
+          b.group.localeCompare(a.group) ||
+          menuOrder(a.key.split(":")[2], b.key.split(":")[2]) ||
+          a.label.localeCompare(b.label),
       ),
     );
   }

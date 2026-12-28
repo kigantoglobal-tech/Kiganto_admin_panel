@@ -7,6 +7,7 @@ import { dayText, istToday } from "@/app/(app)/decisions/_lib/registers";
 import { projectsAccess } from "@/app/(app)/tasks/_lib/access";
 import { ErrorState } from "@/components/data/ErrorState";
 import { StatusChip } from "@/components/data/StatusChip";
+import { BranchPage } from "@/components/layout/branch-page";
 import { requireMe } from "@/lib/auth/require-me";
 import { formatDateTime } from "@/lib/format";
 import {
@@ -55,6 +56,7 @@ import {
   rowVersion,
   TAB_LABEL,
   targetText,
+  techPlace,
 } from "../../_lib/model";
 import {
   moveDefect,
@@ -275,6 +277,7 @@ export default async function RecordPage({
       </TechNoAccess>
     );
   const { view, defect } = found;
+  const branch = techPlace(view.project.unit?.code);
   const mayDo = await loadRights(view.project.id);
   const rights = mayDo ?? NO_RIGHTS;
   const [people, releases, hours] = await Promise.all([
@@ -300,7 +303,8 @@ export default async function RecordPage({
   return (
     <div className="flex flex-col gap-8 wrap-anywhere">
       <div className="flex flex-col gap-2">
-        <Link href={`/tech?tab=${kind}`} className={`${LINK} text-sm`}>
+        <BranchPage branch={branch.unit} />
+        <Link href={`${branch.href}?tab=${kind}`} className={`${LINK} text-sm`}>
           Back to {TAB_LABEL[kind].toLowerCase()}
         </Link>
         <div className="group/badge flex flex-wrap items-center gap-2">

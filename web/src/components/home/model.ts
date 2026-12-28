@@ -222,14 +222,6 @@ export interface BoardStatusRow {
 
 // ---------------------------------------------------------------- units
 
-/** The four business units of the Founder and Business Head grid (docs/04 §2), in spec order. */
-export const GRID_UNITS = ["agency", "studio", "ai_studio", "tech"] as const;
-export type GridUnit = (typeof GRID_UNITS)[number];
-
-export function isGridUnit(code: string): code is GridUnit {
-  return (GRID_UNITS as readonly string[]).includes(code);
-}
-
 /** Plural words for a count: "1 task", "3 tasks". */
 export function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;

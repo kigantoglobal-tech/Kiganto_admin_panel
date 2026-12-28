@@ -2,6 +2,7 @@ import { istToday } from "@/app/(app)/updates/_lib/dates";
 import type { Me } from "@/lib/auth/me";
 import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
+import { inMenuOrder } from "@/lib/units";
 import { writesEveryTemplate } from "./access";
 import type { Option } from "./data";
 import type { Stop } from "./recurrence";
@@ -94,8 +95,7 @@ export async function loadRecurringWork(): Promise<RecurringWorkData | null> {
       .limit(TEMPLATE_LIMIT + 1),
     supabase
       .from("departments")
-      .select("id, name, active, lead_person_id")
-      .order("name"),
+      .select("id, code, name, active, lead_person_id"),
     supabase
       .from("holidays")
       .select("day")
@@ -112,7 +112,9 @@ export async function loadRecurringWork(): Promise<RecurringWorkData | null> {
       { reason: row.reason, lastDay: row.last_day },
     ]),
   );
-  const places = (departments.data ?? []) as DepartmentRow[];
+  const places = inMenuOrder(
+    (departments.data ?? []) as (DepartmentRow & { code: string })[],
+  );
   const ids = [
     ...new Set(
       places.flatMap((d) => (d.lead_person_id ? [d.lead_person_id] : [])),

@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { APP_ROLES, flattenNav, navForRole } from "@/lib/nav";
+import { BranchPage } from "./branch-page";
 import { Sidebar } from "./Sidebar";
 
 let pathname = "/";
@@ -77,6 +78,67 @@ describe("Sidebar", () => {
     expect(
       within(nav).getByRole("list", { name: "Admin" }),
     ).toBeInTheDocument();
+  });
+
+  it("shows the four branches, each with its square, and opens Kiganto Agency to its four parts", () => {
+    pathname = "/agency/seo";
+    render(<Sidebar entries={navForRole("founder")} />);
+    const nav = within(screen.getByRole("navigation", { name: "Main" }));
+    expect(
+      [...document.querySelectorAll("[data-branch]")].map((mark) => [
+        mark.getAttribute("data-branch"),
+        mark.closest("a, button")?.textContent,
+      ]),
+    ).toEqual([
+      ["agency", "Kiganto Agency"],
+      ["studio", "Kiganto Studio"],
+      ["ai_studio", "Kiganto AI"],
+      ["tech", "Kiganto Tech"],
+    ]);
+    const agency = nav.getByRole("button", { name: "Kiganto Agency" });
+    expect(agency).toHaveAttribute("aria-expanded", "true");
+    const parts = nav.getByRole("list", { name: "Kiganto Agency" });
+    expect(agency).toHaveAttribute("aria-controls", parts.id);
+    expect(
+      within(parts)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Social media", "Performance ads", "SEO", "Influencers"]);
+    expect(nav.getByRole("link", { name: "SEO" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(agency).not.toHaveAttribute("aria-current");
+    // Closed, the branch itself says that the page is in it.
+    fireEvent.click(agency);
+    expect(agency).toHaveAttribute("aria-expanded", "false");
+    expect(agency).toHaveAttribute("aria-current", "true");
+    expect(nav.queryByRole("link", { name: "SEO" })).toBeNull();
+  });
+
+  it("marks Kiganto AI on a project of theirs, whose address is under /tech", () => {
+    pathname = "/tech/projects/PRJ-0001";
+    const entries = navForRole("operations_head");
+    const marked = () =>
+      document.querySelector('[aria-current="page"]')?.textContent;
+    const { rerender } = render(
+      <>
+        <Sidebar entries={entries} />
+        <BranchPage branch="ai_studio" />
+      </>,
+    );
+    expect(marked()).toBe("Kiganto AI");
+    rerender(
+      <>
+        <Sidebar entries={entries} />
+        <BranchPage branch="tech" />
+      </>,
+    );
+    expect(marked()).toBe("Kiganto Tech");
+    // The page is left: only the address counts again.
+    pathname = "/ai";
+    rerender(<Sidebar entries={entries} />);
+    expect(marked()).toBe("Kiganto AI");
   });
 
   it("folds to icons and back, and keeps the choice on this device", async () => {

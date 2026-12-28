@@ -37,8 +37,8 @@ Severity: **H** would cause wrong numbers, missed work or a security problem. **
 | D3 | Missing updates could count as zero. | H | KPI rows carry `data_complete`. A missing daily update shows **"Update not submitted"**, never "no work" (a principle of the blueprint). (06, 07 §6) |
 | D4 | Tasks are counted equally, so a large AI integration counts the same as fixing a typo. | M | `effort` (xs to xl, weights 1-2-3-5-8) on tasks; closure KPIs are effort-weighted. (05 tasks) |
 | D5 | The design only supports monthly retainers; the company also sells one-time projects and performance deals. | H | `contracts.pricing_model` = retainer, project, performance, hybrid, with `performance_terms`. (05 contracts) |
-| D6 | Kiganto's own brands and Biganto were shown like clients, which inflates revenue and client counts. | H | `brands.kind = 'internal'`: included in workload KPIs, left out of revenue, invoices, renewals and client counts. (00, 05) |
-| D7 | The service list differs from the company profile ("Kiganto AI" instead of AI Studio; growth and retention and strategy and analytics missing). | M | Services seeded exactly from the profile. (00) |
+| D6 | Kiganto's own brands were shown like clients, which inflates revenue and client counts. | H | `brands.kind = 'internal'`: included in workload KPIs, left out of revenue, invoices, renewals and client counts. (00, 05) |
+| D7 | The service list differs from the company profile (growth and retention and strategy and analytics missing). | M | Services seeded exactly from the profile. (00) |
 | D8 | Ratios like ROAS and CTR averaged per day or per account. | H | Ratios are always the sum over the sum, and unlike metrics are never combined (blueprint rule). (06 ADS-05) |
 | D9 | No targets table; "Target: not set" everywhere. | M | `kpi_targets` per person, department, unit, role or company, with a baseline. A KPI is only activated once its target and baseline exist. (05) |
 | D10 | Synced numbers have no freshness. A stale ROAS looks the same as a live one. | M | Every synced tile shows "as of HH:MM", and the `integration_stale` alert fires when a source is late. (09 §5) |

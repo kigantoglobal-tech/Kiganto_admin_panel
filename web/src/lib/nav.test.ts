@@ -14,7 +14,9 @@ import {
   flattenNav,
   isNavGroup,
   navForRole,
+  placePath,
 } from "./nav";
+import { BRANCHES, DELIVERY_DEPARTMENTS } from "./units";
 import { handoffsAccess, tasksAccess } from "@/app/(app)/tasks/_lib/access";
 
 /** Routes under web/src/app/(app)/ in FILE_STRUCTURE.md and docs/09 §4. */
@@ -35,6 +37,7 @@ const ROUTES = new Set([
   "/agency/seo",
   "/agency/influencers",
   "/studio",
+  "/ai",
   "/tech",
   "/billing",
   "/reports",
@@ -57,7 +60,7 @@ const ROUTES = new Set([
 ]);
 
 /** Words allowed to keep capitals inside a sentence-case label. */
-const PROPER_WORDS = new Set(["KPIs", "SEO", "AI", "Tech"]);
+const PROPER_WORDS = new Set(["KPIs", "SEO", "Agency", "Studio", "AI", "Tech"]);
 
 /**
  * Icon names declared in the installed lucide-react typings, and those marked
@@ -332,7 +335,7 @@ describe("navForRole", () => {
     for (const href of others) expect(founder.has(href), href).toBe(true);
   });
 
-  it("gives the Agency pages and Studio to the Digital Marketing Head but not AI and Tech", () => {
+  it("gives the Agency pages and Studio to the Digital Marketing Head but not Kiganto AI and Tech", () => {
     const dmh = hrefs("digital_marketing_head");
     expect(dmh).toEqual(
       expect.arrayContaining([
@@ -343,6 +346,7 @@ describe("navForRole", () => {
         "/studio",
       ]),
     );
+    expect(dmh).not.toContain("/ai");
     expect(dmh).not.toContain("/tech");
   });
 
@@ -353,6 +357,7 @@ describe("navForRole", () => {
       "/agency/seo",
       "/agency/influencers",
       "/studio",
+      "/ai",
       "/tech",
     ];
     const pages = (role: AppRole, department?: string) =>
@@ -368,7 +373,7 @@ describe("navForRole", () => {
       "/agency/content",
       "/studio",
     ]);
-    expect(pages("employee", "ai")).toEqual(["/tech"]);
+    expect(pages("employee", "ai")).toEqual(["/ai"]);
     expect(pages("employee", "tech")).toEqual(["/tech"]);
     // The department only widens team leads and employees.
     expect(pages("hr", "studio")).toEqual([]);
@@ -393,6 +398,92 @@ describe("navForRole", () => {
   });
 });
 
+/**
+ * What each role saw before the branches became entries of their own
+ * (28 Dec 2026), "/tech" being Kiganto AI and Kiganto Tech in one.
+ */
+const WORK = "/tasks /handoffs /blockers /projects /updates";
+const AGENCY = "/agency/content /agency/ads /agency/seo /agency/influencers";
+const MINE = "/access-requests /settings/delegation";
+const ADMIN =
+  "/admin/settings /admin/alert-rules /admin/role-profiles /admin/people-roles /admin/integrations /admin/sync-runs /admin/imports /admin/audit";
+const TOP_MENU = `/ /inbox /brands /sales /billing /reports ${WORK} /updates/weekly /calendar ${AGENCY} /studio /tech /kpis /people /hiring /handover /decisions ${MINE} ${ADMIN}`;
+const BEFORE: Readonly<Record<AppRole, string>> = {
+  founder: TOP_MENU,
+  business_head: TOP_MENU,
+  digital_marketing_head: `/ /inbox /brands /reports ${WORK} /updates/weekly /calendar ${AGENCY} /studio /kpis /people /handover /decisions ${MINE} /admin/imports`,
+  operations_head: `/ /inbox /brands ${WORK} /updates/weekly /calendar ${AGENCY} /studio /tech /kpis /people /handover /decisions ${MINE} /admin/imports`,
+  sales_head: `/ /inbox /brands /sales /billing ${WORK} /updates/weekly /calendar ${AGENCY} /studio /kpis /people /handover /decisions ${MINE} /admin/imports`,
+  sales_exec: `/ /inbox /sales ${WORK} /calendar /kpis /people ${MINE}`,
+  sales_ops: `/ /inbox /brands /sales ${WORK} /calendar /kpis /people ${MINE}`,
+  account_manager: `/ /inbox /brands /sales /billing /reports ${WORK} /calendar /agency/content /agency/ads /agency/influencers /studio /kpis /people /decisions ${MINE} /admin/imports`,
+  team_lead: `/ /inbox /brands ${WORK} /updates/weekly /calendar /kpis /people /hiring /handover /decisions ${MINE} /admin/imports`,
+  employee: `/ /inbox /brands ${WORK} /calendar /kpis /people ${MINE}`,
+  hr: `/ /inbox /tasks /updates /calendar /kpis /people /hiring /handover ${MINE} /admin/role-profiles /admin/people-roles /admin/imports`,
+  talent: `/ /inbox /tasks /updates /calendar /kpis /people /hiring ${MINE}`,
+  finance: `/ /inbox /brands /sales /billing /tasks /updates /calendar /kpis /people ${MINE} /admin/imports`,
+  portal_admin: `/ /inbox /tasks /calendar /people ${ADMIN}`,
+};
+
+describe("the branches of the company (user decision, 28 Dec 2026)", () => {
+  it.each(APP_ROLES)("%s sees the entries they saw before", (role) => {
+    expect(hrefs(role).join(" ")).toBe(
+      BEFORE[role].replace(" /tech ", " /ai /tech "),
+    );
+  });
+
+  it("a Team Lead and an employee see their own department's page on top, no one else does", () => {
+    const own = {
+      social_media: "/agency/content",
+      performance_ads: "/agency/ads",
+      seo: "/agency/seo",
+      influencer: "/agency/influencers",
+      studio: "/agency/content /studio",
+      ai: "/ai",
+      tech: "/tech",
+    };
+    for (const role of APP_ROLES)
+      for (const department of DELIVERY_DEPARTMENTS) {
+        const widens = role === "team_lead" || role === "employee";
+        expect(hrefs(role, department).join(" "), `${role} ${department}`).toBe(
+          widens
+            ? BEFORE[role].replace(
+                "/calendar /kpis",
+                `/calendar ${own[department]} /kpis`,
+              )
+            : hrefs(role).join(" "),
+        );
+      }
+  });
+
+  it.each(["founder", "business_head", "operations_head"] as const)(
+    "shows them to a %s with their names, in their order, the four parts under Kiganto Agency",
+    (role) => {
+      const branches = navForRole(role).filter((entry) => entry.branch);
+      expect(
+        branches.map((entry) => [
+          entry.label,
+          ...(isNavGroup(entry) ? entry.items.map((item) => item.label) : []),
+        ]),
+      ).toEqual([
+        [
+          "Kiganto Agency",
+          "Social media",
+          "Performance ads",
+          "SEO",
+          "Influencers",
+        ],
+        ["Kiganto Studio"],
+        ["Kiganto AI"],
+        ["Kiganto Tech"],
+      ]);
+      expect(branches.map((entry) => entry.branch)).toEqual(
+        BRANCHES.map((branch) => branch.code),
+      );
+    },
+  );
+});
+
 describe("activeHref", () => {
   const entries = navForRole("founder");
 
@@ -410,6 +501,43 @@ describe("activeHref", () => {
   it("does not match a different page that shares a prefix", () => {
     expect(activeHref("/brandsx", entries)).toBeNull();
     expect(activeHref("/settings", entries)).toBeNull();
+  });
+});
+
+describe("the pages Kiganto AI and Kiganto Tech share", () => {
+  const PROJECT = "/tech/projects/PRJ-0001";
+  const at = (
+    branch: "ai_studio" | "tech" | null,
+    entries: NavEntry[],
+    path = PROJECT,
+  ) => activeHref(placePath(path, branch), entries);
+
+  it("mark the entry of the branch the record is of", () => {
+    const both = navForRole("founder");
+    expect(at("ai_studio", both)).toBe("/ai");
+    expect(at("tech", both)).toBe("/tech");
+    expect(at(null, both, "/ai")).toBe("/ai");
+    expect(at("ai_studio", both, "/tech")).toBe("/tech");
+  });
+
+  it("never mark the other branch for someone who has one of them", () => {
+    const ai = navForRole("employee", { department: "ai" });
+    expect(at("ai_studio", ai)).toBe("/ai");
+    expect(at("tech", ai)).toBeNull();
+  });
+
+  it("show the way back to that branch, also without the entry in the menu", () => {
+    for (const role of ["founder", "account_manager"] as const) {
+      const entries = navForRole(role);
+      expect(breadcrumbs(placePath(PROJECT, "ai_studio"), entries)).toEqual([
+        { label: "Kiganto AI", href: "/ai" },
+        { label: "PRJ-0001" },
+      ]);
+      expect(breadcrumbs(placePath(PROJECT, "tech"), entries)).toEqual([
+        { label: "Kiganto Tech", href: "/tech" },
+        { label: "PRJ-0001" },
+      ]);
+    }
   });
 });
 

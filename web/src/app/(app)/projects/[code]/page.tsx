@@ -224,7 +224,7 @@ export default async function ProjectPage({ params }: { params: Params }) {
               href={`/tech/projects/${encodeURIComponent(project.code)}`}
               className="text-link underline-offset-4 hover:underline"
             >
-              Approval, milestones, defects and releases in AI and Tech
+              Approval, milestones, defects and releases in {project.unit}
             </Link>
           </p>
         ) : null}

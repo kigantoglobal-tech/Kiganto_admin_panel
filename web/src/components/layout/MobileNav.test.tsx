@@ -74,6 +74,33 @@ describe("MobileNav", () => {
   });
 });
 
+describe("the branches on a phone", () => {
+  it("stand in the list with their squares, the parts under Kiganto Agency", async () => {
+    render(<MobileNav entries={navForRole("founder")} person={person} />);
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    const sheet = within(
+      await screen.findByRole("dialog", { name: "All pages" }),
+    );
+    const parts = within(sheet.getByRole("list", { name: "Kiganto Agency" }));
+    expect(parts.getAllByRole("link").map((link) => link.textContent)).toEqual([
+      "Social media",
+      "Performance ads",
+      "SEO",
+      "Influencers",
+    ]);
+    expect(
+      [...document.querySelectorAll("[role=dialog] [data-branch]")].map(
+        (mark) => mark.parentElement?.textContent,
+      ),
+    ).toEqual([
+      "Kiganto Agency",
+      "Kiganto Studio",
+      "Kiganto AI",
+      "Kiganto Tech",
+    ]);
+  });
+});
+
 describe("MobileNav Inbox unread count (P1-T19 review I-6)", () => {
   it("shows the count on Inbox, in its name", () => {
     unread = 3;

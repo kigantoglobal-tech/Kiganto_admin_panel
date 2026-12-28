@@ -28,10 +28,10 @@ Read [For everyone](everyone.md) first. You run a department: its people, its wo
 
 - **KPIs**, **Targets and weights**: targets for your people and your department.
 - **People**, **Reviews**, **Reviews to write**: score, what went well, what to improve, goals. It saves by itself. **Share the review** fixes it, with the KPI numbers of the period. HR starts the reviews.
-- **Projects**, **New project**: for work larger than a task. It starts with five steps (Research, Strategy, Planning, Execution, Reporting); give a start and a target end, then check the day of each step; later, **Change** at a milestone moves its day. On the project's page you move it, say how it stands (**Health**) and add members. An AI or Tech project with a proposal: **AI and Tech**, **New project**.
+- **Projects**, **New project**: for work larger than a task. It starts with five steps (Research, Strategy, Planning, Execution, Reporting); give a start and a target end, then check the day of each step; later, **Change** at a milestone moves its day. On the project's page you move it, say how it stands (**Health**) and add members. An AI or Tech project with a proposal: **Kiganto AI** or **Kiganto Tech**, **New project**.
 - **Hiring**, **Raise a requisition**; later the interviews and your feedback.
 - **Handover**, when somebody leaves: tick, choose who takes it, **Check**, **Hand over**.
-- Your department's settings: caps and targets in **Ads**, **Social accounts** and **QC checklists**, **Add website** in **SEO**.
+- Your department's settings: caps and targets in **Performance ads**, **Social accounts** and **QC checklists**, **Add website** in **SEO**.
 
 ## What you cannot do, and who can
 

@@ -1,5 +1,6 @@
 import { type AppRole, enumLabel } from "@/lib/enums";
 import { formatRupees, formatRupeesCompact } from "@/lib/format";
+import { BRANCHES } from "@/lib/units";
 
 /**
  * The numbers of the home pages (P4-T10, docs/04 §2): their words, and which
@@ -670,10 +671,7 @@ export function keyWords(
 }
 
 export const UNIT_NAMES: Readonly<Record<string, string>> = {
-  agency: "Agency",
-  studio: "Studio",
-  ai_studio: "AI Studio",
-  tech: "Tech",
+  ...Object.fromEntries(BRANCHES.map(({ code, name }) => [code, name])),
   other: "Outside the four units",
 };
 

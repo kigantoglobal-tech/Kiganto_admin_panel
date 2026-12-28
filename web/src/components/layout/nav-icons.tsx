@@ -1,6 +1,7 @@
 import {
   ArrowLeftRight,
   BellRing,
+  Bot,
   Briefcase,
   CalendarCheck,
   CalendarDays,
@@ -42,6 +43,7 @@ import type { NavIcon } from "@/lib/nav";
 export const NAV_ICONS: Readonly<Record<NavIcon, LucideIcon>> = {
   ArrowLeftRight,
   BellRing,
+  Bot,
   Briefcase,
   CalendarCheck,
   CalendarDays,

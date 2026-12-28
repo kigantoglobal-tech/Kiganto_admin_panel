@@ -1,12 +1,12 @@
 # Digital Marketing Head
 
-Read [For everyone](everyone.md) first. You run the Agency unit: Performance ads, Social media, SEO, Influencer and PR.
+Read [For everyone](everyone.md) first. You run Kiganto Agency: Social media, Performance ads, SEO and Influencers.
 
 **Your Home:** **Agency departments** side by side, **Waiting for my decision**, **Client brands by health**, **Ad spend today against the cap**, **Client reports due**, **Client issues**, **Blockers by age**, **This month's deliverables**, **Weekly summaries**, **Team work**, updates, then your own tasks, alerts and KPIs.
 
 ## Every day
 
-**1. Money first.** **Ads**, **With an open alert**. The panel never stops a campaign: **Open in Ads Manager**, act there, then **Record a change**.
+**1. Money first.** **Performance ads**, **With an open alert**. The panel never stops a campaign: **Open in Ads Manager**, act there, then **Record a change**.
 
 **2. Decide what waits.** The box **Waiting for my decision**: budget plans, access, work to review.
 

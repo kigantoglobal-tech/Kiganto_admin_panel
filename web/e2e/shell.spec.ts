@@ -288,6 +288,62 @@ test.describe("the app shell", () => {
     });
   }
 
+  test("the four branches: Kiganto Agency opens and closes, and each leads to its own page", async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(90_000);
+    const who = PEOPLE.founder;
+    try {
+      await openShellAs(page, request, who);
+      const menu = page.getByRole("navigation", { name: "Main", exact: true });
+      const agency = menu.getByRole("button", { name: "Kiganto Agency" });
+      const seo = menu.getByRole("link", { name: "SEO", exact: true });
+      await expect(agency).toHaveAttribute("aria-expanded", "true");
+      await expect(seo).toBeVisible();
+      // Again if nothing closed: the first click can land before the page has hydrated.
+      await expect(async () => {
+        if (await seo.isVisible()) await agency.click();
+        await expect(seo).toBeHidden({ timeout: 1_000 });
+      }).toPass({ timeout: 15_000 });
+      await agency.click();
+      await expect(seo).toBeVisible();
+
+      for (const [name, path, heading] of [
+        ["Social media", "/agency/content", "Content calendar"],
+        ["Kiganto Studio", "/studio", "Kiganto Studio"],
+        ["Kiganto AI", "/ai", "Kiganto AI"],
+        ["Kiganto Tech", "/tech", "Kiganto Tech"],
+      ]) {
+        const entry = menu.getByRole("link", { name, exact: true });
+        await entry.click();
+        await expect(page).toHaveURL((url) => url.pathname === path);
+        await expect(
+          page
+            .getByRole("heading", { level: 1, name: heading, exact: true })
+            .filter({ visible: true }),
+        ).toBeVisible();
+        await expect(entry).toHaveAttribute("aria-current", "page");
+        await expect(menu.locator('[aria-current="page"]')).toHaveCount(1);
+      }
+
+      // The cards of the home have the same names in the same order.
+      await page.goto("/");
+      await expect(
+        page
+          .getByRole("list", { name: "Business units" })
+          .getByRole("heading", { level: 3 }),
+      ).toHaveText([
+        "Kiganto Agency",
+        "Kiganto Studio",
+        "Kiganto AI",
+        "Kiganto Tech",
+      ]);
+    } finally {
+      unlink(who);
+    }
+  });
+
   test.describe("accessibility", () => {
     // axe goes in as an inline script: keep it working once P5-T01 adds a CSP.
     test.use({ bypassCSP: true });

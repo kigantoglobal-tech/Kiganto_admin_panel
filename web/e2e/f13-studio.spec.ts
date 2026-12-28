@@ -375,7 +375,7 @@ test.describe("F13 Studio", () => {
     await expect(
       am
         .getByRole("navigation", { name: "Main", exact: true })
-        .getByRole("link", { name: "Studio", exact: true }),
+        .getByRole("link", { name: "Kiganto Studio", exact: true }),
     ).toBeVisible();
     await expect(am.getByRole("link", { name: "New item" })).toHaveCount(0);
     await am.getByRole("link", { name: TITLE, exact: true }).click();

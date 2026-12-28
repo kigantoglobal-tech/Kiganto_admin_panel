@@ -25,7 +25,7 @@ Answer under **Answer:** for each question. A short line is enough. Where a ques
 | Q-11 | Daily update cut-off time | 🟠 P1 | P1-T13, P1-T15 |
 | Q-12 | Working days, office hours, who skips daily updates | 🟠 P1 | P1-T02 |
 | Q-13 | Client issue response times | 🟠 P2 | P2-T07 |
-| Q-14 | Internal brands list | 🟠 P2 | P2-T01 |
+| Q-14 | Internal brands list | ✅ answered 28 Dec 2026 | — |
 | Q-15 | Billing minimums and who approves exceptions | 🟠 P2 | P2-T02 |
 | Q-16 | The 28 influencer sectors | 🟠 P3 | P3-T07 |
 | Q-17 | The 28 Studio categories | 🟠 P3 | P3-T08 |
@@ -63,7 +63,7 @@ Answer under **Answer:** for each question. A short line is enough. Where a ques
 
 ### Q-01 Sign-in email domain(s)
 
-**Question:** Which Google Workspace domains may sign in? The website and public email use `kiganto.com`, but staff accounts may be on `kigantoglobal.com`. Is it one of them or both? Is Biganto EdTech staff on a separate domain that also needs access?
+**Question:** Which Google Workspace domains may sign in? The website and public email use `kiganto.com`, but staff accounts may be on `kigantoglobal.com`. Is it one of them or both?
 
 **Why:** Only these domains get past the sign-in hook. Everyone else is refused before an account is created.
 
@@ -258,11 +258,11 @@ Name one person and a backup.
 
 ### Q-14 Internal brands
 
-**Question:** Which brands are internal: Kiganto Agency, Kiganto AI Studio, Biganto EdTech, others? They get full tracking (tasks, content, ads, KPIs) but are left out of revenue, invoices, renewals and client counts. Is that right?
+**Question:** Which brands are internal? They get full tracking (tasks, content, ads, KPIs) but are left out of revenue, invoices, renewals and client counts. Is that right?
 
-**Default:** those three, treated as described.
+**Default:** Kiganto Agency and Kiganto AI, treated as described.
 
-**Answer:**
+**Answer:** Kiganto's own brands are only the company's own branches: Kiganto Agency (Social media, Performance ads, SEO, Influencers), Kiganto Studio, Kiganto AI and Kiganto Tech. There is no Biganto EdTech; it was never decided (user, 2026-12-28). Kind `internal` stays as it is for them: full tracking, left out of revenue, invoices, renewals and client counts.
 
 ### Q-15 Billing minimums
 
@@ -414,11 +414,11 @@ Who chases if it is late: the Head of Sales?
 
 ### Q-35 Operations Head's remit
 
-**Question:** Which units and departments does the Operations Head oversee: all four units, or only Studio, AI Studio and Tech (with the Digital Marketing Head covering the Agency)?
+**Question:** Which units and departments does the Operations Head oversee: all four units, or only Studio, Kiganto AI and Tech (with the Digital Marketing Head covering the Agency)?
 
-**Default:** Studio, AI Studio and Tech, plus cross-department handoffs everywhere.
+**Default:** Studio, Kiganto AI and Tech, plus cross-department handoffs everywhere.
 
-**Answer:** All four units (user, 27 Dec 2026): Agency, Studio, AI Studio and Tech. The role gives them, nobody adds a grant. The Digital Marketing Head keeps the Agency as before. Management and Shared functions are not included. docs/04 §3 note 23.
+**Answer:** All four units (user, 27 Dec 2026): Agency, Studio, Kiganto AI and Tech. The role gives them, nobody adds a grant. The Digital Marketing Head keeps the Agency as before. Management and Shared functions are not included. docs/04 §3 note 23.
 
 ### Q-36 Departments for two Agency services
 

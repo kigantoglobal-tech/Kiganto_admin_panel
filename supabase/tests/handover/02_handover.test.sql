@@ -3,7 +3,7 @@
 -- (tried for every kind and role), who may receive, the check, all or nothing per kind, one message per receiver.
 -- Two people at the same moment need two connections: checked by hand, orchestration/reports/P4-T09-build.md.
 begin;
-select plan(79);
+select plan(81);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 
@@ -358,6 +358,20 @@ select is(pg_temp.go(pg_temp.p(3), pg_temp.h(1), jsonb_build_array(pg_temp.mv('r
 select is(pg_temp.go(pg_temp.p(11), pg_temp.h(1), jsonb_build_array(pg_temp.mv('report', pg_temp.h(8), pg_temp.p(11))), true),
   'report 0 (HR chooses a Team Lead or someone above as the manager, never themselves or someone below them)', 'report: HR does not take someone on');
 select is(pg_temp.go(pg_temp.p(11), pg_temp.h(1), jsonb_build_array(pg_temp.mv('report', pg_temp.h(8), pg_temp.h(2))), true), 'report 1', 'report: to a Team Lead HR does');
+
+-- P5 assign (28 Dec 2026): the Operations Head heads no unit here and hands over a place on a brand, by role, within one unit.
+update public.business_units set head_person_id = null where head_person_id = pg_temp.p(4);
+insert into public.contracts (id, brand_id, pricing_model, status, start_on) values (pg_temp.h(900), pg_temp.h(100), 'retainer', 'draft', current_date - 30);
+insert into public.contract_services (contract_id, service_id, start_on) select pg_temp.h(900), s.id, current_date - 30 from public.services s where s.code = 'web_development';
+insert into public.tasks (id, key, title, department_id, brand_id, assigned_by, assignee_id, due_at)
+values (pg_temp.h(901), 'T409-T901', 'T409 of Tech', pg_temp.d('tech'), pg_temp.h(100), pg_temp.p(2), pg_temp.h(8), now() + interval '3 days');
+insert into public.brand_members (id, brand_id, person_id, role_on_brand, department_id, from_date) values
+  (pg_temp.h(902), pg_temp.h(100), pg_temp.h(8), 'executor', pg_temp.d('tech'), work.local_date(now()) - 5);
+select is(pg_temp.go(pg_temp.p(4), pg_temp.h(8), jsonb_build_array(pg_temp.mv('brand_member', pg_temp.h(902), pg_temp.p(10))), true),
+  'brand_member 0 (You cannot move this one to them. The brand''s Account Manager, the Head of Sales, the Business Head, or a Team Lead or head for their own people changes a brand''s team.)',
+  'membership: the Operations Head gives a place of Tech to nobody of another unit');
+select is(pg_temp.go(pg_temp.p(4), pg_temp.h(8), jsonb_build_array(pg_temp.mv('brand_member', pg_temp.h(902), pg_temp.h(3))), false), 'brand_member 1',
+  'membership: and to somebody of the same unit they do');
 
 select * from finish();
 rollback;

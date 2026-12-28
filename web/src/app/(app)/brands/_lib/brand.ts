@@ -116,6 +116,15 @@ export function assignsInArea(role: AppRole): boolean {
   return AREA_ROLES.includes(role);
 }
 
+/**
+ * The Operations Head sees the brands of four units, some with people of
+ * other units on them, so the page asks the database person by person what to
+ * offer (loadTeamChoices) instead of offering all and refusing some.
+ */
+export function assignsByChoice(role: AppRole): boolean {
+  return role === "operations_head";
+}
+
 /** Who adds a brand and sets its Account Manager (docs/04 §3; brands_insert and guard_account_manager decide). */
 export function setsAccountManager(role: AppRole): boolean {
   return ["founder", "business_head", "sales_head"].includes(role);

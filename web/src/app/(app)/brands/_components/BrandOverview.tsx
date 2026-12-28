@@ -9,6 +9,7 @@ import { DeliverablesSection } from "../[slug]/_components/Deliverables";
 import { IssuesSection } from "../[slug]/_components/Issues";
 import { istToday } from "../../updates/_lib/dates";
 import {
+  assignsByChoice,
   assignsInArea,
   isHealthStale,
   setsAccountManager,
@@ -21,6 +22,7 @@ import {
   loadContacts,
   loadMembers,
   loadPeopleOptions,
+  loadTeamChoices,
 } from "../_lib/brand-data";
 import { AccountReviews } from "./AccountReviews";
 import { ArchiveContactForm, EditBrandForm } from "./BrandEditForms";
@@ -50,12 +52,19 @@ export async function BrandOverview({
 }) {
   const mayAssign = mayEdit || assignsInArea(me.role);
   const setsManager = mayEdit && setsAccountManager(me.role);
-  const [contacts, members, people, managers] = await Promise.all([
+  const byChoice = !mayEdit && assignsByChoice(me.role);
+  const [contacts, members, everyone, managers, choices] = await Promise.all([
     loadContacts(me, brand.id),
     loadMembers(me, brand.id),
     mayAssign ? loadPeopleOptions(me) : null,
     setsManager ? loadAccountManagers(me) : null,
+    byChoice ? loadTeamChoices(me, brand.id) : null,
   ]);
+  const people = !byChoice
+    ? everyone
+    : choices && everyone
+      ? everyone.filter((p) => choices.people.has(p.id))
+      : null;
   return (
     <>
       <Health brand={brand} mayEdit={mayEdit} />
@@ -120,7 +129,7 @@ export async function BrandOverview({
         ) : (
           <MemberTable
             members={members}
-            mayAssign={mayAssign}
+            mayAssign={byChoice ? (choices?.members ?? false) : mayAssign}
             today={istToday()}
           />
         )}
@@ -128,6 +137,11 @@ export async function BrandOverview({
           <p role="alert" className="text-status-critical text-sm">
             The people list could not be loaded, so no one can be added just
             now.
+          </p>
+        ) : byChoice && people.length === 0 ? (
+          <p className="text-muted-foreground text-sm">
+            There is nobody you can add to this brand now. A person can join
+            once the brand has a contract with a service of their unit.
           </p>
         ) : (
           <Disclosure label="Add a person">
@@ -306,9 +320,13 @@ export function MemberTable({
   today,
 }: {
   members: BrandMember[];
-  mayAssign: boolean;
+  /** Whose time on the brand the person may end: everybody's, nobody's, or these. */
+  mayAssign: boolean | ReadonlySet<string>;
   today: string;
 }) {
+  const mayChange = (m: BrandMember) =>
+    typeof mayAssign === "boolean" ? mayAssign : mayAssign.has(m.id);
+  const changes = members.some(mayChange);
   if (members.length === 0)
     return (
       <EmptyState
@@ -338,7 +356,7 @@ export function MemberTable({
                 {label}
               </th>
             ))}
-            {mayAssign ? (
+            {changes ? (
               <th scope="col" className="px-4 py-2 font-medium">
                 Change
               </th>
@@ -361,23 +379,25 @@ export function MemberTable({
               <td className="px-4 py-2 tabular-nums">
                 {m.to_date ? formatDate(m.to_date) : "Current"}
               </td>
-              {mayAssign ? (
+              {changes ? (
                 <td className="px-4 py-2">
-                  <Disclosure
-                    label={
-                      m.to_date
-                        ? `Correct ${m.person}'s last day`
-                        : `End ${m.person}`
-                    }
-                  >
-                    <EndMemberForm
-                      id={m.id}
-                      person={m.person}
-                      from={m.from_date}
-                      ended={m.to_date}
-                      today={today}
-                    />
-                  </Disclosure>
+                  {!mayChange(m) ? null : (
+                    <Disclosure
+                      label={
+                        m.to_date
+                          ? `Correct ${m.person}'s last day`
+                          : `End ${m.person}`
+                      }
+                    >
+                      <EndMemberForm
+                        id={m.id}
+                        person={m.person}
+                        from={m.from_date}
+                        ended={m.to_date}
+                        today={today}
+                      />
+                    </Disclosure>
+                  )}
                 </td>
               ) : null}
             </tr>

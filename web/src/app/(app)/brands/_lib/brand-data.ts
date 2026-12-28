@@ -371,6 +371,34 @@ export async function loadMembers(
   }));
 }
 
+/** Whom the caller may put on the brand, and the places on it they may end (ids). */
+export interface TeamChoices {
+  people: ReadonlySet<string>;
+  members: ReadonlySet<string>;
+}
+
+/**
+ * The database's own answer to both (public.brand_team_choices, docs/04 §3
+ * note 4), by the rule its policies use. Null: could not be loaded.
+ */
+export async function loadTeamChoices(
+  me: Me,
+  brandId: string,
+): Promise<TeamChoices | null> {
+  void me; // only proof that requireMe() has run
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc(
+    "brand_team_choices" as never,
+    { p_brand_id: brandId } as never,
+  );
+  const answer = data as { people: string[]; members: string[] } | null;
+  if (error || !answer) return null;
+  return {
+    people: new Set(answer.people),
+    members: new Set(answer.members),
+  };
+}
+
 /** People to choose from when adding a member. */
 export async function loadPeopleOptions(
   me: Me,

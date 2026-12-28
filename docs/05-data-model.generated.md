@@ -2794,6 +2794,7 @@ Each row of a connected tab and the record it stands for (Q-49). A hidden id col
 | `panel_at` | timestamptz |  | System (computed or set automatically) | Up to when the panel's own changes were compared |
 | `owed` | jsonb |  | System (computed or set automatically) | Cells still to be written into the sheet: {heading: {v: text, panel: changed there}}. Nobody signed in reads it |
 | `gone_at` | timestamptz |  | System (computed or set automatically) | When the row was no longer in the sheet; the record stays (G-02) |
+| `from_start` | boolean | required, default `false` | System (computed or set automatically) | It was in the sheet when it was taken over, was not changed since and is not saved yet: saved quietly when what it waits for arrives |
 
 ### settings
 

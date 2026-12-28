@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import type { AppRole } from "@/lib/enums";
 import { formatDateTime } from "@/lib/format";
@@ -11,6 +12,9 @@ import { isTop } from "@/lib/top";
  */
 export const connectsSheets = (role: AppRole): boolean =>
   role === "portal_admin" || isTop(role);
+
+/** The tables of this page are not in types/database.ts before it is made again. */
+export const untyped = (client: unknown) => client as SupabaseClient;
 
 export const kindSchema = z.object({
   kind: z.string(),

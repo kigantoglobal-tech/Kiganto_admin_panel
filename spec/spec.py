@@ -1872,6 +1872,7 @@ panel: jsonb @sys -- The record's values as they last agreed, by column. Nobody 
 panel_at: timestamptz @sys -- Up to when the panel's own changes were compared
 owed: jsonb @sys -- Cells still to be written into the sheet: {heading: {v: text, panel: changed there}}. Nobody signed in reads it
 gone_at: timestamptz @sys -- When the row was no longer in the sheet; the record stays (G-02)
+from_start: boolean req def:false @sys -- It was in the sheet when it was taken over, was not changed since and is not saved yet: saved quietly when what it waits for arrives
 """, when="Live", rls="As the tab, without the cells. Written by the system only.")
 
 T("settings", "Platform", "Company settings: thresholds, cut-offs, billing rules, report time.", """

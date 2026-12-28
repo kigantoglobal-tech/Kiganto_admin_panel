@@ -2,7 +2,7 @@
 -- files (docs/12 part 10) and the wrong way round. Every row is written by private.sheet_* and the panel's own rules; no kind
 -- has code of its own. Fictional rows in a rolled-back transaction.
 begin;
-select plan(51);
+select plan(56);
 update public.people set auth_user_id = id where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create function pg_temp.p(n int) returns uuid language sql immutable as $$ select ('a0000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid; $$;
 create function pg_temp.day(n int) returns text language sql stable as $$ select (work.local_date(now()) + n)::text; $$;
@@ -94,6 +94,17 @@ select is(pg_temp.put(1, 'blockers', 'task_key=' || (select key from public.task
 -- ---------------------------------------------------------------- all of them, once, quietly
 select is((select string_agg(k.kind, ', ') from public.sheet_kinds() k where not exists (select 1 from pg_temp.tabs t join public.sheet_rows r on r.tab_id = t.id where t.kind = k.kind and r.status = 'saved')), null, 'every kind has a row that was saved');
 select is(pg_temp.told() - (select n from pg_temp.before), 1, 'the first take-over tells nobody anything, but who has to decide about a hire');
+-- What waited during the take-over still belongs to it when the tab is live already: quiet, and a leading role comes in.
+create function pg_temp.late(p_key text, p_mail text, p_boss text) returns text language sql as $$
+  select pg_temp.put(1, 'people', 'work_email=' || p_mail || '|full_name=Late Lead|role=team_lead|unit_code=agency|department_code=social_media|manager_work_email=' || p_boss || '|employment_status=active', p_key); $$;
+create function pg_temp.head(p_key text, p_mail text, p_note text) returns text language sql as $$
+  select pg_temp.put(1, 'people', 'work_email=' || p_mail || '|full_name=Late Finance|role=finance|unit_code=shared|department_code=finance|manager_work_email=late.lead@kigantoglobal.test|employment_status=active|location=' || p_note, p_key); $$;
+select matches(pg_temp.head('p7', 'late.finance@kigantoglobal.test', 'Pune'), '^Waiting: manager_work_email', 'a person before their manager waits');
+select matches(pg_temp.head('p8', 'late.changed@kigantoglobal.test', 'Pune'), '^Waiting: manager_work_email', 'and another');
+select is(pg_temp.late('p9', 'late.lead@kigantoglobal.test', 'chitra.test@kigantoglobal.test'), 'Saved', 'the manager comes');
+update public.sheet_tabs set status = 'live' where kind = 'people';
+select is(pg_temp.head('p7', 'late.finance@kigantoglobal.test', 'Pune'), 'Saved', 'the row that waited is saved as part of the take-over, though the tab is live');
+select matches(pg_temp.head('p8', 'late.changed@kigantoglobal.test', 'Delhi'), '^Not saved: role: this role is given in the panel only', 'the one that somebody changed meanwhile is not');
 select is(pg_temp.put(1, 'brands', 'slug=all-kinds|name=All Kinds|kind=client|status=active|account_manager_work_email=harish.test@kigantoglobal.test', 'r2'), 'Not saved: the same record is in row 2 already; keep one of the two', 'and nothing twice');
 
 select * from finish();

@@ -31606,6 +31606,22 @@
      "pii": false
     },
     {
+     "name": "from_start",
+     "type": "boolean",
+     "sql": "boolean",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "false",
+     "by": [
+      "sys"
+     ],
+     "desc": "It was in the sheet when it was taken over, was not changed since and is not saved yet: saved quietly when what it waits for arrives",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "created_at",
      "type": "timestamptz",
      "sql": "timestamptz",

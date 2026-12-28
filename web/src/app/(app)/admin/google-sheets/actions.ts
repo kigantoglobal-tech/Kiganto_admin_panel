@@ -4,8 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { MeUnavailableError } from "@/lib/auth/me";
 import { requireMe } from "@/lib/auth/require-me";
-import { sheetsClient } from "./_lib/load";
-import { setSchema } from "./_lib/sheets";
+import { createClient } from "@/lib/supabase/server";
+import { setSchema, untyped } from "./_lib/sheets";
 
 /**
  * Connects, starts and stops Google Sheets as the signed-in person. Every rule
@@ -16,18 +16,22 @@ const PATH = "/admin/google-sheets";
 
 export type SheetResult = { ok: true } | { ok: false; message: string };
 
-async function call(
-  name: string,
-  args: Record<string, unknown>,
-): Promise<SheetResult> {
+async function signedOut(): Promise<SheetResult | null> {
   try {
     await requireMe();
+    return null;
   } catch (error) {
     if (error instanceof MeUnavailableError)
       return { ok: false, message: "You are signed out. Sign in again." };
     throw error;
   }
-  const { error } = await (await sheetsClient()).rpc(name, args);
+}
+
+async function call(
+  name: string,
+  args: Record<string, unknown>,
+): Promise<SheetResult> {
+  const { error } = await untyped(await createClient()).rpc(name, args);
   if (error) {
     console.warn(`[google-sheets] ${name}: ${error.code || "no code"}`);
     // Our own sentences come with these codes; anything else is a fault.
@@ -52,6 +56,8 @@ const byId = async (name: string, arg: string, id: unknown) => {
 };
 
 export async function connectSheet(link: unknown): Promise<SheetResult> {
+  const refused = await signedOut();
+  if (refused) return refused;
   const parsed = z.string().trim().min(1).max(500).safeParse(link);
   return parsed.success
     ? call("sheet_connect", { p_link: parsed.data })
@@ -62,6 +68,8 @@ export async function prepareSheet(
   file: unknown,
   kinds: unknown,
 ): Promise<SheetResult> {
+  const refused = await signedOut();
+  if (refused) return refused;
   const parsed = z
     .object({ file: z.uuid(), kinds: z.array(z.string()).max(60) })
     .safeParse({ file, kinds });
@@ -74,6 +82,8 @@ export async function prepareSheet(
 }
 
 export async function setTab(input: unknown): Promise<SheetResult> {
+  const refused = await signedOut();
+  if (refused) return refused;
   const parsed = setSchema.safeParse(input);
   if (!parsed.success)
     return {
@@ -88,11 +98,26 @@ export async function setTab(input: unknown): Promise<SheetResult> {
   });
 }
 
-export const startTab = async (tab: unknown): Promise<SheetResult> =>
-  byId("sheet_tab_start", "p_tab", tab);
-export const stopTab = async (tab: unknown): Promise<SheetResult> =>
-  byId("sheet_tab_stop", "p_tab", tab);
-export const lookNow = async (file: unknown): Promise<SheetResult> =>
-  byId("sheet_look_now", "p_file", file);
-export const disconnectSheet = async (file: unknown): Promise<SheetResult> =>
-  byId("sheet_disconnect", "p_file", file);
+export async function startTab(tab: unknown): Promise<SheetResult> {
+  const refused = await signedOut();
+  if (refused) return refused;
+  return byId("sheet_tab_start", "p_tab", tab);
+}
+
+export async function stopTab(tab: unknown): Promise<SheetResult> {
+  const refused = await signedOut();
+  if (refused) return refused;
+  return byId("sheet_tab_stop", "p_tab", tab);
+}
+
+export async function lookNow(file: unknown): Promise<SheetResult> {
+  const refused = await signedOut();
+  if (refused) return refused;
+  return byId("sheet_look_now", "p_file", file);
+}
+
+export async function disconnectSheet(file: unknown): Promise<SheetResult> {
+  const refused = await signedOut();
+  if (refused) return refused;
+  return byId("sheet_disconnect", "p_file", file);
+}

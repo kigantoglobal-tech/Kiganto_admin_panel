@@ -4477,6 +4477,7 @@ create table public.sheet_rows (
   panel_at timestamptz,
   owed jsonb,
   gone_at timestamptz,
+  from_start boolean default false not null,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -4501,6 +4502,7 @@ comment on column public.sheet_rows.panel is 'The record''s values as they last 
 comment on column public.sheet_rows.panel_at is 'Up to when the panel''s own changes were compared [filled by: sys]';
 comment on column public.sheet_rows.owed is 'Cells still to be written into the sheet: {heading: {v: text, panel: changed there}}. Nobody signed in reads it [filled by: sys]';
 comment on column public.sheet_rows.gone_at is 'When the row was no longer in the sheet; the record stays (G-02) [filled by: sys]';
+comment on column public.sheet_rows.from_start is 'It was in the sheet when it was taken over, was not changed since and is not saved yet: saved quietly when what it waits for arrives [filled by: sys]';
 comment on column public.sheet_rows.created_at is 'Created [filled by: sys]';
 comment on column public.sheet_rows.created_by is 'Creator [filled by: sys]';
 comment on column public.sheet_rows.updated_at is 'Last change [filled by: sys]';

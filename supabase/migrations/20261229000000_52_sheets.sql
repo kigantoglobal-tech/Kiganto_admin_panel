@@ -142,6 +142,7 @@ create table public.sheet_rows (
   panel_at timestamptz,
   owed jsonb,
   gone_at timestamptz,
+  from_start boolean default false not null,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -166,6 +167,7 @@ comment on column public.sheet_rows.panel is 'The record''s values as they last 
 comment on column public.sheet_rows.panel_at is 'Up to when the panel''s own changes were compared [filled by: sys]';
 comment on column public.sheet_rows.owed is 'Cells still to be written into the sheet: {heading: {v: text, panel: changed there}}. Nobody signed in reads it [filled by: sys]';
 comment on column public.sheet_rows.gone_at is 'When the row was no longer in the sheet; the record stays (G-02) [filled by: sys]';
+comment on column public.sheet_rows.from_start is 'It was in the sheet when it was taken over, was not changed since and is not saved yet: saved quietly when what it waits for arrives [filled by: sys]';
 comment on column public.sheet_rows.created_at is 'Created [filled by: sys]';
 comment on column public.sheet_rows.created_by is 'Creator [filled by: sys]';
 comment on column public.sheet_rows.updated_at is 'Last change [filled by: sys]';
@@ -683,6 +685,7 @@ declare
   v_sub_was text := coalesce(current_setting('request.jwt.claim.sub', true), '');
   v_me text := t ->> 'auth';
   v_first boolean := t ->> 'status' = 'first';
+  v_quiet boolean;
   v_heads jsonb := '{}';     -- column -> heading, for messages
   m record;
   a_head text[] := '{}'; a_col text[] := '{}'; a_kind text[] := '{}'; a_typ regtype[] := '{}'; a_typmod int[] := '{}';
@@ -727,7 +730,6 @@ begin
   perform set_config('kiganto.source', t ->> 'source', true);
   -- The first take-over is quiet, as a load is; contracts, scopes and invoices of a sheet follow the rules of a load always.
   perform set_config('kiganto.import_cells', '', true);
-  perform set_config('kiganto.quiet', case when v_first then 'on' else '' end, true);
 
   for v_item in select e.value from jsonb_array_elements(p_rows) e loop
     exit when v_done > 0 and clock_timestamp() > c_end;
@@ -748,7 +750,12 @@ begin
     if not p_dry then
       select x.* into r from public.sheet_rows x where x.tab_id = p_tab and x.row_key = v_key;
     end if;
-    -- Every cell was emptied: the row is gone, the record stays (G-02).
+    -- A row that waited during the take-over still belongs to it, as long as nobody changed it.
+    v_quiet := v_first or (r.from_start and r.record_id is null and r.seen_hash = v_item ->> 'hash');
+    v_quiet := coalesce(v_quiet, false);
+    perform set_config('kiganto.quiet', case when v_quiet then 'on' else '' end, true);
+    perform set_config('kiganto.import_sheet',
+      case when v_quiet or v_kind in ('contracts', 'contract_services', 'sows', 'sow_items', 'invoices') then v_kind else '' end, true);    -- Every cell was emptied: the row is gone, the record stays (G-02).
     if v_text = '{}' then
       if r.id is not null and r.status <> 'gone' then
         update public.sheet_rows x set status = 'gone', gone_at = now(), message = null, seen_hash = v_item ->> 'hash', row_no = (v_item ->> 'n')::int, updated_at = now()
@@ -758,8 +765,7 @@ begin
       continue;
     end if;
 
-    perform set_config('kiganto.import_sheet',
-      case when v_first or v_kind in ('contracts', 'contract_services', 'sows', 'sow_items', 'invoices') then v_kind else '' end, true);
+
     v_status := 'saved'; v_message := null; v_set := '{}'; v_owed := '{}'; v_kept := '{}'; v_id := r.record_id; v_new := false;
     v_blank := '{}'; v_bad := '{}'; v_wait := '{}'; v_rec := '{}'; v_later := '{}'; v_cur := null; v_author := null; v_author_auth := null;
     v_was := coalesce(r.cells, '{}');
@@ -852,7 +858,7 @@ begin
           v_new := true;
           -- Whoever can edit the sheet would hand out the rights of the person it acts for. With the take-over that person
           -- looked at the rows and pressed the button; afterwards such a role is given in the panel only.
-          if v_kind = 'people' and not v_first and not p_dry and v_rec ->> 'role' in ('founder', 'business_head', 'digital_marketing_head', 'operations_head', 'sales_head', 'hr', 'finance', 'portal_admin') then
+          if v_kind = 'people' and not v_quiet and not p_dry and v_rec ->> 'role' in ('founder', 'business_head', 'digital_marketing_head', 'operations_head', 'sales_head', 'hr', 'finance', 'portal_admin') then
             v_bad := array['role: this role is given in the panel only, under People or Access mapping'];
             raise exception using errcode = 'KS001';
           end if;
@@ -994,12 +1000,12 @@ begin
       update public.sheet_rows x set seen_hash = v_item ->> 'hash', seen = v_text, row_no = (v_item ->> 'n')::int where x.id = r.id;
       continue;
     end if;
-    insert into public.sheet_rows as x (tab_id, row_key, row_no, record_id, status, message, since, saved_at, cells, seen, seen_hash, panel, panel_at, owed)
+    insert into public.sheet_rows as x (tab_id, row_key, row_no, record_id, status, message, since, saved_at, cells, seen, seen_hash, panel, panel_at, owed, from_start)
     values (p_tab, v_key, (v_item ->> 'n')::int, v_id, v_status, v_message, case when v_status <> 'saved' then now() end,
             case when v_status = 'saved' then now() end, case when v_id is not null and v_status in ('saved', 'incomplete') then v_text end, v_text,
-            v_item ->> 'hash', v_panel, now(), nullif(v_owed, '{}'))
+            v_item ->> 'hash', v_panel, now(), nullif(v_owed, '{}'), v_quiet and v_id is null)
     on conflict (tab_id, row_key) do update set
-      row_no = excluded.row_no, record_id = excluded.record_id, status = excluded.status, message = excluded.message, gone_at = null,
+      row_no = excluded.row_no, record_id = excluded.record_id, status = excluded.status, message = excluded.message, gone_at = null, from_start = excluded.from_start,
       since = case when excluded.status = 'saved' then null when x.status = excluded.status then coalesce(x.since, now()) else now() end,
       saved_at = coalesce(excluded.saved_at, x.saved_at), seen = excluded.seen, seen_hash = excluded.seen_hash,
       cells = coalesce(excluded.cells, x.cells), panel = case when excluded.cells is not null then excluded.panel else x.panel end,

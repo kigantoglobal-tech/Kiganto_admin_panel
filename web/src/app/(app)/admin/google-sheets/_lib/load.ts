@@ -1,4 +1,3 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
@@ -13,6 +12,7 @@ import {
   type SheetFile,
   type SheetTab,
   tabSchema,
+  untyped,
 } from "./sheets";
 
 export interface SheetsData {
@@ -28,15 +28,10 @@ export interface SheetsData {
   address: string | null;
 }
 
-/** The tables of this page are not in types/database.ts before it is made again. */
-export async function sheetsClient(): Promise<SupabaseClient> {
-  return (await createClient()) as unknown as SupabaseClient;
-}
-
 /** Everything as the signed-in person: RLS says which sheets are theirs to see. */
 export async function loadSheets(): Promise<SheetsData> {
   const me = await requireMe();
-  const db = await sheetsClient();
+  const db = untyped(await createClient());
   const [files, tabs, rows, kinds, people, departments, address] =
     await Promise.all([
       db

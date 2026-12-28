@@ -2,7 +2,7 @@
 
 # Data model (Supabase Postgres)
 
-123 tables, 75 enums. Every table has row level security on. Unless marked otherwise, each table also has `id` (uuid, primary key), `created_at`, `created_by`, `updated_at` and `updated_by`, filled by the system.
+126 tables, 78 enums. Every table has row level security on. Unless marked otherwise, each table also has `id` (uuid, primary key), `created_at`, `created_by`, `updated_at` and `updated_by`, filled by the system.
 
 **Conventions.** Money is `bigint` paise (columns typed `money` below; the CSV templates use rupees with an `_inr` suffix and the importer converts). Times are `timestamptz` stored in UTC and shown in Asia/Kolkata. Dates that belong to a working day (`work_date`, `period_month`) are IST dates. Nothing is hard-deleted: records are cancelled, ended or archived, and the audit log keeps before and after values. People are linked by id, never by name.
 
@@ -86,6 +86,9 @@
 | `setup_request_kind` | department_lead, unit_head, scope_grant, brand_account_manager, brand_member, project_member, hr_role | Reach beyond the role asked for in the New joiner panel; each goes to its approver. |
 | `sheet_setup_by` | hr, joiner, none | Who makes a person's Google Sheet: HR on Create, the joiner at first sign-in, or nobody. Unused since 2026-12-24 (P1-T25, panel only: daily work is entered in the panel); kept so the feature can come back. |
 | `work_sheet_status` | pending, created, linked, sync_error, archived |  |
+| `sheet_file_status` | looking, connected, failed, off | A connected Google Sheets file (Q-49): being looked at, read live, cannot be opened, taken off |
+| `sheet_tab_status` | found, checking, ready, first, live, stopped, off | One tab of it: found in the file, its first rows are being checked, waiting for a person to press Take over, first take-over running (quiet), read live, stopped with a reason, not used |
+| `sheet_row_status` | saved, incomplete, waiting, refused, gone | One row of it: saved, a required cell is still empty, refers to something that is not there yet, refused with a reason, no longer in the sheet (the record stays) |
 | `sheet_column_type` | text, number, money, date, yes_no, list |  |
 
 ## Tables by module
@@ -107,7 +110,7 @@
 - **Hiring:** [`requisitions`](#requisitions), [`requisition_events`](#requisition-events), [`candidates`](#candidates), [`candidate_stages`](#candidate-stages), [`interviews`](#interviews), [`interview_feedback`](#interview-feedback)
 - **People:** [`leave_requests`](#leave-requests), [`hr_requests`](#hr-requests), [`employee_onboarding_items`](#employee-onboarding-items), [`policy_acknowledgements`](#policy-acknowledgements), [`role_profiles`](#role-profiles), [`joiner_setups`](#joiner-setups), [`setup_requests`](#setup-requests), [`sheet_templates`](#sheet-templates), [`sheet_template_columns`](#sheet-template-columns), [`work_sheets`](#work-sheets), [`work_sheet_columns`](#work-sheet-columns), [`work_sheet_rows`](#work-sheet-rows), [`person_setup_steps`](#person-setup-steps), [`handovers`](#handovers)
 - **Collaboration:** [`threads`](#threads), [`thread_messages`](#thread-messages), [`thread_participants`](#thread-participants), [`message_reactions`](#message-reactions), [`notifications`](#notifications), [`notification_preferences`](#notification-preferences), [`person_settings`](#person-settings), [`push_subscriptions`](#push-subscriptions), [`alert_rules`](#alert-rules), [`alerts`](#alerts), [`alert_events`](#alert-events), [`access_requests`](#access-requests)
-- **Platform:** [`attachments`](#attachments), [`integration_connections`](#integration-connections), [`sync_runs`](#sync-runs), [`imports`](#imports), [`settings`](#settings), [`saved_views`](#saved-views), [`audit_log`](#audit-log)
+- **Platform:** [`attachments`](#attachments), [`integration_connections`](#integration-connections), [`sync_runs`](#sync-runs), [`imports`](#imports), [`sheet_files`](#sheet-files), [`sheet_tabs`](#sheet-tabs), [`sheet_rows`](#sheet-rows), [`settings`](#settings), [`saved_views`](#saved-views), [`audit_log`](#audit-log)
 
 ## Organisation
 
@@ -2712,6 +2715,87 @@ CSV imports from the templates in templates/import.
 | `applied_at` | timestamptz |  | System (computed or set automatically) | Applied |
 | `file_sha256` | text |  | System (computed or set automatically) | SHA-256 of the checked file (apply must send the same file) |
 
+### sheet_files
+
+Google Sheets files that are connected live (Q-49, F28). One row per file, whatever number of tabs it has. The panel stays the source of truth.
+
+- **Updated:** When a sheet is connected; then live
+- **Who can see it (RLS):** Founder, Business Head, Portal Admin; the person a tab acts for. Written by the system only.
+
+| Column | Type | Rules | Who fills it | Meaning |
+|---|---|---|---|---|
+| `file_id` | text | required, unique | System (computed or set automatically) | Google's id of the file, from its link |
+| `title` | text |  | System (computed or set automatically) | Its name in Google Drive |
+| `status` | enum sheet_file_status | required, default `'looking'` | System (computed or set automatically) | Lifecycle |
+| `connected_by` | uuid | required, → `people` | System (computed or set automatically) | Who pasted the link |
+| `error` | text |  | System (computed or set automatically) | Why it cannot be read, a short code (never a provider's text) |
+| `fails` | int | required, default `0` | System (computed or set automatically) | Failed reads in a row |
+| `last_ok_at` | timestamptz |  | System (computed or set automatically) | Last good look |
+| `last_change_at` | timestamptz |  | System (computed or set automatically) | Last look that found something new; it is looked at more often for a while after |
+| `next_look_at` | timestamptz | required, default `now()` | System (computed or set automatically) | When it is read again at the latest |
+| `touched_at` | timestamptz |  | System (computed or set automatically) | When Google last said that it changed |
+| `busy_until` | timestamptz |  | System (computed or set automatically) | A run is reading it, until then at the latest |
+| `prepare` | text[] |  | System (computed or set automatically) | Kinds whose tabs are still to be made in it |
+| `shared` | jsonb |  | System (computed or set automatically) | Who can open it in Google: {people: [{email, role}], domain: role, anyone: role}; empty when Google does not say. Nobody signed in reads it |
+| `channel_id` | uuid |  | System (computed or set automatically) | Google's notice channel for it |
+| `channel_until` | timestamptz |  | System (computed or set automatically) | When that channel ends; a new one is made before |
+
+### sheet_tabs
+
+One tab of a connected Google Sheets file: one kind of record, with the columns of its import template (Q-49). It acts for one person and may write no more than that person.
+
+- **Updated:** When a sheet is connected; then live
+- **Who can see it (RLS):** Founder, Business Head, Portal Admin; the person it acts for. Written by the system only.
+- **Unique:** (file_id, gid)
+
+| Column | Type | Rules | Who fills it | Meaning |
+|---|---|---|---|---|
+| `file_id` | uuid | required, → `sheet_files` | System (computed or set automatically) | File |
+| `gid` | bigint | required | System (computed or set automatically) | Google's number of the tab; it stays when the tab is renamed or moved |
+| `title` | text | required | System (computed or set automatically) | Its name |
+| `kind` | text |  | Founder, Business Head, Portal Admin (IT) | What its rows are: a kind of private.sheet_kinds() |
+| `department_id` | uuid | → `departments` | Founder, Business Head, Portal Admin (IT) | Team; used when a new row leaves department_code empty |
+| `person_id` | uuid | → `people` | Founder, Business Head, Portal Admin (IT) | Whose rights it has |
+| `person_role` | enum app_role |  | System (computed or set automatically) | Their role when they pressed Take over; another role stops the tab |
+| `status` | enum sheet_tab_status | required, default `'found'` | System (computed or set automatically) | Lifecycle |
+| `stopped_for` | text |  | System (computed or set automatically) | Why it stopped, in plain words |
+| `header` | text[] |  | System (computed or set automatically) | Its first row as last read |
+| `notes` | jsonb |  | System (computed or set automatically) | What was recognised in the header: {used, unused, missing, problem} |
+| `preview` | jsonb |  | System (computed or set automatically) | The first rows as checked before the take-over: {rows, ok, problems} |
+| `rows_total` | int | required, default `0` | System (computed or set automatically) | Rows with something in them at the last read |
+| `content_hash` | text |  | System (computed or set automatically) | SHA-256 of the last content read; the same content is not looked at again. Nobody signed in reads it |
+| `started_at` | timestamptz |  | System (computed or set automatically) | When Take over was pressed |
+| `tried_at` | timestamptz |  | System (computed or set automatically) | When the waiting and refused rows were last tried |
+| `saved_at` | timestamptz |  | System (computed or set automatically) | Last time a row of it was saved |
+| `laid_out` | boolean | required, default `false` | System (computed or set automatically) | The state and id columns are in the sheet |
+
+### sheet_rows
+
+Each row of a connected tab and the record it stands for (Q-49). A hidden id column in the sheet keeps a row and its record together when rows are sorted or moved.
+
+- **Updated:** Live
+- **Who can see it (RLS):** As the tab, without the cells. Written by the system only.
+- **Unique:** (tab_id, row_key)
+
+| Column | Type | Rules | Who fills it | Meaning |
+|---|---|---|---|---|
+| `tab_id` | uuid | required, → `sheet_tabs` | System (computed or set automatically) | Tab |
+| `row_key` | text | required | System (computed or set automatically) | The id in the hidden column. Nobody signed in reads it |
+| `row_no` | int |  | System (computed or set automatically) | Row number at the last read |
+| `record_id` | uuid |  | System (computed or set automatically) | The record |
+| `status` | enum sheet_row_status | required, default `'incomplete'` | System (computed or set automatically) | Lifecycle |
+| `message` | text |  | System (computed or set automatically) | What is wrong, or what was kept, in plain words; the same as in the sheet |
+| `since` | timestamptz |  | System (computed or set automatically) | When it was first refused or began to wait |
+| `saved_at` | timestamptz |  | System (computed or set automatically) | Last saved |
+| `cells` | jsonb |  | System (computed or set automatically) | The cells as sheet and panel last agreed, by heading. Nobody signed in reads it |
+| `seen` | jsonb |  | System (computed or set automatically) | The cells as last read. Nobody signed in reads it |
+| `seen_hash` | text |  | System (computed or set automatically) | Hash of the row as last read. Nobody signed in reads it |
+| `panel` | jsonb |  | System (computed or set automatically) | The record's values as they last agreed, by column. Nobody signed in reads it |
+| `panel_at` | timestamptz |  | System (computed or set automatically) | Up to when the panel's own changes were compared |
+| `owed` | jsonb |  | System (computed or set automatically) | Cells still to be written into the sheet: {heading: {v: text, panel: changed there}}. Nobody signed in reads it |
+| `gone_at` | timestamptz |  | System (computed or set automatically) | When the row was no longer in the sheet; the record stays (G-02) |
+| `from_start` | boolean | required, default `false` | System (computed or set automatically) | It was in the sheet when it was taken over, was not changed since and is not saved yet: saved quietly when what it waits for arrives |
+
 ### settings
 
 Company settings: thresholds, cut-offs, billing rules, report time.
@@ -2761,3 +2845,4 @@ Every change: who, what, before and after. Append-only.
 | `before` | jsonb |  | System (computed or set automatically) | Before (restricted fields masked) |
 | `after` | jsonb |  | System (computed or set automatically) | After (restricted fields masked) |
 | `ip` | inet |  | System (computed or set automatically) | Address |
+| `source` | text |  | System (computed or set automatically) | Where it was changed when not in the panel: the Google Sheet and its tab (Q-49) |

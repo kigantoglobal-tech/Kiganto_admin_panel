@@ -177,6 +177,8 @@ describe("the running rules (review M-3)", () => {
   );
   /** They tell more people at once, and `owner` names all of them. */
   const ALL_AT_ONCE = ["ad_account_disconnected"];
+  /** Two causes, one person: a sheet that cannot be read, and a tab that stopped (P5 sheets). */
+  const TWO_CAUSES = ["work_sheet_sync_failed"];
 
   it("reads them", () => {
     expect(running.length).toBeGreaterThanOrEqual(42);
@@ -194,7 +196,10 @@ describe("the running rules (review M-3)", () => {
     expect(tellsMore.length).toBeGreaterThanOrEqual(6);
     expect(
       tellsMore.filter(
-        (code) => !RULES[code].also && !ALL_AT_ONCE.includes(code),
+        (code) =>
+          !RULES[code].also &&
+          !ALL_AT_ONCE.includes(code) &&
+          !TWO_CAUSES.includes(code),
       ),
     ).toEqual([]);
     expect(

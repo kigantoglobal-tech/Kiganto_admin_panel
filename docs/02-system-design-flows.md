@@ -39,7 +39,7 @@ This replaces v1 ([Claude Doc, rev 17](https://claude.ai/artifact/S5GdACjnUKQfDk
 | F25 | Bringing existing sheets in (imports) | Portal Admin, HR, Account Managers | 1 |
 | F26 | AI and Tech delivery | AI and Tech teams | 4 |
 | F27 | Adding a person: everything set up from email and role | HR, system | 1 |
-| F28 | Each person's Google Sheet for daily work (**parked**: panel only, see F28) | HR, every person, system | — |
+| F28 | Google Sheets, read live | Founder, Business Head, Portal Admin, the teams, system | 5 |
 
 Each flow below lists: the trigger, the steps, the records written, the alerts, and the KPIs it feeds.
 
@@ -617,22 +617,29 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 - **Alerts:** `joiner_setup_stale`, `setup_request_pending`, `joiner_not_signed_in`, `setup_incomplete`, `joining_documents_due`.
 - **KPIs:** HR-01, HR-02.
 
-### F28. Each person's Google Sheet for daily work (parked)
+### F28. Google Sheets, read live
 
-> **Parked.** Panel only (user decision 2026-12-24): daily work is entered in the panel; no per-person Google Sheets; the P1-T22 design is parked on branch p1-t22. The design below is kept for reference only; nothing in Phase 1 builds it.
+User decision, 28 December 2026 (Q-49). It replaces "panel only" of 24 December and the older design of one sheet for each person (branch p1-t22). Typing in the panel and loading CSV files stay possible.
 
-- **Trigger:** step ⑤ of the New joiner panel (docs/09 §8), or HR adds a sheet later from the person's progress view. HR picks who makes it:
-  - **HR, now:** the sheet is made on Create and the link goes in the welcome email;
-  - **the joiner:** a "Create my Google Sheet" get-started step waits for their first sign-in, and one click makes it;
-  - **none:** they use the panel forms only (default for the Founder, Business Head and Portal Admin).
-- **Columns.** From `sheet_templates` for the role and department: Date, Brand or project, What I did, Hours, Blockers, then the department's own (for example Spend and Results for Performance ads, Posts published for Social media, Client mood for Account Managers). Team Leads add Reviews done and Team blockers. HR can turn optional columns off and add custom ones. The chosen set is saved in `work_sheet_columns`.
-- **Making it.** Edge function `sheets-make` copies a blank sheet into the shared drive folder (`settings.people_sheets_folder`), names it "<name> · Daily work", writes the header row, protects it, adds data validation (dates, numbers, list choices, the person's brands and projects) and a hidden row id column, then shares it: the person edits; their manager and HR view. If HR linked an existing sheet, the missing columns are added at the right end instead.
-- **Reading it.** `sync-sheets` runs every `settings.sheet_sync_minutes` (15). It reads changed rows, gives each new row an id, checks every cell against its column type and `required`, and upserts `work_sheet_rows`. Good rows for a working day fill that day's `daily_updates` and `daily_update_items` through `maps_to` (Q-42). Bad cells are saved in `errors` and show red to the person and to HR.
-- **Changing it.** HR adds or turns off a column in the panel; the next run adds it to the sheet (never removes a column or its data) and sends `sheet_ready` to the person.
-- **Leaving.** On exit (F24) the sheet is set to view-only and kept in the shared drive; `work_sheets.status` becomes `archived`.
-- **Records:** `work_sheets`, `work_sheet_columns`, `work_sheet_rows`, `daily_updates`, `daily_update_items`, `sync_runs`.
-- **Alerts:** `work_sheet_not_made`, `work_sheet_sync_failed`, `work_sheet_rows_invalid`, `daily_update_missing`.
-- **KPIs:** the person's role KPIs that read `daily_updates.dept_fields` (for example spend and results for Performance ads).
+- **What is connected.** Any Google Sheet with the columns of an import template: 41 kinds, and also daily updates and blockers. One file for each kind, or one file with a tab for each. The kinds stand in one place, `spec/spec.py` (`sheet_kinds`), which makes `templates/sheets/`. Columns may stand in any order; columns the panel does not know are left alone.
+- **Connecting** (`/admin/google-sheets`; Founder, Business Head, Portal Admin):
+  1. share the sheet with the panel's address as Editor, and paste its link;
+  2. for each tab choose what its rows are, whose rights it has and, if wanted, the team. The panel says which columns it recognised and checks the first 20 rows. Nothing is saved yet;
+  3. the person whose rights it has presses **Take over**. Only they can: nobody lends themselves the rights of somebody else.
+- **Real time.** Google sends a notice when a file changes; every file is also read every minute, whatever Google sends, and every 12 seconds while somebody is writing in it. With more than about 35 files each waits its turn (Google allows 60 readings a minute).
+- **A row** gets an id in a hidden column before it is saved, so sorting, moving and copying rows never doubles a record. A new row finds a record that is there already by its key (slug, address, number, code), or by the same value in every filled cell.
+- **Only what changed is written.** When the same cell was changed in the sheet and in the panel, the panel's value stays, the sheet shows it, and the row says so. Different cells of one row are both taken. A change in the panel goes back into the sheet.
+- **When a row is linked to a record that was there before,** the panel's values stand and the sheet fills only what the panel has empty.
+- **Deleting a row** in the sheet, or emptying it, changes nothing in the panel (G-02). The page counts such rows as "no longer in the sheet".
+- **The last column, `panel_state`,** says "Saved 28 Dec, 3:42 pm", or what is wrong: *Not complete yet* (a needed cell is empty), *Waiting* (it names something that is not there yet; tried again by itself), *Not saved* (with the reason).
+- **Rights.** Every row is written as the person the tab acts for, with the panel's own rules, history and messages. Whoever can edit the sheet in Google can write what that person may. The audit log names the sheet.
+- **Roles are not given through a live sheet.** Whoever can edit a sheet of people could otherwise make themselves Business Head. A role is changed in the panel (Access mapping); new people with a leading role, HR, Finance or Portal Admin come in only with the take-over, which somebody looks at and presses.
+- **Daily updates** are handed in as the update of the person the row names, when the tab acts for that person or for somebody above them. It is handed in once completed, a blocker (or `true` in `no_blocker`) and next step are filled; until then it is a draft.
+- **The first take-over is quiet.** Only a request that waits for a decision (a hire, somebody who becomes HR) is sent, and the alerts, because they say what is true now. A row that has to wait during the take-over still belongs to it, as long as nobody changes it. After it every change does what it does in the panel, alerts included.
+- **A tab stops, and says why,** when a heading it needs is gone or stands twice, when it asks for a password, bank, card, PAN or Aadhaar number, when its person leaves or gets another role, when it is shared too widely (private kinds; or everybody with the link can write), or with more than 5,000 rows.
+- **Private kinds.** `people_private` acts only for HR and `people_costs` only for the Founder, the Business Head, HR or Finance, and only while the sheet is shared with nobody else. When Google does not say who can open it, it is not connected.
+- **Records:** `sheet_files`, `sheet_tabs`, `sheet_rows`, `sync_runs`, `audit_log.source`.
+- **Alerts:** `work_sheet_sync_failed` (Portal Admin), `work_sheet_rows_invalid` (the person the tab acts for).
 
 ---
 
@@ -654,7 +661,7 @@ All times IST. The jobs run as pg_cron in Postgres, on staging and production on
 | `sync-social` (edge) | nightly, in several runs: Meta 01:47 to 09:27, YouTube and LinkedIn 02:03 to 04:23 | Instagram, Facebook, YouTube, LinkedIn |
 | `sync-seo` (edge) | nightly, in several runs: 01:33 to 04:29 | GSC, GA4 |
 | `sync-calendar` (edge) | every 15 min, plus push notifications | Meetings and conflicts |
-| `sync-sheets` (edge) | — (parked, F28) | Each person's Google Sheet into `work_sheet_rows` and daily updates (F28; not built: panel only) |
+| `sync-sheets` (edge) | every minute, and at once when Google says that a sheet changed (`sheets-webhook`) | Connected Google Sheets into the records, and the panel's changes back (F28) |
 | `sync-finance` (edge) | — (waits for Q-08) | Invoices and payments from Finance Invoice. Until then they are entered or loaded in the panel (F20) |
 | `private.run_client_reports()` and `daily-client-report` (edge) | every 5 min; daily reports from 10:30 (`settings.client_daily_report_time`) | Opens and fixes the daily reports; the edge function is called only when a message waits |
 | `private.monthly_reports_tick()` | 06:11 | Monthly drafts, 1st to 5th; their numbers until the 10th |

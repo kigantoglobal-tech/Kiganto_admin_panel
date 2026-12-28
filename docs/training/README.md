@@ -19,6 +19,8 @@ Short notes for the people who use Kiganto OS. Begin with [Start here](start-her
 | Finance                | [finance.md](finance.md)                               |
 | Portal Admin           | [portal_admin.md](portal_admin.md)                     |
 
+Everyone who fills a shared sheet also reads [Google Sheets](google-sheets.md).
+
 Words in **bold** are the words on the screen, taken from the code on 27 December 2026. When a page of the panel changes, correct the note the same day.
 
 ## Trying it out on staging (P5-T04)

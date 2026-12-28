@@ -47,6 +47,7 @@ export const NAV_COLOURS: Readonly<Record<string, string>> = {
   "alert-rules": "[--c:#f59e0b]",
   "role-profiles": "[--c:#818cf8]",
   integrations: "[--c:#4ade80]",
+  "google-sheets": "[--c:#0f9d58]",
   "sync-runs": "[--c:#5eead4]",
   imports: "[--c:#60a5fa]",
 };

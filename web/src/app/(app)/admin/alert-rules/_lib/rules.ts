@@ -396,13 +396,14 @@ export const RULES: Readonly<Record<string, RuleWords>> = {
   work_sheet_sync_failed: {
     area: "Google Sheets",
     watches:
-      "A person's Google Sheet could not be read several times in a row.",
+      "A connected Google Sheet could not be read several times in a row, or one of its tabs stopped.",
     owner: "The Portal Admin",
   },
   work_sheet_rows_invalid: {
     area: "Google Sheets",
-    watches: "Rows of a Google Sheet have empty or wrong cells.",
-    owner: "The person",
+    watches:
+      "Rows of a connected Google Sheet wait or are refused for more than 15 minutes.",
+    owner: "The person the sheet acts for",
   },
   capacity_overload: {
     area: "People",

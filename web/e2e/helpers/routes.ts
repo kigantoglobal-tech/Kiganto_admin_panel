@@ -63,6 +63,7 @@ export const VISITS: Readonly<Record<string, readonly Visit[]>> = {
 
   "/admin/alert-rules": [{ as: "business_head" }],
   "/admin/audit": [{ as: "founder" }],
+  "/admin/google-sheets": [{ as: "portal_admin" }],
   "/admin/imports": [{ as: "portal_admin" }],
   "/admin/integrations": [{ as: "portal_admin" }],
   "/admin/people-roles": [

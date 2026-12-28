@@ -816,6 +816,37 @@
    ],
    "note": ""
   },
+  "sheet_file_status": {
+   "values": [
+    "looking",
+    "connected",
+    "failed",
+    "off"
+   ],
+   "note": "A connected Google Sheets file (Q-49): being looked at, read live, cannot be opened, taken off"
+  },
+  "sheet_tab_status": {
+   "values": [
+    "found",
+    "checking",
+    "ready",
+    "first",
+    "live",
+    "stopped",
+    "off"
+   ],
+   "note": "One tab of it: found in the file, its first rows are being checked, waiting for a person to press Take over, first take-over running (quiet), read live, stopped with a reason, not used"
+  },
+  "sheet_row_status": {
+   "values": [
+    "saved",
+    "incomplete",
+    "waiting",
+    "refused",
+    "gone"
+   ],
+   "note": "One row of it: saved, a required cell is still empty, refers to something that is not there yet, refused with a reason, no longer in the sheet (the record stays)"
+  },
   "sheet_column_type": {
    "values": [
     "text",
@@ -30659,6 +30690,1009 @@
    "keys": []
   },
   {
+   "name": "sheet_files",
+   "module": "Platform",
+   "purpose": "Google Sheets files that are connected live (Q-49, F28). One row per file, whatever number of tabs it has. The panel stays the source of truth.",
+   "nk": null,
+   "when": "When a sheet is connected; then live",
+   "rls": "Founder, Business Head, Portal Admin; the person a tab acts for. Written by the system only.",
+   "bare": false,
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "pk"
+     ],
+     "fk": null,
+     "default": "gen_random_uuid()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Primary key",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "file_id",
+     "type": "text",
+     "sql": "text",
+     "flags": [
+      "req",
+      "uniq"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Google's id of the file, from its link",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "title",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Its name in Google Drive",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "status",
+     "type": "enum:sheet_file_status",
+     "sql": "sheet_file_status",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "'looking'",
+     "by": [
+      "sys"
+     ],
+     "desc": "Lifecycle",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "connected_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who pasted the link",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "error",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Why it cannot be read, a short code (never a provider's text)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "fails",
+     "type": "int",
+     "sql": "int",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "0",
+     "by": [
+      "sys"
+     ],
+     "desc": "Failed reads in a row",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "last_ok_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Last good look",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "last_change_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Last look that found something new; it is looked at more often for a while after",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "next_look_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "When it is read again at the latest",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "touched_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When Google last said that it changed",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "busy_until",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "A run is reading it, until then at the latest",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "prepare",
+     "type": "text[]",
+     "sql": "text[]",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Kinds whose tabs are still to be made in it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "shared",
+     "type": "jsonb",
+     "sql": "jsonb",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who can open it in Google: {people: [{email, role}], domain: role, anyone: role}; empty when Google does not say. Nobody signed in reads it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "channel_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Google's notice channel for it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "channel_until",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When that channel ends; a new one is made before",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Created",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Creator",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last change",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last changed by",
+     "imp": false,
+     "pii": false
+    }
+   ],
+   "keys": []
+  },
+  {
+   "name": "sheet_tabs",
+   "module": "Platform",
+   "purpose": "One tab of a connected Google Sheets file: one kind of record, with the columns of its import template (Q-49). It acts for one person and may write no more than that person.",
+   "nk": null,
+   "when": "When a sheet is connected; then live",
+   "rls": "Founder, Business Head, Portal Admin; the person it acts for. Written by the system only.",
+   "bare": false,
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "pk"
+     ],
+     "fk": null,
+     "default": "gen_random_uuid()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Primary key",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "file_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "sheet_files",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "File",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "gid",
+     "type": "bigint",
+     "sql": "bigint",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Google's number of the tab; it stays when the tab is renamed or moved",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "title",
+     "type": "text",
+     "sql": "text",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Its name",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "kind",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "founder",
+      "bh",
+      "admin"
+     ],
+     "desc": "What its rows are: a kind of private.sheet_kinds()",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "department_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "departments",
+     "default": null,
+     "by": [
+      "founder",
+      "bh",
+      "admin"
+     ],
+     "desc": "Team; used when a new row leaves department_code empty",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "person_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "founder",
+      "bh",
+      "admin"
+     ],
+     "desc": "Whose rights it has",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "person_role",
+     "type": "enum:app_role",
+     "sql": "app_role",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Their role when they pressed Take over; another role stops the tab",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "status",
+     "type": "enum:sheet_tab_status",
+     "sql": "sheet_tab_status",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "'found'",
+     "by": [
+      "sys"
+     ],
+     "desc": "Lifecycle",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "stopped_for",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Why it stopped, in plain words",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "header",
+     "type": "text[]",
+     "sql": "text[]",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Its first row as last read",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "notes",
+     "type": "jsonb",
+     "sql": "jsonb",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "What was recognised in the header: {used, unused, missing, problem}",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "preview",
+     "type": "jsonb",
+     "sql": "jsonb",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The first rows as checked before the take-over: {rows, ok, problems}",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "rows_total",
+     "type": "int",
+     "sql": "int",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "0",
+     "by": [
+      "sys"
+     ],
+     "desc": "Rows with something in them at the last read",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "content_hash",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "SHA-256 of the last content read; the same content is not looked at again. Nobody signed in reads it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "started_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When Take over was pressed",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "tried_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When the waiting and refused rows were last tried",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "saved_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Last time a row of it was saved",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "laid_out",
+     "type": "boolean",
+     "sql": "boolean",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "false",
+     "by": [
+      "sys"
+     ],
+     "desc": "The state and id columns are in the sheet",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Created",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Creator",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last change",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last changed by",
+     "imp": false,
+     "pii": false
+    }
+   ],
+   "keys": [
+    {
+     "kind": "unique",
+     "columns": [
+      "file_id",
+      "gid"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "sheet_rows",
+   "module": "Platform",
+   "purpose": "Each row of a connected tab and the record it stands for (Q-49). A hidden id column in the sheet keeps a row and its record together when rows are sorted or moved.",
+   "nk": null,
+   "when": "Live",
+   "rls": "As the tab, without the cells. Written by the system only.",
+   "bare": false,
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "pk"
+     ],
+     "fk": null,
+     "default": "gen_random_uuid()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Primary key",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "tab_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "sheet_tabs",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Tab",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "row_key",
+     "type": "text",
+     "sql": "text",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The id in the hidden column. Nobody signed in reads it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "row_no",
+     "type": "int",
+     "sql": "int",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Row number at the last read",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "record_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The record",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "status",
+     "type": "enum:sheet_row_status",
+     "sql": "sheet_row_status",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "'incomplete'",
+     "by": [
+      "sys"
+     ],
+     "desc": "Lifecycle",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "message",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "What is wrong, or what was kept, in plain words; the same as in the sheet",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "since",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When it was first refused or began to wait",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "saved_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Last saved",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "cells",
+     "type": "jsonb",
+     "sql": "jsonb",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The cells as sheet and panel last agreed, by heading. Nobody signed in reads it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "seen",
+     "type": "jsonb",
+     "sql": "jsonb",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The cells as last read. Nobody signed in reads it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "seen_hash",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Hash of the row as last read. Nobody signed in reads it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "panel",
+     "type": "jsonb",
+     "sql": "jsonb",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The record's values as they last agreed, by column. Nobody signed in reads it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "panel_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Up to when the panel's own changes were compared",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "owed",
+     "type": "jsonb",
+     "sql": "jsonb",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Cells still to be written into the sheet: {heading: {v: text, panel: changed there}}. Nobody signed in reads it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "gone_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When the row was no longer in the sheet; the record stays (G-02)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "from_start",
+     "type": "boolean",
+     "sql": "boolean",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "false",
+     "by": [
+      "sys"
+     ],
+     "desc": "It was in the sheet when it was taken over, was not changed since and is not saved yet: saved quietly when what it waits for arrives",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Created",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Creator",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last change",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last changed by",
+     "imp": false,
+     "pii": false
+    }
+   ],
+   "keys": [
+    {
+     "kind": "unique",
+     "columns": [
+      "tab_id",
+      "row_key"
+     ]
+    }
+   ]
+  },
+  {
    "name": "settings",
    "module": "Platform",
    "purpose": "Company settings: thresholds, cut-offs, billing rules, report time.",
@@ -31059,6 +32093,20 @@
       "sys"
      ],
      "desc": "Address",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "source",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Where it was changed when not in the panel: the Google Sheet and its tab (Q-49)",
      "imp": false,
      "pii": false
     }

@@ -94,12 +94,12 @@ select is((select string_agg(code || ' ' || bucket, ', ' order by code) from ale
           'proposal_followup_due daily, qc_skipped 15m, remark_overdue 15m, renewal_due daily, roas_below_floor daily, '
           'setup_incomplete daily, setup_request_pending hourly, sow_approval_waiting daily, sow_not_signed daily, '
           'studio_item_late daily, task_blocked 15m, task_overdue 15m, task_review_waiting 15m, tracking_check_due daily, '
-          'weekly_summary_missing 15m',
+          'weekly_summary_missing 15m, work_sheet_rows_invalid 15m, work_sheet_sync_failed 15m',
           'the engine runs every built rule (one more per task that adds one), each in its schedule');
 select is((select count(*)::int from alerts.rules() r
            where to_regprocedure('alerts.rule_' || r.code || '(timestamptz)') is not null
              and (select p.prorettype = 'alerts.hit'::regtype and p.proretset
-                  from pg_proc p where p.oid = to_regprocedure('alerts.rule_' || r.code || '(timestamptz)'))), 44,
+                  from pg_proc p where p.oid = to_regprocedure('alerts.rule_' || r.code || '(timestamptz)'))), 46,
           'every registered rule is alerts.rule_<code>(timestamptz) returning setof alerts.hit');
 select is((select count(*)::int from alerts.rules() r where not exists (select 1 from public.alert_rules a where a.code = r.code)), 0,
           'every registered rule is a seeded alert rule');

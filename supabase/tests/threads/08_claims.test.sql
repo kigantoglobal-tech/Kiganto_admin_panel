@@ -70,9 +70,9 @@ select results_eq(
             (select count(*)::int from regexp_matches(p.prosrc, 'set_config\(', 'g')),
             (select count(*)::int from regexp_matches(p.prosrc, 'set_config\([^;]*, true\)', 'g'))
      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-     where n.nspname in ('public', 'private', 'threads') and p.prosrc ~ 'set_config\(''request\.jwt' $$,
-  $$ values ('threads.person_sees', 6, 6) $$,
-  'only threads.person_sees switches claims, and every set_config there is transaction-local (true)');
+     where n.nspname in ('public', 'private', 'threads') and p.prosrc ~ 'set_config\(''request\.jwt' order by 1 $$,
+  $$ values ('public.sheet_outbox', 6, 6), ('public.sheet_rows_take', 29, 29), ('threads.person_sees', 6, 6) $$,
+  'only threads.person_sees and the two of P5 sheets, which act for the person a sheet was started by, switch claims, and every set_config there is transaction-local (true)');
 
 -- ---- person_sees puts the caller's claims back -------------------------------------------------------
 do $$ begin

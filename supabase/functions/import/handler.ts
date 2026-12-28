@@ -368,6 +368,7 @@ export function readFile(sheet: string, csv: string): FileRead {
     const name = columnName(h);
     return template.columns.includes(name) ? name : cleanCell(h);
   });
+  dropPanelColumns(headers, rows);
   dropEmptyColumns(headers, rows);
   const problems: Problem[] = [];
   const seen = new Set<string>();
@@ -423,6 +424,15 @@ function columnName(name: string): string {
 /** A value without what nobody sees: spaces around it, no-break and zero-width spaces; and accents written one way. */
 function cleanCell(value: string): string {
   return value.normalize("NFC").replace(/[\u200B\u2060\uFEFF]/g, "").replace(/[\u00A0\u2007\u202F]/g, " ").trim();
+}
+
+/** A connected Google Sheet saved as a file has two columns of ours at its end (P5 sheets): they say nothing here. */
+function dropPanelColumns(headers: string[], rows: CsvRow[]): void {
+  for (let i = headers.length - 1; i >= 0; i--) {
+    if (!["panel_state", "panel_id"].includes(columnName(headers[i]))) continue;
+    headers.splice(i, 1);
+    for (const r of rows) r.values.splice(i, 1);
+  }
 }
 
 /** Takes out the columns without a name and without a value, and the empty ends of the rows (spreadsheets add both). */

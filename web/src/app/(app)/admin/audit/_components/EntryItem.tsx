@@ -46,10 +46,15 @@ export function EntryItem({
 
   const act = actionText(entry);
   const rest = folded.length + hidden.length + also.length > 0;
-  const address =
+  // A row of a connected Google Sheet is written in somebody's name: the log says that it came from there.
+  const from = [
+    entry.source ? `in the ${entry.source}` : null,
     typeof entry.ip === "string"
       ? `from the address ${entry.ip.replace(/\/(32|128)$/, "")}`
-      : null;
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <tr data-entry={entry.id}>
@@ -75,10 +80,10 @@ export function EntryItem({
             </ul>
           ) : null}
           {shown.length > 0 ? <Fields fields={shown} /> : null}
-          {address || link ? (
+          {from || link ? (
             <p className="text-muted-foreground text-[13px]">
-              {address}
-              {address && link ? " · " : null}
+              {from}
+              {from && link ? " · " : null}
               {link ? (
                 <Link
                   href={link.href}

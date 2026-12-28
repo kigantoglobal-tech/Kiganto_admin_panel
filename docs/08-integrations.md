@@ -29,7 +29,7 @@
 | Email (Brevo; also Gmail API or Resend) | API key | with Brevo: emails that came back, by webhook | emails | on event | `notifications`, `client_report_deliveries` | 1 |
 | Web Push | VAPID keys | — | push messages | on event | `push_subscriptions` | 1 |
 | Google Drive | links only (phase 1); optional Picker later | — | — | — | `brand_links`, `*_url` columns | 1 |
-| Google Sheets and Drive (people sheets), **parked: panel only (F28)** | Service account, a member of the shared drive "People sheets" (no domain-wide delegation needed) | changed rows of each person's sheet | make the sheet, header row, protection, validation, sharing; add columns | 15 min; on Create | `work_sheets`, `work_sheet_columns`, `work_sheet_rows` | 1 |
+| Google Sheets and Drive (F28) | Service account; each sheet is shared with its address (no domain-wide delegation) | the rows of connected sheets, who can open them | state column, row ids, the panel's changes, new tabs on request | notice + every minute | `sheet_files`, `sheet_tabs`, `sheet_rows` | 5 |
 | Meta Ad Library, Google Ads Transparency Center | see note | see note | — | weekly | `competitor_snapshots` | 3 |
 
 ## Notes per provider
@@ -160,17 +160,25 @@
   3. Supabase, **Edge Functions**, **Secrets**: `GOOGLE_CALENDAR_SA_EMAIL` (the key file's `client_email`), `GOOGLE_CALENDAR_SA_KEY` (its `private_key`) and `LIVE_CALLS` = `1`. `LIVE_CALLS` also turns on email and push where their own secrets are set. Then delete the key file.
   4. `CRON_SECRET` and the Vault secrets `kiganto_functions_url` and `kiganto_cron_secret` as in docs/11 steps 6 and 7. The page shows "connected" after the first good run.
 
-### Google Sheets: one sheet per person (F28, parked)
+### Google Sheets (F28, Q-49)
 
-> **Parked.** Panel only (user decision 2026-12-24): daily work is entered in the panel; no per-person Google Sheets; the P1-T22 design is parked on branch p1-t22. The design below is kept for reference only.
+- **Access:** one Google Cloud service account. Its key file, whole, is the Vault secret `integ_google_sheets`; the connection is **Google Sheets** under Admin, Integrations. Scopes: `spreadsheets` and `drive.metadata.readonly`. It reaches only the sheets that are shared with its address. Set-up: docs/12 part 11.
+- **How a change arrives.** Three ways were compared in Google's documentation:
 
-- **Where:** a shared drive owned by the company, folder `settings.people_sheets_folder` (Q-42). Sheets in a shared drive stay with the company when someone leaves.
-- **Access:** one Google Cloud service account, added to that shared drive as Content manager. It needs the Sheets API and Drive API scopes `spreadsheets` and `drive.file`. Its key is in Vault and is never in `web/`.
-- **Make:** `files.copy` of a blank template into the folder, then `spreadsheets.batchUpdate` to write the header, add a protected range on row 1 (editors: the service account only), data validation per column, and a hidden column `_row_id`. Then `permissions.create`: writer for the person, reader for their manager and HR. Notification emails from Drive are turned off; our own welcome email carries the link.
-- **Read:** `spreadsheets.values.get` on the used range every 15 minutes, compared against `work_sheet_rows` by `_row_id`. New rows get an id written back in one `values.batchUpdate`. Quota: about 2 read calls per sheet per run; 200 people is well inside the default 300 reads per minute per project.
-- **Never:** the system never deletes a row, a column or a sheet. A header row that was changed by hand is put back at the next run and logged.
-- **Failures:** a sheet that cannot be opened (moved out of the drive, unshared) sets `work_sheets.status = 'sync_error'` and, after 3 runs, fires `work_sheet_sync_failed` to Portal Admin.
-- **Tests:** recorded fixtures for make, read and write-back; `LIVE_CALLS=1` only in staging.
+  | Way | For | Against |
+  | --- | --- | --- |
+  | `files.watch` (a notice from Google Drive) | nothing to set up in a sheet | a channel lasts a day at most and must be made again; Google promises no time and no delivery |
+  | an Apps Script trigger in each sheet | quick | somebody has to paste and allow a script in every sheet, and it runs under their account |
+  | reading the sheet again and again | always works, nothing to set up | up to a minute late; 60 readings a minute |
+
+  Used: the notice, with reading every minute under it. The panel is right without the notice; the notice makes it quicker. Google's push guide names no domain to verify; whether Google takes an address at `supabase.co` shows only with the real account. If it does not, the log says "no notice" and the sheets are read every minute.
+- **`sheets-webhook`** takes the notice. It reads no data from it. Google gives back the token of the channel, which the database works out again from `kiganto_cron_secret`; it is stored nowhere. A wrong one gets the same answer and does nothing.
+- **`sync-sheets`** runs up to 45 seconds. One reading for a whole file (`values:batchGetByDataFilter`, tabs by their number, so a renamed tab stays the same), dates as numbers of days, never as they are shown. The same content as last time: nothing more. Else only the rows that changed go to `sheet_rows_take`, at most 200 at a time.
+- **Writing:** `spreadsheets.batchUpdate` with typed cells, so a text that begins with `=` is never a formula. Just before writing, the id column is read again, because somebody may have sorted the sheet. Requests that delete are refused in our own code.
+- **Limits:** 60 readings and 60 writings a minute for one service account; a "slow down" ends the run and all wait a minute. 5,000 rows for a tab.
+- **Never:** a service account has no space of its own in Google Drive, so the panel does not make files. "Make tabs for me" adds tabs to a sheet of yours.
+- **Failures:** a short code on the file, longer pauses (1 to 15 minutes), after 3 in a row the alert `work_sheet_sync_failed`. `sync_runs` has a line when rows were read, when something failed, and at least every hour.
+- **Tests:** a made-up Google (`sync-sheets/fixtures.ts`) after the public reference; nothing was recorded, because no account is connected yet (G-12).
 
 ### Kiganto CRM and Finance Invoice
 

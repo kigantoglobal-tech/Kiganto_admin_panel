@@ -57,6 +57,7 @@ const ROUTES = new Set([
   "/admin/alert-rules",
   "/admin/role-profiles",
   "/admin/integrations",
+  "/admin/google-sheets",
   "/admin/imports",
   "/admin/sync-runs",
   "/admin/audit",
@@ -65,7 +66,16 @@ const ROUTES = new Set([
 ]);
 
 /** Words allowed to keep capitals inside a sentence-case label. */
-const PROPER_WORDS = new Set(["SEO", "Agency", "Studio", "AI", "Tech", "Ads"]);
+const PROPER_WORDS = new Set([
+  "SEO",
+  "Agency",
+  "Studio",
+  "AI",
+  "Tech",
+  "Ads",
+  "Google",
+  "Sheets",
+]);
 
 /**
  * Icon names declared in the installed lucide-react typings, and those marked
@@ -326,6 +336,7 @@ describe("navForRole", () => {
       "/admin/alert-rules",
       "/admin/role-profiles",
       "/admin/integrations",
+      "/admin/google-sheets",
       "/admin/sync-runs",
       "/admin/imports",
     ]);
@@ -415,7 +426,7 @@ const WORK = "/tasks /handoffs /blockers /projects /updates";
 const AGENCY = "/agency/content /agency/ads /agency/seo /agency/influencers";
 const MINE = "/access-requests /settings/delegation";
 const ADMIN =
-  "/admin/settings /admin/alert-rules /admin/role-profiles /admin/people-roles /admin/integrations /admin/sync-runs /admin/imports /admin/audit";
+  "/admin/settings /admin/alert-rules /admin/role-profiles /admin/people-roles /admin/integrations /admin/google-sheets /admin/sync-runs /admin/imports /admin/audit";
 const TOP_MENU = `/ /inbox /brands /sales /billing /reports ${WORK} /updates/weekly /calendar ${AGENCY} /studio /ai /tech /kpis /people /hiring /handover /decisions ${MINE} ${ADMIN}`;
 const BEFORE: Readonly<Record<AppRole, string>> = {
   founder: TOP_MENU,
@@ -456,7 +467,7 @@ describe("the menu of the prototype (user decision, 28 Dec 2026)", () => {
       "Kiganto Agency: Social media, Performance ads, > Meta Ads, > Google Ads, SEO, Influencers",
       ...BRANCH_LINES,
       "Management: Reviews and decisions, Departments, People, Performance, Hiring, Weekly summaries, + Handover, + Access requests, + Delegation",
-      "Admin: Roles and visibility, Access mapping, Audit log, Settings, Alert rules, Role profiles, Integrations, Sync runs, Imports",
+      "Admin: Roles and visibility, Access mapping, Audit log, Settings, Alert rules, Role profiles, Integrations, Google Sheets, Sync runs, Imports",
     ]);
   });
 

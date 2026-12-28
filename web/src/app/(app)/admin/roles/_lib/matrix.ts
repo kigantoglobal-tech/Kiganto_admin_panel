@@ -69,6 +69,10 @@ export const WORDS: Readonly<Record<string, string>> = {
   "import people, people costs, holidays":
     "Loads people, their costs, holidays",
   "import billing, people costs": "Loads bills and people's costs",
+  "connect, choose, stop; start their own":
+    "Connects sheets and stops them, starts those that act for them",
+  "start and stop a tab that acts for them":
+    "Starts and stops a sheet that acts for them",
 };
 
 export interface Row {
@@ -239,6 +243,27 @@ export const MATRIX: readonly Row[] = [
       _,
       "import billing, people costs",
       "RW",
+    ],
+  },
+  {
+    module: "Google Sheets, live",
+    name: "Google Sheets that are read live",
+    note: "Whoever can edit the sheet in Google writes with the rights of the person it acts for, and no more. Only that person can start it. Private details and staff costs only from a sheet shared with nobody else.",
+    cells: [
+      "connect, choose, stop; start their own",
+      "connect, choose, stop; start their own",
+      "start and stop a tab that acts for them",
+      "start and stop a tab that acts for them",
+      "start and stop a tab that acts for them",
+      "start and stop a tab that acts for them",
+      "start and stop a tab that acts for them",
+      "start and stop a tab that acts for them",
+      "start and stop a tab that acts for them",
+      "start and stop a tab that acts for them",
+      "start and stop a tab that acts for them",
+      "start and stop a tab that acts for them",
+      "start and stop a tab that acts for them",
+      "connect, choose, stop; start their own",
     ],
   },
   {

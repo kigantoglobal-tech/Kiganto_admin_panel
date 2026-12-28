@@ -750,8 +750,14 @@ select ok(
    from pg_proc p where p.oid = 'audit.ignored_columns()'::regprocedure)
   and (select array_agg(z.c order by z.c) from (select table_name || '.' || column_name c from audit.ignored_columns()) z)
       = array['alerts.last_seen_at', 'client_reports.data', 'client_reports.data_at', 'client_reports.summary', 'client_reports.updated_at',
-              'client_reports.updated_by', 'thread_participants.last_read_at']::text[],
-  'audit.ignored_columns(): immutable, invoker, search_path set, owner only; alerts.last_seen_at, thread_participants.last_read_at and a draft client report (P3-T09)');
+              'client_reports.updated_by',
+              'sheet_files.busy_until', 'sheet_files.channel_id', 'sheet_files.channel_until', 'sheet_files.error', 'sheet_files.fails',
+              'sheet_files.last_change_at', 'sheet_files.last_ok_at', 'sheet_files.next_look_at', 'sheet_files.prepare', 'sheet_files.shared',
+              'sheet_files.title', 'sheet_files.touched_at', 'sheet_files.updated_at', 'sheet_tabs.content_hash', 'sheet_tabs.header',
+              'sheet_tabs.laid_out', 'sheet_tabs.notes', 'sheet_tabs.preview', 'sheet_tabs.rows_total', 'sheet_tabs.saved_at',
+              'sheet_tabs.title', 'sheet_tabs.tried_at', 'sheet_tabs.updated_at',
+              'thread_participants.last_read_at']::text[],
+  'audit.ignored_columns(): immutable, invoker, search_path set, owner only; alerts.last_seen_at, thread_participants.last_read_at a draft client report (P3-T09) and the looks at a Google Sheet (P5 sheets)');
 create temp table t90_tp on commit drop as
 select th.id thread_id from public.threads th where th.record_type = 'task' order by th.id limit 1;
 insert into public.thread_participants (thread_id, person_id, role)

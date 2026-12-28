@@ -1,0 +1,337 @@
+"use client";
+
+import { useId, useState } from "react";
+import { Chip } from "@/components/data/Chip";
+import { Button } from "@/components/ui/button";
+import { formatDateTime } from "@/lib/format";
+import {
+  type Choice,
+  type Kind,
+  kindName,
+  type OpenRow,
+  type SheetTab,
+  tabState,
+} from "../_lib/sheets";
+import { setTab, startTab, stopTab } from "../actions";
+import { useSheetAction } from "./useSheetAction";
+
+const field = "bg-background h-9 w-full min-w-0 rounded-lg border px-2";
+const LISTED = 20;
+
+/** One tab: what it holds, whose rights it has, and which rows are not saved. */
+export function TabCard({
+  tab,
+  rows,
+  kinds,
+  people,
+  departments,
+  meId,
+  manages,
+}: {
+  tab: SheetTab;
+  rows: OpenRow[];
+  kinds: Kind[];
+  people: Choice[];
+  departments: Choice[];
+  meId: string;
+  manages: boolean;
+}) {
+  const ids = { kind: useId(), person: useId(), team: useId() };
+  const { busy, run, message } = useSheetAction();
+  const [open, setOpen] = useState(false);
+  const [kind, setKind] = useState(tab.kind ?? "");
+  const [person, setPerson] = useState(tab.person_id ?? meId);
+  const [team, setTeam] = useState(tab.department_id ?? "");
+  const state = tabState(tab);
+  const running = tab.status === "live" || tab.status === "first";
+  const mine = tab.person_id === meId;
+  const owner =
+    people.find((p) => p.id === tab.person_id)?.name ??
+    (mine ? "you" : "somebody you do not see");
+  const problems = rows.filter(
+    (r) => r.status === "waiting" || r.status === "refused",
+  );
+  const gone = rows.filter((r) => r.status === "gone").length;
+  const chosen = kinds.find((k) => k.kind === kind);
+  return (
+    <li className="flex flex-col gap-3 rounded-lg border p-3 text-sm">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <h3 className="min-w-0 font-semibold break-words">
+          {tab.title}
+          {tab.kind && running ? (
+            <span className="text-muted-foreground font-normal">
+              {" "}
+              · {kindName(tab.kind)}
+            </span>
+          ) : null}
+        </h3>
+        <Chip tone={state.tone}>{state.label}</Chip>
+      </div>
+      {tab.stopped_for ? (
+        <p className="text-status-critical">{tab.stopped_for}</p>
+      ) : null}
+      {tab.status === "found" && tab.notes?.problem ? (
+        <p className="text-status-attention">{tab.notes.problem}</p>
+      ) : null}
+      {running ? (
+        <p>
+          {tab.rows_total} {tab.rows_total === 1 ? "row" : "rows"}, acting for{" "}
+          {owner}.{" "}
+          {tab.saved_at
+            ? `Last saved ${formatDateTime(tab.saved_at)}.`
+            : "Nothing was saved yet."}
+          {gone > 0
+            ? ` ${gone} ${gone === 1 ? "row is" : "rows are"} no longer in the sheet; the records stay in the panel.`
+            : ""}
+        </p>
+      ) : null}
+
+      {tab.status === "ready" ? (
+        <div className="flex flex-col gap-2">
+          <Recognised tab={tab} />
+          {tab.preview ? (
+            <>
+              <p>
+                {tab.preview.rows === 0
+                  ? "The tab has no rows yet. What is typed later is taken at once."
+                  : `The first ${tab.preview.checked} of ${tab.preview.rows} rows were checked: ${tab.preview.ok} can be saved.`}
+              </p>
+              <Problems
+                rows={tab.preview.problems.map((p) => ({
+                  row_no: p.row,
+                  message: p.text,
+                }))}
+              />
+            </>
+          ) : null}
+          {mine ? (
+            <div className="bg-muted flex flex-col gap-2 rounded-lg p-3">
+              <p>
+                <strong>This tab acts for you.</strong> Everybody who can edit
+                the sheet in Google can then write in the panel what you may
+                write, in your name. Look at who it is shared with before you
+                start. The first take-over sends no messages; after it, every
+                change does what it does in the panel, alerts included.
+              </p>
+              <div>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() =>
+                    run(
+                      () => startTab(tab.id),
+                      "The rows are being taken over.",
+                    )
+                  }
+                >
+                  Take over
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <p>
+              It acts for {owner}, so only they can start it. Ask them to open
+              Admin, Google Sheets and press Take over.
+            </p>
+          )}
+        </div>
+      ) : null}
+
+      {running && problems.length > 0 ? (
+        <div className="flex flex-col gap-2">
+          <p className="text-status-attention font-medium">
+            {problems.length} {problems.length === 1 ? "row is" : "rows are"}{" "}
+            not saved
+          </p>
+          <Problems rows={problems} />
+        </div>
+      ) : null}
+
+      <div className="flex flex-wrap gap-2">
+        {manages && !running ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+          >
+            {tab.status === "found" || tab.status === "off"
+              ? "Use this tab"
+              : "Choose again"}
+          </Button>
+        ) : null}
+        {(running || tab.status === "ready") && (manages || mine) ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            onClick={() =>
+              run(
+                () => stopTab(tab.id),
+                "Stopped. What was saved stays in the panel.",
+              )
+            }
+          >
+            Stop
+          </Button>
+        ) : null}
+      </div>
+      {open && manages && !running ? (
+        <form
+          noValidate
+          aria-label={`Use the tab ${tab.title}`}
+          className="grid gap-3 rounded-lg border p-3 sm:grid-cols-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            run(
+              () => setTab({ tab: tab.id, kind, person, department: team }),
+              "The first rows are being checked. Nothing is taken over yet.",
+              () => setOpen(false),
+            );
+          }}
+        >
+          <div className="flex min-w-0 flex-col gap-1">
+            <label htmlFor={ids.kind} className="font-medium">
+              What the rows are
+            </label>
+            <select
+              id={ids.kind}
+              value={kind}
+              onChange={(event) => setKind(event.target.value)}
+              className={field}
+            >
+              <option value="">Choose</option>
+              {kinds.map((k) => (
+                <option key={k.kind} value={k.kind}>
+                  {kindName(k.kind)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex min-w-0 flex-col gap-1">
+            <label htmlFor={ids.person} className="font-medium">
+              Whose rights it has
+            </label>
+            <select
+              id={ids.person}
+              value={person}
+              onChange={(event) => setPerson(event.target.value)}
+              className={field}
+            >
+              {people.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex min-w-0 flex-col gap-1">
+            <label htmlFor={ids.team} className="font-medium">
+              Team (optional)
+            </label>
+            <select
+              id={ids.team}
+              value={team}
+              onChange={(event) => setTeam(event.target.value)}
+              className={field}
+            >
+              <option value="">No team</option>
+              {departments.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="text-muted-foreground flex flex-col gap-1 sm:col-span-3">
+            <p>
+              Everybody who can edit the sheet in Google can write what this
+              person may write in the panel, and no more. The person starts it
+              themselves.
+            </p>
+            {kind === "daily_updates" ? (
+              <p>
+                Each row is handed in as the daily update of the person it
+                names. That works for the chosen person and for those they stand
+                above.
+              </p>
+            ) : null}
+            {chosen && chosen.private_to.length > 0 ? (
+              <p>
+                Private data: the sheet may be shared only with those who read
+                it in the panel. Otherwise it is not connected.
+              </p>
+            ) : null}
+            {chosen ? (
+              <p className="break-words">
+                Headings: {chosen.columns.join(", ")}
+                {chosen.extras.length > 0
+                  ? `. You may add: ${chosen.extras.join(", ")}`
+                  : ""}
+                .
+              </p>
+            ) : null}
+          </div>
+          <div className="sm:col-span-3">
+            <Button type="submit" size="sm" disabled={busy}>
+              Check the first rows
+            </Button>
+          </div>
+        </form>
+      ) : null}
+      {message}
+    </li>
+  );
+}
+
+function Recognised({ tab }: { tab: SheetTab }) {
+  if (!tab.notes) return null;
+  const { used, unused, missing } = tab.notes;
+  return (
+    <dl className="grid gap-1 break-words">
+      <div>
+        <dt className="inline font-medium">Columns taken: </dt>
+        <dd className="inline">{used.join(", ") || "none"}</dd>
+      </div>
+      {unused.length > 0 ? (
+        <div>
+          <dt className="inline font-medium">Left alone: </dt>
+          <dd className="inline">{unused.join(", ")}</dd>
+        </div>
+      ) : null}
+      {missing.length > 0 ? (
+        <div>
+          <dt className="inline font-medium">Not in the sheet: </dt>
+          <dd className="inline">{missing.join(", ")}</dd>
+        </div>
+      ) : null}
+    </dl>
+  );
+}
+
+function Problems({
+  rows,
+}: {
+  rows: { row_no: number | null; message: string | null }[];
+}) {
+  if (rows.length === 0) return null;
+  return (
+    <ul className="flex flex-col gap-1 break-words">
+      {rows.slice(0, LISTED).map((r, i) => (
+        <li key={`${r.row_no}-${i}`}>
+          <span className="font-medium">Row {r.row_no ?? "?"}:</span>{" "}
+          {r.message ?? "not saved"}
+        </li>
+      ))}
+      {rows.length > LISTED ? (
+        <li className="text-muted-foreground">
+          And {rows.length - LISTED} more. The last column of the sheet says it
+          for every row.
+        </li>
+      ) : null}
+    </ul>
+  );
+}

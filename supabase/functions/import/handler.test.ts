@@ -278,6 +278,11 @@ Deno.test("validate: a workbook, or letters that were lost, is said once and in 
   }
 });
 
+Deno.test("a connected Google Sheet saved as a file: the panel's own two columns are left out (P5 sheets)", () => {
+  const read = readFile("holidays", "day,panel_state,name,panel_id\n2031-03-04,Saved,All day,d0000000-0000-4000-8000-000000000001\n");
+  assertEquals(read, { ok: true, headers: ["day", "name"], rows: [{ row: 2, values: ["2031-03-04", "All day"] }] });
+});
+
 Deno.test("validate: damaged CSV, empty file, no rows, too many rows", async () => {
   const cases: [string, unknown][] = [
     [`${HEADER}\n"open`, [{ row: 2, column: null, message: "a quoted value is not closed" }]],

@@ -6,6 +6,7 @@ import {
   TextChip,
 } from "@/app/(app)/agency/influencers/_components/parts";
 import { NoAccess } from "@/components/data/NoAccess";
+import { Page, PageHead } from "@/components/data/Page";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { buttonVariants } from "@/components/ui/button";
 import { formatDate } from "@/lib/format";
@@ -19,27 +20,32 @@ import {
   DAYS,
   type KeywordState,
   noPosition,
+  percentText,
   SOURCE_TEXT,
   type SourceState,
   WEB_LINK,
 } from "../_lib/model";
 
+export const LEDE =
+  "Every website of the brands on one screen, read from Search Console and Google Analytics. Either tool opens in one click.";
+
 export function SeoNoAccess() {
   return (
-    <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">SEO</h1>
+    <Page>
+      <PageHead title="SEO" lede={LEDE} />
       <NoAccess />
-    </div>
+    </Page>
   );
 }
 
 /** The same words whether the record is missing or not shared, so nothing is told about it. */
 export function NotAvailable({ what }: { what: string }) {
   return (
-    <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">
-        {what.charAt(0).toUpperCase() + what.slice(1)}
-      </h1>
+    <Page>
+      <PageHead
+        title={what.charAt(0).toUpperCase() + what.slice(1)}
+        lede="One record of the SEO pages."
+      />
       <NoAccess
         title={`This ${what} is not available`}
         actions={
@@ -51,7 +57,7 @@ export function NotAvailable({ what }: { what: string }) {
         It does not exist, or it is not shared with you. Ask your team lead if
         you need it.
       </NoAccess>
-    </div>
+    </Page>
   );
 }
 
@@ -70,16 +76,20 @@ export function Figure({
   now,
   before,
   better = "higher",
+  percent = false,
   text,
 }: {
   now: number | null | undefined;
   before: number | null | undefined;
   better?: Better;
+  /** Say the change in percent too; not for a position. */
+  percent?: boolean;
   text: (n: number) => string;
 }) {
   if (now === null || now === undefined)
     return <span className="text-muted-foreground">No data yet</span>;
   const move = change(now, before ?? null, better);
+  const moved = percent ? percentText(now, before ?? null) : null;
   const { icon: Icon, tone, word } = CHANGES[move ?? "same"];
   return (
     <span className="inline-flex flex-col">
@@ -90,7 +100,8 @@ export function Figure({
           className={cn("inline-flex items-center gap-0.5 text-xs", tone)}
         >
           <Icon aria-hidden="true" className="size-3 shrink-0" />
-          <span className="sr-only">{word}, </span>was {text(before!)}
+          <span className="sr-only">{word}, </span>
+          {moved ? `${moved}, ` : ""}was {text(before!)}
         </span>
       ) : null}
     </span>

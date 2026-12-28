@@ -10,6 +10,8 @@ import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
 import { loadAlertBadges } from "@/app/(app)/tasks/_shared/alert-badges";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
+import { Page, PageHead } from "@/components/data/Page";
+import { Section } from "@/components/data/Section";
 import { requireMe } from "@/lib/auth/require-me";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -48,9 +50,13 @@ export default async function AccountsPage({
       )
     : new Map();
   return (
-    <div className="flex flex-col gap-5">
-      <h1 className="text-2xl font-semibold">Social accounts</h1>
-      <ContentNav current="accounts" />
+    <Page>
+      <PageHead
+        title="Social accounts"
+        lede="Each brand's profiles: the handle, the monthly plan and the owner are entered here. Followers are read every night."
+      >
+        <ContentNav current="accounts" />
+      </PageHead>
       {accounts === null ? (
         <ErrorState description="The accounts could not be loaded. Try again in a moment." />
       ) : accounts.length === 0 ? (
@@ -60,7 +66,7 @@ export default async function AccountsPage({
             : "They show here once the Team Lead adds them."}
         </EmptyState>
       ) : (
-        <ul aria-label="Social accounts" className="grid gap-3 lg:grid-cols-2">
+        <ul aria-label="Social accounts" className="grid gap-4 lg:grid-cols-2">
           {accounts.map((account) => {
             const name = accountLabel(account);
             const sync = syncText(account);
@@ -69,7 +75,7 @@ export default async function AccountsPage({
               <li
                 key={account.id}
                 data-account={account.id}
-                className="bg-card flex min-w-0 flex-col gap-1 rounded-xl border p-3 text-sm"
+                className="bg-card flex min-w-0 flex-col gap-1 rounded-xl border p-5 text-sm"
               >
                 <span className="flex flex-wrap items-center gap-2">
                   <span className="min-w-0 font-medium wrap-anywhere">
@@ -122,15 +128,17 @@ export default async function AccountsPage({
         </ul>
       )}
       {lead ? (
-        <section aria-labelledby="new-account" className="flex flex-col gap-3">
-          <h2 id="new-account" className="text-lg font-semibold">
-            New account
-          </h2>
-          <p className="text-muted-foreground max-w-xl text-sm">
-            Only the handle. We never ask for or store the account&apos;s
-            password: access comes through the platform&apos;s partner or
-            manager access.
-          </p>
+        <Section
+          id="new-account"
+          title="New account"
+          lede={
+            <>
+              Only the handle. We never ask for or store the account&apos;s
+              password: access comes through the platform&apos;s partner or
+              manager access.
+            </>
+          }
+        >
           {options ? (
             <NewAccountForm brands={options.brands} people={options.owners} />
           ) : (
@@ -138,8 +146,8 @@ export default async function AccountsPage({
               The form could not be loaded. Reload the page to try again.
             </p>
           )}
-        </section>
+        </Section>
       ) : null}
-    </div>
+    </Page>
   );
 }

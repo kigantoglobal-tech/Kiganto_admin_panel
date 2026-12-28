@@ -90,6 +90,7 @@ const BASE = "/agency/content";
 /** One long word: it has to break, not to widen a phone's page. */
 const LONG = `E2E55${"soup".repeat(30)}`;
 const TITLE = "E2E55 soup of the week";
+const SHORT = "E2E55 soup in one line";
 const HANDLE = "e2e55_demo_foods";
 
 async function ensureTestAccount(request: APIRequestContext, email: string) {
@@ -373,7 +374,7 @@ test.describe("F11 Content calendar", () => {
 
     await move(worker, id, "Start the brief", "brief");
     await move(worker, id, "To production", "in_production");
-    await move(worker, id, "To internal review", "internal_review");
+    await move(worker, id, "Send for review", "internal_review");
 
     // 3. No way on without QC: not on the page, and not in the database.
     await worker.reload();
@@ -416,7 +417,7 @@ test.describe("F11 Content calendar", () => {
     await expect(
       am.getByRole("heading", {
         level: 1,
-        name: "Content calendar",
+        name: "Social media",
         exact: true,
       }),
     ).toBeVisible();
@@ -450,7 +451,35 @@ test.describe("F11 Content calendar", () => {
     ).toHaveAttribute("href", "https://www.instagram.com/p/E2E55soup/");
     await expect(form(worker, "Post")).toHaveCount(0);
 
-    // 7. A post with one very long word, for the check on a phone.
+    // 7. The short form beside the calendar puts a post on it; its card has the next step.
+    await worker.goto(`${BASE}?brand=${BRAND.id}`);
+    const short = form(worker, "Add a post");
+    await short
+      .getByLabel("Brand", { exact: true })
+      .selectOption({ label: BRAND.name });
+    await short
+      .getByLabel("Account (optional)", { exact: true })
+      .selectOption({ index: 1 });
+    await short.getByLabel("Date", { exact: true }).fill(day);
+    await short.getByLabel("Time", { exact: true }).fill("21:00");
+    await short.getByLabel("Format", { exact: true }).selectOption("story");
+    await short.getByLabel("Post title or hook", { exact: true }).fill(SHORT);
+    await short
+      .getByRole("button", { name: "Add to calendar", exact: true })
+      .click();
+    await expect(worker).toHaveURL(/\/agency\/content\/[0-9a-f-]{36}$/);
+    const shortId = new URL(worker.url()).pathname.split("/").pop()!;
+    await worker.goto(`${BASE}?brand=${BRAND.id}`);
+    await worker
+      .getByRole("button", { name: `Start the brief: ${SHORT}`, exact: true })
+      .click();
+    await expect.poll(() => stored(shortId, "status")).toBe("brief");
+    // The account has no monthly plan and the brand no SOW: said, not 0.
+    await expect(worker.locator(`[data-plan="${BRAND.id}"]`)).toContainText(
+      "No plan recorded",
+    );
+
+    // 8. A post with one very long word, for the check on a phone.
     localSql(
       `insert into public.content_items (brand_id, social_account_id, format, title, caption, planned_publish_at, status, owner_id)
        select :'brand'::uuid, id, 'post', :'title'::text, :'title'::text, (:'day' || ' 11:00+05:30')::timestamptz, 'brief', :'owner'::uuid
@@ -472,14 +501,14 @@ test.describe("F11 Content calendar", () => {
       lead.getByRole("link", { name: TITLE, exact: true }),
     ).toBeVisible();
 
-    // 8. axe on every page, and no sideways scroll at 375 px.
+    // 9. axe on every page, and no sideways scroll at 375 px.
     for (const viewport of [
       { width: 1280, height: 900 },
       { width: 375, height: 812 },
     ]) {
       await lead.setViewportSize(viewport);
       for (const path of [
-        ...["month", "week", "list"].map(
+        ...["days", "month", "week", "list"].map(
           (view) => `${BASE}?view=${view}&brand=${BRAND.id}&day=${day}`,
         ),
         `${BASE}/new`,

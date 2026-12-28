@@ -322,7 +322,7 @@ test.describe("the app shell", () => {
       await expect(seo).toBeVisible();
 
       for (const [name, path, heading] of [
-        ["Social media", "/agency/content", "Content calendar"],
+        ["Social media", "/agency/content", "Social media"],
         ["Kiganto Studio", "/studio", "Kiganto Studio"],
         ["Kiganto AI", "/ai", "Kiganto AI"],
         ["Kiganto Tech", "/tech", "Kiganto Tech"],

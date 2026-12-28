@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import {
   Field,
   FormMessage,
@@ -17,6 +17,7 @@ import {
   chooseTemplate,
   createAccount,
   createPost,
+  createShortPost,
   createTemplate,
   movePost,
   passQc,
@@ -31,6 +32,7 @@ import {
   saveTemplate,
   takeBackLive,
 } from "../actions";
+import type { AccountChoice } from "../_lib/data";
 import type { CheckPoint, ContentStatus } from "../_lib/model";
 
 /** The content forms. Those over a stored row never save over a newer one (agency/_components/saved-form.tsx). */
@@ -103,6 +105,67 @@ export function NewPostForm({
         </>
       ) : null}
     </Shell>
+  );
+}
+
+/** Beside the calendar: enough to put a post on it. Its page has the caption, the creative and the people. */
+export function ShortPostForm({
+  brands,
+  accounts,
+  day,
+  time,
+}: {
+  brands: Option[];
+  /** Of every brand; null: they could not be read. The form still works. */
+  accounts: AccountChoice[] | null;
+  day: string;
+  time: string;
+}) {
+  const form = useFields(
+    createShortPost,
+    "short",
+    { brand_id: "", day, time },
+    "look",
+  );
+  const [brand, setBrand] = useState("");
+  const own = (accounts ?? []).filter((a) => a.brandId === brand);
+  return (
+    <div
+      onChange={(event) => {
+        const field = event.target as unknown as HTMLSelectElement;
+        if (field.name === "brand_id") setBrand(field.value);
+      }}
+    >
+      <Shell label="Add a post" form={form} button="Add to calendar">
+        {form.select("brand_id", "Brand", brands, "Choose a brand")}
+        <div className="grid grid-cols-2 gap-3">
+          <div className="min-w-0">
+            {form.input("day", "Date", { type: "date", required: true })}
+          </div>
+          <div className="min-w-0">
+            {form.input("time", "Time", { type: "time", required: true })}
+          </div>
+        </div>
+        {/* Made anew for another brand: an account belongs to one brand. */}
+        <div key={brand} className="contents">
+          {form.select(
+            "social_account_id",
+            "Account (optional)",
+            own,
+            "Not chosen yet",
+            brand === ""
+              ? "Choose the brand first."
+              : accounts === null
+                ? "The accounts could not be loaded. Choose it later, on the post."
+                : own.length === 0
+                  ? "This brand has no account in the panel yet."
+                  : undefined,
+          )}
+        </div>
+        {form.select("format", "Format", FORMATS, "Choose a format")}
+        {form.input("title", "Post title or hook", { required: true })}
+      </Shell>
+    </div>
   );
 }
 
@@ -195,7 +258,7 @@ export function PeopleForm({
 const MOVES: Partial<Record<ContentStatus, string>> = {
   brief: "Start the brief",
   in_production: "To production",
-  internal_review: "To internal review",
+  internal_review: "Send for review",
   client_review: "Send to the client",
   approved: "Approve",
   scheduled: "Mark as scheduled",
@@ -208,7 +271,10 @@ const moveLabel = (from: ContentStatus, to: ContentStatus) => {
   if (from === "scheduled" && to === "approved") return "Take off the schedule";
   if (from === "published") return "It was not published: check it again";
   if (from === "cancelled") return "Open again";
-  if (to === "internal_review" && (from === "approved" || from === "scheduled"))
+  if (
+    to === "internal_review" &&
+    ["client_review", "approved", "scheduled"].includes(from)
+  )
     return "Back to internal review";
   if (to === "client_review" && from === "approved")
     return "Back to the client";
@@ -252,6 +318,46 @@ export function MoveForm({
           </Button>
         ))}
       </div>
+      <FormMessage state={state} />
+    </ActionForm>
+  );
+}
+
+/** The next step of one post on a day card: one button, named with the post for a screen reader. */
+export function StepForm({
+  id,
+  title,
+  from,
+  to,
+}: {
+  id: string;
+  title: string;
+  from: ContentStatus;
+  to: ContentStatus;
+}) {
+  const [state, run, pending] = useActionState<FormState, FormData>(
+    keepTyped(movePost, "harmless"),
+    {},
+  );
+  const label = moveLabel(from, to);
+  return (
+    <ActionForm
+      action={run}
+      label={`Next step for ${title}`}
+      className="flex flex-col items-start gap-1.5"
+    >
+      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="from" value={from} />
+      <input type="hidden" name="to" value={to} />
+      <Button
+        type="submit"
+        variant="outline"
+        size="sm"
+        disabled={pending}
+        aria-label={`${label}: ${title}`}
+      >
+        {label}
+      </Button>
       <FormMessage state={state} />
     </ActionForm>
   );

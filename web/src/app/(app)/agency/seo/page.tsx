@@ -8,12 +8,13 @@ import {
 } from "@/app/(app)/decisions/_lib/registers";
 import { FilterLink } from "@/app/(app)/tasks/_components/BlockerHandoffNav";
 import { EmptyState } from "@/components/data/EmptyState";
-import { PageRemarksBar } from "@/components/threads/PageRemarksBar";
+import { Page, PageHead } from "@/components/data/Page";
+import { PageBar } from "@/components/layout/PageBar";
 import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
 import { CutNote } from "../influencers/_components/parts";
 import { Failed, IssueList, KeywordList } from "./_components/lists";
-import { NumbersNote, SeoNoAccess } from "./_components/parts";
+import { LEDE, NumbersNote, SeoNoAccess } from "./_components/parts";
 import { SiteTable } from "./_components/tables";
 import {
   canAddSites,
@@ -64,41 +65,45 @@ export default async function SeoPage({
   const tab = pick(TABS, params.tab);
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">SEO</h1>
-        <div className="flex flex-wrap items-center gap-2">
-          <PageRemarksBar pageKey="seo" />
-          {adds ? (
+    <Page>
+      <PageHead
+        above={<PageBar pageKey="seo" />}
+        title="SEO"
+        lede={LEDE}
+        actions={
+          adds ? (
             <Link href={`${BASE}/sites/new`} className={buttonVariants()}>
               <Plus aria-hidden="true" />
               Add website
             </Link>
-          ) : null}
-        </div>
+          ) : null
+        }
+      >
+        <nav aria-label="SEO lists" className="flex flex-wrap gap-1">
+          {TABS.map((t) => (
+            <FilterLink
+              key={t.id}
+              href={`${BASE}?tab=${t.id}`}
+              active={t.id === tab}
+            >
+              {t.label}
+            </FilterLink>
+          ))}
+        </nav>
+      </PageHead>
+      <div className="flex min-w-0 flex-col gap-3">
+        {tab === "sites" ? (
+          <Sites sort={pick(SITE_SORTS, params.sort)} adds={adds} />
+        ) : tab === "keywords" ? (
+          <Keywords
+            state={pick(KEYWORD_FILTERS, params.state)}
+            sort={pick(KEYWORD_SORTS, params.sort)}
+          />
+        ) : (
+          <Issues state={pick(ISSUE_FILTERS, params.state)} />
+        )}
       </div>
-      <nav aria-label="SEO lists" className="flex flex-wrap gap-2">
-        {TABS.map((t) => (
-          <FilterLink
-            key={t.id}
-            href={`${BASE}?tab=${t.id}`}
-            active={t.id === tab}
-          >
-            {t.label}
-          </FilterLink>
-        ))}
-      </nav>
-      {tab === "sites" ? (
-        <Sites sort={pick(SITE_SORTS, params.sort)} adds={adds} />
-      ) : tab === "keywords" ? (
-        <Keywords
-          state={pick(KEYWORD_FILTERS, params.state)}
-          sort={pick(KEYWORD_SORTS, params.sort)}
-        />
-      ) : (
-        <Issues state={pick(ISSUE_FILTERS, params.state)} />
-      )}
-    </div>
+    </Page>
   );
 }
 
@@ -114,7 +119,7 @@ function Chips({
   href: (id: string) => string;
 }) {
   return (
-    <nav aria-label={label} className="flex flex-wrap gap-2">
+    <nav aria-label={label} className="flex flex-wrap gap-1">
       {options.map((o) => (
         <FilterLink key={o.id} href={href(o.id)} active={o.id === value}>
           {o.label}
@@ -150,8 +155,8 @@ async function Sites({
         href={(id) => `${BASE}?tab=sites&sort=${id}`}
       />
       {rows.length >= LIST_LIMIT ? <CutNote limit={LIST_LIMIT} /> : null}
-      <NumbersNote />
       <SiteTable rows={sortSites(rows, sort)} />
+      <NumbersNote />
     </>
   );
 }

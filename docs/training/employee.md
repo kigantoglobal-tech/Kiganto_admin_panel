@@ -22,7 +22,7 @@ Read [For everyone](everyone.md) first.
 
 | You work in      | Page                             | What you do there                                                                                                                                                                  |
 | ---------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Social media     | **Social media**                 | **New post**, **Edit the post**, **To internal review**; after QC and the client **Mark as scheduled**, then **Mark as published** with the link                                   |
+| Social media     | **Social media**                 | **Add a post** or **New post**, **Edit the post**, **Send for review**; after QC and the client **Mark as scheduled**, then **Mark as published** with the link                    |
 | Performance ads  | **Performance ads**              | **Add an ad account**; after every change at the platform **Record a change** (what, why, what it should do) and later **Write the result**; **Record a tracking check** each week; **Ask Studio to replace** beside a tired ad |
 | SEO              | **SEO**                          | open a website: **Add a keyword**, **Add an issue**, **Change the issue** when it is fixed                                                                                         |
 | Influencers      | **Influencers**                  | **New creator**, **Log outreach**, move creators through a campaign                                                                                                                |

@@ -286,6 +286,8 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - After publishing, `published_url` is filled, and every night for 28 days the sync adds the post's figures, found by that link. A post nobody recorded is not brought in.
 - **Social accounts** (`/agency/content/accounts`): the Team Lead or the Digital Marketing Head enters the handle, the planned posts a month and the owner; the sync finds the rest. A handle written in two ways is one account.
 - **Alerts:** `posts_behind_plan` (per account and month: posts planned until yesterday, or the monthly plan since the account was entered if that is higher, against those of the month that went out; the month before is looked at for 7 more days), `qc_skipped`.
+- **This month, planned against published** (`/agency/content`): the plan is that of the SOW lines counted in posts (F6), with what was delivered on them; a brand without such lines has the monthly plan of its social accounts, against the posts of the month that went out. Without either it says "No plan recorded". "Still to plan" is the plan less what is out, scheduled or in work.
+- **Next step on a day card:** a step without a form (brief, production, send for review, to the client, mark as scheduled) is one button there; QC, approval, the client's answer and the link of the live post open the post.
 - **KPIs:** SOC-01 to SOC-06.
 
 ### F12. Performance ads
@@ -328,6 +330,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
     - A client who comes back as a new brand: take the properties off the old brand's website, then add the website to the new brand.
     - A keyword's position is Search Console's average of the last 7 days that have data; it is typed by hand only on a website without Search Console. A keyword that Google has not shown for more than a week has no position ("Not found since 1 May"): it is not at target, and SEO-04 does not count it as visible. A keyword is taken off the list, never deleted.
     - An issue has its fixed day exactly while its status is fixed.
+    - The next action of a website is its oldest open issue marked as priority. Search Console and Google Analytics open from the property entered on the website, else from the brand's saved links.
   - KPIs SEO-01 to SEO-06.
 - **Influencer:**
   - a creator database across the 28 sectors (Q-16), with an outreach log;

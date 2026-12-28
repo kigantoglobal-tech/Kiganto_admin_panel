@@ -389,13 +389,36 @@ test.describe("F13 SEO", () => {
       .getByRole("row")
       .filter({ hasText: SITE });
     await expect(row.getByText("2,800", { exact: true })).toBeVisible();
-    await expect(row.getByText("3.0", { exact: true })).toBeVisible();
-    await expect(row.locator('[data-change="better"]')).toHaveText(
-      "Better, was 8.0",
+    await expect(
+      row.getByText("average position 3.0", { exact: true }),
+    ).toBeVisible();
+    await expect(row.locator('[data-change="same"]')).toHaveText(
+      "The same, was 2,800",
     );
-    // Google Analytics was not read: no data, not 0.
-    await expect(row.getByText("No data yet", { exact: true })).toHaveCount(3);
     await expect(row.getByText("1 overdue", { exact: true })).toBeVisible();
+    // The issue the month is about is the next action; the tools open from the row.
+    await expect(
+      row.getByRole("link", { name: ISSUE, exact: true }),
+    ).toBeVisible();
+    await expect(
+      row.getByRole("link", { name: /^Search Console/ }),
+    ).toHaveAttribute("href", /resource_id=sc-domain%3A/);
+    // The website's own page has the other numbers, and a bar for each day.
+    await row.getByRole("link", { name: SITE, exact: true }).click();
+    const numbers = lead.getByRole("region", {
+      name: "Last 28 days",
+      exact: true,
+    });
+    await expect(
+      numbers.getByText("Better, was 8.0", { exact: true }),
+    ).toBeVisible();
+    // Google Analytics was not read: no data, not 0.
+    await expect(numbers.getByText("No data yet", { exact: true })).toHaveCount(
+      3,
+    );
+    await expect(
+      lead.getByRole("region", { name: "Clicks, day by day", exact: true }),
+    ).toBeVisible();
     await lead.goto(`${BASE}?tab=keywords&state=below`);
     await expect(
       lead

@@ -30,6 +30,7 @@ const data = vi.hoisted(() => ({
   loadKeyword: vi.fn(),
   loadIssues: vi.fn(),
   loadIssue: vi.fn(),
+  loadClicks: vi.fn(),
 }));
 vi.mock("./_lib/data", () => ({
   ...data,
@@ -73,8 +74,8 @@ vi.mock("@/components/threads/ThreadBadge", () => ({
     />
   ),
 }));
-vi.mock("@/components/threads/PageRemarksBar", () => ({
-  PageRemarksBar: ({ pageKey }: { pageKey: string }) => (
+vi.mock("@/components/layout/PageBar", () => ({
+  PageBar: ({ pageKey }: { pageKey: string }) => (
     <button type="button">Remarks on this page: {pageKey}</button>
   ),
 }));
@@ -118,6 +119,15 @@ const SITE: SiteRow = {
   ga4_synced_at: null,
   ga4_error: "http_403",
   numbers: NUMBERS,
+  priorities: [],
+  links: [],
+};
+const PRIORITY = {
+  id: id(31),
+  title: "Fix crawl errors",
+  due_on: "2026-12-30",
+  owner_id: id(72),
+  owner: { id: id(72), name: "Imran F." },
 };
 const REF = {
   id: SITE.id,
@@ -168,6 +178,7 @@ beforeEach(() => {
   data.loadIssues.mockResolvedValue([ISSUE]);
   data.loadKeyword.mockResolvedValue(KEYWORD);
   data.loadIssue.mockResolvedValue(ISSUE);
+  data.loadClicks.mockResolvedValue(new Map([["2026-12-22", 0]]));
   choices.loadCampaignOptions.mockResolvedValue({
     brands: [{ id: BRAND.id, label: BRAND.name }],
     owners: [{ id: id(71), label: "Leela F." }],
@@ -229,22 +240,26 @@ describe("/agency/seo", () => {
     for (const load of Object.values(data)) expect(load).not.toHaveBeenCalled();
   });
 
-  it("shows each website's numbers with their date; no data is never 0, and a real 0 is 0", async () => {
-    await list();
-    expect(cells("Websites, the last 28 days with data").slice(0, 12)).toEqual([
-      "Demo Foods",
-      "demo-foods.test",
-      "1,25,000Worse, was 1,50,000",
-      "0",
-      "3.0Better, was 8.0",
-      expect.stringMatching(/22 Dec.*27 of 28 days have data$/),
-      "No data yet",
-      "No data yet",
-      "No data yet",
-      "1 of 31 without a position",
-      "21 overdue",
-      "No owner yet",
+  const SITES = "Websites, the last 28 days with data";
+
+  it("has the seven columns of the design, with the date of the numbers and what was read of them", async () => {
+    data.loadSites.mockResolvedValue([
+      { ...SITE, priorities: [PRIORITY, { ...PRIORITY, id: id(32) }] },
     ]);
+    await list();
+    expect(cells(SITES).slice(0, 6)).toEqual([
+      "Demo Foodsdemo-foods.test",
+      expect.stringMatching(
+        /^1,25,000Worse, \u221217%, was 1,50,000to .*22 Dec.*27 of 28 days have data$/,
+      ),
+      "1 of 31 without a positionaverage position 3.0",
+      "22 open in all1 overdue",
+      expect.stringMatching(/^Fix crawl errorsImran F\., due .*30 Dec/),
+      "GAGoogle Analytics (opens in a new tab)SCSearch Console (opens in a new tab)",
+    ]);
+    expect(
+      screen.getByRole("link", { name: "Fix crawl errors" }),
+    ).toHaveAttribute("href", `/agency/seo/issues/${id(31)}`);
     expect(
       screen.getByRole("button", { name: "Remarks on demo-foods.test" }),
     ).toHaveAttribute(
@@ -255,19 +270,34 @@ describe("/agency/seo", () => {
     expect(screen.getByText("Remarks on this page: seo")).toBeVisible();
   });
 
-  it("a website that was never read says so", async () => {
-    data.loadSites.mockResolvedValue([{ ...SITE, brand: null, numbers: null }]);
+  it("a website that was never read says so, and a real 0 is 0", async () => {
+    data.loadSites.mockResolvedValue([
+      {
+        ...SITE,
+        brand: null,
+        gsc_property: null,
+        ga4_property_id: null,
+        numbers: null,
+      },
+    ]);
     await list();
-    const row = cells("Websites, the last 28 days with data");
-    expect(row.slice(2, 9)).toEqual(Array(7).fill("No data yet"));
-    expect(row.slice(9, 11)).toEqual(["Not loaded", "Not loaded"]);
-    expect(row[0]).not.toBe("");
-  });
-
-  it("a source without a property is not set up, whatever numbers there are", async () => {
-    data.loadSites.mockResolvedValue([{ ...SITE, gsc_property: null }]);
+    const row = cells(SITES);
+    expect(row[0]).not.toBe("demo-foods.test");
+    expect(row.slice(1, 6)).toEqual([
+      "No data yetSearch Console: Not set up",
+      "Not loaded",
+      "0",
+      "No issue open",
+      "No link saved",
+    ]);
+    cleanup();
+    data.loadSites.mockResolvedValue([
+      { ...SITE, numbers: { ...NUMBERS, clicks: 0, clicks_before: 0 } },
+    ]);
     await list();
-    expect(cells("Websites, the last 28 days with data")[5]).toBe("Not set up");
+    expect(cells(SITES)[1]).toMatch(/^0The same, was 0/);
+    // Issues are open, but nobody said which come first.
+    expect(cells(SITES)[4]).toBe("No issue is marked as priority");
   });
 
   it("filters and orders keywords from the URL; what is typed there and is not known is ignored", async () => {
@@ -419,6 +449,30 @@ describe("a website's page", () => {
       "ga4_property_id",
       "owner_id",
     ]);
+  });
+
+  it("shows the numbers with what they were, and a bar or a gap for each of the 28 days", async () => {
+    await open();
+    const region = screen.getByRole("region", { name: "Last 28 days" });
+    expect(within(region).getByText("Worse, was 1,50,000")).toBeVisible();
+    expect(within(region).getByText("Better, was 8.0")).toBeVisible();
+    // Impressions were read and are 0; sessions and key events were not.
+    expect(within(region).getByText("0")).toBeVisible();
+    expect(within(region).getAllByText("No data yet")).toHaveLength(3);
+    expect(data.loadClicks).toHaveBeenCalledWith(
+      SITE.id,
+      "2026-11-25",
+      "2026-12-22",
+    );
+    const days = within(
+      screen.getByRole("region", { name: "Clicks, day by day" }),
+    )
+      .getAllByRole("row", { hidden: true })
+      .slice(1)
+      .map((row) => row.lastChild!.textContent);
+    expect(days).toHaveLength(28);
+    expect(days.at(-1)).toBe("0");
+    expect(days[0]).toBe("Not read");
   });
 
   it("gives the Employee only the fields that are theirs", async () => {

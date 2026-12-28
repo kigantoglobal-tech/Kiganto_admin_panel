@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { ErrorState } from "@/components/data/ErrorState";
+import { Page, PageHead } from "@/components/data/Page";
+import { Section } from "@/components/data/Section";
 import { requireMe } from "@/lib/auth/require-me";
 import {
   NewTemplateForm,
@@ -23,17 +25,22 @@ export default async function ChecklistsPage() {
   const templates = await loadTemplates();
   const edits = isTeamLead(me.role);
   return (
-    <div className="flex flex-col gap-5">
-      <h1 className="text-2xl font-semibold">QC checklists</h1>
-      <ContentNav current="checklists" />
-      <p className="text-muted-foreground max-w-2xl text-sm">
-        Nothing is scheduled or published before every point of the checklist in
-        use is yes. A post that passed keeps the points it was checked with,
-        also when the list changes later.
-        {edits
-          ? " The list you start with is a general one: put Kiganto's own points in its place."
-          : " Team Leads change it."}
-      </p>
+    <Page>
+      <PageHead
+        title="QC checklists"
+        lede={
+          <>
+            Nothing is scheduled or published before every point of the
+            checklist in use is yes. A post that passed keeps the points it was
+            checked with, also when the list changes later.
+            {edits
+              ? " The list you start with is a general one: put Kiganto's own points in its place."
+              : " Team Leads change it."}
+          </>
+        }
+      >
+        <ContentNav current="checklists" />
+      </PageHead>
       {templates === null ? (
         <ErrorState description="The checklists could not be loaded. Try again in a moment." />
       ) : templates.some((t) => t.active) ? null : (
@@ -43,20 +50,18 @@ export default async function ChecklistsPage() {
         </p>
       )}
       {templates?.map((template) => (
-        <section
+        <Section
           key={template.id}
-          aria-labelledby={`t-${template.id}`}
-          className="flex max-w-2xl flex-col gap-3 rounded-xl border p-4"
+          id={`t-${template.id}`}
+          title={
+            <>
+              {template.name}
+              <span className="text-muted-foreground text-sm font-normal">
+                {template.active ? " · in use" : " · not in use"}
+              </span>
+            </>
+          }
         >
-          <h2
-            id={`t-${template.id}`}
-            className="text-lg font-semibold wrap-anywhere"
-          >
-            {template.name}
-            <span className="text-muted-foreground text-sm font-normal">
-              {template.active ? " · in use" : " · not in use"}
-            </span>
-          </h2>
           <ol className="list-decimal pl-5 text-sm">
             {checkPoints(template.items).map((point) => (
               <li key={point.code} className="wrap-anywhere">
@@ -85,19 +90,13 @@ export default async function ChecklistsPage() {
               </div>
             </details>
           ) : null}
-        </section>
+        </Section>
       ))}
       {edits && templates ? (
-        <section
-          aria-labelledby="new-checklist"
-          className="flex flex-col gap-3"
-        >
-          <h2 id="new-checklist" className="text-lg font-semibold">
-            New checklist
-          </h2>
+        <Section id="new-checklist" title="New checklist">
           <NewTemplateForm />
-        </section>
+        </Section>
       ) : null}
-    </div>
+    </Page>
   );
 }

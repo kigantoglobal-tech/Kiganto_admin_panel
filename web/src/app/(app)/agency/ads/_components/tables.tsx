@@ -59,15 +59,18 @@ export const TEXT_LINK = "text-link underline underline-offset-4";
 export function Frame({
   label,
   heads,
+  stack = false,
   children,
 }: {
   label: string;
   heads: readonly [string, "text" | "number"][];
+  /** On a phone each row is a block (Table.tsx); every cell then has its data-l. */
+  stack?: boolean;
   children: ReactNode;
 }) {
   return (
     <ScrollRegion label={label} className="bg-card rounded-xl border">
-      <table className="w-full text-sm">
+      <table className="w-full text-sm" data-stack={stack ? "" : undefined}>
         <caption className="sr-only">{label}</caption>
         <thead className="text-muted-foreground text-xs">
           <tr className="border-b">
@@ -233,7 +236,9 @@ function Against({
       <span className={missed ? "text-status-critical font-medium" : undefined}>
         {children}
       </span>
-      {limit ? <span className={NOTE}>{limit}</span> : null}
+      {limit ? (
+        <span className={cn(NOTE, "whitespace-normal")}>{limit}</span>
+      ) : null}
     </>
   );
 }
@@ -264,9 +269,11 @@ function SumCells({
   if (!sums || why)
     return (
       <>
-        <td className={cn(NUM, "min-w-36 whitespace-normal")}>{why}</td>
+        <td data-l="Spend" className={cn(NUM, "min-w-36 whitespace-normal")}>
+          {why}
+        </td>
         {SUM_HEADS.slice(1).map(([head]) => (
-          <td key={head} className={NUM}>
+          <td key={head} data-l={head} className={NUM}>
             —
           </td>
         ))}
@@ -287,11 +294,12 @@ function SumCells({
   return (
     <>
       <td
+        data-l="Spend"
         className={cn(NUM, sums.spend === null && "min-w-36 whitespace-normal")}
       >
         {moneyText(a, sums.spend)}
       </td>
-      <td className={NUM}>
+      <td data-l="ROAS" className={NUM}>
         <Against
           limit={
             a.objective === "sales" && ratio !== null
@@ -312,16 +320,20 @@ function SumCells({
           />
         ) : null}
       </td>
-      <td className={NUM}>
+      <td data-l="Cost per purchase" className={NUM}>
         <Against {...target(a.cpa_target, purchase)}>
           {costText(purchase)}
         </Against>
       </td>
-      <td className={NUM}>
+      <td data-l="Cost per lead" className={NUM}>
         <Against {...target(a.cpl_target, lead)}>{costText(lead)}</Against>
       </td>
-      <td className={NUM}>{pctText(ctr(sums))}</td>
-      <td className={NUM}>{costText(costPer(sums.spend, sums.clicks))}</td>
+      <td data-l="CTR" className={NUM}>
+        {pctText(ctr(sums))}
+      </td>
+      <td data-l="Cost per click" className={NUM}>
+        {costText(costPer(sums.spend, sums.clicks))}
+      </td>
     </>
   );
 }
@@ -347,6 +359,7 @@ export function GroupTable({ rows, period }: { rows: Row[]; period: Period }) {
     <div className="flex flex-col gap-2">
       <Frame
         label={`Totals, ${periodLabel(period).toLowerCase()}`}
+        stack
         heads={[
           ["Platform", "text"],
           ["Accounts counted", "text"],
@@ -367,7 +380,7 @@ export function GroupTable({ rows, period }: { rows: Row[]; period: Period }) {
                 {PLATFORM[g.platform]}
                 <span className={NOTE}>{g.currency}</span>
               </th>
-              <td className={TD}>
+              <td data-l="Accounts counted" className={TD}>
                 {g.counted} of {g.accounts}
                 {g.counted < g.accounts ? (
                   <span className={NOTE}>
@@ -375,27 +388,31 @@ export function GroupTable({ rows, period }: { rows: Row[]; period: Period }) {
                   </span>
                 ) : null}
               </td>
-              <td className={NUM}>{g.counted ? money(g.all.spend) : "—"}</td>
-              <td className={NUM}>
+              <td data-l="Spend" className={NUM}>
+                {g.counted ? money(g.all.spend) : "—"}
+              </td>
+              <td data-l="ROAS" className={NUM}>
                 {roasText(roas(g.sales))}
                 <span className={NOTE}>
                   Sales accounts: {share(g, g.salesAccounts)}
                 </span>
               </td>
-              <td className={NUM}>
+              <td data-l="Cost per purchase" className={NUM}>
                 {costText(costPer(g.sales.spend, g.sales.purchases))}
                 <span className={NOTE}>
                   Sales accounts: {share(g, g.salesAccounts)}
                 </span>
               </td>
-              <td className={NUM}>
+              <td data-l="Cost per lead" className={NUM}>
                 {costText(costPer(g.leads.spend, g.leads.leads))}
                 <span className={NOTE}>
                   Lead accounts: {share(g, g.leadsAccounts)}
                 </span>
               </td>
-              <td className={NUM}>{pctText(ctr(g.all))}</td>
-              <td className={NUM}>
+              <td data-l="CTR" className={NUM}>
+                {pctText(ctr(g.all))}
+              </td>
+              <td data-l="Cost per click" className={NUM}>
                 {costText(costPer(g.all.spend, g.all.clicks))}
               </td>
             </tr>
@@ -404,8 +421,8 @@ export function GroupTable({ rows, period }: { rows: Row[]; period: Period }) {
       </Frame>
       <p className="text-muted-foreground text-xs">
         Meta and Google Ads count conversions differently, so they are not added
-        together, and neither are currencies. Every ratio is the total divided
-        by the total, never an average of averages.
+        together. Accounts in different currencies are not either. Every ratio
+        is the total divided by the total, never an average of averages.
       </p>
       <LateNote />
     </div>
@@ -426,6 +443,7 @@ export function AccountsTable({
   return (
     <Frame
       label="Ad accounts"
+      stack
       heads={[
         ["Account", "text"],
         ["Today against the cap", "text"],
@@ -478,16 +496,19 @@ export function AccountsTable({
                 />
               ) : null}
               <AlertBadge label={accountLabel(a)} count={alerts.get(a.id)} />
-              <AccountBadge account={a} />
+              <AccountBadge account={a} follows />
             </span>
             <span className={cn(NOTE, "mt-1")} data-last-read="">
               {lastRead(a, state)}
             </span>
           </th>
-          <td className={cn(TD, "min-w-44")}>
+          <td data-l="Today against the cap" className={cn(TD, "min-w-36")}>
             <CapCell account={a} state={state} />
           </td>
-          <td className={cn(TD, "min-w-52")}>
+          <td
+            data-l="This month against the budget"
+            className={cn(TD, "min-w-42")}
+          >
             <PaceCell account={a} state={state} />
           </td>
           <SumCells
@@ -501,7 +522,13 @@ export function AccountsTable({
   );
 }
 
-export function AccountBadge({ account: a }: { account: Account }) {
+export function AccountBadge({
+  account: a,
+  follows,
+}: {
+  account: Account;
+  follows?: boolean;
+}) {
   return (
     <ThreadBadge
       recordType="ad_account"
@@ -510,6 +537,7 @@ export function AccountBadge({ account: a }: { account: Account }) {
       startPageKey="ads"
       goTo={`${BASE}/${a.id}`}
       place="Performance ads"
+      follows={follows}
     />
   );
 }
@@ -527,7 +555,11 @@ export function PeriodTable({
   periods: readonly { id: Period; label: string }[];
 }) {
   return (
-    <Frame label="Results by period" heads={[["Period", "text"], ...SUM_HEADS]}>
+    <Frame
+      label="Results by period"
+      stack
+      heads={[["Period", "text"], ...SUM_HEADS]}
+    >
       {periods.map(({ id, label }) => {
         const total = totals.find((t) => t.period === id) ?? null;
         return (
@@ -645,6 +677,7 @@ export function CampaignsTable({
   return (
     <Frame
       label={`Campaigns, ${periodLabel(period).toLowerCase()}`}
+      stack
       heads={[
         ["Campaign", "text"],
         ["Status", "text"],
@@ -679,6 +712,7 @@ export function CampaignsTable({
                   startPageKey="ads"
                   goTo={`${BASE}/${a.id}`}
                   place="Performance ads"
+                  follows
                 />
                 {/* Google's own link would need a number we do not have. */}
                 {a.platform === "meta" ? (
@@ -694,10 +728,10 @@ export function CampaignsTable({
                 ) : null}
               </span>
             </th>
-            <td className={cn(TD, "whitespace-nowrap")}>
+            <td data-l="Status" className={cn(TD, "whitespace-nowrap")}>
               {statusWords(c.status)}
             </td>
-            <td className={cn(TD, "whitespace-nowrap")}>
+            <td data-l="Launch" className={cn(TD, "whitespace-nowrap")}>
               {c.launched_on
                 ? `Started ${formatDate(c.launched_on)}`
                 : "Start not known"}

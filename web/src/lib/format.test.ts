@@ -8,6 +8,9 @@ import {
   formatRupees,
   formatRupeesCompact,
   formatTime,
+  formatRupeesShort,
+  oneStop,
+  ruleText,
   istDateKey,
   parseRupees,
   toRupeesString,
@@ -348,5 +351,57 @@ describe("formatRelative", () => {
 
   it("accepts ISO strings", () => {
     expect(formatRelative("2027-01-10T03:00:00Z", { now })).toBe("3 hours ago");
+  });
+});
+
+describe("oneStop", () => {
+  it("leaves one full stop after a short name, and an ellipsis alone", () => {
+    expect(oneStop("Account Manager Dev S.. High")).toBe(
+      "Account Manager Dev S. High",
+    );
+    expect(oneStop("Wait... Then go.")).toBe("Wait... Then go.");
+  });
+});
+
+describe("ruleText", () => {
+  it("writes the times of the alert rules as the panel does", () => {
+    expect(ruleText("Assigned to Kabir N., due 27 Dec 18:30.")).toBe(
+      "Assigned to Kabir N., due 27 Dec 6:30 pm.",
+    );
+    expect(ruleText("was due Mon 28 Dec, 11:00.")).toBe(
+      "was due Mon 28 Dec, 11:00 am.",
+    );
+    expect(ruleText("busy from 30 Dec 00:15 to 30 Dec 12:05")).toBe(
+      "busy from 30 Dec 12:15 am to 30 Dec 12:05 pm",
+    );
+    expect(ruleText("for Sat 26 Dec (cut-off 18:30).")).toBe(
+      "for Sat 26 Dec (cut-off 6:30 pm).",
+    );
+  });
+
+  it("leaves everything else that looks like a time", () => {
+    for (const text of [
+      "Ratio 16:09 of the video",
+      "28 Dec 6:30 pm",
+      "KG-18:30",
+    ])
+      expect(ruleText(text)).toBe(text);
+  });
+});
+
+describe("formatRupeesShort", () => {
+  it.each([
+    [null, "—"],
+    [0, "₹0"],
+    [99900, "₹999"],
+    [5280000, "₹52.8K"],
+    [6000000, "₹60K"],
+    [9994900, "₹99.9K"],
+    // Never "₹100K" beside "₹1L".
+    [9999000, "₹1L"],
+    [10600000, "₹1.06L"],
+    [-5280000, "-₹52.8K"],
+  ])("%s", (paise, text) => {
+    expect(formatRupeesShort(paise)).toBe(text);
   });
 });

@@ -69,8 +69,10 @@ export function reasonChip(
     case "mentioned":
       return "Mentioned";
     case "reply":
-    case "watching":
       return "Reply";
+    // Whoever watches a chat gets its replies, and whoever watches deals their amounts.
+    case "watching":
+      return row.kind.startsWith("remark_") ? "Reply" : "Update";
     case "escalated":
       return "Escalated";
     case "review":

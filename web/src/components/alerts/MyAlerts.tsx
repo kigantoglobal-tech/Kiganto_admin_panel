@@ -4,7 +4,7 @@ import { BellOff } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { ErrorState } from "@/components/data/ErrorState";
 import { StatusChip } from "@/components/data/StatusChip";
-import { formatRelative } from "@/lib/format";
+import { formatRelative, ruleText } from "@/lib/format";
 import { useAlertsOptional } from "./AlertsProvider";
 import { loadMyAlertRows, type MyAlertRow } from "./data";
 
@@ -104,7 +104,9 @@ export function MyAlerts({ alerts }: { alerts: MyAlertsState }) {
                 {formatRelative(row.first_seen_at)}
               </span>
             </span>
-            <span className="text-sm font-medium break-words">{row.title}</span>
+            <span className="text-sm font-medium break-words">
+              {ruleText(row.title)}
+            </span>
             {WHY[row.why] ? (
               <span className="text-muted-foreground text-xs">
                 {WHY[row.why]}

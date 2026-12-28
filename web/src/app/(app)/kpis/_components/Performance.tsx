@@ -8,7 +8,7 @@ import { FilterBar } from "@/components/data/FilterBar";
 import { Section } from "@/components/data/Section";
 import { SortHead } from "@/components/data/SortHead";
 import { Table, Td } from "@/components/data/Table";
-import { roleLabel } from "@/lib/enums";
+import { roleWithDepartment } from "@/lib/enums";
 import { formatDate, istDateKey } from "@/lib/format";
 import { type Sort, sortText } from "@/lib/sort";
 import { cn } from "@/lib/utils";
@@ -238,8 +238,7 @@ export function Performance({
                         {p.name}
                       </Link>
                       <div className="text-muted-foreground pl-5 text-[13px]">
-                        {roleLabel(p.role)}
-                        {p.department ? ` · ${p.department}` : ""}
+                        {roleWithDepartment(p.role, p.department)}
                       </div>
                       {p.unknown ? (
                         <div className="text-muted-foreground pl-5 text-[13px]">

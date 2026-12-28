@@ -257,7 +257,7 @@ export default async function ProjectsPage({
                     {row.health ? (
                       <StatusChip enumName="health" value={row.health} />
                     ) : (
-                      "not reviewed"
+                      "Not reviewed"
                     )}
                   </Td>
                   <Td l="Brand">{brandText(row.brand_id, row.brand)}</Td>

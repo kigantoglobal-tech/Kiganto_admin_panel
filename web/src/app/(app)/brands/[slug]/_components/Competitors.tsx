@@ -9,6 +9,7 @@ import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { Card } from "@/components/data/Section";
 import { Table, Td, Th } from "@/components/data/Table";
 import { keyId } from "@/components/threads/model";
+import { BEHIND_TEXT } from "@/components/threads/behind-text";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { buttonVariants } from "@/components/ui/button";
 import type { Me } from "@/lib/auth/me";
@@ -103,7 +104,7 @@ export function Channels({
       title={`Channels for ${name}`}
       lede="Each platform separately, for this brand only. The change is against the brand's own 28 days before."
     >
-      <CardGrid label={`Channels for ${name}`}>
+      <CardGrid label={`Channels for ${name}`} size="wide">
         {channels.map((channel) => (
           <div
             key={channel.name}
@@ -669,21 +670,24 @@ function RecommendationItem({
     >
       <div className="flex flex-wrap items-start gap-3">
         <p className="min-w-0 flex-1 basis-40 break-words whitespace-pre-line">
-          {row.text}
+          {row.text}{" "}
+          <span className={BEHIND_TEXT}>
+            <ThreadBadge
+              recordType="brand"
+              recordId={brand.id}
+              anchor={anchor}
+              label={`${brand.name} · recommendation: ${short(row.text)}`}
+              startPageKey={`brand:${brand.slug}`}
+              goTo={`/brands/${encodeURIComponent(brand.slug)}?tab=competitors`}
+              follows
+            />
+          </span>
         </p>
         <Chip
           className={isClosed(row.status) ? "text-muted-foreground" : undefined}
         >
           {RECOMMENDATION_STATUS[row.status]}
         </Chip>
-        <ThreadBadge
-          recordType="brand"
-          recordId={brand.id}
-          anchor={anchor}
-          label={`${brand.name} · recommendation: ${short(row.text)}`}
-          startPageKey={`brand:${brand.slug}`}
-          goTo={`/brands/${encodeURIComponent(brand.slug)}?tab=competitors`}
-        />
       </div>
       <p className="text-muted-foreground text-xs">
         Added {formatDate(row.created_at)}

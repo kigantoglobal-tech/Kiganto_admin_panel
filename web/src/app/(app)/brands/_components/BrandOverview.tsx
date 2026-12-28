@@ -97,60 +97,62 @@ export async function BrandOverview({
         }
         side={<Health brand={brand} mayEdit={mayEdit} />}
       />
-      <div className="flex min-w-0 flex-col gap-3">
-        <Cols
-          split="1:1"
-          main={
-            <ServicesByUnit brand={brand} data={header} minimum={minimum} />
-          }
-          side={
+      <Cols
+        split="1:1"
+        main={<ServicesByUnit brand={brand} data={header} minimum={minimum} />}
+        side={
+          <div className="flex min-w-0 flex-col gap-3">
             <Team members={members} manager={brand.manager} today={today} />
-          }
-        />
-        <section
-          id="brand-members"
-          aria-label="Everybody on this brand, now and before"
-          className="min-w-0"
-        >
-          <Disclosure
-            label={mayAssign ? "Change the team" : "Everybody, now and before"}
-          >
-            <div className="flex flex-col gap-3">
-              {members === null ? null : (
-                <MemberTable
-                  members={members}
-                  mayAssign={byChoice ? (choices?.members ?? false) : mayAssign}
-                  today={today}
-                />
-              )}
-              {!mayAssign ? null : people === null ? (
-                <p role="alert" className="text-status-critical text-sm">
-                  The people list could not be loaded, so no one can be added
-                  just now.
-                </p>
-              ) : byChoice && people.length === 0 ? (
-                <p className="text-muted-foreground text-sm">
-                  There is nobody you can add to this brand now. A person can
-                  join once the brand has a contract with a service of their
-                  unit.
-                </p>
-              ) : (
-                <Disclosure label="Add a person">
-                  <MemberForm
-                    brandId={brand.id}
-                    people={people}
-                    // The brand's Account Manager is set on the brand itself (docs/04 §3 note 4).
-                    roles={ENUM_VALUES.member_role.filter(
-                      (role) => role !== "account_manager",
-                    )}
-                    today={today}
-                  />
-                </Disclosure>
-              )}
-            </div>
-          </Disclosure>
-        </section>
-      </div>
+            <section
+              id="brand-members"
+              aria-label="Everybody on this brand, now and before"
+              className="min-w-0"
+            >
+              <Disclosure
+                label={
+                  mayAssign ? "Change the team" : "Everybody, now and before"
+                }
+              >
+                <div className="flex flex-col gap-3">
+                  {members === null ? null : (
+                    <MemberTable
+                      members={members}
+                      mayAssign={
+                        byChoice ? (choices?.members ?? false) : mayAssign
+                      }
+                      today={today}
+                    />
+                  )}
+                  {!mayAssign ? null : people === null ? (
+                    <p role="alert" className="text-status-critical text-sm">
+                      The people list could not be loaded, so no one can be
+                      added just now.
+                    </p>
+                  ) : byChoice && people.length === 0 ? (
+                    <p className="text-muted-foreground text-sm">
+                      There is nobody you can add to this brand now. A person
+                      can join once the brand has a contract with a service of
+                      their unit.
+                    </p>
+                  ) : (
+                    <Disclosure label="Add a person">
+                      <MemberForm
+                        brandId={brand.id}
+                        people={people}
+                        // The brand's Account Manager is set on the brand itself (docs/04 §3 note 4).
+                        roles={ENUM_VALUES.member_role.filter(
+                          (role) => role !== "account_manager",
+                        )}
+                        today={today}
+                      />
+                    </Disclosure>
+                  )}
+                </div>
+              </Disclosure>
+            </section>
+          </div>
+        }
+      />
       <AdsToday
         me={me}
         brand={brand}
@@ -247,10 +249,14 @@ export function Team({
     ...(manager && !lead
       ? [{ id: "manager", person: manager, role: "account_manager" as const }]
       : []),
+    // The Account Manager, then each department with its lead first.
     ...now.toSorted(
       (a, b) =>
         Number(b.role === "account_manager") -
-        Number(a.role === "account_manager"),
+          Number(a.role === "account_manager") ||
+        (a.department ?? "").localeCompare(b.department ?? "") ||
+        Number(b.role === "team_lead") - Number(a.role === "team_lead") ||
+        a.person.localeCompare(b.person),
     ),
   ];
   return (

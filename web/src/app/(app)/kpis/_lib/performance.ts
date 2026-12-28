@@ -1,6 +1,7 @@
 import type { AppRole } from "@/lib/enums";
 import { formatDate } from "@/lib/format";
 import { type Sort, sortRows } from "@/lib/sort";
+import { wholePercent } from "./model";
 
 /**
  * The Performance page (docs/02 F19): rows, figures and words. No database and
@@ -80,7 +81,8 @@ export function rate(num: number | null, den: number | null): number | null {
   return num === null || !den ? null : (100 * num) / den;
 }
 
-export const percentText = (value: number) => `${Math.round(value)}%`;
+/** Whole percents, never rounded up to 100: 99.6 is 99. */
+export const percentText = (value: number) => `${wholePercent(value)}%`;
 
 export type Column =
   | "name"

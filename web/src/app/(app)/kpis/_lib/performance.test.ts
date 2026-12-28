@@ -3,6 +3,7 @@ import {
   columnsOf,
   figuresOf,
   lacksText,
+  percentText,
   type PersonScore,
   rate,
   reviewText,
@@ -48,6 +49,15 @@ describe("performance", () => {
     expect(
       figuresOf([hidden, personWork({ overdue_now: 2, open_now: 3 })]),
     ).toMatchObject({ overdue: 2, open: 3 });
+  });
+
+  it("never rounds up to 100%", () => {
+    expect([99.6, 100, 89.6, 0.4].map(percentText)).toEqual([
+      "99%",
+      "100%",
+      "90%",
+      "1%",
+    ]);
   });
 
   it("averages the scores there are of the people listed, and says of how many", () => {

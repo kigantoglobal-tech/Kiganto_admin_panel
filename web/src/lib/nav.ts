@@ -741,12 +741,17 @@ const PARTS: Readonly<Record<string, string>> = {
 /** A code people know (KG-1091, AM-08), which names the record better than any word. */
 const CODE = /^[A-Z][A-Z0-9_]*-[A-Z0-9-]*\d[A-Z0-9-]*$/;
 
-function partLabel(rest: readonly string[], list: string): string {
+function partLabel(
+  rest: readonly string[],
+  list: string,
+  name: string | null,
+): string {
   const last = rest[rest.length - 1];
   return (
     rest.find((part) => CODE.test(part)) ??
     PARTS[last] ??
     PARTS[rest[rest.length - 2] ?? ""] ??
+    name ??
     (list === "/brands" ? "Brand" : "Details")
   );
 }
@@ -759,10 +764,12 @@ function partLabel(rest: readonly string[], list: string): string {
 export function breadcrumbs(
   pathname: string,
   entries: readonly NavEntry[],
+  /** What the page calls itself, where its address says neither a code nor what it is. */
+  name: string | null = null,
 ): Crumb[] {
   // The list behind a number of the home (/home/[tile]).
   if (pathname.split("/")[1] === "home")
-    return [{ label: "Overview", href: "/" }, { label: "Details" }];
+    return [{ label: "Overview", href: "/" }, { label: name ?? "Details" }];
   const inMenu = activeHref(pathname, entries);
   const page = inMenu
     ? flattenNav(entries).find((link) => link.href === inMenu)
@@ -774,6 +781,6 @@ export function breadcrumbs(
   if (rest.length === 0) return [{ label: page.label }];
   return [
     { label: page.label, href: page.href },
-    { label: partLabel(rest, page.href) },
+    { label: partLabel(rest, page.href, name) },
   ];
 }

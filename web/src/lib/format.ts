@@ -23,6 +23,27 @@ export const MISSING_LABEL = {
   notReviewed: "not reviewed",
 } as const;
 
+/** One full stop, not two, where a sentence ends with a name that has its own: "Account Manager Dev S." */
+export const oneStop = (text: string): string =>
+  text.replace(/(?<!\.)\.\.(?!\.)/g, ".");
+
+/** After a day ("28 Dec 18:30", "Mon 28 Dec, 11:00") or "cut-off": only the times the rules of the database write. */
+const RULE_CLOCK =
+  /(?<=\b\d{1,2} [A-Z][a-z]{2},? |\bcut-off )([01]\d|2[0-3]):([0-5]\d)\b/g;
+
+/**
+ * A sentence of the alert rules as the panel writes: "6:30 pm" for 18:30, and
+ * one full stop after "Dev S.". The database keeps its own words
+ * (alerts.at_text), so this is only for showing.
+ */
+export const ruleText = (text: string): string =>
+  oneStop(
+    text.replace(RULE_CLOCK, (_, hour: string, minute: string) => {
+      const h = Number(hour);
+      return `${h % 12 === 0 ? 12 : h % 12}:${minute} ${h < 12 ? "am" : "pm"}`;
+    }),
+  );
+
 // ---------------------------------------------------------------- money
 
 /** Whole paise. `number` must be a safe integer. */
@@ -125,6 +146,30 @@ export function formatRupeesCompact(
     .replace(/0+$/, "");
   const sign = amount < ZERO ? "-" : "";
   return `${sign}₹${whole}${fraction ? `.${fraction}` : ""}${unit}`;
+}
+
+/**
+ * The shortest form, for a table with many amounts, as the prototype has it:
+ * ₹52.8K for thousands (one decimal, rounded half up), then lakhs and crores
+ * as {@link formatRupeesCompact}. Below ₹1,000 it is whole rupees.
+ */
+export function formatRupeesShort(
+  value: Paise | null | undefined,
+  options: Pick<MoneyOptions, "missing"> = {},
+): string {
+  if (value === null || value === undefined) return options.missing ?? MISSING;
+  const amount = toBigPaise(value);
+  const abs = amount < ZERO ? -amount : amount;
+  if (divRound(abs, HUNDRED) < HUNDRED * BigInt(10))
+    return formatRupees(amount, { paise: "never" });
+  // Tenths of a thousand; from 100 thousand on it is a lakh.
+  const tenths = divRound(abs, HUNDRED * HUNDRED);
+  if (tenths >= HUNDRED * BigInt(10))
+    return formatRupeesCompact(
+      abs < LAKH_PAISE ? (amount < ZERO ? -LAKH_PAISE : LAKH_PAISE) : amount,
+    );
+  const rest = tenths % BigInt(10);
+  return `${amount < ZERO ? "-" : ""}₹${tenths / BigInt(10)}${rest === ZERO ? "" : `.${rest}`}K`;
 }
 
 /**

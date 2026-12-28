@@ -102,6 +102,8 @@ const LABEL_OVERRIDES: {
   readonly [N in EnumName]?: Partial<Record<EnumValue<N>, string>>;
 } = {
   app_role: ROLE_LABELS,
+  // As everywhere else in the panel; "Executor" is a word of the database.
+  member_role: { executor: "Employee" },
   thread_status: { done_check: "Done, to check" },
   seo_issue_status: { wont_fix: "Won't fix" },
   studio_stage: { shoot_generate: "Shoot or generate" },
@@ -154,6 +156,20 @@ export function enumLabel<N extends EnumName>(
 
 export function roleLabel(role: AppRole): string {
   return ROLE_LABELS[role];
+}
+
+/**
+ * "Team Lead · SEO". The other roles say their department themselves: "HR · HR"
+ * and "Finance · Finance" tell nothing.
+ */
+export function roleWithDepartment(
+  role: AppRole,
+  department: string | null | undefined,
+  missing?: string,
+): string {
+  const told = role === "team_lead" || role === "employee";
+  const second = told ? (department ?? missing) : null;
+  return [roleLabel(role), second].filter(Boolean).join(" · ");
 }
 
 // ---------------------------------------------------------------------------

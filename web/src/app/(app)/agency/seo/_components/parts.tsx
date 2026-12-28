@@ -97,9 +97,12 @@ export function Figure({
       {move ? (
         <span
           data-change={move}
-          className={cn("inline-flex items-center gap-0.5 text-xs", tone)}
+          className={cn("text-xs whitespace-nowrap", tone)}
         >
-          <Icon aria-hidden="true" className="size-3 shrink-0" />
+          <Icon
+            aria-hidden="true"
+            className="mr-0.5 inline size-3 align-[-1.5px]"
+          />
           <span className="sr-only">{word}, </span>
           {moved ? `${moved}, ` : ""}was {text(before!)}
         </span>

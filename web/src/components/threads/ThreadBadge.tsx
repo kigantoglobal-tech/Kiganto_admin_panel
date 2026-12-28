@@ -34,6 +34,14 @@ export interface ThreadBadgeProps {
   place?: string;
   /** "kpi" for the corner button of a KPI tile. */
   variant?: "row" | "kpi" | "page";
+  /**
+   * It stands behind words: while it is empty it takes no room, and on hover
+   * it lies over what is to its right ("left": in front of the alert badge at
+   * a right edge, over what is to its left). Something around it needs
+   * group/badge. Without this an empty one keeps its place, as in a column of
+   * its own.
+   */
+  follows?: boolean | "left";
   className?: string;
   children?: ReactNode;
 }
@@ -75,6 +83,7 @@ export function ThreadBadge({
   goTo,
   place,
   variant = "row",
+  follows = false,
   className,
 }: ThreadBadgeProps) {
   const key = useMemo<ConversationKey>(
@@ -118,6 +127,15 @@ export function ThreadBadge({
           "border-status-critical text-status-critical bg-card font-semibold",
         empty &&
           "text-muted-foreground bg-card opacity-0 group-focus-within/badge:opacity-100 group-hover/badge:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100",
+        // Behind the alert badge and what else is in the row: no hole before them.
+        empty && follows !== "left" && variant !== "kpi" && "order-last",
+        empty &&
+          follows &&
+          "relative z-10 w-8 justify-center px-0 [@media(hover:hover)]:-my-3.5",
+        empty && follows === true && "[@media(hover:hover)]:-mr-8",
+        empty &&
+          follows === "left" &&
+          "order-first [@media(hover:hover)]:-ml-8",
         variant === "kpi" && KPI,
         variant === "kpi" &&
           !empty &&

@@ -299,7 +299,7 @@ export default async function TechProjectPage({ params }: { params: Params }) {
             {project.health ? (
               <StatusChip enumName="health" value={project.health} />
             ) : (
-              "not reviewed"
+              "Not reviewed"
             )}
             {project.health_reason ? ` ${project.health_reason}` : null}
           </Fact>

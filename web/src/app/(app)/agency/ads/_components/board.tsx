@@ -14,10 +14,15 @@ import {
 import { Card, Section } from "@/components/data/Section";
 import { StatusChip } from "@/components/data/StatusChip";
 import { Table, Td, Th } from "@/components/data/Table";
+import { BEHIND_TEXT } from "@/components/threads/behind-text";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { buttonVariants } from "@/components/ui/button";
 import { enumLabel } from "@/lib/enums";
-import { formatRupeesCompact } from "@/lib/format";
+import {
+  formatRupees,
+  formatRupeesCompact,
+  formatRupeesShort,
+} from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Day } from "../_lib/data";
 import {
@@ -317,6 +322,14 @@ export function VerdictCell({ verdict: v }: { verdict: Verdict }) {
   );
 }
 
+/** "₹52.8K / ₹60K". Two that look alike when short stand in full: nearly the cap is not the cap. */
+export function ofText(spent: number, cap: number): string {
+  const [a, b] = [formatRupeesShort(spent), formatRupeesShort(cap)];
+  return a === b && spent !== cap
+    ? `${formatRupees(spent, { paise: "never" })} / ${formatRupees(cap, { paise: "never" })}`
+    : `${a} / ${b}`;
+}
+
 /** Spent and allowed today, with a bar in the colour of the alerts' limits. */
 export function SpendOfCap({ rows }: { rows: readonly Now[] }) {
   const today = todayOf(rows);
@@ -330,7 +343,7 @@ export function SpendOfCap({ rows }: { rows: readonly Now[] }) {
             : "Not read today"}
       </>
     );
-  const spent = formatRupeesCompact(today.spent);
+  const spent = formatRupeesShort(today.spent);
   const part = partNote(today);
   if (!today.cap || today.cap.spent !== today.spent)
     return (
@@ -349,7 +362,9 @@ export function SpendOfCap({ rows }: { rows: readonly Now[] }) {
     rows.some((row) => row.spent !== null && row.state?.cap_state === state);
   return (
     <>
-      {spent} / {formatRupeesCompact(today.cap.amount)}
+      <span className="whitespace-nowrap">
+        {ofText(today.cap.spent, today.cap.amount)}
+      </span>
       <span className="sr-only">, {pct}% of the cap</span>
       <Bar
         percent={pct}
@@ -371,13 +386,21 @@ export function SpendOfCap({ rows }: { rows: readonly Now[] }) {
 function Lines({
   by,
   text,
+  named = false,
 }: {
   by: readonly { platform: Platform; today: Today }[];
   text: (today: Today) => string | null;
+  /** The first of the columns: the lines beside it are in the same order, so there the names are only read out (and shown on a phone). */
+  named?: boolean;
 }) {
   return by.map(({ platform, today }) => (
     <span key={platform} className="block whitespace-nowrap">
-      <span className="text-muted-foreground text-xs">
+      <span
+        className={cn(
+          "text-muted-foreground text-xs",
+          !named && "min-[601px]:sr-only",
+        )}
+      >
         {platform === "meta" ? "Meta" : "Google"}
       </span>{" "}
       {text(today) ?? gap(today)}
@@ -471,7 +494,7 @@ export function BrandsTable({
                   : "Not read";
             return (
               <>
-                {formatRupeesCompact(spent)}
+                {formatRupeesShort(spent)}
                 {read < accounts ? (
                   <span className={NOTE}>
                     {accounts - read} of {accounts} not read
@@ -493,7 +516,20 @@ export function BrandsTable({
                   className="text-link font-medium underline-offset-4 hover:underline"
                 >
                   {brand.name}
-                </Link>
+                </Link>{" "}
+                {brand.slug ? (
+                  <span className={BEHIND_TEXT}>
+                    <ThreadBadge
+                      recordType="brand"
+                      recordId={brand.id}
+                      label={brand.name}
+                      startPageKey="ads"
+                      goTo={`/brands/${encodeURIComponent(brand.slug)}?tab=ads`}
+                      place="Performance ads"
+                      follows
+                    />
+                  </span>
+                ) : null}
                 <span className={NOTE}>{objectiveWords(brand.rows)}</span>
               </th>
               <Td num l="Spend / cap" className="min-w-32">
@@ -506,7 +542,7 @@ export function BrandsTable({
                 {spent("google")}
               </Td>
               <Td num l="Results">
-                <Lines by={by} text={resultsOf} />
+                <Lines by={by} text={resultsOf} named />
               </Td>
               <Td num l="Cost per result">
                 <Lines by={by} text={costOf} />
@@ -524,7 +560,7 @@ export function BrandsTable({
                 <VerdictCell verdict={verdict(brand.rows)} />
               </Td>
               <Td l="Open">
-                <span className="flex flex-wrap items-center gap-1.5 sm:flex-nowrap">
+                <span className="flex flex-wrap items-center gap-1.5">
                   {by.map(({ platform, rows }) => (
                     <OpenAt
                       key={platform}
@@ -533,16 +569,6 @@ export function BrandsTable({
                       rows={rows}
                     />
                   ))}
-                  {brand.slug ? (
-                    <ThreadBadge
-                      recordType="brand"
-                      recordId={brand.id}
-                      label={brand.name}
-                      startPageKey="ads"
-                      goTo={`/brands/${encodeURIComponent(brand.slug)}?tab=ads`}
-                      place="Performance ads"
-                    />
-                  ) : null}
                 </span>
               </Td>
             </tr>

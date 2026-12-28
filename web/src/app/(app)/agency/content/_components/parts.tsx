@@ -69,7 +69,7 @@ export function ContentNav({
 
 export function PostBadge({ post }: { post: { id: string; title: string } }) {
   return (
-    <span className="group/badge inline-flex">
+    <span className="inline-flex">
       <ThreadBadge
         recordType="content_item"
         recordId={post.id}
@@ -77,6 +77,7 @@ export function PostBadge({ post }: { post: { id: string; title: string } }) {
         startPageKey="content"
         goTo={`${BASE}/${post.id}`}
         place="Content calendar"
+        follows
       />
     </span>
   );
@@ -149,7 +150,7 @@ function PostEntry({
   return (
     <li
       data-post={post.id}
-      className="flex min-w-0 flex-col gap-1.5 py-2.5 text-sm"
+      className="group/badge flex min-w-0 flex-col gap-1.5 py-2.5 text-sm"
     >
       <div className="flex items-start justify-between gap-2">
         <span className="min-w-0 wrap-anywhere">
@@ -241,7 +242,7 @@ export function DayCards({
         </Card>
       ) : null}
       {posts.length > 0 ? (
-        <CardGrid label="Posts by day">
+        <CardGrid label="Posts by day" size="wide">
           {[...byDay(posts)].map(([day, list]) => (
             <Card key={day} tight className="gap-0">
               <h3 className="pt-3 text-base font-semibold">
@@ -426,7 +427,7 @@ export function CalendarGrid({
                     {(found.get(day) ?? []).map((post) => (
                       <li
                         key={post.id}
-                        className="bg-card flex flex-col rounded-md border px-1.5 py-1"
+                        className="group/badge bg-card flex flex-col rounded-md border px-1.5 py-1"
                       >
                         <Link
                           href={`${BASE}/${post.id}`}
@@ -487,7 +488,7 @@ export function DayList({
               <li
                 key={post.id}
                 data-post={post.id}
-                className="flex flex-col gap-1 px-3 py-2 text-[13px]"
+                className="group/badge flex flex-col gap-1 px-3 py-2 text-[13px]"
               >
                 <span className="flex flex-wrap items-center gap-2">
                   <Link

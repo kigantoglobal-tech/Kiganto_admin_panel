@@ -4,6 +4,7 @@ import { activeHref, flattenNav, navForRole, placePath } from "@/lib/nav";
 import { API_ROWS, inParts } from "@/lib/supabase/read-all";
 import { createClient } from "@/lib/supabase/server";
 import { AlertStrip, type StripAlert } from "./AlertStrip";
+import { subjectsOf } from "./subjects";
 
 type Row = StripAlert & {
   link_path: string;
@@ -83,10 +84,11 @@ export async function PageAlerts({
   const hrefs = new Map(
     here.map((row) => [row.id, alertHref(row.link_path, `alert=${row.id}`)]),
   );
+  const subjects = await subjectsOf(supabase, here);
   return (
     <AlertStrip
       label="Alerts on this page"
-      alerts={here.map((row) => ({ ...row, about: row.brand?.name }))}
+      alerts={here.map((row) => ({ ...row, ...subjects.get(row.id) }))}
       hrefOf={(id) => hrefs.get(id) ?? path}
       pageKey={pageKey}
       more={all.length > LIMIT}

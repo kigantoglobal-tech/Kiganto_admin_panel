@@ -535,11 +535,15 @@ Second answer (user, 28 Dec 2026), to "Should the Operations Head choose which p
 
 **Answer:** Yes (user, 28 Dec 2026), for people only: an exception to G-11. Only the Founder, the Business Head and HR see it. The person does not see their own score, and nobody else does. Everything else in G-11 stays.
 
+**Everybody gets their work as tasks (answered 28 December 2026).** Finance, HR, Talent, Sales, Sales Operations, the Account Managers and the heads get their regular work as tasks too, so that everybody is scored in the same way. There is no separate score from the KPIs of a role.
+
 ### Q-49 Google Sheets, live
 
 **Question:** On 24 December 2026 the user decided "panel only", with no Google Sheets. Is loading CSV files enough, or should Google Sheets be connected live?
 
 **Answer:** Connected live (user, 28 Dec 2026). The team fills in sheets at any time of the day; the panel takes each change in real time, open pages show it, and an issue written in a sheet raises its alert at once, not when somebody uploads a file. This replaces the decision of 24 December (docs/02 F28, Q-42). Entering data in the panel and loading CSV files stay possible.
+
+**Client problems (answered 28 December 2026).** The Founder is told at once about **every** new client problem, a small one too, together with whoever answers it and the Business Head (alert rule `client_issue_raised`).
 
 ---
 

@@ -323,7 +323,7 @@ describe("/tech", () => {
     data.loadTechProjects.mockResolvedValue([ROW]);
     await list();
     const row = screen.getByRole("link", { name: "PRJ-0001" }).closest("tr")!;
-    expect(row).toHaveTextContent("not reviewed");
+    expect(row).toHaveTextContent("Not reviewed");
     expect(row).toHaveTextContent("Brand hidden");
     expect(row).toHaveTextContent("Documentation not confirmed");
     expect(

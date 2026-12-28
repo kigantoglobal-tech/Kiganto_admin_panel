@@ -54,6 +54,10 @@ describe("reason chips", () => {
     expect(reasonChip(row({ reason: "assigned" }))).toBe("Assigned");
     expect(reasonChip(row({ reason: "mentioned" }))).toBe("Mentioned");
     expect(reasonChip(row({ reason: "watching" }))).toBe("Reply");
+    // The amounts of deals go to "watching" too, and nobody replied there.
+    expect(reasonChip(row({ kind: "deal_amount", reason: "watching" }))).toBe(
+      "Update",
+    );
     expect(reasonChip(row({ reason: "escalated" }))).toBe("Escalated");
     for (const kind of [
       "remark_overdue",

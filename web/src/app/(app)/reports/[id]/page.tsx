@@ -6,6 +6,8 @@ import { loadAlertBadges } from "@/app/(app)/tasks/_shared/alert-badges";
 import { RecordAlerts } from "@/components/alerts/RecordAlerts";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
+import { Page, PageHead } from "@/components/data/Page";
+import { Section } from "@/components/data/Section";
 import { StatusChip } from "@/components/data/StatusChip";
 import { keyId } from "@/components/threads/model";
 import { requireMe } from "@/lib/auth/require-me";
@@ -32,15 +34,6 @@ import {
 } from "../_lib/model";
 
 export const metadata: Metadata = { title: "Client report · Kiganto OS" };
-
-function Card({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="bg-card flex flex-col gap-3 rounded-xl border p-4">
-      <h2 className="text-lg font-semibold">{title}</h2>
-      {children}
-    </section>
-  );
-}
 
 /**
  * One client report (docs/02 F15): as the client reads it, who gets it, and
@@ -87,47 +80,48 @@ export default async function ReportPage({
   const draft = report.kind === "monthly" && report.status === "draft";
   const writing = draft && report.mayWrite;
   return (
-    <div className="flex flex-col gap-5">
-      <header
-        className="bg-card flex flex-wrap items-center gap-3 rounded-xl border p-4"
-        data-remark-anchor={keyId({
-          recordType: "client_report",
-          recordId: report.id,
-          pageKey: null,
-          anchor: null,
-        })}
-      >
-        <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1">
+    <Page
+      data-remark-anchor={keyId({
+        recordType: "client_report",
+        recordId: report.id,
+        pageKey: null,
+        anchor: null,
+      })}
+    >
+      <PageHead
+        above={
           <Link
             href={list.href}
             className="text-link w-fit max-w-full text-sm break-words underline-offset-4 hover:underline"
           >
             {list.label}
           </Link>
-          <h1 className="text-2xl font-semibold break-words">
-            {reportTitle(report)}
-          </h1>
-          <p className="text-sm break-words">
+        }
+        title={reportTitle(report)}
+        lede={
+          <>
+            For{" "}
             <Link
               href={`/brands/${encodeURIComponent(report.brand.slug)}?tab=reports`}
-              className="underline underline-offset-4"
+              className="text-link underline underline-offset-4"
             >
               {report.brand.name}
             </Link>
-          </p>
-          <p className="text-muted-foreground text-sm">
-            Due {formatDateTime(report.due_at)}
+            . Due {formatDateTime(report.due_at)}
             {report.sent_at
               ? ` · Sent ${formatDateTime(report.sent_at)}${report.channel ? ` by ${channelWords(report.channel)}` : ""}`
               : ""}
             {report.approved_at
               ? ` · Approved ${formatDateTime(report.approved_at)}${report.approved_by ? ` by ${report.approved_by}` : ""}`
               : ""}
-          </p>
+          </>
+        }
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <ReportState report={report} now={new Date()} />
+          <ReportBadges report={report} alert={alerts.get(report.id)} />
         </div>
-        <ReportState report={report} now={new Date()} />
-        <ReportBadges report={report} alert={alerts.get(report.id)} />
-      </header>
+      </PageHead>
       {alerts.has(report.id) ? (
         <RecordAlerts
           recordType="client_report"
@@ -139,7 +133,7 @@ export default async function ReportPage({
       ) : null}
 
       {writing ? (
-        <Card title="Your summary">
+        <Section id="report-summary" title="Your summary">
           {report.revision > 1 ? (
             <p className="text-sm">
               The client has an earlier report for this month. This one goes out
@@ -154,12 +148,15 @@ export default async function ReportPage({
             seen={report.data_at}
             mayApprove={report.maySend}
           />
-        </Card>
+        </Section>
       ) : null}
 
       <NextSteps report={report} />
 
-      <Card title={writing ? "The numbers" : "As the client reads it"}>
+      <Section
+        id="report-numbers"
+        title={writing ? "The numbers" : "As the client reads it"}
+      >
         {report.data ? (
           <ClientReport
             data={report.data}
@@ -183,9 +180,12 @@ export default async function ReportPage({
             The numbers are read again every morning until the 10th.
           </ReportAction>
         ) : null}
-      </Card>
+      </Section>
 
-      <Card title={report.deliveries.length > 0 ? "Who got it" : "Who gets it"}>
+      <Section
+        id="report-people"
+        title={report.deliveries.length > 0 ? "Who got it" : "Who gets it"}
+      >
         {report.deliveries.length > 0 ? (
           <ul aria-label="Messages" className="flex flex-col divide-y text-sm">
             {report.deliveries.map((d) => (
@@ -199,8 +199,8 @@ export default async function ReportPage({
             kind={report.kind}
           />
         )}
-      </Card>
-    </div>
+      </Section>
+    </Page>
   );
 }
 
@@ -245,9 +245,9 @@ function NextSteps({ report }: { report: ReportDetail }) {
     );
   if (steps.length === 0) return null;
   return (
-    <Card title="Next step">
+    <Section id="report-next" title="Next step">
       <div className="flex flex-col gap-5">{steps}</div>
-    </Card>
+    </Section>
   );
 }
 

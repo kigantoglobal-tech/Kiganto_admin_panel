@@ -97,6 +97,8 @@ export function BrandCard({
             label={brand.name}
             startPageKey={`brand:${brand.slug}`}
             goTo={href}
+            follows
+            className="-my-1"
           />
         </span>
         {brand.health ? (
@@ -131,7 +133,7 @@ export function BrandCard({
             {shortName(branch.code)}
           </span>
         ))}
-        <span className="text-muted-foreground ml-1.5 text-[13px]">
+        <span className="text-muted-foreground basis-full text-[13px]">
           {[
             brand.category,
             brand.account_manager

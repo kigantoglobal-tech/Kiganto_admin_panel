@@ -97,7 +97,7 @@ const as = (role: AppRole) => requireMe.mockResolvedValue(meFor(role));
 async function header(props: Parameters<typeof BillingPage>[0]) {
   const page = await BillingPage(props);
   const children = page.props.children as ReactNode[];
-  return <>{children.slice(0, 2)}</>;
+  return <>{children[0]}</>;
 }
 const params = (values: Record<string, string>) => ({
   searchParams: Promise.resolve(values),

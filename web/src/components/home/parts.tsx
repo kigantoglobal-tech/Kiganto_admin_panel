@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Figure, Figures } from "@/components/data/Figures";
 import { Section } from "@/components/data/Section";
+import { BEHIND_TEXT } from "@/components/threads/behind-text";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { buttonVariants } from "@/components/ui/button";
 import { humanizeEnumValue } from "@/lib/enums";
@@ -168,18 +169,30 @@ export function RecordRows({
             data-record={row.id}
             className="group/badge flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm"
           >
-            {href ? (
-              <Link
-                href={href}
-                className="text-link min-w-0 flex-1 basis-48 font-medium wrap-anywhere underline-offset-4 hover:underline"
-              >
-                {name}
-              </Link>
-            ) : (
-              <span className="min-w-0 flex-1 basis-48 font-medium wrap-anywhere">
-                {name}
-              </span>
-            )}
+            <span className="min-w-0 flex-1 basis-48 font-medium wrap-anywhere">
+              {href ? (
+                <Link
+                  href={href}
+                  className="text-link underline-offset-4 hover:underline"
+                >
+                  {name}
+                </Link>
+              ) : (
+                name
+              )}{" "}
+              {hasRemarks(row.type) ? (
+                <span className={BEHIND_TEXT}>
+                  <ThreadBadge
+                    recordType={row.type}
+                    recordId={row.id}
+                    label={row.type === "alert" ? `Alert: ${name}` : name}
+                    startPageKey="home"
+                    goTo={href ?? "/"}
+                    follows
+                  />
+                </span>
+              ) : null}
+            </span>
             {part ? (
               <span className={cn("text-xs", TONE_TEXT[part.tone])}>
                 {part.label}
@@ -205,15 +218,6 @@ export function RecordRows({
               <span className="text-muted-foreground text-xs">
                 {words.who} {row.who}
               </span>
-            ) : null}
-            {hasRemarks(row.type) ? (
-              <ThreadBadge
-                recordType={row.type}
-                recordId={row.id}
-                label={row.type === "alert" ? `Alert: ${name}` : name}
-                startPageKey="home"
-                goTo={href ?? "/"}
-              />
             ) : null}
           </li>
         );

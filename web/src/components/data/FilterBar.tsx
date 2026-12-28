@@ -185,7 +185,10 @@ export function FilterBar({
   ));
 
   return (
-    <div className="flex flex-wrap items-center gap-2.5" data-filter-bar="">
+    <div
+      className="flex max-w-full min-w-0 flex-wrap items-center gap-2.5"
+      data-filter-bar=""
+    >
       <form
         method="get"
         action={action}
@@ -207,7 +210,7 @@ export function FilterBar({
             placeholder={search.label}
             value={now[searchName]}
             onChange={(event) => change(searchName, event.target.value)}
-            className={cn(INPUT, "w-full min-w-0 sm:w-75")}
+            className={cn(INPUT, "w-full min-w-0 sm:w-84")}
           />
         ) : null}
         {filters.length > 1 ? (

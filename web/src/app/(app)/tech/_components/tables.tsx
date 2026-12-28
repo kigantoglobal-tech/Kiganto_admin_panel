@@ -165,9 +165,12 @@ export function ProjectTable({
                 <span className={MUTED}>
                   {[
                     kind,
-                    row.department?.name ?? row.unit?.name ?? "No team set",
+                    // The page is the branch: its one department has no need to be named again.
+                    row.department || row.unit ? null : "No team set",
                     row.owner?.name ?? "No owner set",
-                  ].join(" · ")}
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </span>
                 <span className={MUTED}>
                   Documentation{" "}
@@ -187,7 +190,7 @@ export function ProjectTable({
                 {row.health ? (
                   <StatusChip enumName="health" value={row.health} />
                 ) : (
-                  "not reviewed"
+                  "Not reviewed"
                 )}
               </Td>
               <Td l="Target end" className="whitespace-nowrap">

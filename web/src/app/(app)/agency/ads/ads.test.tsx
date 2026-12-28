@@ -103,6 +103,7 @@ import NewAdAccountPage from "./new/page";
 import GoogleAdsPage from "./google/page";
 import MetaAdsPage from "./meta/page";
 import AdsPage from "./page";
+import { ofText } from "./_components/board";
 import { type DayNumbers, nowOf } from "./_lib/today";
 
 // Fictional (G-13).
@@ -612,7 +613,7 @@ describe("today, on top of /agency/ads", () => {
     ).toHaveAttribute("href", "/brands/demo-foods#issues");
     expect(broken.getAllByText("Not read today").length).toBeGreaterThan(0);
     expect(
-      broken.getByRole("link", { name: /^Open in Ads Manager/ }),
+      broken.getByRole("link", { name: /^Open Ads Manager/ }),
     ).toHaveAttribute("href", expect.stringContaining("act=987654321"));
     expect(text("[data-count=ads-to-fix]")).toContain("1");
     expect(
@@ -1229,5 +1230,13 @@ describe("entering an account, and the brand's Ads tab", () => {
     expect(
       screen.getByRole("link", { name: "1 archived account" }),
     ).toHaveAttribute("href", `/agency/ads?brand=${BRAND}&show=archived`);
+  });
+});
+
+describe("spent of the cap, short", () => {
+  it("is in thousands and lakhs, and in full where short would look like the cap", () => {
+    expect(ofText(5280000, 6000000)).toBe("₹52.8K / ₹60K");
+    expect(ofText(5998000, 6000000)).toBe("₹59,980 / ₹60,000");
+    expect(ofText(6000000, 6000000)).toBe("₹60K / ₹60K");
   });
 });

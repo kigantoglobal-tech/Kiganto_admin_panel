@@ -302,7 +302,7 @@ export default async function PostPage({
         title={post.title}
         lede={`${enumLabel("content_format", post.format)} for ${brandText(post.brand_id, post.brand?.name ?? null)}, planned for ${formatDateTime(post.planned_publish_at)}.`}
       >
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="group/badge flex flex-wrap items-center gap-2">
           <StatusChip enumName="content_status" value={post.status} />
           <PostNote post={post} now={new Date()} />
           <PostBadge post={post} />

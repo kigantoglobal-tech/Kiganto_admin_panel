@@ -89,6 +89,7 @@ values (pg_temp.x(111), pg_temp.x(101), pg_temp.svc('social_media'), 10000000), 
 insert into public.brand_links (id, brand_id, kind, label, url)
 values (pg_temp.x(121), pg_temp.x(1), 'instagram', 'Main', 'https://example.test/i'), (pg_temp.x(122), pg_temp.x(1), 'google_ads', null, 'https://example.test/g'),
        (pg_temp.x(123), pg_temp.x(3), 'website', null, 'https://example.test/w');
+insert into public.brand_links (id, brand_id, kind, label, url, archived_at) values (pg_temp.x(124), pg_temp.x(1), 'drive_folder', 'Taken away', 'https://example.test/d', now());
 -- 1 sells: one account read whole, one never read and without a cap. 2 brings leads. 4 is read, but 4 hours ago.
 insert into public.ad_accounts (id, brand_id, platform, external_id, name, currency, connection_status, objective, daily_cap, last_synced_at, history_read_at)
 values (pg_temp.x(131), pg_temp.x(1), 'meta', '4231', 'L3 one', 'INR', 'connected', 'sales', 2500000, now(), now()),
@@ -205,7 +206,7 @@ select is(pg_temp.card('founder', 4, 'ads')::jsonb - 'spend_at', '{"accounts": 1
   'an account that was not read for 3 hours has no number, never 0');
 select is(pg_temp.card('emp', 1, 'content') || ' ' || pg_temp.card('emp', 1, 'units') || ' ' || pg_temp.card('emp', 1, 'category'), '{"planned": 2, "published": 1} ["agency", "studio"] "Food"', 'posts of this month in India, without cancelled ones');
 select is(pg_temp.val(pg_temp.u('emp'), format($$ select string_agg(l ->> 'kind' || coalesce(' ' || (l ->> 'label'), ''), ', ' order by o) from jsonb_array_elements(public.home_brands_cards(9, array[%L]::uuid[]) -> 'rows' -> 0 -> 'links') with ordinality r(l, o) $$, pg_temp.x(1))),
-  'google_ads, instagram Main', 'the links of the brand, by kind; one brand when asked for');
+  'google_ads, instagram Main', 'the links of the brand, by kind, without one that was taken away; one brand when asked for');
 select is(pg_temp.values_of($$ select md5(coalesce(string_agg(x ->> 'id', ',' order by x ->> 'id'), '')) from jsonb_array_elements(public.home_brands_cards(50) -> 'rows') x $$),
   pg_temp.values_of($$ select md5(coalesce(string_agg(id::text, ',' order by id::text), '')) from public.brands where status <> 'churned' $$), 'each of the 14 roles has a card for exactly the brands it can open');
 select is(pg_temp.values_of($$ select coalesce(string_agg(right(x ->> 'id', 1), '' order by x ->> 'id') filter (where x ->> 'ads' is not null), 'none') from jsonb_array_elements(public.home_brands_cards(50) -> 'rows') x $$),

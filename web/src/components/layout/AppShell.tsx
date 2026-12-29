@@ -122,7 +122,7 @@ export function AppShell({
         </div>
       </div>
       <MobileNav entries={entries} person={person} />
-      <WayBack />
+      {viewer ? <WayBack personId={viewer.personId} /> : null}
       <CommandPalette
         open={paletteOpen}
         onOpenChange={setPaletteOpen}

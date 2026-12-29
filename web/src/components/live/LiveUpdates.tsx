@@ -9,7 +9,7 @@ import {
   useTransition,
 } from "react";
 import { listenToPerson } from "@/components/notifications/realtime";
-import { copyReadAt, noteRead } from "@/components/layout/WayBack";
+import { copyReadAt, noteRead, onLateCopy } from "@/components/layout/WayBack";
 import { checkSession, useConnection } from "@/lib/connection";
 import type { AppRole } from "@/lib/enums";
 import { formatTime } from "@/lib/format";
@@ -68,7 +68,7 @@ function Live({ page, personId }: { page: LivePage | null; personId: string }) {
   const [opened] = useState(() => () => {
     const copy = copyReadAt();
     engine.read(copy ?? undefined);
-    if (copy !== null) engine.hint();
+    if (copy !== null) engine.catchUp();
     else noteRead();
   });
 
@@ -92,6 +92,9 @@ function Live({ page, personId }: { page: LivePage | null; personId: string }) {
     };
   }, [engine, hands, opened, page, personId]);
 
+  // A browser without the Navigation API says too late that it was Back.
+  useEffect(() => onLateCopy(opened), [opened]);
+
   // Another address of the same kind was opened: it is new, and nothing on it was touched.
   const address = `${usePathname()}?${useSearchParams()}`;
   const last = useRef(address);
@@ -108,7 +111,7 @@ function Live({ page, personId }: { page: LivePage | null; personId: string }) {
   useEffect(() => {
     if (reading) focus.current = document.activeElement;
     else if (wasReading.current) {
-      noteRead();
+      noteRead(true);
       engine.read();
       if (
         focus.current &&

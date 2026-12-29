@@ -31,7 +31,10 @@ class History extends EventTarget {
   /** What the browser does for Back: false when the page stopped it. */
   go(by: number): boolean {
     const event = new Event("navigate", { cancelable: this.stoppable });
-    Object.assign(event, { navigationType: "traverse" });
+    Object.assign(event, {
+      navigationType: "traverse",
+      destination: this.entry(this.at + by),
+    });
     if (!this.dispatchEvent(event)) return false;
     this.at += by;
     window.history.replaceState(null, "", this.entries_[this.at].url);
@@ -45,6 +48,15 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(app.search),
 }));
 
+const session = vi.hoisted(() => ({ now: "signed-in", connection: "ok" }));
+vi.mock("@/lib/connection", () => ({
+  checkSession: async () => session.now,
+  connectionNow: () => session.connection,
+}));
+
+const ASHA = "a0000000-0000-4000-8000-000000000001";
+const JAI = "a0000000-0000-4000-8000-000000000010";
+let person = ASHA;
 let nav: History;
 let scrolled: number;
 type Parts = typeof import("./WayBack") &
@@ -56,6 +68,9 @@ beforeEach(async () => {
   vi.useFakeTimers();
   vi.resetModules();
   sessionStorage.clear();
+  person = ASHA;
+  session.now = "signed-in";
+  session.connection = "ok";
   window.history.replaceState(null, "", "/");
   nav = new History();
   scrolled = 0;
@@ -108,7 +123,7 @@ function Panel() {
           </>
         )}
       </main>
-      <WayBack />
+      <WayBack personId={person} />
     </>
   );
 }
@@ -181,6 +196,23 @@ describe("WayBack", () => {
     expect(parts.copyReadAt()).toBeNull();
   });
 
+  it.each(["offline", "signed-out"])(
+    "stays on the page while %s when Next has no copy of the one before",
+    async (now) => {
+      await start("/brands");
+      await openBloom();
+      session.connection = now;
+      // There is one: Back shows it.
+      expect(nav.go(-1)).toBe(true);
+      await show();
+      // Read again: the copies of the others are gone.
+      act(() => parts.noteRead(true));
+      expect(nav.go(1)).toBe(false);
+      session.connection = "ok";
+      expect(nav.go(1)).toBe(true);
+    },
+  );
+
   it("closes an open window on Back and stays on the page", async () => {
     await start("/brands");
     await openBloom();
@@ -221,14 +253,114 @@ describe("WayBack", () => {
     open.remove();
   });
 
+  const kept = () => {
+    window.dispatchEvent(new Event("pagehide"));
+    return sessionStorage.getItem("kiganto.places");
+  };
+
   it("keeps the places over a reload, and forgets them with the sign-out", async () => {
     await start("/brands");
     await scrollTo(400);
-    window.dispatchEvent(new Event("pagehide"));
-    expect(sessionStorage.getItem("kiganto.places")).toContain('"y":400');
+    expect(kept()).toContain('"y":400');
     parts.forgetPlaces();
-    window.dispatchEvent(new Event("pagehide"));
+    expect(kept()).toBeNull();
+  });
+
+  it("keeps whose they are, and no words of what was pressed", async () => {
+    await start("/brands");
+    await openBloom();
+    expect(kept()).toContain(ASHA);
+    // Its address is kept as the page that was opened, not as the link.
+    expect(JSON.parse(kept()!).places[0][1].from).toEqual({
+      tag: "a",
+      href: expect.stringMatching(/^13-/),
+      name: expect.stringMatching(/^5-/),
+      nth: 0,
+    });
+  });
+
+  it("gives nothing to the next person in the same tab, with or without a reload", async () => {
+    await start("/brands?q=Meridian");
+    expect(kept()).toContain("Meridian");
+    // Without a reload: the session ended, and somebody else signed in.
+    person = JAI;
+    nav.push("/brands/bloom");
+    await show();
+    expect(
+      screen.getByRole("link", { name: "Back to brands" }),
+    ).toHaveAttribute("href", "/brands");
+    expect(kept()).not.toContain("Meridian");
+    // With one: what lies there is of somebody else.
+    expect(parts.ownPlaces(ASHA)).toBe(true);
+    expect(parts.leftAddress("/brands", false)).toBe("/brands");
     expect(sessionStorage.getItem("kiganto.places")).toBeNull();
+  });
+
+  it("notes places again once it is sure that the person is signed in again", async () => {
+    await start("/brands");
+    act(() => parts.forgetPlaces());
+    session.now = "signed-out";
+    await openBloom();
+    expect(kept()).toBeNull();
+    session.now = "signed-in";
+    nav.push("/brands?view=mine");
+    await show();
+    expect(kept()).toContain("view=mine");
+  });
+
+  describe("without the Navigation API", () => {
+    /** Back as an old browser does it: only popstate, after Next has shown the page, or before. */
+    async function goBack(first: "page" | "event") {
+      nav.at -= 1;
+      window.history.replaceState(null, "", nav.entries_[nav.at].url);
+      const event = new PopStateEvent("popstate");
+      Object.defineProperty(event, "timeStamp", { value: performance.now() });
+      const page = () => {
+        const [path, search = ""] = nav.entries_[nav.at].url.split("?");
+        Object.assign(app, { path, search });
+        view.rerender(<Panel />);
+      };
+      if (first === "page") page();
+      window.dispatchEvent(event);
+      if (first === "event") page();
+      await wait(100);
+    }
+
+    it.each(["page", "event"] as const)(
+      "still says that Back brought a copy from before (%s first)",
+      async (first) => {
+        Reflect.deleteProperty(window, "navigation");
+        const told = vi.fn();
+        parts.onLateCopy(told);
+        await start("/brands");
+        act(() => parts.noteRead());
+        const read = Date.now();
+        await openBloom();
+        expect(parts.copyReadAt()).toBeNull();
+        act(() => parts.noteRead());
+        await goBack(first);
+        expect(parts.copyReadAt()).toBe(read);
+        expect(told).toHaveBeenCalledTimes(first === "page" ? 1 : 0);
+      },
+    );
+
+    it("does not put the lists of before the reload over the new ones", async () => {
+      Reflect.deleteProperty(window, "navigation");
+      sessionStorage.setItem(
+        "kiganto.places",
+        JSON.stringify({
+          owner: ASHA,
+          places: [],
+          lists: [["/brands", "/brands?q=old"]],
+        }),
+      );
+      await start("/tasks/new");
+      expect(parts.leftAddress("/brands", false)).toBe("/brands?q=old");
+      nav.push("/brands");
+      await show();
+      await openBloom();
+      expect(parts.leftAddress("/brands", false)).toBe("/brands");
+    });
   });
 });
 

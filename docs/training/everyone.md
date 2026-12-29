@@ -14,7 +14,7 @@ Kiganto OS runs in the browser, on a computer or a phone. You need nothing but y
 - **The menu** shows only what your role uses. On a phone: **Overview**, **Inbox**, **Tasks**, **Update**, and **More** for the rest.
 - **Search:** `Ctrl` and `K`, then two letters of a brand, a task, a person or a lead. It also starts things: "New task", "Write daily update".
 - **Numbers in the menu:** how many remarks and alerts wait for you on that page. **Kiganto Agency** opens and closes; its number is all that waits in its parts. **More** at the end of **Workspace** has Projects, Handoffs and Blockers; at the end of **Management** Handover, Access requests and Delegation.
-- **Back:** the browser's Back brings you to the same place: the same list with its filters, on the row you came from. If a window is open, Back closes it first. **Back to tasks** and the path at the top ("Brands / Bloom Skincare") do the same.
+- **Back:** the browser's Back brings you to the same place: the same list with its filters, on the row you came from. If a window is open, Back closes it first. Without a connection it may stay on the page: wait until the line at the top is gone. **Back to tasks** and the path at the top ("Brands / Bloom Skincare") do the same.
 - **Shortcuts:** press `?` to see them. You can switch them off there. All keys: [Keys](keys.md).
 - **Saved views:** on Tasks, Sales pipeline, Social media, Performance ads and Kiganto Studio, set your filters, press **Saved views** and give them a name.
 - **A number on Overview** opens the list behind it. It counts only what you may see.

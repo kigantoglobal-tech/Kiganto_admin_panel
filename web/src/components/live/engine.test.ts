@@ -54,6 +54,19 @@ describe("an open page", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
+  it("reads a copy from before only with a connection and a session", async () => {
+    const engine = start();
+    can = false;
+    engine.read(Date.now() - 60_000);
+    engine.catchUp();
+    await wait(LIVE_TIMES.again * 2);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(engine.view().readAt).toBeLessThan(Date.now() - 60_000);
+    can = true;
+    await wait(LIVE_TIMES.again + LIVE_TIMES.spread);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
   it("does not read twice within a few seconds, and forgets no hint", async () => {
     const engine = start();
     on.hint();

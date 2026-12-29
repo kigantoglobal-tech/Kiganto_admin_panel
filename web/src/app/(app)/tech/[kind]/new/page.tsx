@@ -17,6 +17,7 @@ import { Card } from "@/components/data/Section";
 import { BranchPage } from "@/components/layout/branch-page";
 import { Button } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
+import { FirstStep } from "../../_components/FirstStep";
 import { ProjectLink, TechNoAccess } from "../../_components/parts";
 import {
   defectFields,
@@ -212,8 +213,7 @@ export default async function NewRecordPage({
         </p>
       ) : (
         <Card>
-          <form
-            method="get"
+          <FirstStep
             action={`/tech/${kind}/new`}
             aria-label="Choose the project"
             className="flex flex-wrap items-end gap-3"
@@ -234,7 +234,7 @@ export default async function NewRecordPage({
               </select>
             </Field>
             <Button type="submit">Next</Button>
-          </form>
+          </FirstStep>
         </Card>
       )}
     </Page>

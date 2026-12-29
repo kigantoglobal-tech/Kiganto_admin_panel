@@ -1,7 +1,7 @@
 -- P5 sheets: what the independent review of 28 December 2026 tried (orchestration/reports/P5-SHEETS-review.md). Each of these
 -- went wrong before. The function sync-sheets is played by calling what it calls, as the service role; rolled back.
 begin;
-select plan(149);
+select plan(181);
 update public.people set auth_user_id = id where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create function pg_temp.p(n int) returns uuid language sql immutable as $$ select ('a0000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid; $$;
 -- One statement as person n, kept: 'ok', its value, or its message.
@@ -72,6 +72,15 @@ $$;
 
 create function pg_temp.words(p_name text) returns text language sql as $$ select string_agg(r.row_key || ' ' || r.status || case when r.held then ' held' else '' end, ', ' order by r.row_key) from public.sheet_rows r join pg_temp.tabs t on t.id = r.tab_id where t.name = p_name; $$;
 
+-- An answer as the page gives it: the question that stands there now, and one of its choices ('same': the first one) or none.
+create function pg_temp.asked(p_tab text, p_key text) returns table (id uuid, question text, says text, choices jsonb) language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', pg_temp.p(1), 'role', 'authenticated')::text, true);
+  return query select q.id, q.question, q.says, q.choices from public.sheet_questions() q join public.sheet_rows r on r.id = q.id join pg_temp.tabs t on t.id = r.tab_id where t.name = p_tab and r.row_key = p_key;
+end $$;
+create function pg_temp.answer(p_tab text, p_key text, p_say text) returns text language sql as $$
+  select pg_temp.act(1, format('select public.sheet_row_answer(%L, %L, %L)', q.id, q.question, case p_say when 'same' then q.choices #>> '{0,record}' end)) from pg_temp.asked(p_tab, p_key) q; $$;
+
 -- ---------------------------------------------------------------- S-1: rows that lose their id, or cells that move without it
 select pg_temp.live('issues', 'client_issues', 1, '{brand_slug,raised_on,channel,summary,severity,mine}');
 select matches(pg_temp.row('issues', 'a1', 2, 'test-threads', '2026-12-20', 'email', 'Logo wrong', 'low'), '^saved', 'an issue');
@@ -105,14 +114,14 @@ select matches(pg_temp.row('money', 'p1', 2, 'test-threads', 'REV-1', '500', '20
 select matches(pg_temp.row('money', 'p2', 3, 'test-threads', 'REV-1', '500', '2026-12-20'), '^refused .*the same as row 2 in every cell', 'its id lost, or a copy: not counted twice');
 select is(pg_temp.paid(), '1 50000', 'one payment');
 insert into public.payments (invoice_id, amount, received_on) select id, 20000, '2026-12-21' from public.invoices where number = 'REV-1';
-select matches(pg_temp.row('money', 'p3', 4, 'test-threads', 'REV-1', '200', '2026-12-21'), 'a payment of the same amount on the same day is in the panel already. Is it this one\?', 'one that looks like a payment of the panel is not guessed');
-select is(left(pg_temp.act(13, format('select public.sheet_row_answer(%L, ''other'')', (select r.id from public.sheet_rows r where r.row_key = 'p3'))), 5), '42501', 'nor answered by somebody else');
-select is(pg_temp.act(1, format('select public.sheet_row_answer(%L, ''same'')', (select r.id from public.sheet_rows r where r.row_key = 'p3'))), 'ok', 'the person of the tab says that it is the same');
+select matches(pg_temp.row('money', 'p3', 4, 'test-threads', 'REV-1', '200', '2026-12-21'), 'the panel has one already that looks the same. Is it this one\?', 'one that looks like a payment of the panel is not guessed');
+select is(left(pg_temp.act(13, (select format('select public.sheet_row_answer(%L, %L)', q.id, q.question) from pg_temp.asked('money', 'p3') q)), 5), '42501', 'nor answered by somebody else');
+select is(pg_temp.answer('money', 'p3', 'same'), 'ok', 'the person of the tab says that it is the same');
 select matches(pg_temp.row('money', 'p3', 4, 'test-threads', 'REV-1', '200', '2026-12-21'), '^saved', 'then the row stands for it');
 select is(pg_temp.paid(), '2 70000', 'and nothing is added');
 insert into public.payments (invoice_id, amount, received_on) select id, 1000, '2026-12-22' from public.invoices where number = 'REV-1';
 select matches(pg_temp.row('money', 'p4', 5, 'test-threads', 'REV-1', '10', '2026-12-22'), '^refused', 'asked again for another');
-select is(pg_temp.act(1, format('select public.sheet_row_answer(%L, ''other'')', (select r.id from public.sheet_rows r where r.row_key = 'p4'))), 'ok', 'this one is a second one');
+select is(pg_temp.answer('money', 'p4', 'other'), 'ok', 'this one is a second one');
 select matches(pg_temp.row('money', 'p4', 5, 'test-threads', 'REV-1', '10', '2026-12-22'), '^saved', 'and is saved');
 select is(pg_temp.paid(), '4 72000', 'as a payment of its own');
 
@@ -246,8 +255,6 @@ insert into pg_temp.tabs values ('teams 2', 'be000000-0000-4000-8000-00000000001
 select matches(pg_temp.row('teams 2', 'x', 2, 'agency', 'boss_two', 'Boss two', 'jai.test@kigantoglobal.test'), '^refused .*in the panel only; empty this cell', 'a take-over of the Portal Admin fills in no lead');
 
 -- ================================================================ the second look (P5-SHEETS-review-2.md)
-create function pg_temp.answer(p_tab text, p_key text, p_say text) returns text language sql as $$
-  select pg_temp.act(1, format('select public.sheet_row_answer(%L, %L)', (select r.id from public.sheet_rows r join pg_temp.tabs t on t.id = r.tab_id where t.name = p_tab and r.row_key = p_key), p_say)); $$;
 create function pg_temp.sum2() returns text language sql as $$ select count(*) || ' ' || coalesce(sum(p.amount), 0)::bigint / 100 from public.payments p join public.invoices i on i.id = p.invoice_id where i.number = 'REV-2' and p.cancelled_at is null; $$;
 insert into public.invoices (brand_id, kind, number, status, issued_on, due_on, amount, gst, total) select id, 'tax_invoice', 'REV-2', 'sent', current_date - 5, current_date + 5, 10000000, 0, 10000000 from public.brands where slug = 'test-threads';
 
@@ -255,23 +262,23 @@ insert into public.invoices (brand_id, kind, number, status, issued_on, due_on, 
 select pg_temp.live('money2', 'payments', 1, '{brand_slug,invoice_number,amount_inr,received_on,method,reference}');
 select matches(pg_temp.row('money2', 'n1', 2, 'test-threads', 'REV-2', '500', '2026-12-20'), '^saved', 'a payment');
 do $$ begin perform pg_temp.row('money2', 'n1', 2, null, null, null, null); end $$;
-select matches(pg_temp.row('money2', 'n2', 2, 'test-threads', 'REV-2', '600', '2026-12-20'), '^refused .*row 2 with the payment of 500 rupees, 2026-12-20 is no longer in the sheet. Is this the same one, corrected\?.*Until then it is not saved', 'its id is lost and the amount is another one: somebody is asked');
+select matches(pg_temp.row('money2', 'n2', 2, 'test-threads', 'REV-2', '600', '2026-12-20'), '^refused .*row 2 is no longer in the sheet. Is this the same one, corrected\?.*Until then it is not saved', 'its id is lost and the amount is another one: somebody is asked');
 select is(pg_temp.sum2(), '1 500', 'and it is not counted twice');
 select matches(pg_temp.row('money2', 'n2', 2, 'test-threads', 'REV-2', '610', '2026-12-21'), 'nothing new', 'typing on does not answer it: the row still asks');
 select is(pg_temp.answer('money2', 'n2', 'same'), 'ok', 'yes, the same one');
 select matches(pg_temp.row('money2', 'n2', 2, 'test-threads', 'REV-2', '610', '2026-12-21'), '^saved', 'then it is saved');
 select is(pg_temp.sum2(), '1 610', 'as the change of the one payment');
 do $$ begin perform pg_temp.row('money2', 'n2', 2, null, null, null, null); end $$;
-select matches(pg_temp.row('money2', 'n3', 9, 'test-threads', 'REV-2', '300', '2026-12-28', 'upi', 'R-77'), '^refused .*610 rupees', 'a payment that has nothing in common but the invoice: asked too');
+select matches(pg_temp.row('money2', 'n3', 9, 'test-threads', 'REV-2', '300', '2026-12-28', 'upi', 'R-77'), '^refused .*row 2 is no longer', 'a payment that has nothing in common but the invoice: asked too');
 select is(pg_temp.answer('money2', 'n3', 'other'), 'ok', 'no, another one');
 select matches(pg_temp.row('money2', 'n3', 9, 'test-threads', 'REV-2', '300', '2026-12-28', 'upi', 'R-77'), '^saved', 'then it is a new one');
 select is(pg_temp.sum2(), '2 910', 'both count');
 select matches(pg_temp.row('money2', 'n4', 10, 'test-threads', 'REV-1', '35', '2026-12-28', 'upi', 'R-78'), '^saved', 'a payment of another invoice is not held up');
 select pg_temp.live('money3', 'payments', 1, '{brand_slug,invoice_number,amount_inr,received_on,method,reference}');
-select matches(pg_temp.row('money3', 'm1', 2, 'test-threads', 'REV-2', '611', '2026-12-21'), '^refused .*610 rupees', 'cut in one file and pasted, corrected, into another one: asked');
+select matches(pg_temp.row('money3', 'm1', 2, 'test-threads', 'REV-2', '611', '2026-12-21'), '^refused .*a row of another sheet is gone', 'cut in one file and pasted, corrected, into another one: asked');
 -- An emptied line in which another payment is typed: the hidden id may still stand there.
 select matches(pg_temp.row('money2', 'n3', 9, null, null, null, null, null, null), '^gone', 'emptied');
-select matches(pg_temp.row('money2', 'n3', 9, 'test-threads', 'REV-2', '42', '2026-12-27', 'upi', 'R-80'), '^refused .*300 rupees', 'something else typed into it does not become the old payment by itself');
+select matches(pg_temp.row('money2', 'n3', 9, 'test-threads', 'REV-2', '42', '2026-12-27', 'upi', 'R-80'), '^refused .*rows 2, 9 are no longer', 'something else typed into it does not become the old payment by itself');
 select is((select count(*)::int from public.payments p where p.reference = 'R-77' and p.amount = 30000), 1, 'which stays as it was');
 
 -- N-2 and N-5: held until its own cells are back; only the rows that take part
@@ -299,10 +306,16 @@ select public.sheet_rows_here('be000000-0000-4000-8000-0000000000c1', (select js
   (select jsonb_agg(jsonb_build_object('id', 'b' || a.n, 'n', a.n + 1, 'v', jsonb_build_array(b.seen ->> 'title', b.seen ->> 'brand_slug', b.seen ->> 'department_code', b.seen ->> 'due_at', 'high')))
    from pg_temp.big a join pg_temp.big b on b.n = case when a.n <= 60 then 61 - a.n else a.n end where a.n <= 70));
 select is((select count(*) filter (where r.held and r.row_no <= 61) || ' ' || count(*) filter (where r.held and r.row_no > 61) from public.sheet_rows r where r.tab_id = 'be000000-0000-4000-8000-0000000000c1'), '60 0', 'in a big tab too: the moved ones are held, and only those');
+-- A line that is new in this reading, and was pasted over another one before anybody looked.
+select pg_temp.live('jobs3', 'tasks', 1, '{title,brand_slug,department_code,assignee_work_email,due_at}');
+do $$ begin perform pg_temp.row('jobs3', 'z1', 2, 'Keep me', 'test-threads', 'social_media', 'jai.test@kigantoglobal.test', '2027-04-02'); end $$;
+select pg_temp.run(format('select public.sheet_rows_here(%L, %L, %L, %L)', (select id from pg_temp.tabs where name = 'jobs3'), '{"z1": 2, "z2": 3}', '{title,brand_slug,department_code,assignee_work_email,due_at}',
+  '[{"id": "z1", "n": 2, "v": ["Quite new", "demo-foods", "social_media", "isha.test@kigantoglobal.test", "2027-05-05"]}, {"id": "z2", "n": 3, "v": ["Quite new", "demo-foods", "social_media", "isha.test@kigantoglobal.test", "2027-05-05"]}]'));
+select matches((select r.held || ' ' || r.message from public.sheet_rows r join pg_temp.tabs t on t.id = r.tab_id where t.name = 'jobs3' and r.row_key = 'z1'), '^true the cells of this row are those of row 3', 'the old task is not written over');
 -- A task that lost its id and got another title is asked about; one that is really new is not.
 select pg_temp.live('jobs2', 'tasks', 1, '{title,brand_slug,department_code,assignee_work_email,due_at}');
 do $$ begin perform pg_temp.row('jobs2', 'k1', 2, 'Write the plan', 'test-threads', 'social_media', 'jai.test@kigantoglobal.test', '2027-04-01'); perform pg_temp.row('jobs2', 'k1', 2, null, null, null, null, null); end $$;
-select matches(pg_temp.row('jobs2', 'k2', 3, 'Write the plan for May', 'test-threads', 'social_media', 'jai.test@kigantoglobal.test', '2027-04-01'), '^refused .*row 2 with the task Write the plan', 'a task with one cell changed');
+select matches(pg_temp.row('jobs2', 'k2', 3, 'Write the plan for May', 'test-threads', 'social_media', 'jai.test@kigantoglobal.test', '2027-04-01'), '^refused .*row 2 is no longer in the sheet', 'a task with one cell changed');
 select matches(pg_temp.row('jobs2', 'k3', 4, 'Call the printer', 'demo-foods', 'social_media', 'jai.test@kigantoglobal.test', '2027-05-01'), '^saved', 'another one is simply new');
 
 -- N-3: what a project is worth never gets into the file of the team
@@ -347,6 +360,72 @@ select pg_temp.live('words', 'seo_keywords', 1, '{site_id,keyword}');
 select matches(pg_temp.row('words', 'w1', 2, 'both.example', 'shoes'), '^refused .*more than one client has this website; write client / website', 'two clients with one website: asked for the client');
 select matches(pg_temp.row('words', 'w1', 2, 'Demo-Foods / https://www.both.example/shop', 'shoes'), '^saved', 'with the client it is clear');
 select is((select b.slug::text from public.seo_keywords k join public.seo_sites s on s.id = k.site_id join public.brands b on b.id = s.brand_id where k.keyword = 'shoes'), 'demo-foods', 'and right');
+
+-- ================================================================ the third look (P5-SHEETS-review-3.md)
+-- T-1, T-6, T-9: one question with all that may be meant; an answer counts for the question that was read
+insert into public.invoices (brand_id, kind, number, status, issued_on, due_on, amount, gst, total) select id, 'tax_invoice', 'REV-3', 'sent', current_date - 5, current_date + 5, 10000000, 0, 10000000 from public.brands where slug = 'test-threads';
+create function pg_temp.sum3() returns text language sql as $$ select string_agg((p.amount / 100)::text || coalesce('/' || p.reference, ''), ' + ' order by p.amount) from public.payments p join public.invoices i on i.id = p.invoice_id where i.number = 'REV-3' and p.cancelled_at is null; $$;
+select pg_temp.live('m4', 'payments', 1, '{brand_slug,invoice_number,amount_inr,received_on,method,reference}');
+do $$ begin
+  perform pg_temp.row('m4', 'a', 2, 'test-threads', 'REV-3', '500', '2026-12-01'), pg_temp.row('m4', 'b', 3, 'test-threads', 'REV-3', '700', '2026-12-02');
+  perform pg_temp.row('m4', 'a', 2, null, null, null, null), pg_temp.row('m4', 'b', 3, null, null, null, null);
+end $$;
+select matches(pg_temp.row('m4', 'c', 4, 'test-threads', 'REV-3', '900', '2026-12-20'), '^refused .*rows 2, 3 are no longer in the sheet. Is this one of them, corrected\?', 'two are gone, one is new: one question');
+select is((select r.message !~ '\d{3}' from public.sheet_rows r join pg_temp.tabs t on t.id = r.tab_id where t.name = 'm4' and r.row_key = 'c'), true, 'without an amount in it, for whoever only looks after the connection');
+update public.payments set amount = 71000 where amount = 70000 and invoice_id = (select id from public.invoices where number = 'REV-3');
+select is((select q.says || ' | ' || string_agg(e ->> 'text', ' | ' order by e ->> 'row') from pg_temp.asked('m4', 'c') q, jsonb_array_elements(q.choices) e group by q.says), '900 rupees, 2026-12-20 | 500 rupees, 2026-12-01 | 710 rupees, 2026-12-02', 'the page shows what the row says now and what the panel has now');
+create table pg_temp.page as select * from pg_temp.asked('m4', 'c');
+select is(pg_temp.row('m4', 'c', 4, 'test-threads', 'REV-3', '950', '2026-12-20') ~ 'nothing new|refused', true, 'the row is changed while the page is open');
+select is(pg_temp.act(1, (select format('select public.sheet_row_answer(%L, %L, %L)', id, question, choices #>> '{0,record}') from pg_temp.page)), '55000 The question has changed since. Look at it again.', 'an answer to the old question is not taken');
+select is(left(pg_temp.act(1, (select format('select public.sheet_row_answer(%L, %L, %L)', id, question, gen_random_uuid()) from pg_temp.asked('m4', 'c'))), 5), '55000', 'nor a record that was not among the choices');
+select is((select count(*)::int from (select set_config('request.jwt.claims', json_build_object('sub', pg_temp.p(14), 'role', 'authenticated')::text, true)) x, public.sheet_questions()), 0, 'whoever only looks after the connection sees no question');
+select is(pg_temp.answer('m4', 'c', 'other'), 'ok', 'none of them');
+select matches(pg_temp.row('m4', 'c', 4, 'test-threads', 'REV-3', '950', '2026-12-20'), '^saved', 'said once for both: saved');
+select is(pg_temp.sum3(), '500 + 710 + 950', 'and nothing was changed into it');
+select matches(pg_temp.row('m4', 'd', 5, 'test-threads', 'REV-3', '705', '2026-12-02', 'upi'), '^refused', 'one more');
+select is(pg_temp.act(1, (select format('select public.sheet_row_answer(%L, %L, %L)', q.id, q.question, e ->> 'record') from pg_temp.asked('m4', 'd') q, jsonb_array_elements(q.choices) e where e ->> 'text' ~ '^710')), 'ok', 'the second of the choices');
+select matches(pg_temp.row('m4', 'd', 5, 'test-threads', 'REV-3', '705', '2026-12-02', 'upi'), '^saved .*Kept what the panel has for amount_inr', 'that one is changed; the panel''s own amount stays, and the row says so');
+select is(pg_temp.sum3(), '500 + 710 + 950', 'still three payments');
+
+-- T-7: a row that waits for an answer is not sent again before it comes, or one of those it was asked about is back
+select matches(pg_temp.row('m4', 'e', 6, 'test-threads', 'REV-3', '333', '2026-12-05'), '^refused', 'asked');
+create function pg_temp.hash_of(p_key text) returns text language sql as $$ select pg_temp.run(format('select public.sheet_tab_begin(%L, %L, 3)', t.id, t.header)) -> 'rows' ->> p_key from pg_temp.tabs t where t.name = 'm4'; $$;
+select is(pg_temp.hash_of('e') <> '', true, 'it waits quietly');
+select is(pg_temp.answer('m4', 'e', 'other'), 'ok', 'answered');
+select is(pg_temp.hash_of('e'), '', 'now it is looked at again');
+do $$ begin perform pg_temp.row('m4', 'e', 6, 'test-threads', 'REV-3', '333', '2026-12-05'); end $$;
+
+-- T-2: the panel's value is written, and somebody puts the old one back at once
+update public.payments set amount = 60000 where amount = 95000 and invoice_id = (select id from public.invoices where number = 'REV-3');
+select matches(pg_temp.outbox('m4'), 'c: amount_inr=600', 'the panel''s change goes into the sheet');
+update public.sheet_tabs set content_hash = 'h' where id = (select id from pg_temp.tabs where name = 'm4');
+select is(pg_temp.written('m4', 'c'), 1, 'written');
+select is((select b.content_hash is null and r.seen_hash is null from public.sheet_rows r join public.sheet_tabs b on b.id = r.tab_id join pg_temp.tabs t on t.id = b.id where t.name = 'm4' and r.row_key = 'c'), true, 'so the row is read once more, whatever stands there');
+select matches(pg_temp.row('m4', 'c', 4, 'test-threads', 'REV-3', '950', '2026-12-20'), '^saved', 'the old value again: a change like any other');
+select is(pg_temp.sum3(), '333 + 500 + 710 + 950', 'sheet and panel say the same');
+
+-- T-4: a copy of a connected file; and the same reference with another amount
+do $$ begin
+  perform pg_temp.row('m4', 'f', 7, 'test-threads', 'REV-3', '10', '2026-12-06', 'upi', 'U-7');
+  perform pg_temp.answer('m4', 'f', 'other');
+  perform pg_temp.row('m4', 'f', 7, 'test-threads', 'REV-3', '10', '2026-12-06', 'upi', 'U-7');
+end $$;
+select pg_temp.live('m5', 'payments', 1, '{brand_slug,invoice_number,amount_inr,received_on,method,reference}');
+select matches(pg_temp.row('m5', 'g', 2, 'test-threads', 'REV-3', '12', '2026-12-06', 'upi', 'u 7'), '^refused .*Is (it )?this', 'the same reference and another amount: asked');
+update public.sheet_tabs set status = 'checking' where id = (select id from pg_temp.tabs where name = 'm5');
+create function pg_temp.copy_of() returns text language sql as $$ select pg_temp.run(format('select public.sheet_is_copy(%L, %L)', (select id from pg_temp.tabs where name = 'm5'), '{e,f,unknown}'))::text; $$;
+select is(pg_temp.copy_of(), '"true"', 'a tab with the ids of a connected one is a copy');
+select matches((select status || ' ' || stopped_for from public.sheet_tabs where id = (select id from pg_temp.tabs where name = 'm5')), '^stopped This is a copy: 2 rows stand in "Team m4", tab payments, too, which is connected', 'it is not started, and says why');
+update public.sheet_tabs set status = 'off' where id = (select id from pg_temp.tabs where name = 'm4');
+update public.sheet_tabs set status = 'live', stopped_for = null where id = (select id from pg_temp.tabs where name = 'm5');
+select is(pg_temp.copy_of(), '"false"', 'once the first one is taken off it goes on');
+select matches(pg_temp.row('m5', 'c', 4, 'test-threads', 'REV-3', '955', '2026-12-20'), '^saved', 'with the rows and their records');
+select is(pg_temp.sum3(), '10/U-7 + 333 + 500 + 710 + 955', 'a corrected amount in it is a change, and no second payment');
+
+-- T-5: an answer never goes over to another line
+insert into public.sheet_rows (tab_id, row_key, row_no, status, seen, seen_hash, gone_at, not_same) select t.id, 'said', 40, 'gone', '{"title": "Twice the same", "brand_slug": "test-threads"}', 'x', now(), array[gen_random_uuid()] from pg_temp.tabs t where t.name = 'jobs2';
+select is(pg_temp.run(format($$select public.sheet_rows_match(%L, '{title,brand_slug}', '[{"n": 50, "v": ["Twice the same", "test-threads"]}]', '{}')$$, (select id from pg_temp.tabs where name = 'jobs2'))), '{}'::jsonb, 'a line without an id does not get the id, and the answer, of a line that never had a record');
+select is((select gone from public.sheet_counts() where tab_id = (select id from pg_temp.tabs where name = 'jobs2')) > 0, true, 'and the page counts the rows that left');
 
 select * from finish();
 rollback;

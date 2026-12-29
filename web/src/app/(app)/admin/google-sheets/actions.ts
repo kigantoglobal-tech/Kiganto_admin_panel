@@ -116,23 +116,33 @@ export async function startTab(
     : invalid;
 }
 
-/** A payment or invoice that looks like one in the panel: the same one, or another. */
+/**
+ * Which record a row is. question: the one that was on the page, so that an answer never counts for another one.
+ * record: one of its choices; null: none of them.
+ */
 export async function answerRow(
   row: unknown,
-  answer: unknown,
+  question: unknown,
+  record: unknown,
 ): Promise<SheetResult> {
   const refused = await signedOut();
   if (refused) return refused;
   const parsed = z
-    .object({ row: z.uuid(), answer: z.enum(["same", "other"]) })
-    .safeParse({ row, answer });
+    .object({
+      row: z.uuid(),
+      question: z.string().min(1).max(64),
+      record: z.uuid().nullable(),
+    })
+    .safeParse({ row, question, record });
   return parsed.success
     ? call("sheet_row_answer", {
         p_row: parsed.data.row,
-        p_answer: parsed.data.answer,
+        p_question: parsed.data.question,
+        p_record: parsed.data.record,
       })
     : invalid;
 }
+
 export async function stopTab(tab: unknown): Promise<SheetResult> {
   const refused = await signedOut();
   if (refused) return refused;

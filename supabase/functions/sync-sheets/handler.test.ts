@@ -35,6 +35,9 @@ class Store {
   begins = true;
   /** Our turn at the file, and what the last reading of the lists said. */
   mine = true;
+  /** Ids of another connected tab, and the state of each row when a test says it. */
+  elsewhere: string[] = [];
+  states: Record<string, string> | undefined = undefined;
   lists: Record<string, string[]> | null = null;
   known = "";
   second = false;
@@ -55,6 +58,7 @@ class Store {
     looked: (...args) => Promise.resolve(void this.lookedAt.push(args)),
     watched: (...args) => Promise.resolve(void this.lookedAt.push(args)),
     hold: () => Promise.resolve(this.mine),
+    copy: (_tab, ids) => Promise.resolve(ids.some((x) => this.elsewhere.includes(x))),
     match: (_tab, _header, rows, present) => {
       const free = [...this.rows].filter(([key]) => !present.includes(key));
       const out: Record<string, string> = {};
@@ -67,7 +71,7 @@ class Store {
     here: (_tab, rows) => Promise.resolve(void (this.done = rows)),
     lists: () => Promise.resolve(this.lists === null ? null : { lists: this.lists, hash: JSON.stringify(this.lists), same: this.known === JSON.stringify(this.lists) }),
     listed: (_tab, hash) => Promise.resolve(void (this.known = hash)),
-    begin: (tab) => (this.begun.push(tab), Promise.resolve(this.begins ? { ok: true, rows: Object.fromEntries([...this.rows].map(([k, r]) => [k, r.hash])) } : { ok: false })),
+    begin: (tab) => (this.begun.push(tab), Promise.resolve(this.begins ? { ok: true, rows: Object.fromEntries([...this.rows].map(([k, r]) => [k, r.hash])), states: this.states } : { ok: false })),
     take: (_tab, _header, rows, dry) => {
       const now = rows.slice(0, this.perCall);
       const out: RowOut[] = now.map((r) => {
@@ -236,6 +240,29 @@ Deno.test("every heading we know gets a note and a colour, columns get their lis
   w.store.lists = { brand_slug: [] };
   await w.run();
   assertEquals(w.tab.lists, {});
+});
+
+Deno.test("a copy of a connected sheet, with its hidden ids, is not started", async () => {
+  for (const status of ["checking", "first"] as const) {
+    const w = world([[...HEAD, "panel_state", "panel_id"], ["A", "demo", null, "Saved", id(77)]]);
+    w.store.status = status;
+    w.store.laidOut = false;
+    w.store.elsewhere = [id(77)];
+    await w.run();
+    assertEquals([w.store.taken.length, w.store.preview, w.google.count(":batchUpdate")], [0, null, 0]);
+  }
+});
+
+Deno.test("words of another row in the last column are put right at the next look", async () => {
+  const w = world([HEAD, ["A", "demo"], ["B", "demo"]]);
+  await w.run();
+  w.store.states = { [id(1)]: "saved", [id(2)]: "saved" };
+  const at = w.tab.grid[0].indexOf("panel_state");
+  w.tab.grid[2][at] = "Not saved: the cells of this row are those of row 9";
+  w.store.hash = null;
+  w.store.taken = [];
+  await w.run();
+  assertEquals([w.store.taken.map((r) => [r.v[0], r.tell]), w.tab.grid[2][at], w.store.saves], [[["B", true]], "Saved", 2]);
 });
 
 Deno.test("a tab of people is handed over whole for the check, so that nobody comes in unnamed", async () => {

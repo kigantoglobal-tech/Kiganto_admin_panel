@@ -36,6 +36,7 @@ Deno.serve((req) => {
       rpc("sheet_looked", { p_file: file, p_title: title, p_shared: shared, p_tabs: tabs, p_prepared: prepared }),
     watched: (file, channel, until) => rpc("sheet_watched", { p_file: file, p_channel: channel, p_until: until }),
     begin: (tab, header, rows) => rpc("sheet_tab_begin", { p_tab: tab, p_header: header, p_rows: rows }),
+    copy: async (tab, ids) => (await rpc("sheet_is_copy", { p_tab: tab, p_ids: ids })) === true,
     hold: async (run) => (await rpc("sheet_hold", { p_run: run })) === true,
     match: async (tab, header, rows, present) => (await rpc<Record<string, string> | null>("sheet_rows_match", { p_tab: tab, p_header: header, p_rows: rows, p_present: present })) ?? {},
     here: (tab, rows, header, changed) => rpc("sheet_rows_here", { p_tab: tab, p_rows: rows, p_header: header, p_changed: changed }),

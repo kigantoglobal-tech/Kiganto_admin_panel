@@ -584,7 +584,7 @@ They are in `templates/sheets/`. Upload the `.xlsx` files, not the CSV files. **
 
 **Not in a sheet:** daily updates (everybody writes their own in the panel), who stands in for whom, and which email endings may sign in. The last two are set in the panel under Admin, or loaded once as a CSV file in part 10.
 
-**Whose rights.** For most sheets the Founder or the Business Head; for a team's copy of the daily file its Team Lead is better, because the sheet can then do no more than they can, and its list of clients names only theirs. For the Founder or the Business Head a file of the team has no list of clients. For `people_private` only HR; share that file with HR and the panel's address and with nobody else, or it is refused. For `people_costs` the same with the Founder, the Business Head, HR and Finance.
+**Whose rights.** For most sheets the Founder or the Business Head; for a team's copy of the daily file its Team Lead is better, because the sheet can then do no more than they can, and its list of clients names only theirs (everybody who can open the file sees that list). For the Founder or the Business Head a file of the team has no list of clients. For `people_private` only HR; share that file with HR and the panel's address and with nobody else, or it is refused. For `people_costs` the same with the Founder, the Business Head, HR and Finance.
 
 **If a key was seen by somebody:** Google Cloud, the service account, **Keys**, delete it, make a new one, and replace the text in Vault under the same name. The sheets stay connected.
 

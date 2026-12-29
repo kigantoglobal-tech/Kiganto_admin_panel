@@ -99,6 +99,35 @@ Results on the merged tree (p5-design 4b0aadbd), fresh database: 17 affected fil
 
 New for `database.ts`: `sheet_rows.not_same`, and `sheet_rows_here` has two more arguments.
 
+**Third look (P5-SHEETS-review-3.md), 29 December 2026.** Everything in the database is in one new migration, `20261229040000_54_sheets_third_look.sql`; no file before it was changed. It first looks whether the functions it replaces are the ones of `20261229000000_52_sheets`, and stops if not.
+
+| | What it does now |
+| --- | --- |
+| T-1 | `sheet_row_answer(row, question, record)`: the answer names the question that was on the page (its choices and what the row said) and one of its records. Else "The question has changed since. Look at it again." |
+| T-2, T-8 | after every writing the tab is read once more; the last column is said again when it is not that of the row's state |
+| T-3 | rows that left the sheet are only counted (`sheet_counts`), and the questions are read on their own (`sheet_questions`, 100 at a time) |
+| T-4 | a tab with the ids of another connected tab is not started and says of which it is a copy. When the first one was taken off, the copy goes on with its rows and records. A payment with the reference of another one is asked about, whatever its amount |
+| T-5 | a line without an id gets back only the id of a row that has a record, or that nobody answered about |
+| T-6 | one question for a new row, with the likeliest 25 records, and "none of them" |
+| T-7 | the table is counted when it has doubled; a call takes 100 rows and stops after 2.5 seconds; a row that waits for an answer is not sent again before it comes or a missing row is back |
+| T-9 | the page shows what the row says now and what the panel has now. The text in the sheet and on the row has no amounts any more, because the Portal Admin reads it too |
+| T-10 | said in the Guide of `Kiganto-daily.xlsx` and on the page |
+
+*Before and after.* T-5: seed 80022 fails with the reviewer's own words when only that fix is taken out, and passes with it. T-2: the random test fails within three seeds when that fix is taken out. For the others the "before" is what the review printed: the calls have other arguments now, so its cases do not run on both versions. T-3 is tested on the page, not with 5,000 real rows on it.
+
+*Random test:* the panel changes amounts and priorities, somebody puts the old value back, the file is copied beside the first one and instead of it. `--plain` plays only what is done in the sheet, so that seed 80022 stays the same story; it is a fixed case in CI. Final code: 100 seeds of 40 steps, the 60 of the review with 70 steps, and 6 with 150 rows; each for payments and tasks; none failed. The CI step took 49 seconds here. The new steps found these, all fixed:
+
+- a line that had just been copied, or that was held itself, was pasted over another one before anybody looked: the other record got its text;
+- how much an amount tells was counted over rows that had left the sheet too, so an old copy with the same amount let a moved row pass;
+- a task that lost its id and got both a longer title and another day was saved twice. A text that only got some words more counts as the same now;
+- an answer "the same" stayed on a row after its question was gone.
+
+*5,000 payments in one tab:* first load 25 seconds, slowest call 3.5 of 8; 1,500 taken out and 60 new ones: 1 second, all 60 asked, none sent again. Without the counting the load took 49.
+
+Results on a fresh database with 209 migrations: 15 affected files, 3,802 tests, all pass (`sheets/03_review` 181). sync-sheets 26, the page 20, typecheck, lint, format clean. Not run: the whole suites, the browser tests, Deno, Google.
+
+New for `database.ts`: `sheet_rows.choices`, `sheet_row_answer` with other arguments, `sheet_questions`, `sheet_counts`, `sheet_is_copy`. **Install the migration before or together with the function and the page**: they call the new functions.
+
 **Results after the first review**
 
 ```

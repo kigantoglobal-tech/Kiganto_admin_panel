@@ -17,8 +17,8 @@ Some sheets of the team are connected to Kiganto OS. What you write in them is i
 | **Changed in the panel …** | somebody changed it in the panel, and the sheet was brought up to date | nothing |
 | **Not saved: the same as row 5 in every cell …** | the row stands there twice | take one of the two away, or change what is different |
 | **Not saved: the cells of this row are those of row 3, but its hidden number did not move with them …** | cells were sorted, pasted or moved without the hidden last column | press Undo in Google Sheets. Do not type on in that row: it is not taken. To sort, click one cell, then **Data**, **Sort sheet** |
-| **Not saved: row 2 with the payment of 500 rupees is no longer in the sheet. Is this the same one, corrected? …** | the row was moved and changed, and the panel does not guess | whoever the sheet acts for answers in the panel, under Admin, Google Sheets: yes, the same one, or no, another one |
-| **Not saved: a payment of the same amount on the same day is in the panel already …** | it may be the same payment | the same: answer in the panel |
+| **Not saved: row 2 is no longer in the sheet. Is this the same one, corrected? …** | the row was moved and changed, and the panel does not guess | whoever the sheet acts for answers in the panel, under Admin, Google Sheets: this one, or none of them |
+| **Not saved: the panel has one already that looks the same …** | it may be the same payment or invoice | the same: answer in the panel |
 | **Kept what the panel has for …** | you and somebody in the panel changed the same cell at the same time; theirs stayed | look at it, and type yours again if it is right |
 
 ## How to write things
@@ -43,6 +43,7 @@ Some sheets of the team are connected to Kiganto OS. What you write in them is i
 - **Never write a password, a code, a bank, card, PAN or Aadhaar number** in any sheet. The panel refuses the row, but it still stands in the sheet: delete it there.
 - Do not share the sheet with anybody without asking. Whoever can open it reads every tab, and whoever can edit it writes in the panel.
 - Do not add columns with fees or prices to the file of the team.
+- Do not connect a copy of a sheet that is connected. The panel does not start it. Ask whoever connects the sheets.
 - Do not type in a cell in the same second in which the panel writes into it: the panel's value may land over yours. Look at the cell again, and type it once more.
 
 ## Client issues

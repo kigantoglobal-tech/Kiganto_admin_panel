@@ -9,6 +9,8 @@ import {
   type Kind,
   kindName,
   type OpenRow,
+  type Question,
+  type RowCount,
   type SheetTab,
   tabState,
 } from "../_lib/sheets";
@@ -22,6 +24,8 @@ const LISTED = 20;
 export function TabCard({
   tab,
   rows,
+  count,
+  questions,
   kinds,
   people,
   departments,
@@ -31,6 +35,8 @@ export function TabCard({
 }: {
   tab: SheetTab;
   rows: OpenRow[];
+  count: RowCount | undefined;
+  questions: Question[];
   kinds: Kind[];
   people: Choice[];
   departments: Choice[];
@@ -54,12 +60,12 @@ export function TabCard({
   const problems = rows.filter(
     (r) => r.status === "waiting" || r.status === "refused",
   );
-  const gone = rows.filter((r) => r.status === "gone").length;
+  const gone = count?.gone ?? 0;
+  const open_ = Math.max(count?.open ?? 0, problems.length);
   const chosen = kinds.find((k) => k.kind === kind);
   const leaders = tab.preview?.leaders ?? [];
   const roles = leaders.filter((p) => !p.of);
   const leads = leaders.filter((p) => p.of);
-  const asking = problems.filter((r) => r.same_as !== null && !r.answer);
   return (
     <li className="flex flex-col gap-3 rounded-lg border p-3 text-sm">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -202,62 +208,81 @@ export function TabCard({
         </div>
       ) : null}
 
-      {running && problems.length > 0 ? (
+      {running && (problems.length > 0 || questions.length > 0) ? (
         <div className="flex flex-col gap-2">
           <p className="text-status-attention font-medium">
-            {problems.length} {problems.length === 1 ? "row is" : "rows are"}{" "}
-            not saved
+            {open_} {open_ === 1 ? "row is" : "rows are"} not saved
           </p>
-          <Problems
-            rows={problems.filter((r) => r.same_as === null || r.answer)}
-          />
-          {asking.length > 0 ? (
-            <ul className="flex flex-col gap-2">
-              {asking.map((r) => (
+          {questions.length > 0 ? (
+            <ul aria-label="Questions" className="flex flex-col gap-2">
+              {questions.map((q) => (
                 <li
-                  key={r.id}
+                  key={q.id}
                   className="flex flex-col gap-2 rounded-lg border p-3"
                 >
-                  <p>
-                    <span className="font-medium">Row {r.row_no ?? "?"}:</span>{" "}
-                    {r.message ?? "something in the panel looks the same"}
+                  <p className="break-words">
+                    <span className="font-medium">
+                      Row {q.row_no ?? "?"} says now:
+                    </span>{" "}
+                    {q.says}
                   </p>
-                  <div className="flex flex-wrap gap-2">
+                  <p>
+                    {q.choices.some((c) => c.gone)
+                      ? "Is it one of these, moved or corrected? They are not in the sheet any more. This is what the panel has:"
+                      : "The panel has one already that looks the same. Is it this one?"}
+                  </p>
+                  <ul className="flex max-h-80 flex-col gap-2 overflow-y-auto">
+                    {q.choices.map((c) => (
+                      <li
+                        key={c.record}
+                        className="flex flex-wrap items-center gap-2"
+                      >
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={busy}
+                          aria-label={`Row ${q.row_no ?? "?"} is this one: ${c.text}`}
+                          onClick={() =>
+                            run(
+                              () => answerRow(q.id, q.question, c.record),
+                              "Good: the row stands for it. What differs is changed in it.",
+                            )
+                          }
+                        >
+                          This one
+                        </Button>
+                        <span className="min-w-0 break-words">
+                          {c.text}
+                          {c.row === null ? "" : ` (was row ${c.row})`}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  <div>
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
                       disabled={busy}
-                      aria-label={`The same one: row ${r.row_no ?? "?"}`}
+                      aria-label={`Row ${q.row_no ?? "?"} is none of them`}
                       onClick={() =>
                         run(
-                          () => answerRow(r.id, "same"),
-                          "Good: the row stands for it. What differs is changed in it.",
+                          () => answerRow(q.id, q.question, null),
+                          "Good: it is saved as a new one.",
                         )
                       }
                     >
-                      Yes, the same one
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={busy}
-                      aria-label={`A second one: row ${r.row_no ?? "?"}`}
-                      onClick={() =>
-                        run(
-                          () => answerRow(r.id, "other"),
-                          "Good: it is saved as another one.",
-                        )
-                      }
-                    >
-                      No, another one
+                      None of them, it is new
                     </Button>
                   </div>
                 </li>
               ))}
             </ul>
           ) : null}
+          <Problems
+            rows={problems.filter((r) => !questions.some((q) => q.id === r.id))}
+          />
         </div>
       ) : null}
 
@@ -344,8 +369,9 @@ export function TabCard({
               <p className="text-muted-foreground text-sm">
                 For the copy of one team choose its Team Lead: the sheet can
                 then do no more than they can, and its list of clients names
-                only theirs. For somebody who sees the whole company there is no
-                such list.
+                only theirs. Everybody who can open the file sees that list,
+                also colleagues who see fewer clients in the panel. For somebody
+                who sees the whole company there is no such list.
               </p>
             ) : null}
           </div>

@@ -113,16 +113,40 @@ export type SheetTab = z.infer<typeof tabSchema>;
 
 export const rowSchema = z.object({
   id: z.string(),
-  /** A record that looks the same, or whose row is gone from the sheet: somebody says whether it is the one. */
-  same_as: z.string().nullable(),
-  /** Said already, and taken at the next look. */
-  answer: z.string().nullable(),
   tab_id: z.string(),
   row_no: z.number().nullable(),
-  status: z.enum(["incomplete", "waiting", "refused", "gone"]),
+  status: z.enum(["incomplete", "waiting", "refused"]),
   message: z.string().nullable(),
 });
 export type OpenRow = z.infer<typeof rowSchema>;
+
+/** A row that may be a record the panel has already: somebody says which one, or none (sheet_questions). */
+export const questionSchema = z.object({
+  id: z.string(),
+  tab_id: z.string(),
+  row_no: z.number().nullable(),
+  /** What the row says now. */
+  says: z.string(),
+  /** Which question it is: an answer counts for no other. */
+  question: z.string(),
+  choices: z.array(
+    z.object({
+      record: z.string(),
+      row: z.number().nullable(),
+      gone: z.boolean(),
+      /** What the panel has. */
+      text: z.string(),
+    }),
+  ),
+});
+export type Question = z.infer<typeof questionSchema>;
+
+export const countSchema = z.object({
+  tab_id: z.string(),
+  open: z.number(),
+  gone: z.number(),
+});
+export type RowCount = z.infer<typeof countSchema>;
 
 export interface Choice {
   id: string;

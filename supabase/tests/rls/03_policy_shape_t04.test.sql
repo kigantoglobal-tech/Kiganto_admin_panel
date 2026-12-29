@@ -342,9 +342,9 @@ select is(
         'people.auth_user_id', 'people_costs.monthly_cost', 'people_private.date_of_birth',
         'people_private.documents_due_on', 'people_private.emergency_contact', 'people_private.personal_email',
         'people_private.personal_phone', 'performance_reviews.kpi_snapshot', 'projects.value', 'proposals.below_billing_rule', 'proposals.monthly_value',
-        'proposals.value', 'sheet_files.channel_id', 'sheet_files.shared', 'sheet_rows.cells', 'sheet_rows.owed', 'sheet_rows.panel', 'sheet_rows.row_key', 'sheet_rows.seen',
+        'proposals.value', 'sheet_files.channel_id', 'sheet_files.shared', 'sheet_rows.cells', 'sheet_rows.choices', 'sheet_rows.owed', 'sheet_rows.panel', 'sheet_rows.row_key', 'sheet_rows.seen',
         'sheet_rows.seen_hash', 'sheet_tabs.content_hash', 'sync_runs.resume', 'sync_runs.secret_ref', 'work_sheets.google_file_id', 'work_sheets.url'],
-  'hidden columns: exactly these 55 are not selectable by authenticated (what an audit entry held by P5-T01, projects.value added by P1-T14 round 2, kpi_measurements.source_record_ids by P4-T01, sync_runs by P3-T01 round 2, the hiring texts by P4-T07, performance_reviews.kpi_snapshot by P4-T05, the hash of an imported file by P5 go-live, the cells and ids of connected sheets by P5 sheets)');
+  'hidden columns: exactly these 56 are not selectable by authenticated (what an audit entry held by P5-T01, projects.value added by P1-T14 round 2, kpi_measurements.source_record_ids by P4-T01, sync_runs by P3-T01 round 2, the hiring texts by P4-T07, performance_reviews.kpi_snapshot by P4-T05, the hash of an imported file by P5 go-live, the cells and ids of connected sheets by P5 sheets)');
 select is_empty(
   $$ select c.relname || '.' || a.attname
      from pg_attribute a join pg_class c on c.oid = a.attrelid

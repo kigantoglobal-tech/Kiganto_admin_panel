@@ -2808,6 +2808,7 @@ Each row of a connected tab and the record it stands for (Q-49). A hidden id col
 | `same_as` | uuid |  | System (computed or set automatically) | A record that looks the same, or whose row is gone from the sheet: somebody says whether it is the one |
 | `answer` | text |  | System (computed or set automatically) | What they said: same or other |
 | `not_same` | uuid[] |  | System (computed or set automatically) | Records of which somebody said that this row is not one |
+| `choices` | jsonb |  | System (computed or set automatically) | The records it may be, the likeliest first: [{record, row, gone}]. Nobody signed in reads it here; sheet_questions() shows them to whoever may answer |
 | `from_start` | boolean | required, default `false` | System (computed or set automatically) | It was in the sheet when it was taken over, was not changed since and is not saved yet: saved quietly when what it waits for arrives |
 
 ### settings

@@ -1888,6 +1888,7 @@ held: boolean req def:false @sys -- Its cells belong to another row (moved witho
 same_as: uuid @sys -- A record that looks the same, or whose row is gone from the sheet: somebody says whether it is the one
 answer: text @sys -- What they said: same or other
 not_same: uuid[] @sys -- Records of which somebody said that this row is not one
+choices: jsonb @sys -- The records it may be, the likeliest first: [{record, row, gone}]. Nobody signed in reads it here; sheet_questions() shows them to whoever may answer
 from_start: boolean req def:false @sys -- It was in the sheet when it was taken over, was not changed since and is not saved yet: saved quietly when what it waits for arrives
 """, when="Live", rls="As the tab, without the cells. Written by the system only.")
 
@@ -2676,6 +2677,8 @@ SHEET_BOOK_NOTES = {
     "daily": ["Whoever can open it reads every row, and in the panel a colleague sees only their own clients and tasks.",
               "So make one copy for each branch or team, with its own work in it, and connect every copy.",
               "In the panel, let each copy act for the Team Lead of that team: the sheet can then do no more than they can, and its list of clients names only theirs.",
+              "Everybody who can open the file sees that list, also colleagues who see fewer clients in the panel.",
+              "Never connect a copy beside the sheet it was made from: the panel does not start it. Take the first one off, or empty the copied rows and the last two columns.",
               "There is no money in this file, and none belongs in it: no fees, no prices, no invoices."],
     "private": ["If Finance fills in the costs, make a second copy with the tab people_costs only, and share that with Finance."],
 }

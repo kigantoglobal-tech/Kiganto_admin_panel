@@ -13,6 +13,8 @@ import {
   kindName,
   lookError,
   type OpenRow,
+  type Question,
+  type RowCount,
   type SheetFile,
   sheetHref,
   type SheetTab,
@@ -25,6 +27,8 @@ export function FileCard({
   file,
   tabs,
   rows,
+  counts,
+  questions,
   kinds,
   people,
   departments,
@@ -35,6 +39,8 @@ export function FileCard({
   file: SheetFile;
   tabs: SheetTab[];
   rows: OpenRow[];
+  counts: RowCount[];
+  questions: Question[];
   kinds: Kind[];
   people: Choice[];
   departments: Choice[];
@@ -235,6 +241,8 @@ export function FileCard({
               key={tab.id}
               tab={tab}
               rows={rows.filter((r) => r.tab_id === tab.id)}
+              count={counts.find((c) => c.tab_id === tab.id)}
+              questions={questions.filter((q) => q.tab_id === tab.id)}
               kinds={kinds}
               people={people}
               departments={departments}

@@ -36,7 +36,7 @@ export const JOB = "sheets.live";
 export const BUDGET_MS = 45_000;
 /** Google allows 60 reads a minute; some are left for what comes at the same time. */
 export const READS_PER_RUN = 45;
-export const CHUNK = 200;
+export const CHUNK = 100;
 export const PREVIEW_ROWS = 20;
 const PAUSE_MS = 4_000;
 const CLAIM = 1;
@@ -92,10 +92,12 @@ export interface SheetsDb {
   claim(limit: number, file: string | null): Promise<FileJob[]>;
   looked(file: string, title: string, shared: Shared | null, tabs: { gid: number; title: string; header: string[] }[], prepared: boolean): Promise<void>;
   watched(file: string, channel: string, until: string): Promise<void>;
-  begin(tab: string, header: string[], rows: number): Promise<{ ok: boolean; rows?: Record<string, string> }>;
+  begin(tab: string, header: string[], rows: number): Promise<{ ok: boolean; rows?: Record<string, string | null>; states?: Record<string, string> }>;
   /** False: another run has the file now. */
   hold(run: string): Promise<boolean>;
   match(tab: string, header: string[], rows: { n: number; v: Cell[] }[], present: string[]): Promise<Record<string, string>>;
+  /** True: these ids are those of another connected tab, so this one is a copy. It was stopped. */
+  copy(tab: string, ids: string[]): Promise<boolean>;
   /** Once for a whole reading, before anything is taken: every row, and those that changed with their cells. */
   here(tab: string, rows: Record<string, number>, header: string[], changed: { id: string; n: number; v: Cell[] }[]): Promise<void>;
   take(tab: string, header: string[], rows: RowIn[], dry: boolean, run: string): Promise<{ stopped?: boolean; done: number; saved?: number; rows: RowOut[] }>;
@@ -105,6 +107,7 @@ export interface SheetsDb {
   lists(tab: string): Promise<{ lists: Record<string, string[]>; hash: string; same: boolean } | null>;
   listed(tab: string, hash: string): Promise<void>;
   outbox(tab: string, header: string[], run: string): Promise<RowOut[]>;
+  /** After every writing: what stands there is read once more. */
   written(tab: string, keys: string[]): Promise<void>;
   fileDone(file: string, error: string | null, changed: boolean, run: string): Promise<boolean>;
   note(counts: Counts, error: string | null): Promise<void>;
@@ -303,6 +306,7 @@ async function oneTab(
 
   if (tab.status === "checking") {
     if (!(await db.begin(tab.id, header, grid.length - 1)).ok) return true;
+    if (await isCopy(tab, grid, id, db)) return true;
     const rows = filled(grid, state, id).slice(0, PREVIEW_ROWS);
     const out: RowOut[] = [];
     for (let at = 0; at < rows.length;) {
@@ -329,6 +333,7 @@ async function oneTab(
   if (tab.status !== "live" || !tab.laid_out || state < 0 || id < 0 || hash !== tab.hash) {
     const begun = await db.begin(tab.id, header, grid.length - 1);
     if (!begun.ok) return true;
+    if (tab.status === "first" && !tab.laid_out && (await isCopy(tab, grid, id, db))) return true;
     const was = begun.rows ?? {};
     if (!tab.laid_out || state < 0 || id < 0) {
       const place = layOut(known ?? { gid: tab.gid, columns: Math.max(26, header.length), protections: [] }, grid, tab.kind);
@@ -386,8 +391,9 @@ async function oneTab(
       const key = keyOf.get(row.n);
       if (key === undefined) continue;
       places[key] = row.n;
-      // An id that was given back, or an empty last column: the words beside it may be those of another row.
-      const tell = lost.includes(row) || blank(grid[row.n - 1][state]);
+      // An id that was given back, or words that are not those of this row's state: it was moved while we wrote.
+      const words = text(grid[row.n - 1][state]).trim();
+      const tell = lost.includes(row) || words === "" || !(SAYS[begun.states?.[key] ?? ""] ?? /^/).test(words);
       if (tell || was[key] !== hashes.get(row.n)) send.push({ id: key, n: row.n, hash: hashes.get(row.n)!, v: row.v, ...(tell && key in was ? { tell } : {}) });
     }
     // Before anything is taken, and over all of it at once: which rows are gone, and whose cells are those of another.
@@ -450,8 +456,17 @@ async function oneTab(
     if (Object.keys(row.set ?? {}).length > 0) keys.push(key);
   }
   await write(file, google, db, [...requests, ...putColumn(tab.gid, state, states)]);
-  if (keys.length > 0) await db.written(tab.id, keys);
+  await db.written(tab.id, keys);
   return changed;
+}
+
+/** How the last column begins, by the state of a row (private.sheet_state_text). */
+const SAYS: Readonly<Record<string, RegExp>> = { saved: /^(Saved|Changed)/, incomplete: /^Not complete/, waiting: /^Waiting/, refused: /^Not saved/ };
+
+/** "Make a copy" takes the hidden ids along. */
+async function isCopy(tab: TabJob, grid: Grid, id: number, db: SheetsDb): Promise<boolean> {
+  const ids = id < 0 ? [] : grid.slice(1).map((row) => text(row[id]).trim()).filter(isKey);
+  return ids.length > 0 && (await db.copy(tab.id, ids));
 }
 
 /** An id we made: anything else in that column is no id. */

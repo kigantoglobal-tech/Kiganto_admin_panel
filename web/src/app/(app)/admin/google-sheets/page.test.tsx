@@ -97,6 +97,8 @@ function setUp(role: AppRole) {
     files: [FILE],
     tabs: [TAB],
     rows: [],
+    counts: [],
+    questions: [],
     kinds: [
       kind("client_issues"),
       kind("tasks"),
@@ -247,23 +249,13 @@ describe("/admin/google-sheets", () => {
     data.rows = [
       {
         id: "a",
-        same_as: null,
-        answer: null,
         tab_id: TAB.id,
         row_no: 4,
         status: "waiting",
         message: "brand_slug: no brand has this slug",
       },
-      {
-        id: "a",
-        same_as: null,
-        answer: null,
-        tab_id: TAB.id,
-        row_no: null,
-        status: "gone",
-        message: null,
-      },
     ];
+    data.counts = [{ tab_id: TAB.id, open: 1, gone: 1 }];
     await show();
     expect(screen.getByText("1 row is not saved")).toBeVisible();
     expect(
@@ -376,30 +368,48 @@ describe("/admin/google-sheets", () => {
     );
   });
 
-  it("asks whether a payment is the same one", async () => {
+  it("asks once which record a row is, and answers the question that was read", async () => {
     const me = setUp("founder");
+    const row = "c0000000-0000-4000-8000-000000000001";
+    const record = "c0000000-0000-4000-8000-000000000002";
     data.tabs = [{ ...TAB, kind: "payments", status: "live", person_id: me }];
-    data.rows = [
+    data.counts = [{ tab_id: TAB.id, open: 1, gone: 700 }];
+    data.questions = [
       {
-        id: "c0000000-0000-4000-8000-000000000001",
+        id: row,
         tab_id: TAB.id,
         row_no: 7,
-        status: "refused",
-        message: "a payment of the same amount",
-        same_as: "c0000000-0000-4000-8000-000000000002",
-        answer: null,
+        says: "900 rupees, 2026-12-20",
+        question: "q1",
+        choices: [
+          { record, row: 2, gone: true, text: "500 rupees, 2026-12-01" },
+          {
+            record: "c0000000-0000-4000-8000-000000000003",
+            row: 3,
+            gone: true,
+            text: "700 rupees, 2026-12-02",
+          },
+        ],
       },
     ];
     await show();
+    expect(screen.getByText("900 rupees, 2026-12-20")).toBeVisible();
+    expect(
+      screen.getByText(/700 rows are no longer in the sheet/),
+    ).toBeVisible();
     fireEvent.click(
-      screen.getByRole("button", { name: "A second one: row 7" }),
+      screen.getByRole("button", {
+        name: "Row 7 is this one: 500 rupees, 2026-12-01",
+      }),
     );
     await waitFor(() =>
-      expect(calls).toHaveBeenCalledWith(
-        "answer",
-        "c0000000-0000-4000-8000-000000000001",
-        "other",
-      ),
+      expect(calls).toHaveBeenCalledWith("answer", row, "q1", record),
+    );
+    const none = screen.getByRole("button", { name: "Row 7 is none of them" });
+    await waitFor(() => expect(none).toBeEnabled());
+    fireEvent.click(none);
+    await waitFor(() =>
+      expect(calls).toHaveBeenCalledWith("answer", row, "q1", null),
     );
   });
 

@@ -91,6 +91,8 @@ export default async function GoogleSheetsPage() {
                   file={file}
                   tabs={data.tabs.filter((t) => t.file_id === file.id)}
                   rows={data.rows}
+                  counts={data.counts}
+                  questions={data.questions}
                   kinds={data.kinds}
                   people={data.people}
                   departments={data.departments}

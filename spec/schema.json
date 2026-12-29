@@ -31816,6 +31816,20 @@
      "pii": false
     },
     {
+     "name": "choices",
+     "type": "jsonb",
+     "sql": "jsonb",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The records it may be, the likeliest first: [{record, row, gone}]. Nobody signed in reads it here; sheet_questions() shows them to whoever may answer",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "from_start",
      "type": "boolean",
      "sql": "boolean",

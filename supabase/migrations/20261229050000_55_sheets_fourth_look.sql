@@ -77,21 +77,30 @@ begin
   return v;
 end $$;
 
--- What a record says in the panel now, by the headings of its kind, as far as the role of whoever asks may read them. Only a
--- record that an open question of theirs is about.
-create function private.sheet_texts(p_row uuid, p_record uuid) returns jsonb
+-- What records say in the panel now, by the headings of their kind, as far as the role of whoever asks may read them:
+-- {record: {heading: text}}. Only records that an open question of theirs is about.
+create function private.sheet_texts(p_row uuid, p_records uuid[]) returns jsonb
   language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare
-  v_kind text := (select q.kind from private.sheet_open_questions(p_row) q where q.choices @> jsonb_build_array(jsonb_build_object('record', p_record)));
+  q record;
+  v_cols jsonb;
+  v_out jsonb := '{}';
+  v_id uuid;
   v_cur jsonb;
 begin
-  if v_kind is null then
-    return null;
+  select * into q from private.sheet_open_questions(p_row);
+  if not found then
+    return v_out;
   end if;
-  v_cur := private.sheet_current(to_regclass('public.' || quote_ident(v_kind)), case v_kind when 'people_private' then 'person_id' else 'id' end, p_record);
-  return (select jsonb_strip_nulls(jsonb_object_agg(c.header, private.sheet_show(v_cur -> c.col, c.kind, c.typ, c.ref_table, c.ref_key, c.ref_col)))
-          from public.sheet_kinds() k cross join lateral private.sheet_columns(k.kind, k.columns || k.extras) c
-          where k.kind = v_kind and c.part in ('plain', 'later') and c.col is not null and private.sheet_may_show(v_kind, c.col, public.my_role()));
+  select jsonb_agg(to_jsonb(c)) into v_cols from public.sheet_kinds() k cross join lateral private.sheet_columns(k.kind, k.columns || k.extras) c
+  where k.kind = q.kind and c.part in ('plain', 'later') and c.col is not null and private.sheet_may_show(q.kind, c.col, public.my_role());
+  for v_id in select (e ->> 'record')::uuid from jsonb_array_elements(q.choices) e where (e ->> 'record')::uuid = any (p_records) loop
+    v_cur := private.sheet_current(to_regclass('public.' || quote_ident(q.kind)), case q.kind when 'people_private' then 'person_id' else 'id' end, v_id);
+    v_out := v_out || jsonb_build_object(v_id, (
+      select jsonb_strip_nulls(jsonb_object_agg(c.header, private.sheet_show(v_cur -> c.col, c.kind, c.typ::regtype, c.ref_table::regclass, c.ref_key, c.ref_col)))
+      from jsonb_to_recordset(v_cols) c(header text, col text, kind text, typ text, ref_table text, ref_key text, ref_col text)));
+  end loop;
+  return v_out;
 end $$;
 
 -- The question in the row. p_sight: the person of the tab sees at least one of the records. No values: who looks after the connection reads it too. The page shows them to those who may answer.
@@ -820,13 +829,15 @@ create function private.sheet_question_key(p_choices jsonb, p_seen jsonb, p_see 
 -- moment (row security answers: this runs with their rights). hidden: how many they may not see.
 create function public.sheet_questions() returns table (id uuid, tab_id uuid, row_no int, says text, question text, choices jsonb, hidden int)
   language sql stable set search_path = public, pg_temp as $$
-  with q as materialized (select x.*, private.sheet_visible(x.kind, array(select (e ->> 'record')::uuid from jsonb_array_elements(x.choices) e)) as see from private.sheet_open_questions(null) x)
+  with q as materialized (select x.*, private.sheet_visible(x.kind, array(select (e ->> 'record')::uuid from jsonb_array_elements(x.choices) e)) as see from private.sheet_open_questions(null) x),
+  -- (Once for each question, not once for each of its records.)
+  t as materialized (select q.id, private.sheet_texts(q.id, q.see) as says from q)
   select q.id, q.tab_id, q.row_no, private.sheet_label(q.seen), private.sheet_question_key(q.choices, q.seen, q.see),
          coalesce((select jsonb_agg(jsonb_build_object('record', e.c -> 'record', 'row', e.c -> 'row', 'gone', e.c -> 'gone',
-                     'text', private.sheet_label(private.sheet_texts(q.id, (e.c ->> 'record')::uuid))) order by e.o)
+                     'text', private.sheet_label(t.says -> (e.c ->> 'record'))) order by e.o)
                    from jsonb_array_elements(q.choices) with ordinality e(c, o) where (e.c ->> 'record')::uuid = any (q.see)), '[]'),
          jsonb_array_length(q.choices) - cardinality(q.see)
-  from q;
+  from q join t on t.id = q.id order by q.tab_id, q.row_no;
 $$;
 
 -- An answer to the question that was on the page, and to no other: p_record one of the records that were shown, or null, none
@@ -880,7 +891,7 @@ revoke all on function private.sheet_near(uuid, text, regclass, text, jsonb, tex
   from public, anon, authenticated;
 grant execute on function private.sheet_near(uuid, text, regclass, text, jsonb, text, text, uuid[]), private.sheet_question(jsonb, boolean) to service_role;
 -- (Private is no schema of the API: these are called by the two functions below, with the rights of whoever asks.)
-revoke all on function private.sheet_open_questions(uuid), private.sheet_question_key(jsonb, jsonb, uuid[]), private.sheet_visible(text, uuid[]), private.sheet_label(jsonb), private.sheet_texts(uuid, uuid), private.sheet_answer_take(uuid, text, uuid, uuid[]), private.my_running_sheet_tabs() from public, anon;
-grant execute on function private.sheet_open_questions(uuid), private.sheet_question_key(jsonb, jsonb, uuid[]), private.sheet_visible(text, uuid[]), private.sheet_label(jsonb), private.sheet_texts(uuid, uuid), private.sheet_answer_take(uuid, text, uuid, uuid[]), private.my_running_sheet_tabs() to authenticated, service_role;
+revoke all on function private.sheet_open_questions(uuid), private.sheet_question_key(jsonb, jsonb, uuid[]), private.sheet_visible(text, uuid[]), private.sheet_label(jsonb), private.sheet_texts(uuid, uuid[]), private.sheet_answer_take(uuid, text, uuid, uuid[]), private.my_running_sheet_tabs() from public, anon;
+grant execute on function private.sheet_open_questions(uuid), private.sheet_question_key(jsonb, jsonb, uuid[]), private.sheet_visible(text, uuid[]), private.sheet_label(jsonb), private.sheet_texts(uuid, uuid[]), private.sheet_answer_take(uuid, text, uuid, uuid[]), private.my_running_sheet_tabs() to authenticated, service_role;
 revoke all on function public.sheet_row_answer(uuid, text, uuid), public.sheet_questions() from public, anon;
 grant execute on function public.sheet_row_answer(uuid, text, uuid), public.sheet_questions() to authenticated, service_role;

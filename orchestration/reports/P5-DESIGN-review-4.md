@@ -82,3 +82,42 @@ It came with `20261229031000`. I should have found it in the third look, but mea
 - Two changes of people at the same moment, and a task that is open in somebody else's transaction.
 
 FAIL
+
+---
+
+# Confirmation after the fix (29 December 2026, `2b6438b3`)
+
+**Verdict: PASS.** The major is gone. One point about closed ad requests is not what the fix meant (below); it is a decision, not a fault that stops anything. Private database, removed afterwards; nothing was fixed or committed.
+
+**Times**, with my own company of 200 people, 59 clients and the starter list, under the 8 seconds of a signed-in request:
+
+| | Fourth look | Now |
+|---|---|---|
+| `private.task_checker`, a call | 70 to 243 ms | 0.8 ms |
+| Page Recurring work | over 60 s for the Business Head, 46 s for a Team Lead | 0.28 s and 0.37 s; employee 0.25 s |
+| Nightly job, first and again | 62 s, 70 s | 0.76 s, 0.13 s |
+| Somebody who checks 250 open tasks leaves | 17.8 s | 0.23 s |
+
+**The same answers.** Compared with the functions of `4a3aec27`, word for word:
+
+- Who checks: every one of 206 people with four mixes of department and client, 824 questions, twice: as it is, and with odd people (random managers, some their own, no department, people who left, changed roles, other leads). 0 different.
+- May the named checker decide: 1,002 tasks, twice, the second time with random checkers and people who had worked on the task. 0 different.
+- The page, line by line for all 14 roles, with 50 people: the same.
+- The tasks the night makes: 468, each with the checker the rule names, never the person.
+
+**More than 200 tasks** (1,500 with one checker who leaves, 750 of them waiting):
+
+- The change takes 0.18 s. 200 waiting tasks get the new checker, who has one message.
+- The other 550 that wait stand at once on the lists of the Founder, the Business Head and the Operations Head, and of the Digital Marketing Head and the Team Lead for theirs. The alert goes to the right new checker, and the Business Head can approve one.
+- The night finishes it, in 1.6 s: no open task is left whose checker may not decide.
+- To know: until that night "Waiting for my decision" takes about 2.5 s for people who have none of these tasks (Head of Sales, employee). With 50 left over it is fast.
+
+**Who takes a request for an ad out of the counting** (tried with requests from Performance ads, SEO and Tech): who asked, their cover, the lead of the asking department, the Founder, the Business Head, the Digital Marketing Head for requests of the Agency, **and the Operations Head for all three**. Studio's Team Lead does not: it counts as a decline. The mark cannot be written by hand.
+
+**Not as meant:** the Operations Head heads every unit, so they are always on the asking side too. The new rule for "a head of the receiving side" therefore changes nothing for them, and they can still take a request out of OPS-02, their own number. **Fix, if wanted:** for the Operations Head set the mark only when they asked themself or cover for who asked. Otherwise write it down as decided.
+
+**Tests:** `delivery/09`, `delivery/10`, `delivery/11`, `look/04`: 130 of 130. `supabase/perf/95_who_checks.sql` ends without a difference and within its bounds.
+
+**Not checked:** web, browser, e2e, the real Supabase stack, a full test run.
+
+PASS

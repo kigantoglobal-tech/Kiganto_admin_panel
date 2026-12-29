@@ -271,7 +271,7 @@ alter policy task_events_insert on public.task_events with check (
 -- Until now every request that ended this way counted nowhere, and so did a decline whose reason began with the same words: so
 -- Studio could take its own late answers out of BH-03, DMH-03 and OPS-02. Now a mark says it, which only end_ad_request writes, and
 -- only for the side that asked (who asked, their cover, the lead or a head of the asking department) or the Founder or the
--- Business Head. Closed by Studio, or by a head of Studio alone, it is a decline; when Studio had accepted it, it counts by the day it was accepted.
+-- Business Head. Closed by Studio, by a head of Studio alone, or by a head of both sides who did not ask, it is a decline; when Studio had accepted it, it counts by the day it was accepted.
 alter table public.handoffs
   add column not_needed boolean not null default false,
   add constraint handoffs_not_needed_ended check (not not_needed or (status = 'declined' and ad_creative_id is not null));
@@ -283,7 +283,8 @@ select pg_temp.patch_checker_right('private.guard_handoffs()',
   if new.task_id is distinct from old.task_id then');
 select pg_temp.patch_checker_right('public.end_ad_request(uuid, text)',
   'decline_reason = ''No longer needed: '' || v_reason where', 'decline_reason = ''No longer needed: '' || v_reason,
-    not_needed = public.handoff_side(h.from_department_id, h.to_department_id, h.requested_by) in (''requesting'', ''both'')
+    not_needed = case public.handoff_side(h.from_department_id, h.to_department_id, h.requested_by) when ''requesting'' then true
+      when ''both'' then (select public.my_role()) in (''founder'', ''business_head'') else false end
   where');
 select pg_temp.patch_checker_right('kpi.handoff_facts(date,date,text)',
   'kpi.kept(d.was, d.now, ''{accepted,done}'', ''accepted_at'', d.over_at)',

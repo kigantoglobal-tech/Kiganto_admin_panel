@@ -57,7 +57,7 @@ set local session_replication_role = replica;
 update public.handoffs set due_on = '2031-02-10' where id in (pg_temp.x(12), pg_temp.x(13), pg_temp.x(14));
 update public.handoffs set status = 'declined', decline_reason = 'Busy', ad_creative_id = null where id = pg_temp.x(14);
 set local session_replication_role = origin;
-select is(pg_temp.counted(), '13 1, 14 0', 'one that nobody needed counts neither for nor against accepting in time; one that was declined does');
+select is(pg_temp.counted(), '12 0, 13 1, 14 0', 'one that nobody needed (11) counts neither for nor against accepting in time; one that was declined does, also by the head of both sides (12)');
 
 -- Closed by Studio itself, by its Team Lead: a decline, and one it had accepted counts by that day. The mark, not the words, says it.
 set local session_replication_role = replica;
@@ -70,9 +70,9 @@ from (values (31, 'requested', null), (32, 'accepted', '2031-03-09 10:00+05:30')
 set local session_replication_role = origin;
 select is(array[pg_temp.val(90, pg_temp.end_it(31)), pg_temp.val(90, pg_temp.end_it(32)), pg_temp.val(90, pg_temp.end_it(33)), pg_temp.val(8, pg_temp.end_it(34)), pg_temp.val(4, pg_temp.end_it(35)),
     pg_temp.val(90, format('update public.handoffs set status = ''declined'', decline_reason = ''No longer needed: busy'' where id = %L returning ''declined''', pg_temp.x(36)))], '{"","","","","",declined}'::text[], 'Studio, who asked and a head end them, and Studio declines one with the same words');
-select is((select string_agg(right(id::text, 2) || case when not_needed then ' not needed' else '' end, ', ' order by id) from public.handoffs where due_on = '2031-03-10'), '31, 32, 33, 34 not needed, 35 not needed, 36', 'only who asked and a head of the asking department say that nobody needs it');
+select is((select string_agg(right(id::text, 2) || case when not_needed then ' not needed' else '' end, ', ' order by id) from public.handoffs where due_on = '2031-03-10'), '31, 32, 33, 34 not needed, 35, 36', 'who asked says that nobody needs it; the Operations Head, who runs both sides and has OPS-02 from it, closes it as a decline');
 select is((select string_agg(right(f.source_ids[1]::text, 2) || ' ' || coalesce(f.num::text, '-'), ', ' order by f.source_ids[1]) from unnest(kpi.handoff_facts('2031-03-01', '2031-03-31')) f where f.source_ids[1]::text like '54000000%'),
-  '31 0, 32 1, 33 0, 36 0', 'closed by Studio before it accepted, or with these words, is a decline; accepted in time stays in time, and late stays late; the other two count nowhere');
+  '31 0, 32 1, 33 0, 35 0, 36 0', 'closed by Studio before it accepted, by the head of both sides, or with these words, is a decline; accepted in time stays in time, and late stays late; only 34 counts nowhere');
 -- Asked by Sales, which the Operations Head does not run: the head of Studio alone does not take it out of the counting.
 set local session_replication_role = replica;
 insert into public.ad_creatives (id, ad_account_id, external_ad_id, name) select pg_temp.x(n), pg_temp.x(1), '54' || n, 'L54 ad ' || n from generate_series(37, 38) n;

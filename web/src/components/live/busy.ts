@@ -35,6 +35,10 @@ function isChanged(field: Element): boolean {
   return false;
 }
 
+/** Next keeps the last pages in the document, hidden: what is typed there is not on this page, and a reading of this one leaves it alone. */
+const isShown = (form: HTMLFormElement): boolean =>
+  form.isConnected && (form.checkVisibility?.() ?? true);
+
 /** What stands in the form, to see whether it is still what it was. */
 function contents(form: HTMLFormElement): string {
   return JSON.stringify(
@@ -61,7 +65,7 @@ export interface Hands {
   busy: () => boolean;
   /** A form holds something that is not saved, whatever window is open. */
   holds: () => boolean;
-  /** Another page: what was touched on the last one does not count. */
+  /** Another page: only a form that still holds something is remembered, for when its page is shown again. */
   forget: () => void;
   stop: () => void;
 }
@@ -116,12 +120,14 @@ export function watchHands(main: () => HTMLElement | null): Hands {
     const page = main();
     if (!page) return false;
     for (const [form, was] of touched) {
+      if (form.isConnected && !isShown(form)) continue;
       if (form.isConnected && holds(form, was)) return true;
       // Sent, gone or as it was: the next time somebody goes into it counts anew.
       if (!form.contains(document.activeElement)) touched.delete(form);
     }
     return [...page.querySelectorAll("form")].some(
-      (form) => !isFilter(form) && [...form.elements].some(isChanged),
+      (form) =>
+        !isFilter(form) && isShown(form) && [...form.elements].some(isChanged),
     );
   };
   return {
@@ -131,7 +137,12 @@ export function watchHands(main: () => HTMLElement | null): Hands {
       ) !== null || holdsAny(),
     holds: holdsAny,
     forget: () => {
-      touched = new Map();
+      touched = new Map(
+        [...touched].filter(
+          ([form, was]) =>
+            form.isConnected && was.before !== null && holds(form, was),
+        ),
+      );
     },
     stop: () => {
       for (const [name, listener] of events)

@@ -130,13 +130,15 @@ The prototype (`prototype/index.html`) is the **target for design and KPIs** (us
 
 **Back and forward** (`WayBack`, `lib/places.ts`; part of the frame, a page does nothing for it). Whoever goes back or forward stands where they were:
 - **The same place:** the same record, tab, filters, order and open row (all in the address), the same height, and the focus on the row or link they came from. This also holds after a reload, after many pages (Next itself keeps the last three only) and after the page was read again meanwhile. Whoever scrolls or types ends it at once. A field does not get the focus back, because that opens the keyboard of a phone.
-- **No old copy:** Next shows what it kept, at once. The live line then says the time of that copy, and the page is read again a few seconds later, not while somebody types.
+- **No old copy:** Next shows what it kept, at once. The live line then says the time of that copy, and the page is read again a few seconds later, not while somebody types on it. Text left in a form on another page does not hold the reading up, and stays.
+- **Without a connection or a session** nothing is read: the copy stays with its true time, and the banner says what is missing. If there is no copy of the page before (a reading throws the others away), Back stays where it is; else the browser would replace the panel by its error page.
+- **Whose places:** they are kept in this tab under the person's id. Somebody else who signs in there gets none of them, and a sign-out removes them. Of a pressed link only a number is kept, not its words; addresses are kept with their search.
 - **A new page** starts at its top.
 - **An open window closes first.** Back does with a window or menu what Escape does: it closes the one on top, keeps a draft, and stays on the page; the next Back leaves the page. In the Inbox on a phone Back leads from the chat to the list. A window that has an address of its own (`data-in-address`: approve a joiner, a setup request) goes with its address. A browser that does not allow a page to stop Back (an old one, or two Backs without a press in between) closes the window and goes back.
 - **The way back in the page** (breadcrumbs and "Back to tasks", `BackLink`) leads to the list as it was left. If the list is the page before, it is the browser's Back, so the history does not grow.
 - **Forms:** **Cancel** (`CancelLink`) on a page that is only a form leads to where it was opened from, for example the brand. After saving one sees the new record, and it takes the place of the form in the history (`openMade`): Back never leads to a form that was sent.
 - Filters replace the address, so Back does not go through each letter of a search. Tabs, order, an open row and "Older entries" are steps of their own.
-- Without the Navigation API (browsers from before 2026) Next's own way remains: the place, mostly, but not the focus.
+- Without the Navigation API (browsers from before 2026) Next's own way remains: the place, mostly, but not the focus, and Back leaves the page with an open window. The time of the copy, the reading after it and the lists as they were left are right there too.
 
 **Breadcrumbs** stand above the page of a record only: the entry of the menu, as a link, and the record: its code, or what it is ("Site", "Details"). A page outside the menu has its own name there (Settings). A list has none: its title and the menu say where one is.
 

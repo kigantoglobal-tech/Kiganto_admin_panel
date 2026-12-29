@@ -1,25 +1,27 @@
 "use client";
 
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import {
   describe,
   entryKey,
   find,
   isShown,
   keepPlaces,
-  loadPlaces,
   type NavigateEvent,
   navigationApi,
   noteList,
   openWindow,
+  ownPlaces,
   type Place,
   placeAt,
   placeOf,
+  placesOwner,
   pressedOn,
   setPlace,
   url,
 } from "@/lib/places";
+import { checkSession, connectionNow } from "@/lib/connection";
 
 /** So long it waits for a page that is still loading. Whoever scrolls or types ends it at once. */
 const PATIENCE = 6_000;
@@ -40,6 +42,18 @@ let wanted: Place | null = null;
 /** When the copy was read that Back or Forward showed; null for a page that was just read. */
 let copyFrom: number | null = null;
 let looking: ReturnType<typeof setInterval> | undefined;
+let lastShown: string | null = null;
+
+/** Without the Navigation API only: when the last page came, and when its copy of before had been read. */
+let arrivedAt = 0;
+let readBefore: number | null = null;
+const late = new Set<() => void>();
+
+/** Tells that the page just shown is a copy after all (copyReadAt). */
+export function onLateCopy(listener: () => void): () => void {
+  late.add(listener);
+  return () => late.delete(listener);
+}
 
 /** The next page that opens on this address stands where the person left it. */
 export function wantPlaceOf(address: string): void {
@@ -52,9 +66,16 @@ export function wantPlaceOf(address: string): void {
  */
 export const copyReadAt = (): number | null => copyFrom;
 
-/** The page on the screen was read. */
-export function noteRead(): void {
+/**
+ * The entries of which Next still has a copy: Back shows them without a
+ * connection. Reading a page again throws all the others away.
+ */
+let held = new Set<string>();
+
+/** The page on the screen was read; `again`: by itself, in its place. */
+export function noteRead(again = false): void {
   copyFrom = null;
+  if (again) held = new Set([entryKey()]);
   if (settled !== null || begun) setPlace(entryKey(), { readAt: Date.now() });
 }
 
@@ -129,10 +150,18 @@ function arrived(shown: string): void {
   if (shown !== url()) return;
   noteList();
   // An old browser cannot say which entry of the history this is: there Next's own way has to do.
-  if (!navigationApi()) return;
+  if (!navigationApi()) {
+    arrivedAt = performance.now();
+    readBefore = placeOf(url())?.readAt ?? null;
+    copyFrom = coming ? readBefore : null;
+    coming = false;
+    begun = true;
+    return;
+  }
   const key = entryKey();
   const path = window.location.pathname;
   const before = placeOf(key);
+  held.add(key);
   if (coming) {
     copyFrom = before?.readAt ?? null;
     restore(before);
@@ -209,7 +238,7 @@ function watch(): () => void {
     if (looking !== undefined) settle();
   };
   const onNavigate = (event: Event) => {
-    const { navigationType } = event as NavigateEvent;
+    const { navigationType, destination } = event as NavigateEvent;
     if (navigationType !== "traverse") return;
     const open = windowToClose();
     // Without a press since the last Back the browser does not let itself be stopped: onPop closes the window then.
@@ -218,15 +247,34 @@ function watch(): () => void {
       closeWindow(open);
       return;
     }
+    // Without a copy, and without a connection or a session, the browser would throw the panel away for its own error page
+    // or the sign-in: what stands here is worth more, and the ConnectionBanner says what is missing.
+    if (
+      event.cancelable &&
+      connectionNow() !== "ok" &&
+      !held.has(destination.key)
+    ) {
+      event.preventDefault();
+      return;
+    }
     // Said here and not at popstate: Next listens to that first, and may have the page on the screen already.
     clearInterval(looking);
     looking = undefined;
     settled = null;
     coming = true;
   };
-  const onPop = () => {
+  const onPop = (event: PopStateEvent) => {
     const open = windowToClose();
     if (open) closeWindow(open);
+    if (!api) {
+      // Next listens first, and may have the page on the screen already: then it was taken for a new one.
+      if (arrivedAt < event.timeStamp) coming = url() !== lastShown;
+      else if (readBefore !== null) {
+        copyFrom = readBefore;
+        late.forEach((listener) => listener());
+      }
+      return;
+    }
     // The same address twice in the history: nothing on the page changes.
     const now = url();
     if (now === lastShown) requestAnimationFrame(() => coming && arrived(now));
@@ -254,23 +302,36 @@ function watch(): () => void {
   };
 }
 
-let lastShown: string | null = null;
-
 /**
  * Back and forward (docs/09 §2): a page that was opened before stands as it
  * was left, with the focus on the row somebody came from, also after a reload
  * and when Next has let the page go. Back closes an open window first and
  * leaves the page alone, like Escape. Part of the frame: pages do nothing.
  */
-export function WayBack() {
+export function WayBack({ personId }: { personId: string }) {
   const search = useSearchParams().toString();
   const path = usePathname();
   const address = search ? `${path}?${search}` : path;
+  const known = useRef<string | null>(null);
   useLayoutEffect(() => {
-    if (!begun) loadPlaces();
+    if (known.current !== personId) {
+      // The server has just said who this is.
+      known.current = personId;
+      if (ownPlaces(personId)) {
+        pressed.clear();
+        wanted = null;
+      }
+    } else if (placesOwner() === null)
+      // Signed out in another tab, perhaps signed in again: noted again only when that is sure.
+      void checkSession().then((session) => {
+        if (session === "signed-in" && placesOwner() === null) {
+          ownPlaces(personId);
+          noteList();
+        }
+      });
     lastShown = address;
     arrived(address);
-  }, [address]);
+  }, [address, personId]);
   useEffect(() => watch(), []);
   return null;
 }

@@ -16,7 +16,8 @@ import { expectNothingOverlaps } from "./helpers/overlap";
 // focus on the row one came from. And nothing on a page lies over something
 // else, measured in the browser at five widths.
 //
-// It only looks: nothing is saved. The Founder of supabase/seed.sql signs in,
+// It only looks: nothing is saved. The Founder of supabase/seed.sql signs in
+// (and the Business Head after the Founder in one test),
 // as in shell.spec.ts; identity ids start with "e2eback-", and the account is
 // gone again at the end. page.goBack() is what Alt+Left and the button of the
 // browser do; a headless browser has no such key of its own.
@@ -41,26 +42,31 @@ const FOUNDER = {
   person: "a0000000-0000-4000-8000-000000000001",
   email: "asha.test@kigantoglobal.test",
 };
+/** Somebody else, for the same tab. */
+const NEXT = {
+  person: "a0000000-0000-4000-8000-000000000002",
+  email: "bharat.test@kigantoglobal.test",
+};
 const TASKS = "/tasks?view=team&show=all&sort=-due";
 
-function unlink() {
+function unlink(who = FOUNDER) {
   localSql(
     `update public.people set auth_user_id = null, first_sign_in_at = null where id = :'person';
      delete from auth.identities where provider_id like 'e2eback-%'
        and user_id in (select id from auth.users where lower(email) = :'email');
      delete from auth.users where lower(email) = :'email';`,
-    FOUNDER,
+    who,
   );
 }
 
-async function signIn(page: Page, request: APIRequestContext) {
-  unlink(); // a run that stopped half-way leaves nothing behind
+async function signIn(page: Page, request: APIRequestContext, who = FOUNDER) {
+  unlink(who); // a run that stopped half-way leaves nothing behind
   const made = await request.post(`${SUPABASE_URL}/auth/v1/signup`, {
     headers: {
       apikey: PUBLISHABLE_KEY,
       Authorization: `Bearer ${PUBLISHABLE_KEY}`,
     },
-    data: { email: FOUNDER.email, password: TEST_PASSWORD },
+    data: { email: who.email, password: TEST_PASSWORD },
   });
   expect(made.ok()).toBe(true);
   localSql(
@@ -70,10 +76,10 @@ async function signIn(page: Page, request: APIRequestContext) {
                                'email', :'email', 'email_verified', true),
             'google', now(), now(), now()
        from auth.users where lower(email) = :'email';`,
-    { email: FOUNDER.email },
+    { email: who.email },
   );
   await page.goto("/login/test?next=%2F");
-  await page.getByLabel("Test account email").fill(FOUNDER.email);
+  await page.getByLabel("Test account email").fill(who.email);
   await page.getByLabel("Password").fill(TEST_PASSWORD);
   await page
     .getByRole("button", { name: "Sign in with a test account" })
@@ -224,6 +230,61 @@ test.describe("back and forward", () => {
     await expect(chat).toBeHidden();
     await back(page);
     await expect(page).toHaveURL("/brands");
+  });
+
+  test("without a connection Back shows the page of before and the panel stays", async ({
+    page,
+    context,
+  }) => {
+    const menu = page.getByRole("navigation", { name: "Main", exact: true });
+    const line = page.locator("[data-live-read]").filter({ visible: true });
+    await page.goto("/tasks");
+    await expect(heading(page)).toHaveText("Tasks");
+    await menu.getByRole("link", { name: "Brands", exact: true }).click();
+    await expect(heading(page)).toHaveText("Brands");
+    await context.setOffline(true);
+    await back(page);
+    await expect(page).toHaveURL("/tasks");
+    // Longer than a reading after Back takes to begin.
+    await page.waitForTimeout(8_000);
+    await expect(heading(page)).toHaveText("Tasks");
+    await expect(line).toContainText("Not live");
+    await context.setOffline(false);
+    await expect(line).not.toContainText("Not live", { timeout: 40_000 });
+  });
+
+  test("the next person in the same tab gets nothing of the one before", async ({
+    page,
+    context,
+    request,
+  }) => {
+    const kept = () =>
+      page.evaluate(() => {
+        window.dispatchEvent(new Event("pagehide"));
+        return sessionStorage.getItem("kiganto.places") ?? "";
+      });
+    await page.goto("/tasks?view=team&q=E2EBACK");
+    await expect(heading(page)).toHaveText("Tasks");
+    expect(await kept()).toContain("E2EBACK");
+    // The session ends without the Sign out button.
+    await context.clearCookies();
+    try {
+      await signIn(page, request, NEXT);
+      expect(await kept()).not.toContain("E2EBACK");
+      const { href, link } = await (async () => {
+        await page.goto("/tasks?view=team&show=all");
+        return lastTask(page);
+      })();
+      await link.first().click();
+      await expect(page).toHaveURL(href);
+      await expect(
+        page
+          .getByRole("navigation", { name: "Breadcrumb" })
+          .getByRole("link", { name: "Tasks" }),
+      ).toHaveAttribute("href", "/tasks?view=team&show=all");
+    } finally {
+      unlink(NEXT);
+    }
   });
 
   test("the path above a record and Cancel lead to where one was", async ({

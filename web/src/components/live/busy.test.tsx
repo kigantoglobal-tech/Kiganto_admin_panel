@@ -57,6 +57,28 @@ describe("whether somebody has something in their hands", () => {
     expect(hands.busy()).toBe(false);
   });
 
+  it("no: text on a page that Next keeps hidden; yes again when it is shown", () => {
+    page();
+    fireEvent.focusIn(screen.getByLabelText("Note text"));
+    type("Note text", "half a sentence");
+    type("Text", "half a sentence");
+    expect(hands.busy()).toBe(true);
+    const forms = [
+      screen.getByLabelText("Note"),
+      screen.getByLabelText("Issue"),
+    ];
+    const shown = (now: boolean) =>
+      forms.forEach((form) =>
+        Object.assign(form, { checkVisibility: () => now }),
+      );
+    shown(false);
+    hands.forget();
+    expect(hands.busy()).toBe(false);
+    shown(true);
+    type("Text", "as saved");
+    expect(hands.busy()).toBe(true);
+  });
+
   it("yes: text, a choice or a tick that is not saved; no longer when it is as it was", () => {
     page();
     type("Text", "half a sen");

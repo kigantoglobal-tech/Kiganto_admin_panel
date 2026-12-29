@@ -94,3 +94,27 @@ The three: two tests pinned what was changed on purpose ("Back to defects" is Ca
 typecheck: no error. lint: 0 errors, 6 warnings (none new). format:check: all files. `pnpm build`: compiled.
 
 Shared files touched: `AppShell`, `Crumbs`, `PageBar`, `LiveUpdates`, `globals.css`, `Figures`, the action files (one line each) and 33 pages (the link back). Not touched: admin/google-sheets. In tasks: the two actions, `RecurringWork`, `NewTaskForm`, two pages.
+
+# Round 2: the findings of P5-BACK-review.md
+
+On p5-design 42853555. Tried on my own build on port 3001 (stopped again); port 3000 was not touched, nothing was saved.
+
+| | What was done | Seen in the browser |
+|---|---|---|
+| B-1 | After Back the engine asks for a connection and a session first (`catchUp`) | Offline, Back twice, 12 s each: the pages stay, "Not live" with the old time; connected again: read once by itself. Session gone: the page stays, the banner offers the sign-in |
+| B-1, more | **Found on the way:** once a page has been read again, Next has no copy of the others. Offline Back then went to the browser's error page all the same. Back now stays on the page when there is no copy and no connection or session | Before: error page. Now: the page stays |
+| B-2 | Places stand under the person's id; anybody else's are dropped, with or without a reload. Of a pressed link only a number made from its words and address is kept. Addresses keep their search, because that is the place | Founder searches "Meridian", session ends, Employee signs in: the path leads to `/tasks`, "Meridian" is nowhere in the tab's storage |
+| B-3 | Lists are read from storage once. When popstate comes after the page, the live line is told that it was a copy | `window.navigation` taken away: plain list, the true time after Back, read again once |
+| B-4 | The second step takes the place of the first (`FirstStep`), for all four kinds of records | Cancel in step 2 leads to the defects |
+| B-5 | Decided: only forms that are shown hold a reading up. | Text in 6 forms, away, Back (the page is read), Back: all 6 texts are there |
+| B-6 | After a sign-out in another tab places are kept again once `checkSession` says that the person is signed in | by unit test only |
+
+**Left:** a link pressed without a connection still leads to the browser's error page if its page was not loaded before. That was so before this work. A person whose session ends without a sign-out leaves their addresses in the tab's storage until the next person signs in there.
+
+e2e, **not run**: `back-and-forth.spec.ts` has two more tests, Back without a connection and the next person in the same tab.
+
+```
+pnpm test --maxWorkers=1 (all, once, on the final code)   Test Files  305 passed (305)
+                                                          Tests       4705 passed (4705)
+```
+typecheck: no error. lint: 0 errors, 6 warnings (old). format:check: all files. No mutants were made in this round.

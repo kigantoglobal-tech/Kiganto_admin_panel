@@ -15,6 +15,25 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
   useRouter: () => app.router,
 }));
+const copy = vi.hoisted(() => ({
+  from: null as number | null,
+  late: null as null | (() => void),
+}));
+vi.mock("@/components/layout/WayBack", () => ({
+  copyReadAt: () => copy.from,
+  noteRead: vi.fn(),
+  onLateCopy: (listener: () => void) => {
+    copy.late = listener;
+    return () => {
+      copy.late = null;
+    };
+  },
+}));
+const session = vi.hoisted(() => ({ now: "signed-in" }));
+vi.mock("@/lib/connection", () => ({
+  checkSession: async () => session.now,
+  useConnection: () => "ok",
+}));
 vi.mock("./realtime", () => ({
   listenToPage: (page: string, on: Hints) => {
     app.pages.push(page);
@@ -38,6 +57,8 @@ beforeEach(() => {
   app.path = "/tasks";
   app.pages = [];
   app.person = null;
+  copy.from = null;
+  session.now = "signed-in";
   vi.clearAllMocks();
 });
 afterEach(() => {
@@ -64,6 +85,33 @@ describe("LiveUpdates", () => {
     await wait(2_000);
     expect(app.router.refresh).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Live · updated 3:47 pm")).toBeInTheDocument();
+  });
+
+  it.each(["unknown", "signed-out"])(
+    "leaves the page alone after Back while the session is %s",
+    async (now) => {
+      copy.from = Date.parse("2026-12-28T10:00:00Z");
+      session.now = now;
+      render(<LiveUpdates role="founder" personId={ID} />);
+      await act(async () => app.on.joined());
+      await wait(40_000);
+      expect(app.router.refresh).not.toHaveBeenCalled();
+      expect(screen.getByText("Live · updated 3:30 pm")).toBeInTheDocument();
+      session.now = "signed-in";
+      await wait(20_000);
+      expect(app.router.refresh).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("reads a page again when it hears late that Back brought it, also one without a line", async () => {
+    app.path = "/people";
+    render(<LiveUpdates role="founder" personId={ID} />);
+    await wait(10_000);
+    expect(app.router.refresh).not.toHaveBeenCalled();
+    copy.from = Date.parse("2026-12-28T10:00:00Z");
+    act(() => copy.late?.());
+    await wait(10_000);
+    expect(app.router.refresh).toHaveBeenCalledTimes(1);
   });
 
   it("listens to the person's own channel too on their Overview", async () => {

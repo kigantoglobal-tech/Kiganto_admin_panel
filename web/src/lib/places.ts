@@ -5,13 +5,19 @@
  * reload. So every entry of the browser's history has its place here, and
  * WayBack puts the person back on it.
  *
- * Kept for this tab only (sessionStorage), and gone with the sign-out.
+ * Kept for this tab only (sessionStorage), under the id of the person whose
+ * they are: anybody else's are dropped, and all are gone with the sign-out. Of
+ * a pressed link only a number made from its words and address is kept, never
+ * the name of a client or a person. The addresses themselves are kept, with
+ * their search: they are the place.
  */
 
 /** The link or button somebody pressed last on a page, so that it is found again. */
 export interface From {
   tag: string;
+  /** Made from its address; null for a button. */
   href: string | null;
+  /** Made from its words; "" without any. */
   name: string;
   /** Which one of those that look the same. */
   nth: number;
@@ -36,6 +42,7 @@ interface HistoryEntry {
 }
 export interface NavigateEvent extends Event {
   navigationType: "push" | "replace" | "reload" | "traverse";
+  destination: { key: string };
 }
 interface NavigationApi extends EventTarget {
   currentEntry: HistoryEntry | null;
@@ -62,8 +69,8 @@ const FOR_ONCE = [
 let places = new Map<string, Place>();
 /** The last address of each list, by path and by path with tab. */
 let lists = new Map<string, string>();
-/** Signed out: what is noted while the page goes is not kept. */
-let gone = false;
+/** Whose places these are; null before somebody is known, and after a sign-out: then nothing is kept. */
+let owner: string | null = null;
 const listeners = new Set<() => void>();
 
 export function navigationApi(): NavigationApi | null {
@@ -155,38 +162,56 @@ export function subscribeToLists(listener: () => void): () => void {
 
 /** Before the page is unloaded: a reload finds the places again. */
 export function keepPlaces(): void {
-  if (gone) return;
+  if (owner === null) return;
   try {
     sessionStorage.setItem(
       STORAGE,
-      JSON.stringify({ places: [...places], lists: [...lists] }),
+      JSON.stringify({ owner, places: [...places], lists: [...lists] }),
     );
   } catch {
     // No storage: a reload starts at the top.
   }
 }
 
-export function loadPlaces(): void {
+export const placesOwner = (): string | null => owner;
+
+/**
+ * This person is signed in here: their places are read, also after a reload,
+ * and those of anybody else are dropped. True when the places changed hands.
+ */
+export function ownPlaces(personId: string): boolean {
+  if (owner === personId) return false;
+  // Noted before anybody was known, or by somebody else.
+  places = new Map();
+  lists = new Map();
+  owner = personId;
   try {
     const kept = JSON.parse(sessionStorage.getItem(STORAGE) ?? "null") as {
+      owner: string;
       places: [string, Place][];
       lists: [string, string][];
     } | null;
-    if (!kept || !Array.isArray(kept.places) || !Array.isArray(kept.lists))
-      return;
-    places = new Map(kept.places);
-    lists = new Map(kept.lists);
-    listeners.forEach((listener) => listener());
+    if (
+      kept?.owner === personId &&
+      Array.isArray(kept.places) &&
+      Array.isArray(kept.lists)
+    ) {
+      places = new Map(kept.places);
+      lists = new Map(kept.lists);
+    } else sessionStorage.removeItem(STORAGE);
   } catch {
-    // Unreadable: as if there were none.
+    // Unreadable, or no storage: as if there were none.
   }
+  listeners.forEach((listener) => listener());
+  return true;
 }
 
 /** On sign-out: a search may hold a name. */
 export function forgetPlaces(): void {
-  gone = true;
+  owner = null;
   places = new Map();
   lists = new Map();
+  listeners.forEach((listener) => listener());
   try {
     sessionStorage.removeItem(STORAGE);
   } catch {
@@ -211,11 +236,24 @@ export function pressedOn(target: EventTarget | null): HTMLElement | null {
   return target.closest<HTMLElement>(PRESSED);
 }
 
-const nameOf = (el: Element): string =>
-  (el.getAttribute("aria-label") ?? el.textContent ?? "")
+/** A number made from words: enough to find them again, not to read them. */
+function mark(words: string): string {
+  let made = 5381;
+  for (let at = 0; at < words.length; at += 1)
+    made = (Math.imul(made, 33) ^ words.charCodeAt(at)) >>> 0;
+  return `${words.length}-${made.toString(36)}`;
+}
+
+function nameOf(el: Element): string {
+  const words = (el.getAttribute("aria-label") ?? el.textContent ?? "")
     .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 80);
+    .trim();
+  return words && mark(words);
+}
+function hrefOf(el: Element): string | null {
+  const href = el.getAttribute("href");
+  return href && mark(href);
+}
 
 const shownOf = (tag: string): Element[] =>
   [...document.querySelectorAll(tag)].filter(
@@ -224,10 +262,10 @@ const shownOf = (tag: string): Element[] =>
 
 export function describe(el: Element): From {
   const tag = el.tagName.toLowerCase();
-  const href = el.getAttribute("href");
+  const href = hrefOf(el);
   const name = nameOf(el);
   const alike = shownOf(tag).filter(
-    (other) => other.getAttribute("href") === href && nameOf(other) === name,
+    (other) => hrefOf(other) === href && nameOf(other) === name,
   );
   return { tag, href, name, nth: Math.max(alike.indexOf(el), 0) };
 }
@@ -235,7 +273,7 @@ export function describe(el: Element): From {
 /** The same link or button, also on a page that was built anew. */
 export function find(from: From): HTMLElement | null {
   const all = shownOf(from.tag);
-  const same = (el: Element) => el.getAttribute("href") === from.href;
+  const same = (el: Element) => hrefOf(el) === from.href;
   const named = (el: Element) => from.name !== "" && nameOf(el) === from.name;
   const exact = all.filter((el) => same(el) && named(el));
   const found =

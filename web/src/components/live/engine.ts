@@ -62,6 +62,8 @@ export interface LiveEngine {
   stop: () => void;
   /** Something that concerns this page changed (also from the person's own channel). */
   hint: () => void;
+  /** What is shown is a copy from before: it is read again once it is sure that there is a connection and a session. */
+  catchUp: () => void;
   /** The page was read: by this engine, or because the person went somewhere. `at` for a copy from before. */
   read: (at?: number) => void;
   /** The tab was shown or hidden. */
@@ -208,6 +210,7 @@ export function createLiveEngine(parts: LiveParts): LiveEngine {
       stopListening = null;
     },
     hint: () => owe("yes"),
+    catchUp: () => owe("check"),
     read: (at = Date.now()) => {
       if (!running) return;
       lastStart = Math.max(lastStart, Date.now() - LIVE_TIMES.gap / 2);

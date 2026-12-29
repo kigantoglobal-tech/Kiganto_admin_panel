@@ -37,6 +37,7 @@ admin_panel/                          ← repository root (git init in P0-T02)
 │   ├── 09-ui-ux-spec.md
 │   ├── 10-phase-0-setup.md           what to install and create before P0, step by step
 │   ├── 12-production-setup.md        production: accounts, keys, first deploy, data, go-live checklist
+│   ├── 13-real-database-panel-on-this-pc.md  before the web host: the real database, the panel on one PC
 │   ├── runbook.md                    incidents, restores, data requests, replacing keys
 │   ├── training/                     one short page per role, and one for everyone (P5-T04)
 │   └── sources/                      blueprint, master script extracts (read-only)

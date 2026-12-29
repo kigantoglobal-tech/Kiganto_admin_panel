@@ -130,7 +130,7 @@ values
   ('d9130000-0000-4000-8000-000000000004', 'KG-9134', 'QAHIDDEN review 09', 'QAHIDDEN', pg_temp.dept('social_media'), pg_temp.p(9),
    pg_temp.p(10), pg_temp.p(9), 'submitted', '2027-06-01 06:00+00', 's', '2027-03-04 12:00+00', '2027-02-01 06:00+00', '2027-02-01 06:00+00'),
   ('d9130000-0000-4000-8000-000000000005', 'KG-9135', 'QAHIDDEN review 13', 'QAHIDDEN', pg_temp.dept('social_media'), pg_temp.p(9),
-   pg_temp.p(10), pg_temp.p(13), 'submitted', '2027-06-01 06:00+00', 's', '2027-03-04 12:00+00', '2027-02-01 06:00+00', '2027-02-01 06:00+00'),
+   pg_temp.p(10), pg_temp.p(2), 'submitted', '2027-06-01 06:00+00', 's', '2027-03-04 12:00+00', '2027-02-01 06:00+00', '2027-02-01 06:00+00'),
   ('d9130000-0000-4000-8000-000000000006', 'KG-9136', 'QAHIDDEN blocker host', 'QAHIDDEN', pg_temp.dept('social_media'), pg_temp.p(9),
    pg_temp.p(10), pg_temp.p(9), 'in_progress', '2027-06-01 06:00+00', 's', null, '2027-02-01 06:00+00', '2027-02-01 06:00+00');
 insert into public.task_events (task_id, kind, from_value, to_value, at, note) values
@@ -206,10 +206,10 @@ select is(pg_temp.told('task_blocked:d9130000-0000-4000-8000-000000000003', 'ale
 
 -- ============================================================== task_review_waiting (submitted Thu 4 Mar 17:30 IST)
 select pg_temp.run('task_review_waiting', '2027-03-06 11:59:59+00');
-select ok((pg_temp.live('task_review_waiting:d9130000-0000-4000-8000-000000000005')).id is null, 'task_review_waiting: 13 (Mon-Sat): not one second before Sat 17:30 IST');
+select ok((pg_temp.live('task_review_waiting:d9130000-0000-4000-8000-000000000005')).id is null, 'task_review_waiting: 02 (Mon-Sat): not one second before Sat 17:30 IST');
 select pg_temp.run('task_review_waiting', '2027-03-06 12:00:00+00');
-select is((select state || ' ' || right(owner_id::text, 2) from pg_temp.live('task_review_waiting:d9130000-0000-4000-8000-000000000005')), 'open 13',
-          'task_review_waiting: 13: at one working day (the Friday holiday skipped), open for the reviewer');
+select is((select state || ' ' || right(owner_id::text, 2) from pg_temp.live('task_review_waiting:d9130000-0000-4000-8000-000000000005')), 'open 02',
+          'task_review_waiting: 02: at one working day (the Friday holiday skipped), open for the reviewer');
 select ok((pg_temp.live('task_review_waiting:d9130000-0000-4000-8000-000000000004')).id is null,
           'task_review_waiting: 09 (Mon-Fri): Saturday is not 09''s working day, nothing yet');
 select pg_temp.run('task_review_waiting', '2027-03-08 11:59:59+00');

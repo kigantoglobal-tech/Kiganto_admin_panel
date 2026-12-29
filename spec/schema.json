@@ -11900,6 +11900,22 @@
      "pii": false
     },
     {
+     "name": "not_needed",
+     "type": "boolean",
+     "sql": "boolean",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "false",
+     "by": [
+      "sys"
+     ],
+     "desc": "Declined because nobody needs it any more, said by the side that asked or by a head; not counted as accepted or not (BH-03, DMH-03, OPS-02)",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "created_at",
      "type": "timestamptz",
      "sql": "timestamptz",

@@ -1,7 +1,7 @@
 -- P5-FIX, second look (20261228097000_53_second_look): a request for a new ad that ends without one, the weekly summaries
 -- of the home by who led then, and the two calls for a list against the single questions. Fictional rows, rolled back.
 begin;
-select plan(20);
+select plan(24);
 update public.people set auth_user_id = id where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create function pg_temp.p(n int) returns uuid language sql immutable as $$ select ('a0000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
 create function pg_temp.x(n int) returns uuid language sql immutable as $$ select ('54000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
@@ -59,6 +59,22 @@ update public.handoffs set status = 'declined', decline_reason = 'Busy', ad_crea
 set local session_replication_role = origin;
 select is(pg_temp.counted(), '13 1, 14 0', 'one that nobody needed counts neither for nor against accepting in time; one that was declined does');
 
+-- Closed by Studio itself, by its Team Lead: a decline, and one it had accepted counts by that day. The mark, not the words, says it.
+set local session_replication_role = replica;
+insert into public.people (id, auth_user_id, work_email, full_name, role, unit_id, department_id, employment_status, created_at)
+select pg_temp.p(90), pg_temp.p(90), 'l54.studio@kigantoglobal.test', 'L54 Studio lead', 'team_lead', d.unit_id, d.id, 'active', '2020-01-01' from public.departments d where d.code = 'studio';
+insert into public.ad_creatives (id, ad_account_id, external_ad_id, name) select pg_temp.x(n), pg_temp.x(1), '54' || n, 'L54 ad ' || n from generate_series(31, 36) n;
+insert into public.handoffs (id, from_department_id, to_department_id, brand_id, requested_by, due_on, status, ad_creative_id, accepted_by, accepted_at)
+select pg_temp.x(n), pg_temp.dept('social_media'), pg_temp.dept('studio'), (select id from public.brands order by id limit 1), pg_temp.p(8), '2031-03-10', s::public.handoff_status, pg_temp.x(n), case when a is not null then pg_temp.p(90) end, a::timestamptz
+from (values (31, 'requested', null), (32, 'accepted', '2031-03-09 10:00+05:30'), (33, 'accepted', '2031-03-12 10:00+05:30'), (34, 'requested', null), (35, 'requested', null), (36, 'requested', null)) v(n, s, a);
+set local session_replication_role = origin;
+select is(array[pg_temp.val(90, pg_temp.end_it(31)), pg_temp.val(90, pg_temp.end_it(32)), pg_temp.val(90, pg_temp.end_it(33)), pg_temp.val(8, pg_temp.end_it(34)), pg_temp.val(4, pg_temp.end_it(35)),
+    pg_temp.val(90, format('update public.handoffs set status = ''declined'', decline_reason = ''No longer needed: busy'' where id = %L returning ''declined''', pg_temp.x(36)))], '{"","","","","",declined}'::text[], 'Studio, who asked and a head end them, and Studio declines one with the same words');
+select is((select string_agg(right(id::text, 2) || case when not_needed then ' not needed' else '' end, ', ' order by id) from public.handoffs where due_on = '2031-03-10'), '31, 32, 33, 34 not needed, 35 not needed, 36', 'only who asked and a head say that nobody needs it');
+select is((select string_agg(right(f.source_ids[1]::text, 2) || ' ' || coalesce(f.num::text, '-'), ', ' order by f.source_ids[1]) from unnest(kpi.handoff_facts('2031-03-01', '2031-03-31')) f where f.source_ids[1]::text like '54000000%'),
+  '31 0, 32 1, 33 0, 36 0', 'closed by Studio before it accepted, or with these words, is a decline; accepted in time stays in time, and late stays late; the other two count nowhere');
+select is(concat_ws(' ', pg_temp.val(8, format('update public.handoffs set not_needed = true where id = %L returning ''done''', pg_temp.x(13))), pg_temp.val(1, format('update public.handoffs set not_needed = false where id = %L returning ''done''', pg_temp.x(34)))), '42501 42501', 'nobody writes the mark by hand');
+
 -- ---- the home
 set local session_replication_role = replica;
 update public.departments d set lead_person_id = pg_temp.p(9), active = true, created_at = '2020-01-01' where code = 'seo';
@@ -82,7 +98,7 @@ select is(pg_temp.page() || ' ' || pg_temp.seo(), 'missing 1', 'somebody led the
 
 -- ---- the two lists
 set local session_replication_role = replica;
-update public.handoffs set status = 'requested', decline_reason = null, accepted_by = null, accepted_at = null where id = pg_temp.x(12);
+update public.handoffs set status = 'requested', not_needed = false, decline_reason = null, accepted_by = null, accepted_at = null where id = pg_temp.x(12);
 set local session_replication_role = origin;
 create function pg_temp.single() returns text language sql stable as $$
   select string_agg(right(h.id::text, 2), ',' order by h.id) from public.handoffs h where h.id::text like '54000000%' and h.status in ('requested', 'accepted')

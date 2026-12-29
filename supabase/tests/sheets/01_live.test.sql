@@ -54,6 +54,10 @@ create function pg_temp.row(p_name text, p_key text, p_no int, variadic p_cells 
 declare t record; r jsonb;
 begin
   select * into t from pg_temp.tabs where name = p_name;
+  -- As the run does it: first where every row stands and what has changed, then the rows.
+  perform pg_temp.run(format('select public.sheet_rows_here(%L, %L, %L, %L)', t.id,
+    (select coalesce(jsonb_object_agg(x.row_key, x.row_no), '{}') from public.sheet_rows x where x.tab_id = t.id and x.gone_at is null) || jsonb_build_object(p_key, p_no), t.header,
+    jsonb_build_array(jsonb_build_object('id', p_key, 'n', p_no, 'v', (select jsonb_agg(case when c is null then 'null'::jsonb when c ~ '^#' then to_jsonb(substr(c, 2)::numeric) else to_jsonb(c) end order by o) from unnest(p_cells) with ordinality x(c, o))))));
   r := pg_temp.run(format('select public.sheet_rows_take(%L, %L, %L)', t.id, t.header,
          jsonb_build_array(jsonb_build_object('id', p_key, 'n', p_no, 'hash', md5(p_cells::text),
            'v', (select jsonb_agg(case when c is null then 'null'::jsonb when c ~ '^#' then to_jsonb(substr(c, 2)::numeric) else to_jsonb(c) end order by o) from unnest(p_cells) with ordinality x(c, o))))));
@@ -115,7 +119,7 @@ select is((select string_agg(n || ' ' || pg_temp.act(n, 'select (select count(*)
 select is((select string_agg(distinct left(pg_temp.act(1, 'select ' || c || ' from public.' || t || ' limit 1'), 5), ',')
            from (values ('sheet_rows', 'cells'), ('sheet_rows', 'seen'), ('sheet_rows', 'panel'), ('sheet_rows', 'owed'), ('sheet_rows', 'row_key'), ('sheet_files', 'shared'), ('sheet_files', 'channel_id')) x(t, c)),
           '42501', 'nobody signed in reads the cells, the ids or who a file is shared with');
-select is((select string_agg(f, ', ') from unnest('{sheets_key(),sheet_rows_take(uuid\,text[]\,jsonb\,boolean\,uuid),sheet_rows_match(uuid\,text[]\,jsonb\,text[]),sheet_rows_here(uuid\,jsonb),sheet_hold(uuid),sheet_outbox(uuid\,text[]\,int\,uuid),sheet_written(uuid\,text[]),sheet_touched(uuid\,text),sheet_claim(int\,uuid),sheet_looked(uuid\,text\,jsonb\,jsonb\,boolean),sheet_tab_begin(uuid\,text[]\,int),sheet_tab_checked(uuid\,jsonb\,text[]\,jsonb),sheet_tab_done(uuid\,text\,boolean),sheet_watched(uuid\,uuid\,timestamptz),sheet_file_done(uuid\,text\,boolean\,uuid),sheet_run_note(jsonb\,text),sheet_lists(uuid),sheet_listed(uuid\,text)}'::text[]) f
+select is((select string_agg(f, ', ') from unnest('{sheets_key(),sheet_rows_take(uuid\,text[]\,jsonb\,boolean\,uuid),sheet_rows_match(uuid\,text[]\,jsonb\,text[]),sheet_rows_here(uuid\,jsonb\,text[]\,jsonb),sheet_hold(uuid),sheet_outbox(uuid\,text[]\,int\,uuid),sheet_written(uuid\,text[]),sheet_touched(uuid\,text),sheet_claim(int\,uuid),sheet_looked(uuid\,text\,jsonb\,jsonb\,boolean),sheet_tab_begin(uuid\,text[]\,int),sheet_tab_checked(uuid\,jsonb\,text[]\,jsonb),sheet_tab_done(uuid\,text\,boolean),sheet_watched(uuid\,uuid\,timestamptz),sheet_file_done(uuid\,text\,boolean\,uuid),sheet_run_note(jsonb\,text),sheet_lists(uuid),sheet_listed(uuid\,text)}'::text[]) f
            where has_function_privilege('authenticated', 'public.' || f, 'execute') or has_function_privilege('anon', 'public.' || f, 'execute')), null, 'what the run asks is closed to everybody who is signed in');
 select is(left(pg_temp.act(1, $$insert into public.sheet_files (file_id, connected_by) values ('x', public.current_person_id())$$), 5), '42501', 'not even the Founder writes these tables by hand');
 

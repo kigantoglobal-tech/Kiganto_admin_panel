@@ -1,7 +1,7 @@
 -- P5 sheets: what the independent review of 28 December 2026 tried (orchestration/reports/P5-SHEETS-review.md). Each of these
 -- went wrong before. The function sync-sheets is played by calling what it calls, as the service role; rolled back.
 begin;
-select plan(106);
+select plan(149);
 update public.people set auth_user_id = id where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create function pg_temp.p(n int) returns uuid language sql immutable as $$ select ('a0000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid; $$;
 -- One statement as person n, kept: 'ok', its value, or its message.
@@ -46,6 +46,10 @@ create function pg_temp.row(p_name text, p_key text, p_no int, variadic p_cells 
 declare t record; r jsonb;
 begin
   select * into t from pg_temp.tabs where name = p_name;
+  -- As the run does it: first where every row stands and what has changed, then the rows.
+  perform pg_temp.run(format('select public.sheet_rows_here(%L, %L, %L, %L)', t.id,
+    (select coalesce(jsonb_object_agg(x.row_key, x.row_no), '{}') from public.sheet_rows x where x.tab_id = t.id and x.gone_at is null) || jsonb_build_object(p_key, p_no), t.header,
+    jsonb_build_array(jsonb_build_object('id', p_key, 'n', p_no, 'v', (select jsonb_agg(case when c is null then 'null'::jsonb when c ~ '^#' then to_jsonb(substr(c, 2)::numeric) else to_jsonb(c) end order by o) from unnest(p_cells) with ordinality x(c, o))))));
   r := pg_temp.run(format('select public.sheet_rows_take(%L, %L, %L)', t.id, t.header,
          jsonb_build_array(jsonb_build_object('id', p_key, 'n', p_no, 'hash', md5(p_cells::text),
            'v', (select jsonb_agg(case when c is null then 'null'::jsonb when c ~ '^#' then to_jsonb(substr(c, 2)::numeric) else to_jsonb(c) end order by o) from unnest(p_cells) with ordinality x(c, o))))));
@@ -75,7 +79,7 @@ select is(pg_temp.rec('issues', 'a1') is not null, true, 'an issue is saved');
 select is(pg_temp.row('issues', 'a1', 2, null, null, null, null, null), 'gone | ', 'its cells are cut');
 select matches(pg_temp.row('issues', 'a2', 10, 'test-threads', '2026-12-20', 'email', 'Logo wrong', 'low'), '^saved', 'and pasted lower down, with a new id');
 select is((select count(*)::int from public.client_issues where summary = 'Logo wrong'), 1, 'still one issue');
-select is(pg_temp.rec('issues', 'a2'), pg_temp.rec('issues', 'a1'), 'the same one');
+select is(array[pg_temp.rec('issues', 'a2')::text, pg_temp.rec('issues', 'a1')::text], array[(select id::text from public.client_issues where summary = 'Logo wrong'), null], 'the same one: it went over to the new row');
 select is(pg_temp.row('issues', 'a3', 11, 'test-threads', '2026-12-20', 'email', 'Logo wrong', 'low'), 'refused | Not saved: the same as row 10 in every cell. Change what is different, or take one of the two rows away', 'a copy that says the same makes no second record');
 select matches(pg_temp.row('issues', 'a3', 11, 'test-threads', '2026-12-20', 'email', 'Colour wrong', 'low'), '^saved', 'once it says something else it does');
 select is(pg_temp.run(format($$select public.sheet_rows_match(%L, '{brand_slug,raised_on,channel,summary,severity,mine}', '[{"n": 30, "v": ["test-threads", "2026-12-20", "email", "Colour wrong", "low", "a note of my own"]}, {"n": 31, "v": ["test-threads", "2026-12-20", "email", "Never seen", "low"]}]', '{a2}')$$, (select id from pg_temp.tabs where name = 'issues'))),
@@ -87,13 +91,12 @@ select matches(pg_temp.row('tasks', 'b', 3, 'Task two', 'test-threads', 'social_
 select matches(pg_temp.row('tasks', 'c', 4, 'Task three', 'test-threads', 'social_media', 'jai.test@kigantoglobal.test', '2027-02-03'), '^saved', 'task three');
 select matches(pg_temp.row('tasks', 'a', 2, 'Task two', 'test-threads', 'social_media', 'jai.test@kigantoglobal.test', '2027-02-02'), '^refused \| Not saved: the cells of this row are those of row 3, but its hidden number did not move with them. Nothing was changed', 'sorted without the hidden column: row a does not become task two');
 select matches(pg_temp.row('tasks', 'b', 3, 'Task one', 'test-threads', 'social_media', 'jai.test@kigantoglobal.test', '2027-02-01'), '^refused .*Nothing was changed', 'nor row b task one');
-select matches(pg_temp.row('tasks', 'c', 4, 'Task three, changed', 'test-threads', 'social_media', 'jai.test@kigantoglobal.test', '2027-02-03'), '^refused .*other rows were moved without their hidden number', 'while that is so, no changed row is taken');
-select is((select string_agg(k.title, ', ' order by r.row_key) from public.tasks k join public.sheet_rows r on r.record_id = k.id join pg_temp.tabs t on t.id = r.tab_id where t.name = 'tasks'), 'Task one, Task two, Task three', 'every task keeps its text');
+select matches(pg_temp.row('tasks', 'c', 4, 'Task three, changed', 'test-threads', 'social_media', 'jai.test@kigantoglobal.test', '2027-02-03'), '^saved', 'a row that has no part in it goes on (N-5)');
+select is((select string_agg(k.title, ', ' order by r.row_key) from public.tasks k join public.sheet_rows r on r.record_id = k.id join pg_temp.tabs t on t.id = r.tab_id where t.name = 'tasks'), 'Task one, Task two, Task three, changed', 'every task keeps its text');
 update public.tasks set title = 'Task one, by the panel' where id = pg_temp.rec('tasks', 'a');
 select is(pg_temp.outbox('tasks'), 'nothing', 'and nothing is written into such a row either');
 select matches(pg_temp.row('tasks', 'a', 2, 'Task one', 'test-threads', 'social_media', 'jai.test@kigantoglobal.test', '2027-02-01'), '^saved', 'undone: good again');
 select matches(pg_temp.row('tasks', 'b', 3, 'Task two', 'test-threads', 'social_media', 'jai.test@kigantoglobal.test', '2027-02-02'), '^saved', 'both');
-select matches(pg_temp.row('tasks', 'c', 4, 'Task three, changed', 'test-threads', 'social_media', 'jai.test@kigantoglobal.test', '2027-02-03'), '^saved', 'and the change that waited is taken');
 
 insert into public.invoices (brand_id, kind, number, status, issued_on, due_on, amount, gst, total) select id, 'tax_invoice', 'REV-1', 'sent', current_date - 5, current_date + 5, 100000, 18000, 118000 from public.brands where slug = 'test-threads';
 select pg_temp.live('money', 'payments', 1, '{brand_slug,invoice_number,amount_inr,received_on,method,reference}');
@@ -197,6 +200,7 @@ select matches(pg_temp.team('"brand_slug", "name", "value_inr"'), '^projects and
 select is((select count(*)::int from jsonb_array_elements(private.sheet_layout('projects')) c where c ->> 'header' = 'value_inr'), 0, 'and a tab that the panel makes does not have it');
 select pg_temp.live('team projects', 'projects', 1, '{brand_slug,unit_code,name,kind,owner_work_email,description}');
 select pg_temp.live('priced projects', 'projects', 1, '{brand_slug,name,value_inr,description}');
+update public.sheet_files set shared = '{"people": [{"email": "asha.test@kigantoglobal.test", "role": "owner"}]}' where title = 'Team priced projects';
 select matches(pg_temp.row('team projects', 'p', 2, 'test-threads', 'agency', 'Winter launch', 'campaign', 'jai.test@kigantoglobal.test', 'As the team wrote it'), '^saved', 'a project of the team');
 select matches(pg_temp.row('priced projects', 'q', 2, 'test-threads', 'winter launch ', '90000', null), '^saved', 'the same one among the money');
 select is((select count(*) || ' ' || max(value) || ' ' || max(description) from public.projects where lower(btrim(name)) = 'winter launch'), '1 9000000 As the team wrote it', 'is one project, with its price, and nothing of the team is lost');
@@ -240,6 +244,109 @@ insert into public.sheet_tabs (id, file_id, gid, title, kind, person_id, person_
   ('be000000-0000-4000-8000-000000000012', 'fe000000-0000-4000-8000-000000000001', 12, 'departments 2', 'departments', pg_temp.p(14), 'portal_admin', 'first', now(), '[{"row": 2, "email": "jai.test@kigantoglobal.test", "role": "lead", "of": "boss_two"}]');
 insert into pg_temp.tabs values ('teams 2', 'be000000-0000-4000-8000-000000000012', '{unit_code,code,name,lead_person_work_email}');
 select matches(pg_temp.row('teams 2', 'x', 2, 'agency', 'boss_two', 'Boss two', 'jai.test@kigantoglobal.test'), '^refused .*in the panel only; empty this cell', 'a take-over of the Portal Admin fills in no lead');
+
+-- ================================================================ the second look (P5-SHEETS-review-2.md)
+create function pg_temp.answer(p_tab text, p_key text, p_say text) returns text language sql as $$
+  select pg_temp.act(1, format('select public.sheet_row_answer(%L, %L)', (select r.id from public.sheet_rows r join pg_temp.tabs t on t.id = r.tab_id where t.name = p_tab and r.row_key = p_key), p_say)); $$;
+create function pg_temp.sum2() returns text language sql as $$ select count(*) || ' ' || coalesce(sum(p.amount), 0)::bigint / 100 from public.payments p join public.invoices i on i.id = p.invoice_id where i.number = 'REV-2' and p.cancelled_at is null; $$;
+insert into public.invoices (brand_id, kind, number, status, issued_on, due_on, amount, gst, total) select id, 'tax_invoice', 'REV-2', 'sent', current_date - 5, current_date + 5, 10000000, 0, 10000000 from public.brands where slug = 'test-threads';
+
+-- N-1: a payment that lost its id and was changed
+select pg_temp.live('money2', 'payments', 1, '{brand_slug,invoice_number,amount_inr,received_on,method,reference}');
+select matches(pg_temp.row('money2', 'n1', 2, 'test-threads', 'REV-2', '500', '2026-12-20'), '^saved', 'a payment');
+do $$ begin perform pg_temp.row('money2', 'n1', 2, null, null, null, null); end $$;
+select matches(pg_temp.row('money2', 'n2', 2, 'test-threads', 'REV-2', '600', '2026-12-20'), '^refused .*row 2 with the payment of 500 rupees, 2026-12-20 is no longer in the sheet. Is this the same one, corrected\?.*Until then it is not saved', 'its id is lost and the amount is another one: somebody is asked');
+select is(pg_temp.sum2(), '1 500', 'and it is not counted twice');
+select matches(pg_temp.row('money2', 'n2', 2, 'test-threads', 'REV-2', '610', '2026-12-21'), 'nothing new', 'typing on does not answer it: the row still asks');
+select is(pg_temp.answer('money2', 'n2', 'same'), 'ok', 'yes, the same one');
+select matches(pg_temp.row('money2', 'n2', 2, 'test-threads', 'REV-2', '610', '2026-12-21'), '^saved', 'then it is saved');
+select is(pg_temp.sum2(), '1 610', 'as the change of the one payment');
+do $$ begin perform pg_temp.row('money2', 'n2', 2, null, null, null, null); end $$;
+select matches(pg_temp.row('money2', 'n3', 9, 'test-threads', 'REV-2', '300', '2026-12-28', 'upi', 'R-77'), '^refused .*610 rupees', 'a payment that has nothing in common but the invoice: asked too');
+select is(pg_temp.answer('money2', 'n3', 'other'), 'ok', 'no, another one');
+select matches(pg_temp.row('money2', 'n3', 9, 'test-threads', 'REV-2', '300', '2026-12-28', 'upi', 'R-77'), '^saved', 'then it is a new one');
+select is(pg_temp.sum2(), '2 910', 'both count');
+select matches(pg_temp.row('money2', 'n4', 10, 'test-threads', 'REV-1', '35', '2026-12-28', 'upi', 'R-78'), '^saved', 'a payment of another invoice is not held up');
+select pg_temp.live('money3', 'payments', 1, '{brand_slug,invoice_number,amount_inr,received_on,method,reference}');
+select matches(pg_temp.row('money3', 'm1', 2, 'test-threads', 'REV-2', '611', '2026-12-21'), '^refused .*610 rupees', 'cut in one file and pasted, corrected, into another one: asked');
+-- An emptied line in which another payment is typed: the hidden id may still stand there.
+select matches(pg_temp.row('money2', 'n3', 9, null, null, null, null, null, null), '^gone', 'emptied');
+select matches(pg_temp.row('money2', 'n3', 9, 'test-threads', 'REV-2', '42', '2026-12-27', 'upi', 'R-80'), '^refused .*300 rupees', 'something else typed into it does not become the old payment by itself');
+select is((select count(*)::int from public.payments p where p.reference = 'R-77' and p.amount = 30000), 1, 'which stays as it was');
+
+-- N-2 and N-5: held until its own cells are back; only the rows that take part
+select pg_temp.live('jobs', 'tasks', 1, '{title,brand_slug,department_code,assignee_work_email,due_at}');
+do $$ begin
+  perform pg_temp.row('jobs', 'j' || n, n + 1, 'Job ' || n, 'test-threads', 'social_media', 'jai.test@kigantoglobal.test', '2027-03-0' || n) from generate_series(1, 5) n;
+end $$;
+select is((select count(*)::int from public.tasks where title ~ '^Job \d$'), 5, 'five tasks');
+select matches(pg_temp.row('jobs', 'j1', 2, 'Job 2', 'test-threads', 'social_media', 'jai.test@kigantoglobal.test', '2027-03-02'), '^refused .*those of row 3', 'one row pasted over another');
+select matches(pg_temp.row('jobs', 'j1', 2, 'Job 2, mine now', 'test-threads', 'social_media', 'jai.test@kigantoglobal.test', '2027-03-02'), '^refused .*what is typed here is not taken', 'typing on in it does not let it go');
+select matches(pg_temp.row('jobs', 'j4', 5, 'Job 4, changed by a colleague', 'test-threads', 'social_media', 'jai.test@kigantoglobal.test', '2027-03-04'), '^saved', 'the other rows of the tab go on');
+select is((select string_agg(k.title, ', ' order by r.row_key) from public.tasks k join public.sheet_rows r on r.record_id = k.id join pg_temp.tabs t on t.id = r.tab_id where t.name = 'jobs' and r.row_key in ('j1', 'j2')), 'Job 1, Job 2', 'both tasks are what they were');
+select matches(pg_temp.row('jobs', 'j1', 2, 'Job 1', 'test-threads', 'social_media', 'jai.test@kigantoglobal.test', '2027-03-01'), '^saved', 'undone: good again');
+-- Two rows changed places and were edited before anybody looked, among others; found over the whole reading, before the first part of it is taken.
+select pg_temp.run(format('select public.sheet_rows_here(%L, %L, %L, %L)', (select id from pg_temp.tabs where name = 'jobs'), '{"j1": 2, "j2": 3, "j3": 4, "j4": 5, "j5": 6}', '{title,brand_slug,department_code,assignee_work_email,due_at}',
+  '[{"id": "j1", "n": 2, "v": ["Job 5", "test-threads", "social_media", "isha.test@kigantoglobal.test", "2027-03-05"]}, {"id": "j3", "n": 4, "v": ["Job 3 b", "test-threads", "social_media", "jai.test@kigantoglobal.test", "2027-03-03"]},
+    {"id": "j5", "n": 6, "v": ["Job 1", "test-threads", "social_media", "jai.test@kigantoglobal.test", "2027-03-01"]}]'));
+select is((select string_agg(r.row_key, ', ' order by r.row_key) from public.sheet_rows r join pg_temp.tabs t on t.id = r.tab_id where t.name = 'jobs' and r.held), 'j1, j5', 'both are held, the edited one too; a row that was only edited is not');
+-- The same in a tab of 200 rows, where the client, the team and the day stand in many of them: 60 rows were sorted without the id, and
+-- every one of them edited; ten others were only edited.
+insert into public.sheet_tabs (id, file_id, gid, title, kind, person_id, person_role, status, started_at) select 'be000000-0000-4000-8000-0000000000c1', t.file_id, 77, 'tasks big', 'tasks', pg_temp.p(1), 'founder', 'live', now() from public.sheet_tabs t join pg_temp.tabs x on x.id = t.id where x.name = 'jobs';
+create table pg_temp.big as select n, jsonb_build_object('title', 'Big ' || n, 'brand_slug', 'test-threads', 'department_code', 'social_media', 'due_at', '2027-05-0' || 1 + n % 3 || ' 17:00', 'priority', 'normal') as seen from generate_series(1, 200) n;
+insert into public.sheet_rows (tab_id, row_key, row_no, record_id, status, seen, cells) select 'be000000-0000-4000-8000-0000000000c1', 'b' || n, n + 1, gen_random_uuid(), 'saved', seen, seen from pg_temp.big;
+select public.sheet_rows_here('be000000-0000-4000-8000-0000000000c1', (select jsonb_object_agg('b' || n, n + 1) from pg_temp.big), '{title,brand_slug,department_code,due_at,priority}',
+  (select jsonb_agg(jsonb_build_object('id', 'b' || a.n, 'n', a.n + 1, 'v', jsonb_build_array(b.seen ->> 'title', b.seen ->> 'brand_slug', b.seen ->> 'department_code', b.seen ->> 'due_at', 'high')))
+   from pg_temp.big a join pg_temp.big b on b.n = case when a.n <= 60 then 61 - a.n else a.n end where a.n <= 70));
+select is((select count(*) filter (where r.held and r.row_no <= 61) || ' ' || count(*) filter (where r.held and r.row_no > 61) from public.sheet_rows r where r.tab_id = 'be000000-0000-4000-8000-0000000000c1'), '60 0', 'in a big tab too: the moved ones are held, and only those');
+-- A task that lost its id and got another title is asked about; one that is really new is not.
+select pg_temp.live('jobs2', 'tasks', 1, '{title,brand_slug,department_code,assignee_work_email,due_at}');
+do $$ begin perform pg_temp.row('jobs2', 'k1', 2, 'Write the plan', 'test-threads', 'social_media', 'jai.test@kigantoglobal.test', '2027-04-01'); perform pg_temp.row('jobs2', 'k1', 2, null, null, null, null, null); end $$;
+select matches(pg_temp.row('jobs2', 'k2', 3, 'Write the plan for May', 'test-threads', 'social_media', 'jai.test@kigantoglobal.test', '2027-04-01'), '^refused .*row 2 with the task Write the plan', 'a task with one cell changed');
+select matches(pg_temp.row('jobs2', 'k3', 4, 'Call the printer', 'demo-foods', 'social_media', 'jai.test@kigantoglobal.test', '2027-05-01'), '^saved', 'another one is simply new');
+
+-- N-3: what a project is worth never gets into the file of the team
+insert into public.sheet_files (id, file_id, title, status, connected_by, shared) values ('fe000000-0000-4000-8000-0000000000b1', 'file-daily-00000000000', 'Daily', 'connected', pg_temp.p(1), '{"people": [{"email": "asha.test@kigantoglobal.test", "role": "owner"}]}');
+insert into public.sheet_tabs (id, file_id, gid, title, kind, person_id, person_role, status, started_at, header) values
+  ('be000000-0000-4000-8000-0000000000b1', 'fe000000-0000-4000-8000-0000000000b1', 1, 'projects', 'projects', pg_temp.p(1), 'founder', 'live', now(), '{brand_slug,name}'),
+  ('be000000-0000-4000-8000-0000000000b2', 'fe000000-0000-4000-8000-0000000000b1', 2, 'tasks', 'tasks', pg_temp.p(1), 'founder', 'found', null, '{title}');
+insert into pg_temp.tabs values ('daily projects', 'be000000-0000-4000-8000-0000000000b1', '{brand_slug,unit_code,name,kind,owner_work_email,value_inr}');
+select is(pg_temp.row('daily projects', 'v1', 2, 'test-threads', 'agency', 'Winter launch', 'campaign', 'jai.test@kigantoglobal.test'), 'stopped', 'with that heading nothing is taken');
+select is(pg_temp.outbox('daily projects'), 'nothing', 'and nothing is written');
+select is(pg_temp.run($q$select public.sheet_tab_begin('be000000-0000-4000-8000-0000000000b1', '{brand_slug,unit_code,name,kind,owner_work_email,value_inr}', 1)$q$) ->> 'ok', 'false', 'the tab stops');
+select matches((select stopped_for from public.sheet_tabs where id = 'be000000-0000-4000-8000-0000000000b1'), '"value_inr" does not belong in this file, because the work of the team stands in it too', 'and says why');
+update public.sheet_tabs set status = 'off' where id = 'be000000-0000-4000-8000-0000000000b2';
+select is(private.sheet_apart_wrong('be000000-0000-4000-8000-0000000000b1', '{name,value_inr}'), null, 'in a file of its own that only the Founder opens it may stand');
+update public.sheet_files set shared = '{"people": [{"email": "jai.test@kigantoglobal.test", "role": "reader"}]}' where id = 'fe000000-0000-4000-8000-0000000000b1';
+select matches(private.sheet_apart_wrong('be000000-0000-4000-8000-0000000000b1', '{name,value_inr}'), 'somebody can open it who may not read that', 'not where somebody else reads it');
+update public.sheet_files set shared = null where id = 'fe000000-0000-4000-8000-0000000000b1';
+select matches(private.sheet_apart_wrong('be000000-0000-4000-8000-0000000000b1', '{name,value_inr}'), 'Google does not say', 'nor where nobody can know');
+
+-- N-4: lists of clients
+create function pg_temp.clients(p_role text, p_n int, p_kind text, p_shared text) returns text language plpgsql as $$
+begin
+  update public.sheet_files set shared = p_shared::jsonb, share_warning = null where id = 'fe000000-0000-4000-8000-0000000000b1';
+  update public.sheet_tabs set kind = p_kind, status = 'live', person_id = pg_temp.p(p_n), person_role = p_role::public.app_role where id = 'be000000-0000-4000-8000-0000000000b1';
+  return pg_temp.run($q$select public.sheet_lists('be000000-0000-4000-8000-0000000000b1')$q$) #>> '{lists,brand_slug}';
+end $$;
+select is(pg_temp.clients('founder', 1, 'tasks', '{"people": []}'), '[]', 'a file of the team that acts for the Founder lists no clients');
+select is(pg_temp.clients('operations_head', 4, 'tasks', '{"people": []}'), '[]', 'nor for another head');
+select is((select jsonb_agg(x order by x) from jsonb_array_elements_text(pg_temp.clients('team_lead', 9, 'tasks', '{"people": []}')::jsonb) x),
+          (select jsonb_agg(b.slug::text order by b.slug::text) from public.brands b where b.status <> 'churned' and threads.person_sees(pg_temp.p(9), 'brand', b.id, null)), 'for a Team Lead it lists those the Team Lead sees');
+select is(pg_temp.clients('founder', 1, 'contracts', '{"people": []}') <> '[]', true, 'the file of the money has the list');
+select is(pg_temp.clients('founder', 1, 'contracts', null), '[]', 'but not when nobody knows who opens it');
+
+-- N-6 to N-8
+update public.sheet_files set shared = '{"people": [{"email": "jai.test@kigantoglobal.test", "role": "reader"}]}' where id = 'fe000000-0000-4000-8000-0000000000b1';
+update public.sheet_tabs set kind = 'brands', title = 'brands' where id = 'be000000-0000-4000-8000-0000000000b1';
+select matches(private.sheet_share_warning('fe000000-0000-4000-8000-0000000000b1'), '^jai.test@kigantoglobal.test \(brands\) can open it', 'the setup file: whoever may not see every client is named');
+select is(array[private.sheet_cell('0.75', 'time'::regtype, 'due_time'), private.sheet_cell('46376.625', 'time'::regtype, 'due_time'), private.sheet_cell('"3:00 pm"', 'time'::regtype, 'due_time')], '{18:00,15:00,3:00 pm}', 'a time that Google keeps as a number');
+select is((private.import_cell('3:00 pm', 'time'::regtype, -1, false) #>> '{}')::time, time '15:00', 'and one that is typed as people say it');
+insert into public.seo_sites (brand_id, domain) select b.id, 'both.example' from public.brands b where b.slug in ('test-threads', 'demo-foods');
+select pg_temp.live('words', 'seo_keywords', 1, '{site_id,keyword}');
+select matches(pg_temp.row('words', 'w1', 2, 'both.example', 'shoes'), '^refused .*more than one client has this website; write client / website', 'two clients with one website: asked for the client');
+select matches(pg_temp.row('words', 'w1', 2, 'Demo-Foods / https://www.both.example/shop', 'shoes'), '^saved', 'with the client it is clear');
+select is((select b.slug::text from public.seo_keywords k join public.seo_sites s on s.id = k.site_id join public.brands b on b.id = s.brand_id where k.keyword = 'shoes'), 'demo-foods', 'and right');
 
 select * from finish();
 rollback;

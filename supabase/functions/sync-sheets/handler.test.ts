@@ -74,7 +74,8 @@ class Store {
         const ok = r.v[1] !== undefined && r.v[1] !== null;
         if (!dry) {
           this.taken.push(r);
-          if (ok) this.saves += 1;
+          // As the database: a row that is only told its state again is not saved again.
+          if (ok && !(r.tell && this.rows.get(r.id)?.hash === r.hash)) this.saves += 1;
           this.rows.set(r.id, { hash: r.hash, v: r.v });
         }
         return { id: r.id, n: r.n, status: ok ? "saved" : "incomplete", text: ok ? "Saved" : "Not complete yet" };
@@ -180,7 +181,7 @@ Deno.test("cells cut and pasted lower down, and an id column that was emptied: t
   w.tab.grid[5] = ["A", "demo"];
   for (const at of [3, 4]) w.tab.grid[at] = [];
   await w.run();
-  assertEquals([w.tab.grid[5][4], w.tab.grid[1][4] ?? null, w.store.saves], [id(1), null, 2]);
+  assertEquals([w.tab.grid[5][4], w.tab.grid[1][4] ?? null, w.tab.grid[1][3] ?? null, w.store.saves], [id(1), null, null, 2]);
   assertEquals(w.store.done, { [id(2)]: 3, [id(1)]: 6 });
   for (const row of w.tab.grid.slice(1)) if (row.length > 4) row[4] = null;
   await w.run();
@@ -231,6 +232,10 @@ Deno.test("every heading we know gets a note and a colour, columns get their lis
   w.store.lists = { brand_slug: ["demo", "other", "new"] };
   await w.run();
   assertEquals(w.tab.lists[1], ["demo", "other", "new"]);
+  // An empty list takes the old one away: a file of the team names no clients.
+  w.store.lists = { brand_slug: [] };
+  await w.run();
+  assertEquals(w.tab.lists, {});
 });
 
 Deno.test("a tab of people is handed over whole for the check, so that nobody comes in unnamed", async () => {

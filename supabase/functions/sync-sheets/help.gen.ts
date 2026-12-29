@@ -295,7 +295,7 @@ export const HELP: Readonly<Record<string, Readonly<Record<string, Help>>>> = {
     for_role: {"need": "optional", "note": "With role in gives_to: everybody who has this role.\nYou may leave it empty.\nOne of: founder, business_head, digital_marketing_head, operations_head, sales_head, sales_exec (sales), sales_ops (sales operations), account_manager, team_lead, employee, hr, talent (hiring), finance, portal_admin (IT)."},
     brand_slug: {"need": "optional", "note": "The client the tasks are for, when it is one. Its short name from the sheet brands.\nYou may leave it empty."},
     instructions: {"need": "optional", "note": "What to do, in a few words; every task gets a copy.\nYou may leave it empty.\nExample: Take the numbers from the ad accounts and the website"},
-    due_time: {"need": "optional", "note": "The time of day in India the tasks are due, like 15:00. Empty means the end of the working day.\nYou may leave it empty.\nExample: 15:00"},
+    due_time: {"need": "optional", "note": "The time of day in India the tasks are due, like 15:00 or 3:00 pm. Empty means the end of the working day.\nYou may leave it empty.\nExample: 15:00"},
     starts_on: {"need": "optional", "note": "The first day; no task is made before it.\nYou may leave it empty.\nA date: year, month, day."},
   },
   ad_accounts: {
@@ -325,7 +325,7 @@ export const HELP: Readonly<Record<string, Readonly<Record<string, Help>>>> = {
     owner_work_email: {"need": "optional", "note": "Who looks after the website, by work email.\nYou may leave it empty."},
   },
   seo_keywords: {
-    site_id: {"need": "needed", "note": "The website, as in the sheet seo_sites, column domain.\nNeeded.\nExample: urbanthreads.example"},
+    site_id: {"need": "needed", "note": "The website, as in the sheet seo_sites, column domain. When two clients have the same one: client / website, like urban-threads / urbanthreads.example.\nNeeded.\nExample: urbanthreads.example"},
     keyword: {"need": "needed", "note": "What people type into Google, in small letters.\nNeeded.\nExample: oversized hoodies"},
     target_position: {"need": "optional", "note": "The place you want to reach. 1 is the top.\nYou may leave it empty.\nDigits only.\nEmpty means 10.\nExample: 5"},
     url: {"need": "optional", "note": "The page that should be found.\nYou may leave it empty.\nExample: https://urbanthreads.example/hoodies"},

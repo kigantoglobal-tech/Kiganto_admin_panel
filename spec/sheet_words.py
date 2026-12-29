@@ -308,7 +308,7 @@ person_work_email | With person in gives_to: who, by work email |
 for_role | With role in gives_to: everybody who has this role |
 brand_slug | The client the tasks are for, when it is one. Its short name from the sheet brands |
 instructions | What to do, in a few words; every task gets a copy | Take the numbers from the ad accounts and the website
-due_time | The time of day in India the tasks are due, like 15:00. Empty means the end of the working day | 15:00
+due_time | The time of day in India the tasks are due, like 15:00 or 3:00 pm. Empty means the end of the working day | 15:00
 starts_on | The first day; no task is made before it |
 
 ## ad_accounts | once | when a client is won; the limits when the budget changes | The ad accounts of clients on Meta and Google
@@ -338,7 +338,7 @@ ga4_property_id | The number of the property in Google Analytics | 300000001
 owner_work_email | Who looks after the website, by work email |
 
 ## seo_keywords | monthly | when the plan changes | The words for which a website should be found
-site_id | The website, as in the sheet seo_sites, column domain | urbanthreads.example
+site_id | The website, as in the sheet seo_sites, column domain. When two clients have the same one: client / website, like urban-threads / urbanthreads.example | urbanthreads.example
 keyword | What people type into Google, in small letters | oversized hoodies
 target_position | The place you want to reach. 1 is the top | 5
 url | The page that should be found | https://urbanthreads.example/hoodies

@@ -59,7 +59,7 @@ export function TabCard({
   const leaders = tab.preview?.leaders ?? [];
   const roles = leaders.filter((p) => !p.of);
   const leads = leaders.filter((p) => p.of);
-  const asking = problems.filter((r) => r.same_as !== null);
+  const asking = problems.filter((r) => r.same_as !== null && !r.answer);
   return (
     <li className="flex flex-col gap-3 rounded-lg border p-3 text-sm">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -208,7 +208,9 @@ export function TabCard({
             {problems.length} {problems.length === 1 ? "row is" : "rows are"}{" "}
             not saved
           </p>
-          <Problems rows={problems.filter((r) => r.same_as === null)} />
+          <Problems
+            rows={problems.filter((r) => r.same_as === null || r.answer)}
+          />
           {asking.length > 0 ? (
             <ul className="flex flex-col gap-2">
               {asking.map((r) => (
@@ -218,8 +220,7 @@ export function TabCard({
                 >
                   <p>
                     <span className="font-medium">Row {r.row_no ?? "?"}:</span>{" "}
-                    something in the panel looks the same. Is it the same one,
-                    or a second one?
+                    {r.message ?? "something in the panel looks the same"}
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <Button
@@ -231,11 +232,11 @@ export function TabCard({
                       onClick={() =>
                         run(
                           () => answerRow(r.id, "same"),
-                          "Good: the row stands for it, and nothing is added.",
+                          "Good: the row stands for it. What differs is changed in it.",
                         )
                       }
                     >
-                      The same one
+                      Yes, the same one
                     </Button>
                     <Button
                       type="button"
@@ -250,7 +251,7 @@ export function TabCard({
                         )
                       }
                     >
-                      A second one
+                      No, another one
                     </Button>
                   </div>
                 </li>
@@ -339,6 +340,14 @@ export function TabCard({
                 </option>
               ))}
             </select>
+            {chosen?.book === "daily" ? (
+              <p className="text-muted-foreground text-sm">
+                For the copy of one team choose its Team Lead: the sheet can
+                then do no more than they can, and its list of clients names
+                only theirs. For somebody who sees the whole company there is no
+                such list.
+              </p>
+            ) : null}
           </div>
           <div className="flex min-w-0 flex-col gap-1">
             <label htmlFor={ids.team} className="font-medium">

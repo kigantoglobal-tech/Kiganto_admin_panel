@@ -256,6 +256,13 @@ jobs:
         if: matrix.part == 'database tests'
         timeout-minutes: 3
         run: node supabase/tests/imports/golive/rehearsal.mjs
+      - name: Rows of a connected Google Sheet cut, pasted, sorted and edited by chance (a made-up Google, the real function and database)
+        # One transaction that is rolled back; the same seeds do the same (supabase/tests/sheets/fuzz).
+        if: matrix.part == 'database tests'
+        timeout-minutes: 5
+        run: |
+          node supabase/tests/sheets/fuzz/fuzz.mjs --seeds=1-10
+          node supabase/tests/sheets/fuzz/fuzz.mjs --seeds=5000-5001 --rows=150
       - name: Rehearse the first install, a restore and production
         # Last in this part, because it empties the database: the first deploy to staging, a backup of it loaded into an
         # empty database, and the first deploy to production, with the SQL of the guides (scripts/rehearse-install.sh).

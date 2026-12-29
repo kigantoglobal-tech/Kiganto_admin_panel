@@ -193,14 +193,16 @@ select results_eq(
 -- a call's meeting and the people who have the call or its deal; the same.
 -- P5 threads fixes (F-1): threads.after_message_update asks it about the recipients of the notices of a corrected message
 -- (computed once by notify), so new words do not follow who lost the record; only where private.readers_of has no answer.
+-- P5 sheets (N-4): public.sheet_lists asks it which clients the person sees whom a tab of a Google Sheet acts for, and only
+-- about that person, so that the list in the sheet names no others; the sheet run calls it, nobody signed in may.
 select results_eq(
   $$ select n.nspname::text collate "default" || '.' || p.proname::text collate "default"
      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname in ('public', 'private', 'threads', 'auth_hooks', 'work') and p.prokind = 'f'
        and p.prosrc ~ 'person_sees\(' and p.proname <> 'person_sees'
      order by 1 $$,
-  $$ values ('private.could_approve_task'), ('private.could_change_call'), ('threads.after_message_update'), ('threads.after_thread_insert'), ('threads.default_owner'), ('threads.notify'), ('threads.record_readers') $$,
-  'threads.person_sees is called only by notify (computed recipients), default_owner, the escalation manager, record_readers, who may approve a task, who may change a call and who still reads a corrected message');
+  $$ values ('private.could_approve_task'), ('private.could_change_call'), ('public.sheet_lists'), ('threads.after_message_update'), ('threads.after_thread_insert'), ('threads.default_owner'), ('threads.notify'), ('threads.record_readers') $$,
+  'threads.person_sees is called only by notify (computed recipients), default_owner, the escalation manager, record_readers, who may approve a task, who may change a call, who still reads a corrected message and which clients a connected sheet may list');
 select is(
   (select count(*)::int from pg_proc p
    where p.oid in ('public.thread_mention_check(text, uuid, text, uuid[])'::regprocedure,

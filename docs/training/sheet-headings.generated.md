@@ -181,7 +181,7 @@ Tasks that come again and again. Changes: when a routine changes.
 | `for_role` | With role in gives_to: everybody who has this role | may stay empty | One of: founder, business_head, digital_marketing_head, operations_head, sales_head, sales_exec (sales), sales_ops (sales operations), account_manager, team_lead, employee, hr, talent (hiring), finance, portal_admin (IT). |  |
 | `brand_slug` | The client the tasks are for, when it is one. Its short name from the sheet brands | may stay empty |  |  |
 | `instructions` | What to do, in a few words; every task gets a copy | may stay empty |  | Take the numbers from the ad accounts and the website |
-| `due_time` | The time of day in India the tasks are due, like 15:00. Empty means the end of the working day | may stay empty |  | 15:00 |
+| `due_time` | The time of day in India the tasks are due, like 15:00 or 3:00 pm. Empty means the end of the working day | may stay empty |  | 15:00 |
 | `starts_on` | The first day; no task is made before it | may stay empty | A date: year, month, day. |  |
 
 ### ad_accounts
@@ -510,7 +510,7 @@ The words for which a website should be found. Changes: when the plan changes.
 
 | Heading | What to write | Needed? | What you may write | Example |
 |---|---|---|---|---|
-| `site_id` | The website, as in the sheet seo_sites, column domain | needed |  | urbanthreads.example |
+| `site_id` | The website, as in the sheet seo_sites, column domain. When two clients have the same one: client / website, like urban-threads / urbanthreads.example | needed |  | urbanthreads.example |
 | `keyword` | What people type into Google, in small letters | needed |  | oversized hoodies |
 | `target_position` | The place you want to reach. 1 is the top | may stay empty | Digits only. Empty means 10. | 5 |
 | `url` | The page that should be found | may stay empty |  | https://urbanthreads.example/hoodies |

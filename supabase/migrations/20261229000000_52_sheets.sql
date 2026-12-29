@@ -155,6 +155,7 @@ create table public.sheet_rows (
   held boolean default false not null,
   same_as uuid,
   answer text,
+  not_same uuid[],
   from_start boolean default false not null,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
@@ -181,8 +182,9 @@ comment on column public.sheet_rows.panel_at is 'Up to when the panel''s own cha
 comment on column public.sheet_rows.owed is 'Cells still to be written into the sheet: {heading: {v: text, panel: changed there}}. Nobody signed in reads it [filled by: sys]';
 comment on column public.sheet_rows.gone_at is 'When the row was no longer in the sheet; the record stays (G-02) [filled by: sys]';
 comment on column public.sheet_rows.held is 'Its cells belong to another row (moved without the hidden id): nothing is written either way until that is put right [filled by: sys]';
-comment on column public.sheet_rows.same_as is 'A payment or invoice in the panel that looks the same: somebody says whether it is [filled by: sys]';
+comment on column public.sheet_rows.same_as is 'A record that looks the same, or whose row is gone from the sheet: somebody says whether it is the one [filled by: sys]';
 comment on column public.sheet_rows.answer is 'What they said: same or other [filled by: sys]';
+comment on column public.sheet_rows.not_same is 'Records of which somebody said that this row is not one [filled by: sys]';
 comment on column public.sheet_rows.from_start is 'It was in the sheet when it was taken over, was not changed since and is not saved yet: saved quietly when what it waits for arrives [filled by: sys]';
 comment on column public.sheet_rows.created_at is 'Created [filled by: sys]';
 comment on column public.sheet_rows.created_by is 'Creator [filled by: sys]';
@@ -243,6 +245,8 @@ begin
   end loop;
 end $$;
 create index sheet_files_due_idx on public.sheet_files (next_look_at) where status <> 'off';
+create index sheet_rows_record_idx on public.sheet_rows (record_id) where record_id is not null;
+create index sheet_rows_same_idx on public.sheet_rows (same_as) where same_as is not null;
 create index sheet_rows_open_idx on public.sheet_rows (tab_id, status) where status <> 'saved';
 create unique index sheet_files_channel_idx on public.sheet_files (channel_id) where channel_id is not null;
 
@@ -284,10 +288,10 @@ create function public.sheet_kinds()
     ('people_private', 7, '{person_work_email,personal_email,personal_phone,date_of_birth,emergency_contact,documents_complete}', '{}', '{}', '{hr}', 'private', '{}', '{}'),
     ('people_costs', 8, '{person_work_email,monthly_cost_inr,effective_from}', '{}', '{}', '{founder,business_head,hr,finance}', 'private', '{}', '{}'),
     ('services', 9, '{unit_code,department_code,code,name,description,deliverable_unit,min_monthly_fee_inr}', '{}', '{}', '{}', 'setup', '{}', '{}'),
-    ('brands', 10, '{slug,name,legal_name,kind,status,health,health_reason,sector_code,industry,city,website,gstin,account_manager_work_email,client_since,drive_folder_url,review_cadence_months,notes}', '{}', '{}', '{}', 'setup', '{}', '{}'),
+    ('brands', 10, '{slug,name,legal_name,kind,status,health,health_reason,sector_code,industry,city,website,gstin,account_manager_work_email,client_since,drive_folder_url,review_cadence_months,notes}', '{}', '{}', '{}', 'setup', '{founder,business_head,sales_head,sales_ops,finance}', '{}'),
     ('brand_contacts', 11, '{brand_slug,name,designation,email,phone,is_primary,is_decision_maker,is_billing,is_approver,receives_daily_report,whatsapp_opt_in}', '{}', '{}', '{}', 'setup', '{founder,business_head,sales_head}', '{}'),
-    ('brand_members', 12, '{brand_slug,person_work_email,role_on_brand,department_code,from_date,to_date}', '{}', '{}', '{}', 'setup', '{}', '{}'),
-    ('brand_links', 13, '{brand_slug,kind,label,url}', '{}', '{}', '{}', 'setup', '{}', '{}'),
+    ('brand_members', 12, '{brand_slug,person_work_email,role_on_brand,department_code,from_date,to_date}', '{}', '{}', '{}', 'setup', '{founder,business_head,sales_head,sales_ops,finance}', '{}'),
+    ('brand_links', 13, '{brand_slug,kind,label,url}', '{}', '{}', '{}', 'setup', '{founder,business_head,sales_head,sales_ops,finance}', '{}'),
     ('contracts', 14, '{brand_slug,number,pricing_model,status,start_on,end_on,term_months,monthly_fee_inr,one_time_fee_inr,performance_terms,gst_rate,payment_terms_days,signed_on,signed_deed_url}', '{}', '{}', '{}', 'money', '{founder,business_head,sales_head,finance}', '{}'),
     ('contract_services', 15, '{contract_number,service_code,monthly_fee_inr,one_time_fee_inr,start_on,end_on}', '{}', '{}', '{}', 'money', '{founder,business_head,sales_head,finance}', '{}'),
     ('sows', 16, '{contract_number,start_on,end_on,signed_on,signed_file_url,client_signatory,reporting_cadence}', '{}', '{}', '{}', 'money', '{}', '{}'),
@@ -301,8 +305,8 @@ create function public.sheet_kinds()
     ('projects', 24, '{brand_slug,unit_code,department_code,name,kind,owner_work_email,start_on,target_end_on,value_inr,description}', '{status,health,health_reason}', '{code}', '{}', 'daily', '{}', '{value_inr}'),
     ('milestones', 25, '{project_code,name,due_on,acceptance_criteria}', '{status}', '{}', '{}', 'daily', '{}', '{}'),
     ('tasks', 26, '{title,description,acceptance_criteria,brand_slug,project_code,department_code,assignee_work_email,reviewer_work_email,priority,effort,due_at,meet_url}', '{status,deliverable_url,blocked_reason,blocked_needed_from,cancelled_reason}', '{key}', '{}', 'daily', '{}', '{}'),
-    ('task_templates', 27, '{name,department_code,service_code,items,recurrence,gives_to,person_work_email,for_role,brand_slug,instructions,due_time,starts_on}', '{}', '{}', '{}', 'setup', '{}', '{}'),
-    ('ad_accounts', 28, '{brand_slug,platform,external_id,objective,daily_cap_inr,monthly_budget_inr,roas_floor,cpl_target_inr,cpa_target_inr,owner_work_email}', '{}', '{}', '{}', 'setup', '{}', '{}'),
+    ('task_templates', 27, '{name,department_code,service_code,items,recurrence,gives_to,person_work_email,for_role,brand_slug,instructions,due_time,starts_on}', '{}', '{}', '{}', 'setup', '{founder,business_head}', '{}'),
+    ('ad_accounts', 28, '{brand_slug,platform,external_id,objective,daily_cap_inr,monthly_budget_inr,roas_floor,cpl_target_inr,cpa_target_inr,owner_work_email}', '{}', '{}', '{}', 'setup', '{founder,business_head,digital_marketing_head}', '{}'),
     ('social_accounts', 29, '{brand_slug,platform,handle,posts_per_month_target,owner_work_email}', '{}', '{}', '{}', 'daily', '{}', '{}'),
     ('seo_sites', 30, '{brand_slug,domain,gsc_property,ga4_property_id,owner_work_email}', '{}', '{}', '{}', 'daily', '{}', '{}'),
     ('seo_keywords', 31, '{site_id,keyword,target_position,url,priority}', '{current_position}', '{}', '{}', 'daily', '{}', '{}'),
@@ -330,8 +334,17 @@ select pg_temp.patch_sheets('private.import_nk(regclass)', $q$when 'studio_categ
 select pg_temp.patch_sheets('private.import_ref(regclass,text,text,boolean,text)', $q$  if p_target = 'public.sows'::regclass and v_key$q$,
 $q$  if v_key = 'id' and p_value !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
     if p_target = 'public.seo_sites'::regclass then
-      v_key := 'domain';
-      p_value := regexp_replace(lower(p_value), '^(https?://)?(www\.)?([^/]+).*$', '\3');
+      -- By its domain; "client / domain" where two clients have the same.
+      select array(select to_jsonb(s.id) from public.seo_sites s left join public.brands b on b.id = s.brand_id
+                   cross join lateral (select regexp_match(btrim(p_value), '^([A-Za-z0-9_-]+)\s*[/:]\s*([^/\s].*)$') as m) z
+                   where lower(regexp_replace(s.domain, '^www\.', '')) = regexp_replace(lower(coalesce(z.m[2], btrim(p_value))), '^(https?://)?(www\.)?([^/]+).*$', '\3')
+                     and (z.m is null or b.slug = lower(z.m[1])) limit 2) into v_found;
+      if cardinality(v_found) = 0 then
+        raise exception using errcode = '22023', message = 'no website has this domain, or you may not see it; write it as in the sheet of websites';
+      elsif cardinality(v_found) > 1 then
+        raise exception using errcode = '22023', message = 'more than one client has this website; write client / website, e.g. urban-threads / urbanthreads.example';
+      end if;
+      return v_found[1];
     elsif p_target = 'public.social_accounts'::regclass then
       -- The page by its name, by network and name, or by client and network when the client has one page there.
       select array(select to_jsonb(s.id) from public.social_accounts s left join public.brands b on b.id = s.brand_id
@@ -422,6 +435,8 @@ begin
         if n = floor(n) and p_col = 'due_at' then
           v := left(v, 10) || ' 23:59';
         end if;
+      elsif p_type = 'time'::regtype and n >= 0 and (n < 1 or n <> floor(n)) then
+        v := to_char(time '00:00' + make_interval(secs => round((n - floor(n)) * 86400)::double precision), 'HH24:MI');  -- 18:00 is 0.75
       else
         v := trim_scale(round(n, 10))::text;
       end if;
@@ -504,7 +519,8 @@ begin
     select c.number into o from public.sows s join public.contracts c on c.id = s.contract_id where s.id = v::uuid;
     return o;
   elsif p_kind = 'ref' and p_ref = 'public.seo_sites'::regclass then
-    select s.domain into o from public.seo_sites s where s.id = v::uuid;
+    select case when exists (select 1 from public.seo_sites x where lower(x.domain) = lower(s.domain) and x.id <> s.id) then b.slug || ' / ' else '' end || s.domain into o
+    from public.seo_sites s left join public.brands b on b.id = s.brand_id where s.id = v::uuid;
     return o;
   elsif p_kind = 'ref' and p_ref = 'public.social_accounts'::regclass then
     select s.platform || ':' || replace(s.handle, '@', '') into o from public.social_accounts s where s.id = v::uuid;
@@ -788,9 +804,90 @@ create function private.sheet_tab_for(p_tab uuid, p_dry boolean) returns jsonb
     and case when p_dry then b.status = 'checking' else b.status in ('first', 'live') and p.role = b.person_role and f.status <> 'off' end;
 $$;
 
+-- A column that is kept out of the file of the team (what a project is worth): only in a file that holds no work of the team
+-- and that nobody can open who may not read it in the panel. Why not, in words, or null.
+create function private.sheet_apart_wrong(p_tab uuid, p_header text[]) returns text
+  language plpgsql stable security definer set search_path = public, pg_temp as $$
+begin
+  return (with h as (select x.h, b.file_id, f.shared, (select c.readers from public.sheet_kinds() c where c.kind = 'contracts') as readers
+             from public.sheet_tabs b join public.sheet_files f on f.id = b.file_id join public.sheet_kinds() k on k.kind = b.kind
+             cross join lateral (select private.sheet_heading(u) as h from unnest(p_header) u) x where b.id = p_tab and x.h = any (k.apart) limit 1)
+  select 'The heading "' || h.h || '" does not belong in this file, because '
+         || case when exists (select 1 from public.sheet_tabs o join public.sheet_kinds() k on k.kind = o.kind
+                              where o.file_id = h.file_id and o.id <> p_tab and o.status <> 'off' and coalesce(o.stopped_for, '') !~ '^This tab is not in the file'
+                                and k.book = 'daily' and not exists (select 1 from unnest(o.header) u where private.sheet_heading(u) = any (k.apart)))
+                      then 'the work of the team stands in it too'
+                 when h.shared is null then 'Google does not say who can open it'
+                 when h.shared ? 'anyone' or h.shared ? 'domain' then 'it is open to more than a few people'
+                 when exists (select 1 from jsonb_array_elements(h.shared -> 'people') e
+                              where e ->> 'email' is distinct from (public.sheets_key()::jsonb ->> 'client_email')
+                                and not exists (select 1 from public.people p where p.work_email = (e ->> 'email')::extensions.citext and p.role::text = any (h.readers) and auth_hooks.person_has_access(p.id)))
+                      then 'somebody can open it who may not read that in the panel' end
+         || '. Take the column out; it stands in Kiganto-money.'
+  from h);
+end $$;
+
+-- With money, rows belong together that are about the same invoice, client, deal, contract or scope.
+create function private.sheet_money_group(p_kind text) returns text
+  language sql immutable set search_path = public, pg_temp as $$
+  select case p_kind when 'payments' then 'invoice_id' when 'invoices' then 'brand_id' when 'contracts' then 'brand_id' when 'proposals' then 'opportunity_id'
+                     when 'contract_services' then 'contract_id' when 'sows' then 'contract_id' when 'sow_items' then 'sow_id' end;
+$$;
+
+-- The row that is gone, or whose cells went elsewhere, and that a new row may be: the closest one. A cell tells more the fewer
+-- rows say the same in it: an amount more than a client. Money is asked about for 60 days whatever it says, as long as it is
+-- about the same thing; everything else for a day, and only when one cell
+-- is another one, or two fifths of what the row tells are the same, or half of the cells while
+-- rows of this tab are held, or were today: then ids were taken off lines that belonged to another record.
+-- What was asked once stays asked until somebody answers, whatever is typed meanwhile (p_asked).
+create function private.sheet_before(p_tab uuid, p_kind text, p_table regclass, p_id_col text, p_text jsonb, p_group text, p_value text, p_not uuid[], p_asked uuid) returns setof public.sheet_rows
+  language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  v_ids uuid[]; v_too uuid[]; v_by uuid[];
+  v_mess boolean;
+begin
+  select array_agg(x.id) into v_ids from public.sheet_rows x join public.sheet_tabs b on b.id = x.tab_id
+  where (x.tab_id = p_tab or p_group is not null and b.kind = p_kind) and x.record_id is not null and (x.gone_at > now() - case when p_group is null then interval '1 day' else interval '60 days' end or x.held and x.gone_at is null)
+    and not x.record_id = any (p_not)
+    and not exists (select 1 from public.sheet_rows o where o.record_id = x.record_id and o.id <> x.id and o.gone_at is null and not o.held);
+  if v_ids is null then
+    return;
+  end if;
+  v_mess := exists (select 1 from public.sheet_rows x where x.tab_id = p_tab and x.held and coalesce(x.gone_at, now()) > now() - interval '1 day');
+  if p_group is not null then
+    execute format('select array_agg(x.id) from public.sheet_rows x join %1$s t on t.%2$I = x.record_id where x.id = any ($1) and (t.%3$I::text = $2 or t.%2$I = $3) %4$s', p_table, p_id_col, p_group,
+                   case when exists (select 1 from pg_catalog.pg_attribute a where a.attrelid = p_table and a.attname = 'cancelled_at' and not a.attisdropped) then 'and t.cancelled_at is null' else '' end)
+      into v_ids using v_ids, p_value, p_asked;
+  end if;
+  -- A row that was asked about, and was cut out in its turn before anybody answered, stands for the record it was asked about.
+  select array_agg(x.id), array_agg(m.id) into v_too, v_by
+  from (select r.id, r.same_as from public.sheet_rows r where r.same_as = any (array(select z.record_id from public.sheet_rows z where z.id = any (v_ids)))
+          and r.record_id is null and r.gone_at > now() - interval '1 day') m join public.sheet_rows x on x.record_id = m.same_as where x.id = any (v_ids);
+  return query
+  with e as materialized (select z.key as h, z.value as v from jsonb_each_text(p_text) z),
+  -- (The rows of the tab are read once, not once for each cell.)
+  c as materialized (select e.h, e.v, 1.0 / greatest(1, count(r.id) filter (where r.seen ->> e.h = e.v)) as w from e left join public.sheet_rows r on r.tab_id = p_tab group by e.h, e.v),
+  y as materialized (select u.id, x.seen from unnest(v_ids || v_too, v_ids || v_by) u(id, by) join public.sheet_rows x on x.id = u.by),
+  s as (select u.id, coalesce(sum(c.w) filter (where u.seen ->> c.h = c.v), 0) / sum(c.w) as part,
+               count(*) filter (where u.seen ->> c.h = c.v) >= greatest(2, case when v_mess then (count(*) + 1) / 2 else count(*) - 1 end) as one from (select y.*, row_number() over () as no from y) u cross join c group by u.id, u.no)
+  select x.* from s join public.sheet_rows x on x.id = s.id
+  where p_group is not null or s.one or s.part >= 0.4 or x.record_id = p_asked order by x.record_id is not distinct from p_asked desc, s.part desc, x.gone_at desc nulls first, x.row_no limit 1;
+end $$;
+
+create function private.sheet_question(p_kind text, p_no int, p_seen jsonb) returns text
+  language sql immutable set search_path = public, pg_temp as $$
+  select 'row ' || coalesce(p_no::text, '?') || ' with ' || k.word || coalesce(' ' || nullif(concat_ws(', ',
+           p_seen ->> 'number', p_seen ->> 'title', p_seen ->> 'name', p_seen ->> 'service_code', p_seen ->> 'deliverable', left(p_seen ->> 'summary', 60),
+           coalesce(p_seen ->> 'amount_inr', p_seen ->> 'value_inr', p_seen ->> 'monthly_fee_inr') || ' rupees', coalesce(p_seen ->> 'received_on', p_seen ->> 'issued_on', p_seen ->> 'due_at', p_seen ->> 'start_on')), ''), '')
+         || ' is no longer in the sheet. Is this the same one, corrected? Say so in the panel, under Admin, Google Sheets. Until then it is not saved'
+  from (select case p_kind when 'payments' then 'the payment of' when 'invoices' then 'the invoice' when 'proposals' then 'the offer' when 'contracts' then 'the contract'
+                           when 'contract_services' then 'the service' when 'sows' then 'the scope of work' when 'sow_items' then 'the line' when 'tasks' then 'the task' when 'client_issues' then 'the issue'
+                           else 'the record' end as word) k;
+$$;
+
 -- Takes rows of a tab as they stand in the sheet and brings the records up to them, each row by itself.
 --   p_run      the run that holds the file: one that lost its turn writes nothing
---   p_header   the first row; p_rows [{id, n, hash, v: [cell, ...]}] with the cells as Google gives them
+--   p_header   the first row; p_rows [{id, n, hash, v: [cell, ...], tell: say its state again}] with the cells as Google gives them
 --   p_dry      check only: everything is undone and nothing is kept
 -- Only what changed in the sheet since the two last agreed is written. A cell that was changed in the panel as well keeps
 -- the panel's value, and the row says so. Every write is made as the person the tab acts for (role and JWT claims of a
@@ -815,7 +912,9 @@ declare
   v_late text;  -- the team is saved, and its lead is not here yet
   v_boss int; v_boss_ok boolean;  -- the column that says who leads or manages, and whether this row may fill it
   a_text jsonb[] := '{}'; a_raw jsonb[] := '{}'; a_secret text[] := '{}'; a_key text[] := '{}';
-  v_moved jsonb; v_hold boolean := false; v_how text; v_ask uuid; v_answer text;
+  v_how text; v_ask uuid; v_answer text; v_not uuid[];
+  v_from public.sheet_rows;  -- what sheet and panel last agreed on: of this row, or of the one whose record it takes over
+  g public.sheet_rows; v_group text;
   v_heads jsonb := '{}';     -- column -> heading, for messages
   m record;
   a_head text[] := '{}'; a_col text[] := '{}'; a_kind text[] := '{}'; a_typ regtype[] := '{}'; a_typmod int[] := '{}';
@@ -837,7 +936,7 @@ begin
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('sheet_rows_take'), pg_catalog.hashtext(p_tab::text));
   c_end := clock_timestamp() + interval '4 seconds';
   t := private.sheet_tab_for(p_tab, p_dry);
-  if t is null or (p_run is not null and not public.sheet_hold(p_run)) then
+  if t is null or (p_run is not null and not public.sheet_hold(p_run)) or private.sheet_apart_wrong(p_tab, p_header) is not null then
     return jsonb_build_object('stopped', true, 'done', 0, 'rows', '[]'::jsonb);
   end if;
   v_kind := t ->> 'kind'; v_me := t ->> 'auth'; v_first := t ->> 'status' = 'first';
@@ -882,18 +981,6 @@ begin
     end loop;
     a_text := a_text || v_text; a_raw := a_raw || v_raw; a_secret := a_secret || coalesce(v_word, ''); a_key := a_key || (v_item ->> 'id');
   end loop;
-  -- Rows whose cells are those of another record: cells were sorted, pasted or moved up without the hidden id. While there is
-  -- one, no changed row of this tab is taken and nothing is written into it: nobody could say which record it means.
-  if not p_dry then
-    select coalesce(jsonb_object_agg(z.k, z.row_no), '{}') into v_moved
-    from (select distinct on (k.key) k.key as k, coalesce(o.row_no, 0) as row_no
-          from unnest(a_key, a_text) k(key, text)
-          join public.sheet_rows x on x.tab_id = p_tab and x.row_key = k.key and x.record_id is not null and x.seen is distinct from k.text
-          join public.sheet_rows o on o.tab_id = p_tab and o.seen = k.text and o.row_key <> k.key and o.record_id is not null and o.record_id <> x.record_id
-          where k.text <> '{}' order by k.key, o.gone_at nulls first) z;
-    v_hold := v_moved <> '{}' or exists (select 1 from public.sheet_rows x where x.tab_id = p_tab and x.held and x.gone_at is null and x.row_key <> all (a_key));
-  end if;
-
   for v_item in select e.value from jsonb_array_elements(p_rows) e loop
     exit when v_done > 0 and clock_timestamp() > c_end;
     v_done := v_done + 1;
@@ -902,6 +989,13 @@ begin
     r := null;
     if not p_dry then
       select x.* into r from public.sheet_rows x where x.tab_id = p_tab and x.row_key = v_key;
+      -- An emptied row in which something else was typed since, or whose record stands in another row by now, is a new row.
+      -- The old one stays, as gone, so that its record is still found (private.sheet_before).
+      if r.gone_at is not null and v_text <> '{}' and (v_text is distinct from r.seen
+           or exists (select 1 from public.sheet_rows x where x.tab_id = p_tab and x.record_id = r.record_id and x.gone_at is null)) then
+        update public.sheet_rows x set row_key = gen_random_uuid()::text where x.id = r.id;
+        r := null;
+      end if;
     end if;
     -- A row that waited during the take-over still belongs to it, as long as nobody changed it.
     v_quiet := v_first or (r.from_start and (r.record_id is null or r.status = 'waiting') and r.seen_hash = v_item ->> 'hash');
@@ -925,13 +1019,10 @@ begin
       end if;
       continue;
     end if;
-    if v_hold and r.record_id is not null and v_text is distinct from r.seen then
-      v_message := case when v_moved ? v_key
-        then 'the cells of this row are those of ' || case when v_moved ->> v_key = '0' then 'another row' else 'row ' || (v_moved ->> v_key) end || ', but its hidden number did not move with them. Nothing was changed. '
-             || 'Undo the move; or show the last column (panel_id), empty its cell in every row that says this, and the panel finds the right records'
-        else 'other rows were moved without their hidden number, so it is not sure which record this row means. Nothing was changed. Put those rows right first' end;
-      update public.sheet_rows x set held = true, status = 'refused', message = v_message, since = coalesce(x.since, now()), row_no = (v_item ->> 'n')::int, updated_at = now() where x.id = r.id;
-      v_out := v_out || jsonb_build_object('id', v_key, 'n', v_item -> 'n', 'status', 'refused', 'text', private.sheet_state_text('refused', v_message, now()), 'set', '{}'::jsonb);
+    -- Held (sheet_rows_here): until its own cells are back, or its id is taken away. Not because somebody types on in it.
+    if r.held and v_text is distinct from r.seen then
+      update public.sheet_rows x set row_no = (v_item ->> 'n')::int, seen_hash = v_item ->> 'hash', updated_at = now() where x.id = r.id;
+      v_out := v_out || jsonb_build_object('id', v_key, 'n', v_item -> 'n', 'status', 'refused', 'text', private.sheet_state_text('refused', r.message, now()), 'set', '{}'::jsonb);
       continue;
     end if;
 
@@ -939,6 +1030,8 @@ begin
     v_blank := '{}'; v_bad := '{}'; v_wait := '{}'; v_rec := '{}'; v_later := '{}'; v_cur := null;
     v_was := coalesce(r.cells, '{}');
     v_late := null; v_ask := null; v_answer := case when r.seen = v_text then r.answer end;
+    -- What somebody said holds for the row as it was then: other cells may stand in this line by now.
+    v_not := case when r.seen = v_text then coalesce(r.not_same, '{}') || case when v_answer = 'other' then array[r.same_as] else '{}' end else '{}' end; v_from := r;
     v_changed := '{}'; v_val := array_fill(null::jsonb, array[greatest(v_n, 1)]);
     for i in 1 .. v_n loop
       v_changed := v_changed || (a_part[i] <> 'shown' and (v_id is null or (v_text ->> a_head[i]) is distinct from (v_was ->> a_head[i])));
@@ -968,7 +1061,8 @@ begin
                            when a_rtab[i] is not null then private.import_ref(a_rtab[i], a_rkey[i], a_rcol[i], a_byid[i], v_text ->> a_head[i])
                            else private.import_cell(v_text ->> a_head[i], a_typ[i], a_typmod[i], a_kind[i] = 'money') end;
         exception when others then
-          v_word := replace(replace(sqlerrm, ', type the number again and save', ' and type the number again'), ' and save the file as CSV UTF-8', '');
+          v_word := replace(replace(replace(sqlerrm, ', type the number again and save', ' and type the number again'), ' and save the file as CSV UTF-8', ''),
+                            'is not a valid time without time zone', 'is not a time; write it like 15:00');
           if i = v_boss and v_boss_ok and v_kind <> 'people' and v_word ~ '^no person' then
             -- The lead belongs to the team and the team has a lead: the team comes first, or both would wait for ever.
             v_late := a_head[i] || ': ' || v_word || '. The rest of the row is saved';
@@ -1003,21 +1097,50 @@ begin
         select f.id, f.how into v_id, v_how
         from private.sheet_find(p_tab, v_table, v_id_col, (select coalesce(jsonb_object_agg(e.k, e.j), '{}') from jsonb_each(v_rec) e(k, j)
                                                            where e.k = any (a_col) and jsonb_typeof(e.j) <> 'null')) f;
-        select x.row_no::text into v_word from public.sheet_rows x where x.tab_id = p_tab and x.record_id = v_id and x.gone_at is null and x.row_key <> v_key limit 1;
-        if found then
-          v_bad := array[case when v_how = 'key' then 'the same record is in row ' || coalesce(v_word, '?') || ' already; keep one of the two'
-                              else 'the same as row ' || coalesce(v_word, '?') || ' in every cell. Change what is different, or take one of the two rows away' end];
+        g := null;
+        if v_id is not null and not p_dry then
+          select x.* into g from public.sheet_rows x where x.tab_id = p_tab and x.record_id = v_id and x.row_key <> v_key order by x.gone_at is null desc limit 1;
+        end if;
+        if g.id is not null and g.gone_at is null and not g.held then
+          v_bad := array[case when v_how = 'key' then 'the same record is in row ' || coalesce(g.row_no::text, '?') || ' already; keep one of the two'
+                              else 'the same as row ' || coalesce(g.row_no::text, '?') || ' in every cell. Change what is different, or take one of the two rows away' end];
           raise exception using errcode = 'KS001';
-        elsif v_how = 'same' and v_kind in ('payments', 'invoices') then
+        elsif g.id is null and v_how = 'same' and v_kind in ('payments', 'invoices') and not p_dry then
           -- Never guessed with money.
-          if v_answer is null then
+          if v_id = any (v_not) then
+            v_id := null;
+          elsif v_answer = 'same' and r.same_as = v_id then
             v_ask := v_id;
+          else
+            v_ask := v_id; v_answer := null;
             v_bad := array[case v_kind when 'payments' then 'a payment of the same amount on the same day is in the panel already. Is it this one? Say so in the panel, under Admin, Google Sheets. If it is a second one, write its own reference'
                                        else 'an invoice that says the same is in the panel already. Is it this one? Say so in the panel, under Admin, Google Sheets. If it is another one, write its own number' end];
             raise exception using errcode = 'KS001';
-          elsif v_answer = 'other' then
-            v_id := null;
           end if;
+        end if;
+        -- Nothing says the same. But a row that is gone, or lost its cells to another one, may be this one, corrected: with money
+        -- somebody says so whenever it is about the same invoice, client or contract; else when it says nearly the same.
+        if v_id is null and not p_dry then
+          v_group := private.sheet_money_group(v_kind);
+          select x.* into g from private.sheet_before(p_tab, v_kind, v_table, v_id_col, v_text, v_group, v_rec ->> v_group, v_not, r.same_as) x;
+          if g.id is not null then
+            v_ask := g.record_id;
+            if v_answer = 'same' and r.same_as = g.record_id then
+              v_id := g.record_id;
+            else
+              v_answer := null;
+              v_bad := array[private.sheet_question(v_kind, g.row_no, g.seen)];
+              raise exception using errcode = 'KS001';
+            end if;
+          end if;
+        end if;
+        -- The record goes over to this row, with what sheet and panel last agreed on: what differs is a change like any other.
+        if v_id is not null and g.id is not null then
+          v_from := g;
+          update public.sheet_rows x set record_id = null, held = false, cells = null, panel = null, owed = null where x.id = g.id;
+          for i in 1 .. v_n loop
+            v_changed[i] := a_part[i] <> 'shown' and (v_text ->> a_head[i]) is distinct from (g.cells ->> a_head[i]);
+          end loop;
         end if;
         perform set_config('role', 'authenticated', true);
         if v_id is not null then
@@ -1075,9 +1198,9 @@ begin
         continue when private.sheet_show(v_val[i], a_kind[i], a_typ[i], a_rtab[i], a_rkey[i], a_rcol[i])
                       is not distinct from private.sheet_show(v_cur -> a_col[i], a_kind[i], a_typ[i], a_rtab[i], a_rkey[i], a_rcol[i]);
         -- (Owed: the panel's value is on its way and the sheet did not show it yet.)
-        if not v_new and (coalesce((r.owed -> a_head[i] ->> 'panel')::boolean, false)
+        if not v_new and (coalesce((v_from.owed -> a_head[i] ->> 'panel')::boolean, false)
                           or private.sheet_show(v_cur -> a_col[i], a_kind[i], a_typ[i], a_rtab[i], a_rkey[i], a_rcol[i])
-                             is distinct from private.sheet_show(r.panel -> a_col[i], a_kind[i], a_typ[i], a_rtab[i], a_rkey[i], a_rcol[i])) then
+                             is distinct from private.sheet_show(v_from.panel -> a_col[i], a_kind[i], a_typ[i], a_rtab[i], a_rkey[i], a_rcol[i])) then
           v_kept := v_kept || a_head[i];
         elsif v_kind = 'people' and a_col[i] in ('role', 'work_email') then
           v_bad := array[case a_col[i] when 'role' then 'role: a role is changed in the panel only, under Access mapping; put back ' || (v_cur ->> 'role')
@@ -1145,14 +1268,14 @@ begin
         v_panel := v_panel || jsonb_build_object(a_col[i], v_cur -> a_col[i]);
         continue when not a_show[i];
         v_word := private.sheet_show(v_cur -> a_col[i], a_kind[i], a_typ[i], a_rtab[i], a_rkey[i], a_rcol[i]);
-        if (coalesce(r.owed, '{}') ? a_head[i] and not v_changed[i])
+        if (coalesce(v_from.owed, '{}') ? a_head[i] and not v_changed[i])
            or v_word is distinct from (case when a_part[i] = 'shown' then v_raw ->> a_head[i]
              when v_changed[i] then private.sheet_show(v_val[i], a_kind[i], a_typ[i], a_rtab[i], a_rkey[i], a_rcol[i])
              -- Not changed in the sheet: it still says what both agreed on, unless the panel moved on.
-             when v_word is not distinct from private.sheet_show(r.panel -> a_col[i], a_kind[i], a_typ[i], a_rtab[i], a_rkey[i], a_rcol[i]) then v_word
+             when v_word is not distinct from private.sheet_show(v_from.panel -> a_col[i], a_kind[i], a_typ[i], a_rtab[i], a_rkey[i], a_rcol[i]) then v_word
              else v_text ->> a_head[i] end) then
           v_owed := v_owed || jsonb_build_object(a_head[i], jsonb_build_object('v', v_word, 'panel',
-            a_head[i] = any (v_kept) or (not v_changed[i] and coalesce((r.owed -> a_head[i] ->> 'panel')::boolean, false))));
+            a_head[i] = any (v_kept) or (not v_changed[i] and coalesce((v_from.owed -> a_head[i] ->> 'panel')::boolean, false))));
           v_set := v_set || jsonb_build_object(a_head[i], jsonb_build_object('v', v_word, 't', private.sheet_type(a_kind[i], a_typ[i])));
         end if;
       end loop;
@@ -1161,7 +1284,10 @@ begin
       end if;
     end if;
     if r.id is not null and r.status = v_status and v_status = 'saved' and v_late is null and v_set = '{}' and not (true = any (v_changed)) then
-      -- Nothing new (our own writing, read back).
+      -- Nothing new (our own writing, read back). Said again where its words may be gone or another row's.
+      if (v_item ->> 'tell')::boolean then
+        v_out := v_out || jsonb_build_object('id', v_key, 'n', v_item -> 'n', 'status', r.status, 'text', private.sheet_state_text(r.status, r.message, coalesce(r.saved_at, now())), 'set', '{}'::jsonb);
+      end if;
       update public.sheet_rows x set seen_hash = v_item ->> 'hash', seen = v_text, row_no = (v_item ->> 'n')::int, held = false where x.id = r.id;
       continue;
     end if;
@@ -1170,12 +1296,12 @@ begin
     else
       v_late := null;
     end if;
-    insert into public.sheet_rows as x (tab_id, row_key, row_no, record_id, status, message, since, saved_at, cells, seen, seen_hash, panel, panel_at, owed, from_start, same_as, answer)
+    insert into public.sheet_rows as x (tab_id, row_key, row_no, record_id, status, message, since, saved_at, cells, seen, seen_hash, panel, panel_at, owed, from_start, same_as, answer, not_same)
     values (p_tab, v_key, (v_item ->> 'n')::int, v_id, v_status, v_message, case when v_status <> 'saved' then now() end,
             case when v_status = 'saved' then now() end, case when v_late is not null then v_text - a_head[v_boss] when v_id is not null and v_status in ('saved', 'incomplete') then v_text end, v_text,
-            v_item ->> 'hash', v_panel, now(), nullif(v_owed, '{}'), v_quiet and (v_id is null or v_late is not null), v_ask, v_answer)
+            v_item ->> 'hash', v_panel, now(), nullif(v_owed, '{}'), v_quiet and (v_id is null or v_late is not null), case when v_status <> 'saved' then v_ask end, case when v_status <> 'saved' then v_answer end, nullif(v_not, '{}'))
     on conflict (tab_id, row_key) do update set
-      row_no = excluded.row_no, record_id = excluded.record_id, status = excluded.status, message = excluded.message, gone_at = null, from_start = excluded.from_start, held = false, same_as = excluded.same_as, answer = excluded.answer,
+      row_no = excluded.row_no, record_id = excluded.record_id, status = excluded.status, message = excluded.message, gone_at = null, from_start = excluded.from_start, held = false, same_as = excluded.same_as, answer = excluded.answer, not_same = excluded.not_same,
       since = case when excluded.status = 'saved' then null when x.status = excluded.status then coalesce(x.since, now()) else now() end,
       saved_at = coalesce(excluded.saved_at, x.saved_at), seen = excluded.seen, seen_hash = excluded.seen_hash,
       cells = coalesce(excluded.cells, x.cells), panel = case when excluded.cells is not null then excluded.panel else x.panel end,
@@ -1185,7 +1311,7 @@ begin
       v_saved := v_saved + 1;
     end if;
     -- A row that says the same as before keeps its words.
-    if r.id is null or v_set <> '{}' or v_status = 'saved' or (r.status, r.message) is distinct from (v_status, v_message) then
+    if r.id is null or v_set <> '{}' or v_status = 'saved' or (v_item ->> 'tell')::boolean or (r.status, r.message) is distinct from (v_status, v_message) then
       v_out := v_out || jsonb_build_object('id', v_key, 'n', v_item -> 'n', 'status', v_status,
                                            'text', private.sheet_state_text(v_status, v_message, now()), 'set', v_set);
     end if;
@@ -1229,7 +1355,7 @@ declare
   c record;
   v_set jsonb; v_owed jsonb; v_panel jsonb; v_word text;
 begin
-  if t is null or (p_run is not null and not public.sheet_hold(p_run)) then
+  if t is null or (p_run is not null and not public.sheet_hold(p_run)) or private.sheet_apart_wrong(p_tab, p_header) is not null then
     return '[]';
   end if;
   v_table := to_regclass('public.' || quote_ident(v_kind));
@@ -1291,7 +1417,7 @@ $$;
 -- Rows without an id, against the rows of the tab that are not in the sheet now: the one that said the same gives its id back.
 -- Compared by the cells the panel reads, so a note in a column of one's own changes nothing. {row number: id}
 create function public.sheet_rows_match(p_tab uuid, p_header text[], p_rows jsonb, p_present text[]) returns jsonb
-  language plpgsql stable security definer set search_path = public, pg_temp as $$
+  language plpgsql stable security definer set search_path = public, pg_temp set enable_nestloop = off as $$
 declare
   v_kind text := (select b.kind from public.sheet_tabs b where b.id = p_tab);
 begin
@@ -1307,11 +1433,13 @@ begin
     select coalesce(jsonb_object_agg(a.n, b.row_key), '{}') from a join b on b.seen = a.text and b.place = a.place);
 end $$;
 
-revoke all on function private.sheet_current(regclass, text, uuid), private.sheet_find(uuid, regclass, text, jsonb), private.leading_roles(), private.sheet_boss(text),
+revoke all on function private.sheet_current(regclass, text, uuid), private.sheet_find(uuid, regclass, text, jsonb), private.leading_roles(), private.sheet_boss(text), private.sheet_apart_wrong(uuid, text[]), private.sheet_money_group(text),
+  private.sheet_before(uuid, text, regclass, text, jsonb, text, text, uuid[], uuid), private.sheet_question(text, int, jsonb),
   private.sheet_says(text, text, text, text, text, jsonb), private.sheet_time(timestamptz),
   private.sheet_state_text(public.sheet_row_status, text, timestamptz),
   private.sheet_may_show(text, text, public.app_role), private.sheet_tab_for(uuid, boolean), private.sheet_type(text, regtype) from public, anon, authenticated;
-grant execute on function private.sheet_current(regclass, text, uuid), private.sheet_find(uuid, regclass, text, jsonb), private.leading_roles(), private.sheet_boss(text),
+grant execute on function private.sheet_current(regclass, text, uuid), private.sheet_find(uuid, regclass, text, jsonb), private.leading_roles(), private.sheet_boss(text), private.sheet_apart_wrong(uuid, text[]), private.sheet_money_group(text),
+  private.sheet_before(uuid, text, regclass, text, jsonb, text, text, uuid[], uuid), private.sheet_question(text, int, jsonb),
   private.sheet_says(text, text, text, text, text, jsonb), private.sheet_time(timestamptz),
   private.sheet_state_text(public.sheet_row_status, text, timestamptz),
   private.sheet_may_show(text, text, public.app_role), private.sheet_tab_for(uuid, boolean), private.sheet_type(text, regtype) to service_role;
@@ -1423,8 +1551,10 @@ create function private.sheet_layout(p_kind text) returns jsonb
 $$;
 
 -- The lists of a connected tab, by heading: fixed choices, and the panel's own people, brands and codes as they are today,
--- at most 200 of them. Nothing is listed that the person the tab acts for may not see: people and codes are read by
--- everybody who is signed in (people_select), brands are asked for as that person.
+-- at most 200 of them. People and codes are read by everybody who is signed in (people_select). Clients are not, and whoever
+-- can open the file reads the list: in a file of the team it names those of the person the tab acts for, and none when that
+-- person sees the whole company; elsewhere only while nobody can open the file who may not read what is in it. An empty list
+-- takes the old one away.
 create function public.sheet_lists(p_tab uuid) returns jsonb
   language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare
@@ -1433,11 +1563,14 @@ declare
   v text[];
   v_seen jsonb := '{}';
   v_lists jsonb := '{}';
+  v_clients boolean;
 begin
   select * into b from public.sheet_tabs x where x.id = p_tab and x.status in ('first', 'live');
   if not found then
     return null;
   end if;
+  select case when k.book = 'daily' then b.person_role in ('team_lead', 'account_manager', 'employee', 'sales_exec') else f.shared is not null and f.share_warning is null end into v_clients
+  from public.sheet_kinds() k, public.sheet_files f where k.kind = b.kind and f.id = b.file_id;
   for c in select k.header, k.typ, k.ref_table, t.typtype from public.sheet_kinds() s cross join lateral private.sheet_columns(s.kind, s.columns || s.extras) k
            left join pg_catalog.pg_type t on t.oid = k.typ where s.kind = b.kind order by k.ord loop
     v := null;
@@ -1456,13 +1589,14 @@ begin
         when 'public.services'::regclass then array(select s.code from public.services s where coalesce(s.active, true) order by 1 limit 201)
         when 'public.sectors'::regclass then array(select s.code from public.sectors s order by 1 limit 201)
         when 'public.studio_categories'::regclass then array(select s.code from public.studio_categories s where s.active order by 1 limit 201)
-        when 'public.brands'::regclass then (
+        when 'public.brands'::regclass then case when v_clients then (
           select case when count(*) <= 200 then array_agg(x.slug order by x.slug) filter (where threads.person_sees(b.person_id, 'brand', x.id, null)) end
-          from public.brands x where x.status <> 'churned') end;
+          from public.brands x where x.status <> 'churned') end end;
       v_seen := v_seen || jsonb_build_object(c.ref_table::text, to_jsonb(coalesce(v, '{}')));
     end if;
-    if cardinality(v) between 1 and 200 then
-      v_lists := v_lists || jsonb_build_object(c.header, to_jsonb(v));
+    if cardinality(v) between 1 and 200 or c.ref_table = 'public.brands'::regclass then
+      v := case when cardinality(v) <= 200 then v else '{}' end;
+      v_lists := v_lists || jsonb_build_object(c.header, to_jsonb(coalesce(v, '{}')));
     end if;
   end loop;
   return jsonb_build_object('lists', v_lists, 'hash', md5(v_lists::text), 'same', md5(v_lists::text) is not distinct from b.lists_hash);
@@ -1637,6 +1771,8 @@ begin
   -- Shared more widely than the kind allows, since then too.
   update public.sheet_tabs b set status = 'stopped', stopped_for = private.sheet_shared_wrong(p_shared, b.kind), updated_at = now()
   where b.file_id = p_file and b.status in ('checking', 'ready', 'first', 'live') and private.sheet_shared_wrong(p_shared, b.kind) is not null;
+  update public.sheet_tabs b set status = 'stopped', stopped_for = private.sheet_apart_wrong(b.id, b.header), updated_at = now()
+  where b.file_id = p_file and b.status in ('checking', 'ready', 'first', 'live') and private.sheet_apart_wrong(b.id, b.header) is not null;
 end $$;
 
 -- Before the rows of a tab: is its first row still one we can read? Returns the rows known and the hash they had, for the
@@ -1659,6 +1795,7 @@ begin
     select 'The heading "' || string_agg(h.h, '", "') || '" is gone from the first row, or was renamed. Put it back as it was.' into v_problem
     from jsonb_array_elements_text(b.notes -> 'used') h(h) where not coalesce(n -> 'used', '[]') ? h.h having count(*) > 0;
   end if;
+  v_problem := coalesce(v_problem, private.sheet_apart_wrong(p_tab, p_header));
   if v_problem is null and p_rows > 5000 then
     v_problem := 'The tab has more than 5,000 rows. Move what is finished to another file and take it out here; its records stay in the panel.';
   end if;
@@ -1707,14 +1844,73 @@ begin
   where b.id = p_tab and b.status = 'checking';
 end $$;
 
--- Before rows are handed over: where each row stands, and those that are no longer in the sheet.
-create function public.sheet_rows_here(p_tab uuid, p_rows jsonb) returns void
-  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+-- Before rows are handed over, once for a whole reading: where each row stands, those that are no longer in the sheet, and
+-- those whose cells are another row's. The hidden id stays where it is when cells alone are sorted, pasted or moved up, and
+-- nobody could say then which record a row means. Such a row is held: nothing is written from it or into it, until its own
+-- cells are back or its id is taken away. The other rows of the tab go on.
+--   p_rows     {id: row number}, every row; p_changed [{id, n, v: [cell, ...]}], those that say something else than before
+create function public.sheet_rows_here(p_tab uuid, p_rows jsonb, p_header text[] default null, p_changed jsonb default null) returns void
+  language plpgsql volatile security definer set search_path = public, pg_temp
+  set enable_nestloop = off  -- it compares whole tabs, and the planner expects a handful of rows (5,000 rows sorted: 13 seconds with them, 0.6 without)
+  as $$
+declare
+  v_kind text := (select b.kind from public.sheet_tabs b where b.id = p_tab);
 begin
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('sheet_rows_take'), pg_catalog.hashtext(p_tab::text));
   update public.sheet_rows r set row_no = (p_rows ->> r.row_key)::int
   where r.tab_id = p_tab and p_rows ? r.row_key and r.row_no is distinct from (p_rows ->> r.row_key)::int;
-  update public.sheet_rows r set status = 'gone', gone_at = now(), message = null, owed = null, held = false, updated_at = now()
+  -- (One that was held stays marked: when its cells come back without an id, the panel asks sooner. private.sheet_before)
+  update public.sheet_rows r set status = 'gone', gone_at = now(), message = null, owed = null, updated_at = now()
   where r.tab_id = p_tab and r.status <> 'gone' and not p_rows ? r.row_key;
+  if p_header is null or coalesce(jsonb_array_length(p_changed), 0) = 0 then
+    return;
+  end if;
+  with c as materialized (select k.ord, k.header, k.typ, k.col from private.sheet_columns(v_kind, p_header) k where k.part in ('plain', 'later', 'check') and k.problem is null),
+  said as materialized (
+    select e ->> 'id' as k, coalesce((select jsonb_object_agg(c.header, x.v) from c cross join lateral (select private.sheet_cell(e -> 'v' -> (c.ord - 1), c.typ, c.col) as v) x
+                                      where x.v is not null and private.sheet_forbidden(c.col, x.v) is null), '{}') as text
+    from jsonb_array_elements(p_changed) e),
+  t as materialized (
+    select r.row_key as k, r.row_no as no, r.record_id as rec, r.gone_at, r.seen, s.text, (s.text is not null and s.text is distinct from r.seen) as moved
+    from public.sheet_rows r left join said s on s.k = r.row_key where r.tab_id = p_tab and r.seen is not null),
+  x as materialized (select * from t where t.rec is not null and t.gone_at is null and t.moved and t.text <> '{}'),
+  -- 1. The very cells of another row; 2. its own cells stand in another row that has a record.
+  exact as (
+    select x.k, min(coalesce(case when o.gone_at is null then o.no end, 0)) as no, true as sure from x join t o on o.seen = x.text and o.k <> x.k and o.rec is distinct from x.rec group by x.k
+    union all
+    select x.k, min(o.no), true from x join x o on o.text = x.seen and o.k <> x.k group by x.k),
+  -- 3. Moved and changed since: what it says tells more of a row that lost its cells than of its own. A cell tells more the
+  --    fewer rows say the same in it. As much is enough while cells of this very reading stand in the wrong row.
+  cell as materialized (select t.k, e.key as h, e.value as v from t cross join lateral jsonb_each_text(t.seen) e),
+  often as materialized (select cell.h, cell.v, count(*) as n from cell group by 1, 2),
+  left_ as materialized (select cell.* , often.n from cell join often on often.h = cell.h and often.v = cell.v join t on t.k = cell.k
+                         where often.n <= 50 and (t.moved or t.gone_at > now() - interval '1 day')),
+  now_ as materialized (select x.k, e.key as h, e.value as v from x cross join lateral jsonb_each_text(x.text) e where x.k not in (select exact.k from exact)),
+  own as (select n.k, sum(1.0 / o.n) as w from now_ n join x on x.k = n.k and x.seen ->> n.h = n.v join often o on o.h = n.h and o.v = n.v group by 1),
+  other as (select n.k, l.k as o, sum(1.0 / l.n) as w from now_ n join left_ l on l.h = n.h and l.v = n.v and l.k <> n.k group by 1, 2),
+  near as (
+    select distinct on (o.k) o.k, coalesce(case when t.gone_at is null then t.no end, 0) as no, false as sure
+    from other o join t on t.k = o.o left join own on own.k = o.k
+    where (o.w > coalesce(own.w, 0) * 1.01 or exists (select 1 from exact) and o.w >= coalesce(own.w, 0) * 0.99) 
+      -- Half of all its cells, also of those that many rows share.
+      and (select count(*) filter (where t.seen ->> e.key = e.value) * 2 >= count(*) from x cross join lateral jsonb_each_text(x.text) e where x.k = o.k)
+    order by o.k, o.w desc),
+  -- 4. One in which nearly everything that tells something has changed at once. While rows contradict each other it may be any
+  --    of them, moved and changed, and its own record would stay and count as well: held. With money it is asked about in any
+  --    case: the line is a new one then, and private.sheet_before finds the payment that stood in it.
+  lost as (
+    select x.k, -1 as no, false as sure from x left join own on own.k = x.k
+    where x.k not in (select exact.k from exact) and x.k not in (select near.k from near)
+      and coalesce(own.w, 0) < 0.34 * (select sum(1.0 / coalesce(o.n, 1)) from now_ n left join often o on o.h = n.h and o.v = n.v where n.k = x.k)),
+  mess as (select exists (select 1 from exact) or exists (select 1 from near) or exists (select 1 from public.sheet_rows h where h.tab_id = p_tab and h.held and h.gone_at is null) as is),
+  apart as (update public.sheet_rows r set status = 'gone', gone_at = now(), message = null, owed = null, row_key = gen_random_uuid()::text, updated_at = now()
+            from lost, mess where not mess.is and private.sheet_money_group(v_kind) is not null and r.tab_id = p_tab and r.row_key = lost.k and not r.held),
+  held as (select distinct on (z.k) z.* from (select * from exact union all select * from near union all select lost.* from lost, mess where mess.is) z order by z.k, z.sure desc, z.no)
+  update public.sheet_rows r set held = true, status = 'refused', since = coalesce(r.since, now()), updated_at = now(),
+    message = 'the cells of this row ' || case when held.sure then 'are' else 'look like' end || ' those of ' || case held.no when 0 then 'a row that is gone' when -1 then 'another row' else 'row ' || held.no end
+      || ', but its hidden number did not move with them. Nothing was changed, and what is typed here is not taken. Undo the move. '
+      || 'Or show the last column (panel_id) and empty its cell in every row that says this: the panel finds the right records, and asks where it is not sure'
+  from held where r.tab_id = p_tab and r.row_key = held.k;
 end $$;
 
 -- After every row of a tab was handed over.
@@ -1801,10 +1997,10 @@ end $$;
 revoke all on function private.sheets_connection(), private.sheet_channel_token(uuid), private.sync_registry_sheets(), private.call_sheets(uuid),
   private.sheet_layout(text), private.sheet_guess(text, text, text[]), private.sheet_not_live(text, text), private.sheet_shared_wrong(jsonb, text), private.sheet_share_note(jsonb), private.sheet_share_warning(uuid) from public, anon, authenticated, service_role;
 revoke all on function public.sheets_key(), public.sheet_touched(uuid, text), public.sheet_claim(int, uuid), public.sheet_looked(uuid, text, jsonb, jsonb, boolean),
-  public.sheet_tab_begin(uuid, text[], int), public.sheet_tab_checked(uuid, jsonb, text[], jsonb), public.sheet_rows_here(uuid, jsonb), public.sheet_tab_done(uuid, text, boolean),
+  public.sheet_tab_begin(uuid, text[], int), public.sheet_tab_checked(uuid, jsonb, text[], jsonb), public.sheet_rows_here(uuid, jsonb, text[], jsonb), public.sheet_tab_done(uuid, text, boolean),
   public.sheet_watched(uuid, uuid, timestamptz), public.sheet_file_done(uuid, text, boolean, uuid), public.sheet_run_note(jsonb, text) from public, anon, authenticated;
 grant execute on function public.sheets_key(), public.sheet_touched(uuid, text), public.sheet_claim(int, uuid), public.sheet_looked(uuid, text, jsonb, jsonb, boolean),
-  public.sheet_tab_begin(uuid, text[], int), public.sheet_tab_checked(uuid, jsonb, text[], jsonb), public.sheet_rows_here(uuid, jsonb), public.sheet_tab_done(uuid, text, boolean),
+  public.sheet_tab_begin(uuid, text[], int), public.sheet_tab_checked(uuid, jsonb, text[], jsonb), public.sheet_rows_here(uuid, jsonb, text[], jsonb), public.sheet_tab_done(uuid, text, boolean),
   public.sheet_watched(uuid, uuid, timestamptz), public.sheet_file_done(uuid, text, boolean, uuid), public.sheet_run_note(jsonb, text) to service_role;
 revoke all on function public.sheets_address() from public, anon;
 grant execute on function public.sheets_address() to authenticated;
@@ -1898,6 +2094,9 @@ begin
     raise exception using errcode = '55000', message = v_wrong;
   end if;
   v_wrong := private.sheet_header_notes(p_kind, b.header) ->> 'problem';
+  if v_wrong is null and b.kind is not distinct from p_kind then
+    v_wrong := private.sheet_apart_wrong(p_tab, b.header);
+  end if;
   if v_wrong is not null then
     raise exception using errcode = '55000', message = v_wrong;
   end if;

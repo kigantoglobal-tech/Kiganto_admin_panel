@@ -49,7 +49,7 @@ export async function loadSheets(): Promise<SheetsData> {
         .order("gid"),
       db
         .from("sheet_rows")
-        .select("id, tab_id, row_no, status, message, same_as")
+        .select("id, tab_id, row_no, status, message, same_as, answer")
         .neq("status", "saved")
         .order("row_no")
         .limit(500),

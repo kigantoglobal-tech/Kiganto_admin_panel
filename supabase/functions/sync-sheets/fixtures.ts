@@ -154,7 +154,8 @@ export class FakeGoogle {
       if (what.properties.hiddenByUser) tab(what.range.sheetId).hidden.push(what.range.startIndex);
     } else if (kind === "addProtectedRange") tab(what.protectedRange.range.sheetId).protections.push(what.protectedRange.description);
     else if (kind === "setDataValidation") {
-      tab(what.range.sheetId).lists[what.range.startColumnIndex] = what.rule.condition.values.map((v: { userEnteredValue: string }) => v.userEnteredValue);
+      if (!what.rule) delete tab(what.range.sheetId).lists[what.range.startColumnIndex];
+      else tab(what.range.sheetId).lists[what.range.startColumnIndex] = what.rule.condition.values.map((v: { userEnteredValue: string }) => v.userEnteredValue);
     } else if (kind !== "repeatCell") throw new Error(`unknown request ${kind}`);
   }
 }

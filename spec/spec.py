@@ -1884,8 +1884,9 @@ panel_at: timestamptz @sys -- Up to when the panel's own changes were compared
 owed: jsonb @sys -- Cells still to be written into the sheet: {heading: {v: text, panel: changed there}}. Nobody signed in reads it
 gone_at: timestamptz @sys -- When the row was no longer in the sheet; the record stays (G-02)
 held: boolean req def:false @sys -- Its cells belong to another row (moved without the hidden id): nothing is written either way until that is put right
-same_as: uuid @sys -- A payment or invoice in the panel that looks the same: somebody says whether it is
+same_as: uuid @sys -- A record that looks the same, or whose row is gone from the sheet: somebody says whether it is the one
 answer: text @sys -- What they said: same or other
+not_same: uuid[] @sys -- Records of which somebody said that this row is not one
 from_start: boolean req def:false @sys -- It was in the sheet when it was taken over, was not changed since and is not saved yet: saved quietly when what it waits for arrives
 """, when="Live", rls="As the tab, without the cells. Written by the system only.")
 
@@ -2673,6 +2674,7 @@ SHEET_BOOK_NOTES = {
               "A project is known by its client and its name, so it is not made twice."],
     "daily": ["Whoever can open it reads every row, and in the panel a colleague sees only their own clients and tasks.",
               "So make one copy for each branch or team, with its own work in it, and connect every copy.",
+              "In the panel, let each copy act for the Team Lead of that team: the sheet can then do no more than they can, and its list of clients names only theirs.",
               "There is no money in this file, and none belongs in it: no fees, no prices, no invoices."],
     "private": ["If Finance fills in the costs, make a second copy with the tab people_costs only, and share that with Finance."],
 }
@@ -2683,6 +2685,8 @@ SHEET_READERS = {
     **{k: "founder business_head sales_head sales_ops" for k in ("opportunities", "calls", "growth_plans")},
     "brand_contacts": "founder business_head sales_head", "creators": "founder business_head sales_head digital_marketing_head",
     "requisitions": "founder business_head hr talent", "kpi_targets": "founder business_head hr",
+    **{k: "founder business_head sales_head sales_ops finance" for k in ("brands", "brand_members", "brand_links")},
+    "ad_accounts": "founder business_head digital_marketing_head", "task_templates": "founder business_head",
 }
 SHEET_APART = {"projects": "value_inr"}
 
@@ -2908,9 +2912,13 @@ def write_sheet_examples(kinds, helps):
 -- with the rows just saved.
 select is(pg_temp.wrong_readers(true), null, 'every role named as a reader of a kind reads it in the panel');
 -- Who else reads such a row in the panel, because a part of it is hidden there (fees, contacts), or as one of their own.
-select is(pg_temp.wrong_readers(false), 'brand_contacts:digital_marketing_head, brand_contacts:operations_head, brand_contacts:sales_ops, brand_contacts:team_lead, brand_contacts:finance, '
+select is(pg_temp.wrong_readers(false), 'brands:digital_marketing_head, brands:operations_head, brands:team_lead, '
+  'brand_contacts:digital_marketing_head, brand_contacts:operations_head, brand_contacts:sales_ops, brand_contacts:team_lead, brand_contacts:finance, '
+  'brand_members:digital_marketing_head, brand_members:operations_head, brand_members:team_lead, brand_links:digital_marketing_head, brand_links:operations_head, brand_links:team_lead, '
   'contract_services:digital_marketing_head, contract_services:operations_head, contract_services:team_lead, opportunities:finance, calls:digital_marketing_head, calls:operations_head, calls:team_lead, calls:finance, '
-  'growth_plans:finance, proposals:sales_ops, creators:operations_head, kpi_targets:digital_marketing_head, kpi_targets:operations_head, kpi_targets:team_lead, requisitions:team_lead',
+  'growth_plans:finance, proposals:sales_ops, task_templates:digital_marketing_head, task_templates:operations_head, task_templates:team_lead, task_templates:employee, '
+  'ad_accounts:operations_head, ad_accounts:sales_head, ad_accounts:team_lead, creators:operations_head, '
+  'kpi_targets:digital_marketing_head, kpi_targets:operations_head, kpi_targets:team_lead, requisitions:team_lead',
   'and no other role reads one of those rows, but those named here');
 select is((select string_agg(k.kind || '.' || c.header, ', ') from public.sheet_kinds() k cross join lateral private.sheet_columns(k.kind, k.columns || k.extras || k.shown) c
            where k.book = 'daily' and not c.header = any (k.apart) and (c.header ~ '_inr$' or c.col is not null and not has_column_privilege('authenticated', 'public.' || k.kind, c.col, 'select'))), null,

@@ -248,6 +248,7 @@ describe("/admin/google-sheets", () => {
       {
         id: "a",
         same_as: null,
+        answer: null,
         tab_id: TAB.id,
         row_no: 4,
         status: "waiting",
@@ -256,6 +257,7 @@ describe("/admin/google-sheets", () => {
       {
         id: "a",
         same_as: null,
+        answer: null,
         tab_id: TAB.id,
         row_no: null,
         status: "gone",
@@ -385,6 +387,7 @@ describe("/admin/google-sheets", () => {
         status: "refused",
         message: "a payment of the same amount",
         same_as: "c0000000-0000-4000-8000-000000000002",
+        answer: null,
       },
     ];
     await show();

@@ -113,8 +113,10 @@ export type SheetTab = z.infer<typeof tabSchema>;
 
 export const rowSchema = z.object({
   id: z.string(),
-  /** A payment or invoice of the panel that looks the same: somebody says whether it is. */
+  /** A record that looks the same, or whose row is gone from the sheet: somebody says whether it is the one. */
   same_as: z.string().nullable(),
+  /** Said already, and taken at the next look. */
+  answer: z.string().nullable(),
   tab_id: z.string(),
   row_no: z.number().nullable(),
   status: z.enum(["incomplete", "waiting", "refused", "gone"]),

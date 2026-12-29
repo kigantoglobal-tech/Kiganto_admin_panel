@@ -4497,6 +4497,7 @@ create table public.sheet_rows (
   held boolean default false not null,
   same_as uuid,
   answer text,
+  not_same uuid[],
   from_start boolean default false not null,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
@@ -4523,8 +4524,9 @@ comment on column public.sheet_rows.panel_at is 'Up to when the panel''s own cha
 comment on column public.sheet_rows.owed is 'Cells still to be written into the sheet: {heading: {v: text, panel: changed there}}. Nobody signed in reads it [filled by: sys]';
 comment on column public.sheet_rows.gone_at is 'When the row was no longer in the sheet; the record stays (G-02) [filled by: sys]';
 comment on column public.sheet_rows.held is 'Its cells belong to another row (moved without the hidden id): nothing is written either way until that is put right [filled by: sys]';
-comment on column public.sheet_rows.same_as is 'A payment or invoice in the panel that looks the same: somebody says whether it is [filled by: sys]';
+comment on column public.sheet_rows.same_as is 'A record that looks the same, or whose row is gone from the sheet: somebody says whether it is the one [filled by: sys]';
 comment on column public.sheet_rows.answer is 'What they said: same or other [filled by: sys]';
+comment on column public.sheet_rows.not_same is 'Records of which somebody said that this row is not one [filled by: sys]';
 comment on column public.sheet_rows.from_start is 'It was in the sheet when it was taken over, was not changed since and is not saved yet: saved quietly when what it waits for arrives [filled by: sys]';
 comment on column public.sheet_rows.created_at is 'Created [filled by: sys]';
 comment on column public.sheet_rows.created_by is 'Creator [filled by: sys]';

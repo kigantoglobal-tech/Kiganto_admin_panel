@@ -2804,8 +2804,9 @@ Each row of a connected tab and the record it stands for (Q-49). A hidden id col
 | `owed` | jsonb |  | System (computed or set automatically) | Cells still to be written into the sheet: {heading: {v: text, panel: changed there}}. Nobody signed in reads it |
 | `gone_at` | timestamptz |  | System (computed or set automatically) | When the row was no longer in the sheet; the record stays (G-02) |
 | `held` | boolean | required, default `false` | System (computed or set automatically) | Its cells belong to another row (moved without the hidden id): nothing is written either way until that is put right |
-| `same_as` | uuid |  | System (computed or set automatically) | A payment or invoice in the panel that looks the same: somebody says whether it is |
+| `same_as` | uuid |  | System (computed or set automatically) | A record that looks the same, or whose row is gone from the sheet: somebody says whether it is the one |
 | `answer` | text |  | System (computed or set automatically) | What they said: same or other |
+| `not_same` | uuid[] |  | System (computed or set automatically) | Records of which somebody said that this row is not one |
 | `from_start` | boolean | required, default `false` | System (computed or set automatically) | It was in the sheet when it was taken over, was not changed since and is not saved yet: saved quietly when what it waits for arrives |
 
 ### settings

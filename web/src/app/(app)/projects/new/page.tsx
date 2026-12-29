@@ -1,7 +1,7 @@
+import { CancelLink } from "@/components/layout/BackLink";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { NewProjectForm } from "@/app/(app)/tech/_components/ProjectForms";
-import { BackLink } from "@/app/(app)/tech/_components/parts";
 import { loadNewProjectChoices } from "@/app/(app)/tech/_lib/data";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
@@ -24,7 +24,14 @@ export default async function NewProjectPage() {
   return (
     <Page>
       <PageHead
-        above={<BackLink href="/projects">Back to projects</BackLink>}
+        above={
+          <CancelLink
+            href="/projects"
+            className="text-link w-fit text-sm underline-offset-4 hover:underline"
+          >
+            Cancel
+          </CancelLink>
+        }
         title="New project"
         lede="Work with an owner, an end and milestones, for any department that delivers."
       />

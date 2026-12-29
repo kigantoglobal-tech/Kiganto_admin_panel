@@ -302,9 +302,10 @@ describe("Kiganto AI and Kiganto Tech, an entry each (28 Dec 2026)", () => {
     expect(
       screen.getByText("There is no Kiganto AI project you can open yet."),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Back to defects" }),
-    ).toHaveAttribute("href", "/ai?tab=defects");
+    expect(screen.getByRole("link", { name: "Cancel" })).toHaveAttribute(
+      "href",
+      "/ai?tab=defects",
+    );
   });
 });
 

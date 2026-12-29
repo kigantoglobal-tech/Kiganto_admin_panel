@@ -685,6 +685,8 @@ export function InboxLayout({
         {showPane ? (
           <section
             aria-label="Chat"
+            // On a phone it stands over the list: Back leads to the list, as Escape and the arrow do (WayBack).
+            data-back-closes={phone && openRow ? "" : undefined}
             className={cn(
               "flex min-h-0 min-w-0 flex-1 flex-col",
               tab !== "chats" && phone && "hidden",

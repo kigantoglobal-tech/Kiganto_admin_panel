@@ -1,5 +1,5 @@
+import { CancelLink } from "@/components/layout/BackLink";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { one, type SearchParams } from "@/app/(app)/decisions/_lib/registers";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
@@ -30,9 +30,12 @@ export default async function NewAdAccountPage({
     <Page>
       <PageHead
         above={
-          <Link href="/agency/ads" className={`w-fit text-sm ${TEXT_LINK}`}>
-            Back to Performance ads
-          </Link>
+          <CancelLink
+            href="/agency/ads"
+            className={`w-fit text-sm ${TEXT_LINK}`}
+          >
+            Cancel
+          </CancelLink>
         }
         title="Add an ad account"
         lede="A client's Meta or Google Ads account, by its number. The panel reads it once the client has shared it with Kiganto."

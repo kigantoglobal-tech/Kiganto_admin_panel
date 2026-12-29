@@ -311,7 +311,8 @@ test.describe("F26 AI and Tech", () => {
       lead
         .getByRole("link", { name: "Back to Kiganto Tech", exact: true })
         .filter({ visible: true }),
-    ).toHaveAttribute("href", "/tech");
+      // The list as it was left, so with its filters if there were any.
+    ).toHaveAttribute("href", /^\/tech(\?|$)/);
 
     // 3. A milestone, then the approval: returned with a reason, asked again.
     await lead.getByText("Add a milestone", { exact: true }).first().click();

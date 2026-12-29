@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/layout/BackLink";
 import Link from "next/link";
 import { Card } from "@/app/(app)/people/_components/PeopleParts";
 import { EmptyState } from "@/components/data/EmptyState";
@@ -157,9 +158,9 @@ export async function OnePost({
   role: AppRole;
 }) {
   const back = (
-    <Link href={LEADS} className={`${LINK} text-sm font-medium`}>
+    <BackLink href={LEADS} className={`${LINK} text-sm font-medium`}>
       Back to who leads what
-    </Link>
+    </BackLink>
   );
   if (!post)
     return (

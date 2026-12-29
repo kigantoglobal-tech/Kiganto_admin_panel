@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/layout/BackLink";
 import { Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -365,9 +366,9 @@ async function List({
 async function OnePerson({ id, me }: { id: string; me: Me }) {
   const person = UUID.test(id) ? await loadPerson(id) : null;
   const back = (
-    <Link href={HERE} className={`${LINK} text-sm font-medium`}>
+    <BackLink href={HERE} className={`${LINK} text-sm font-medium`}>
       Back to everyone
-    </Link>
+    </BackLink>
   );
   if (person === "error")
     return (

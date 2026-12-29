@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { openMade } from "@/lib/open-made";
 import { UUID } from "@/app/(app)/decisions/_lib/registers";
 import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
@@ -111,7 +111,7 @@ async function insertPost(
       values,
     };
   revalidatePath(BASE, "layout");
-  redirect(`${BASE}/${data.id}`);
+  return openMade(`${BASE}/${data.id}`);
 }
 
 export async function createPost(

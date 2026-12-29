@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/layout/BackLink";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Cols } from "@/components/data/Cols";
@@ -44,12 +45,12 @@ function NotFound() {
       <NoAccess
         title="This handoff is not available"
         actions={
-          <Link
+          <BackLink
             href="/handoffs"
             className={buttonVariants({ variant: "outline" })}
           >
             Back to handoffs
-          </Link>
+          </BackLink>
         }
       >
         It does not exist, or it is between departments that are not yours. Ask
@@ -160,12 +161,12 @@ export default async function HandoffPage({
     <Page data-handoff-id={row.id}>
       <PageHead
         above={
-          <Link
+          <BackLink
             href="/handoffs"
             className="text-link w-fit text-sm underline-offset-4 hover:underline"
           >
             Back to handoffs
-          </Link>
+          </BackLink>
         }
         title={handoffLabel(row)}
         lede={`${row.ad ? `${adAsked(row.ad)}. ` : ""}Asked by ${row.requested_by?.name ?? "someone"}. Next to act: ${state.nextOwner}.`}

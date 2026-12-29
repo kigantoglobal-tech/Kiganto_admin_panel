@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { openMade } from "@/lib/open-made";
 import type { BrandFormState } from "@/app/(app)/brands/actions";
 import type { PeopleFormState } from "@/app/(app)/people/actions";
 import { requireMe } from "@/lib/auth/require-me";
@@ -154,7 +154,7 @@ export async function createTask(
     const same = made.find((other) => sameTask(other, task));
     if (same) {
       revalidatePath("/tasks");
-      redirect(pageOf(same.key));
+      return openMade(pageOf(same.key));
     }
     // Only the title is the same. The person says which it is, once for each.
     const told = (values[NOT_THESE] ?? "").split(" ");
@@ -189,7 +189,7 @@ export async function createTask(
   }
   revalidatePath("/tasks");
   if (input.decision_id) revalidatePath(`/decisions/${input.decision_id}`);
-  redirect(pageOf(data.key));
+  return openMade(pageOf(data.key));
 }
 
 const EDITED =

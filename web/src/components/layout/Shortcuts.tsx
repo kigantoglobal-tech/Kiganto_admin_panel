@@ -106,6 +106,12 @@ export function shortcutLines(
           keys: ["C"],
           does: "Remarks on the row you are on, or on this page",
         },
+        {
+          keys: ["Alt ←"],
+          does: "Back to where you were, or ⌘[ on a Mac",
+        },
+        { keys: ["Alt →"], does: "Forward again, or ⌘] on a Mac" },
+        { keys: ["Esc"], does: "Close the window on top" },
         { keys: ["?"], does: "This list" },
       ],
     },

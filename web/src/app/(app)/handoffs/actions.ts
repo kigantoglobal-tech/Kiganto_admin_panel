@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { openMade } from "@/lib/open-made";
 import { z } from "zod";
 import type { RegisterFormState } from "@/app/(app)/blockers/actions";
 import {
@@ -115,7 +115,7 @@ export async function requestHandoff(
   if (error || !data)
     return { error: registerErrorMessage(error, "handoff"), values };
   revalidatePath("/handoffs");
-  redirect(`/handoffs/${data.id}`);
+  return openMade(`/handoffs/${data.id}`);
 }
 
 /**

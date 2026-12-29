@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { openMade } from "@/lib/open-made";
 import type { BrandFormState } from "@/app/(app)/brands/actions";
 import { requireMe } from "@/lib/auth/require-me";
 import { isUuid } from "@/lib/deeplink";
@@ -112,7 +112,7 @@ export async function saveTemplate(
     if (error || !data?.[0]) return refusal(error);
     revalidatePath("/tasks");
     // Away from the empty form, so the same one is not sent twice.
-    redirect(`${LIST}&added=${data[0].id}`);
+    return openMade(`${LIST}&added=${data[0].id}`);
   }
 
   // Compared field by field with what the form was filled from; the row's own

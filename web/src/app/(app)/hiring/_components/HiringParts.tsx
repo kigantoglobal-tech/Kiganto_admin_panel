@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/layout/BackLink";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { dayText } from "@/app/(app)/decisions/_lib/registers";
@@ -36,9 +37,9 @@ export function NoHiring() {
     <NoAccess
       title="Hiring is not shared with you"
       actions={
-        <Link href="/" className={`${TEXT_LINK} text-sm font-medium`}>
+        <BackLink href="/" className={`${TEXT_LINK} text-sm font-medium`}>
           Back to home
-        </Link>
+        </BackLink>
       }
     >
       Candidates and requisitions are for Talent, HR, the department&apos;s Team
@@ -53,9 +54,9 @@ export function NotHere({ what }: { what: "requisition" | "candidate" }) {
     <NoAccess
       title={`This ${what} is not available`}
       actions={
-        <Link href="/hiring" className={`${TEXT_LINK} text-sm font-medium`}>
+        <BackLink href="/hiring" className={`${TEXT_LINK} text-sm font-medium`}>
           Back to hiring
-        </Link>
+        </BackLink>
       }
     >
       It does not exist, or it is not shared with you.

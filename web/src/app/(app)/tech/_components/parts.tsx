@@ -1,5 +1,6 @@
 import { ChevronDown } from "lucide-react";
 import Link from "next/link";
+import { BackLink as BackToList } from "@/components/layout/BackLink";
 import type { ReactNode } from "react";
 import { NoAccess } from "@/components/data/NoAccess";
 import { Page, PageHead } from "@/components/data/Page";
@@ -93,9 +94,9 @@ export function BackLink({
   children: ReactNode;
 }) {
   return (
-    <Link href={href} className={`${LINK} w-fit text-sm`}>
+    <BackToList href={href} className={`${LINK} w-fit text-sm`}>
       {children}
-    </Link>
+    </BackToList>
   );
 }
 

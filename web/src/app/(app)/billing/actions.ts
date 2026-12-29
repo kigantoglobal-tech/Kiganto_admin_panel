@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { openMade } from "@/lib/open-made";
 import type { z } from "zod";
 import type { RegisterFormState } from "@/app/(app)/blockers/actions";
 import { istToday } from "@/app/(app)/decisions/_lib/registers";
@@ -116,7 +116,7 @@ export async function createInvoice(
   if (error || !data)
     return { error: billingErrorMessage(error), values: form.values };
   refresh(data.id);
-  redirect(`/billing/${data.id}`);
+  return openMade(`/billing/${data.id}`);
 }
 
 export async function editInvoice(

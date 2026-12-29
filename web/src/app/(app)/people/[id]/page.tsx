@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/layout/BackLink";
 import { Check, Circle } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -104,12 +105,12 @@ export default async function PersonPage({
       <NoAccess
         title="No such person"
         actions={
-          <Link
+          <BackLink
             href="/people"
             className="text-link text-sm font-medium underline underline-offset-4"
           >
             Back to People
-          </Link>
+          </BackLink>
         }
       >
         This person is not in the directory.

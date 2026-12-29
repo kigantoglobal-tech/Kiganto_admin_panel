@@ -1,3 +1,4 @@
+import { CancelLink } from "@/components/layout/BackLink";
 import type { Metadata } from "next";
 import {
   istToday,
@@ -9,7 +10,6 @@ import { ErrorState } from "@/components/data/ErrorState";
 import { Page, PageHead } from "@/components/data/Page";
 import { Card } from "@/components/data/Section";
 import { requireMe } from "@/lib/auth/require-me";
-import { BackLink } from "../../influencers/_components/parts";
 import { NewPostForm } from "../_components/forms";
 import { ContentNoAccess } from "../_components/parts";
 import { loadOptions } from "../_lib/data";
@@ -36,7 +36,14 @@ export default async function NewPostPage({
   return (
     <Page>
       <PageHead
-        above={<BackLink href="/agency/content">Back to the calendar</BackLink>}
+        above={
+          <CancelLink
+            href="/agency/content"
+            className="text-link w-fit text-sm underline-offset-4 hover:underline"
+          >
+            Cancel
+          </CancelLink>
+        }
         title="New post"
         lede="It starts as an idea on the brand's calendar. The account, the creative and the SOW line follow on its own page."
       />

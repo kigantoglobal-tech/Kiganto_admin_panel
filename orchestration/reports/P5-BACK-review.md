@@ -72,3 +72,32 @@ Overlap: I looked at pictures of Tasks at 1024 px and a task at 375 px. The live
 Most runs had a filter that stopped writes to the database and server actions; it stopped "mark as read" and a change to `notifications`. Ways 7, 8 and 10 ran without the filter: opening pages there may have marked a notification of the Founder as seen. Sign-ins and sign-outs were real. The panel was not stopped and answers (200).
 
 FAIL
+
+# Second look (commit 2c2ad6dc)
+
+Read: the whole change. Tried: the production build in `wt/p5-eyes`, on port 3001 against the trial database. I did **not** build again: that build (12:21) is newer than every source file, and the tree is the same as the commit. Every run had the filter that stops writes. My server is stopped; port 3000 was not touched. The unit tests were not repeated.
+
+| | Way | Seen |
+|---|---|---|
+| B-1 | Seven pages, offline, Back five times, 9 s each | closed: right page each time, "Not live" with the old time, focus on the link; no error page |
+| B-1 | Connection returns | read again by itself, Back works on |
+| B-1 | Signed out in another tab, Back | closed: page stays, banner says signed out. One more Back, to a page from a full load, leads to the sign-in; the browser does not let that be stopped |
+| B-2 | Founder searches "Meridian", session ends, Employee signs in in that tab | closed: the path leads to `/tasks`; no search and no name in the storage. At the sign-in page the search is still in the storage, the name is not |
+| B-3 | No Navigation API (taken away in Edge) | closed: plain list, true time after Back and Forward, read again; offline the page stays |
+| B-4 | Tech form, step 2, Cancel | closed: the defects |
+| B-5 | Text in New blocker and New task, away, Back (read again), Back | closed: the text is there |
+| New | `?thread=` link opened by its address, Back, Forward | leaves with the window; Forward opens it again |
+| New | Search over a remark with half a text, Back three times | search, then remark, then page; focus right each time |
+| New | Another person signs in in another tab, Back to a page they may not read (Founder's New invoice, then Employee) | the Founder's copy stands for 2 to 5 s, then "You do not have access to this", with the Employee's name above |
+| Again | 375 px: list, record, reload, Back | right height and row |
+
+B-6 was read, not tried: it asks for the session first, and keeps places only when signed in.
+
+**Left, all Low, none blocks:**
+- **L-1:** a page opened from outside (an email link) with a window over a window: the first Back leaves the page with both. The browser allows nothing else there. docs/09 names only old browsers and two quick Backs as the exception; add this one.
+- **L-2, from the code only:** a reading no longer waits for text on a hidden page. The forms of Studio with `key={seen}` are filled again when their record changed. Text left there could go if somebody else changes that record meanwhile and the page is read on Back. Not tried, because it needs a change of data. Worth one test.
+- **L-3:** the copy of the former person for 2 to 5 s when somebody else signs in in another tab. That tab showed the Founder's pages before Back too.
+
+Still not proven: Alt+← and Alt+→ as real keys, real Firefox and Safari, a screen reader, saving a form.
+
+PASS

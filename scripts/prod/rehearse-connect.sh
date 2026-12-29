@@ -98,7 +98,7 @@ same "the sign-in hook is on" "$(setting hook_before_user_created_enabled)" true
 same "sign-in by email is off" "$(setting external_email_enabled)" false
 same "the panel's address" "$(setting site_url)" "$page"
 mkdir "$work/later"; git -C "$root" -c core.autocrlf=false archive HEAD supabase | tar -xf - -C "$work/later"
-(cd "$work/later" && supabase db push --dry-run --remote=postgresql://postgres:postgres@127.0.0.1:48322/postgres --skip-vault) < /dev/null > "$work/out" 2>&1 || true
+(cd "$work/later" && supabase db push --dry-run --remote=postgresql://postgres:postgres@127.0.0.1:48322/postgres --skip-vault) < /dev/null 2>&1 | cat > "$work/out" || true # through cat: the two streams overwrite each other in a file
 says "deploy-prod.yml would have nothing left to install" 'up to date'
 
 echo "== the first four people (docs/12 part 9)"

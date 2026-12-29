@@ -277,3 +277,55 @@ Three mutants, all caught by `delivery/10`: whoever checks may change the rest t
 - Regenerate the types. The browser step ("HR checks a task of Talent") is only typechecked and linted; GitHub must run it.
 - Tasks the job made before this migration keep the reviewer they have. The new checkers may decide on them, but they wait on the other one's list.
 - The sheets part (N1 of the review) is done by p5-sheets.
+
+---
+
+# Third part: the checker stays right (28 Dec 2026)
+
+For major 1 and minors 3 and 4 of `P5-DESIGN-review-3.md`. On 88053c76. **Types must be regenerated:** `handoffs.not_needed`.
+
+| Where | What |
+|---|---|
+| `20261229032000_06_checker_stays_right.sql`, A and B | `private.may_check_task`: may somebody who is not signed in decide on this task as its named checker. `private.task_checkers`: the order of `task_checker` as a list. `private.renew_checkers`: open tasks whose checker may not decide get the first one who may; history, and the usual message for what waits. Run by a trigger after a change of role, department, manager or employment (for the tasks these people have and those they check), every night at the start of `tasks.create_recurring`, and once by the migration, without messages |
+| C | `home_task_reviews` (so the home and Waiting for my decision), the alert `task_review_waiting` and the message at handing in take a checker who may not decide for none |
+| D | `task_events_insert`: who only checks a task, a cover included, writes no note on it |
+| E | `handoffs.not_needed`: written only by `end_ad_request`, only for the side that asked or a head. The words of a reason decide nothing any more |
+
+## Decisions
+
+1. **A checker who still may decide stays**, also a Team Lead who is no longer above the person: they are named, so they may.
+2. **Somebody who worked on the task, or cannot open its project, is passed over** for the next one. This closes the project gap named under "Decisions" 6 of part two as far as the nightly job and a change of people go.
+3. **A cover that passes changes no name.** While a checker covers for the person who has the task, the task is on the others' lists too.
+4. **A change of people is never stopped by this.** An error is a warning in the log; the second line shows the task, and the night tries again.
+5. **An ad request closed by Studio** is a decline. If Studio had accepted it, it counts by the day it was accepted, so an answer in time is not lost and a late one is not hidden. "The side that asked" includes the lead of the asking department and a cover.
+6. HR moving somebody into Talent stays possible, as decided; docs/04 says so.
+
+## Results
+
+The full suite ran in two parts, because Ubuntu was restarted during the first: 146 files, then a new database with the other 83 and the corrected ones. Together all 229 files.
+
+```
+part 1 (up to rls/90_perf):
+FAIL alerts/15_live #2             the rule reads more tables now; a change of people writes the task itself, so those two functions are not followed
+FAIL alerts/qa_p1t13_probes #31    its reviewer was somebody of Finance, who may not decide: the Business Head instead
+FAIL kpis/06_home #46, kpis/06_home_blocks #39 #44 #45
+                                   a task that names a Head of Sales for social media stands on the others' lists now: intended
+FAIL auth/session_check #10        the known gap of kdb
+part 2:
+ok alerts/15_live 55   ok alerts/qa_p1t13_probes 199   ok kpis/06_home 61   ok kpis/06_home_blocks 45
+ok delivery/11_checker_stays_right 21   ok look/04_second_look 24
+kdb summary: files=83 tests=8384 failed_files=1
+FAIL threads/01_shape #24          not from here: public.sheet_lists calls threads.person_sees and is not in the list of that test (sheets)
+```
+
+`delivery/11_checker_stays_right.test.sql` (21): the probes of the review (Sales to SEO by HR, Sales to Talent, the checker gets another role, both Heads of Sales have left), and then every role for 7 people, every department for 5, no manager for 6, gone for 3. After each change that can be made (at least 150) every task that waits is on the list of somebody who may approve it.
+
+Two mutants, both caught: the lists do not look at the checker (2 tests fail), only the person who has the task counts and not the checker (3).
+
+Web: nothing changed there; `tasks/`, home, roles and enums: 419 passed. `scripts/*.test.mjs`: 108 pass, 0 fail.
+
+## Left
+
+- Regenerate the types.
+- `threads/01_shape` #24 is for the sheets part.
+- Requests for an ad that were closed before this migration have no mark, so they count as declines. None exist outside test databases.

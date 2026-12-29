@@ -832,11 +832,17 @@ describe("/agency/ads/[id]", () => {
   it("says when Studio was asked, and asks again only after a no or when it is done", async () => {
     const asks = () =>
       screen.queryByRole("form", { name: /^Ask Studio/, hidden: true });
-    for (const [status, words, again] of [
+    for (const [status, words, again, decline_reason] of [
       ["requested", "Asked Tue 22 Dec", false],
       ["accepted", "Asked Tue 22 Dec, accepted", false],
       ["declined", "Studio declined the request of Tue 22 Dec", true],
       ["done", "Studio finished the request of Tue 22 Dec", true],
+      [
+        "declined",
+        "The request of Tue 22 Dec was closed: no longer needed",
+        true,
+        "No longer needed: the ad was stopped",
+      ],
     ] as const) {
       load.loadAsked.mockResolvedValue(
         new Map([
@@ -846,6 +852,7 @@ describe("/agency/ads/[id]", () => {
               id: "h1",
               ad_creative_id: "d1",
               status,
+              decline_reason,
               created_at: "2026-12-22T05:00:00Z",
             },
           ],

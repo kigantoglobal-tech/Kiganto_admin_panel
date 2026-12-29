@@ -70,6 +70,8 @@ export async function loadSeesBilling(
 export async function loadInvoices(
   filter: InvoiceFilter,
   brandId?: string,
+  /** Only so many of them, the first ones. */
+  most = BILLING_LIMIT,
 ): Promise<InvoiceRow[] | null> {
   await requireMe();
   const supabase = await createClient();
@@ -89,7 +91,7 @@ export async function loadInvoices(
       : query.order("due_on", { ascending: true, nullsFirst: false })
   )
     .order("created_at", { ascending: false })
-    .limit(BILLING_LIMIT);
+    .limit(most);
   if (error || !data) return null;
   return (data as unknown as InvoiceRaw[]).map(toInvoice);
 }

@@ -19,7 +19,7 @@ import { NewTaskForm } from "./_components/NewTaskForm";
 import { RecurringWork } from "./_components/RecurringWork";
 import { TaskBoard, TaskTable } from "./_components/TaskList";
 import { TaskOpened } from "./_components/TaskOpened";
-import { tasksAccess } from "./_lib/access";
+import { seesTeamTasks, tasksAccess } from "./_lib/access";
 import {
   LIST_LIMIT,
   loadFormOptions,
@@ -73,7 +73,9 @@ const EMPTY: Readonly<Record<TaskView, Readonly<Record<TaskShow, string>>>> = {
 
 /** The first half of the line under the title: what this person finds here (P:1161). */
 function scopeLine(role: AppRole): string {
-  if (tasksAccess(role) === "own") return "The tasks given to you.";
+  if (!seesTeamTasks(role)) return "The tasks given to you.";
+  if (tasksAccess(role) === "own")
+    return "The tasks given to you, and those of the people whose work you see or check.";
   switch (role) {
     case "founder":
     case "business_head":
@@ -99,7 +101,8 @@ function one(value: string | string[] | undefined): string | undefined {
  * board. All of it is in the address, so every view is shareable (docs/09 §3).
  * Who files tasks (docs/04 §3 W) gets New task; everyone else sees My tasks
  * only, the tasks assigned to them (decision D9 (a), P1-T14 round 2b). RLS
- * decides every row.
+ * decides every row. The Head of Sales and HR also have the team's, to check
+ * the work of Sales and of Talent (Q-48).
  */
 export default async function TasksPage({
   searchParams,
@@ -163,7 +166,7 @@ export default async function TasksPage({
         lede={`${scopeLine(me.role)} Every change of status is kept in the task's history, with its time.`}
       >
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
-          {access === "own" ? null : (
+          {!seesTeamTasks(me.role) ? null : (
             <nav
               aria-label="Whose tasks"
               className="bg-card flex rounded-full border p-0.5"
@@ -360,6 +363,7 @@ export default async function TasksPage({
             rows={rows}
             alerts={alerts}
             now={time}
+            checking={view === "team"}
             caption={caption}
             sort={at.sort}
             sortHref={(sort) =>

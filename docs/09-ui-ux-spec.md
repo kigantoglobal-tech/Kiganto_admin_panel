@@ -46,7 +46,7 @@ The prototype (`prototype/index.html`) is the **target for design and KPIs** (us
   Numbers use tabular figures.
 - **Space:** content at most 1320 px wide, 28 px above, 16 to 40 px at the sides. 22 px under the page head, 36 px between sections, 12 px from a section title to its card.
 - **Cards:** 12 px corners, 20 px padding, a hair of shadow. The title of a section stands **above** the card, not in it. No box in a box: a table or list in a card has no frame of its own.
-- **Tables:** 10 px padding, the first and last cell flush with the card, the head on a line without a background, numbers to the right.
+- **Tables:** 10 px padding, the first and last cell flush with the card, the head on a line without a background, numbers to the right. A name never breaks in the middle of a word because other columns want the room (from 601 px on): then the table scrolls in its frame.
 - **Buttons:** 36 px, small 30 px, 8 px corners. One filled button per place; the others white with a border; what takes away is outlined in red. On touch 44 and 40 px.
 - **Fields:** 40 px, white, 8 px corners.
 - **Chips:** a grey pill with a coloured dot; the word has the same ink in every chip. Only the word "Critical" is a red pill. The health of a brand or project is a dot and its word, without a pill.
@@ -104,7 +104,7 @@ The prototype (`prototype/index.html`) is the **target for design and KPIs** (us
 └──────────────┴────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-**Live line** (Q-49): at the top right of a page, in the empty strip above the title, 12 px, quiet: "Live · updated 3:42 pm". Without a connection for changes "Not live · updated ...". While somebody has unsaved text or an open window the page is not read again, and the line adds "changes show when you are done". People, Hiring, Inbox and Admin have none. It is part of the frame (`web/src/components/live`); a page does nothing for it.
+**Live line** (Q-49): at the top right of a page, 12 px, quiet, in a row of its own above the page bar (`data-page-top` in `AppShell`). It shares the row with the breadcrumbs; on a phone it stands below them. The row is kept also while it is empty, and nothing in it is placed over something else, so nothing can lie on it and the page does not move: "Live · updated 3:42 pm". Without a connection for changes "Not live · updated ...". While somebody has unsaved text or an open window the page is not read again, and the line adds "changes show when you are done" (on a phone it says only that, so it stays one line). People, Hiring, Inbox and Admin have none. It is part of the frame (`web/src/components/live`); a page does nothing for it.
 
 **Top bar:** 56 px, over the whole width, always there. The product at the left is the one link home. At the right: the search, name and role, the account menu (Settings, Sign out), the theme, the Remarks list and the bell; icon buttons are 34 px with a border (40 px on touch), the number on the corner is blue for remarks and red for the bell.
 
@@ -127,6 +127,16 @@ The prototype (`prototype/index.html`) is the **target for design and KPIs** (us
 **The branches** (user decision, 28 Dec 2026) are entries of their own, each with its coloured square and icon (§1), in this order: **Kiganto Agency**, which opens and closes and has Social media (the content calendar), Performance ads, SEO and Influencers below it; **Kiganto Studio**; **Kiganto AI**; **Kiganto Tech**. The number of Kiganto Agency is the sum of its parts, which show their own. Who sees which entry is as before (04 §3). Every form, filter and report that offers a branch or a department has this order; the other departments follow by name.
 
 **The page bar** (`PageBar`, in `above` of the page head) stands above the title of a list page: to the right who its remarks go to and **Remarks on this page** with the number of open ones; below it a red-tinted box with the open alerts of the page and of the records under it that the person may read, the worst first: four, the rest one press away. An alert somebody is on, or that sleeps, is not in it. The home has no such box.
+
+**Back and forward** (`WayBack`, `lib/places.ts`; part of the frame, a page does nothing for it). Whoever goes back or forward stands where they were:
+- **The same place:** the same record, tab, filters, order and open row (all in the address), the same height, and the focus on the row or link they came from. This also holds after a reload, after many pages (Next itself keeps the last three only) and after the page was read again meanwhile. Whoever scrolls or types ends it at once. A field does not get the focus back, because that opens the keyboard of a phone.
+- **No old copy:** Next shows what it kept, at once. The live line then says the time of that copy, and the page is read again a few seconds later, not while somebody types.
+- **A new page** starts at its top.
+- **An open window closes first.** Back does with a window or menu what Escape does: it closes the one on top, keeps a draft, and stays on the page; the next Back leaves the page. In the Inbox on a phone Back leads from the chat to the list. A window that has an address of its own (`data-in-address`: approve a joiner, a setup request) goes with its address. A browser that does not allow a page to stop Back (an old one, or two Backs without a press in between) closes the window and goes back.
+- **The way back in the page** (breadcrumbs and "Back to tasks", `BackLink`) leads to the list as it was left. If the list is the page before, it is the browser's Back, so the history does not grow.
+- **Forms:** **Cancel** (`CancelLink`) on a page that is only a form leads to where it was opened from, for example the brand. After saving one sees the new record, and it takes the place of the form in the history (`openMade`): Back never leads to a form that was sent.
+- Filters replace the address, so Back does not go through each letter of a search. Tabs, order, an open row and "Older entries" are steps of their own.
+- Without the Navigation API (browsers from before 2026) Next's own way remains: the place, mostly, but not the focus.
 
 **Breadcrumbs** stand above the page of a record only: the entry of the menu, as a link, and the record: its code, or what it is ("Site", "Details"). A page outside the menu has its own name there (Settings). A list has none: its title and the menu say where one is.
 
@@ -151,7 +161,7 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | Deep links | `?thread=`, `?alert=`, `?tab=` and filter state in the URL, so every view is shareable |
 | Saved views | A button on Tasks, Sales, Studio, Content calendar and Ads: save the filters of now under a name, open, rename, take away (the row is kept, `removed_at`). A Team Lead, the Business Head and the Founder can share one with their own department. A view keeps only the filters of its page (`components/views/model.ts`): never an open remark, and in the content calendar never the day |
 | Freshness | Synced tiles show "as of 10:05" and turn amber when past the freshness limit |
-| Keyboard | `?` shows the shortcuts; `G` then `I` inbox, `G` `H` home, `G` `B` brands; `C` remarks on the row in focus, or on the page; `N` new task (who files tasks). They never fire while somebody types, with a window or menu open, or with Ctrl, Alt or Meta. They can be switched off for the device in the `?` window and in Settings (WCAG 2.1.4) |
+| Keyboard | `?` shows the shortcuts; `G` then `I` inbox, `G` `H` home, `G` `B` brands; `C` remarks on the row in focus, or on the page; `N` new task (who files tasks). They never fire while somebody types, with a window or menu open, or with Ctrl, Alt or Meta. They can be switched off for the device in the `?` window and in Settings (WCAG 2.1.4). Alt+←, Alt+→ and the other keys of the browser are never taken; Backspace does nothing outside a field. Tabs and filters are links: Tab and Enter, no arrow keys. The list for users: `docs/training/keys.md` |
 | Toasts | Saves, errors (with Retry), and high or critical notifications |
 | Offline | A banner under the top bar says so; it moves the page down and covers nothing. A save that gets no answer keeps the form as it is and says that it may or may not have been saved. Pressing again adds nothing twice, or the form says to look first (§6). The same banner says when the session has ended, with a sign-in link that opens a new tab |
 | Mobile | The menu becomes a bottom bar (Overview, Inbox, Tasks, Update, More); the remark window becomes a sheet at 90% height; tables become cards |

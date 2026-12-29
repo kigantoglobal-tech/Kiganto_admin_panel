@@ -515,6 +515,21 @@ test.describe("F13 Studio", () => {
       ),
     ).toBe("done 1");
 
+    // The ad is asked for again, and stopped meanwhile: the request ends with the reason.
+    const again = localSql(
+      `insert into public.handoffs (from_department_id, to_department_id, brand_id, requested_by, due_on, status, ad_creative_id)
+       select from_department_id, to_department_id, brand_id, requested_by, due_on, 'requested', ad_creative_id
+       from public.handoffs where id = :'id'::uuid returning id;`,
+      { id: wanted },
+    ).match(/[0-9a-f-]{36}/)![0];
+    await lead.goto(`/handoffs/${again}`);
+    const end = form(lead, "No longer needed");
+    await end.getByLabel("Why no new ad is needed").fill("The ad was stopped");
+    await end.getByRole("button", { name: "Close the request" }).click();
+    await expect(
+      lead.getByText("No longer needed: The ad was stopped"),
+    ).toBeVisible();
+
     // 8. The draft note is for the person who edits the list (Q-17).
     await lead.goto("/studio/categories");
     await expect(lead.getByText(/This is a draft list/)).toBeVisible();

@@ -2,7 +2,7 @@ import { daysBetween } from "@/app/(app)/decisions/_lib/days";
 import type { AppRole } from "@/lib/enums";
 import { formatDateTime, formatTime, istDateKey } from "@/lib/format";
 import { type Sort, sortOf, sortText } from "@/lib/sort";
-import { tasksAccess } from "./access";
+import { seesTeamTasks, tasksAccess } from "./access";
 import type { TaskStatus } from "./moves";
 
 /**
@@ -100,7 +100,7 @@ export function readAddress(
   role: AppRole,
   get: (name: string) => string | undefined,
 ): TaskAddress {
-  const own = tasksAccess(role) === "own";
+  const own = !seesTeamTasks(role);
   const asked = get("view");
   const queue = !own && asked === "review";
   const view: TaskView = own
@@ -125,7 +125,7 @@ export function readAddress(
     person: view === "mine" ? null : id("person"),
     q: get("q")?.trim().slice(0, SEARCH_MAX) || null,
     sort: sortOf(get("sort"), SORT_KEYS),
-    adding: !own && get("new") === "1",
+    adding: tasksAccess(role) === "work" && get("new") === "1",
     open: keyIn(get("open")),
   };
 }
@@ -157,6 +157,21 @@ export function dueWords(dueAt: string, now: Date): string {
   const words = dayWords(days);
   if (!words) return formatDateTime(dueAt, { now });
   return days < -1 ? words : `${words}, ${formatTime(dueAt)}`;
+}
+
+/**
+ * What a task that waits for its check needs, in words. Closed in time is
+ * approved in time (KPI EMP-01, a part of the score), so late checking costs
+ * the person who did the work their point. Null: it does not wait.
+ */
+export function checkWords(
+  row: { status: TaskStatus; due_at: string },
+  now: Date,
+): string | null {
+  if (!REVIEW_STATUSES.includes(row.status)) return null;
+  return new Date(row.due_at).getTime() > now.getTime()
+    ? `Counts as closed in time only if it is approved by ${formatDateTime(row.due_at, { now })}.`
+    : "Too late to count as closed in time.";
 }
 
 const inQuotes = (value: string) =>

@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/layout/BackLink";
 import { ExternalLink } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -102,11 +103,11 @@ import { nowOf } from "../_lib/today";
 
 export const metadata: Metadata = { title: "Ad account · Kiganto OS" };
 
-function BackLink() {
+function BackToAds() {
   return (
-    <Link href="/agency/ads" className={`w-fit text-sm ${TEXT_LINK}`}>
+    <BackLink href="/agency/ads" className={`w-fit text-sm ${TEXT_LINK}`}>
       Back to Performance ads
-    </Link>
+    </BackLink>
   );
 }
 
@@ -115,19 +116,19 @@ function NotAvailable() {
   return (
     <Page>
       <PageHead
-        above={<BackLink />}
+        above={<BackToAds />}
         title="Ad account"
         lede="One ad account: its limits, its spend and its ads."
       />
       <NoAccess
         title="This ad account is not available"
         actions={
-          <Link
+          <BackLink
             href="/agency/ads"
             className={buttonVariants({ variant: "outline" })}
           >
             Back to Performance ads
-          </Link>
+          </BackLink>
         }
       >
         It does not exist, or it is on a brand that is not shared with you. Ask
@@ -243,7 +244,7 @@ export default async function AdAccountPage({
         })}
       >
         <PageHead
-          above={<BackLink />}
+          above={<BackToAds />}
           title={label}
           lede={
             <>

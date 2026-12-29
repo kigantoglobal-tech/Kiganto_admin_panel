@@ -14,7 +14,7 @@ export function PageBar({ pageKey }: { pageKey: string }) {
   return (
     <div
       data-page-bar={pageKey}
-      className="-mt-2 mb-1 flex flex-col gap-2 has-[[data-alert-strip]]:mb-3"
+      className="mb-1 flex flex-col gap-2 has-[[data-alert-strip]]:mb-3"
     >
       <PageRemarksBar pageKey={pageKey} />
       {path === "/" ? null : (

@@ -26,6 +26,7 @@ create function pg_temp.list(j jsonb) returns text language sql immutable as $$
 -- ================================================================ A. the one list against the text of the rules
 -- From each rule through the functions it calls to the tables they read. Not followed: who somebody is and may see, names,
 -- the working calendar, the settings and ladders of rules. What they read changes rarely, or not the rule's answer.
+-- Who may check a task (private.tasks_without_checker, checker_of_task): a change of people writes the checker into the task itself.
 create temp table fn on commit drop as
   select (n.nspname || '.' || p.proname)::text collate "C" as f, regexp_replace(p.prosrc, '--[^\n]*', '', 'g') as src
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -38,7 +39,7 @@ create temp table edge on commit drop as
   from fn, regexp_matches(fn.src, '\m(public|alerts|private|work|threads|access|setup|deliverables|tasks|kpi)\.([a-z_0-9]+)', 'g') m;
 create index on edge (f);
 create temp table reads on commit drop as
-with recursive skip (f) as (select unnest('{threads.person_sees,threads.record_readers,setup.holder,setup.working_days_before,setup.request_label,alerts.name_of,alerts.lead_of,alerts.brand_lead,access.approver_of,alerts.num,alerts.txt,alerts.rule_severity,alerts.sales_owner,alerts.billing_owner,alerts.social_owner,alerts.ads_owner,alerts.handoff_owner,alerts.step_due,alerts.ladder,alerts.is_open,alerts.people_due,alerts.source_stale,work.time_zone,work.add_working_hours,work.is_working_day,work.day_hours,work.local_date,work.daily_update_due,work.weekly_summary_due,work.panel_opened_on,work.in_panel_on,work.page_time,work.page_day}'::text[]) collate "C"),
+with recursive skip (f) as (select unnest('{private.tasks_without_checker,private.checker_of_task,threads.person_sees,threads.record_readers,setup.holder,setup.working_days_before,setup.request_label,alerts.name_of,alerts.lead_of,alerts.brand_lead,access.approver_of,alerts.num,alerts.txt,alerts.rule_severity,alerts.sales_owner,alerts.billing_owner,alerts.social_owner,alerts.ads_owner,alerts.handoff_owner,alerts.step_due,alerts.ladder,alerts.is_open,alerts.people_due,alerts.source_stale,work.time_zone,work.add_working_hours,work.is_working_day,work.day_hours,work.local_date,work.daily_update_due,work.weekly_summary_due,work.panel_opened_on,work.in_panel_on,work.page_time,work.page_day}'::text[]) collate "C"),
 w (code, f) as (
   select r.code collate "C", ('alerts.rule_' || r.code) collate "C" from alerts.rules() r
   union

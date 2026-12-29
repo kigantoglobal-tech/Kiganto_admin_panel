@@ -121,6 +121,24 @@ export async function loadAdNames(
   );
 }
 
+/** Whether to offer "No longer needed": the person is on a side of the request (the database asks again). */
+export async function mayEndRequest(id: string): Promise<boolean> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data: row } = await supabase
+    .from("handoffs")
+    .select("from_department_id, to_department_id, requested_by")
+    .eq("id", id)
+    .maybeSingle();
+  if (!row) return false;
+  const { data } = await supabase.rpc("handoff_side", {
+    p_from: row.from_department_id,
+    p_to: row.to_department_id,
+    p_requested_by: row.requested_by as string,
+  });
+  return typeof data === "string" && data !== "none";
+}
+
 /** "Replace the ad Soup reel", or plain words when the name is not known here. Null: the handoff is not about an ad. */
 export const adAsked = (ad: AskedAd | null): string | null =>
   ad && (ad.name ? `Replace the ad ${ad.name}` : "Replace an ad");

@@ -319,6 +319,7 @@ function PanelHeader({
       ) : (
         <Link
           href={closeHref}
+          replace
           className="hover:bg-accent flex size-9 shrink-0 items-center justify-center rounded-lg pointer-coarse:size-11"
         >
           <X aria-hidden="true" className="size-4" />
@@ -544,7 +545,8 @@ function JoinerForm({
     ) {
       return;
     }
-    router.push(closeHref, { scroll: false });
+    // In place of the panel: Back must not open it again.
+    router.replace(closeHref, { scroll: false });
     router.refresh();
   }
 

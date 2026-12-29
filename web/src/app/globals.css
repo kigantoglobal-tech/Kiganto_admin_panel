@@ -361,6 +361,12 @@
         padding-inline: 7px;
       }
     }
+    /* A name breaks inside a word only when the word itself is longer than this, not because other columns want the room: then the table scrolls. */
+    @media (min-width: 601px) {
+      & > tbody > tr > :is(td, th):is(.wrap-anywhere, :has(.wrap-anywhere)) {
+        min-width: 104px;
+      }
+    }
     & > tbody > tr > :is(td, th) {
       border-bottom: 1px solid var(--hl);
     }

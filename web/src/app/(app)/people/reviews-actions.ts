@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { openMade } from "@/lib/open-made";
 import type { z } from "zod";
 import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
@@ -262,5 +262,5 @@ export async function correctReview(
     .maybeSingle();
   refresh();
   if (!row) return { saved: true, message: "The correction is open." };
-  redirect(`/people/${row.person_id}?tab=reviews&review=${data}`);
+  return openMade(`/people/${row.person_id}?tab=reviews&review=${data}`);
 }

@@ -261,7 +261,7 @@ select is(pg_temp.val(pg_temp.u('tl'), $$ select (a ->> 'total') || ' ' || (a ->
 select is(pg_temp.values_of($$ select public.home_alerts() ->> 'total' $$), pg_temp.values_of($$ select count(*) from public.alerts where state in ('open', 'acknowledged', 'snoozed') $$),
   'every role has exactly the open alerts it can read: naming them by id first leaves none out');
 select is(pg_temp.val(pg_temp.u('tl'), $$ select concat_ws(' ', w ->> 'mode', w ->> 'total', w ->> 'blocked', w ->> 'overdue', w ->> 'review') || ': ' || (select string_agg(x ->> 'key', ' ' order by o) from jsonb_array_elements(w -> 'rows') with ordinality r(x, o)) from (select public.home_work() w) y $$),
-  'attention 4 1 2 2: KG-4202 KG-4201 KG-4203 KG-4214', 'a Team Lead: blocked, overdue and to review, each once, soonest due first; not the work of another department on a brand of theirs, which they can open');
+  'attention 5 1 2 3: KG-4202 KG-4201 KG-4203 KG-4213 KG-4214', 'a Team Lead: blocked, overdue and to review (KG-4213 names a Head of Sales, who may not decide on it), each once, soonest due first; not the work of another department on a brand of theirs, which they can open');
 select is(pg_temp.val(pg_temp.u('emp'), $$ select concat_ws(' ', w ->> 'mode', w ->> 'total', coalesce(w ->> 'review', 'no review'), jsonb_array_length(w -> 'rows'), w -> 'rows' -> 0 ->> 'key', w -> 'rows' -> 1 ->> 'blocked', w -> 'rows' -> 0 ->> 'brand') from (select public.home_work(2) w) y $$),
   'mine 8 no review 2 KG-4202 true L3 Alpha', 'an Employee: my open tasks, soonest first');
 select is(pg_temp.val(pg_temp.u('tl'), $$ select (m ->> 'total') || ': ' || (select string_agg(concat_ws(' ', x ->> 'title', x ->> 'kind', x ->> 'people'), ', ' order by o) from jsonb_array_elements(m -> 'rows') with ordinality r(x, o)) from (select public.home_meetings() m) y $$),
@@ -279,12 +279,12 @@ create temp table reviews on commit drop as
 select u.n, u.who, pg_temp.owner_val(u.id, $$ select string_agg(right(r.id::text, 2), ' ' order by r.id) from private.home_task_reviews() r $$) as now_says,
        pg_temp.owner_val(u.id, $$ select string_agg(right(t.id::text, 2), ' ' order by t.id) from public.tasks t
          where t.status in ('submitted', 'under_review') and public.my_role() in ('founder', 'business_head', 'digital_marketing_head', 'operations_head', 'account_manager', 'team_lead', 'employee')
-           and (t.reviewer_id is null or t.reviewer_id = public.current_person_id() or public.delegated_to_me(t.reviewer_id, 'approvals'))
+           and (t.reviewer_id is null or t.reviewer_id = public.current_person_id() or public.delegated_to_me(t.reviewer_id, 'approvals') or not private.checker_decides(t.reviewer_id, t.id))
            and (private.approves_own(public.current_person_id()) or not private.worked_on_task(t.id, public.current_person_id()))
            and public.can_write_task(t.id, t.department_id, t.brand_id, t.project_id, t.milestone_id, t.unit_id, t.assignee_id, t.reviewer_id, 'approved', t.first_pass, t.approved_at) $$) as rule_says
 from users u;
 select is((select string_agg(format('%s: %s, not %s', who, now_says, rule_says), '; ') from reviews where now_says is distinct from rule_says), null, 'for every role, the work to review is what can_write_task lets that person approve');
-select is((select string_agg(who || ' ' || now_says, ', ' order by n) from reviews where who in ('dmh', 'tl', 'am', 'emp', 'hos')), 'dmh 03 09 14, am 11 14, tl 03 14', 'also for whoever covers; not their own work, nor one whose unit is not its department''s');
+select is((select string_agg(who || ' ' || now_says, ', ' order by n) from reviews where who in ('dmh', 'tl', 'am', 'emp', 'hos')), 'dmh 03 09 13 14, am 11 13 14, tl 03 13 14', 'also for whoever covers, and when the one it names may not decide; not their own work, nor one whose unit is not its department''s');
 
 select * from finish();
 rollback;

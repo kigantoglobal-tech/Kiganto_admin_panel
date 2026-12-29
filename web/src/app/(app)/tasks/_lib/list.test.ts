@@ -90,13 +90,20 @@ describe("the address of /tasks", () => {
 
   it("gives who files no task their own tasks and no form, whatever is asked", () => {
     expect(
-      read("hr", { view: "review", person: ID, new: "1", show: "done" }),
+      read("talent", { view: "review", person: ID, new: "1", show: "done" }),
     ).toMatchObject({
       view: "mine",
       person: null,
       adding: false,
       show: "done",
     });
+    // HR checks the work of Talent (Q-48), and files nothing either.
+    expect(read("hr", { view: "review", new: "1" })).toMatchObject({
+      view: "team",
+      show: "review",
+      adding: false,
+    });
+    expect(read("hr", {})).toMatchObject({ view: "mine" });
   });
 
   it("drops what is no id, no key and no column", () => {

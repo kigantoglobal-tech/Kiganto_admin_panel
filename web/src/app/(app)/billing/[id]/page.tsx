@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/layout/BackLink";
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -65,12 +66,12 @@ export default async function InvoicePage({
     return (
       <NoAccess
         actions={
-          <Link
+          <BackLink
             href="/billing"
             className="text-link text-sm font-medium underline underline-offset-4"
           >
             Back to billing
-          </Link>
+          </BackLink>
         }
       >
         This invoice does not exist, or it belongs to a brand you do not manage.
@@ -129,12 +130,12 @@ export default async function InvoicePage({
     >
       <PageHead
         above={
-          <Link
+          <BackLink
             href="/billing"
             className="text-link w-fit text-sm underline-offset-4 hover:underline"
           >
             Back to billing
-          </Link>
+          </BackLink>
         }
         title={invoiceName(row)}
         lede={

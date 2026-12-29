@@ -1,6 +1,6 @@
+import { BackLink as BackToList } from "@/components/layout/BackLink";
 import { Chip } from "@/components/data/Chip";
 import type { Tone } from "@/lib/enums";
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { NoAccess } from "@/components/data/NoAccess";
 import { Page, PageHead } from "@/components/data/Page";
@@ -27,9 +27,9 @@ export function BackLink({
   children: string;
 }) {
   return (
-    <Link href={href} className={`text-sm ${LINK}`}>
+    <BackToList href={href} className={`text-sm ${LINK}`}>
       {children}
-    </Link>
+    </BackToList>
   );
 }
 
@@ -61,9 +61,12 @@ export function NotAvailable({ what }: { what: "creator" | "campaign" }) {
       <NoAccess
         title={`This ${what} is not available`}
         actions={
-          <Link href={BASE} className={buttonVariants({ variant: "outline" })}>
+          <BackToList
+            href={BASE}
+            className={buttonVariants({ variant: "outline" })}
+          >
             Back to influencers
-          </Link>
+          </BackToList>
         }
       >
         It does not exist, or it is not shared with you. Ask your team lead if

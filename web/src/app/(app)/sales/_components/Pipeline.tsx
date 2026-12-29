@@ -219,7 +219,7 @@ export function PipelineTable({
                     <span aria-hidden="true">·</span>{" "}
                     <Link
                       href={dealHref(row.code)}
-                      className="text-link text-[13px] tabular-nums underline-offset-4 hover:underline"
+                      className="text-link text-[13px] whitespace-nowrap tabular-nums underline-offset-4 hover:underline"
                     >
                       {row.code}
                     </Link>{" "}

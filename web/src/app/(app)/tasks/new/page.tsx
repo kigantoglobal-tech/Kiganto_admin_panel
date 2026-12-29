@@ -1,3 +1,4 @@
+import { CancelLink } from "@/components/layout/BackLink";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ErrorState } from "@/components/data/ErrorState";
@@ -74,12 +75,12 @@ export default async function NewTaskPage({
     <Page>
       <PageHead
         above={
-          <Link
+          <CancelLink
             href="/tasks"
             className="text-link w-fit text-sm underline-offset-4 hover:underline"
           >
-            Back to tasks
-          </Link>
+            Cancel
+          </CancelLink>
         }
         title="New task"
         lede="Say the action to take and when it is due. The task gets its ID when it is saved."

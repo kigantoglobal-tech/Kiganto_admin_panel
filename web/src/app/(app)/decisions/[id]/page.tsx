@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/layout/BackLink";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Cols } from "@/components/data/Cols";
@@ -29,12 +30,12 @@ function NotFound() {
       <NoAccess
         title="This decision is not available"
         actions={
-          <Link
+          <BackLink
             href="/decisions"
             className={buttonVariants({ variant: "outline" })}
           >
             Back to decisions
-          </Link>
+          </BackLink>
         }
       >
         It does not exist, or it was raised by someone else. Decisions are read
@@ -82,12 +83,12 @@ export default async function DecisionPage({
     <Page data-decision-id={row.id}>
       <PageHead
         above={
-          <Link
+          <BackLink
             href="/decisions"
             className="text-link w-fit text-sm underline-offset-4 hover:underline"
           >
             Back to decisions
-          </Link>
+          </BackLink>
         }
         title={row.title}
         lede={`Raised by ${row.owner?.name ?? "someone"} for ${row.decider?.name ?? "the Founder or the Business Head"}.`}

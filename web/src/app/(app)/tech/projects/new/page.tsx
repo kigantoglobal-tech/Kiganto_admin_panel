@@ -1,3 +1,4 @@
+import { CancelLink } from "@/components/layout/BackLink";
 import type { Metadata } from "next";
 import { one, type SearchParams } from "@/app/(app)/decisions/_lib/registers";
 import { projectsAccess } from "@/app/(app)/tasks/_lib/access";
@@ -6,7 +7,7 @@ import { Page, PageHead } from "@/components/data/Page";
 import { Card } from "@/components/data/Section";
 import { BranchPage } from "@/components/layout/branch-page";
 import { requireMe } from "@/lib/auth/require-me";
-import { BackLink, TechNoAccess } from "../../_components/parts";
+import { TechNoAccess } from "../../_components/parts";
 import { NewProjectForm } from "../../_components/ProjectForms";
 import { loadNewProjectChoices } from "../../_lib/data";
 import { offersNewProject, placeAsked } from "../../_lib/model";
@@ -53,7 +54,12 @@ export default async function NewTechProjectPage({
         above={
           <>
             <BranchPage branch={branch.unit} />
-            <BackLink href={branch.href}>Back to {branch.name}</BackLink>
+            <CancelLink
+              href={branch.href}
+              className="text-link w-fit text-sm underline-offset-4 hover:underline"
+            >
+              Cancel
+            </CancelLink>
           </>
         }
         title="New project"

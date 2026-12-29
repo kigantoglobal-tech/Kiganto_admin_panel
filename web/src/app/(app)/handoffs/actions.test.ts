@@ -28,7 +28,7 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-import { moveHandoff } from "./actions";
+import { endAdRequest, moveHandoff } from "./actions";
 
 const H = "d0000000-0000-4000-8000-000000000001";
 const P = "a0000000-0000-4000-8000-000000000010";
@@ -98,4 +98,28 @@ it("a request for a new ad is not marked done without the ad", async () => {
   expect(calls).toEqual([]);
   // Accepting and declining it stay here.
   expect(await send({ assignee_id: "" })).toEqual({ saved: true });
+});
+
+it("a request nobody needs any more is closed with a reason, in one call", async () => {
+  const end = (reason: string) => {
+    const data = new FormData();
+    data.set("id", H);
+    data.set("reason", reason);
+    return endAdRequest({}, data);
+  };
+  expect((await end("  ")).fields?.reason).toBe("Say why, in a few words.");
+  expect(calls).toEqual([]);
+  made = { data: null, error: null };
+  expect(await end(" The ad was stopped ")).toEqual({ saved: true });
+  expect(calls).toEqual([
+    ["end_ad_request", { p_handoff_id: H, p_reason: "The ad was stopped" }],
+  ]);
+  made = {
+    data: null,
+    error: { code: "22023", message: "end_ad_request: this request is closed" },
+  };
+  expect(await end("Stopped")).toMatchObject({
+    error: "This request is closed already. Load the page again.",
+    values: { reason: "Stopped" },
+  });
 });

@@ -4,6 +4,8 @@ This page takes you from "staging works" to "the company uses the panel". It lis
 
 > **Never paste a secret into chat, LOG.md, a report, an issue or a commit.** A secret is a password, a token or a private key. Secrets go in exactly two places: the password manager, and the screen this page names. When you report back, say "done" and give names only. The project reference, the panel's address and the publishable key are not secrets.
 
+**The database now, the web host later?** Then start with [docs/13](13-real-database-panel-on-this-pc.md): the real database with the panel on your own PC. Its last part says how this page goes on from there.
+
 Words used here:
 
 - **Deploy:** put a new version of the panel live.

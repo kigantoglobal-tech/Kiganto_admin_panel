@@ -91,8 +91,8 @@ select is(pg_temp.made(15), 'none', 'a role nobody has there: none');
 select is(pg_temp.made(16), '02 by 01 on 03', 'the Business Head, when a template names them: checked by the Founder');
 select is(pg_temp.made(17), '01 by - on 03', 'the Founder has nobody above: no reviewer');
 select is((select string_agg(pg_temp.made(20 + n), ' | ' order by n) from generate_series(1, 6) n),
-  '11 by 02 on 03 | 04 by 02 on 03 | 06 by 02 on 03 | 05 by 02 on 03 | 07 by 02 on 03 | 12 by 02 on 03',
-  'HR, the Operations Head, and all of Sales and Talent: a manager who approves no task is passed over');
+  '11 by 02 on 03 | 04 by 02 on 03 | 06 by 05 on 03 | 05 by 02 on 03 | 07 by 05 on 03 | 12 by 11 on 03',
+  'Sales and Sales Operations by the Head of Sales, Talent by HR; HR, the Operations Head and the Head of Sales by the Business Head');
 select is((select string_agg(distinct d.code, ' ' order by d.code) from public.tasks t join public.departments d on d.id = t.department_id
            where t.template_id in (pg_temp.f(10), pg_temp.f(11), pg_temp.f(12)) and t.unit_id = d.unit_id), 'account_management finance management', 'in their own department; a head without one under Management');
 select is_empty($$ select t.id from public.tasks t where t.template_id::text like 'c9000000%' and t.reviewer_id is not null

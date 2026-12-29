@@ -389,6 +389,9 @@ describe("whole percents on a tile", () => {
     [99.6, null, "up", 99],
     [0.4, null, "up", 1],
     [0, null, "up", 0],
+    // More than nothing is never 0, also below a target of 1.
+    [0.6, 1, "up", 1],
+    [0.7, 1, "up", 1],
     // Below a target it never looks reached, on either side.
     [84.6, 85, "up", 84],
     [85.4, 85, "up", 85],

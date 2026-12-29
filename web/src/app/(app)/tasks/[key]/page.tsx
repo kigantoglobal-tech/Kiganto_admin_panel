@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/layout/BackLink";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { RecordAlerts } from "@/components/alerts/RecordAlerts";
@@ -76,12 +77,12 @@ export default async function TaskPage({ params }: { params: Params }) {
   const { key: rawKey } = await params;
   const key = decodeURIComponent(rawKey);
   const above = (
-    <Link
+    <BackLink
       href="/tasks"
       className="text-link w-fit text-sm underline-offset-4 hover:underline"
     >
       Back to tasks
-    </Link>
+    </BackLink>
   );
   const load = await loadTask(key);
   if (load.state === "error") {

@@ -1,3 +1,4 @@
+import { CancelLink } from "@/components/layout/BackLink";
 import type { Metadata } from "next";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
@@ -5,7 +6,6 @@ import { Page, PageHead } from "@/components/data/Page";
 import { Card } from "@/components/data/Section";
 import { requireMe } from "@/lib/auth/require-me";
 import { NewCampaignForm } from "../../_components/forms";
-import { BackLink } from "../../_components/parts";
 import { canFileCampaigns, loadCampaignOptions } from "../../_lib/data";
 
 export const metadata: Metadata = { title: "New campaign · Kiganto OS" };
@@ -20,9 +20,12 @@ export default async function NewCampaignPage() {
     <Page>
       <PageHead
         above={
-          <BackLink href="/agency/influencers?tab=campaigns">
-            Back to campaigns
-          </BackLink>
+          <CancelLink
+            href="/agency/influencers?tab=campaigns"
+            className="text-link w-fit text-sm underline-offset-4 hover:underline"
+          >
+            Cancel
+          </CancelLink>
         }
         title="New campaign"
         lede="One campaign for one brand. The creators are added on its own page."

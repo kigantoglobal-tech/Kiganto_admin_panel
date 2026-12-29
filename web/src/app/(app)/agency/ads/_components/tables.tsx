@@ -4,6 +4,7 @@ import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
 import type { AlertBadgeCount } from "@/app/(app)/tasks/_shared/alert-badges";
 import { addDays } from "@/app/(app)/updates/_lib/dates";
 import { Bar } from "@/components/data/Bar";
+import { isEnded } from "@/app/(app)/tasks/_lib/handoff";
 import { Chip } from "@/components/data/Chip";
 import { ScrollRegion } from "@/components/data/ScrollRegion";
 import { StatusChip } from "@/components/data/StatusChip";
@@ -764,13 +765,15 @@ function AskedLine({ asked }: { asked: Asked }) {
       data-asked={asked.status}
       className={cn(TEXT_LINK, "text-[13px]")}
     >
-      {asked.status === "declined"
-        ? `Studio declined the request of ${day}`
-        : asked.status === "done"
-          ? `Studio finished the request of ${day}`
-          : asked.status === "accepted"
-            ? `Asked ${day}, accepted`
-            : `Asked ${day}`}
+      {isEnded(asked)
+        ? `The request of ${day} was closed: no longer needed`
+        : asked.status === "declined"
+          ? `Studio declined the request of ${day}`
+          : asked.status === "done"
+            ? `Studio finished the request of ${day}`
+            : asked.status === "accepted"
+              ? `Asked ${day}, accepted`
+              : `Asked ${day}`}
     </Link>
   );
 }

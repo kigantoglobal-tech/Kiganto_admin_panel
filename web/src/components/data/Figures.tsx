@@ -76,7 +76,7 @@ export function Figure({
   const big = !missing && words === undefined;
   const className = cn(
     // Each cell draws its right and lower line; the outer ones fall under the frame.
-    "-mr-px -mb-px flex min-w-0 flex-col border-r border-b px-[18px] py-4",
+    "@container -mr-px -mb-px flex min-w-0 flex-col border-r border-b px-[18px] py-4",
     href &&
       "hover:bg-surface-2 transition-colors focus-visible:-outline-offset-2!",
   );
@@ -92,11 +92,17 @@ export function Figure({
         className={cn(
           "font-semibold",
           big
-            ? "text-[30px] leading-[1.1] tracking-[-1px] tabular-nums"
+            ? "min-h-[33px] text-[30px] leading-[33px] tracking-[-1px] whitespace-nowrap tabular-nums"
             : "flex min-h-[33px] items-center text-base leading-snug font-medium",
           missing && "text-muted-foreground",
           !missing && value !== 0 && TONE[tone],
         )}
+        // An amount stays on one line: a long one is smaller in a narrow cell.
+        style={
+          big && text.length > 5
+            ? { fontSize: `min(30px, ${Math.floor(165 / text.length)}cqi)` }
+            : undefined
+        }
       >
         {text}
       </span>{" "}

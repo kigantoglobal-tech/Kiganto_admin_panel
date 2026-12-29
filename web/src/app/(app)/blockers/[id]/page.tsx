@@ -1,5 +1,5 @@
+import { BackLink } from "@/components/layout/BackLink";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Cols } from "@/components/data/Cols";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
@@ -36,12 +36,12 @@ function NotFound() {
       <NoAccess
         title="This blocker is not available"
         actions={
-          <Link
+          <BackLink
             href="/blockers"
             className={buttonVariants({ variant: "outline" })}
           >
             Back to blockers
-          </Link>
+          </BackLink>
         }
       >
         It does not exist, or it is on work that is not shared with you. Ask
@@ -109,12 +109,12 @@ export default async function BlockerPage({
     <Page data-blocker-id={row.id}>
       <PageHead
         above={
-          <Link
+          <BackLink
             href="/blockers"
             className="text-link w-fit text-sm underline-offset-4 hover:underline"
           >
             Back to blockers
-          </Link>
+          </BackLink>
         }
         title={row.impact?.trim() || "Blocker"}
         lede={`Raised by ${row.raised_by?.name ?? "someone"}. Owner: ${row.owner?.name ?? "nobody yet"}.`}

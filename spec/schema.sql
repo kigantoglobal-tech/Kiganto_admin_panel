@@ -1620,6 +1620,7 @@ create table public.handoffs (
   decline_reason text,
   studio_item_id uuid,
   ad_creative_id uuid,
+  not_needed boolean default false not null,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -1641,6 +1642,7 @@ comment on column public.handoffs.notes_complete is 'Handed over with notes, lin
 comment on column public.handoffs.decline_reason is 'Why the receiving side declined; required when declined (docs/02 F9) [filled by: tl]';
 comment on column public.handoffs.studio_item_id is 'Studio item handed over (from Studio only; same brand, delivered with its files; docs/02 F13) [filled by: tl, emp]';
 comment on column public.handoffs.ad_creative_id is 'Running ad that Studio is asked to replace (to Studio only; an ad of the same brand; docs/02 F9) [filled by: tl, emp]';
+comment on column public.handoffs.not_needed is 'Declined because nobody needs it any more, said by the side that asked; not counted as accepted or not (BH-03, DMH-03, OPS-02) [filled by: sys]';
 comment on column public.handoffs.created_at is 'Created [filled by: sys]';
 comment on column public.handoffs.created_by is 'Creator [filled by: sys]';
 comment on column public.handoffs.updated_at is 'Last change [filled by: sys]';

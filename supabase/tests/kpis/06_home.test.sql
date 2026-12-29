@@ -608,7 +608,7 @@ begin
   for k in select * from kinds loop
     for r in execute k.waits loop
       insert into truth select u.who, k.kind, r, pg_temp.may(u.id, format(k.decide, r), k.sure),
-                               case when k.kind = 'task_review' then (select t.reviewer_id from public.tasks t where t.id = r) end from users u;
+                               case when k.kind = 'task_review' then (select t.reviewer_id from public.tasks t where t.id = r and private.checker_decides(t.reviewer_id, t.id)) end from users u;   -- one who may not decide is none
     end loop;
   end loop;
 end $$;

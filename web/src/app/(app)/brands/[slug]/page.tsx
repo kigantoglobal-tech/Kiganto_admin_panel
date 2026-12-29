@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { BackLink } from "@/components/layout/BackLink";
 import { redirect } from "next/navigation";
 import { RequestAccessPanel } from "@/components/access/RequestAccessPanel";
 import {
@@ -60,12 +60,12 @@ export default async function BrandPage({
         reference={slug}
         canRequest={me.role !== "portal_admin"}
         actions={
-          <Link
+          <BackLink
             href="/brands"
             className="text-link text-sm font-medium underline underline-offset-4"
           >
             Back to brands
-          </Link>
+          </BackLink>
         }
       />
     );

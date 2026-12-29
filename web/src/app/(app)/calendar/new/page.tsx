@@ -1,5 +1,5 @@
+import { CancelLink } from "@/components/layout/BackLink";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { one, type SearchParams } from "@/app/(app)/decisions/_lib/registers";
 import { loadFormOptions } from "@/app/(app)/tasks/_lib/data";
 import { ErrorState } from "@/components/data/ErrorState";
@@ -31,12 +31,12 @@ export default async function NewMeetingPage({
     <Page>
       <PageHead
         above={
-          <Link
+          <CancelLink
             href="/calendar"
             className="text-link self-start text-sm underline-offset-4 hover:underline"
           >
-            Back to calendar
-          </Link>
+            Cancel
+          </CancelLink>
         }
         title="New meeting"
         lede="Who is busy at that time is shown before anything is saved. Everyone on the meeting is told."

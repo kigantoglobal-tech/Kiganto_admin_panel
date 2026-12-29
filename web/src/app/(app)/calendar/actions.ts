@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { openMade } from "@/lib/open-made";
 import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -94,7 +94,7 @@ export async function saveMeeting(
   }
   revalidatePath("/calendar");
   revalidatePath(`/calendar/${result.id}`);
-  redirect(`/calendar/${result.id}`);
+  return openMade(`/calendar/${result.id}`);
 }
 
 /** The organiser cancels (never deletes, G-02), or marks the meeting done with its outcome. */

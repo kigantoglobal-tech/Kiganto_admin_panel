@@ -12,7 +12,7 @@ import { AlertBadge } from "../_shared/AlertBadge";
 import type { AlertBadgeCount } from "../_shared/alert-badges";
 import { brandText } from "../_lib/access";
 import type { TaskListRow } from "../_lib/data";
-import { dueWords, type TaskSort } from "../_lib/list";
+import { checkWords, dueWords, type TaskSort } from "../_lib/list";
 import { isOpenStatus, type TaskStatus } from "../_lib/moves";
 import { OpenRow } from "@/components/data/OpenRow";
 
@@ -101,7 +101,10 @@ export function TaskTable({
   openHref,
   openKey = null,
   opened,
+  checking = false,
 }: TaskListProps & {
+  /** Other people's work: say by when it has to be checked. */
+  checking?: boolean;
   sort?: Sort<TaskSort> | null;
   /** Without it the heads do not sort. */
   sortHref?: (sort: string) => string;
@@ -164,6 +167,11 @@ export function TaskTable({
                     .filter(Boolean)
                     .join(" · ")}
                 </span>
+                {checking && checkWords(row, now) ? (
+                  <span className="text-muted-foreground block text-xs">
+                    {checkWords(row, now)}
+                  </span>
+                ) : null}
               </Td>
               <Td l="Owner" className="whitespace-nowrap">
                 {row.assignee?.name ?? MISSING}

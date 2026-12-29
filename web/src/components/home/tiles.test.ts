@@ -33,6 +33,7 @@ const migration = (name: string) =>
 function databaseTiles(): Map<string, AppRole[]> {
   const first = migration("20261226100000_33_home");
   const figures = migration("20261228030000_50_home_figures");
+  const checks = migration("20261229031000_06_who_checks");
   const text =
     first.slice(
       first.indexOf("create function private.home_tiles()"),
@@ -41,7 +42,14 @@ function databaseTiles(): Map<string, AppRole[]> {
     figures.slice(
       figures.indexOf("patch_l3('private.home_tiles()'"),
       figures.indexOf("create function private.home_task_reviews()"),
-    );
+    ) +
+    // Who reviews (Q-48): the last line of a group counts. In a patch every quote is doubled.
+    checks
+      .slice(
+        checks.indexOf("patch_who_checks('private.home_tiles()'"),
+        checks.indexOf("-- D. Who the nightly job names"),
+      )
+      .replaceAll("''", "'");
   const groups = new Map(
     [...text.matchAll(/\('([a-z_]+)', '\{([a-z_,]+)\}'/g)].map((m) => [
       m[1],

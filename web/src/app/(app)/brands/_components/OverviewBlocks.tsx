@@ -500,8 +500,8 @@ export async function LastInvoices({
   seesFees: boolean;
 }) {
   if (!seesFees || !showsBrandBilling(me.role, brand.kind)) return null;
-  const all = await loadInvoices("all", brand.id);
-  const rows = (all ?? []).slice(0, LAST);
+  const all = await loadInvoices("all", brand.id, LAST);
+  const rows = all ?? [];
   const alerts = await loadBillingAlerts(
     "invoice",
     rows.map((row) => row.id),

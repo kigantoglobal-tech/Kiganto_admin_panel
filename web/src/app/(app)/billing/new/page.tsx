@@ -1,5 +1,5 @@
+import { CancelLink } from "@/components/layout/BackLink";
 import type { Metadata } from "next";
-import Link from "next/link";
 import {
   istToday,
   one,
@@ -80,12 +80,12 @@ export default async function NewInvoicePage({
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <Link
+        <CancelLink
           href="/billing"
           className="text-link text-sm underline-offset-4 hover:underline"
         >
-          Back to billing
-        </Link>
+          Cancel
+        </CancelLink>
         <h1 className="mt-1 text-2xl font-semibold">Add invoice</h1>
       </div>
       {contracts === null || brands === null ? (

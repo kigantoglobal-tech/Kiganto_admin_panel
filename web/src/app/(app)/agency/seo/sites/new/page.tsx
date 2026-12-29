@@ -1,10 +1,10 @@
+import { CancelLink } from "@/components/layout/BackLink";
 import type { Metadata } from "next";
 import { NoAccess } from "@/components/data/NoAccess";
 import { ErrorState } from "@/components/data/ErrorState";
 import { Page, PageHead } from "@/components/data/Page";
 import { Card } from "@/components/data/Section";
 import { requireMe } from "@/lib/auth/require-me";
-import { BackLink } from "../../../influencers/_components/parts";
 import { loadCampaignOptions as loadBrandsAndOwners } from "../../../influencers/_lib/data";
 import { NewSiteForm } from "../../_components/forms";
 import { canAddSites } from "../../_lib/data";
@@ -21,7 +21,14 @@ export default async function NewSitePage() {
   return (
     <Page>
       <PageHead
-        above={<BackLink href={BASE}>Back to SEO</BackLink>}
+        above={
+          <CancelLink
+            href={BASE}
+            className="text-link w-fit text-sm underline-offset-4 hover:underline"
+          >
+            Cancel
+          </CancelLink>
+        }
         title="Add website"
         lede="A brand's website and its Google properties. Its numbers are read every night from then on."
       />

@@ -76,6 +76,18 @@ describe("availableMoves (docs/02 F8)", () => {
     expect(targets({ role: "hr", status: "submitted" })).toEqual([]);
   });
 
+  it("gives who only checks the work the decision, and neither handing out nor cancelling (Q-48)", () => {
+    const checks = { role: "hr", checks: true } as const;
+    expect(targets({ ...checks, status: "submitted" })).toEqual([
+      "under_review:none",
+      "approved:approve",
+      "changes_requested:note",
+    ]);
+    expect(targets({ ...checks, status: "approved" })).toEqual(["closed:none"]);
+    for (const status of ["draft", "in_progress", "cancelled"] as const)
+      expect(targets({ ...checks, status }), status).toEqual([]);
+  });
+
   it("lets the Business Head and the Founder decide on a task of their own, nobody else (P2-T11)", () => {
     for (const role of ["business_head", "founder"] as const) {
       expect(targets({ role, isAssignee: true, status: "submitted" })).toEqual(

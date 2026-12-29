@@ -1,5 +1,5 @@
+import { CancelLink } from "@/components/layout/BackLink";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
 import { Page, PageHead } from "@/components/data/Page";
@@ -33,12 +33,12 @@ export default async function NewDecisionPage() {
     <Page>
       <PageHead
         above={
-          <Link
+          <CancelLink
             href="/decisions"
             className="text-link w-fit text-sm underline-offset-4 hover:underline"
           >
-            Back to decisions
-          </Link>
+            Cancel
+          </CancelLink>
         }
         title="Raise decision"
         lede={LEDE}

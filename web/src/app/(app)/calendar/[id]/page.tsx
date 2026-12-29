@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/layout/BackLink";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { loadInterviewCandidate } from "@/app/(app)/hiring/_lib/data";
@@ -44,12 +45,12 @@ function NotFound() {
       <NoAccess
         title="This meeting is not available"
         actions={
-          <Link
+          <BackLink
             href="/calendar"
             className={buttonVariants({ variant: "outline" })}
           >
             Back to calendar
-          </Link>
+          </BackLink>
         }
       >
         It does not exist, or you are not on it. A meeting is seen by its
@@ -118,12 +119,12 @@ export default async function MeetingPage({
     <Page data-meeting-id={meeting.id}>
       <PageHead
         above={
-          <Link
+          <BackLink
             href="/calendar"
             className="text-link self-start text-sm underline-offset-4 hover:underline"
           >
             Back to calendar
-          </Link>
+          </BackLink>
         }
         title={meeting.title}
         lede={

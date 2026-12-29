@@ -110,3 +110,31 @@ The two were my expectations of the old role text ("HR · HR"), which p5-eyes ha
 - **Types:** make `database.ts` again. Then the casts for `can_edit_brands_work`, `tech_projects_rights` and `onboarding_progress` can go.
 - **Shared files:** `components/live/busy.ts` has one more answer (`holds`); `PeopleParts.tsx` (`TabLinks` takes more than text as a label).
 - **Not seen in a browser:** the width of the brand card's longer ads line, 375 px, and the new states.
+
+## 6. Second round: after the second look (`P5-DESIGN-review-2.md`)
+
+`20261228097000_53_second_look`. Not touched, as told: the scorecard, TL-02 to TL-04, and what belongs to p5-routine and p5-sheets.
+
+| Finding | What it does now |
+|---|---|
+| 3, a request for an ad had no way out | "No longer needed?" with a reason on the handoff, requested or accepted, for either side (`end_ad_request`: who asked, their cover, the leads and heads of both departments, the two at the top). It ends as declined, "No longer needed: …", and the ad can be asked for again. Its task, if there is one, stays, and the form says so |
+| 5, home and weekly summaries | The tile asks who led when the summary was due, as alert and page do |
+| 6, 100% of the caps at 99.6% | 99%, by the same function as the ads board |
+| 7, 0% for 0.6 with a target of 1 | 1%. So it reads like the target; the colour goes by the exact value |
+| Invoices of a brand | Reads the 3 it shows |
+| `/studio` | One call for all open requests (`handoffs_to_move`) |
+| `/calendar` | One call for the week (`meetings_busy`, at most 40 questions); each day is still asked by `meeting_conflicts`, so nobody learns more |
+
+**One decision of mine:** a request that nobody needed any more counts neither for nor against accepting in time (BH-03, DMH-03, OPS-02). Else Studio would look late for an ad that was stopped. An ordinary decline counts as before.
+
+**Nobody gets a message** when such a request is closed: as with a decline today.
+
+**Tests.** `look/04_second_look` is new, 20 checks: who may and may not end a request (14 roles), the KPI, page and home side by side, both lists against the single questions.
+
+```
+kdb summary: files=25 tests=4642 failed_files=0
+```
+
+On a fresh database, all files that name handoffs' rights, these KPIs, the home or meeting clashes, and grants, policy shapes and speed. Two mutants, both found: the home asking today's lead; `end_ad_request` without its check of the side.
+
+Web, affected folders: 53 files, 815 tests, all passed. Typecheck, lint and format clean. `f13-studio` has a step for "No longer needed", linted, not run. No full web run, no browser. `database.ts` needs the three new functions too.

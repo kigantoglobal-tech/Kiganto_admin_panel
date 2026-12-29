@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { openMade } from "@/lib/open-made";
 import type { z } from "zod";
 import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
@@ -194,7 +194,7 @@ export async function createProject(
       values: form.values,
     };
   refresh("projects");
-  redirect(
+  return openMade(
     `${page === "projects" ? "" : "/tech"}/projects/${encodeURIComponent(code)}`,
   );
 }
@@ -339,7 +339,7 @@ export async function createDefect(
   if ("state" in form) return form.state;
   const added = await insert("defects", form.data);
   if ("error" in added) return { ...added, values: form.values };
-  redirect(`/tech/defects/${added.id}`);
+  return openMade(`/tech/defects/${added.id}`);
 }
 
 export async function saveDefect(
@@ -372,7 +372,7 @@ export async function createRelease(
   if ("state" in form) return form.state;
   const added = await insert("releases", form.data);
   if ("error" in added) return { ...added, values: form.values };
-  redirect(`/tech/releases/${added.id}`);
+  return openMade(`/tech/releases/${added.id}`);
 }
 
 export async function saveRelease(
@@ -395,7 +395,7 @@ export async function createIncident(
   if ("state" in form) return form.state;
   const added = await insert("incidents", form.data);
   if ("error" in added) return { ...added, values: form.values };
-  redirect(`/tech/incidents/${added.id}`);
+  return openMade(`/tech/incidents/${added.id}`);
 }
 
 export async function saveIncident(
@@ -418,7 +418,7 @@ export async function createEvaluation(
   if ("state" in form) return form.state;
   const added = await insert("evaluations", form.data);
   if ("error" in added) return { ...added, values: form.values };
-  redirect(`/tech/evaluations/${added.id}`);
+  return openMade(`/tech/evaluations/${added.id}`);
 }
 
 export async function saveEvaluation(

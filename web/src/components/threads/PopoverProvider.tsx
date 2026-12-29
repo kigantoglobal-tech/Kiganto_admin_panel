@@ -14,6 +14,7 @@ import {
 } from "react";
 import { noAccessHref } from "@/components/access/scope";
 import { parseDeepLink } from "@/lib/deeplink";
+import { forgetPlaces } from "@/lib/places";
 import { SIGNOUT_PATH } from "@/lib/supabase/routes";
 import { BadgeProvider, useBadges } from "./BadgeProvider";
 import { closedRecord, loadThread, recordRef } from "./data";
@@ -150,6 +151,7 @@ function dropDocks(personId: string | null): void {
 function forgetDevice(): void {
   dropDocks(null);
   clearAllDrafts();
+  forgetPlaces();
 }
 
 function readDock(personId: string): DockItem[] {

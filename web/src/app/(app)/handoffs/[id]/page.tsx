@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/layout/BackLink";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Cols } from "@/components/data/Cols";
@@ -21,8 +22,10 @@ import {
   handoffState,
   loadHandoff,
   loadHandoffTaskStart,
+  mayEndRequest,
 } from "@/app/(app)/tasks/_components/HandoffData";
 import {
+  EndRequestForm,
   HandoffMoveForm,
   HandoffTaskForm,
 } from "@/app/(app)/tasks/_components/HandoffForms";
@@ -31,6 +34,7 @@ import {
   HandoffDue,
 } from "@/app/(app)/tasks/_components/HandoffList";
 import { brandText } from "@/app/(app)/tasks/_lib/access";
+import { isEnded } from "@/app/(app)/tasks/_lib/handoff";
 
 export const metadata: Metadata = { title: "Handoff · Kiganto OS" };
 
@@ -41,12 +45,12 @@ function NotFound() {
       <NoAccess
         title="This handoff is not available"
         actions={
-          <Link
+          <BackLink
             href="/handoffs"
             className={buttonVariants({ variant: "outline" })}
           >
             Back to handoffs
-          </Link>
+          </BackLink>
         }
       >
         It does not exist, or it is between departments that are not yours. Ask
@@ -75,9 +79,10 @@ export default async function HandoffPage({
   const today = istToday();
   const state = handoffState(row, today);
   const open = row.status === "requested" || row.status === "accepted";
-  const [alerts, start] = await Promise.all([
+  const [alerts, start, mayEnd] = await Promise.all([
     loadRecordAlerts("handoff", [row.id]),
     open ? loadHandoffTaskStart(row) : null,
+    open && row.ad ? mayEndRequest(row.id) : false,
   ]);
   const facts: [string, React.ReactNode][] = [
     ["Asked by", row.requested_by?.name ?? "Someone"],
@@ -104,10 +109,12 @@ export default async function HandoffPage({
     ],
     ["Notes handed over", row.notes_complete ? "Yes" : "Not confirmed"],
     ...(row.status === "declined"
-      ? ([["Declined because", row.decline_reason ?? "Not given"]] as [
-          string,
-          React.ReactNode,
-        ][])
+      ? ([
+          [
+            isEnded(row) ? "Closed because" : "Declined because",
+            row.decline_reason ?? "Not given",
+          ],
+        ] as [string, React.ReactNode][])
       : []),
     [
       "Task",
@@ -154,12 +161,12 @@ export default async function HandoffPage({
     <Page data-handoff-id={row.id}>
       <PageHead
         above={
-          <Link
+          <BackLink
             href="/handoffs"
             className="text-link w-fit text-sm underline-offset-4 hover:underline"
           >
             Back to handoffs
-          </Link>
+          </BackLink>
         }
         title={handoffLabel(row)}
         lede={`${row.ad ? `${adAsked(row.ad)}. ` : ""}Asked by ${row.requested_by?.name ?? "someone"}. Next to act: ${state.nextOwner}.`}
@@ -194,6 +201,9 @@ export default async function HandoffPage({
                 start={start}
                 made={row.task_id !== null}
               />
+            ) : null}
+            {mayEnd ? (
+              <EndRequestForm id={row.id} task={row.task_id !== null} />
             ) : null}
           </Section>
         }

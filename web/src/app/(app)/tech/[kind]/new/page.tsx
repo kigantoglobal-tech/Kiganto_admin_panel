@@ -1,3 +1,4 @@
+import { CancelLink } from "@/components/layout/BackLink";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { isoToIstLocal } from "@/app/(app)/calendar/_lib/schema";
@@ -16,7 +17,7 @@ import { Card } from "@/components/data/Section";
 import { BranchPage } from "@/components/layout/branch-page";
 import { Button } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
-import { BackLink, ProjectLink, TechNoAccess } from "../../_components/parts";
+import { ProjectLink, TechNoAccess } from "../../_components/parts";
 import {
   defectFields,
   evaluationFields,
@@ -39,7 +40,6 @@ import {
   KIND_ONE,
   placeAsked,
   type RecordKind,
-  TAB_LABEL,
   techPlace,
 } from "../../_lib/model";
 import {
@@ -183,9 +183,12 @@ export default async function NewRecordPage({
         above={
           <>
             <BranchPage branch={branch.unit} />
-            <BackLink href={`${branch.href}?tab=${kind}`}>
-              Back to {TAB_LABEL[kind].toLowerCase()}
-            </BackLink>
+            <CancelLink
+              href={`${branch.href}?tab=${kind}`}
+              className="text-link w-fit text-sm underline-offset-4 hover:underline"
+            >
+              Cancel
+            </CancelLink>
           </>
         }
         title={title}

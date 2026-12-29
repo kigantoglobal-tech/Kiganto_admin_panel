@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { openMade } from "@/lib/open-made";
 import type { z } from "zod";
 import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
@@ -61,7 +61,7 @@ export async function createSite(
   await requireMe();
   const made = await add("seo_sites", newSiteSchema, formData, "website");
   if ("state" in made) return made.state;
-  redirect(`${BASE}/sites/${made.id}`);
+  return openMade(`${BASE}/sites/${made.id}`);
 }
 
 export async function addKeyword(

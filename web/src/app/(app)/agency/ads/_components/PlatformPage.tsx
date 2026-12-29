@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/layout/BackLink";
 import { ExternalLink, Megaphone } from "lucide-react";
 import Link from "next/link";
 import {
@@ -147,9 +148,9 @@ export async function PlatformPage({
         above={
           <>
             <PageBar pageKey="ads" />
-            <Link href={BASE} className={`w-fit text-sm ${TEXT_LINK}`}>
+            <BackLink href={BASE} className={`w-fit text-sm ${TEXT_LINK}`}>
               Back to Performance ads
-            </Link>
+            </BackLink>
           </>
         }
         title={name}

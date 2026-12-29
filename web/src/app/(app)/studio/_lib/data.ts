@@ -7,7 +7,7 @@ import {
 import type { Option } from "@/app/(app)/tasks/_components/BlockerForms";
 import { requireMe } from "@/lib/auth/require-me";
 import type { EnumValue } from "@/lib/enums";
-import { readAll } from "@/lib/supabase/read-all";
+import { inParts, readAll } from "@/lib/supabase/read-all";
 import { createClient } from "@/lib/supabase/server";
 import { isTop, TOP_ROLES } from "@/lib/top";
 import { inMenuOrder } from "@/lib/units";
@@ -434,35 +434,23 @@ export async function loadReplacements(): Promise<Replacement[] | null> {
   if (rows.length === 0) return [];
   if (!(RECEIVERS as readonly string[]).includes(me.role))
     return rows.map((row) => ({ ...row, may: false }));
-  const { data: handoffs } = await supabase
-    .from("handoffs")
-    .select(
-      "id, from_department_id, to_department_id, brand_id, task_id, requested_by, accepted_by, accepted_at",
-    )
-    .not("ad_creative_id", "is", null)
-    .in("status", ["requested", "accepted"]);
-  return Promise.all(
-    rows.map(async (row) => {
-      const h = handoffs?.find(({ id }) => id === row.handoff_id);
-      if (!h) return { ...row, may: null };
-      const { data: may, error: unsaid } = await supabase.rpc(
-        "can_write_handoff",
-        {
-          p_id: h.id,
-          p_from: h.from_department_id,
-          p_to: h.to_department_id,
-          // The types say string; null is what the function takes for "none".
-          p_brand_id: h.brand_id as string,
-          p_task_id: h.task_id as string,
-          p_requested_by: h.requested_by as string,
-          p_status: row.status === "requested" ? "accepted" : "done",
-          p_accepted_by: h.accepted_by as string,
-          p_accepted_at: h.accepted_at as string,
-        },
-      );
-      return { ...row, may: unsaid ? null : may === true };
-    }),
+  const answers = await Promise.all(
+    inParts(
+      rows.map((row) => row.handoff_id),
+      200,
+    ).map(
+      (part) =>
+        // Not in the generated types yet (P5-FIX); the casts go when they are made again.
+        supabase.rpc(
+          "handoffs_to_move" as never,
+          { p_ids: part } as never,
+        ) as unknown as PromiseLike<{ data: string[] | null; error: unknown }>,
+    ),
   );
+  if (answers.some((answer) => answer.error || !answer.data))
+    return rows.map((row) => ({ ...row, may: null }));
+  const mine = new Set(answers.flatMap(({ data }) => data ?? []));
+  return rows.map((row) => ({ ...row, may: mine.has(row.handoff_id) }));
 }
 
 /** Finished items of these brands with checked files, the newest first: what a new ad can be. */

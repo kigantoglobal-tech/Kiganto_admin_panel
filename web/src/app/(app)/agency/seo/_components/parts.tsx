@@ -1,5 +1,5 @@
+import { BackLink } from "@/components/layout/BackLink";
 import { ArrowDown, ArrowUp, Minus } from "lucide-react";
-import Link from "next/link";
 import {
   brandAnchor,
   LINK,
@@ -49,9 +49,12 @@ export function NotAvailable({ what }: { what: string }) {
       <NoAccess
         title={`This ${what} is not available`}
         actions={
-          <Link href={BASE} className={buttonVariants({ variant: "outline" })}>
+          <BackLink
+            href={BASE}
+            className={buttonVariants({ variant: "outline" })}
+          >
             Back to SEO
-          </Link>
+          </BackLink>
         }
       >
         It does not exist, or it is not shared with you. Ask your team lead if

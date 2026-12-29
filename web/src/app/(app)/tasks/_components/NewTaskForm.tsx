@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { CancelLink } from "@/components/layout/BackLink";
 import { useActionState, useState } from "react";
 import { FormActions, FormGrid, FormWide } from "@/components/data/FormCard";
 import { FormSelect } from "@/components/forms/FormSelect";
@@ -374,13 +374,13 @@ export function NewTaskForm({
             </Button>
           ) : null}
           {cancelHref ? (
-            <Link
+            <CancelLink
               href={cancelHref}
               scroll={false}
               className={buttonVariants({ variant: "ghost" })}
             >
               Cancel
-            </Link>
+            </CancelLink>
           ) : null}
           <div aria-live="polite" className="min-w-0">
             {state.error ? (

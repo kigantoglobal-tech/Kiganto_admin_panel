@@ -251,7 +251,8 @@ export function formatKpiValue(value: number, unit: string): string {
 /**
  * A percentage without decimals, for a tile. It is never rounded to what was
  * not reached: 99.6 is 99 and not 100, 0.4 is 1 and not 0, and 84.6 with a
- * target of 85 is 84.
+ * target of 85 is 84. Of the two, "not 0" wins: 0.6 with a target of 1 is 1,
+ * because 0 would say that there is nothing.
  */
 export function wholePercent(
   value: number,
@@ -267,7 +268,7 @@ export function wholePercent(
         value < target &&
         near >= target))
   )
-    return Math.floor(value);
+    return Math.max(Math.floor(value), 1);
   if (
     near < value &&
     (near === 0 ||

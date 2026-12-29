@@ -89,12 +89,12 @@ describe("LiveUpdates", () => {
 describe("LiveLine", () => {
   const readAt = Date.parse("2026-12-28T10:12:00Z");
   it("says a lost connection, and that changes wait", () => {
-    render(<LiveLine view={{ state: "lost", readAt, waiting: true }} />);
-    expect(
-      screen.getByText(
-        "Not live · updated 3:42 pm · changes show when you are done",
-      ),
-    ).toBeInTheDocument();
+    const { container } = render(
+      <LiveLine view={{ state: "lost", readAt, waiting: true }} />,
+    );
+    expect(container).toHaveTextContent(
+      "Not live · updated 3:42 pm · changes show when you are done",
+    );
   });
   it("shows nothing before it knows the time", () => {
     const { container } = render(

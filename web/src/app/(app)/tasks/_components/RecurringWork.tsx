@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/layout/BackLink";
 import { Repeat } from "lucide-react";
 import Link from "next/link";
 import { EmptyState } from "@/components/data/EmptyState";
@@ -100,7 +101,8 @@ export async function RecurringWork({
           >
             Imports
           </Link>{" "}
-          as task_templates.csv.
+          as task_templates.csv. Change what is loaded already here, not in the
+          file: a changed row comes in as a second list.
         </p>
       ) : null}
       {work.rows.length === 0 ? (
@@ -205,7 +207,7 @@ function Template({
             row.people.length > 0
               ? null
               : start.gives_to === "person"
-                ? "this person has left, or is not in the department any more"
+                ? "this person has left, is not in the department any more, or has no working days"
                 : start.gives_to === "role"
                   ? "nobody has this role there now"
                   : "no active client has an Account Manager",
@@ -298,9 +300,9 @@ async function OneTemplate({
     <Page>
       <PageHead
         above={
-          <Link href={HERE} className={LINK}>
+          <BackLink href={HERE} className={LINK}>
             Back to recurring work
-          </Link>
+          </BackLink>
         }
         title={title}
         lede="Work that comes back every week or month. Its tasks are created 7 days ahead."

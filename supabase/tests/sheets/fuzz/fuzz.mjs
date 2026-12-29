@@ -12,6 +12,8 @@
 //   - a record belongs to one thing for ever, and a thing has one record at most (nothing twice, nothing exchanged);
 //   - a record says what its thing said at some time, never what another one said;
 //   - a line that says "Saved" and its record say the same, and the money in the panel is the money of the things that have a record;
+//   - what somebody typed is still in a line that says "Saved", unless the panel changed that very cell since the last look: a change
+//     that is lost would be written over with the old words, and then sheet and panel agree again (noted before every look);
 //   - whatever cannot be known waits.
 // At the end somebody does what the lines ask for (empties the ids of the rows that say so, answers yes or no in the panel):
 // then every line is saved, and there are as many records as there ever were things that were saved.
@@ -286,8 +288,13 @@ async function game(seed, kind) {
     console.log(sheet.grid.map((row, r) => `${r + 1} [${is[r]?.n ?? "-"}] ${row.map((c) => c ?? "").join(" | ")}`).join("\n"));
     throw new Error(`seed ${seed}, ${kind}: ${what}`);
   };
+  const moved = new Map(); // record -> the columns that the panel changed since the line was last found saved
+  let typed = []; // what stood in every line just before the last look
   const look = async (which = file) => {
-    copied = false;
+    if (which === file) {
+      copied = false;
+      typed = is.map((t, r) => (t ? read(r) : null));
+    }
     const s = await runSheets(
       { db: store(which), google: (key) => createGoogle(key, google.fetch), newId: () => crypto.randomUUID(), log: (l) => /failed|refused|tab /.test(l) && story.push(`   log ${l}`), sleep: () => Promise.resolve(), now: () => 0 },
       which,
@@ -342,8 +349,9 @@ async function game(seed, kind) {
         const had = owner.get(row.record_id);
         // Everything in a line was typed over between two looks: nobody can tell that from a correction, so it may keep the record.
         // Nor can anybody when a whole line was copied and changed and the first one was deleted, all between two looks; or when
-        // it was pasted over another one and then deleted while it was held itself: what a held line says is kept nowhere.
-        if (had && had !== t && (t.over === had || (t.from === had && !is.includes(had)) || (had.took === t && !is.includes(had)) || (t.pasted?.on === had && !is.includes(t.pasted.of))) && !t.record) {
+        // it was pasted over another one and then deleted while it was held itself. Nor when a line was copied with its id, and
+        // before the next look the whole file was copied and connected instead (941005): two lines with one id, and the first is as good.
+        if (had && had !== t && (t.over === had || t.either === had || (t.from === had && !is.includes(had)) || (had.took === t && !is.includes(had)) || (t.pasted?.on === had && !is.includes(t.pasted.of))) && !t.record) {
           t.over = undefined;
           t.took = had; // an undo gives it back
           t.said.push(...had.said);
@@ -357,13 +365,17 @@ async function game(seed, kind) {
         t.over = undefined; // from now on it is known by its own record
         if (t.mixed) t.said.push(read(r));
         owner.set(row.record_id, t);
+        const lost = (typed[r] ?? read(r)).findIndex((v, c) => v !== read(r)[c] && !moved.get(row.record_id)?.has(c));
+        if (lost >= 0) fail(`row ${r + 1}, thing ${t.n}: ${COLUMNS[kind][lost]} was typed as ${JSON.stringify(typed[r][lost])}, and the line is saved with ${JSON.stringify(read(r)[lost])}`);
+        moved.delete(row.record_id);
         if (!same(row.cells, read(r))) fail(`row ${r + 1} says Saved, but the record says ${JSON.stringify(row.cells)}`);
         if (!/^(Saved|Changed)/.test(String(sheet.grid[r][state]))) fail(`row ${r + 1} is saved and says "${sheet.grid[r][state]}"`);
       } else if (last) {
         fail(`row ${r + 1} is still open: ${row.status} ${row.message}`);
       }
     }
-    for (const t of things) t.from = t.pasted = undefined;
+    typed = [];
+    for (const t of things) t.from = t.pasted = t.either = undefined;
     // What the panel has altogether, in a row or not.
     const [n, sum] = (await db.sql(kind === "payments"
       ? `select count(*) || ' ' || coalesce(sum(p.amount), 0) / 100 from public.payments p join public.invoices i on i.id = p.invoice_id where i.number ~ '^FUZZ-' and p.cancelled_at is null`
@@ -397,6 +409,14 @@ async function game(seed, kind) {
         // The same payment under the same reference: nobody would call that another one. (Of a copied task somebody may.)
         return (t !== undefined && !is[r].record && kind === "payments" && t.said.some((s) => alike(kind, s, read(r)))) || (t !== undefined && is[r].over === t && !is[r].record && !is.includes(t));
       });
+      // Said before, and another line has it by now: "keep one of the two lines".
+      if (mine && /^it was said to be a record that row/.test(by.get(q.id).message)) {
+        story.push(`   taken out: row ${r + 1} [${is[r].n}], the same as [${owner.get(mine.record)?.n}]`);
+        put(r, EMPTY);
+        is[r] = null;
+        said += 1;
+        continue;
+      }
       await db.sql(`${me}; set local role authenticated;
         do $do$ begin perform public.sheet_row_answer(${lit(q.id)}, ${lit(q.question)}, ${lit(mine?.record ?? null)}); end $do$; reset role`);
       story.push(`   answer: row ${r + 1} [${is[r].n}] is ${mine ? `the record of [${owner.get(mine.record)?.n}]` : "none of them"}`);
@@ -416,6 +436,7 @@ async function game(seed, kind) {
     const c = kind === "payments" ? 2 : 5;
     now[c] = kind === "payments" ? amount() : d.one(["low", "normal", "high", "urgent"].filter((p) => p !== now[c]));
     await db.sql(kind === "payments" ? `update public.payments set amount = ${now[2] * 100} where id = ${lit(record)}` : `update public.tasks set priority = ${lit(now[5])} where id = ${lit(record)}`);
+    moved.set(record, (moved.get(record) ?? new Set()).add(c));
     t.said.push(now);
     t.mixed = true; // from now on it may say one cell of the panel and one of the sheet
     return t;
@@ -449,6 +470,7 @@ async function game(seed, kind) {
     if (d.chance(0.5)) return;
     await db.sql(`update public.sheet_tabs set status = 'off' where id = ${lit(tab)}; update public.sheet_tabs set status = 'first', stopped_for = null where id = ${lit(next.tab)}`);
     ({ file, tab, id } = next);
+    for (const t of things) t.either = t.from;
     sheet = twin;
     before = null;
     shuffled(full()).slice(0, 2).forEach((r) => edit(r));

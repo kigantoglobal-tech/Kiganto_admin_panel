@@ -390,6 +390,7 @@ describe("/admin/google-sheets", () => {
             text: "700 rupees, 2026-12-02",
           },
         ],
+        hidden: 0,
       },
     ];
     await show();
@@ -411,6 +412,28 @@ describe("/admin/google-sheets", () => {
     await waitFor(() =>
       expect(calls).toHaveBeenCalledWith("answer", row, "q1", null),
     );
+  });
+
+  it("shows no record, and asks nothing, when the person may not see it", async () => {
+    const me = setUp("team_lead");
+    data.tabs = [{ ...TAB, kind: "tasks", status: "live", person_id: me }];
+    data.counts = [{ tab_id: TAB.id, open: 1, gone: 0 }];
+    data.questions = [
+      {
+        id: "c0000000-0000-4000-8000-000000000001",
+        tab_id: TAB.id,
+        row_no: 3,
+        says: "Edit the reel, 2027-02-03",
+        question: "q1",
+        choices: [],
+        hidden: 1,
+      },
+    ];
+    await show();
+    expect(screen.getByText(/you may not see that record/)).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: /^Row 3 is/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("makes tabs, but never one for private data", async () => {

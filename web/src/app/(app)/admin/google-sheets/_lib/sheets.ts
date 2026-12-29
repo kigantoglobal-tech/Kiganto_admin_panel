@@ -138,6 +138,8 @@ export const questionSchema = z.object({
       text: z.string(),
     }),
   ),
+  /** How many more records it may be that this person may not see in the panel. */
+  hidden: z.number().default(0),
 });
 export type Question = z.infer<typeof questionSchema>;
 

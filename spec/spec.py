@@ -1888,6 +1888,7 @@ held: boolean req def:false @sys -- Its cells belong to another row (moved witho
 same_as: uuid @sys -- A record that looks the same, or whose row is gone from the sheet: somebody says whether it is the one
 answer: text @sys -- What they said: same or other
 not_same: uuid[] @sys -- Records of which somebody said that this row is not one
+held_text: jsonb @sys -- What stands in a line that is held, as last read; it belongs to no record. Nobody signed in reads it
 choices: jsonb @sys -- The records it may be, the likeliest first: [{record, row, gone}]. Nobody signed in reads it here; sheet_questions() shows them to whoever may answer
 from_start: boolean req def:false @sys -- It was in the sheet when it was taken over, was not changed since and is not saved yet: saved quietly when what it waits for arrives
 """, when="Live", rls="As the tab, without the cells. Written by the system only.")

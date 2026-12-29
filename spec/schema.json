@@ -31816,6 +31816,20 @@
      "pii": false
     },
     {
+     "name": "held_text",
+     "type": "jsonb",
+     "sql": "jsonb",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "What stands in a line that is held, as last read; it belongs to no record. Nobody signed in reads it",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "choices",
      "type": "jsonb",
      "sql": "jsonb",

@@ -347,11 +347,21 @@ async function oneTab(
     const hashes = new Map<number, string>();
     for (const row of rows) hashes.set(row.n, await hashOf(row.v));
     const owner = new Map<string, number>();
+    const both = new Map<string, Set<number>>();
     for (const row of rows) {
       const key = text(grid[row.n - 1][id]).trim();
       if (!isKey(key)) continue;
       const other = owner.get(key);
+      if (other !== undefined) both.set(key, (both.get(key) ?? new Set([other])).add(row.n));
       if (other === undefined || (was[key] !== hashes.get(other) && was[key] === hashes.get(row.n))) owner.set(key, row.n);
+    }
+    // (Just after our own writing the hash is not known, only what the database has seen there. Else the copy would take the
+    // record when it stands above the row it was made of.)
+    for (const [key, at] of both) {
+      if (was[key] === undefined || was[key] === hashes.get(owner.get(key)!)) continue;
+      const found = await db.match(tab.id, header, rows.filter((row) => at.has(row.n)), [...owner.keys()].filter((k) => k !== key));
+      const first = [...at].find((n) => found[String(n)] === key);
+      if (first !== undefined) owner.set(key, first);
     }
     const keyOf = new Map<number, string>([...owner].map(([key, n]) => [n, key]));
     const lost = rows.filter((row) => !keyOf.has(row.n));

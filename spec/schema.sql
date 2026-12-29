@@ -4500,6 +4500,7 @@ create table public.sheet_rows (
   same_as uuid,
   answer text,
   not_same uuid[],
+  held_text jsonb,
   choices jsonb,
   from_start boolean default false not null,
   created_at timestamptz default now() not null,
@@ -4530,6 +4531,7 @@ comment on column public.sheet_rows.held is 'Its cells belong to another row (mo
 comment on column public.sheet_rows.same_as is 'A record that looks the same, or whose row is gone from the sheet: somebody says whether it is the one [filled by: sys]';
 comment on column public.sheet_rows.answer is 'What they said: same or other [filled by: sys]';
 comment on column public.sheet_rows.not_same is 'Records of which somebody said that this row is not one [filled by: sys]';
+comment on column public.sheet_rows.held_text is 'What stands in a line that is held, as last read; it belongs to no record. Nobody signed in reads it [filled by: sys]';
 comment on column public.sheet_rows.choices is 'The records it may be, the likeliest first: [{record, row, gone}]. Nobody signed in reads it here; sheet_questions() shows them to whoever may answer [filled by: sys]';
 comment on column public.sheet_rows.from_start is 'It was in the sheet when it was taken over, was not changed since and is not saved yet: saved quietly when what it waits for arrives [filled by: sys]';
 comment on column public.sheet_rows.created_at is 'Created [filled by: sys]';

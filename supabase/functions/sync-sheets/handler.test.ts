@@ -152,6 +152,16 @@ Deno.test("only the row that changed is sent; sorting changes no record; a copy 
   assertEquals(w.store.done, { [id(3)]: 2, [id(2)]: 3, [id(1)]: 4, [id(4)]: 5 });
 });
 
+Deno.test("just after our own writing: a copy with the same id, above the row it was made of, does not take its record", async () => {
+  const w = world([HEAD, ["A", "demo"], ["B", "demo"]]);
+  await w.run();
+  w.store.rows.get(id(2))!.hash = ""; // sheet_written: the row is to be read once more
+  const [head, a, b] = w.tab.grid;
+  w.tab.grid = [head, ["B, another one", ...b.slice(1)], a, b];
+  await w.run();
+  assertEquals(w.store.done, { [id(3)]: 2, [id(1)]: 3, [id(2)]: 4 });
+});
+
 Deno.test("an id is in the sheet before its row is saved: a fault in between doubles nothing", async () => {
   const w = world([HEAD, ["Edit", "demo"]]);
   const take = w.store.db.take;

@@ -227,9 +227,11 @@ export function TabCard({
                     {q.says}
                   </p>
                   <p>
-                    {q.choices.some((c) => c.gone)
-                      ? "Is it one of these, moved or corrected? They are not in the sheet any more. This is what the panel has:"
-                      : "The panel has one already that looks the same. Is it this one?"}
+                    {q.choices.length === 0
+                      ? "The panel may have this one already, but you may not see that record. The Founder or the Business Head can say what it is."
+                      : q.choices.some((c) => c.gone)
+                        ? "Is it one of these, moved or corrected? They are not in the sheet any more. This is what the panel has:"
+                        : "The panel has one already that looks the same. Is it this one?"}
                   </p>
                   <ul className="flex max-h-80 flex-col gap-2 overflow-y-auto">
                     {q.choices.map((c) => (
@@ -254,28 +256,34 @@ export function TabCard({
                         </Button>
                         <span className="min-w-0 break-words">
                           {c.text}
-                          {c.row === null ? "" : ` (was row ${c.row})`}
+                          {c.row === null
+                            ? ""
+                            : c.gone
+                              ? ` (was row ${c.row})`
+                              : ` (row ${c.row} has it now)`}
                         </span>
                       </li>
                     ))}
                   </ul>
-                  <div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={busy}
-                      aria-label={`Row ${q.row_no ?? "?"} is none of them`}
-                      onClick={() =>
-                        run(
-                          () => answerRow(q.id, q.question, null),
-                          "Good: it is saved as a new one.",
-                        )
-                      }
-                    >
-                      None of them, it is new
-                    </Button>
-                  </div>
+                  {q.choices.length === 0 ? null : (
+                    <div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        aria-label={`Row ${q.row_no ?? "?"} is none of them`}
+                        onClick={() =>
+                          run(
+                            () => answerRow(q.id, q.question, null),
+                            "Good: it is saved as a new one.",
+                          )
+                        }
+                      >
+                        None of them, it is new
+                      </Button>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>

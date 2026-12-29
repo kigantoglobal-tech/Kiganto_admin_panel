@@ -19,6 +19,9 @@ Some sheets of the team are connected to Kiganto OS. What you write in them is i
 | **Not saved: the cells of this row are those of row 3, but its hidden number did not move with them …** | cells were sorted, pasted or moved without the hidden last column | press Undo in Google Sheets. Do not type on in that row: it is not taken. To sort, click one cell, then **Data**, **Sort sheet** |
 | **Not saved: row 2 is no longer in the sheet. Is this the same one, corrected? …** | the row was moved and changed, and the panel does not guess | whoever the sheet acts for answers in the panel, under Admin, Google Sheets: this one, or none of them |
 | **Not saved: the panel has one already that looks the same …** | it may be the same payment or invoice | the same: answer in the panel |
+| **Not saved: the panel may have this one already, but the person this sheet acts for may not see it now …** | the record was moved to another team | if it is another one, the Founder or the Business Head says so in the panel. If it is the same one, take the line out here |
+| **Not saved: another connected sheet has one that says nearly the same …** | the sheet may be a copy of another one, and money would count twice | answer in the panel. If it is a copy, connect only one of the two |
+| **Not saved: it was said to be a record that row 3 has by now …** | two lines were said to be the same payment | keep one of the two lines, or answer in the panel that it is another one |
 | **Kept what the panel has for …** | you and somebody in the panel changed the same cell at the same time; theirs stayed | look at it, and type yours again if it is right |
 
 ## How to write things

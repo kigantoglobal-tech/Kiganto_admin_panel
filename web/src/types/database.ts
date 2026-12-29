@@ -8888,6 +8888,7 @@ export type Database = {
         Row: {
           answer: string | null
           cells: Json | null
+          choices: Json | null
           created_at: string
           created_by: string | null
           from_start: boolean
@@ -8916,6 +8917,7 @@ export type Database = {
         Insert: {
           answer?: string | null
           cells?: Json | null
+          choices?: Json | null
           created_at?: string
           created_by?: string | null
           from_start?: boolean
@@ -8943,6 +8945,7 @@ export type Database = {
         Update: {
           answer?: string | null
           cells?: Json | null
+          choices?: Json | null
           created_at?: string
           created_by?: string | null
           from_start?: boolean
@@ -14311,6 +14314,14 @@ export type Database = {
         Returns: Json
       }
       sheet_connect: { Args: { p_link: string }; Returns: string }
+      sheet_counts: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          gone: number
+          open: number
+          tab_id: string
+        }[]
+      }
       sheet_disconnect: { Args: { p_file: string }; Returns: undefined }
       sheet_file_done: {
         Args: {
@@ -14322,6 +14333,10 @@ export type Database = {
         Returns: boolean
       }
       sheet_hold: { Args: { p_run: string }; Returns: boolean }
+      sheet_is_copy: {
+        Args: { p_ids: string[]; p_tab: string }
+        Returns: boolean
+      }
       sheet_kinds: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -14365,8 +14380,19 @@ export type Database = {
         Args: { p_file: string; p_kinds: string[] }
         Returns: undefined
       }
+      sheet_questions: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          choices: Json
+          id: string
+          question: string
+          row_no: number
+          says: string
+          tab_id: string
+        }[]
+      }
       sheet_row_answer: {
-        Args: { p_answer: string; p_row: string }
+        Args: { p_question: string; p_record?: string; p_row: string }
         Returns: undefined
       }
       sheet_rows_here: {

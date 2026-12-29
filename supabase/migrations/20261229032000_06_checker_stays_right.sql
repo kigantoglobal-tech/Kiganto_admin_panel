@@ -26,20 +26,39 @@ end $$;
 -- What public.can_write_task and work_tasks_flow ask of the reviewer a task names, about somebody who is not signed in: they
 -- work here, have a role that decides tasks or check this person's work (task_check_rule), neither have the task nor worked on
 -- it, and open its project. The Founder and the Business Head always.
-create function private.may_check_task(p_person uuid, p_task uuid) returns boolean
+-- In two halves: what they are for the person who has the task, and what they had to do with this one.
+create function private.may_check_person(p_person uuid, p_assignee uuid) returns boolean
   language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce((
     select auth_hooks.person_has_access(r.id)
        and (r.role in ('founder', 'business_head')
-            or (r.id is distinct from t.assignee_id
+            or (r.id is distinct from p_assignee
                 and (r.role in ('digital_marketing_head', 'operations_head', 'account_manager', 'team_lead', 'employee')
-                     or private.checks_tasks_of(r.id, t.assignee_id))
-                and not private.worked_on_task(t.id, r.id)
-                -- Without a sign-in nothing can be said about what they open.
-                and (t.project_id is null or r.auth_user_id is null
-                     or r.id = any (coalesce(private.readers_of('project', t.project_id, null), '{}')))))
+                     or private.checks_tasks_of(r.id, p_assignee))))
+    from public.people r where r.id = p_person), false);
+$$;
+comment on function private.may_check_person(uuid, uuid) is
+  'P5 who checks: this person may decide on tasks of that one that name them, whatever the task (private.may_check_task has the rest).';
+create function private.may_check_work(p_person uuid, p_task uuid) returns boolean
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce((
+    select r.role in ('founder', 'business_head')
+        -- The costly question only about somebody who had the task once, or put in its evidence.
+        or (not ((exists (select 1 from public.task_events e where e.task_id = t.id and e.kind = 'assignee' and r.id::text in (e.from_value, e.to_value))
+                  or r.id = t.assignee_id
+                  or exists (select 1 from public.audit_log l where l.table_name = 'tasks' and l.record_id = t.id and l.actor_id = r.id))
+                 and private.worked_on_task(t.id, r.id))
+            -- Without a sign-in nothing can be said about what they open.
+            and (t.project_id is null or r.auth_user_id is null
+                 or r.id = any (coalesce(private.readers_of('project', t.project_id, null), '{}'))))
     from public.tasks t join public.people r on r.id = p_person
     where t.id = p_task), false);
+$$;
+comment on function private.may_check_work(uuid, uuid) is
+  'P5 who checks: this person did not work on this task and opens its project; the Founder and the Business Head always.';
+create function private.may_check_task(p_person uuid, p_task uuid) returns boolean
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce((select private.may_check_person(p_person, t.assignee_id) and private.may_check_work(p_person, t.id) from public.tasks t where t.id = p_task), false);
 $$;
 comment on function private.may_check_task(uuid, uuid) is
   'P5 who checks: this person may decide on this task when it names them as reviewer (can_write_task and work_tasks_flow, for somebody who is not signed in). A cover that passes is not asked: private.checker_decides.';
@@ -56,50 +75,63 @@ create function private.checker_decides(p_person uuid, p_task uuid) returns bool
 $$;
 comment on function private.checker_decides(uuid, uuid) is 'P5 who checks: private.may_check_task, and today they do not cover for the person who has the task.';
 
--- private.task_checker with all it could name, in its order; the first one is the answer, as before.
-create function private.task_checkers(p_person uuid, p_department uuid, p_brand uuid) returns table (person_id uuid, place int)
-  language sql stable security definer rows 5 set search_path = public, pg_temp as $$
-  with recursive up (id, depth) as (
-    select p.manager_id, 1 from public.people p where p.id = p_person
-    union all
-    select p.manager_id, u.depth + 1 from up u join public.people p on p.id = u.id where u.depth < 6
-  )
-  select c.id, (row_number() over (
-           order by case when c.role in ('business_head', 'founder') then 4 when private.checks_tasks_of(c.id, p_person) then 3 when u.id is null then 2 else 1 end,
-                    u.depth nulls last, c.role = 'founder',
-                    -- Two of a role: who leads a department, as setup.holder has it.
-                    exists (select 1 from public.departments d where d.lead_person_id = c.id) desc, c.created_at, c.id))::int
-  from public.people c
-  left join (select u.id, min(u.depth) as depth from up u group by 1) u on u.id = c.id
-  where (u.id is not null or c.role in ('business_head', 'founder') or c.role in (select r.role from private.task_check_rule() r)
-         or c.id = (select d.lead_person_id from public.departments d where d.id = p_department))
-    and not exists (select 1 from public.people p where p.id = p_person and (p.role = 'founder' or p.role = 'business_head' and c.role = 'business_head'))
-    and private.can_be_task_reviewer(c.id, p_person, p_department, p_brand);
-$$;
-comment on function private.task_checkers(uuid, uuid, uuid) is
-  'P5 who checks: everybody who could check a task of this person, in the order of private.task_checker, which takes the first.';
-create or replace function private.task_checker(p_person uuid, p_department uuid, p_brand uuid) returns uuid
-  language sql stable security definer set search_path = public, pg_temp as $$
-  select x.person_id from private.task_checkers(p_person, p_department, p_brand) x order by x.place limit 1;
-$$;
--- For one task: the first of them who did not work on it and opens its project.
+-- For one task: the first who may check this person, did not work on the task and opens its project.
 create function private.checker_of_task(p_task uuid) returns uuid
-  language sql stable security definer set search_path = public, pg_temp as $$
-  select x.person_id
-  from public.tasks t cross join lateral private.task_checkers(t.assignee_id, t.department_id, t.brand_id) x
-  where t.id = p_task and private.may_check_task(x.person_id, t.id)
-  order by x.place limit 1;
-$$;
+  language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  t public.tasks;
+  c uuid;
+begin
+  select * into t from public.tasks x where x.id = p_task;
+  for c in select x from private.checker_candidates(t.assignee_id, t.department_id) x loop
+    if private.can_be_task_reviewer(c, t.assignee_id, t.department_id, t.brand_id) and private.may_check_task(c, t.id) then
+      return c;
+    end if;
+  end loop;
+  return null;
+end $$;
 comment on function private.checker_of_task(uuid) is
-  'P5 who checks: who should check this task now: the first of private.task_checkers who may (may_check_task); null for a task of the Founder.';
+  'P5 who checks: who should check this task now: as private.task_checker, and somebody who may (may_check_task); null for a task of the Founder.';
+
+-- private.may_check_task and checker_decides about the checkers the tasks name, for many tasks at once: what depends on the two
+-- people is asked once for each pair, and only the rest for each task.
+--   p_people    tasks they have or check; null: all
+--   p_waiting   only what waits for a decision, and as of today: a checker who covers for the person who has the task counts too
+create function private.tasks_without_checker(p_people uuid[], p_waiting boolean) returns setof uuid
+  language plpgsql stable security definer rows 20 set search_path = public, pg_temp as $$
+begin
+  return query
+  with named as materialized (
+    select t.id, t.reviewer_id, t.assignee_id from public.tasks t
+    where t.reviewer_id is not null
+      and case when p_waiting then t.status in ('submitted', 'under_review') else t.status not in ('approved', 'closed', 'cancelled') end
+      and (p_people is null or t.assignee_id = any (p_people) or t.reviewer_id = any (p_people))
+  ), pairs as materialized (
+    select n.reviewer_id, n.assignee_id from named n group by 1, 2
+  ), judged as materialized (
+    select p.reviewer_id, p.assignee_id,
+           private.may_check_person(p.reviewer_id, p.assignee_id)
+           and not (p_waiting and exists (
+             select 1 from public.delegations dl join public.people r on r.id = p.reviewer_id and r.role not in ('founder', 'business_head')
+             where dl.from_person_id = p.assignee_id and dl.to_person_id = p.reviewer_id
+               and private.today() between dl.starts_on and dl.ends_on and 'approvals' = any (coalesce(dl.covers, '{}'::text[])))) as may
+    from pairs p
+  )
+  select n.id from named n join judged j on j.reviewer_id = n.reviewer_id and j.assignee_id = n.assignee_id
+  where case when j.may then not private.may_check_work(n.reviewer_id, n.id) else true end;
+end $$;
+comment on function private.tasks_without_checker(uuid[], boolean) is
+  'P5 who checks: open tasks that name a checker who may not decide: not private.may_check_task; with p_waiting only those that wait, and not private.checker_decides.';
 
 -- =====================================================================================================
 -- B. The right checker, in the same step
 -- =====================================================================================================
 -- Open tasks that name a checker who may no longer decide, whoever wrote the name; one who still may stays. The history has the
 -- change (work_tasks_log), and the new checker is told of what waits already with the message for work that is handed in.
--- p_people: tasks they have or check; null: all.
-create function private.renew_checkers(p_people uuid[] default null, p_tell boolean default true) returns int
+-- The new one is asked once for each person who has such tasks (and department and client), not for each task.
+--   p_people  tasks they have or check; null: all
+--   p_most    at most so many tasks, what waits first; null: all
+create function private.renew_checkers(p_people uuid[] default null, p_tell boolean default true, p_most int default null) returns int
   language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
   me uuid := public.current_person_id();
@@ -109,13 +141,18 @@ begin
   -- Read by work_tasks_flow (the caller may not be somebody who changes this task) and work_tasks_tell (told below).
   perform set_config('kiganto.new_checker', 'on', true);
   with late as materialized (
-    select t.id, private.checker_of_task(t.id) as checker from public.tasks t
-    where t.reviewer_id is not null and t.status not in ('approved', 'closed', 'cancelled')
-      and (p_people is null or t.assignee_id = any (p_people) or t.reviewer_id = any (p_people))
-      and not private.may_check_task(t.reviewer_id, t.id)
+    select t.id, t.assignee_id, t.department_id, t.brand_id
+    from private.tasks_without_checker(p_people, false) x join public.tasks t on t.id = x
+    order by t.status in ('submitted', 'under_review') desc, t.due_at, t.id limit p_most
+  ), firsts as materialized (
+    select g.*, private.task_checker(g.assignee_id, g.department_id, g.brand_id) as checker
+    from (select distinct l.assignee_id, l.department_id, l.brand_id from late l) g
+  ), news as materialized (
+    select l.id, case when f.checker is null or private.may_check_work(f.checker, l.id) then f.checker else private.checker_of_task(l.id) end as checker
+    from late l join firsts f on f.assignee_id = l.assignee_id and f.department_id = l.department_id and f.brand_id is not distinct from l.brand_id
   ), done as (
-    update public.tasks t set reviewer_id = late.checker from late
-    where t.id = late.id and t.reviewer_id is distinct from late.checker
+    update public.tasks t set reviewer_id = n.checker from news n
+    where t.id = n.id and t.reviewer_id is distinct from n.checker
     returning t.id, t.reviewer_id, t.status, t.due_at)
   select coalesce(jsonb_agg(to_jsonb(d)), '[]') into v_done from done d;
   perform set_config('kiganto.new_checker', '', true);
@@ -135,7 +172,7 @@ begin
   end if;
   return jsonb_array_length(v_done);
 end $$;
-comment on function private.renew_checkers(uuid[], boolean) is
+comment on function private.renew_checkers(uuid[], boolean, int) is
   'P5 who checks: gives every open task whose named checker may not decide any more (may_check_task) the right one (checker_of_task), and tells them of what waits. After a change of people, and every night with tasks.create_recurring.';
 
 select pg_temp.patch_checker_right('private.work_tasks_flow()',
@@ -157,8 +194,9 @@ begin
 select pg_temp.patch_checker_right('private.work_tasks_tell()',
   '  if private.quiet_change() then', '  if private.quiet_change() or coalesce(current_setting(''kiganto.new_checker'', true), '''') = ''on'' then');
 
--- A change of people is never stopped by it: what goes wrong is a warning, the lists below show the task all the same, and the
--- night tries again.
+-- A change of people is never stopped by it. What goes wrong is a warning. A request that takes too long cannot be caught, so at
+-- most 200 tasks are done here, those that wait first: the night does the rest, and until then the lists below show them to
+-- whoever may decide, the Business Head among them.
 create function private.after_people_checkers() returns trigger
   language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
@@ -168,7 +206,7 @@ begin
   where (n.role, n.department_id, n.manager_id, n.employment_status, n.exit_on) is distinct from (o.role, o.department_id, o.manager_id, o.employment_status, o.exit_on);
   if v_ids is not null then
     begin
-      perform private.renew_checkers(v_ids);
+      perform private.renew_checkers(v_ids, p_most => 200);
     exception when others then
       raise warning 'after_people_checkers: the checkers stay as they were (%)', sqlstate;
     end;
@@ -198,20 +236,20 @@ select pg_temp.patch_checker_right('tasks.create_recurring(date)',
 -- =====================================================================================================
 -- Waiting for my decision and the figure on the home both come from here.
 select pg_temp.patch_checker_right('private.home_task_reviews()',
-  '(x.reviewer_id is null or x.reviewer_id = any (v_for))', '(x.reviewer_id is null or x.reviewer_id = any (v_for) or not private.checker_decides(x.reviewer_id, x.id))');
+  '(x.reviewer_id is null or x.reviewer_id = any (v_for))', '(x.reviewer_id is null or x.reviewer_id = any (v_for) or x.id in (select private.tasks_without_checker(null, true)))');
 select pg_temp.patch_checker_right('alerts.rule_task_review_waiting(timestamptz)',
   'coalesce(t.reviewer_id, alerts.lead_of(t.department_id, t.assignee_id))',
   'case when t.reviewer_id is null then alerts.lead_of(t.department_id, t.assignee_id)
-                                   when private.checker_decides(t.reviewer_id, t.id) then t.reviewer_id
-                                   else private.checker_of_task(t.id) end');
+                                   when t.id in (select private.tasks_without_checker(null, true)) then private.checker_of_task(t.id)
+                                   else t.reviewer_id end');
 -- p_not is the one who hands in: then the message goes to who decides. Without it, work_tasks_tell compares before and after.
 select pg_temp.patch_checker_right('private.reviews_go_to(uuid[], uuid, uuid, uuid, uuid, uuid)',
   'if p_reviewer is distinct from p_not and private.can_be_told(p_reviewer) then',
   'if p_reviewer is distinct from p_not and private.can_be_told(p_reviewer)
      and (p_not is null or private.checker_decides(p_reviewer, p_tasks[1])) then');
 
-revoke all on function private.may_check_task(uuid, uuid), private.checker_decides(uuid, uuid), private.task_checkers(uuid, uuid, uuid),
-  private.checker_of_task(uuid), private.renew_checkers(uuid[], boolean), private.after_people_checkers()
+revoke all on function private.may_check_task(uuid, uuid), private.may_check_person(uuid, uuid), private.may_check_work(uuid, uuid),
+  private.checker_decides(uuid, uuid), private.tasks_without_checker(uuid[], boolean), private.checker_of_task(uuid), private.renew_checkers(uuid[], boolean, int), private.after_people_checkers()
   from public, anon, authenticated, service_role;
 
 -- =====================================================================================================
@@ -232,12 +270,12 @@ alter policy task_events_insert on public.task_events with check (
 -- =====================================================================================================
 -- Until now every request that ended this way counted nowhere, and so did a decline whose reason began with the same words: so
 -- Studio could take its own late answers out of BH-03, DMH-03 and OPS-02. Now a mark says it, which only end_ad_request writes, and
--- only for the side that asked (who asked, their cover, the lead of the asking department) or a head. Closed by Studio it is a
--- decline; when Studio had accepted it, it counts by the day it was accepted.
+-- only for the side that asked (who asked, their cover, the lead or a head of the asking department) or the Founder or the
+-- Business Head. Closed by Studio, or by a head of Studio alone, it is a decline; when Studio had accepted it, it counts by the day it was accepted.
 alter table public.handoffs
   add column not_needed boolean not null default false,
   add constraint handoffs_not_needed_ended check (not not_needed or (status = 'declined' and ad_creative_id is not null));
-comment on column public.handoffs.not_needed is 'Declined because nobody needs it any more, said by the side that asked or by a head; not counted as accepted or not (BH-03, DMH-03, OPS-02) [filled by: sys]';
+comment on column public.handoffs.not_needed is 'Declined because nobody needs it any more, said by the side that asked; not counted as accepted or not (BH-03, DMH-03, OPS-02) [filled by: sys]';
 select pg_temp.patch_checker_right('private.guard_handoffs()',
   '  if new.task_id is distinct from old.task_id then', '  if new.not_needed is distinct from old.not_needed then
     raise exception using errcode = ''42501'', message = ''handoffs: that nobody needs it any more is said with "No longer needed" (docs/02 F9)'';
@@ -246,7 +284,6 @@ select pg_temp.patch_checker_right('private.guard_handoffs()',
 select pg_temp.patch_checker_right('public.end_ad_request(uuid, text)',
   'decline_reason = ''No longer needed: '' || v_reason where', 'decline_reason = ''No longer needed: '' || v_reason,
     not_needed = public.handoff_side(h.from_department_id, h.to_department_id, h.requested_by) in (''requesting'', ''both'')
-                 or public.my_role() in (''founder'', ''business_head'', ''digital_marketing_head'', ''operations_head'')
   where');
 select pg_temp.patch_checker_right('kpi.handoff_facts(date,date,text)',
   'kpi.kept(d.was, d.now, ''{accepted,done}'', ''accepted_at'', d.over_at)',

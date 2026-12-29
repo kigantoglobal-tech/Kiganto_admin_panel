@@ -4114,6 +4114,7 @@ export type Database = {
           due_on: string
           from_department_id: string
           id: string
+          not_needed: boolean
           notes_complete: boolean | null
           requested_by: string | null
           status: Database["public"]["Enums"]["handoff_status"] | null
@@ -4135,6 +4136,7 @@ export type Database = {
           due_on: string
           from_department_id: string
           id?: string
+          not_needed?: boolean
           notes_complete?: boolean | null
           requested_by?: string | null
           status?: Database["public"]["Enums"]["handoff_status"] | null
@@ -4155,6 +4157,7 @@ export type Database = {
           due_on?: string
           from_department_id?: string
           id?: string
+          not_needed?: boolean
           notes_complete?: boolean | null
           requested_by?: string | null
           status?: Database["public"]["Enums"]["handoff_status"] | null

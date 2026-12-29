@@ -8895,6 +8895,7 @@ export type Database = {
           held: boolean
           id: string
           message: string | null
+          not_same: string[] | null
           owed: Json | null
           panel: Json | null
           panel_at: string | null
@@ -8922,6 +8923,7 @@ export type Database = {
           held?: boolean
           id?: string
           message?: string | null
+          not_same?: string[] | null
           owed?: Json | null
           panel?: Json | null
           panel_at?: string | null
@@ -8948,6 +8950,7 @@ export type Database = {
           held?: boolean
           id?: string
           message?: string | null
+          not_same?: string[] | null
           owed?: Json | null
           panel?: Json | null
           panel_at?: string | null
@@ -14367,7 +14370,12 @@ export type Database = {
         Returns: undefined
       }
       sheet_rows_here: {
-        Args: { p_rows: Json; p_tab: string }
+        Args: {
+          p_changed?: Json
+          p_header?: string[]
+          p_rows: Json
+          p_tab: string
+        }
         Returns: undefined
       }
       sheet_rows_match: {

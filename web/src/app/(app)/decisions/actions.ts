@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { openMade } from "@/lib/open-made";
 import type { RegisterFormState } from "@/app/(app)/blockers/actions";
 import { requireMe } from "@/lib/auth/require-me";
 import { onceId } from "@/lib/once";
@@ -54,7 +54,7 @@ export async function raiseDecision(
   if (error || !data)
     return { error: registerErrorMessage(error, "decision"), values };
   revalidatePath("/decisions");
-  redirect(`/decisions/${data.id}`);
+  return openMade(`/decisions/${data.id}`);
 }
 
 /**

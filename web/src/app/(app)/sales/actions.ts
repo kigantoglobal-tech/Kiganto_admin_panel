@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { openMade } from "@/lib/open-made";
 import type { z } from "zod";
 import { requireMe } from "@/lib/auth/require-me";
 import { onceId } from "@/lib/once";
@@ -185,7 +185,7 @@ export async function createDeal(values: Values): Promise<Saved> {
     .single();
   if (error || !data) return refused(error ?? {});
   revalidatePath("/sales");
-  redirect(`/sales/${encodeURIComponent(data.code)}`);
+  return openMade(`/sales/${encodeURIComponent(data.code)}`);
 }
 
 export async function saveDeal(

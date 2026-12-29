@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { openMade } from "@/lib/open-made";
 import type { z } from "zod";
 import {
   type Conflict,
@@ -116,7 +116,7 @@ export async function raiseRequisition(
     .single();
   if (error || !data) return refused(error, values);
   refresh();
-  redirect(`/hiring/${data.id}`);
+  return openMade(`/hiring/${data.id}`);
 }
 
 /**

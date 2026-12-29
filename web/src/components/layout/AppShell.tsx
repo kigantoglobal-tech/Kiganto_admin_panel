@@ -19,6 +19,7 @@ import type { ShellPerson } from "./shell-types";
 import { Shortcuts } from "./Shortcuts";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
+import { WayBack } from "./WayBack";
 
 /** True for ⌘K on a Mac and Ctrl+K elsewhere. */
 export function isPaletteShortcut(event: KeyboardEvent): boolean {
@@ -98,18 +99,30 @@ export function AppShell({
             className={
               fullBleed
                 ? "flex min-h-0 w-full flex-1 flex-col pb-16 outline-none md:pb-0"
-                : "relative mx-auto w-full max-w-[1320px] flex-1 px-[clamp(16px,3vw,40px)] pt-7 pb-24 outline-none md:pb-20"
+                : "relative mx-auto w-full max-w-[1320px] flex-1 px-[clamp(16px,3vw,40px)] pt-2 pb-24 outline-none md:pb-20"
             }
           >
-            {viewer ? (
-              <LiveUpdates role={viewer.role} personId={viewer.personId} />
-            ) : null}
-            <Crumbs entries={entries} />
+            {/* A row of its own, also while it is empty: the line can touch
+                nothing, and the page does not move when it comes. */}
+            <div
+              data-page-top=""
+              className={
+                fullBleed
+                  ? "contents"
+                  : "mb-1 flex min-h-4 flex-wrap items-center justify-between gap-x-4 gap-y-1 has-[nav]:mb-3 has-[nav]:min-h-5 has-[nav]:pt-1"
+              }
+            >
+              <Crumbs entries={entries} />
+              {viewer ? (
+                <LiveUpdates role={viewer.role} personId={viewer.personId} />
+              ) : null}
+            </div>
             {children}
           </main>
         </div>
       </div>
       <MobileNav entries={entries} person={person} />
+      <WayBack />
       <CommandPalette
         open={paletteOpen}
         onOpenChange={setPaletteOpen}

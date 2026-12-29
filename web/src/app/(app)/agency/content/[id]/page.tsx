@@ -1,3 +1,4 @@
+import { BackLink as BackToList } from "@/components/layout/BackLink";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { UUID } from "@/app/(app)/decisions/_lib/registers";
@@ -75,9 +76,12 @@ function NotFound() {
       <NoAccess
         title="This post is not available"
         actions={
-          <Link href={BASE} className={buttonVariants({ variant: "outline" })}>
+          <BackToList
+            href={BASE}
+            className={buttonVariants({ variant: "outline" })}
+          >
             Back to the calendar
-          </Link>
+          </BackToList>
         }
       >
         It does not exist, or it is for a brand that is not shared with you. Ask

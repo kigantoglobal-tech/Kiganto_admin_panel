@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { openMade } from "@/lib/open-made";
 import { z } from "zod";
 import {
   errorWords,
@@ -189,7 +189,7 @@ export async function addAccount(
   if (error) return { error: errorWords(error, ADS_WORDS), values };
   if (!data?.[0]) return refused(values);
   done();
-  redirect(`/agency/ads/${data[0].id}`);
+  return openMade(`/agency/ads/${data[0].id}`);
 }
 
 /**

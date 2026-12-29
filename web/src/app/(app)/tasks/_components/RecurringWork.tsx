@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/layout/BackLink";
 import { Repeat } from "lucide-react";
 import Link from "next/link";
 import { EmptyState } from "@/components/data/EmptyState";
@@ -299,9 +300,9 @@ async function OneTemplate({
     <Page>
       <PageHead
         above={
-          <Link href={HERE} className={LINK}>
+          <BackLink href={HERE} className={LINK}>
             Back to recurring work
-          </Link>
+          </BackLink>
         }
         title={title}
         lede="Work that comes back every week or month. Its tasks are created 7 days ahead."

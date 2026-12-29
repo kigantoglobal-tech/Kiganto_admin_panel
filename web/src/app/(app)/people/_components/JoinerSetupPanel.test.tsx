@@ -901,7 +901,7 @@ describe("JoinerSetupPanel", () => {
     });
     expect(saveJoinerDraft).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(saveJoinerDraft.mock.calls[0])).toContain("Pune");
-    expect(push).toHaveBeenCalledWith("/people", { scroll: false });
+    expect(replace).toHaveBeenCalledWith("/people", { scroll: false });
   });
 
   it("warns before typed private details are lost on close (QA D-2)", async () => {
@@ -924,7 +924,7 @@ describe("JoinerSetupPanel", () => {
       fireEvent.click(screen.getByRole("button", { name: "Close the panel" }));
     });
     expect(confirm).toHaveBeenCalledTimes(1);
-    expect(push).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
   });
 
   it("takes step 5 from the role profile and keeps the lead request on their own department (QA L-1, L-2)", async () => {

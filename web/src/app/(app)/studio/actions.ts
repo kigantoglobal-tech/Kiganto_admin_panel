@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { openMade } from "@/lib/open-made";
 import type { z } from "zod";
 import type { RegisterFormState } from "@/app/(app)/blockers/actions";
 import { moveHandoff } from "@/app/(app)/handoffs/actions";
@@ -94,7 +94,7 @@ export async function createItem(
   if (error || !data)
     return { error: studioErrorMessage(error, "item"), values: form.values };
   revalidatePath("/studio");
-  redirect(`/studio/${data.id}`);
+  return openMade(`/studio/${data.id}`);
 }
 
 /** The Team Lead's columns: type, category, owner, SOW line, shoot and due date. */

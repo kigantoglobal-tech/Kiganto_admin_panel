@@ -9,6 +9,7 @@ import {
   useTransition,
 } from "react";
 import { listenToPerson } from "@/components/notifications/realtime";
+import { copyReadAt, noteRead } from "@/components/layout/WayBack";
 import { checkSession, useConnection } from "@/lib/connection";
 import type { AppRole } from "@/lib/enums";
 import { formatTime } from "@/lib/format";
@@ -31,8 +32,11 @@ export function LiveUpdates({
   role: AppRole;
   personId: string;
 }) {
-  const page = livePageOf(usePathname(), role);
-  return page ? <Live key={page} page={page} personId={personId} /> : null;
+  const path = usePathname();
+  const page = livePageOf(path, role);
+  // The Inbox reads itself.
+  if (path === "/inbox") return null;
+  return <Live key={page ?? ""} page={page} personId={personId} />;
 }
 
 function pageElement(): HTMLElement | null {
@@ -40,8 +44,10 @@ function pageElement(): HTMLElement | null {
 }
 
 const notYet = () => NOT_YET;
+const toNothing = () => () => {};
 
-function Live({ page, personId }: { page: LivePage; personId: string }) {
+/** Without a `page` (People, Hiring, Admin) it is silent, and reads only what Back or Forward brought. */
+function Live({ page, personId }: { page: LivePage | null; personId: string }) {
   const router = useRouter();
   const [reading, startReading] = useTransition();
   const [hands] = useState(() =>
@@ -49,7 +55,7 @@ function Live({ page, personId }: { page: LivePage; personId: string }) {
   );
   const [engine] = useState(() =>
     createLiveEngine({
-      listen: (on) => listenToPage(page, on),
+      listen: page ? (on) => listenToPage(page, on) : toNothing,
       refresh: () => startReading(() => router.refresh()),
       canRead: async () => (await checkSession()) === "signed-in",
       busy: () => hands?.busy() ?? false,
@@ -58,11 +64,18 @@ function Live({ page, personId }: { page: LivePage; personId: string }) {
   );
   const view = useSyncExternalStore(engine.subscribe, engine.view, notYet);
 
+  /** A page was opened. Back and Forward show the copy of before: the line says how old it is, and it is read again. */
+  const [opened] = useState(() => () => {
+    const copy = copyReadAt();
+    engine.read(copy ?? undefined);
+    if (copy !== null) engine.hint();
+    else noteRead();
+  });
+
   useEffect(() => {
     const unwatch = hands?.start();
     engine.start();
-    // The first page of this kind was read just now.
-    engine.read();
+    opened();
     // What concerns one person alone (a decision, a request) comes on their own channel.
     const alone =
       page === "overview" || page === "home"
@@ -70,14 +83,14 @@ function Live({ page, personId }: { page: LivePage; personId: string }) {
             if (what === "notifications") engine.hint();
           })
         : null;
-    document.addEventListener("visibilitychange", engine.seen);
+    if (page) document.addEventListener("visibilitychange", engine.seen);
     return () => {
       document.removeEventListener("visibilitychange", engine.seen);
       alone?.();
       engine.stop();
       unwatch?.();
     };
-  }, [engine, hands, page, personId]);
+  }, [engine, hands, opened, page, personId]);
 
   // Another address of the same kind was opened: it is new, and nothing on it was touched.
   const address = `${usePathname()}?${useSearchParams()}`;
@@ -86,8 +99,8 @@ function Live({ page, personId }: { page: LivePage; personId: string }) {
     if (last.current === address) return;
     last.current = address;
     hands?.forget();
-    engine.read();
-  }, [address, engine, hands]);
+    opened();
+  }, [address, hands, opened]);
 
   // The page was read again. Where the focus was on something that is gone, it goes to the page, not to nowhere.
   const wasReading = useRef(false);
@@ -95,6 +108,7 @@ function Live({ page, personId }: { page: LivePage; personId: string }) {
   useEffect(() => {
     if (reading) focus.current = document.activeElement;
     else if (wasReading.current) {
+      noteRead();
       engine.read();
       if (
         focus.current &&
@@ -107,6 +121,7 @@ function Live({ page, personId }: { page: LivePage; personId: string }) {
   }, [reading, engine]);
 
   const offline = useConnection() !== "ok";
+  if (!page) return null;
   return <LiveLine view={offline ? { ...view, state: "lost" } : view} />;
 }
 
@@ -133,8 +148,8 @@ const WORDS: Record<LiveView["state"], string> = {
 };
 
 /**
- * The line itself. It stands in the empty strip above the title, so it moves
- * nothing. Not a live region: read out at every change it would never stop,
+ * The line itself, at the right of the row above the page that AppShell keeps
+ * for it. Not a live region: read out at every change it would never stop,
  * and a lost connection is said by the ConnectionBanner.
  */
 export function LiveLine({ view }: { view: LiveView }) {
@@ -143,17 +158,27 @@ export function LiveLine({ view }: { view: LiveView }) {
     <p
       data-live={view.state}
       data-live-read={view.readAt}
-      className="text-muted-foreground absolute top-1.5 right-[clamp(16px,3vw,40px)] flex items-center gap-1.5 text-xs"
+      className="text-muted-foreground ml-auto flex max-w-full min-w-0 items-center gap-1.5 text-xs leading-4"
     >
       <span
         aria-hidden="true"
         className={cn(
-          "size-1.5 rounded-full",
+          "size-1.5 shrink-0 rounded-full",
           view.state === "live" ? "bg-status-ok" : "bg-muted-foreground",
         )}
       />
-      {WORDS[view.state]} {formatTime(new Date(view.readAt))}
-      {view.waiting ? " · changes show when you are done" : null}
+      {/* On a phone both do not fit in one line, and the page would move while somebody types. */}
+      <span>
+        <span className={view.waiting ? "max-sm:sr-only" : undefined}>
+          {WORDS[view.state]} {formatTime(new Date(view.readAt))}
+        </span>
+        {view.waiting ? (
+          <>
+            <span className="max-sm:sr-only"> · </span>
+            changes show when you are done
+          </>
+        ) : null}
+      </span>
     </p>
   );
 }

@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/layout/BackLink";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { dayText, istToday, UUID } from "@/app/(app)/decisions/_lib/registers";
@@ -57,12 +58,12 @@ function NotFound() {
       <NoAccess
         title="This studio item is not available"
         actions={
-          <Link
+          <BackLink
             href="/studio"
             className={buttonVariants({ variant: "outline" })}
           >
             Back to Studio
-          </Link>
+          </BackLink>
         }
       >
         It does not exist, or it is for a brand that is not shared with you. Ask

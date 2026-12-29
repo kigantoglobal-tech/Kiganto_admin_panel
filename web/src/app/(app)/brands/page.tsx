@@ -1,3 +1,4 @@
+import { CancelLink } from "@/components/layout/BackLink";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Cols } from "@/components/data/Cols";
@@ -124,12 +125,12 @@ export default async function BrandsPage({
         ) : (
           <FormCard title="Add a brand" headingLevel={2}>
             <NewBrandForm managers={managers} />
-            <Link
+            <CancelLink
               href="/brands"
               className="text-link w-fit text-sm underline underline-offset-4"
             >
               Close without adding
-            </Link>
+            </CancelLink>
           </FormCard>
         )
       ) : null}

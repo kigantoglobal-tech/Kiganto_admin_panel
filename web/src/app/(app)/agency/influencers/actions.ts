@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { openMade } from "@/lib/open-made";
 import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
 import type { Json, TablesUpdate } from "@/types/database";
@@ -102,7 +102,7 @@ export async function createCreator(
       values: sent.values,
     };
   revalidatePath(BASE, "layout");
-  redirect(`${BASE}/creators/${data.id}`);
+  return openMade(`${BASE}/creators/${data.id}`);
 }
 
 export async function saveProfile(
@@ -261,7 +261,7 @@ export async function createCampaign(
       values: sent.values,
     };
   revalidatePath(BASE, "layout");
-  redirect(`${BASE}/campaigns/${data.id}`);
+  return openMade(`${BASE}/campaigns/${data.id}`);
 }
 
 export async function saveCampaign(

@@ -62,8 +62,8 @@ export interface LiveEngine {
   stop: () => void;
   /** Something that concerns this page changed (also from the person's own channel). */
   hint: () => void;
-  /** The page was read: by this engine, or because the person went somewhere. */
-  read: () => void;
+  /** The page was read: by this engine, or because the person went somewhere. `at` for a copy from before. */
+  read: (at?: number) => void;
   /** The tab was shown or hidden. */
   seen: () => void;
 }
@@ -208,7 +208,7 @@ export function createLiveEngine(parts: LiveParts): LiveEngine {
       stopListening = null;
     },
     hint: () => owe("yes"),
-    read: () => {
+    read: (at = Date.now()) => {
       if (!running) return;
       lastStart = Math.max(lastStart, Date.now() - LIVE_TIMES.gap / 2);
       if (!reading) {
@@ -217,7 +217,7 @@ export function createLiveEngine(parts: LiveParts): LiveEngine {
         next = null;
       }
       done();
-      set({ readAt: Date.now(), waiting: false });
+      set({ readAt: at, waiting: false });
     },
     seen: () => {
       if (!running) return;

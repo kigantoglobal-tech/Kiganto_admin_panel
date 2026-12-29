@@ -1,3 +1,4 @@
+import { CancelLink } from "@/components/layout/BackLink";
 import type { Metadata } from "next";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
@@ -5,7 +6,6 @@ import { Page, PageHead } from "@/components/data/Page";
 import { Card } from "@/components/data/Section";
 import { requireMe } from "@/lib/auth/require-me";
 import { NewCreatorForm } from "../../_components/forms";
-import { BackLink } from "../../_components/parts";
 import { loadPoolRights, loadSectors } from "../../_lib/data";
 
 export const metadata: Metadata = { title: "New creator · Kiganto OS" };
@@ -20,9 +20,12 @@ export default async function NewCreatorPage() {
     <Page>
       <PageHead
         above={
-          <BackLink href="/agency/influencers?tab=creators">
-            Back to creators
-          </BackLink>
+          <CancelLink
+            href="/agency/influencers?tab=creators"
+            className="text-link w-fit text-sm underline-offset-4 hover:underline"
+          >
+            Cancel
+          </CancelLink>
         }
         title="New creator"
         lede="What you know about the creator now. Outreach, campaigns and the review score follow on their own page."

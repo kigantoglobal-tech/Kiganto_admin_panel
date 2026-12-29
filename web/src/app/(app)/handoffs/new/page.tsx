@@ -1,5 +1,5 @@
+import { CancelLink } from "@/components/layout/BackLink";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { one, type SearchParams } from "@/app/(app)/decisions/_lib/registers";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
@@ -44,12 +44,12 @@ export default async function NewHandoffPage({
     <Page>
       <PageHead
         above={
-          <Link
+          <CancelLink
             href="/handoffs"
             className="text-link w-fit text-sm underline-offset-4 hover:underline"
           >
-            Back to handoffs
-          </Link>
+            Cancel
+          </CancelLink>
         }
         title="Request handoff"
         lede={LEDE}

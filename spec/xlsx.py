@@ -9,9 +9,12 @@ NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
 REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
 NEEDED, OPTIONAL, PANEL = "FFFFD966", "FFD9E2F3", "FFD9D9D9"
-# name: (font, fill, number format, wrap)
-STYLES = {"plain": (0, 0, 0, 0), "needed": (1, 2, 0, 0), "optional": (1, 3, 0, 0), "panel": (1, 4, 0, 0), "date": (0, 0, 164, 0),
-          "time": (0, 0, 165, 0), "text": (0, 0, 49, 0), "title": (2, 0, 0, 0), "wrap": (0, 0, 0, 1), "bold": (1, 0, 0, 1)}
+# name: (font, fill, number format, wrap, border)
+STYLES = {"plain": (0, 0, 0, 0, 0), "needed": (1, 2, 0, 0, 0), "optional": (1, 3, 0, 0, 0), "panel": (1, 4, 0, 0, 0), "date": (0, 0, 164, 0, 0),
+          "time": (0, 0, 165, 0, 0), "text": (0, 0, 49, 0, 0), "title": (2, 0, 0, 0, 0), "wrap": (0, 0, 0, 1, 0),
+          # The Guide: a head row, cells of a table, a line over a part of the page.
+          "section": (3, 0, 0, 0, 0), "head": (4, 5, 0, 1, 1), "number": (1, 0, 0, 1, 1), "cell": (0, 0, 0, 1, 1), "cellbold": (1, 0, 0, 1, 1), "celltext": (0, 0, 49, 1, 1), "group": (1, 6, 0, 1, 1),
+          "cellneeded": (1, 2, 0, 1, 1), "celloptional": (1, 3, 0, 1, 1), "cellpanel": (1, 4, 0, 1, 1)}
 STYLE_NO = {name: i for i, name in enumerate(STYLES)}
 
 
@@ -24,19 +27,21 @@ def letter(n):
 
 def styles():
     fill = lambda c: f'<fill><patternFill patternType="solid"><fgColor rgb="{c}"/><bgColor indexed="64"/></patternFill></fill>'
-    font = lambda size, bold: f'<font>{"<b/>" if bold else ""}<sz val="{size}"/><name val="Arial"/></font>'
-    xf = "".join(f'<xf numFmtId="{n}" fontId="{f}" fillId="{b}" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyAlignment="1">'
-                 f'<alignment vertical="top"{" wrapText=" + chr(34) + "1" + chr(34) if w else ""}/></xf>' for f, b, n, w in STYLES.values())
+    font = lambda size, bold, colour="FF000000": f'<font>{"<b/>" if bold else ""}<sz val="{size}"/><color rgb="{colour}"/><name val="Arial"/></font>'
+    line = "".join(f'<{x} style="thin"><color rgb="FFBFBFBF"/></{x}>' for x in ("left", "right", "top", "bottom"))
+    xf = "".join(f'<xf numFmtId="{n}" fontId="{f}" fillId="{b}" borderId="{e}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">'
+                 f'<alignment{" horizontal=" + chr(34) + "center" + chr(34) if name == "number" else ""} vertical="{"center" if name in ("head", "title", "section") else "top"}"{" wrapText=" + chr(34) + "1" + chr(34) if w else ""}/></xf>' for name, (f, b, n, w, e) in STYLES.items())
     return (f'{HEAD}<styleSheet {NS}><numFmts count="2"><numFmt numFmtId="164" formatCode="yyyy\\-mm\\-dd"/><numFmt numFmtId="165" formatCode="yyyy\\-mm\\-dd\\ hh:mm"/></numFmts>'
-            f'<fonts count="3">{font(10, 0)}{font(10, 1)}{font(16, 1)}</fonts>'
-            f'<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>{fill(NEEDED)}{fill(OPTIONAL)}{fill(PANEL)}</fills>'
-            f'<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+            f'<fonts count="5">{font(10, 0)}{font(10, 1)}{font(18, 1)}{font(13, 1)}{font(10, 1, "FFFFFFFF")}</fonts>'
+            f'<fills count="7"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>{fill(NEEDED)}{fill(OPTIONAL)}{fill(PANEL)}{fill("FF1F3864")}{fill("FFF2F2F2")}</fills>'
+            f'<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border>{line}<diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
             f'<cellXfs count="{len(STYLES)}">{xf}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>')
 
 
 def write(path, tabs):
     """tabs: [{name, rows: [[(value, style) or None]], widths: [n], formats: [style], notes: {column: text}, lists: {column: [value]}, freeze}]
-    Columns from 1; notes stand on row 1."""
+    Columns from 1; notes stand on row 1. A page to read has page: True (no grid lines, one page wide), merges: [(row, first, last)] and
+    heights: {row: points}, because no program works out the height of a merged cell."""
     strings, index = [], {}
     def shared(text):
         if text not in index:
@@ -51,16 +56,22 @@ def write(path, tabs):
                 if cell is None: continue
                 value, style = cell
                 at = f'<c r="{letter(c)}{r}" s="{STYLE_NO[style]}"'
+                if value == "": cells.append(f"{at}/>"); continue
                 cells.append(f"{at}><v>{value}</v></c>" if isinstance(value, (int, float)) else f'{at} t="s"><v>{shared(value)}</v></c>')
-            rows.append(f'<row r="{r}">{"".join(cells)}</row>')
+            high = tab.get("heights", {}).get(r)
+            rows.append(f'<row r="{r}"{f" ht={chr(34)}{high}{chr(34)} customHeight={chr(34)}1{chr(34)}" if high else ""}>{"".join(cells)}</row>')
         cols = "".join(f'<col min="{i}" max="{i}" width="{w}" customWidth="1" style="{STYLE_NO[f]}"/>' for i, (w, f) in enumerate(zip(tab["widths"], tab["formats"]), 1))
         lists = "".join(f'<dataValidation type="list" allowBlank="1" showErrorMessage="0" sqref="{letter(c)}2:{letter(c)}1000"><formula1>"{escape(",".join(v))}"</formula1></dataValidation>'
                         for c, v in sorted(tab.get("lists", {}).items()))
         pane = '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>' if tab.get("freeze") else ""
+        grid = ' showGridLines="0"' if tab.get("page") else ""
+        merges = "".join(f'<mergeCell ref="{letter(a)}{r}:{letter(b)}{r}"/>' for r, a, b in tab.get("merges", []))
         notes = sorted(tab.get("notes", {}).items())
         parts[f"xl/worksheets/sheet{n}.xml"] = (
-            f'{HEAD}<worksheet {NS} xmlns:r="{REL}"><sheetViews><sheetView workbookViewId="0">{pane}</sheetView></sheetViews><cols>{cols}</cols>'
-            f'<sheetData>{"".join(rows)}</sheetData>' + (f'<autoFilter ref="{tab["filter"]}"/>' if tab.get("filter") else "") + (f'<dataValidations count="{len(tab["lists"])}">{lists}</dataValidations>' if lists else "")
+            f'{HEAD}<worksheet {NS} xmlns:r="{REL}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView{grid} workbookViewId="0">{pane}</sheetView></sheetViews><cols>{cols}</cols>'
+            f'<sheetData>{"".join(rows)}</sheetData>' + (f'<autoFilter ref="{tab["filter"]}"/>' if tab.get("filter") else "")
+            + (f'<mergeCells count="{len(tab["merges"])}">{merges}</mergeCells>' if merges else "") + (f'<dataValidations count="{len(tab["lists"])}">{lists}</dataValidations>' if lists else "")
+            + '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>'
             + ('<legacyDrawing r:id="rId1"/>' if notes else "") + "</worksheet>")
         if notes:
             parts[f"xl/worksheets/_rels/sheet{n}.xml.rels"] = (

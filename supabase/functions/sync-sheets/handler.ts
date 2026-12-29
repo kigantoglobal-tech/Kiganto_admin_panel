@@ -14,6 +14,7 @@
 //      gives its id back (sheet_rows_match). Only a row nobody knows gets a new one. The id is written into the sheet BEFORE
 //      the row is saved: whatever breaks afterwards, the same row is never saved twice. Of two rows with one id the row that
 //      was there keeps it.
+//      Before that, sheet_rows_here looks once at all of the reading: rows that are gone, and rows with another one's cells.
 //   4. the rows that are new or changed go to the database (sheet_rows_take), which writes each as the person the tab acts
 //      for. Cells that belong to another row (sorted or pasted without the hidden id) are left alone there, with a word why.
 //   5. what the panel changed (sheet_outbox), and what became of each row, is written into the sheet, after one more look where
@@ -39,6 +40,8 @@ export const CHUNK = 200;
 export const PREVIEW_ROWS = 20;
 const PAUSE_MS = 4_000;
 const CLAIM = 1;
+/** Kinds that say who leads or manages: all their rows are named before the take-over. */
+const NAMED = new Set(["people", "departments", "business_units"]);
 
 export interface TabJob {
   id: string;
@@ -65,6 +68,8 @@ export interface RowIn {
   n: number;
   hash: string;
   v: Cell[];
+  /** Say its state again, also when nothing is new. */
+  tell?: boolean;
 }
 export interface RowOut {
   id: string;
@@ -91,7 +96,8 @@ export interface SheetsDb {
   /** False: another run has the file now. */
   hold(run: string): Promise<boolean>;
   match(tab: string, header: string[], rows: { n: number; v: Cell[] }[], present: string[]): Promise<Record<string, string>>;
-  here(tab: string, rows: Record<string, number>): Promise<void>;
+  /** Once for a whole reading, before anything is taken: every row, and those that changed with their cells. */
+  here(tab: string, rows: Record<string, number>, header: string[], changed: { id: string; n: number; v: Cell[] }[]): Promise<void>;
   take(tab: string, header: string[], rows: RowIn[], dry: boolean, run: string): Promise<{ stopped?: boolean; done: number; saved?: number; rows: RowOut[] }>;
   /** rows: all of them, for a kind whose rows are named one by one before the take-over. */
   checked(tab: string, preview: Record<string, unknown>, header: string[], rows: { n: number; v: Cell[] }[] | null): Promise<void>;
@@ -311,7 +317,7 @@ async function oneTab(
       checked: out.length,
       ok: out.filter((r) => r.status === "saved").length,
       problems: out.filter((r) => r.status !== "saved").map((r) => ({ row: r.n, status: r.status, text: r.text })),
-    }, header, tab.kind === "people" ? all : null);
+    }, header, NAMED.has(tab.kind) ? all : null);
     return true;
   }
 
@@ -344,27 +350,34 @@ async function oneTab(
     }
     const keyOf = new Map<number, string>([...owner].map(([key, n]) => [n, key]));
     const lost = rows.filter((row) => !keyOf.has(row.n));
-    if (lost.length > 0) {
-      const found = Object.keys(was).length > 0 ? await db.match(tab.id, header, lost, [...owner.keys()]) : {};
+    // A row whose cells were cut away keeps no id and no "Saved" behind. Its record is known; the cells find it again.
+    const emptied: number[] = [];
+    const empty = new Set(rows.map((row) => row.n - 1));
+    grid.forEach((row, at) => {
+      if (at > 0 && !empty.has(at) && (!blank(row[id]) || !blank(row[state]))) emptied.push(at);
+    });
+    if (lost.length > 0 || emptied.length > 0) {
+      const found = lost.length > 0 && Object.keys(was).length > 0 ? await db.match(tab.id, header, lost, [...owner.keys()]) : {};
       const fresh = new Map<number, string>();
       for (const row of lost) fresh.set(row.n - 1, found[String(row.n)] ?? deps.newId());
-      // A row whose cells went elsewhere keeps no id behind.
-      const given = new Set(Object.values(found));
-      grid.forEach((row, at) => {
-        if (at > 0 && !fresh.has(at) && !keyOf.has(at + 1) && given.has(text(row[id]).trim())) fresh.set(at, "");
-      });
+      for (const at of emptied) fresh.set(at, "");
       // Where they stood a moment ago: a row that moved meanwhile gets its id at the next look.
       const again = (await google.read(file.file_id, [tab.gid])).get(tab.gid) ?? [];
       for (const [at] of fresh) {
         if (JSON.stringify(ownCells(again[at] ?? [], state, id)) !== JSON.stringify(ownCells(grid[at], state, id)) || text(again[at]?.[id]) !== text(grid[at][id])) fresh.delete(at);
       }
-      await write(file, google, db, putColumn(tab.gid, id, fresh));
+      await write(file, google, db, [
+        ...putColumn(tab.gid, id, fresh),
+        ...putColumn(tab.gid, state, new Map([...fresh].filter(([, key]) => key === "").map(([at]) => [at, ""]))),
+      ]);
       for (const [at, key] of fresh) {
         if (key !== "") keyOf.set(at + 1, key);
         while (grid[at].length <= id) grid[at].push(null);
         grid[at][id] = key === "" ? null : key;
       }
       changed = true;
+      // Somebody moves rows this moment. A row without its id could only be guessed at, so all of it waits for the next look.
+      if (keyOf.size < rows.length) return true;
     }
 
     const places: Record<string, number> = {};
@@ -373,10 +386,12 @@ async function oneTab(
       const key = keyOf.get(row.n);
       if (key === undefined) continue;
       places[key] = row.n;
-      if (was[key] !== hashes.get(row.n)) send.push({ id: key, n: row.n, hash: hashes.get(row.n)!, v: row.v });
+      // An id that was given back, or an empty last column: the words beside it may be those of another row.
+      const tell = lost.includes(row) || blank(grid[row.n - 1][state]);
+      if (tell || was[key] !== hashes.get(row.n)) send.push({ id: key, n: row.n, hash: hashes.get(row.n)!, v: row.v, ...(tell && key in was ? { tell } : {}) });
     }
-    // Before anything is taken: which rows are not in the sheet any more.
-    if (keyOf.size === rows.length) await db.here(tab.id, places);
+    // Before anything is taken, and over all of it at once: which rows are gone, and whose cells are those of another.
+    await db.here(tab.id, places, header, send.map(({ id, n, v }) => ({ id, n, v })));
     let sent = 0;
     while (sent < send.length && (sent === 0 || now() < deadline)) {
       const part = await db.take(tab.id, header, send.slice(sent, sent + CHUNK), false, file.run);
@@ -392,7 +407,7 @@ async function oneTab(
         if (row.status === "saved" || !(row.id in was)) changed = true;
       }
     }
-    if (keyOf.size === rows.length && sent === send.length) {
+    if (sent === send.length) {
       hash = await contentHash();
       await db.tabDone(tab.id, hash);
     } else changed = true; // the rest comes with the next look, at once

@@ -31783,7 +31783,7 @@
      "by": [
       "sys"
      ],
-     "desc": "A payment or invoice in the panel that looks the same: somebody says whether it is",
+     "desc": "A record that looks the same, or whose row is gone from the sheet: somebody says whether it is the one",
      "imp": false,
      "pii": false
     },
@@ -31798,6 +31798,20 @@
       "sys"
      ],
      "desc": "What they said: same or other",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "not_same",
+     "type": "uuid[]",
+     "sql": "uuid[]",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Records of which somebody said that this row is not one",
      "imp": false,
      "pii": false
     },

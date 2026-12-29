@@ -3,11 +3,11 @@ update public.people set auth_user_id = id where id::text ~ '^a0000000-0000-4000
 create function pg_temp.today() returns date language sql stable as $$ select work.local_date(now()); $$;
 create table pg_temp.tabs (kind text primary key, id uuid);
 grant select on pg_temp.tabs to service_role;
--- The people the examples name, but Riya, who is an example herself.
+-- The people the examples name, but First Person, who is an example herself.
 insert into public.people (work_email, full_name, display_name, role, unit_id, department_id, employment_status, manager_id)
 select v.mail, v.name, v.name, v.role::public.app_role, d.unit_id, d.id, 'active', 'a0000000-0000-4000-8000-000000000001'
-from (values ('amit.verma@kigantoglobal.com', 'Amit Verma', 'team_lead', 'social_media'), ('neha.rao@kigantoglobal.com', 'Neha Rao', 'account_manager', 'account_management'),
-             ('karan.mehta@kigantoglobal.com', 'Karan Mehta', 'sales_exec', 'sales')) v(mail, name, role, dept) join public.departments d on d.code = v.dept;
+from (values ('second.person@kigantoglobal.com', 'Second Person', 'team_lead', 'social_media'), ('third.person@kigantoglobal.com', 'Third Person', 'account_manager', 'account_management'),
+             ('fourth.person@kigantoglobal.com', 'Fourth Person', 'sales_exec', 'sales')) v(mail, name, role, dept) join public.departments d on d.code = v.dept;
 create function pg_temp.code(p_kind text) returns text language plpgsql as $$
 declare v text;
 begin

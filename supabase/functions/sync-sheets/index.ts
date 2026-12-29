@@ -38,7 +38,7 @@ Deno.serve((req) => {
     begin: (tab, header, rows) => rpc("sheet_tab_begin", { p_tab: tab, p_header: header, p_rows: rows }),
     hold: async (run) => (await rpc("sheet_hold", { p_run: run })) === true,
     match: async (tab, header, rows, present) => (await rpc<Record<string, string> | null>("sheet_rows_match", { p_tab: tab, p_header: header, p_rows: rows, p_present: present })) ?? {},
-    here: (tab, rows) => rpc("sheet_rows_here", { p_tab: tab, p_rows: rows }),
+    here: (tab, rows, header, changed) => rpc("sheet_rows_here", { p_tab: tab, p_rows: rows, p_header: header, p_changed: changed }),
     take: (tab, header, rows, dry, run) => rpc("sheet_rows_take", { p_tab: tab, p_header: header, p_rows: rows, p_dry: dry, p_run: run }),
     checked: (tab, preview, header, rows) => rpc("sheet_tab_checked", { p_tab: tab, p_preview: preview, p_header: header, p_rows: rows }),
     tabDone: (tab, hash) => rpc("sheet_tab_done", { p_tab: tab, p_hash: hash, p_laid_out: true }),

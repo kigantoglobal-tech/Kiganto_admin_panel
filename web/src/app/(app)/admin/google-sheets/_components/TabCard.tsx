@@ -57,7 +57,9 @@ export function TabCard({
   const gone = rows.filter((r) => r.status === "gone").length;
   const chosen = kinds.find((k) => k.kind === kind);
   const leaders = tab.preview?.leaders ?? [];
-  const asking = problems.filter((r) => r.same_as !== null);
+  const roles = leaders.filter((p) => !p.of);
+  const leads = leaders.filter((p) => p.of);
+  const asking = problems.filter((r) => r.same_as !== null && !r.answer);
   return (
     <li className="flex flex-col gap-3 rounded-lg border p-3 text-sm">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -123,21 +125,46 @@ export function TabCard({
               ) : null}
               {leaders.length > 0 ? (
                 <div className="flex flex-col gap-1">
-                  <p>
-                    <strong>
-                      {leaders.length === 1
-                        ? "This person would get a leading role:"
-                        : "These people would get a leading role:"}
-                    </strong>
-                  </p>
-                  <ul className="list-disc pl-5 break-words">
-                    {leaders.map((p) => (
-                      <li key={p.row}>
-                        Row {p.row}: {p.name ?? "no name"}, {p.email} (
-                        {p.role.replaceAll("_", " ")})
-                      </li>
-                    ))}
-                  </ul>
+                  {roles.length > 0 ? (
+                    <>
+                      <p>
+                        <strong>
+                          {roles.length === 1
+                            ? "This person would get a leading role:"
+                            : "These people would get a leading role:"}
+                        </strong>
+                      </p>
+                      <ul className="list-disc pl-5 break-words">
+                        {roles.map((p) => (
+                          <li key={p.row}>
+                            Row {p.row}: {p.name ?? "no name"}, {p.email} (
+                            {p.role.replaceAll("_", " ")})
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  ) : null}
+                  {leads.length > 0 ? (
+                    <>
+                      <p>
+                        <strong>Who would lead or manage whom:</strong>
+                      </p>
+                      <ul
+                        tabIndex={0}
+                        aria-label="Who would lead or manage whom"
+                        className="max-h-60 list-disc overflow-y-auto pl-5 break-words"
+                      >
+                        {leads.map((p) => (
+                          <li key={p.row}>
+                            Row {p.row}:{" "}
+                            {p.role === "manager"
+                              ? `${p.of} reports to ${p.email}`
+                              : `${p.email} leads ${p.of}`}
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  ) : null}
                   <label className="flex items-start gap-2">
                     <input
                       type="checkbox"
@@ -145,8 +172,8 @@ export function TabCard({
                       checked={sure}
                       onChange={(event) => setSure(event.target.checked)}
                     />
-                    I know them, and they are to have these roles. Nobody else
-                    comes in with one through this sheet.
+                    I know them, and this is right. Afterwards a role, a lead or
+                    a manager is changed in the panel only.
                   </label>
                 </div>
               ) : null}
@@ -181,7 +208,9 @@ export function TabCard({
             {problems.length} {problems.length === 1 ? "row is" : "rows are"}{" "}
             not saved
           </p>
-          <Problems rows={problems.filter((r) => r.same_as === null)} />
+          <Problems
+            rows={problems.filter((r) => r.same_as === null || r.answer)}
+          />
           {asking.length > 0 ? (
             <ul className="flex flex-col gap-2">
               {asking.map((r) => (
@@ -191,8 +220,7 @@ export function TabCard({
                 >
                   <p>
                     <span className="font-medium">Row {r.row_no ?? "?"}:</span>{" "}
-                    something in the panel looks the same. Is it the same one,
-                    or a second one?
+                    {r.message ?? "something in the panel looks the same"}
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <Button
@@ -204,11 +232,11 @@ export function TabCard({
                       onClick={() =>
                         run(
                           () => answerRow(r.id, "same"),
-                          "Good: the row stands for it, and nothing is added.",
+                          "Good: the row stands for it. What differs is changed in it.",
                         )
                       }
                     >
-                      The same one
+                      Yes, the same one
                     </Button>
                     <Button
                       type="button"
@@ -223,7 +251,7 @@ export function TabCard({
                         )
                       }
                     >
-                      A second one
+                      No, another one
                     </Button>
                   </div>
                 </li>
@@ -312,6 +340,14 @@ export function TabCard({
                 </option>
               ))}
             </select>
+            {chosen?.book === "daily" ? (
+              <p className="text-muted-foreground text-sm">
+                For the copy of one team choose its Team Lead: the sheet can
+                then do no more than they can, and its list of clients names
+                only theirs. For somebody who sees the whole company there is no
+                such list.
+              </p>
+            ) : null}
           </div>
           <div className="flex min-w-0 flex-col gap-1">
             <label htmlFor={ids.team} className="font-medium">

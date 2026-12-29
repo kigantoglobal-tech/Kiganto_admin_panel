@@ -16,14 +16,16 @@ Some sheets of the team are connected to Kiganto OS. What you write in them is i
 | **Not saved: severity: must be one of …** | a cell has a value the panel does not take | correct that cell |
 | **Changed in the panel …** | somebody changed it in the panel, and the sheet was brought up to date | nothing |
 | **Not saved: the same as row 5 in every cell …** | the row stands there twice | take one of the two away, or change what is different |
-| **Not saved: the cells of this row are those of row 3, but its hidden number did not move with them …** | cells were sorted or moved without the hidden last column | press Undo in Google Sheets. Then sort the whole table: click one cell, **Data**, **Sort sheet** |
-| **Not saved: a payment of the same amount on the same day is in the panel already …** | it may be the same payment | whoever the sheet acts for says in the panel, under Admin, Google Sheets, whether it is the same one or a second one |
+| **Not saved: the cells of this row are those of row 3, but its hidden number did not move with them …** | cells were sorted, pasted or moved without the hidden last column | press Undo in Google Sheets. Do not type on in that row: it is not taken. To sort, click one cell, then **Data**, **Sort sheet** |
+| **Not saved: row 2 with the payment of 500 rupees is no longer in the sheet. Is this the same one, corrected? …** | the row was moved and changed, and the panel does not guess | whoever the sheet acts for answers in the panel, under Admin, Google Sheets: yes, the same one, or no, another one |
+| **Not saved: a payment of the same amount on the same day is in the panel already …** | it may be the same payment | the same: answer in the panel |
 | **Kept what the panel has for …** | you and somebody in the panel changed the same cell at the same time; theirs stayed | look at it, and type yours again if it is right |
 
 ## How to write things
 
 - **A person** is their work address. **A brand** is its slug, for example `urban-threads`. **A department** is its code, for example `social_media`.
-- **A date** is a normal date. For a time, write the date and the time.
+- **A date** is a normal date. For a time, write the date and the time. Only a time of day is written like `15:00`.
+- **A website that two clients have:** client / website, for example `urban-threads / urbanthreads.example`.
 - **Money** is in rupees, digits only: `35000`. The heading ends in `_inr`.
 - **Nothing to say?** Leave the cell empty. Do not write "N/A" or "-".
 
@@ -53,4 +55,4 @@ Set **status** as you go: `in_progress`, `submitted`. For `blocked` also fill **
 
 ## Daily updates
 
-Not in a sheet. Everybody writes their own in the panel, under **Daily update**: it takes a minute and counts as yours. A tab named `daily_updates` is not read. Who stands in for whom, somebody's role and the address they sign in with are changed in the panel too.
+Not in a sheet. Everybody writes their own in the panel, under **Daily update**: it takes a minute and counts as yours. A tab named `daily_updates` is not read. Who stands in for whom, somebody's role, their manager, the address they sign in with, and who leads a team or a branch are changed in the panel too.

@@ -1885,8 +1885,9 @@ panel_at: timestamptz @sys -- Up to when the panel's own changes were compared
 owed: jsonb @sys -- Cells still to be written into the sheet: {heading: {v: text, panel: changed there}}. Nobody signed in reads it
 gone_at: timestamptz @sys -- When the row was no longer in the sheet; the record stays (G-02)
 held: boolean req def:false @sys -- Its cells belong to another row (moved without the hidden id): nothing is written either way until that is put right
-same_as: uuid @sys -- A payment or invoice in the panel that looks the same: somebody says whether it is
+same_as: uuid @sys -- A record that looks the same, or whose row is gone from the sheet: somebody says whether it is the one
 answer: text @sys -- What they said: same or other
+not_same: uuid[] @sys -- Records of which somebody said that this row is not one
 from_start: boolean req def:false @sys -- It was in the sheet when it was taken over, was not changed since and is not saved yet: saved quietly when what it waits for arrives
 """, when="Live", rls="As the tab, without the cells. Written by the system only.")
 
@@ -2670,8 +2671,11 @@ SHEET_BOOK_NOTES = {
     "setup": ["HR fills in people, or Talent the requisitions, or the influencer team the creators? Make a second copy, keep only that tab in it, and share that copy with them."],
     "sales": ["A sales executive or an Account Manager may read only their own deals. Do not add them here; they use the panel, or a copy with their own deals."],
     "money": ["An Account Manager may read only the money of their own clients. Do not add them here; they use the panel.",
-              "The tab projects is the same as in the file of the team, and has what a project is worth. A project is known by its client and its name, so it is not made twice. Fill it in only for projects that have a price."],
-    "daily": ["Whoever can open it reads every row, and in the panel a colleague sees only their own clients and tasks. So make one copy for each branch or team, with its own work in it, and connect every copy.",
+              "The tab projects is the same as in the file of the team, and has what a project is worth. Fill it in only for projects that have a price.",
+              "A project is known by its client and its name, so it is not made twice."],
+    "daily": ["Whoever can open it reads every row, and in the panel a colleague sees only their own clients and tasks.",
+              "So make one copy for each branch or team, with its own work in it, and connect every copy.",
+              "In the panel, let each copy act for the Team Lead of that team: the sheet can then do no more than they can, and its list of clients names only theirs.",
               "There is no money in this file, and none belongs in it: no fees, no prices, no invoices."],
     "private": ["If Finance fills in the costs, make a second copy with the tab people_costs only, and share that with Finance."],
 }
@@ -2682,13 +2686,15 @@ SHEET_READERS = {
     **{k: "founder business_head sales_head sales_ops" for k in ("opportunities", "calls", "growth_plans")},
     "brand_contacts": "founder business_head sales_head", "creators": "founder business_head sales_head digital_marketing_head",
     "requisitions": "founder business_head hr talent", "kpi_targets": "founder business_head hr",
+    **{k: "founder business_head sales_head sales_ops finance" for k in ("brands", "brand_members", "brand_links")},
+    "ad_accounts": "founder business_head digital_marketing_head", "task_templates": "founder business_head",
 }
 SHEET_APART = {"projects": "value_inr"}
 
 def sheet_book(kinds, book):
     """The kinds of a workbook with the headings they have in it: the daily one has nothing that is kept apart."""
     by = {k["kind"]: k for k in kinds}
-    out = [by[n] for n in SHEET_BOOKS[book][2].split()]
+    out = sorted((by[n] for n in SHEET_BOOKS[book][2].split()), key=lambda k: k["position"])
     if book == "daily":
         out = [{**k, "columns": [h for h in k["columns"] if h not in k["apart"]]} for k in out]
         for k in out:
@@ -2752,7 +2758,7 @@ def sheet_help(kinds):
                 out[k["kind"]][h] = {"need": "panel", "sentence": "Leave it empty: the panel writes the number here, and other sheets use it", "example": "", "how": "", "note": "Leave this empty: the panel writes the number here. Other sheets use it."}
                 continue
             c = sheet_column(k["kind"], h); needed, sentence, example = have[h]
-            needed = needed or (h in k["columns"] and "req" in c["flags"] and c["default"] is None)
+            needed = needed or (h in k["columns"] and ("req" in c["flags"] or "pk" in c["flags"]) and c["default"] is None)
             choices, typ, d = sheet_choices(k["kind"], h), sheet_type(k["kind"], h), c["default"]
             says = sheet_words.VALUES.get(c["sql"], {})
             L = [sentence + ".", "Needed." if needed else "You may leave it empty."]
@@ -2777,41 +2783,69 @@ def sheet_example(value):
     d = SHEET_DAY.replace(day=1) if m[1] == "month" else SHEET_DAY - datetime.timedelta(SHEET_DAY.weekday()) if m[1] == "week" else SHEET_DAY + datetime.timedelta(int(m[1]))
     return d.isoformat() + (m[2] or "")
 
+GUIDE_WIDTHS = [6, 26, 62, 34, 44]
 def sheet_guide(kinds, helps, book):
-    """The first tab of a workbook: what is what, and one example row for each kind."""
-    words = sheet_words.kinds(); tmap = {t["name"]: t for t in TABLES}; line = lambda *xs: [(x, "wrap") if x != "" else None for x in xs]
-    title, who, _ = SHEET_BOOKS[book]
-    R = [[(f"Guide: {title}", "title")], [], line(f"Share this file with {who}, and with the address of the panel. With nobody else: whoever can open a Google file reads every tab in it.")]
-    R += [line(x) for x in SHEET_BOOK_NOTES[book]]
-    R += [line("The other files: " + "; ".join(f"Kiganto-{b} ({t[0].lower()}, for {t[1]})" for b, t in SHEET_BOOKS.items() if b != book) + ".")]
-    R += [line(x) for x in ("1. Upload this file to Google Drive, and open it as a Google Sheet (File, Save as Google Sheets).",
-        "2. Share it with the address that the panel shows under Admin, Google Sheets, as Editor. Then paste its link there.",
-        "3. Point at a heading in a tab: a note says what to write, with an example. The tab Headings has all of them to read; use the filter on its first row to see one sheet.",
-        "4. One row is one thing. Do not change the first row. You may sort, colour, and add columns of your own at the right.",
-        "5. After a tab was taken over, its last column says for every row whether it was saved, and what is wrong if not.",
-        "Daily updates have no tab: everybody writes their own in the panel. Who stands in for whom, and which email endings may sign in, are set in the panel too. Never write a password, a bank, card, PAN or Aadhaar number in any tab.")]
-    R += [[], [("Colours of the headings", "bold")], [("needed", "needed"), ("A row is saved only when this cell is filled", "wrap")], [("optional", "optional"), ("You may leave it empty", "wrap")], [("panel", "panel"), ("The panel writes here", "wrap")], []]
-    R.append([(x, "bold") for x in ("Fill in the first time", "Tab", "What it is for", "Changes", "Who usually fills it in")])
-    for g, title in sheet_words.GROUPS.items():
-        inside = [k for k in kinds if words[k["kind"]]["group"] == g]
-        if inside: R.append([(title, "bold")])
-        for k in inside:
-            by = {b for h in k["columns"] for b in sheet_column(k["kind"], h)["by"] if b in ROLE_CODES}
-            R.append([(k["position"], "wrap"), (k["kind"], "bold"), (words[k["kind"]]["purpose"], "wrap"), (words[k["kind"]]["often"], "wrap"), (", ".join(n for c, n in ROLE_NAME.items() if c in by) or "Business Head", "wrap")])
-    R += [line("Go by the numbers the first time, also from file to file: a later tab names things from an earlier one. A row that comes too early waits, and is saved when the other one is there."), [], [("Examples", "title")],
-          line("Made up. They stand here and not in the tabs, because a row in a tab is taken for a real one.")]
-    for k in kinds:
-        filled = [(h, helps[k["kind"]][h]) for h in k["columns"] + k["extras"] if helps[k["kind"]][h]["example"]]
-        R += [[], [(k["kind"], "bold")] + [(h, x["need"]) for h, x in filled], [None] + [(sheet_example(x["example"]), "text") for _, x in filled]]
-    return {"name": "Guide", "rows": R, "widths": [22, 26, 60, 42, 46] + [22] * 15, "formats": ["plain"] * 20}
+    """The first tab of a workbook, a page to read: what is what, how it works, and one example for each kind."""
+    words = sheet_words.kinds(); title, who, _ = SHEET_BOOKS[book]
+    R, merges, heights = [], [], {}
+    def add(cells, high=None):
+        """cells: (text, style) or (text, style, how many columns it is wide)."""
+        row, lines = [], 1
+        for text, style, *wide in cells:
+            wide = wide[0] if wide else 1; first = len(row)
+            room = sum(GUIDE_WIDTHS[first:first + wide]) * (1.0 if style.startswith(("head", "group", "cellbold")) else 1.12)
+            lines = max(lines, sum(max(1, -(-len(part) // max(1, int(room)))) for part in str(text).split("\n")))
+            row += [(text, style)] + [("", style)] * (wide - 1)
+            if wide > 1: merges.append((len(R) + 1, first + 1, first + wide))
+        R.append(row); heights[len(R)] = high or 13 * lines + 5
+    gap = lambda: add([("", "plain")], 9)
+    say = lambda text: add([(text, "wrap", 5)])
+    add([(f"{title}: how to use this file", "title", 5)], 32)
+    say(f"Share it with {who}, and with the address of the panel. With nobody else: whoever can open a Google file reads every tab in it.")
+    for x in SHEET_BOOK_NOTES[book]: say(x)
+    gap(); add([("How to start", "section", 5)], 22)
+    for n, x in enumerate(("Upload this file to Google Drive and open it. Choose File, Save as Google Sheets.",
+        "Choose Share and add the address that the panel shows under Admin, Google Sheets, as Editor. Then paste the link of the sheet there.",
+        "Fill in the tabs in the order of the table below. Point at a heading: a note says what to write, with an example.",
+        "The tab Headings explains all of them; the filter in its first row shows one tab.",
+        "One row is one thing. Do not change the first row. You may sort, colour, and add columns of your own at the right.",
+        "After a tab was taken over in the panel, its last column says for every row whether it was saved, and what is wrong if not."), 1):
+        add([(n, "number"), (x, "cell", 4)])
+    gap(); add([("Colours of the headings", "section", 5)], 22)
+    add([("Colour", "head", 2), ("What it means", "head", 3)])
+    for need, text in (("needed", "A row is saved only when this cell is filled"), ("optional", "You may leave it empty"), ("panel", "Leave it empty: the panel writes here")):
+        add([({"needed": "Needed", "optional": "May stay empty", "panel": "Filled by the panel"}[need], "cell" + need, 2), (text, "cell", 3)])
+    gap(); add([("The tabs", "section", 5)], 22)
+    say("The numbers are the order for the first time, also from file to file: a later tab names things from an earlier one. A row that comes too early waits, and is saved when the other one is there.")
+    add([("No.", "head"), ("Tab", "head"), ("What it is for", "head"), ("Changes", "head"), ("Who usually fills it in", "head")])
+    group = None
+    for g, k in in_guide_order(kinds):
+        if g != group: add([(g, "group", 5)]); group = g
+        by = {b for h in k["columns"] for b in sheet_column(k["kind"], h)["by"] if b in ROLE_CODES}
+        add([(k["position"], "number"), (k["kind"], "cellbold"), (words[k["kind"]]["purpose"], "cell"), (words[k["kind"]]["often"], "cell"), (", ".join(n for c, n in ROLE_NAME.items() if c in by) or "Business Head", "cell")])
+    gap(); add([("What has no tab here", "section", 5)], 22)
+    say("Daily updates: everybody writes their own in the panel. Who stands in for whom, and which email endings may sign in, are set in the panel too.")
+    say("Never write a password, a bank, card, PAN or Aadhaar number in any tab.")
+    say("The other files:")
+    add([("File", "head", 2), ("What is in it", "head"), ("Share it with", "head", 2)])
+    for b, t in SHEET_BOOKS.items():
+        if b != book: add([(f"Kiganto-{b}", "cellbold", 2), (t[0], "cell"), (t[1], "cell", 2)])
+    gap(); add([("Examples", "section", 5)], 22)
+    say("Everything here is made up, the people too. Each block is one row of its tab, written from top to bottom so that it can be read. The examples stand here and not in the tabs, because a row in a tab is taken for a real one.")
+    for _, k in in_guide_order(kinds):
+        gap(); add([(k["kind"], "group", 5)]); add([("Heading", "head", 2), ("One example", "head", 3)])
+        for h in k["columns"] + k["extras"]:
+            x = helps[k["kind"]][h]
+            if x["example"]: add([(h, "cell" + x["need"], 2), (sheet_example(x["example"]), "celltext", 3)])
+    return {"name": "Guide", "rows": R, "widths": GUIDE_WIDTHS, "formats": ["plain"] * 5, "merges": merges, "heights": heights, "page": True}
 
 SHEET_NEED = {"needed": "needed", "optional": "may stay empty", "panel": "filled by the panel"}
 def sheet_headings(kinds, helps):
     """The second tab: every heading of every sheet, to read and to filter."""
-    rows = [[(x, "optional") for x in ("Sheet", "Heading", "What to write", "Needed?", "What you may write", "Example")]]
+    rows = [[(x, "head") for x in ("Tab", "Heading", "What to write", "Needed?", "What you may write", "Example")]]
     for k in kinds:
-        rows += [[(x, "wrap") if x else None for x in (k["kind"], h, x["sentence"], SHEET_NEED[x["need"]], x["how"], sheet_example(x["example"]))] for h, x in helps[k["kind"]].items() if h in k["columns"] + k["extras"] + k["shown"]]
-    return {"name": "Headings", "rows": rows, "widths": [20, 28, 60, 20, 60, 34], "formats": ["plain"] * 6, "freeze": True, "filter": f"A1:F{len(rows)}"}
+        rows += [[(k["kind"], "cellbold"), (h, "cell" + x["need"])] + [(v, "cell") for v in (x["sentence"], SHEET_NEED[x["need"]], x["how"])] + [(sheet_example(x["example"]), "celltext")] for h, x in helps[k["kind"]].items() if h in k["columns"] + k["extras"] + k["shown"]]
+    return {"name": "Headings", "rows": rows, "widths": [20, 28, 60, 20, 60, 34], "formats": ["plain"] * 6, "freeze": True, "heights": {1: 20}, "filter": f"A1:F{len(rows)}"}
 
 def in_guide_order(kinds):
     words = sheet_words.kinds()
@@ -2846,7 +2880,7 @@ def write_workbook(book, kinds, helps):
             if choices and len(",".join(choices)) <= 250: lists[i] = choices  # what Excel takes; the note has them all
         kind_of = lambda h: "text" if h in k["shown"] else {"date": "date", "time": "time", "text": "text"}.get(sheet_type(k["kind"], h), "plain")
         tabs.append({"name": k["kind"], "rows": [[(h, H[h]["need"]) for h in heads]], "widths": [max(14, min(30, len(h) + 4)) for h in heads],
-                     "formats": [kind_of(h) for h in heads], "notes": {i: H[h]["note"] for i, h in enumerate(heads, 1)}, "lists": lists, "freeze": True})
+                     "formats": [kind_of(h) for h in heads], "notes": {i: H[h]["note"] for i, h in enumerate(heads, 1)}, "lists": lists, "freeze": True, "heights": {1: 20}})
     xlsx.write(os.path.join(ROOT, "templates/sheets", f"Kiganto-{book}.xlsx"), tabs)
 
 def write_sheet_help(helps):
@@ -2879,9 +2913,13 @@ def write_sheet_examples(kinds, helps):
 -- with the rows just saved.
 select is(pg_temp.wrong_readers(true), null, 'every role named as a reader of a kind reads it in the panel');
 -- Who else reads such a row in the panel, because a part of it is hidden there (fees, contacts), or as one of their own.
-select is(pg_temp.wrong_readers(false), 'brand_contacts:digital_marketing_head, brand_contacts:operations_head, brand_contacts:sales_ops, brand_contacts:team_lead, brand_contacts:finance, '
+select is(pg_temp.wrong_readers(false), 'brands:digital_marketing_head, brands:operations_head, brands:team_lead, '
+  'brand_contacts:digital_marketing_head, brand_contacts:operations_head, brand_contacts:sales_ops, brand_contacts:team_lead, brand_contacts:finance, '
+  'brand_members:digital_marketing_head, brand_members:operations_head, brand_members:team_lead, brand_links:digital_marketing_head, brand_links:operations_head, brand_links:team_lead, '
   'contract_services:digital_marketing_head, contract_services:operations_head, contract_services:team_lead, opportunities:finance, calls:digital_marketing_head, calls:operations_head, calls:team_lead, calls:finance, '
-  'growth_plans:finance, proposals:sales_ops, creators:operations_head, kpi_targets:digital_marketing_head, kpi_targets:operations_head, kpi_targets:team_lead, requisitions:team_lead',
+  'growth_plans:finance, proposals:sales_ops, task_templates:digital_marketing_head, task_templates:operations_head, task_templates:team_lead, task_templates:employee, '
+  'ad_accounts:operations_head, ad_accounts:sales_head, ad_accounts:team_lead, creators:operations_head, '
+  'kpi_targets:digital_marketing_head, kpi_targets:operations_head, kpi_targets:team_lead, requisitions:team_lead',
   'and no other role reads one of those rows, but those named here');
 select is((select string_agg(k.kind || '.' || c.header, ', ') from public.sheet_kinds() k cross join lateral private.sheet_columns(k.kind, k.columns || k.extras || k.shown) c
            where k.book = 'daily' and not c.header = any (k.apart) and (c.header ~ '_inr$' or c.col is not null and not has_column_privilege('authenticated', 'public.' || k.kind, c.col, 'select'))), null,

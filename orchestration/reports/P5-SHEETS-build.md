@@ -67,15 +67,45 @@ Rows are not split by a file: a colleague who opens the daily file reads all its
 | L-1 | a first take-over of more than 50 rows counts as loading. A smaller one does not: it would have held back every live alert |
 | B-2 | `20261229023000_53_email_address_check.sql`: an event counts only for the address the person has now |
 
-**Still possible through a live sheet:** whoever edits a tab that acts for the Founder or the Business Head can change leads of teams and branches and the managers of people. S-4 does not name these. The setup file is for those two only.
+**Leads and managers** (decided afterwards). Who leads a team or branch, and who somebody reports to, is filled only by the first take-over of the Founder or the Business Head, listed on the page and confirmed; afterwards only in the panel, and the row says so. Somebody new still comes in with their manager, because a person cannot be added without one. Tests: the end of `sheets/03_review`.
 
-**Results after the changes**
+**Second look (P5-SHEETS-review-2.md), 29 December 2026.**
+
+| | What it does now |
+| --- | --- |
+| N-1 | with money, a new row about the same invoice, client, deal, contract or scope as a row that disappeared (60 days, any file) waits for yes or no on the page, and so does a line in which nearly everything was typed over at once; typing on does not answer it. Other kinds too, for a day, when nearly all of the row is the same |
+| N-2 | held until its own cells are back or its id is gone; looked for once over the whole reading (`sheet_rows_here`), also when edited since |
+| N-3 | a tab with `value_inr` stops where the team or somebody else could read it (`sheet_apart_wrong`); nothing is taken or written |
+| N-4 | a file of the team lists clients only for a Team Lead, Account Manager, sales executive or employee, and only theirs; other files only while Google says who can open them and nobody may read less. People stay listed by work address: everybody reads those in the panel |
+| N-5 | only the rows that take part are held, and rows in which nearly everything changed while others contradict each other |
+| N-6 | `brands`, `brand_members`, `brand_links`, `ad_accounts` and `task_templates` have readers now, so the warning covers the setup file |
+| N-7, N-8, N-9 | 0.75 is 18:00; "client / website" where two clients have the same one; an emptied row loses its id and its state |
+
+*Before and after.* The new cases of `sheets/03_review` were run on the version before (27a7fb47): N-1 to N-4 and N-6 to N-8 fail there, N-9 and a second record show in the random test. N-5 is the reviewer's proof alone; my case did not show it there.
+
+*Random test* `supabase/tests/sheets/fuzz/fuzz.mjs`: cut, paste, sort, edit, undo, delete, copy, with the real function and database and the made-up Google. Final code: 60 seeds of 24 steps, 61 of 80 steps, 19 with 150 rows; each for payments and tasks; none failed. In CI 12 seeds, 53 seconds here. It and a tab of 5,000 rows found faults that no case of ours had, all fixed:
+
+- in a tab with more than 50 rows, rows that were moved and edited were not held, because common cells were not counted;
+- a "no, another one" stayed with the line and counted for other cells that were sorted into it later;
+- a question was forgotten when one more cell was edited, or the row was cut again; rows edited while held made second records once their ids were emptied;
+- a row that got its id back kept the words of another one in the last column;
+- looking for the lost row took up to half a minute for one call in a tab of 150 rows, and 5,000 rows sorted without ids 13 seconds. Now under a second each.
+
+*What nobody can tell*, and what the panel does then: a task line that is typed over completely between two looks is a change of that task; of two lines with the same cells either one may have the record; when a row is copied with its id and the first one is deleted or loses its id before the next look, the copy is the row. In each case the panel says what the sheet says.
+
+*Known:* a new payment is asked about once for every row of the same invoice that disappeared, one question after the other.
+
+Results on the merged tree (p5-design 4b0aadbd), fresh database: 17 affected files, 3,966 tests, all pass, `threads/01_shape` with `sheet_lists` among them. Functions: sync-sheets 24, sheets-webhook 3, import 46. Web: the page and enums 34/34, typecheck, lint, format clean. Not run: the whole suites, the browser tests, Deno, Google.
+
+New for `database.ts`: `sheet_rows.not_same`, and `sheet_rows_here` has two more arguments.
+
+**Results after the first review**
 
 ```
-fresh database, 205 migrations, affected files: schema/00 2955, schema/03 44, sheets 133 + 53 + 85, delivery/10 61, imports 102 + 108 + 44,
+fresh database, 205 migrations, affected files: schema/00 2955, schema/03 44, sheets 133 + 53 + 106, delivery/10 61, imports 102 + 108 + 44,
   triggers/t07 10, threads/08 15, alerts/03 13, alerts/15 55, rls/45 93, rls/90 59: all pass
 functions (Node shim): sync-sheets 24/24, sheets-webhook 3/3, import 46/46; strict tsc clean
-web: the page 19/19, typecheck, lint and format clean
+web: the page 20/20, typecheck, lint and format clean
 mutants 4 of 4 caught (moved cells written, lost turn goes on, money guessed, roles not confirmed)
 two database sessions with the same row at the same moment: one record
 the headings of Kiganto-daily.xlsx, the function and the real test database with the made-up Google: paste, check, take over, a typed issue and its

@@ -578,13 +578,13 @@ They are in `templates/sheets/`. Upload the `.xlsx` files, not the CSV files. **
 2. Copy the address of the sheet from the browser. In the panel: **Admin**, **Google Sheets**, paste it, **Connect**. The tabs appear after a moment. Guide and Headings are not among them.
 3. Read what the page says about the sharing: who can edit the file, and in red whether somebody can open it who may not read all of that in the panel, or whether money and the daily work stand in one file.
 4. For each tab you want to use: **Use this tab**, whose rights it has, **Check the first rows**. Correct the sheet, **Choose again** if needed.
-5. The person whose rights it has presses **Take over**. From then on every change is taken. In the tab `people` the page first names everybody who would get a leading role, HR, Finance or Portal Admin; confirm it only when you know each of them.
+5. The person whose rights it has presses **Take over**. From then on every change is taken. In the tabs `people`, `departments` and `business_units` the page first names everybody who would get a leading role, HR, Finance or Portal Admin, or who would lead or manage others; confirm it only when all of it is right. Afterwards these things are changed in the panel only. Leads are filled in only by the take-over of the Founder or the Business Head.
 
 **In which order.** The numbers in the Guide, also from file to file: branches and teams, people, brands, contracts, and so on. If you get it wrong nothing breaks: a row that names a brand which is not there yet says **Waiting**, and is saved when the brand comes.
 
 **Not in a sheet:** daily updates (everybody writes their own in the panel), who stands in for whom, and which email endings may sign in. The last two are set in the panel under Admin, or loaded once as a CSV file in part 10.
 
-**Whose rights.** For most sheets the Founder or the Business Head; for a team's copy of the daily file its Team Lead is better, because the sheet can then do no more than they can. For `people_private` only HR; share that file with HR and the panel's address and with nobody else, or it is refused. For `people_costs` the same with the Founder, the Business Head, HR and Finance.
+**Whose rights.** For most sheets the Founder or the Business Head; for a team's copy of the daily file its Team Lead is better, because the sheet can then do no more than they can, and its list of clients names only theirs. For the Founder or the Business Head a file of the team has no list of clients. For `people_private` only HR; share that file with HR and the panel's address and with nobody else, or it is refused. For `people_costs` the same with the Founder, the Business Head, HR and Finance.
 
 **If a key was seen by somebody:** Google Cloud, the service account, **Keys**, delete it, make a new one, and replace the text in Vault under the same name. The sheets stay connected.
 

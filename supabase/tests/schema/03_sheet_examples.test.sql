@@ -8,11 +8,11 @@ update public.people set auth_user_id = id where id::text ~ '^a0000000-0000-4000
 create function pg_temp.today() returns date language sql stable as $$ select work.local_date(now()); $$;
 create table pg_temp.tabs (kind text primary key, id uuid);
 grant select on pg_temp.tabs to service_role;
--- The people the examples name, but Riya, who is an example herself.
+-- The people the examples name, but First Person, who is an example herself.
 insert into public.people (work_email, full_name, display_name, role, unit_id, department_id, employment_status, manager_id)
 select v.mail, v.name, v.name, v.role::public.app_role, d.unit_id, d.id, 'active', 'a0000000-0000-4000-8000-000000000001'
-from (values ('amit.verma@kigantoglobal.com', 'Amit Verma', 'team_lead', 'social_media'), ('neha.rao@kigantoglobal.com', 'Neha Rao', 'account_manager', 'account_management'),
-             ('karan.mehta@kigantoglobal.com', 'Karan Mehta', 'sales_exec', 'sales')) v(mail, name, role, dept) join public.departments d on d.code = v.dept;
+from (values ('second.person@kigantoglobal.com', 'Second Person', 'team_lead', 'social_media'), ('third.person@kigantoglobal.com', 'Third Person', 'account_manager', 'account_management'),
+             ('fourth.person@kigantoglobal.com', 'Fourth Person', 'sales_exec', 'sales')) v(mail, name, role, dept) join public.departments d on d.code = v.dept;
 create function pg_temp.code(p_kind text) returns text language plpgsql as $$
 declare v text;
 begin
@@ -63,19 +63,19 @@ select is(pg_temp.example('sectors', array['code', 'name'],
 select is(pg_temp.example('studio_categories', array['code', 'name'],
   array['podcast_shoot', 'Podcast shoot']), 'saved', 'studio_categories');
 select is(pg_temp.example('people', array['work_email', 'full_name', 'display_name', 'role', 'unit_code', 'department_code', 'manager_work_email', 'designation', 'employee_code', 'probation_ends_on', 'employment_status', 'employment_type', 'joined_on', 'work_phone', 'location', 'daily_update_required', 'capacity_points_per_week', 'working_days'],
-  array['riya.sharma@kigantoglobal.com', 'Riya Sharma', 'Riya S.', 'employee', 'agency', 'social_media', 'amit.verma@kigantoglobal.com', 'Social media executive', 'KG-0950', (pg_temp.today() + 90)::text, 'active', 'full_time', (pg_temp.today() + -30)::text, '+91 90000 00001', 'Pune', 'true', '20', '1;2;3;4;5;6']), 'saved', 'people');
+  array['first.person@kigantoglobal.com', 'First Person', 'First P.', 'employee', 'agency', 'social_media', 'second.person@kigantoglobal.com', 'Social media executive', 'KG-0950', (pg_temp.today() + 90)::text, 'active', 'full_time', (pg_temp.today() + -30)::text, '+91 90000 00001', 'Pune', 'true', '20', '1;2;3;4;5;6']), 'saved', 'people');
 select is(pg_temp.example('people_private', array['person_work_email', 'personal_email', 'personal_phone', 'date_of_birth', 'emergency_contact', 'documents_complete'],
-  array['riya.sharma@kigantoglobal.com', 'riya@home.example', '+91 90000 00002', '1999-04-12', 'Meena Sharma, +91 90000 00003', 'true']), 'saved', 'people_private');
+  array['first.person@kigantoglobal.com', 'first.person@home.example', '+91 90000 00002', '1999-04-12', 'Emergency Contact, +91 90000 00003', 'true']), 'saved', 'people_private');
 select is(pg_temp.example('people_costs', array['person_work_email', 'monthly_cost_inr', 'effective_from'],
-  array['riya.sharma@kigantoglobal.com', '45000', date_trunc('month', pg_temp.today())::date::text]), 'saved', 'people_costs');
+  array['first.person@kigantoglobal.com', '45000', date_trunc('month', pg_temp.today())::date::text]), 'saved', 'people_costs');
 select is(pg_temp.example('services', array['unit_code', 'department_code', 'code', 'name', 'description', 'deliverable_unit', 'min_monthly_fee_inr'],
   array['agency', 'social_media', 'reel_package', 'Reel package', 'Eight reels a month with captions', 'reels', '35000']), 'saved', 'services');
 select is(pg_temp.example('brands', array['slug', 'name', 'legal_name', 'kind', 'status', 'health', 'health_reason', 'sector_code', 'industry', 'city', 'website', 'account_manager_work_email', 'client_since', 'drive_folder_url', 'review_cadence_months', 'notes'],
-  array['urban-threads', 'Urban Threads', 'Urban Threads Private Limited', 'client', 'active', 'green', 'Happy with the last campaign', 'fashion', 'Streetwear', 'Pune', 'https://urbanthreads.example', 'neha.rao@kigantoglobal.com', (pg_temp.today() + -60)::text, 'https://drive.google.com/drive/folders/example', '3', 'Prefers calls before noon']), 'saved', 'brands');
+  array['urban-threads', 'Urban Threads', 'Urban Threads Private Limited', 'client', 'active', 'green', 'Happy with the last campaign', 'fashion', 'Streetwear', 'Pune', 'https://urbanthreads.example', 'third.person@kigantoglobal.com', (pg_temp.today() + -60)::text, 'https://drive.google.com/drive/folders/example', '3', 'Prefers calls before noon']), 'saved', 'brands');
 select is(pg_temp.example('brand_contacts', array['brand_slug', 'name', 'designation', 'email', 'phone', 'is_primary', 'is_decision_maker', 'is_billing', 'is_approver', 'receives_daily_report', 'whatsapp_opt_in'],
-  array['urban-threads', 'Kabir Malhotra', 'Marketing manager', 'kabir@urbanthreads.example', '+91 90000 00004', 'true', 'true', 'false', 'true', 'false', 'false']), 'saved', 'brand_contacts');
+  array['urban-threads', 'Client Contact', 'Marketing manager', 'client.contact@urbanthreads.example', '+91 90000 00004', 'true', 'true', 'false', 'true', 'false', 'false']), 'saved', 'brand_contacts');
 select is(pg_temp.example('brand_members', array['brand_slug', 'person_work_email', 'role_on_brand', 'department_code', 'from_date'],
-  array['urban-threads', 'riya.sharma@kigantoglobal.com', 'executor', 'social_media', (pg_temp.today() + -20)::text]), 'saved', 'brand_members');
+  array['urban-threads', 'first.person@kigantoglobal.com', 'executor', 'social_media', (pg_temp.today() + -20)::text]), 'saved', 'brand_members');
 select is(pg_temp.example('brand_links', array['brand_slug', 'kind', 'label', 'url'],
   array['urban-threads', 'website', 'Shop', 'https://urbanthreads.example/shop']), 'saved', 'brand_links');
 select is(pg_temp.example('contracts', array['brand_slug', 'number', 'pricing_model', 'status', 'start_on', 'monthly_fee_inr', 'gst_rate', 'payment_terms_days', 'signed_on', 'signed_deed_url'],
@@ -83,41 +83,41 @@ select is(pg_temp.example('contracts', array['brand_slug', 'number', 'pricing_mo
 select is(pg_temp.example('contract_services', array['contract_number', 'service_code', 'monthly_fee_inr'],
   array['KG/2026/001', 'social_media', '50000']), 'saved', 'contract_services');
 select is(pg_temp.example('sows', array['contract_number', 'start_on', 'signed_on', 'signed_file_url', 'client_signatory', 'reporting_cadence'],
-  array['KG/2026/001', (pg_temp.today() + -60)::text, (pg_temp.today() + -62)::text, 'https://drive.google.com/file/d/example-scope', 'Kabir Malhotra', 'Monthly review']), 'saved', 'sows');
+  array['KG/2026/001', (pg_temp.today() + -60)::text, (pg_temp.today() + -62)::text, 'https://drive.google.com/file/d/example-scope', 'Client Contact', 'Monthly review']), 'saved', 'sows');
 select is(pg_temp.example('sow_items', array['sow_contract_number', 'service_code', 'deliverable', 'quantity_per_month', 'unit', 'owner_department_code', 'timeline', 'exclusions', 'acceptance_criteria', 'goal_metric'],
   array['KG/2026/001', 'social_media', 'Posts', '12', 'posts', 'social_media', 'By the 25th', 'Paid promotion', 'Approved on the content calendar', '10 percent more followers in a quarter']), 'saved', 'sow_items');
 select is(pg_temp.example('opportunities', array['company_name', 'contact_name', 'contact_email', 'contact_phone', 'source', 'source_detail', 'sector_code', 'city', 'services_interested', 'owner_work_email', 'qualification', 'expected_monthly_value_inr', 'expected_term_months', 'next_action', 'next_action_due_on', 'follow_up_on'],
-  array['Nova Skincare', 'Ila Bhat', 'ila@novaskincare.example', '+91 90000 00005', 'referral', 'Recommended by Urban Threads', 'fashion', 'Pune', 'social_media;performance_marketing', 'karan.mehta@kigantoglobal.com', 'qualified', '80000', '12', 'Send three examples', (pg_temp.today() + 3)::text, (pg_temp.today() + 7)::text]), 'saved', 'opportunities');
+  array['Nova Skincare', 'Lead Contact', 'lead.contact@novaskincare.example', '+91 90000 00005', 'referral', 'Recommended by Urban Threads', 'fashion', 'Pune', 'social_media;performance_marketing', 'fourth.person@kigantoglobal.com', 'qualified', '80000', '12', 'Send three examples', (pg_temp.today() + 3)::text, (pg_temp.today() + 7)::text]), 'saved', 'opportunities');
 select is(pg_temp.example('calls', array['brand_slug', 'kind', 'scheduled_at'],
   array['urban-threads', 'account_review', (pg_temp.today() + 2)::text || ' 11:00']), 'saved', 'calls');
 select is(pg_temp.example('growth_plans', array['opportunity_code', 'prepared_by', 'presented_by', 'presented_on', 'summary', 'proposed_actions', 'file_url'],
-  array[pg_temp.code('opportunities'), 'karan.mehta@kigantoglobal.com', 'karan.mehta@kigantoglobal.com', (pg_temp.today() + -2)::text, 'Where the brand stands today', 'Two campaigns and a new content calendar', 'https://drive.google.com/file/d/example-plan']), 'saved', 'growth_plans');
+  array[pg_temp.code('opportunities'), 'fourth.person@kigantoglobal.com', 'fourth.person@kigantoglobal.com', (pg_temp.today() + -2)::text, 'Where the brand stands today', 'Two campaigns and a new content calendar', 'https://drive.google.com/file/d/example-plan']), 'saved', 'growth_plans');
 select is(pg_temp.example('proposals', array['opportunity_code', 'prepared_by', 'value_inr', 'monthly_value_inr', 'term_months', 'file_url', 'valid_until', 'decision_due_on'],
-  array[pg_temp.code('opportunities'), 'amit.verma@kigantoglobal.com', '960000', '80000', '12', 'https://drive.google.com/file/d/example-offer', (pg_temp.today() + 30)::text, (pg_temp.today() + 14)::text]), 'saved', 'proposals');
+  array[pg_temp.code('opportunities'), 'second.person@kigantoglobal.com', '960000', '80000', '12', 'https://drive.google.com/file/d/example-offer', (pg_temp.today() + 30)::text, (pg_temp.today() + 14)::text]), 'saved', 'proposals');
 select is(pg_temp.example('invoices', array['brand_slug', 'contract_number', 'kind', 'number', 'period_month', 'issued_on', 'due_on', 'amount_inr', 'gst_inr', 'total_inr'],
   array['urban-threads', 'KG/2026/001', 'tax_invoice', 'INV/26-27/001', date_trunc('month', pg_temp.today())::date::text, (pg_temp.today() + -1)::text, (pg_temp.today() + 14)::text, '50000', '9000', '59000']), 'saved', 'invoices');
 select is(pg_temp.example('payments', array['brand_slug', 'invoice_number', 'amount_inr', 'received_on', 'method', 'reference', 'tds_inr'],
   array['urban-threads', 'INV/26-27/001', '54000', (pg_temp.today() + 0)::text, 'bank_transfer', 'UTR0000000001', '5000']), 'saved', 'payments');
 select is(pg_temp.example('projects', array['brand_slug', 'unit_code', 'department_code', 'name', 'kind', 'owner_work_email', 'start_on', 'target_end_on', 'description', 'health'],
-  array['urban-threads', 'agency', 'social_media', 'Winter launch', 'campaign', 'amit.verma@kigantoglobal.com', (pg_temp.today() + 1)::text, (pg_temp.today() + 45)::text, 'Launch of the winter collection', 'green']), 'saved', 'projects');
+  array['urban-threads', 'agency', 'social_media', 'Winter launch', 'campaign', 'second.person@kigantoglobal.com', (pg_temp.today() + 1)::text, (pg_temp.today() + 45)::text, 'Launch of the winter collection', 'green']), 'saved', 'projects');
 select is(pg_temp.example('milestones', array['project_code', 'name', 'due_on', 'acceptance_criteria'],
   array[pg_temp.code('projects'), 'Content calendar approved', (pg_temp.today() + 15)::text, 'The client approved every post']), 'saved', 'milestones');
 select is(pg_temp.example('tasks', array['title', 'description', 'acceptance_criteria', 'brand_slug', 'department_code', 'assignee_work_email', 'reviewer_work_email', 'priority', 'effort', 'due_at'],
-  array['Edit the launch reel', 'One reel of 30 seconds with captions', 'Logo at the end, sound clear', 'urban-threads', 'social_media', 'riya.sharma@kigantoglobal.com', 'amit.verma@kigantoglobal.com', 'normal', 's', (pg_temp.today() + 4)::text || ' 17:00']), 'saved', 'tasks');
+  array['Edit the launch reel', 'One reel of 30 seconds with captions', 'Logo at the end, sound clear', 'urban-threads', 'social_media', 'first.person@kigantoglobal.com', 'second.person@kigantoglobal.com', 'normal', 's', (pg_temp.today() + 4)::text || ' 17:00']), 'saved', 'tasks');
 select is(pg_temp.example('task_templates', array['name', 'department_code', 'items', 'recurrence', 'gives_to', 'instructions', 'due_time'],
   array['Monthly report', 'social_media', '[{"title": "Collect the numbers", "effort": "s", "offset_days": 2}]', 'FREQ=MONTHLY;BYMONTHDAY=25', 'lead', 'Take the numbers from the ad accounts and the website', '15:00']), 'saved', 'task_templates');
 select is(pg_temp.example('ad_accounts', array['brand_slug', 'platform', 'external_id', 'objective', 'daily_cap_inr', 'monthly_budget_inr', 'roas_floor', 'cpl_target_inr', 'cpa_target_inr'],
   array['urban-threads', 'meta', '900000000000001', 'sales', '5000', '100000', '2', '250', '600']), 'saved', 'ad_accounts');
 select is(pg_temp.example('social_accounts', array['brand_slug', 'platform', 'handle', 'posts_per_month_target', 'owner_work_email'],
-  array['urban-threads', 'instagram', 'urbanthreads', '12', 'riya.sharma@kigantoglobal.com']), 'saved', 'social_accounts');
+  array['urban-threads', 'instagram', 'urbanthreads', '12', 'first.person@kigantoglobal.com']), 'saved', 'social_accounts');
 select is(pg_temp.example('seo_sites', array['brand_slug', 'domain', 'gsc_property', 'ga4_property_id'],
   array['urban-threads', 'urbanthreads.example', 'sc-domain:urbanthreads.example', '300000001']), 'saved', 'seo_sites');
 select is(pg_temp.example('seo_keywords', array['site_id', 'keyword', 'target_position', 'url', 'priority'],
   array['urbanthreads.example', 'oversized hoodies', '5', 'https://urbanthreads.example/hoodies', 'true']), 'saved', 'seo_keywords');
 select is(pg_temp.example('creators', array['name', 'handle', 'platform', 'profile_url', 'sector_code', 'categories', 'city', 'followers', 'avg_views', 'engagement_rate', 'rate_card', 'contact_email'],
-  array['Tara Iyer', 'taraiyerstyle', 'instagram', 'https://instagram.com/taraiyerstyle', 'fashion', 'streetwear;styling', 'Pune', '48000', '12000', '4.5', '{"reel": 1500000, "story": 400000}', 'hello@taraiyer.example']), 'saved', 'creators');
+  array['Example Creator', 'examplecreator', 'instagram', 'https://instagram.com/examplecreator', 'fashion', 'streetwear;styling', 'Pune', '48000', '12000', '4.5', '{"reel": 1500000, "story": 400000}', 'hello@examplecreator.example']), 'saved', 'creators');
 select is(pg_temp.example('studio_items', array['brand_slug', 'type', 'title', 'owner_work_email', 'shoot_date', 'due_on'],
-  array['urban-threads', 'video', 'Launch film', 'riya.sharma@kigantoglobal.com', (pg_temp.today() + 5)::text, (pg_temp.today() + 12)::text]), 'saved', 'studio_items');
+  array['urban-threads', 'video', 'Launch film', 'first.person@kigantoglobal.com', (pg_temp.today() + 5)::text, (pg_temp.today() + 12)::text]), 'saved', 'studio_items');
 select is(pg_temp.example('competitors', array['brand_slug', 'name', 'website', 'notes'],
   array['urban-threads', 'Street Loom', 'https://streetloom.example', 'Many discounts in December']), 'saved', 'competitors');
 select is(pg_temp.example('kpi_targets', array['kpi_code', 'scope_type', 'scope_id', 'period_type', 'target_value', 'baseline_value', 'effective_from'],
@@ -127,19 +127,23 @@ select is(pg_temp.example('requisitions', array['department_code', 'role_title',
 select is(pg_temp.example('qc_templates', array['name', 'applies_to', 'items'],
   array['Ad check', 'ad_creative', '[{"code": "logo", "question": "Is the logo right?", "required": true}]']), 'saved', 'qc_templates');
 select is(pg_temp.example('client_issues', array['brand_slug', 'raised_on', 'channel', 'summary', 'severity', 'owner_work_email', 'department_code'],
-  array['urban-threads', (pg_temp.today() + -1)::text || ' 10:30', 'email', 'The price in the reel is wrong', 'high', 'neha.rao@kigantoglobal.com', 'social_media']), 'saved', 'client_issues');
+  array['urban-threads', (pg_temp.today() + -1)::text || ' 10:30', 'email', 'The price in the reel is wrong', 'high', 'third.person@kigantoglobal.com', 'social_media']), 'saved', 'client_issues');
 select is(pg_temp.example('content_items', array['brand_slug', 'social_account_id', 'format', 'title', 'caption', 'planned_publish_at', 'owner_work_email', 'designer_work_email'],
-  array['urban-threads', 'instagram:urbanthreads', 'reel', 'Three ways to wear a hoodie', 'One hoodie, three looks.', (pg_temp.today() + 6)::text || ' 18:00', 'riya.sharma@kigantoglobal.com', 'riya.sharma@kigantoglobal.com']), 'saved', 'content_items');
+  array['urban-threads', 'instagram:urbanthreads', 'reel', 'Three ways to wear a hoodie', 'One hoodie, three looks.', (pg_temp.today() + 6)::text || ' 18:00', 'first.person@kigantoglobal.com', 'first.person@kigantoglobal.com']), 'saved', 'content_items');
 select is(pg_temp.example('blockers', array['brand_slug', 'impact', 'needed_from_work_email', 'required_by', 'severity', 'owner_work_email', 'next_action', 'review_on'],
-  array['urban-threads', 'The reel waits for the footage', 'neha.rao@kigantoglobal.com', (pg_temp.today() + 2)::text, 'high', 'neha.rao@kigantoglobal.com', 'Ask the client again', (pg_temp.today() + 1)::text]), 'saved', 'blockers');
+  array['urban-threads', 'The reel waits for the footage', 'third.person@kigantoglobal.com', (pg_temp.today() + 2)::text, 'high', 'third.person@kigantoglobal.com', 'Ask the client again', (pg_temp.today() + 1)::text]), 'saved', 'blockers');
 
 -- The workbooks are split by who may read their kinds (SHEET_BOOKS, SHEET_READERS): held against the rules of the database,
 -- with the rows just saved.
 select is(pg_temp.wrong_readers(true), null, 'every role named as a reader of a kind reads it in the panel');
 -- Who else reads such a row in the panel, because a part of it is hidden there (fees, contacts), or as one of their own.
-select is(pg_temp.wrong_readers(false), 'brand_contacts:digital_marketing_head, brand_contacts:operations_head, brand_contacts:sales_ops, brand_contacts:team_lead, brand_contacts:finance, '
+select is(pg_temp.wrong_readers(false), 'brands:digital_marketing_head, brands:operations_head, brands:team_lead, '
+  'brand_contacts:digital_marketing_head, brand_contacts:operations_head, brand_contacts:sales_ops, brand_contacts:team_lead, brand_contacts:finance, '
+  'brand_members:digital_marketing_head, brand_members:operations_head, brand_members:team_lead, brand_links:digital_marketing_head, brand_links:operations_head, brand_links:team_lead, '
   'contract_services:digital_marketing_head, contract_services:operations_head, contract_services:team_lead, opportunities:finance, calls:digital_marketing_head, calls:operations_head, calls:team_lead, calls:finance, '
-  'growth_plans:finance, proposals:sales_ops, creators:operations_head, kpi_targets:digital_marketing_head, kpi_targets:operations_head, kpi_targets:team_lead, requisitions:team_lead',
+  'growth_plans:finance, proposals:sales_ops, task_templates:digital_marketing_head, task_templates:operations_head, task_templates:team_lead, task_templates:employee, '
+  'ad_accounts:operations_head, ad_accounts:sales_head, ad_accounts:team_lead, creators:operations_head, '
+  'kpi_targets:digital_marketing_head, kpi_targets:operations_head, kpi_targets:team_lead, requisitions:team_lead',
   'and no other role reads one of those rows, but those named here');
 select is((select string_agg(k.kind || '.' || c.header, ', ') from public.sheet_kinds() k cross join lateral private.sheet_columns(k.kind, k.columns || k.extras || k.shown) c
            where k.book = 'daily' and not c.header = any (k.apart) and (c.header ~ '_inr$' or c.col is not null and not has_column_privilege('authenticated', 'public.' || k.kind, c.col, 'select'))), null,

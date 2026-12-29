@@ -19,18 +19,18 @@ The branches of the company: Agency, Studio, AI, Tech, and the shared teams. Cha
 | `code` | A short name in small letters, without spaces. Other sheets use it, so do not change it later | needed |  | events |
 | `name` | The name as everybody says it | needed |  | Kiganto Events |
 | `tagline` | One line about the branch | may stay empty |  | Made to be remembered |
-| `head_person_work_email` | Who leads the branch, by work email. Leave it empty when nobody does | may stay empty |  |  |
+| `head_person_work_email` | Who leads the branch, by work email. Leave it empty when nobody does. After the take-over this is changed in the panel only | may stay empty |  |  |
 
 ### departments
 
-The teams inside each branch. Changes: when a team is added or its lead changes.
+The teams inside each branch. Changes: when a team is added.
 
 | Heading | What to write | Needed? | What you may write | Example |
 |---|---|---|---|---|
 | `unit_code` | The branch the team belongs to, by its code from the sheet business_units | needed |  | agency |
 | `code` | A short name in small letters, without spaces. Other sheets use it, so do not change it later | needed |  | podcasts |
 | `name` | The name as everybody says it | needed |  | Podcasts |
-| `lead_person_work_email` | The Team Lead, by work email | may stay empty |  |  |
+| `lead_person_work_email` | The Team Lead, by work email. After the take-over this is changed in the panel only | may stay empty |  |  |
 
 ### holidays
 
@@ -65,13 +65,13 @@ Everybody who works here. Managers stand above the people who report to them. Ch
 
 | Heading | What to write | Needed? | What you may write | Example |
 |---|---|---|---|---|
-| `work_email` | The company email address. The person signs in with it | needed |  | riya.sharma@kigantoglobal.com |
-| `full_name` | First and last name | needed |  | Riya Sharma |
-| `display_name` | The short name shown in the panel | may stay empty |  | Riya S. |
+| `work_email` | The company email address. The person signs in with it | needed |  | first.person@kigantoglobal.com |
+| `full_name` | First and last name | needed |  | First Person |
+| `display_name` | The short name shown in the panel | may stay empty |  | First P. |
 | `role` | What the person may see and do in the panel | needed | One of: founder, business_head, digital_marketing_head, operations_head, sales_head, sales_exec (sales), sales_ops (sales operations), account_manager, team_lead, employee, hr, talent (hiring), finance, portal_admin (IT). | employee |
 | `unit_code` | The branch, by its code from the sheet business_units | needed |  | agency |
 | `department_code` | The team, by its code from the sheet departments | may stay empty |  | social_media |
-| `manager_work_email` | Who the person reports to, by work email. That person has to be in the panel already | needed |  | amit.verma@kigantoglobal.com |
+| `manager_work_email` | Who the person reports to, by work email. That person has to be in the panel already. Later it is changed in the panel only | needed |  | second.person@kigantoglobal.com |
 | `designation` | The job title | may stay empty |  | Social media executive |
 | `employee_code` | The employee number, KG- and four digits | may stay empty |  | KG-0950 |
 | `probation_ends_on` | The last day of probation | may stay empty | A date: year, month, day. | 2027-03-28 |
@@ -117,7 +117,7 @@ Every client, and the company's own brands. Changes: when a client is won; the h
 | `city` | The main city of the client | may stay empty |  | Pune |
 | `website` | The website | may stay empty |  | https://urbanthreads.example |
 | `gstin` | The GST number of the client | may stay empty |  |  |
-| `account_manager_work_email` | The Account Manager who looks after the client, by work email | needed |  | neha.rao@kigantoglobal.com |
+| `account_manager_work_email` | The Account Manager who looks after the client, by work email | needed |  | third.person@kigantoglobal.com |
 | `client_since` | The first day as a client | may stay empty | A date: year, month, day. | 2026-10-29 |
 | `drive_folder_url` | The link of the client's folder in Google Drive | may stay empty |  | https://drive.google.com/drive/folders/example |
 | `review_cadence_months` | Every how many months you review the account with the client | may stay empty | Digits only. Empty means 3. | 3 |
@@ -130,9 +130,9 @@ The people you talk to at the client. Changes: when people at the client change.
 | Heading | What to write | Needed? | What you may write | Example |
 |---|---|---|---|---|
 | `brand_slug` | The client or brand, by its short name in the panel. It stands in the sheet brands, column slug | needed |  | urban-threads |
-| `name` | The name of the person | needed |  | Kabir Malhotra |
+| `name` | The name of the person | needed |  | Client Contact |
 | `designation` | What the person does at the client | may stay empty |  | Marketing manager |
-| `email` | The email address of the person | may stay empty |  | kabir@urbanthreads.example |
+| `email` | The email address of the person | may stay empty |  | client.contact@urbanthreads.example |
 | `phone` | The phone number. Set the cell to plain text first | may stay empty |  | +91 90000 00004 |
 | `is_primary` | Whether this is the person you talk to from day to day | may stay empty | One of: true, false. | true |
 | `is_decision_maker` | Whether the person decides about work and money | may stay empty | One of: true, false. | true |
@@ -148,7 +148,7 @@ Who works for which client. Changes: when somebody starts or stops working for a
 | Heading | What to write | Needed? | What you may write | Example |
 |---|---|---|---|---|
 | `brand_slug` | The client or brand, by its short name in the panel. It stands in the sheet brands, column slug | needed |  | urban-threads |
-| `person_work_email` | Who works for the client, by work email | needed |  | riya.sharma@kigantoglobal.com |
+| `person_work_email` | Who works for the client, by work email | needed |  | first.person@kigantoglobal.com |
 | `role_on_brand` | What the person does for this client | needed | One of: account_manager, team_lead, executor (does the work), reviewer (checks it), observer (only looks on). | executor |
 | `department_code` | The team the person does it for, by its code from the sheet departments | may stay empty |  | social_media |
 | `from_date` | The first day on this client | may stay empty | A date: year, month, day. Empty means today. | 2026-12-08 |
@@ -164,6 +164,25 @@ Links you need for a client. Never a password. Changes: when a link changes.
 | `kind` | What the link opens | needed | One of: meta_ads_manager, google_ads, meta_business_suite, instagram, facebook, youtube_studio, linkedin, google_analytics, search_console, drive_folder, website, crm, brand_guidelines, other. | website |
 | `label` | The word on the button | may stay empty |  | Shop |
 | `url` | The link. It starts with https:// | needed |  | https://urbanthreads.example/shop |
+
+### task_templates
+
+Tasks that come again and again. Changes: when a routine changes.
+
+| Heading | What to write | Needed? | What you may write | Example |
+|---|---|---|---|---|
+| `name` | The name of the routine | needed |  | Monthly report |
+| `department_code` | The team that does it, by its code from the sheet departments | may stay empty |  | social_media |
+| `service_code` | The service it belongs to, when there is one | may stay empty |  |  |
+| `items` | The tasks of the routine. Copy the example and change the words; offset_days is how many working days after the start each is due | needed |  | [{"title": "Collect the numbers", "effort": "s", "offset_days": 2}] |
+| `recurrence` | How often it comes. The example means: every month on the 25th | may stay empty |  | FREQ=MONTHLY;BYMONTHDAY=25 |
+| `gives_to` | Who gets the tasks | may stay empty | One of: lead (the lead of the team), person (one person), role (everybody with a role), brand_managers (the Account Manager of each client). Empty means lead. | lead |
+| `person_work_email` | With person in gives_to: who, by work email | may stay empty |  |  |
+| `for_role` | With role in gives_to: everybody who has this role | may stay empty | One of: founder, business_head, digital_marketing_head, operations_head, sales_head, sales_exec (sales), sales_ops (sales operations), account_manager, team_lead, employee, hr, talent (hiring), finance, portal_admin (IT). |  |
+| `brand_slug` | The client the tasks are for, when it is one. Its short name from the sheet brands | may stay empty |  |  |
+| `instructions` | What to do, in a few words; every task gets a copy | may stay empty |  | Take the numbers from the ad accounts and the website |
+| `due_time` | The time of day in India the tasks are due, like 15:00 or 3:00 pm. Empty means the end of the working day | may stay empty |  | 15:00 |
+| `starts_on` | The first day; no task is made before it | may stay empty | A date: year, month, day. |  |
 
 ### ad_accounts
 
@@ -192,24 +211,26 @@ The checklists for checking work before it goes out. Changes: when the rules cha
 | `applies_to` | What it is for: content_item for posts, ad_creative for ads, studio_item for the Studio | needed | One of: content_item, ad_creative, studio_item. | ad_creative |
 | `items` | The questions. Copy the example and change the words; every code only once | needed |  | [{"code": "logo", "question": "Is the logo right?", "required": true}] |
 
-### task_templates
+### creators
 
-Tasks that come again and again. Changes: when a routine changes.
+Creators and influencers you can work with. Changes: whenever you find somebody new.
 
 | Heading | What to write | Needed? | What you may write | Example |
 |---|---|---|---|---|
-| `name` | The name of the routine | needed |  | Monthly report |
-| `department_code` | The team that does it, by its code from the sheet departments | may stay empty |  | social_media |
-| `service_code` | The service it belongs to, when there is one | may stay empty |  |  |
-| `items` | The tasks of the routine. Copy the example and change the words; offset_days is how many working days after the start each is due | needed |  | [{"title": "Collect the numbers", "effort": "s", "offset_days": 2}] |
-| `recurrence` | How often it comes. The example means: every month on the 25th | may stay empty |  | FREQ=MONTHLY;BYMONTHDAY=25 |
-| `gives_to` | Who gets the tasks | may stay empty | One of: lead (the lead of the team), person (one person), role (everybody with a role), brand_managers (the Account Manager of each client). Empty means lead. | lead |
-| `person_work_email` | With person in gives_to: who, by work email | may stay empty |  |  |
-| `for_role` | With role in gives_to: everybody who has this role | may stay empty | One of: founder, business_head, digital_marketing_head, operations_head, sales_head, sales_exec (sales), sales_ops (sales operations), account_manager, team_lead, employee, hr, talent (hiring), finance, portal_admin (IT). |  |
-| `brand_slug` | The client the tasks are for, when it is one. Its short name from the sheet brands | may stay empty |  |  |
-| `instructions` | What to do, in a few words; every task gets a copy | may stay empty |  | Take the numbers from the ad accounts and the website |
-| `due_time` | The time of day in India the tasks are due, like 15:00. Empty means the end of the working day | may stay empty |  | 15:00 |
-| `starts_on` | The first day; no task is made before it | may stay empty | A date: year, month, day. |  |
+| `name` | The name of the creator | needed |  | Example Creator |
+| `handle` | The name of the page, with or without @ | needed |  | examplecreator |
+| `platform` | The main network | needed | One of: instagram, facebook, youtube, linkedin, x, whatsapp. | instagram |
+| `profile_url` | The link to the page | may stay empty |  | https://instagram.com/examplecreator |
+| `sector_code` | What the creator is about, by its code from the sheet sectors | needed |  | fashion |
+| `categories` | Words you would search for | may stay empty | Several with ; between them. | streetwear;styling |
+| `city` | The city | may stay empty |  | Pune |
+| `followers` | How many followers | may stay empty | Digits only. | 48000 |
+| `avg_views` | How many views a post usually gets | may stay empty | Digits only. | 12000 |
+| `engagement_rate` | How many percent of the followers react | may stay empty | Digits only. | 4.5 |
+| `rate_card` | The prices, in paise: 1500000 is 15,000 rupees. Copy the example and change the numbers | may stay empty |  | {"reel": 1500000, "story": 400000} |
+| `contact_email` | The email address for enquiries | may stay empty |  | hello@examplecreator.example |
+| `contact_phone` | The phone number. Set the cell to plain text first | may stay empty |  |  |
+| `manager_name` | The agent or manager, when there is one | may stay empty |  |  |
 
 ### kpi_targets
 
@@ -224,27 +245,6 @@ What a number on the Performance page should reach. Changes: every quarter.
 | `target_value` | What it should reach. An amount of money is written in paise | needed | Digits only. | 90 |
 | `baseline_value` | What it is today | may stay empty | Digits only. | 75 |
 | `effective_from` | From when the target counts | needed | A date: year, month, day. | 2026-12-28 |
-
-### creators
-
-Creators and influencers you can work with. Changes: whenever you find somebody new.
-
-| Heading | What to write | Needed? | What you may write | Example |
-|---|---|---|---|---|
-| `name` | The name of the creator | needed |  | Tara Iyer |
-| `handle` | The name of the page, with or without @ | needed |  | taraiyerstyle |
-| `platform` | The main network | needed | One of: instagram, facebook, youtube, linkedin, x, whatsapp. | instagram |
-| `profile_url` | The link to the page | may stay empty |  | https://instagram.com/taraiyerstyle |
-| `sector_code` | What the creator is about, by its code from the sheet sectors | needed |  | fashion |
-| `categories` | Words you would search for | may stay empty | Several with ; between them. | streetwear;styling |
-| `city` | The city | may stay empty |  | Pune |
-| `followers` | How many followers | may stay empty | Digits only. | 48000 |
-| `avg_views` | How many views a post usually gets | may stay empty | Digits only. | 12000 |
-| `engagement_rate` | How many percent of the followers react | may stay empty | Digits only. | 4.5 |
-| `rate_card` | The prices, in paise: 1500000 is 15,000 rupees. Copy the example and change the numbers | may stay empty |  | {"reel": 1500000, "story": 400000} |
-| `contact_email` | The email address for enquiries | may stay empty |  | hello@taraiyer.example |
-| `contact_phone` | The phone number. Set the cell to plain text first | may stay empty |  |  |
-| `manager_name` | The agent or manager, when there is one | may stay empty |  |  |
 
 ### requisitions
 
@@ -270,8 +270,8 @@ The plans you present to a lead. Changes: after the second client call.
 | Heading | What to write | Needed? | What you may write | Example |
 |---|---|---|---|---|
 | `opportunity_code` | The deal, by the code the panel gave it | needed |  | OPP-0001 |
-| `prepared_by` | Who wrote the plan, by work email | may stay empty |  | karan.mehta@kigantoglobal.com |
-| `presented_by` | Who presented it, by work email | may stay empty |  | karan.mehta@kigantoglobal.com |
+| `prepared_by` | Who wrote the plan, by work email | may stay empty |  | fourth.person@kigantoglobal.com |
+| `presented_by` | Who presented it, by work email | may stay empty |  | fourth.person@kigantoglobal.com |
 | `presented_on` | The day it was presented | may stay empty | A date: year, month, day. | 2026-12-26 |
 | `summary` | What you talked about | may stay empty |  | Where the brand stands today |
 | `proposed_actions` | What you propose to do | may stay empty |  | Two campaigns and a new content calendar |
@@ -284,15 +284,15 @@ Every lead, from the first contact on. Changes: whenever a new lead comes or a d
 | Heading | What to write | Needed? | What you may write | Example |
 |---|---|---|---|---|
 | `company_name` | The company that might become a client | needed |  | Nova Skincare |
-| `contact_name` | The person you talk to there | may stay empty |  | Ila Bhat |
-| `contact_email` | The email address of that person | may stay empty |  | ila@novaskincare.example |
+| `contact_name` | The person you talk to there | may stay empty |  | Lead Contact |
+| `contact_email` | The email address of that person | may stay empty |  | lead.contact@novaskincare.example |
 | `contact_phone` | The phone number. Set the cell to plain text first | may stay empty |  | +91 90000 00005 |
 | `source` | Where the lead came from | needed | One of: website, referral, meta_ads, google_ads, outbound, event, partner, crm, import, other. | referral |
 | `source_detail` | Which campaign, event or person | may stay empty |  | Recommended by Urban Threads |
 | `sector_code` | The kind of business, by its code from the sheet sectors | may stay empty |  | fashion |
 | `city` | The city | may stay empty |  | Pune |
 | `services_interested` | What they are interested in, by the codes from the sheet services | may stay empty | Several with ; between them. | social_media;performance_marketing |
-| `owner_work_email` | Who in sales looks after the lead, by work email | may stay empty |  | karan.mehta@kigantoglobal.com |
+| `owner_work_email` | Who in sales looks after the lead, by work email | may stay empty |  | fourth.person@kigantoglobal.com |
 | `account_manager_work_email` | The Account Manager, from the first client call on | may stay empty |  |  |
 | `qualification` | Whether the lead fits you | may stay empty | One of: unqualified, qualified, disqualified. Empty means unqualified. | qualified |
 | `expected_monthly_value_inr` | The fee you expect for a month | may stay empty | Rupees, digits only: no commas, no sign. | 80000 |
@@ -369,7 +369,7 @@ What clients from before the panel have signed as the scope of work. Changes: to
 | `end_on` | The last day of the work. Empty when it goes on | may stay empty | A date: year, month, day. |  |
 | `signed_on` | The day the client signed. Not after the contract came into the panel | needed | A date: year, month, day. | 2026-10-27 |
 | `signed_file_url` | The link to the signed scope in Google Drive | may stay empty |  | https://drive.google.com/file/d/example-scope |
-| `client_signatory` | Who signed at the client | may stay empty |  | Kabir Malhotra |
+| `client_signatory` | Who signed at the client | may stay empty |  | Client Contact |
 | `reporting_cadence` | Which reports the client gets, and when | may stay empty |  | Monthly review |
 
 ### sow_items
@@ -397,7 +397,7 @@ The offers you send to leads. Changes: when you send an offer.
 | Heading | What to write | Needed? | What you may write | Example |
 |---|---|---|---|---|
 | `opportunity_code` | The deal, by the code the panel gave it | needed |  | OPP-0001 |
-| `prepared_by` | Who is responsible for the offer, by work email. A Team Lead | may stay empty |  | amit.verma@kigantoglobal.com |
+| `prepared_by` | Who is responsible for the offer, by work email. A Team Lead | may stay empty |  | second.person@kigantoglobal.com |
 | `value_inr` | The whole value of the offer | may stay empty | Rupees, digits only: no commas, no sign. | 960000 |
 | `monthly_value_inr` | The part for each month | may stay empty | Rupees, digits only: no commas, no sign. | 80000 |
 | `term_months` | For how many months | may stay empty | Digits only. | 12 |
@@ -458,7 +458,7 @@ The social media pages of clients. Changes: when a client is won.
 | `platform` | Which network | needed | One of: instagram, facebook, youtube, linkedin, x, whatsapp. | instagram |
 | `handle` | The name of the page, with or without @ | needed |  | urbanthreads |
 | `posts_per_month_target` | How many posts you planned for a month | may stay empty | Digits only. | 12 |
-| `owner_work_email` | Who looks after the page, by work email | may stay empty |  | riya.sharma@kigantoglobal.com |
+| `owner_work_email` | Who looks after the page, by work email | may stay empty |  | first.person@kigantoglobal.com |
 
 ### seo_sites
 
@@ -483,7 +483,7 @@ Work that is larger than a task, for example a campaign or a website. Changes: w
 | `department_code` | The team that does it, by its code from the sheet departments | may stay empty |  | social_media |
 | `name` | The name of the project | needed |  | Winter launch |
 | `kind` | What kind of project it is | needed | One of: retainer_delivery, campaign, website, app, saas, ecommerce, chatbot, ai_agent, automation, ai_creative, consulting, shoot_series, seo, internal, product. | campaign |
-| `owner_work_email` | Who is responsible, by work email | needed |  | amit.verma@kigantoglobal.com |
+| `owner_work_email` | Who is responsible, by work email | needed |  | second.person@kigantoglobal.com |
 | `start_on` | The first day | may stay empty | A date: year, month, day. | 2026-12-29 |
 | `target_end_on` | The day it should be finished | may stay empty | A date: year, month, day. | 2027-02-11 |
 | `description` | What belongs to it, in a few words | may stay empty |  | Launch of the winter collection |
@@ -510,7 +510,7 @@ The words for which a website should be found. Changes: when the plan changes.
 
 | Heading | What to write | Needed? | What you may write | Example |
 |---|---|---|---|---|
-| `site_id` | The website, as in the sheet seo_sites, column domain | needed |  | urbanthreads.example |
+| `site_id` | The website, as in the sheet seo_sites, column domain. When two clients have the same one: client / website, like urban-threads / urbanthreads.example | needed |  | urbanthreads.example |
 | `keyword` | What people type into Google, in small letters | needed |  | oversized hoodies |
 | `target_position` | The place you want to reach. 1 is the top | may stay empty | Digits only. Empty means 10. | 5 |
 | `url` | The page that should be found | may stay empty |  | https://urbanthreads.example/hoodies |
@@ -542,8 +542,8 @@ What somebody has to do, by when. Changes: whenever there is something to do.
 | `brand_slug` | The client it is for. Empty for work of our own | may stay empty |  | urban-threads |
 | `project_code` | The project it belongs to, by the code the panel gave it | may stay empty |  |  |
 | `department_code` | The team the work belongs to, by its code from the sheet departments | needed |  | social_media |
-| `assignee_work_email` | Who does it, by work email | needed |  | riya.sharma@kigantoglobal.com |
-| `reviewer_work_email` | Who checks it, by work email | may stay empty |  | amit.verma@kigantoglobal.com |
+| `assignee_work_email` | Who does it, by work email | needed |  | first.person@kigantoglobal.com |
+| `reviewer_work_email` | Who checks it, by work email | may stay empty |  | second.person@kigantoglobal.com |
 | `priority` | How urgent it is | may stay empty | One of: low, normal, high, urgent. Empty means normal. | normal |
 | `effort` | How much work it is | may stay empty | One of: xs (very small), s (small), m (medium), l (large), xl (very large). Empty means s. | s |
 | `due_at` | By when. A day without a time means the end of that day | needed | Date and time in India: year-month-day hour:minute. | 2027-01-01 17:00 |
@@ -554,6 +554,23 @@ What somebody has to do, by when. Changes: whenever there is something to do.
 | `blocked_needed_from` | Who can help, by work email. Needed when the status is blocked | may stay empty |  |  |
 | `cancelled_reason` | Why it is not done any more. Needed when the status is cancelled | may stay empty |  |  |
 | `key` | Leave it empty: the panel writes the number here, and other sheets use it | filled by the panel |  |  |
+
+### studio_items
+
+Everything the Studio makes: shoots, photos, videos, edits. Changes: whenever something is produced.
+
+| Heading | What to write | Needed? | What you may write | Example |
+|---|---|---|---|---|
+| `brand_slug` | The client or brand, by its short name in the panel. It stands in the sheet brands, column slug | needed |  | urban-threads |
+| `category_code` | The kind of work, by its code from the sheet studio_categories | may stay empty |  |  |
+| `type` | What is made | needed | One of: shoot, photo, video, raw_content, edit, design, animation, ugc (made like a customer would), ai_creative. | video |
+| `title` | What it is, in a few words | needed |  | Launch film |
+| `owner_work_email` | Who is responsible, by work email | needed |  | first.person@kigantoglobal.com |
+| `shoot_date` | The day of the shoot | may stay empty | A date: year, month, day. | 2027-01-02 |
+| `due_on` | By when it is delivered | needed | A date: year, month, day. | 2027-01-09 |
+| `stage` | How far it is. A new one starts as brief | may stay empty | One of: brief, scheduled, shoot_generate, edit, internal_review, client_review, changes, delivered, cancelled. |  |
+| `delivered_on` | The day it was delivered | may stay empty | A date: year, month, day. |  |
+| `asset_url` | The link to the finished files | may stay empty |  |  |
 
 ### client_issues
 
@@ -566,29 +583,11 @@ Questions and complaints of clients. Changes: the moment a client raises it: the
 | `channel` | How it came | may stay empty | One of: call, email, whatsapp, meeting, other. | email |
 | `summary` | What the client asked or complained about | needed |  | The price in the reel is wrong |
 | `severity` | How serious it is | may stay empty | One of: critical (the client's business stands still), high (it costs the client money or trust), medium (it bothers the client), low (a small thing). Empty means medium. | high |
-| `owner_work_email` | Who answers the client, by work email | may stay empty |  | neha.rao@kigantoglobal.com |
+| `owner_work_email` | Who answers the client, by work email | may stay empty |  | third.person@kigantoglobal.com |
 | `department_code` | The team that has to solve it, by its code from the sheet departments | may stay empty |  | social_media |
 | `status` | Whether the client was answered. A new one starts as open | may stay empty | One of: open (not answered yet), responded (answered), resolved (solved), cancelled. |  |
 | `responded_at` | When the client got the first answer. Empty means now, when you set the status | may stay empty | Date and time in India: year-month-day hour:minute. |  |
 | `resolved_at` | When it was solved. Empty means now, when you set the status | may stay empty | Date and time in India: year-month-day hour:minute. |  |
-
-### blockers
-
-What stops the work, and who can help. Changes: the moment work stops.
-
-| Heading | What to write | Needed? | What you may write | Example |
-|---|---|---|---|---|
-| `task_key` | The task that stands still, by the key the panel gave it | may stay empty |  |  |
-| `project_code` | The project that stands still, by the code the panel gave it | may stay empty |  |  |
-| `brand_slug` | The client it is about | needed |  | urban-threads |
-| `impact` | What cannot go on | needed |  | The reel waits for the footage |
-| `needed_from_work_email` | Who can help, by work email | may stay empty |  | neha.rao@kigantoglobal.com |
-| `required_by` | By when you need it | may stay empty | A date: year, month, day. | 2026-12-30 |
-| `severity` | How serious it is | may stay empty | One of: critical (the client's business stands still), high (it costs the client money or trust), medium (it bothers the client), low (a small thing). Empty means medium. | high |
-| `owner_work_email` | Who takes care of it, by work email | may stay empty |  | neha.rao@kigantoglobal.com |
-| `next_action` | What happens next | may stay empty |  | Ask the client again |
-| `review_on` | When to look at it again | may stay empty | A date: year, month, day. | 2026-12-29 |
-| `status` | Whether it is solved. A new one starts as open | may stay empty | One of: open, resolved, cancelled. Empty means open. |  |
 
 ### content_items
 
@@ -602,29 +601,30 @@ Posts, reels, stories and pages for clients. Changes: planned every week, update
 | `title` | What it is about, in a few words | needed |  | Three ways to wear a hoodie |
 | `caption` | The text of the post | may stay empty |  | One hoodie, three looks. |
 | `planned_publish_at` | When it should go out | needed | Date and time in India: year-month-day hour:minute. | 2027-01-03 18:00 |
-| `owner_work_email` | Who is responsible, by work email | needed |  | riya.sharma@kigantoglobal.com |
-| `designer_work_email` | Who designs or edits it, by work email | may stay empty |  | riya.sharma@kigantoglobal.com |
+| `owner_work_email` | Who is responsible, by work email | needed |  | first.person@kigantoglobal.com |
+| `designer_work_email` | Who designs or edits it, by work email | may stay empty |  | first.person@kigantoglobal.com |
 | `status` | How far it is. A new one starts as idea | may stay empty | One of: idea, brief, in_production, internal_review, changes_requested, client_review, approved, scheduled, published, cancelled. |  |
 | `asset_url` | The link to the finished file | may stay empty |  |  |
 | `published_at` | When it really went out | may stay empty | Date and time in India: year-month-day hour:minute. |  |
 | `published_url` | The link to the live post | may stay empty |  |  |
 
-### studio_items
+### blockers
 
-Everything the Studio makes: shoots, photos, videos, edits. Changes: whenever something is produced.
+What stops the work, and who can help. Changes: the moment work stops.
 
 | Heading | What to write | Needed? | What you may write | Example |
 |---|---|---|---|---|
-| `brand_slug` | The client or brand, by its short name in the panel. It stands in the sheet brands, column slug | needed |  | urban-threads |
-| `category_code` | The kind of work, by its code from the sheet studio_categories | may stay empty |  |  |
-| `type` | What is made | needed | One of: shoot, photo, video, raw_content, edit, design, animation, ugc (made like a customer would), ai_creative. | video |
-| `title` | What it is, in a few words | needed |  | Launch film |
-| `owner_work_email` | Who is responsible, by work email | needed |  | riya.sharma@kigantoglobal.com |
-| `shoot_date` | The day of the shoot | may stay empty | A date: year, month, day. | 2027-01-02 |
-| `due_on` | By when it is delivered | needed | A date: year, month, day. | 2027-01-09 |
-| `stage` | How far it is. A new one starts as brief | may stay empty | One of: brief, scheduled, shoot_generate, edit, internal_review, client_review, changes, delivered, cancelled. |  |
-| `delivered_on` | The day it was delivered | may stay empty | A date: year, month, day. |  |
-| `asset_url` | The link to the finished files | may stay empty |  |  |
+| `task_key` | The task that stands still, by the key the panel gave it | may stay empty |  |  |
+| `project_code` | The project that stands still, by the code the panel gave it | may stay empty |  |  |
+| `brand_slug` | The client it is about | needed |  | urban-threads |
+| `impact` | What cannot go on | needed |  | The reel waits for the footage |
+| `needed_from_work_email` | Who can help, by work email | may stay empty |  | third.person@kigantoglobal.com |
+| `required_by` | By when you need it | may stay empty | A date: year, month, day. | 2026-12-30 |
+| `severity` | How serious it is | may stay empty | One of: critical (the client's business stands still), high (it costs the client money or trust), medium (it bothers the client), low (a small thing). Empty means medium. | high |
+| `owner_work_email` | Who takes care of it, by work email | may stay empty |  | third.person@kigantoglobal.com |
+| `next_action` | What happens next | may stay empty |  | Ask the client again |
+| `review_on` | When to look at it again | may stay empty | A date: year, month, day. | 2026-12-29 |
+| `status` | Whether it is solved. A new one starts as open | may stay empty | One of: open, resolved, cancelled. Empty means open. |  |
 
 ## Private data of people: `Kiganto-private.xlsx`
 
@@ -636,11 +636,11 @@ Private details for HR. Never salary, bank, PAN or Aadhaar numbers. Changes: whe
 
 | Heading | What to write | Needed? | What you may write | Example |
 |---|---|---|---|---|
-| `person_work_email` | The person, by work email from the sheet people | may stay empty |  | riya.sharma@kigantoglobal.com |
-| `personal_email` | The private email address | may stay empty |  | riya@home.example |
+| `person_work_email` | The person, by work email from the sheet people | needed |  | first.person@kigantoglobal.com |
+| `personal_email` | The private email address | may stay empty |  | first.person@home.example |
 | `personal_phone` | The private phone number. Set the cell to plain text first | may stay empty |  | +91 90000 00002 |
 | `date_of_birth` | The birthday | may stay empty | A date: year, month, day. | 1999-04-12 |
-| `emergency_contact` | Name and number of somebody to call in an emergency | may stay empty |  | Meena Sharma, +91 90000 00003 |
+| `emergency_contact` | Name and number of somebody to call in an emergency | may stay empty |  | Emergency Contact, +91 90000 00003 |
 | `documents_complete` | Whether the joining documents were checked. Do not store the documents here | may stay empty | One of: true, false. | true |
 
 ### people_costs
@@ -649,6 +649,6 @@ What a person costs the company in a month. Never bank, PAN or Aadhaar numbers. 
 
 | Heading | What to write | Needed? | What you may write | Example |
 |---|---|---|---|---|
-| `person_work_email` | The person, by work email from the sheet people | needed |  | riya.sharma@kigantoglobal.com |
+| `person_work_email` | The person, by work email from the sheet people | needed |  | first.person@kigantoglobal.com |
 | `monthly_cost_inr` | The whole cost of the person in a month | needed | Rupees, digits only: no commas, no sign. | 45000 |
 | `effective_from` | The day from which this cost counts | needed | A date: year, month, day. | 2026-12-01 |

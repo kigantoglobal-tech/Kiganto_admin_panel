@@ -90,7 +90,9 @@ export function putColumn(gid: number, column: number, texts: ReadonlyMap<number
 export function listRequests(gid: number, heads: readonly string[], lists: Readonly<Record<string, string[]>>): Requests {
   return Object.entries(lists).flatMap(([header, choices]) => {
     const at = heads.indexOf(header);
-    if (at < 0 || choices.length === 0 || choices.length > 200) return [];
+    if (at < 0 || choices.length > 200) return [];
+    // No list any more: whoever can open the file would read names in it that the panel does not show them.
+    if (choices.length === 0) return [{ setDataValidation: { range: { sheetId: gid, startRowIndex: 1, startColumnIndex: at, endColumnIndex: at + 1 } } }];
     return [{
       setDataValidation: {
         range: { sheetId: gid, startRowIndex: 1, startColumnIndex: at, endColumnIndex: at + 1 },

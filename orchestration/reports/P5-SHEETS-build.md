@@ -128,6 +128,49 @@ Results on a fresh database with 209 migrations: 15 affected files, 3,802 tests,
 
 New for `database.ts`: `sheet_rows.choices`, `sheet_row_answer` with other arguments, `sheet_questions`, `sheet_counts`, `sheet_is_copy`. **Install the migration before or together with the function and the page**: they call the new functions.
 
+**Fourth look (P5-SHEETS-review-4.md), 29 December 2026.** Everything in the database is in one new migration, `20261229050000_55_sheets_fourth_look.sql`; no file before it was changed. It first looks whether the functions it replaces are the ones that are installed, and stops if not.
+
+| | What it does now |
+| --- | --- |
+| V-1 | A question is shown and answered only while its tab runs and its person has the role of the take-over, and only with the records that whoever asks may see at that moment. `private.sheet_visible` asks the tables with the rights of the caller, so row security answers and there is no second copy of its rules. A record out of sight: the row says so without naming it, and the Founder or the Business Head can say that it is another one. If they say it is this one, nothing is taken, and the row says that the line should go. Rows of an old tab go over only to a tab of the same person |
+| V-2 | "This one", said of a record that another line has by now, is asked again and names that line. It stands until somebody says otherwise, also when the line is changed |
+| V-3 | Money that another connected sheet has too (same invoice, client, deal, contract or scope, and at least half of the other cells the same) is asked about |
+| V-4 | `sheet_rows.held_text` keeps what is typed into a held line; `sheet_rows_here` compares with it like with everything else that stood in the sheet |
+| V-5 | What stood in every line is noted just before each look. A line that says "Saved" must still say it, except in a cell that the panel changed itself |
+
+*Every function, looked at for the three holes (another role or a tab that does not run; a record out of sight; rows of somebody else's old tab):*
+
+| Function | Result |
+| --- | --- |
+| `sheet_questions`, `sheet_row_answer` | had the first two; repaired |
+| `sheet_rows_here` | had the third; repaired |
+| `sheet_rows_take` | offered records out of sight, and refused for good a line that said the same as one; repaired. A row whose own record went out of sight said "may not change this"; it now says that nothing is taken or written. Role: right before (it does not run) |
+| `sheet_rows` itself (row security) | a person with another role still read the rows of their old tab, without cells; closed until the tab is taken over again |
+| `sheet_lists` | gave the lists for the old role until the tab was stopped; repaired |
+| `sheet_is_copy` | named the file and the tab of somebody else to whoever had one of its ids; it now says "a sheet of somebody else" |
+| `sheet_outbox` (the text written back) | right before: it does not run for another role, asks with the rights of the person which records they see, and leaves out columns their role may not read |
+| `sheet_written` | right: notes only what `sheet_outbox` gave out |
+| `sheet_rows_match` | right: only rows of this tab, gives back an id and no text |
+| `private.sheet_before` | compares money across tabs, also of other people; what it finds is shown and taken only through the look at rights above |
+| `sheet_tab_begin`, `sheet_tab_checked`, `sheet_tab_done`, `sheet_listed`, `sheet_hold`, `sheet_file_done`, `sheet_looked`, `sheet_watched`, `sheet_run_note`, `sheet_claim` | right: only for the run; they give out no record. `sheet_claim` stops a tab whose person has another role |
+| `sheet_tab_set`, `sheet_tab_start`, `sheet_tab_stop`, `sheet_connect`, `sheet_prepare`, `sheet_disconnect`, `sheet_look_now`, `sheet_touched` | right: they show no record. When another person is chosen for a tab, its rows stay with it, and that person's own rights count from then on |
+| `sheet_counts` | right: counts, by the row security of `sheet_rows` |
+| `sheet_kinds`, `sheets_key`, `sheets_address` | no rows |
+
+*Not looked at:* names behind a reference (a brand or a person in a cell of a record that is visible) are shown as before, without asking whether the person may open that brand or person.
+
+*One more, found on the way:* just after the panel wrote into a row, the function did not know which of two lines with the same id was there first, and a copy above it took the record. It now asks the database, which knows the words (`handler.ts`).
+
+*Before and after.* The first form of `sheets/04_rights` ran on the code before the change: the questions of a person with another role, the secret title shown to the Team Lead, the rows of the Founder's old tab taken over, 600 + 610 and 500 + 550 all came out as the review says. (The role in that run had not really changed yet, a fault of the test, so for V-1a only "the question was shown" was seen.) V-4: with only that fix taken out, seed 940009 fails with the words of the review. V-5: with an amount left out on purpose, 17 seeds: the old test noticed none, the new one all 7 in which an amount was lost.
+
+*941005* is excused by the test: a line was copied with its id, and before any look the whole file was copied and connected instead of the first one. Two lines with one id, and nothing says which was there first.
+
+*Results.* Fresh database with 210 migrations, 101 files that touch sheets, rights or `security definer`: 9,568 tests. Two files failed at first: `threads/08_claims` counts the role switches in `sheet_rows_take` (24 now, all for the transaction only; number raised, passes), and `auth/session_check` #10, a known gap of the private database. `sheets/04_rights` 48. sync-sheets 27 (Node shim), the page 21, typecheck, lint and format of the page clean. Random test: 196 seeds (100 and 13 with 40 steps, 40 with 60, 40 with 50, 3 with 150 rows), each for payments and tasks, none failed; the CI step 56 seconds here. Upgrade: a database with the first 208 files and committed records, an open question, an answer and a held line; 040000 and 050000 on top; all go on as they should. 050000 without 040000 refuses.
+
+*5,000 payments:* load 32 to 35 seconds (25 before; the look at rights and at other sheets costs that), slowest call 1.1 of 8. A copy without ids and with 1,000 changed amounts: 1,000 questions, nothing saved. 60 questions with 8 records each: 0.25 seconds.
+
+Not run: the whole suites, the browser tests, Deno, Google. New for `database.ts`: `sheet_rows.held_text`, and `hidden` in `sheet_questions`. No workbook and no heading changed. Install the migration before the function and the page.
+
 **Results after the first review**
 
 ```

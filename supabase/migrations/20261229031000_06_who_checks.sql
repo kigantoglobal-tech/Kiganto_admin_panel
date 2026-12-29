@@ -208,28 +208,55 @@ select pg_temp.patch_who_checks('private.home_tiles()',
 -- The nearest Team Lead or unit head above; else the Team Lead of the department, for somebody without one above; else who
 -- checks the department by the rule; else the Business Head; else the Founder. A Business Head has the Founder only. A Business Head or a Founder right above comes in their turn, so that somebody of Sales who reports to the
 -- Business Head is still checked by the Head of Sales.
-create or replace function private.task_checker(p_person uuid, p_department uuid, p_brand uuid) returns uuid
-  language sql stable security definer set search_path = public, pg_temp as $$
-  with recursive up (id, depth) as (
-    select p.manager_id, 1 from public.people p where p.id = p_person
+-- Two steps, for speed (P5-DESIGN-review-4): the few people who could, in their order, from cheap questions; then the costly one,
+-- private.can_be_task_reviewer, about one after the other until somebody may. plpgsql keeps the plans.
+create function private.checker_candidates(p_person uuid, p_department uuid) returns setof uuid
+  language plpgsql stable security definer rows 5 set search_path = public, pg_temp as $$
+begin
+  return query
+  with recursive a as materialized (
+    select p.id, p.role, p.manager_id, d.code from public.people p left join public.departments d on d.id = p.department_id where p.id = p_person
+  ), up (id, depth) as (
+    select a.manager_id, 1 from a
     union all
     select p.manager_id, u.depth + 1 from up u join public.people p on p.id = u.id where u.depth < 6
+  ), near as materialized (
+    select u.id, min(u.depth) as depth from up u where u.id is not null group by 1
+  ), could as materialized (
+    select n.id from near n
+    union select p.id from public.people p where p.role in ('business_head', 'founder')
+    union select p.id from a join private.task_check_rule() r on r.department = a.code join public.people p on p.role = r.role
+    union select d.lead_person_id from public.departments d where d.id = p_department and d.lead_person_id is not null
   )
   select c.id
-  from public.people c
-  left join (select u.id, min(u.depth) as depth from up u group by 1) u on u.id = c.id
-  where (u.id is not null or c.role in ('business_head', 'founder') or c.role in (select r.role from private.task_check_rule() r)
-         or c.id = (select d.lead_person_id from public.departments d where d.id = p_department))
-    and not exists (select 1 from public.people p where p.id = p_person and (p.role = 'founder' or p.role = 'business_head' and c.role = 'business_head'))
-    and private.can_be_task_reviewer(c.id, p_person, p_department, p_brand)
-  order by case when c.role in ('business_head', 'founder') then 4 when private.checks_tasks_of(c.id, p_person) then 3 when u.id is null then 2 else 1 end,
-           u.depth nulls last, c.role = 'founder',
+  from could join public.people c on c.id = could.id cross join a left join near n on n.id = c.id
+  where c.id <> a.id and a.role <> 'founder' and not (a.role = 'business_head' and c.role = 'business_head')
+  order by case when c.role in ('business_head', 'founder') then 4
+                -- As private.checks_tasks_of has it.
+                when c.role <> a.role and a.role not in ('founder', 'business_head')
+                     and exists (select 1 from private.task_check_rule() r where r.role = c.role and r.department = a.code) then 3
+                when n.id is null then 2 else 1 end,
+           n.depth nulls last, c.role = 'founder',
            -- Two of a role: who leads a department, as setup.holder has it.
-           exists (select 1 from public.departments d where d.lead_person_id = c.id) desc, c.created_at, c.id
-  limit 1;
-$$;
+           exists (select 1 from public.departments d where d.lead_person_id = c.id) desc, c.created_at, c.id;
+end $$;
+comment on function private.checker_candidates(uuid, uuid) is
+  'P5 routine, Q-48: who could check the tasks of this person, in order (see private.task_checker). Whether they may is private.can_be_task_reviewer.';
+create or replace function private.task_checker(p_person uuid, p_department uuid, p_brand uuid) returns uuid
+  language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  c uuid;
+begin
+  for c in select x from private.checker_candidates(p_person, p_department) x loop
+    if private.can_be_task_reviewer(c, p_person, p_department, p_brand) then
+      return c;
+    end if;
+  end loop;
+  return null;
+end $$;
 comment on function private.task_checker(uuid, uuid, uuid) is
   'P5 routine, Q-48: who checks a recurring task of this person: the nearest Team Lead or unit head above, else the Team Lead of the department, else the Head of Sales or HR for their departments (task_check_rule), else the Business Head, else the Founder; for a Business Head the Founder only; null for the Founder.';
+revoke all on function private.checker_candidates(uuid, uuid) from public, anon, authenticated, service_role;
 -- Tasks the job made already for the next days keep the reviewer they have, and the Head of Sales or HR may decide on them all the same.
 
 -- Somebody without a single working day has no day a task could be due: they get none, and the others of the list theirs

@@ -1,7 +1,7 @@
 -- A task that waits never waits for nobody (20261229032000_06_checker_stays_right; P5-DESIGN-review-3, major 1 and minor 3).
 -- Fictional rows, rolled back; every change of people is tried and undone.
 begin;
-select plan(21);
+select plan(24);
 update public.people set auth_user_id = id where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create function pg_temp.p(n int) returns uuid language sql immutable as $$ select ('a0000000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid $$;
 create function pg_temp.i(p text) returns uuid language sql immutable as $$ select md5('stays:' || p)::uuid $$;
@@ -156,9 +156,33 @@ create function pg_temp.note(k text) returns text language sql immutable as $$ s
 select is(array(select pg_temp.may(pg_temp.p(n), pg_temp.note('ops')) from unnest('{5,8,10}'::int[]) n), '{f,f,f}'::boolean[], 'who covers the approvals of the Head of Sales writes no notes on these tasks, as the Head of Sales');
 select is(array[pg_temp.may(pg_temp.p(10), pg_temp.note('team')), pg_temp.may(pg_temp.p(9), pg_temp.note('team')), pg_temp.may(pg_temp.p(2), pg_temp.note('ops')), pg_temp.may(pg_temp.p(10), format('select * from public.task_move(%L, ''approved'')', pg_temp.i('ops')))], '{t,t,t,t}'::boolean[],
   'everybody else writes them as before, and the cover still decides');
-select is_empty($$ select r, f from unnest('{anon,authenticated,service_role}'::text[]) r, unnest('{private.may_check_task(uuid\,uuid),private.checker_decides(uuid\,uuid),private.task_checkers(uuid\,uuid\,uuid),private.checker_of_task(uuid),private.renew_checkers(uuid[]\,boolean)}'::text[]) f
+select is_empty($$ select r, f from unnest('{anon,authenticated,service_role}'::text[]) r, unnest('{private.may_check_task(uuid\,uuid),private.checker_decides(uuid\,uuid),private.tasks_without_checker(uuid[]\,boolean),private.checker_candidates(uuid\,uuid),private.may_check_person(uuid\,uuid),private.may_check_work(uuid\,uuid),private.checker_of_task(uuid),private.renew_checkers(uuid[]\,boolean\,int)}'::text[]) f
   where has_function_privilege(r, f, 'execute') $$, 'nobody asks these directly');
-select is((select string_agg(right(private.task_checker(p.id, p.department_id, null)::text, 2), ' ' order by p.id) from public.people p where p.id in (select pg_temp.p(n) from generate_series(1, 14) n) and p.role <> 'founder'),
-  (select string_agg(right((select x.person_id from private.task_checkers(p.id, p.department_id, null) x where x.place = 1)::text, 2), ' ' order by p.id) from public.people p where p.id in (select pg_temp.p(n) from generate_series(1, 14) n) and p.role <> 'founder'), 'the one the job names is the first of the list');
+-- ---- fast, and the same answers (P5-DESIGN-review-4; supabase/perf/95_who_checks.sql has the times) ----
+-- The rule in words, in one statement: whoever may (can_be_task_reviewer), the nearest above, the Team Lead of the department, who
+-- checks it by the rule, the Business Head, the Founder.
+create function pg_temp.plain(p uuid, dep uuid) returns uuid language sql stable as $$
+  with recursive up (id, depth) as (select x.manager_id, 1 from public.people x where x.id = $1 union all select x.manager_id, u.depth + 1 from up u join public.people x on x.id = u.id where u.depth < 6)
+  select c.id from public.people c left join (select u.id, min(u.depth) as depth from up u group by 1) u on u.id = c.id cross join (select x.role from public.people x where x.id = $1) me
+  where me.role <> 'founder' and not (me.role = 'business_head' and c.role = 'business_head') and private.can_be_task_reviewer(c.id, $1, $2, null)
+    and (u.id is not null or c.role in ('business_head', 'founder') or private.checks_tasks_of(c.id, $1) or c.id = (select d.lead_person_id from public.departments d where d.id = $2))
+  order by case when c.role in ('business_head', 'founder') then 4 when private.checks_tasks_of(c.id, $1) then 3 when u.id is null then 2 else 1 end, u.depth nulls last, c.role = 'founder',
+    exists (select 1 from public.departments d where d.lead_person_id = c.id) desc, c.created_at, c.id limit 1 $$;
+update public.departments set lead_person_id = pg_temp.p(9) where code in ('social_media', 'seo');
+update public.people set manager_id = null where id = pg_temp.p(10);
+select is_empty($$ select pg_temp.n(p.id), pg_temp.n(private.task_checker(p.id, d.id, null)), pg_temp.n(pg_temp.plain(p.id, d.id)) from public.people p cross join public.departments d
+  where private.task_checker(p.id, d.id, null) is distinct from pg_temp.plain(p.id, d.id) $$, 'who checks: for everybody and every department the same as the plain rule');
+select is_empty($$ select t.key, r.role from public.tasks t cross join lateral (select x.* from public.people x where x.id = t.reviewer_id) r
+  where t.status not in ('approved', 'closed', 'cancelled') and private.may_check_task(t.reviewer_id, t.id) = (t.id in (select private.tasks_without_checker(null, false)))
+  union all select t.key, r.role from public.tasks t join public.people r on r.id = t.reviewer_id
+  where t.status in ('submitted', 'under_review') and private.checker_decides(t.reviewer_id, t.id) = (t.id in (select private.tasks_without_checker(null, true))) $$, 'the question for many tasks at once answers as the one for a single task');
+-- More than 200 at once: those that wait first, the rest at night; the change stands.
+insert into public.tasks (id, key, title, department_id, unit_id, assigned_by, assignee_id, reviewer_id, status, due_at, submitted_at)
+select pg_temp.i('many' || n), 'MANY-' || n, 'ST many', p.department_id, p.unit_id, pg_temp.p(2), p.id, pg_temp.p(5), case when n % 10 = 0 then 'submitted' else 'in_progress' end::public.task_status, now() + interval '1 day', case when n % 10 = 0 then now() end
+from generate_series(1, 230) n join public.people p on p.id = pg_temp.p(7);
+create function pg_temp.left_over() returns text language sql stable as $$ select count(*) || ' of them waiting ' || count(*) filter (where t.status = 'submitted') from public.tasks t where t.reviewer_id = pg_temp.p(5) and t.status not in ('approved', 'closed', 'cancelled') and t.assignee_id in (pg_temp.p(6), pg_temp.p(7)) $$;
+select is(pg_temp.after(pg_temp.p(2), format('update public.people set role = ''finance'' where id = %L', pg_temp.p(5)), $$ pg_temp.left_over() || ' / ' || (select role from public.people where id = pg_temp.p(5)) || ' / ' || pg_temp.lists('many230') $$),
+  '33 of them waiting 0 / finance / hos2', '233 tasks: 200 get the other Head of Sales in the same step, those that wait first');
+select is(pg_temp.after(null, format('update public.people set role = ''finance'' where id = %L; select tasks.create_recurring()', pg_temp.p(5)), 'pg_temp.left_over()'), '0 of them waiting 0', 'and the night does the rest');
 select * from finish();
 rollback;

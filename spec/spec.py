@@ -759,7 +759,7 @@ notes_complete: boolean def:false @emp -- Handed over with notes, links and next
 decline_reason: text @tl -- Why the receiving side declined; required when declined (docs/02 F9)
 studio_item_id: uuid fk:studio_items @tl/emp -- Studio item handed over (from Studio only; same brand, delivered with its files; docs/02 F13)
 ad_creative_id: uuid fk:ad_creatives @tl/emp -- Running ad that Studio is asked to replace (to Studio only; an ad of the same brand; docs/02 F9)
-not_needed: boolean req def:false @sys -- Declined because nobody needs it any more, said by the side that asked or by a head; not counted as accepted or not (BH-03, DMH-03, OPS-02)
+not_needed: boolean req def:false @sys -- Declined because nobody needs it any more, said by the side that asked; not counted as accepted or not (BH-03, DMH-03, OPS-02)
 """, when="When work crosses departments", rls="Both departments, their managers, Operations Head, Founder, Business Head.")
 
 T("reviews", "Work", "Every review decision on a task, content item, studio item, milestone or creator post. Feeds first-pass quality.", """

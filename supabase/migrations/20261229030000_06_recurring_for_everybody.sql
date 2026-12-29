@@ -107,12 +107,11 @@ comment on function private.task_checker(uuid, uuid, uuid) is
   'P5 routine: who checks a recurring task of this person: the nearest manager who may approve one (can_be_task_reviewer), else the Business Head, else the Founder; null for the Founder.';
 
 create function private.recurring_receivers(p_template uuid)
-  returns table (person_id uuid, brand_id uuid, department_id uuid, unit_id uuid, reviewer_id uuid)
+  returns table (person_id uuid, brand_id uuid, department_id uuid, unit_id uuid, names_checker boolean)
   language sql stable security definer rows 10 set search_path = public, pg_temp as $$
   select w.person_id, w.brand_id, d.id, d.unit_id,
          -- A lead who can hand it on (can_hand_on_task) names the reviewer then.
-         case when w.lead and w.role in ('digital_marketing_head', 'operations_head', 'team_lead') then null
-              else private.task_checker(w.person_id, d.id, w.brand_id) end
+         not (w.lead and w.role in ('digital_marketing_head', 'operations_head', 'team_lead'))
   from public.task_templates t
   cross join lateral (
     -- D13: a department the Founder leads gets none, unless a template names the Founder.
@@ -141,7 +140,7 @@ create function private.recurring_receivers(p_template uuid)
   where t.id = p_template and auth_hooks.person_has_access(w.person_id);
 $$;
 comment on function private.recurring_receivers(uuid) is
-  'P5 routine: who gets the tasks of a template today, for which client, in which department, and who checks them. Leave and first days are asked for each day (private.at_work_on).';
+  'P5 routine: who gets the tasks of a template today, for which client, in which department, and whether the task names who checks it (private.task_checker; asked by whoever needs it, once for each person). Leave and first days are asked for each day (private.at_work_on).';
 
 create function private.at_work_on(p_person uuid, p_day date, p_due date) returns boolean
   language sql stable security definer set search_path = public, pg_temp as $$
@@ -189,6 +188,9 @@ declare
   v_id uuid;
   v_base text;
   v_gets int;
+  v_checker uuid;
+  -- Who checks whom: asked for a task that is made, and once in a night for each person, department and client.
+  v_checkers jsonb := '{}';
   v_rows int;
   v_effort public.effort;
   v_filed int := 0;
@@ -292,10 +294,18 @@ begin
           continue when r.gives_to <> 'lead' and not private.at_work_on(v_lead, d, v_due);
           v_effort := case when (it.item ->> 'effort') in ('xs', 's', 'm', 'l', 'xl')
                            then (it.item ->> 'effort')::public.effort else 's' end;
+          v_checker := null;
+          if g.names_checker then
+            v_base := v_lead::text || ':' || g.department_id::text || ':' || coalesce(g.brand_id::text, '');
+            if not v_checkers ? v_base then
+              v_checkers := v_checkers || jsonb_build_object(v_base, private.task_checker(v_lead, g.department_id, g.brand_id));
+            end if;
+            v_checker := (v_checkers ->> v_base)::uuid;
+          end if;
           insert into public.tasks (id, key, title, department_id, unit_id, assigned_by, assignee_id, reviewer_id, priority,
                                     effort, status, due_at, source, source_ref, template_id, brand_id, description)
           values (v_id, null, btrim(it.item ->> 'title'), g.department_id, v_unit,
-                  case when r.gives_to = 'lead' then v_lead else coalesce(g.reviewer_id, v_lead) end, v_lead, g.reviewer_id, 'normal',
+                  case when r.gives_to = 'lead' then v_lead else coalesce(v_checker, v_lead) end, v_lead, v_checker, 'normal',
                   v_effort, 'assigned', case when r.due_time is null then work.working_day_end(v_due)
                        -- The office hours may have changed since the time was chosen.
                        else (v_due + least(greatest(r.due_time, v_window.starts), v_window.ends)) at time zone work.time_zone() end,
@@ -379,16 +389,29 @@ $$;
 create function public.recurring_people()
   returns table (template_id uuid, person_id uuid, person text, checker text, brands int)
   language sql stable security definer set search_path = public, pg_temp as $$
-  select x.id, x.person_id, coalesce(p.display_name, p.full_name), coalesce(c.display_name, c.full_name), x.brands
-  from (
-    select t.id, g.person_id, case t.gives_to when 'brand_managers' then (count(*) filter (where public.can_see_brand(g.brand_id)))::int end as brands,
-           -- The same for all brands of a person; a lead who can hand the work on has it not named yet.
-           private.task_checker(g.person_id, (array_agg(g.department_id))[1], (array_agg(g.brand_id))[1]) as checker
-    from public.task_templates t cross join lateral private.recurring_receivers(t.id) g
+  -- Each question once: who checks a person, and whether the caller opens a client, not again for every list.
+  with g as materialized (
+    select t.id, t.gives_to, r.person_id, r.department_id, r.brand_id
+    from public.task_templates t cross join lateral private.recurring_receivers(t.id) r
     where public.can_see_department(t.department_id) or (t.department_id is null and public.current_person_id() is not null)
-    group by t.id, t.gives_to, g.person_id) x
+  ), seen as materialized (
+    select b.brand_id, public.can_see_brand(b.brand_id) as sees from (select distinct g.brand_id from g where g.gives_to = 'brand_managers') b
+  ), x as materialized (
+    -- The first client stands for all of a person's: who checks them is the same.
+    select g.id, g.person_id, (array_agg(g.department_id))[1] as department_id, (array_agg(g.brand_id order by g.brand_id))[1] as brand_id,
+           case g.gives_to when 'brand_managers' then (count(*) filter (where s.sees))::int end as brands
+    from g left join seen s on s.brand_id = g.brand_id
+    group by g.id, g.gives_to, g.person_id
+  ), checks as materialized (
+    select k.*, private.task_checker(k.person_id, k.department_id, k.brand_id) as checker
+    from (select distinct x.person_id, x.department_id, x.brand_id from x) k
+  )
+  select x.id, x.person_id, coalesce(p.display_name, p.full_name), coalesce(c.display_name, c.full_name), x.brands
+  from x
+  -- A lead who can hand the work on has it not named yet: this is who checks what they keep.
+  join checks k on k.person_id = x.person_id and k.department_id = x.department_id and k.brand_id is not distinct from x.brand_id
   join public.people p on p.id = x.person_id
-  left join public.people c on c.id = x.checker
+  left join public.people c on c.id = k.checker
   order by x.id, 3;
 $$;
 comment on function public.recurring_people() is

@@ -1049,7 +1049,7 @@ Cross-department handoffs (e.g. Ads asks Studio for creatives).
 | `decline_reason` | text |  | Team Lead (department head) | Why the receiving side declined; required when declined (docs/02 F9) |
 | `studio_item_id` | uuid | → `studio_items` | Team Lead (department head), Employee | Studio item handed over (from Studio only; same brand, delivered with its files; docs/02 F13) |
 | `ad_creative_id` | uuid | → `ad_creatives` | Team Lead (department head), Employee | Running ad that Studio is asked to replace (to Studio only; an ad of the same brand; docs/02 F9) |
-| `not_needed` | boolean | required, default `false` | System (computed or set automatically) | Declined because nobody needs it any more, said by the side that asked or by a head; not counted as accepted or not (BH-03, DMH-03, OPS-02) |
+| `not_needed` | boolean | required, default `false` | System (computed or set automatically) | Declined because nobody needs it any more, said by the side that asked; not counted as accepted or not (BH-03, DMH-03, OPS-02) |
 
 ### reviews
 

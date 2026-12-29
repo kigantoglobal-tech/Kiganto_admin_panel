@@ -329,3 +329,83 @@ Web: nothing changed there; `tasks/`, home, roles and enums: 419 passed. `script
 - Regenerate the types.
 - `threads/01_shape` #24 is for the sheets part.
 - Requests for an ad that were closed before this migration have no mark, so they count as declines. None exist outside test databases.
+
+---
+
+# Fourth part: speed of who checks (29 Dec 2026)
+
+For the major of `P5-DESIGN-review-4.md`. On e04af8cc. The three migrations `20261229030000`, `031000` and `032000` were changed **in place**, as told: none is on the main branch. A database that has them already keeps the old functions; it has to be built again.
+
+| What | Now |
+|---|---|
+| `private.task_checker` | Two steps: `private.checker_candidates` (cheap questions: managers above, the top, the roles of the rule for this department, the lead of the department), then `can_be_task_reviewer` about one after the other until somebody may |
+| `public.recurring_people` | Who checks a person, and whether the caller opens a client, is asked once and not for every list |
+| `tasks.create_recurring` | Asks who checks only for a task it makes, and once in a night for each person, department and client |
+| `private.tasks_without_checker` (new) | The question "may the named checker still decide" for many tasks at once: once for each pair of people, then only the rest for each task. Used by the home, the alert and the step below |
+| `private.renew_checkers` | Asks for the new checker once for each person who has such tasks. After a change of people at most 200 tasks, those that wait first; the night does the rest, and until then they stand on the lists of whoever may decide |
+| `end_ad_request` | `not_needed` only for the side that asked (who asked, their cover, the lead or a head of the asking department), the Business Head and the Founder. A head of the receiving side alone closes it as a decline |
+
+## Times
+
+`supabase/perf/95_who_checks.sql`, on kdb: 214 people, 60 clients more, the 50 lists of the starter file, 250 open tasks with one checker.
+
+```
+              what               |  ms   | bound | verdict
+ page, the Business Head         | 339.4 |  1000 | ok
+ page, a Team Lead               | 339.4 |  1000 | ok
+ page, an employee               | 281.5 |  1000 | ok
+ the night, first time           | 702.7 | 10000 | ok
+ the night, nothing to make      | 158.5 | 10000 | ok
+ 158 people get another manager  |  86.1 |  2000 | ok
+ who checks 250 tasks leaves     | 158.8 |  2000 | ok
+ home, 50 left without a checker |  49.7 |  1000 | ok
+```
+
+Before (review 4, a busier PC): page 5 to 41 s, the leaver 17.8 s, the night 62 s.
+
+**The same answers.** The file compares with the plain rule and ends with an error on a difference: every person with their own department, a client of theirs, and a foreign department and client; every open task and its checker; as it is, after 158 people got another manager, after the checker left, and with odd people (no manager, no department, a Head of Sales who is one no more, random checkers): 0 differences. Run once more against the old functions word for word: 0 differences. `delivery/11` does the same for every person and every department of the seed.
+
+## Results
+
+```
+A fresh up of the final migrations, the affected files:
+ok delivery/11_checker_stays_right.test.sql plan=24 ok=24
+FAIL look/04_second_look.test.sql plan=25 ok=24
+ok delivery/10_who_checks.test.sql plan=34 ok=34
+ok delivery/09_recurring_for_everybody.test.sql plan=47 ok=47
+ok delivery/08_recurring_details.test.sql plan=37 ok=37
+ok delivery/07_recurring_job.test.sql plan=9 ok=9
+ok alerts/15_live.test.sql plan=55 ok=55
+ok alerts/02_task_rules.test.sql plan=35 ok=35
+ok alerts/08_round3.test.sql plan=82 ok=82
+ok alerts/qa_p1t13_probes.test.sql plan=199 ok=199
+ok kpis/06_home.test.sql plan=61 ok=61
+ok kpis/06_home_blocks.test.sql plan=45 ok=45
+ok kpis/40_performance.test.sql plan=50 ok=50
+ok triggers/work_tasks.test.sql plan=147 ok=147
+ok triggers/qa_p1t14_probes.test.sql plan=77 ok=77
+ok triggers/people.test.sql plan=109 ok=109
+ok triggers/handoffs_blockers_decisions.test.sql plan=53 ok=53
+ok notifications/02_task_messages.test.sql plan=54 ok=54
+ok notifications/04_message_fixes.test.sql plan=47 ok=47
+ok handover/02_handover.test.sql plan=81 ok=81
+ok handover/04_leads.test.sql plan=40 ok=40
+ok sheets/02_all_kinds.test.sql plan=53 ok=53
+ok rls/01_grants.test.sql plan=35 ok=35
+ok rls/02_policy_shape.test.sql plan=16 ok=16
+ok rls/27_column_guards.test.sql plan=99 ok=99
+ok rls/34_role_sales_head.test.sql plan=317 ok=317
+ok schema/00_spec_columns.test.sql plan=2957 ok=2957
+ok access/04_full_rights.test.sql plan=256 ok=256
+kdb summary: files=28 tests=5044 failed_files=1
+
+The FAIL was my new test, which looked at the rows within the same statement; corrected and run again:
+ok look/04_second_look.test.sql plan=25 ok=25 not_ok=0 errors=0
+kdb summary: files=1 tests=25 failed_files=0
+
+Web: tasks/_lib and the tiles of the home: 128 passed (one pinned hash of the job changed). scripts: 115 pass, 0 fail.
+```
+
+One mutant: without the lead of the department among the candidates; caught by the comparison in `delivery/11`.
+
+Not run: the full database suite and the full web run.

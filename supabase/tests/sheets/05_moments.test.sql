@@ -3,7 +3,7 @@
 -- functions/sync-sheets/handler.test.ts and sheets/fuzz (--busy).
 -- The function sync-sheets is played by calling what it calls, as the service role; rolled back.
 begin;
-select plan(43);
+select plan(55);
 update public.people set auth_user_id = id where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create function pg_temp.p(n int) returns uuid language sql immutable as $$ select ('a0000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid; $$;
 -- One statement as person n, kept: 'ok', its value, or its message.
@@ -210,6 +210,37 @@ select matches((select o #>> '{0,text}' from pg_temp.o), '^Changed in the panel 
 do $$ begin perform pg_temp.written('lead', 'n'); end $$;
 select is(pg_temp.row('lead', 'n', 2, 'Names one, short', 'test-threads', 'social_media', 'jai.test@kigantoglobal.test', '2027-02-05 17:00') !~ 'sample', true, 'nor when the row is changed');
 select is((select b.slug::text from public.tasks t join public.brands b on b.id = t.brand_id where t.title = 'Names one, short'), 'sample-skincare', 'the task keeps the client that it has in the panel');
+
+-- ---------------------------------------------------------------- Sixth look (P5-SHEETS-review-6)
+-- X-1: look after look, and none gets as far as the rows.
+select pg_temp.live('stuck', 'payments', 1, '{brand_slug,invoice_number,amount_inr,received_on,method,reference}');
+create function pg_temp.told(p_tab text) returns text language sql as $$ select b.status || ' ' || coalesce(b.stopped_for, '-') from public.sheet_tabs b where b.id = pg_temp.sheet_id(p_tab); $$;
+do $$ begin perform pg_temp.row('stuck', 'a', 2, 'test-threads', 'V4-5', '100', '2026-12-01'); perform pg_temp.call('stuck', $q$select public.sheet_writing(:tab, '{"cells": [["a", 1, "amount_inr", 3000]]}')$q$);
+  perform pg_temp.call('stuck', 'select public.sheet_tab_begin(:tab, :head, 1)'); end $$;
+select is(pg_temp.told('stuck'), 'live -', 'one look that did not get through: nothing is said');
+update private.sheet_writings set since = clock_timestamp() - interval '4 minutes', looked_at = clock_timestamp() - interval '1 minute' where tab_id = pg_temp.sheet_id('stuck');
+do $$ begin perform pg_temp.call('stuck', 'select public.sheet_tab_begin(:tab, :head, 1)'); end $$;
+select is(pg_temp.told('stuck'), 'live -', 'nor after four minutes');
+update private.sheet_writings set since = clock_timestamp() - interval '6 minutes', looked_at = clock_timestamp() - interval '1 minute' where tab_id = pg_temp.sheet_id('stuck');
+do $$ begin perform pg_temp.call('stuck', 'select public.sheet_tab_begin(:tab, :head, 1)'); end $$;
+select matches(pg_temp.told('stuck'), '^live Nothing new was taken from this tab since .*panel_state and panel_id.*tell the Portal Admin', 'after more than five the page says so, and what to do; the tab goes on trying');
+select is(pg_temp.act(1, format('select count(*) from public.sheet_tabs where id = %L and stopped_for ~ ''^Nothing new''', pg_temp.sheet_id('stuck'))), '1', 'the page reads it from the field it shows already');
+do $$ begin perform pg_temp.row('stuck', 'a', 2, 'test-threads', 'V4-5', '110', '2026-12-01'); end $$;
+select is(pg_temp.told('stuck'), 'live -', 'a look that gets through takes it away');
+update private.sheet_writings set since = clock_timestamp() - interval '6 hours', looked_at = clock_timestamp() - interval '6 hours' where tab_id = pg_temp.sheet_id('stuck');
+do $$ begin perform pg_temp.call('stuck', 'select public.sheet_tab_begin(:tab, :head, 1)'); end $$;
+select is(pg_temp.told('stuck'), 'live -', 'a pause in which nobody looked does not count');
+-- X-4: after a day nobody can tell any more what a person typed since.
+update private.sheet_writings set written_at = now() - interval '23 hours' where tab_id = pg_temp.sheet_id('stuck');
+select is(pg_temp.call('stuck', 'select public.sheet_tab_begin(:tab, :head, 1)') #>> '{writing,cells,0,3}', '3000', 'what was on its way counts for a day');
+update private.sheet_writings set written_at = now() - interval '25 hours' where tab_id = pg_temp.sheet_id('stuck');
+select is(pg_temp.call('stuck', 'select public.sheet_tab_begin(:tab, :head, 1)') -> 'writing', '{}', 'then it is thrown away, and only every state is said again');
+-- X-7
+update private.sheet_writings set written_at = now() where tab_id = pg_temp.sheet_id('stuck');
+select is(pg_temp.act(1, format('select ''done'' || public.sheet_tab_stop(%L)', pg_temp.sheet_id('stuck'))), 'done', 'the tab is stopped');
+select is((select cells is not null from private.sheet_writings where tab_id = pg_temp.sheet_id('stuck')), true, 'the note stays: started again, the tab needs it');
+select is(pg_temp.act(1, format('select ''done'' || public.sheet_disconnect(%L)', (select file_id from public.sheet_tabs where id = pg_temp.sheet_id('stuck')))), 'done', 'the file is taken off');
+select is((select cells is null and since is null from private.sheet_writings where tab_id = pg_temp.sheet_id('stuck')), true, 'and nothing of its ids and amounts is left in the note');
 
 select * from finish();
 rollback;

@@ -318,7 +318,14 @@ async function game(seed, kind) {
   };
   const act = (op, when) => {
     const was = is.map((t, r) => [t?.n, JSON.stringify(read(r))]);
+    const lines = new Map(is.flatMap((t, r) => (t ? [[t, read(r)]] : [])));
     steps[op]();
+    // Somebody changes one cell of a line in which a stray value of the panel stands at that moment: they never said that value.
+    // The record may have their cell and what the line said before.
+    is.forEach((t, r) => {
+      const before = t && lines.get(t);
+      if (before && !same(before, read(r)) && !t.said.some((c) => same(c, before))) t.mixed = true;
+    });
     const now = is.map((t, r) => `${r + 1} [${t?.n ?? "-"}] ${JSON.stringify(read(r))}`).filter((_, r) => was[r]?.[0] !== is[r]?.n || was[r]?.[1] !== JSON.stringify(read(r)));
     story.push(`   DURING a look: ${op}${when}: ${now.length > 6 ? `${now.length} rows` : now.join("; ")}`);
   };

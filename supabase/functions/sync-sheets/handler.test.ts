@@ -387,6 +387,19 @@ Deno.test("the answer to our writing never comes: the next run puts the stray ce
   assertEquals([seen(w.tab.grid), w.store.rows.get(id(4))!.v[1], w.store.writes], [{ B: "b1", C: "c1", D: "d1" }, "d1", null]);
 });
 
+Deno.test("the answer never comes, and the value is where it belongs: the database is told, so it is not read as a change of a person", async () => {
+  const w = await four();
+  w.google.written = () => {
+    w.google.written = null;
+    throw new Error("gone");
+  };
+  await w.run();
+  assertEquals(w.store.owed, []);
+  w.store.hash = null;
+  await w.run();
+  assertEquals([w.store.owed, w.store.writes, seen(w.tab.grid)], [[id(3)], null, { ...PLAIN, C: "from-panel" }]);
+});
+
 Deno.test("the answer never comes, and nothing was written: what a person typed meanwhile is theirs", async () => {
   const w = await four();
   w.google.next.push({ path: ":batchUpdate", status: 500 });
@@ -483,6 +496,97 @@ Deno.test("many lines copied with their ids: one question to the database", asyn
   w.store.db.match = (tab, header, lines, present) => (lines.length === 8 && (asked += 1), match(tab, header, lines, present));
   await w.run();
   assertEquals([asked, w.tab.grid.slice(5).map((row) => row[4])], [1, [1, 2, 3, 4].map(id)]);
+});
+
+// Sixth look (P5-SHEETS-review-6), X-1 to X-5.
+Deno.test("the answer never comes and somebody deletes our columns: they are made again, and the tab goes on", async () => {
+  for (const gone of [[4], [3], [4, 3]]) {
+    const w = await four();
+    w.google.written = () => {
+      w.google.written = null;
+      throw new Error("gone");
+    };
+    await w.run();
+    for (const at of gone) for (const row of w.tab.grid) row.splice(at, 1);
+    w.tab.grid.push(["E", "e1"]);
+    w.store.hash = null;
+    w.store.taken = [];
+    for (let i = 0; i < 3; i += 1) await w.run();
+    const heads = w.tab.grid[0];
+    assertEquals([gone, heads.includes("panel_state"), heads.includes("panel_id"), w.store.writes], [gone, true, true, null]);
+    const line = w.tab.grid.find((row) => row[0] === "E")!;
+    assertEquals([line[heads.indexOf("panel_state")], w.store.taken.some((r) => r.v[0] === "E")], ["Saved", true]);
+  }
+});
+
+Deno.test("forty new lines, and a line is inserted above them just as their ids are written: put right in one writing", async () => {
+  const w = await four();
+  w.store.out = [];
+  for (let i = 0; i < 40; i += 1) w.tab.grid.push([`N${i}`, "new"]);
+  atWrite(w, (g) => void g.splice(5, 0, []));
+  const before = [w.google.count("batchGetByDataFilter"), w.google.count(":batchUpdate")];
+  await w.run();
+  // Read, read again, written; read and put right; read: all is well.
+  assertEquals([w.google.count("batchGetByDataFilter") - before[0], w.google.count(":batchUpdate") - before[1]], [4, 2]);
+  assertEquals(w.tab.grid.slice(6).map((row) => row[4]), Array.from({ length: 40 }, (_, i) => id(5 + i)));
+  assertEquals(w.tab.grid[5].filter((cell) => cell), []);
+});
+
+/** One task with more cells; the panel gives it another brand. */
+const wide = async () => {
+  const w = world([["title", "brand_slug", "department_code", "assignee_work_email", "due_at", "age"], ["A", "a1", "seo", "x@example.test", "2027-01-01", 1], ["B", "b1", "design", "y@example.test", "2027-01-02", 1]]);
+  await w.run();
+  w.store.out = [{ id: id(1), n: 2, status: "saved", text: "Changed", set: { brand_slug: { v: "from-panel", t: "text" } } }];
+  w.store.owed = [];
+  return w;
+};
+
+Deno.test("something else is pasted over the very line just as we write: our value does not stay in it", async () => {
+  for (const answered of [true, false]) {
+    const w = await wide();
+    atWrite(w, (g) => void g[1].splice(0, 5, "Another", "other", "design", "z@example.test", "2027-02-02"));
+    if (!answered) {
+      w.google.written = () => {
+        w.google.written = null;
+        throw new Error("gone");
+      };
+    }
+    await w.run();
+    w.google.meanwhile = null;
+    w.store.hash = null;
+    await w.run();
+    assertEquals([answered, w.tab.grid[1].slice(0, 5), w.store.owed], [answered, ["Another", null, "design", "z@example.test", "2027-02-02"], []]);
+  }
+  // The cells of a line that is there already: then what that line says.
+  const w = await wide();
+  atWrite(w, (g) => void g[1].splice(0, 5, ...g[2].slice(0, 5)));
+  await w.run();
+  assertEquals([w.tab.grid[1].slice(0, 5), w.store.owed], [["B", "b1", "design", "y@example.test", "2027-01-02"], []]);
+});
+
+Deno.test("one other cell of the line is corrected just as we write: both count, and nothing is written twice", async () => {
+  const w = await wide();
+  const writes = w.google.count(":batchUpdate");
+  atWrite(w, (g) => void (g[1][4] = "2027-03-03"));
+  await w.run();
+  assertEquals([w.tab.grid[1].slice(0, 5), w.store.owed, w.google.count(":batchUpdate") - writes], [["A", "from-panel", "seo", "x@example.test", "2027-03-03"], [id(1)], 1]);
+});
+
+Deno.test("a column of one's own that is another at every reading holds up neither a new tab nor a change of the panel", async () => {
+  const w = world([["title", "brand_slug", "age"], ["A", "a1", 1], ["B", "b1", 1], [null, null, 1]]);
+  let n = 1;
+  w.google.meanwhile = (asked) => {
+    if (asked.path.endsWith("batchGetByDataFilter")) for (const row of w.tab.grid.slice(1)) row[2] = n += 1;
+  };
+  await w.run();
+  assertEquals(w.tab.grid.slice(1, 3).map((row) => [row[3], row[4]]), [["Saved", id(1)], ["Saved", id(2)]]);
+  // The line with only that is not an empty one: it has its id, and keeps it.
+  assertEquals([w.tab.grid[3][4], typeof w.tab.grid[3][2]], [id(3), "number"]);
+  w.store.out = [{ id: id(2), n: 3, status: "saved", text: "Changed", set: { brand_slug: { v: "from-panel", t: "text" } } }];
+  w.store.taken = [];
+  await w.run();
+  assertEquals([w.tab.grid[2][1], w.store.owed, w.tab.grid[3][4]], ["from-panel", [id(2)], id(3)]);
+  assertEquals(w.store.taken, []);
 });
 
 Deno.test("every heading we know gets a note and a colour, columns get their lists; other headings stay as they are", async () => {

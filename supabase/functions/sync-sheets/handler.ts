@@ -336,10 +336,12 @@ async function oneTab(
     note: async (cells) => {
       if (!(await db.writing(tab.id, cells, file.run))) throw new LostTurn();
     },
+    known: new Set(Object.keys(HELP[tab.kind] ?? {})),
     refused: (error) => error instanceof SyncError && /^(rate_limited|write_refused|http_4\d\d)$/.test(error.code),
   };
-  // Our own words in the state column are not a change.
-  const contentHash = () => hashOf(grid.map((row) => row.map((cell, at) => (at === state || blank(cell) ? null : cell))));
+  // Our own words in the state column are not a change, nor is a column we do not know: one with =NOW() is another at every look.
+  const theirs = (at: number) => at !== id && at !== state && !sheet.known.has(heads[at] ?? "");
+  const contentHash = () => hashOf(grid.map((row, n) => row.map((cell, at) => (at === state || blank(cell) || (n > 0 && theirs(at)) ? null : cell))));
   const writes = new Map<string, RowOut>();
   const told = new Map<string, number>();
   let changed = false;
@@ -349,20 +351,28 @@ async function oneTab(
     if (!begun.ok) return true;
     if (tab.status === "first" && !tab.laid_out && (await isCopy(tab, grid, id, db))) return true;
     const was = begun.rows ?? {};
-    // A run broke off while it was writing: first its cells, then what people typed.
-    const broken = begun.writing ?? null;
-    if (broken !== null) {
-      const right = await recover(sheet, broken);
-      if (right === null) return true;
-      if (right) grid = await sheet.read();
-      await sheet.note(null);
-      if (right && JSON.stringify((grid[0] ?? []).map(text)) !== JSON.stringify(header)) return true;
-    }
+    // Our two columns first: without them nothing can be put right, and somebody may have deleted them.
     if (!tab.laid_out || state < 0 || id < 0) {
       const place = layOut(known ?? { gid: tab.gid, columns: Math.max(26, header.length), protections: [] }, grid, tab.kind);
       await write(file, google, db, place.requests);
       state = place.state;
       id = place.id;
+    }
+    // A run broke off while it was writing: first its cells, then what people typed.
+    const broken = begun.writing ?? null;
+    if (broken !== null) {
+      const rest = await recover(sheet, broken);
+      if (rest === null) return true;
+      if (rest.fixed) grid = await sheet.read();
+      await sheet.note(null);
+      if (rest.arrived.length > 0) await db.written(tab.id, rest.arrived);
+      if (rest.fixed) {
+        const now = (grid[0] ?? []).map(heading);
+        state = now.indexOf(STATE);
+        id = now.indexOf(ID);
+        // (The rest of the run knows the columns by their places.)
+        if (state < 0 || id < 0 || !heads.every((h, at) => h === STATE || h === ID || (now[at] ?? "") === h)) return true;
+      }
     }
     // A line of which nothing is left that is needed: its cells were cut out, and what stands there is a remainder. It counts
     // as gone, so that the line into which they were pasted is recognised or asked about.
@@ -374,7 +384,7 @@ async function oneTab(
     // Two rows with one id: the row that was there keeps it (the one whose cells we know).
     const rows = filled(grid, state, id);
     const hashes = new Map<number, string>();
-    for (const row of rows) hashes.set(row.n, await hashOf(row.v));
+    for (const row of rows) hashes.set(row.n, await hashOf(ownCells(row.v.map((cell, at) => (theirs(at) ? null : cell)), state, id)));
     const owner = new Map<string, number>();
     const both = new Map<string, Set<number>>();
     for (const row of rows) {

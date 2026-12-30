@@ -190,7 +190,7 @@ It worked when: the client `Kiganto OS production` shows production's address, a
    | `APP_URL`     | the panel's address, exactly as in part 3 |
    | `CRON_SECRET` | from 1                                    |
 
-   Nothing else yet. **Do not set `LIVE_CALLS` before go-live day**: it is the main switch for every email, phone notification and connection.
+   Nothing else yet. **Do not set `LIVE_CALLS` before go-live day**: it is the main switch for every email, phone notification and connection. The one exception is Google Sheets before that day: part 11, "Google Sheets, step by step", A 9.
 
 4. **Integrations**, **Vault**, **Secrets**, **Add new secret**, twice. Vault is Supabase's locked drawer; the background jobs read from it.
 
@@ -555,6 +555,23 @@ About 20 minutes, once. After that a new sheet takes two minutes. You need a Goo
 8. In the panel: **Admin**, **Integrations**, **Google Sheets**, **Set up**. Leave the name as it is, `integ_google_sheets`. **Save**.
 
 It worked when **Admin**, **Google Sheets** shows an address that ends in `.iam.gserviceaccount.com`.
+
+9. **Switch it on.** Until now the panel does not call Google at all. Two switches:
+
+   - Supabase, **Edge Functions**, **Secrets**: `LIVE_CALLS` = `1`. Without it nothing is read or written: a file that you connect stays at "Being looked at".
+   - Supabase, **SQL Editor**, this one line. It switches on only the job that looks at the sheets every minute; all others stay as they are:
+
+     ```sql
+     select cron.alter_job(jobid, active := true) from cron.job where jobname = 'kiganto-sheets-live';
+     ```
+
+     Expected: one row. Look with `select jobname, active from cron.job where active;`: with nothing else switched on it shows only `kiganto-sheets-live`. It needs no other job. The line of part 10 that switches the jobs off switches this one off too. (The alerts about sheets, for example that one cannot be read, come with the alert jobs on go-live day.)
+
+   **Does anything else go out now?** Not as long as the keys in part 11 for email and phone notifications are not entered, and no other connection has its key: `LIVE_CALLS` is one switch for all of them, and each needs its own keys besides. If some are entered already, look at `select jobname from cron.job where active;` first: emails and notifications go out only with `kiganto-dispatch`, `kiganto-digest`, `kiganto-live` or `kiganto-client-reports` on.
+
+   **To switch it off again:** the same line with `active := false`, and delete the secret `LIVE_CALLS`. Rows that were saved stay.
+
+   **On go-live day (part 12)** delete `LIVE_CALLS` first, before you switch all jobs on, and set it again in step 4. Otherwise the messages that have piled up in the panel until then go out by email and to the phones.
 
 **B. Upload the workbooks**
 

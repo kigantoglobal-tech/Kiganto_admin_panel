@@ -661,6 +661,7 @@ User decision, 28 December 2026 (Q-49). It replaces "panel only" of 24 December 
 - **Passwords, PAN, Aadhaar, card and bank numbers** are refused and not kept: the panel stores only that the cell was refused.
 - **One run at a time.** A run has a file for 2 minutes and renews that with every step; one that was too slow writes nothing more. A tab that cannot be written in does not hold up the others.
 - **The first take-over is quiet.** Only a request that waits for a decision (a hire, somebody who becomes HR) is sent, and the alerts, because they say what is true now. A row that has to wait during the take-over still belongs to it, as long as nobody changes it. After it every change does what it does in the panel, alerts included.
+- **A tab that the panel cannot get through** for more than 5 minutes stays live and says so on the page, with what to check (docs/08).
 - **A tab stops, and says why,** when a heading it needs is gone or stands twice, when it asks for a password, bank, card, PAN or Aadhaar number, when its person leaves or gets another role, when it is shared too widely (private kinds; or everybody with the link can write), or with more than 5,000 rows.
 - **Private kinds.** `people_private` acts only for HR and `people_costs` only for the Founder, the Business Head, HR or Finance, and only while the sheet is shared with nobody else. When Google does not say who can open it, it is not connected.
 - **Records:** `sheet_files`, `sheet_tabs`, `sheet_rows`, `sync_runs`, `audit_log.source`.

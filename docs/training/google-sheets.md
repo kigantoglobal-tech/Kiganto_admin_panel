@@ -44,7 +44,7 @@ Some sheets of the team are connected to Kiganto OS. What you write in them is i
 ## What you must not do
 
 - Do not change or delete the headings in the first row. The whole tab stops until they are back.
-- Do not write in **panel_state**. The panel writes there.
+- Do not write in **panel_state**, and do not delete the last two columns. The panel writes there. (If they are gone it makes them again, and may ask which row is which.)
 - **Never write a password, a code, a bank, card, PAN or Aadhaar number** in any sheet. The panel refuses the row, but it still stands in the sheet: delete it there.
 - Do not share the sheet with anybody without asking. Whoever can open it reads every tab, and whoever can edit it writes in the panel.
 - Do not add columns with fees or prices to the file of the team.

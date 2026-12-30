@@ -8,7 +8,7 @@ import { HELP } from "./help.gen.ts";
 import { type Cell, createGoogle, type Grid } from "./google.ts";
 import { type Counts, type Deps, type FileJob, handle, type RowIn, type RowOut, runSheets, type SheetsDb, type TabJob } from "./handler.ts";
 import type { Noted } from "./land.ts";
-import { cellData, heading, hashOf, type Want } from "./sheet.ts";
+import { cellData, heading, hashOf } from "./sheet.ts";
 
 const FILE = "f0000000-0000-4000-8000-000000000001";
 const TAB = "b0000000-0000-4000-8000-000000000001";
@@ -45,10 +45,9 @@ class Store {
   begun: string[] = [];
   people: unknown = undefined;
   turns = 1;
-  /** What a run said it was writing, each time and last; and what the database saw in a row before (a test says it). */
-  noted: (Noted[] | null)[] = [];
-  writes: Noted[] | null = null;
-  before: Record<string, Record<string, Want>> = {};
+  /** What a run said it was writing, each time and last. */
+  noted: (Noted | null)[] = [];
+  writes: Noted | null = null;
   /** Rows one call has time for. */
   perCall = 1000;
 
@@ -100,7 +99,6 @@ class Store {
     },
     outbox: () => Promise.resolve(this.out.splice(0)),
     writing: (_tab, cells) => (this.noted.push(cells), (this.writes = cells), Promise.resolve(this.mine)),
-    was: (_tab, _header, keys) => Promise.resolve(Object.fromEntries(keys.map((k) => [k, this.before[k] ?? {}]))),
     written: (_tab, keys) => ((this.writes = null), Promise.resolve(void this.owed.push(...keys))),
     fileDone: (_file, error) => Promise.resolve((this.errors.push(error), false)),
     note: (counts, error) => Promise.resolve(void this.notes.push({ counts, error })),
@@ -270,7 +268,7 @@ Deno.test("a line is deleted, inserted or sorted just as we write: the other lin
     const w = await four();
     atWrite(w, act);
     await w.run();
-    assertEquals([what, seen(w.tab.grid), w.store.owed, w.store.writes], [what, want, [], []]);
+    assertEquals([what, seen(w.tab.grid), w.store.owed, w.store.writes], [what, want, [], {}]);
     if (what === "a column inserted") assertEquals(w.tab.grid.slice(1).map((row) => row[2]), ["a1", "b1", "c1", "d1"]);
     if (what === "inserted above") assertEquals(w.tab.grid[1].filter((cell) => cell !== null && cell !== ""), []);
   }
@@ -336,7 +334,6 @@ Deno.test("a row whose cells are cut out of their line at that moment gets back 
         throw new Error("gone");
       };
     }
-    w.store.before = Object.fromEntries([1, 2, 3, 4].map((n) => [id(n), { title: { v: "ABCD"[n - 1], t: "text" }, brand_slug: { v: `${"abcd"[n - 1]}1`, t: "text" } }]));
     await w.run();
     w.google.meanwhile = null;
     w.store.hash = null;
@@ -364,9 +361,8 @@ Deno.test("the answer to our writing never comes: the next run puts the stray ce
     throw new Error("gone");
   };
   await w.run();
-  assertEquals([seen(w.tab.grid).D, w.store.writes?.map((c) => [c.id, c.h, c.v])], ["from-panel", [[id(3), "brand_slug", "from-panel"]]]);
+  assertEquals([seen(w.tab.grid).D, w.store.writes?.cells], ["from-panel", [[id(3), 3, "brand_slug", "from-panel"]]]);
   w.google.meanwhile = null;
-  w.store.before = { [id(4)]: { brand_slug: { v: "d1", t: "text" } } };
   w.store.taken = [];
   w.store.hash = null;
   await w.run();
@@ -378,7 +374,6 @@ Deno.test("the answer never comes, and nothing was written: what a person typed 
   w.google.next.push({ path: ":batchUpdate", status: 500 });
   await w.run();
   w.tab.grid[1][1] = "from-panel";
-  w.store.before = { [id(1)]: { brand_slug: { v: "a1", t: "text" } } };
   w.store.hash = null;
   await w.run();
   assertEquals([seen(w.tab.grid), w.store.rows.get(id(1))!.v[1]], [{ ...PLAIN, A: "from-panel" }, "from-panel"]);

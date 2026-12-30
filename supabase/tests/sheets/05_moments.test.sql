@@ -3,7 +3,7 @@
 -- functions/sync-sheets/handler.test.ts and sheets/fuzz (--busy).
 -- The function sync-sheets is played by calling what it calls, as the service role; rolled back.
 begin;
-select plan(44);
+select plan(43);
 update public.people set auth_user_id = id where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create function pg_temp.p(n int) returns uuid language sql immutable as $$ select ('a0000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid; $$;
 -- One statement as person n, kept: 'ok', its value, or its message.
@@ -111,16 +111,15 @@ select pg_temp.live('w1', 'payments', 1, '{brand_slug,invoice_number,amount_inr,
 do $$ begin perform pg_temp.row('w1', 'a', 2, 'test-threads', 'V4-1', '100', '2026-12-01', 'upi', 'R1'); end $$;
 select is(pg_temp.call('w1', 'select public.sheet_tab_begin(:tab, :head, 1)') -> 'writing', 'null', 'nothing is on its way');
 update public.sheet_tabs set content_hash = 'h' where id = pg_temp.sheet_id('w1');
-select is(pg_temp.call('w1', $q$select public.sheet_writing(:tab, '[{"id": "a", "n": 1, "h": "amount_inr", "v": 3000}]')$q$), '"true"', 'a run says what it is about to write');
+select is(pg_temp.call('w1', $q$select public.sheet_writing(:tab, '{"cells": [["a", 1, "amount_inr", 3000]]}')$q$), '"true"', 'a run says what it is about to write');
 select is((select content_hash from public.sheet_tabs where id = pg_temp.sheet_id('w1')), null, 'so the tab is read again, whatever comes');
-select is(pg_temp.call('w1', 'select public.sheet_tab_begin(:tab, :head, 1)') #>> '{writing,0,v}', '3000', 'and the next run is told when that one broke off');
-select is(pg_temp.call('w1', $q$select public.sheet_was(:tab, :head, '{a}')$q$) #> '{a,amount_inr}', '{"t": "number", "v": "100"}', 'what the database last saw in a line, to put it back');
+select is(pg_temp.call('w1', 'select public.sheet_tab_begin(:tab, :head, 1)') #>> '{writing,cells,0,3}', '3000', 'and the next run is told when that one broke off');
 do $$ begin perform pg_temp.call('w1', $q$select public.sheet_writing(:tab, null)$q$); end $$;
 select is(pg_temp.call('w1', 'select public.sheet_tab_begin(:tab, :head, 1)') -> 'writing', 'null', 'seen where it went: done');
-do $$ begin perform pg_temp.call('w1', $q$select public.sheet_writing(:tab, '[]')$q$); perform pg_temp.written('w1', 'a'); end $$;
+do $$ begin perform pg_temp.call('w1', $q$select public.sheet_writing(:tab, '{}')$q$); perform pg_temp.written('w1', 'a'); end $$;
 select is(pg_temp.call('w1', 'select public.sheet_tab_begin(:tab, :head, 1)') -> 'writing', 'null', 'or written, in one call as before: the function that is installed now does it so');
-select is(pg_temp.call('w1', $q$select public.sheet_writing(:tab, '[]', gen_random_uuid())$q$), '"false"', 'a run that lost its turn is told so');
-select matches(pg_temp.act(1, format('select public.sheet_writing(%L, null)', pg_temp.sheet_id('w1'))) || pg_temp.act(1, format('select public.sheet_was(%L, null, null)', pg_temp.sheet_id('w1'))) || pg_temp.act(1, 'select count(*) from private.sheet_writings'), '^42501.*42501.*42501', 'nobody signed in calls that or reads it, not even the Founder');
+select is(pg_temp.call('w1', $q$select public.sheet_writing(:tab, '{}', gen_random_uuid())$q$), '"false"', 'a run that lost its turn is told so');
+select matches(pg_temp.act(1, format('select public.sheet_writing(%L, null)', pg_temp.sheet_id('w1'))) || pg_temp.act(1, 'select count(*) from private.sheet_writings'), '^42501.*42501', 'nobody signed in calls that or reads it, not even the Founder');
 select is((select count(*)::int from public.audit_log l where l::text ~ '3000'), 0, 'and it is not copied into the history');
 do $$ begin
   perform pg_temp.row('w1', 'a', 2, 'test-threads', 'V4-1', null, '2026-12-01', 'upi', 'R1');

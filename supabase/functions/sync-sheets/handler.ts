@@ -94,7 +94,7 @@ export interface SheetsDb {
   claim(limit: number, file: string | null): Promise<FileJob[]>;
   looked(file: string, title: string, shared: Shared | null, tabs: { gid: number; title: string; header: string[] }[], prepared: boolean): Promise<void>;
   watched(file: string, channel: string, until: string): Promise<void>;
-  begin(tab: string, header: string[], rows: number): Promise<{ ok: boolean; rows?: Record<string, string | null>; states?: Record<string, string>; linked?: string[]; writing?: Noted[] | null }>;
+  begin(tab: string, header: string[], rows: number): Promise<{ ok: boolean; rows?: Record<string, string | null>; states?: Record<string, string>; linked?: string[]; writing?: Noted | null }>;
   /** False: another run has the file now. */
   hold(run: string): Promise<boolean>;
   match(tab: string, header: string[], rows: { n: number; v: Cell[] }[], present: string[]): Promise<Record<string, string>>;
@@ -110,9 +110,7 @@ export interface SheetsDb {
   listed(tab: string, hash: string): Promise<void>;
   outbox(tab: string, header: string[], run: string): Promise<RowOut[]>;
   /** What is about to be written into lines, before it is; null: it is seen where it went. False: another run has the file now. */
-  writing(tab: string, cells: Noted[] | null, run: string | null): Promise<boolean>;
-  /** What the database last saw in these rows. */
-  was(tab: string, header: string[], keys: string[]): Promise<Record<string, Record<string, Want>>>;
+  writing(tab: string, cells: Noted | null, run: string | null): Promise<boolean>;
   /** After every writing: what stands there is read once more. */
   written(tab: string, keys: string[]): Promise<void>;
   fileDone(file: string, error: string | null, changed: boolean, run: string): Promise<boolean>;
@@ -354,7 +352,7 @@ async function oneTab(
     // A run broke off while it was writing: first its cells, then what people typed.
     const broken = begun.writing ?? null;
     if (broken !== null) {
-      const right = await recover(sheet, grid, broken, Object.keys(was), (keys) => db.was(tab.id, header, keys));
+      const right = await recover(sheet, broken);
       if (right === null) return true;
       if (right) grid = await sheet.read();
       await sheet.note(null);
@@ -419,7 +417,7 @@ async function oneTab(
       }
       const done = await land(sheet, grid, puts);
       if (done.moved || done.strayed) {
-        if (done.settled && !done.moved) await sheet.note([]); // the next look says every state again
+        if (done.settled && !done.moved) await sheet.note({}); // the next look says every state again
         return true;
       }
       await sheet.note(null);
@@ -504,7 +502,7 @@ async function oneTab(
   if (done.moved || !done.settled) return true;
   await db.written(tab.id, keys.filter((key) => done.arrived.has(key)));
   if (done.strayed) {
-    await sheet.note([]);
+    await sheet.note({});
     return true;
   }
   return changed;

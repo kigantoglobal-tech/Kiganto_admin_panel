@@ -75,7 +75,6 @@ const store = (file) => ({
   listed: async () => {},
   outbox: async (tab, header, run) => (await call(`public.sheet_outbox(${lit(tab)}, ${A(header)}, 500, ${lit(run)})`)) ?? [],
   writing: async (tab, cells, run) => (await call(`public.sheet_writing(${lit(tab)}, ${J(cells)}, ${run === null ? "null" : lit(run)})`)) === true,
-  was: async (tab, header, keys) => (await call(`public.sheet_was(${lit(tab)}, ${A(header)}, ${A(keys)})`)) ?? {},
   written: (tab, keys) => call(`public.sheet_written(${lit(tab)}, ${A(keys)})`),
   fileDone: async () => false,
   note: async () => {},

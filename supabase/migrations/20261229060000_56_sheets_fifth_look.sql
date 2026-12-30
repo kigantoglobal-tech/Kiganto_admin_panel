@@ -28,7 +28,7 @@ begin
 end $$;
 
 -- A run is about to write cells by the number of their line, or has seen where they went (docs/08, "Known limit"). p_cells:
--- which row, which heading, what; null: all of them arrived, or were put right. When a run breaks off in between, the next one
+-- for which rows, and what every line said there before (Noted in sync-sheets/land.ts); null: all arrived, or was put right. When a run breaks off in between, the next one
 -- finds them here (sheet_tab_begin) and looks first whether one of them stands in somebody else's line. False: not our turn.
 create table private.sheet_writings (tab_id uuid primary key references public.sheet_tabs (id), cells jsonb, written_at timestamptz not null default now());
 comment on table private.sheet_writings is 'P5 sheets: cells a run was writing into a connected tab by the number of the line, until it has seen that they arrived. Only for the run.';
@@ -692,16 +692,6 @@ begin
   return true;
 end $$;
 
--- What stood in these rows when the database last saw them, as cells to write: {id: {heading: {v, t}}}.
-create function public.sheet_was(p_tab uuid, p_header text[], p_keys text[]) returns jsonb
-  language sql stable security definer set search_path = public, pg_temp as $$
-  select coalesce(jsonb_object_agg(r.row_key, (
-    select jsonb_object_agg(k.header, jsonb_build_object('t', private.sheet_type(k.kind, k.typ),
-             'v', case when k.part = 'shown' then private.sheet_show(r.panel -> k.col, k.kind, k.typ, k.ref_table, k.ref_key, k.ref_col) else case when r.held then r.held_text else r.seen end ->> k.header end))
-    from private.sheet_columns(b.kind, p_header) k where k.part <> 'unused' and k.problem is null)), '{}')
-  from public.sheet_rows r join public.sheet_tabs b on b.id = r.tab_id where r.tab_id = p_tab and r.row_key = any (p_keys) and r.gone_at is null and (not r.held or r.held_text is not null);
-$$;
-
 -- The run wrote these rows: the cells it owed are in the sheet now, so reading them back changes nothing (no loops).
 create or replace function public.sheet_written(p_tab uuid, p_keys text[]) returns int
   language plpgsql volatile security definer set search_path = public, pg_temp as $$
@@ -867,8 +857,8 @@ create or replace function public.sheet_questions() returns table (id uuid, tab_
   from q join t on t.id = q.id order by q.tab_id, q.row_no;
 $$;
 
-revoke all on function private.sheet_ref_hidden(text), public.sheet_writing(uuid, jsonb, uuid), public.sheet_was(uuid, text[], text[])
+revoke all on function private.sheet_ref_hidden(text), public.sheet_writing(uuid, jsonb, uuid)
   from public, anon, authenticated;
-grant execute on function private.sheet_ref_hidden(text), public.sheet_writing(uuid, jsonb, uuid), public.sheet_was(uuid, text[], text[]) to service_role;
+grant execute on function private.sheet_ref_hidden(text), public.sheet_writing(uuid, jsonb, uuid) to service_role;
 revoke all on function private.sheet_ref_seen(regclass, text, text) from public, anon;
 grant execute on function private.sheet_ref_seen(regclass, text, text) to authenticated, service_role;

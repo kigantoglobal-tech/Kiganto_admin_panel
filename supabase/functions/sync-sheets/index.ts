@@ -55,7 +55,6 @@ Deno.serve((req) => {
         return run === null || (await rpc("sheet_hold", { p_run: run })) === true;
       }
     },
-    was: async (tab, header, keys) => (await rpc<Awaited<ReturnType<SheetsDb["was"]>> | null>("sheet_was", { p_tab: tab, p_header: header, p_keys: keys })) ?? {},
     written: async (tab, keys) => void (await rpc("sheet_written", { p_tab: tab, p_keys: keys })),
     fileDone: async (file, error, changed, run) => (await rpc("sheet_file_done", { p_file: file, p_error: error, p_changed: changed, p_run: run })) === true,
     note: (counts, error) => rpc("sheet_run_note", { p_counts: counts, p_error: error }),

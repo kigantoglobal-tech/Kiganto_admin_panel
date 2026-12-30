@@ -14470,6 +14470,10 @@ export type Database = {
         Args: { p_channel: string; p_file: string; p_until: string }
         Returns: undefined
       }
+      sheet_writing: {
+        Args: { p_cells: Json; p_run?: string; p_tab: string }
+        Returns: boolean
+      }
       sheet_written: {
         Args: { p_keys: string[]; p_tab: string }
         Returns: number

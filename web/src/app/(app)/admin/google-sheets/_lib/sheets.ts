@@ -136,6 +136,11 @@ export const questionSchema = z.object({
       gone: z.boolean(),
       /** What the panel has. */
       text: z.string(),
+      /** Another connected sheet has it, and goes on with it. */
+      near: z.boolean().default(false),
+      /** It was said to be this one before; cancelled: and that one was cancelled in the panel. */
+      said: z.boolean().default(false),
+      cancelled: z.boolean().default(false),
     }),
   ),
   /** How many more records it may be that this person may not see in the panel. */

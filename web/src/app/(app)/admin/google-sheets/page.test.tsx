@@ -368,6 +368,7 @@ describe("/admin/google-sheets", () => {
     );
   });
 
+  const plain = { near: false, said: false, cancelled: false };
   it("asks once which record a row is, and answers the question that was read", async () => {
     const me = setUp("founder");
     const row = "c0000000-0000-4000-8000-000000000001";
@@ -382,11 +383,12 @@ describe("/admin/google-sheets", () => {
         says: "900 rupees, 2026-12-20",
         question: "q1",
         choices: [
-          { record, row: 2, gone: true, text: "500 rupees, 2026-12-01" },
+          { record, row: 2, gone: true, ...plain, text: "500 rupees, 2026-12-01" },
           {
             record: "c0000000-0000-4000-8000-000000000003",
             row: 3,
             gone: true,
+            ...plain,
             text: "700 rupees, 2026-12-02",
           },
         ],
@@ -412,6 +414,78 @@ describe("/admin/google-sheets", () => {
     await waitFor(() =>
       expect(calls).toHaveBeenCalledWith("answer", row, "q1", null),
     );
+  });
+
+  it("says what is true about a record that another sheet or line has", async () => {
+    const me = setUp("founder");
+    const record = (n: number) => `c0000000-0000-4000-8000-00000000000${n}`;
+    const choice = {
+      row: null,
+      gone: false,
+      near: false,
+      said: false,
+      cancelled: false,
+    };
+    const question = {
+      tab_id: TAB.id,
+      says: "550 rupees",
+      question: "q",
+      hidden: 0,
+    };
+    data.tabs = [{ ...TAB, kind: "payments", status: "live", person_id: me }];
+    data.counts = [{ tab_id: TAB.id, open: 3, gone: 0 }];
+    data.questions = [
+      {
+        ...question,
+        id: record(1),
+        row_no: 2,
+        choices: [
+          { ...choice, record: record(4), near: true, text: "500 rupees" },
+        ],
+      },
+      {
+        ...question,
+        id: record(2),
+        row_no: 3,
+        choices: [
+          {
+            ...choice,
+            record: record(5),
+            said: true,
+            cancelled: true,
+            text: "600 rupees",
+          },
+        ],
+      },
+      {
+        ...question,
+        id: record(3),
+        row_no: 4,
+        choices: [
+          {
+            ...choice,
+            record: record(6),
+            said: true,
+            row: 9,
+            text: "700 rupees",
+          },
+        ],
+      },
+    ];
+    await show();
+    expect(
+      screen.getByText("600 rupees (cancelled in the panel)"),
+    ).toBeVisible();
+    expect(screen.getByText("700 rupees (row 9 has it now)")).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: /^Row [34] is this one/ }),
+    ).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Row 2 is this one: 500 rupees" }),
+    );
+    expect(
+      await screen.findByText(/what differs stays as the panel has it/),
+    ).toBeInTheDocument();
   });
 
   it("shows no record, and asks nothing, when the person may not see it", async () => {

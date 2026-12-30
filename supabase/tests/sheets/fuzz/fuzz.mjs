@@ -4,6 +4,10 @@
 //   node supabase/tests/sheets/fuzz/fuzz.mjs --seeds=1-200   other or more seeds; --steps=40; --rows=150; --loud prints every step
 //   ... --plain    only what is done in the sheet: not the panel's own changes, and no copy of the file (seed 80022 with 70 steps
 //                  is a case that failed once: P5-SHEETS-review-3, T-5)
+//   ... --busy     people and the panel also work during a look: before every request to Google, at the moment of our writing too,
+//                  and before the calls that take, give and note (P5-SHEETS-review-5, W-1 and W-2). --gentle: not at the writing
+//   ... --no-clash the panel and a person never change the very same cell between two looks (the seeds of before 30 December 2026)
+//   ... --broken   with --busy: some writings are done and their answer never comes, some fail before anything is written
 //
 // The real function (sync-sheets/handler.ts) and the real database, with the made-up Google of its tests. All of it is one
 // transaction that is rolled back. The same seed does the same.
@@ -14,6 +18,7 @@
 //   - a line that says "Saved" and its record say the same, and the money in the panel is the money of the things that have a record;
 //   - what somebody typed is still in a line that says "Saved", unless the panel changed that very cell since the last look: a change
 //     that is lost would be written over with the old words, and then sheet and panel agree again (noted before every look);
+//   - what the panel changed is in the record until the sheet has shown it: an older value of the sheet never wins (W-10);
 //   - whatever cannot be known waits.
 // At the end somebody does what the lines ask for (empties the ids of the rows that say so, answers yes or no in the panel):
 // then every line is saved, and there are as many records as there ever were things that were saved.
@@ -23,6 +28,11 @@ import { runSheets } from "../../../functions/sync-sheets/handler.ts";
 import { lit, open } from "../../imports/golive/session.mjs";
 
 const arg = (name, usual) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split("=")[1] ?? usual;
+const BUSY = process.argv.includes("--busy");
+const GENTLE = process.argv.includes("--gentle");
+const CLASH = !process.argv.includes("--plain") && !process.argv.includes("--no-clash");
+const BROKEN = process.argv.includes("--broken");
+let during = 0, panels = 0, broken = 0;
 const LOUD = process.argv.includes("--loud");
 const PLAIN = process.argv.includes("--plain");
 const STEPS = Number(arg("steps", 24));
@@ -63,6 +73,8 @@ const store = (file) => ({
   lists: async () => null,
   listed: async () => {},
   outbox: async (tab, header, run) => (await call(`public.sheet_outbox(${lit(tab)}, ${A(header)}, 500, ${lit(run)})`)) ?? [],
+  writing: async (tab, cells, run) => (await call(`public.sheet_writing(${lit(tab)}, ${J(cells)}, ${run === null ? "null" : lit(run)})`)) === true,
+  was: async (tab, header, keys) => (await call(`public.sheet_was(${lit(tab)}, ${A(header)}, ${A(keys)})`)) ?? {},
   written: (tab, keys) => call(`public.sheet_written(${lit(tab)}, ${A(keys)})`),
   fileDone: async () => false,
   note: async () => {},
@@ -96,6 +108,9 @@ async function game(seed, kind) {
     insert into public.sheet_tabs (id, file_id, gid, title, kind, person_id, person_role, status, started_at)
     values (${lit(tab)}, ${lit(file)}, 0, ${lit(kind)}, ${lit(kind)}, ${lit(FOUNDER)}, 'founder', 'live', now())`);
 
+  const movedOld = new Map();
+  const cutOut = new Map(); // hidden id -> the thing whose cells were cut out of that line
+  let ending = false;
   let serial = 0;
   const things = []; // {said: [cells, ...], record}
   const amounts = new Set();
@@ -150,6 +165,7 @@ async function game(seed, kind) {
       const c = telling ? 0 : d.one([0, 0, 3, 4, 5]);
       now[c] = c === 0 ? `${now[0]} v${(serial += 1)}` : c === 3 ? d.one(["jai.test@kigantoglobal.test", "isha.test@kigantoglobal.test"]) : c === 4 ? `${day(70 + d.below(40))} 17:00` : d.one(["low", "normal", "high", "urgent"]);
     }
+    now.forEach((v, k) => { if (v !== read(r)[k]) (is[r].fresh ??= new Map()).set(k, v); });
     put(r, now);
     is[r].said.push(now);
   };
@@ -178,12 +194,15 @@ async function game(seed, kind) {
       const r = free();
       add(r);
       // Cells were cut out of this line a moment ago, and its id is still there.
-      is[r].over = stood.get(sheet.grid[r][sheet.grid[0].indexOf("panel_id")] ?? "");
+      const key = sheet.grid[r][sheet.grid[0].indexOf("panel_id")] ?? "";
+      is[r].over = stood.get(key) ?? cutOut.get(key);
     },
     cutPaste() {
       const from = d.one(full());
       if (things.some((t) => t.from === is[from])) return; // as in loseIds: the copy has the id already
       const to = free();
+      const key = sheet.grid[from][sheet.grid[0].indexOf("panel_id")];
+      if (key) cutOut.set(key, is[from]); // during a look: the line got its id a moment ago
       put(to, read(from));
       is[to] = is[from];
       put(from, EMPTY);
@@ -277,6 +296,7 @@ async function game(seed, kind) {
         if (is[r]) is[r].said.push(read(r));
       }
       before = null;
+      for (const t of things) t.fresh = undefined;
     },
   };
   const often = ["edit", "edit", "edit", "editSome", "type", "cutPaste", "cutPaste", "clear", "deleteRow", "moveRow", "sort", "sortCells", "copyRow", "copyCells", "pasteOver", "loseIds", "undo"];
@@ -288,18 +308,71 @@ async function game(seed, kind) {
     console.log(sheet.grid.map((row, r) => `${r + 1} [${is[r]?.n ?? "-"}] ${row.map((c) => c ?? "").join(" | ")}`).join("\n"));
     throw new Error(`seed ${seed}, ${kind}: ${what}`);
   };
+  // What the panel changed and no line of the record has shown yet: record -> column -> value. Until then nobody can have typed
+  // over it knowingly, so the record keeps it.
+  const due = new Map();
+  const agreed = new Map(); // record -> what sheet and panel said when the line was last found saved
+  const shown = () => {
+    is.forEach((t, r) => {
+      const cells = t?.record && due.get(t.record);
+      if (cells) for (const [c, v] of cells) if (same(read(r)[c], v)) cells.delete(c);
+    });
+  };
+  const unanswered = new Map(); // thing -> what it said just before a writing whose answer never came
   const moved = new Map(); // record -> the columns that the panel changed since the line was last found saved
   let typed = []; // what stood in every line just before the last look
   const look = async (which = file) => {
+    if (BUSY && !ending && which === file && !copied && d.chance(0.6)) {
+      let left = 1 + d.below(3);
+      google.meanwhile = (asked) => {
+        if (GENTLE && asked.path.endsWith(":batchUpdate")) return;
+        if (left < 1 || !d.chance(0.3) || full().length < 6) return;
+        left -= 1; during += 1;
+        const op = d.one(["edit", "edit", "edit", "moveRow", "sort", "deleteRow", "type", "cutPaste"]);
+        shown();
+        steps[op]();
+        story.push(`   DURING a look: ${op}`);
+      };
+      if (BROKEN) {
+        const at = google.meanwhile;
+        google.meanwhile = (asked) => {
+          at(asked);
+          if (!asked.path.endsWith(":batchUpdate") || !d.chance(0.15)) return;
+          broken += 1;
+          const before = d.chance(0.3);
+          story.push(`   DURING a look: ${before ? "a writing fails" : "a writing is done, and its answer never comes"}`);
+          // What a line says after such a writing, and nobody typed there, is not what somebody typed.
+          if (!before) for (const [r, t] of is.entries()) if (t) unanswered.set(t, read(r));
+          if (before) google.next.push({ path: ":batchUpdate", status: 503 });
+          else google.written = () => {
+            google.written = null;
+            throw new Error("no answer");
+          };
+        };
+      }
+      const real = store(which);
+      const late = (f) => async (...a) => { if (d.chance(0.3)) { panels += 1; const t = await panel(); if (t) story.push(`   DURING a look: the panel changes thing ${t.n}`); } return f(...a); };
+      const s = await runSheets({ db: { ...real, outbox: late(real.outbox), written: late(real.written), take: late(real.take) }, google: (key) => createGoogle(key, google.fetch), newId: () => crypto.randomUUID(), log: (l) => /failed|refused|tab /.test(l) && story.push(`   log ${l}`), sleep: () => Promise.resolve(), now: () => 0 }, which);
+      google.meanwhile = google.written = null;
+      if (s.state !== "ok") fail(`the run says ${JSON.stringify(s)}`);
+      // Whose record is one that nobody has looked at yet: the thing that said exactly this.
+      for (const r of await rows()) if (r.record_id && r.cells && !owner.has(r.record_id)) {
+        const by = things.filter((t) => !t.record && t.said.some((c) => same(c, r.cells)));
+        if (by.length === 1) { by[0].record = r.record_id; owner.set(r.record_id, by[0]); }
+      }
+    }
+    shown();
     if (which === file) {
       copied = false;
-      typed = is.map((t, r) => (t ? read(r) : null));
+      typed = is.map((t, r) => (t ? read(r).map((v, c) => (unanswered.has(t) && t.fresh?.get(c) !== v ? unanswered.get(t)[c] : v)) : null));
+      unanswered.clear();
     }
     const s = await runSheets(
       { db: store(which), google: (key) => createGoogle(key, google.fetch), newId: () => crypto.randomUUID(), log: (l) => /failed|refused|tab /.test(l) && story.push(`   log ${l}`), sleep: () => Promise.resolve(), now: () => 0 },
       which,
     );
     if (s.state !== "ok") fail(`the run says ${JSON.stringify(s)}`);
+    shown();
   };
   const RECORD =
     kind === "payments"
@@ -324,12 +397,13 @@ async function game(seed, kind) {
     for (let r = 1; r < is.length; r += 1) {
       const had = is[r] && owner.get(by.get(sheet.grid[r][at])?.record_id);
       const twin = had && had !== is[r] ? is.indexOf(had) : -1;
-      if (twin > 0 && alike(kind, read(twin), read(r))) [is[twin], is[r]] = [is[r], is[twin]];
+      if (twin > 0 && alike(kind, read(twin), read(r))) { [is[twin], is[r]] = [is[r], is[twin]]; is[twin].fresh = is[r].fresh = undefined; }
       // The same when a line was copied as it is and the first one was changed or lost its id afterwards.
       // And a payment is known by its reference: whichever line names it, once the other one says something else, has it.
       else if (had && had !== is[r] && !is[r].record && ((had.root ?? had) === (is[r].root ?? is[r]) || (kind === "payments" && read(r)[5] !== null)) && had.said.some((c) => alike(kind, c, read(r)))) {
         const copy = is[r];
         is[r] = had;
+        had.fresh = copy.fresh = undefined;
         if (twin > 0) {
           is[twin] = copy;
           copy.said.push(read(twin), ...had.said);
@@ -367,7 +441,13 @@ async function game(seed, kind) {
         owner.set(row.record_id, t);
         const lost = (typed[r] ?? read(r)).findIndex((v, c) => v !== read(r)[c] && !moved.get(row.record_id)?.has(c));
         if (lost >= 0) fail(`row ${r + 1}, thing ${t.n}: ${COLUMNS[kind][lost]} was typed as ${JSON.stringify(typed[r][lost])}, and the line is saved with ${JSON.stringify(read(r)[lost])}`);
+        if (BUSY && t.fresh) for (const [c, v] of t.fresh) if (!moved.get(row.record_id)?.has(c) && !movedOld.get(row.record_id)?.has(c) && read(r)[c] !== v) fail(`row ${r + 1}, thing ${t.n}: ${COLUMNS[kind][c]} was typed as ${JSON.stringify(v)} during a look and is lost: ${JSON.stringify(read(r)[c])}`);
+        agreed.set(row.record_id, read(r));
+        t.fresh = undefined;
+        if (moved.has(row.record_id)) movedOld.set(row.record_id, moved.get(row.record_id)); else movedOld.delete(row.record_id);
         moved.delete(row.record_id);
+        for (const [c, v] of due.get(row.record_id) ?? []) if (!same(row.cells[c], v)) fail(`row ${r + 1}, thing ${t.n}: the panel changed ${COLUMNS[kind][c]} to ${JSON.stringify(v)}, the sheet never showed it, and the record says ${JSON.stringify(row.cells[c])}`);
+        if (last && due.get(row.record_id)?.size > 0) fail(`row ${r + 1}, thing ${t.n}: a change of the panel never came into the sheet`);
         if (!same(row.cells, read(r))) fail(`row ${r + 1} says Saved, but the record says ${JSON.stringify(row.cells)}`);
         if (!/^(Saved|Changed)/.test(String(sheet.grid[r][state]))) fail(`row ${r + 1} is saved and says "${sheet.grid[r][state]}"`);
       } else if (last) {
@@ -437,11 +517,26 @@ async function game(seed, kind) {
     now[c] = kind === "payments" ? amount() : d.one(["low", "normal", "high", "urgent"].filter((p) => p !== now[c]));
     await db.sql(kind === "payments" ? `update public.payments set amount = ${now[2] * 100} where id = ${lit(record)}` : `update public.tasks set priority = ${lit(now[5])} where id = ${lit(record)}`);
     moved.set(record, (moved.get(record) ?? new Set()).add(c));
+    // (Put back to what the sheet says anyway: nothing is on its way any more.)
+    if (same(agreed.get(record)?.[c], now[c])) due.get(record)?.delete(c);
+    else due.set(record, (due.get(record) ?? new Map()).set(c, now[c]));
     t.said.push(now);
     t.mixed = true; // from now on it may say one cell of the panel and one of the sheet
     return t;
   };
   steps.panel = panel;
+  // The panel changes a cell, and before the sheet shows it somebody types another value there: the panel's stays.
+  const clash = async () => {
+    const t = await panel();
+    if (!t) return;
+    const at = is.indexOf(t);
+    const now = read(at);
+    const c = kind === "payments" ? 2 : 5;
+    now[c] = c === 2 ? amount() : now[c] === "low" ? "high" : "low";
+    put(at, now);
+    t.said.push(now);
+    story.push(`   the panel and somebody change the same cell of thing ${t.n}`);
+  };
   // The panel writes its change into the sheet, and somebody puts the old value back at once.
   steps.panelBack = async () => {
     const t = await panel();
@@ -484,8 +579,10 @@ async function game(seed, kind) {
     if (full().length < 8) add(free());
     const step = d.one(often);
     if (step !== "undo") keep();
+    shown();
     const was = is.map((t, r) => [t?.n, JSON.stringify(read(r))]);
     await steps[step]();
+    if (CLASH && d.chance(0.15)) await clash();
     // What changed, for whoever has to read a failure: row, thing, cells.
     const now = is.map((t, r) => `${r + 1} [${t?.n ?? "-"}] ${JSON.stringify(read(r))}`).filter((_, r) => was[r]?.[0] !== is[r]?.n || was[r]?.[1] !== JSON.stringify(read(r)));
     story.push(`${n} ${step}: ${now.length > 12 ? `${now.length} rows` : now.join("; ")}`);
@@ -497,6 +594,7 @@ async function game(seed, kind) {
       if (d.chance(0.3)) await answer(all);
     }
   }
+  ending = true;
   // What the lines ask for, until nothing is open.
   let quiet = 0;
   for (let n = 0; n < 20 * ROWS; n += 1) {
@@ -541,7 +639,7 @@ try {
     }
     await db.sql("rollback to savepoint game");
   }
-  console.log(`ok - ${done} sheets of ${ROWS} rows, ${STEPS} steps each, seeds ${FROM} to ${TO}: nothing twice, nothing exchanged`);
+  console.log(`ok - ${done} sheets of ${ROWS} rows, ${STEPS} steps each, seeds ${FROM} to ${TO}: nothing twice, nothing exchanged${BUSY ? `; somebody worked during a look ${during} times, the panel ${panels} times, a run broke off ${broken} times` : ""}`);
 } catch (error) {
   console.error(String(error?.message ?? error).slice(0, 3000));
   process.exitCode = 1;

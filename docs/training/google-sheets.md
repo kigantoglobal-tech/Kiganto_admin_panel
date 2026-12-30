@@ -22,7 +22,9 @@ Some sheets of the team are connected to Kiganto OS. What you write in them is i
 | **Not saved: the panel may have this one already, but the person this sheet acts for may not see it now …** | the record was moved to another team | if it is another one, the Founder or the Business Head says so in the panel. If it is the same one, take the line out here |
 | **Not saved: another connected sheet has one that says nearly the same …** | the sheet may be a copy of another one, and money would count twice | answer in the panel. If it is a copy, connect only one of the two |
 | **Not saved: it was said to be a record that row 3 has by now …** | two lines were said to be the same payment | keep one of the two lines, or answer in the panel that it is another one |
-| **Kept what the panel has for …** | you and somebody in the panel changed the same cell at the same time; theirs stayed | look at it, and type yours again if it is right |
+| **Waiting: this very line stands in another connected sheet too …** | a line was copied, with its hidden number, into another sheet, and the two say different things | take it out of one of the two sheets |
+| **… the panel has another one, which the person this sheet acts for may not open** | the work was moved in the panel, for example to a client whom you do not look after | nothing. Ask your Team Lead if it surprises you |
+| **Kept what the panel has for …** | you and somebody in the panel changed the same cell at the same time; theirs stayed. Or the record was in the panel before your line | look at it, and type yours again if it is right |
 
 ## How to write things
 

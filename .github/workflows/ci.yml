@@ -264,7 +264,8 @@ jobs:
           node supabase/tests/sheets/fuzz/fuzz.mjs --seeds=1-10
           node supabase/tests/sheets/fuzz/fuzz.mjs --seeds=5000-5001 --rows=150
           node supabase/tests/sheets/fuzz/fuzz.mjs --seeds=80022-80022 --steps=70 --plain
-          node supabase/tests/sheets/fuzz/fuzz.mjs --seeds=940009-940009 --steps=40
+          node supabase/tests/sheets/fuzz/fuzz.mjs --seeds=940009-940009 --steps=40 --no-clash
+          node supabase/tests/sheets/fuzz/fuzz.mjs --seeds=791001-791006 --steps=30 --busy --broken
       - name: Rehearse the first install, a restore and production
         # Last in this part, because it empties the database: the first deploy to staging, a backup of it loaded into an
         # empty database, and the first deploy to production, with the SQL of the guides (scripts/rehearse-install.sh).

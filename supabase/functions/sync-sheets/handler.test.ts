@@ -7,7 +7,8 @@ import { FakeGoogle, fakeTab, keyFile } from "./fixtures.ts";
 import { HELP } from "./help.gen.ts";
 import { type Cell, createGoogle, type Grid } from "./google.ts";
 import { type Counts, type Deps, type FileJob, handle, type RowIn, type RowOut, runSheets, type SheetsDb, type TabJob } from "./handler.ts";
-import { cellData, heading, hashOf } from "./sheet.ts";
+import type { Noted } from "./land.ts";
+import { cellData, heading, hashOf, type Want } from "./sheet.ts";
 
 const FILE = "f0000000-0000-4000-8000-000000000001";
 const TAB = "b0000000-0000-4000-8000-000000000001";
@@ -44,6 +45,10 @@ class Store {
   begun: string[] = [];
   people: unknown = undefined;
   turns = 1;
+  /** What a run said it was writing, each time and last; and what the database saw in a row before (a test says it). */
+  noted: (Noted[] | null)[] = [];
+  writes: Noted[] | null = null;
+  before: Record<string, Record<string, Want>> = {};
   /** Rows one call has time for. */
   perCall = 1000;
 
@@ -71,7 +76,7 @@ class Store {
     here: (_tab, rows) => Promise.resolve(void (this.done = rows)),
     lists: () => Promise.resolve(this.lists === null ? null : { lists: this.lists, hash: JSON.stringify(this.lists), same: this.known === JSON.stringify(this.lists) }),
     listed: (_tab, hash) => Promise.resolve(void (this.known = hash)),
-    begin: (tab) => (this.begun.push(tab), Promise.resolve(this.begins ? { ok: true, rows: Object.fromEntries([...this.rows].map(([k, r]) => [k, r.hash])), states: this.states } : { ok: false })),
+    begin: (tab) => (this.begun.push(tab), Promise.resolve(this.begins ? { ok: true, rows: Object.fromEntries([...this.rows].map(([k, r]) => [k, r.hash])), states: this.states, writing: this.writes } : { ok: false })),
     take: (_tab, _header, rows, dry) => {
       const now = rows.slice(0, this.perCall);
       const out: RowOut[] = now.map((r) => {
@@ -94,7 +99,9 @@ class Store {
       return Promise.resolve();
     },
     outbox: () => Promise.resolve(this.out.splice(0)),
-    written: (_tab, keys) => Promise.resolve(void this.owed.push(...keys)),
+    writing: (_tab, cells) => (this.noted.push(cells), (this.writes = cells), Promise.resolve(this.mine)),
+    was: (_tab, _header, keys) => Promise.resolve(Object.fromEntries(keys.map((k) => [k, this.before[k] ?? {}]))),
+    written: (_tab, keys) => ((this.writes = null), Promise.resolve(void this.owed.push(...keys))),
     fileDone: (_file, error) => Promise.resolve((this.errors.push(error), false)),
     note: (counts, error) => Promise.resolve(void this.notes.push({ counts, error })),
   };
@@ -223,14 +230,166 @@ Deno.test("columns that change places before we write: the panel's value goes un
   const w = world([HEAD, ["A", "demo", "mine"]]);
   await w.run();
   w.store.out = [{ id: id(1), n: 2, status: "saved", text: "Changed", set: { brand_slug: { v: "from-panel", t: "text" } } }];
-  let first = true;
+  let reads = 0;
   w.google.meanwhile = (asked) => {
-    if (!first || !asked.path.endsWith("batchGetByDataFilter") || asked.body.dataFilters.length !== 2) return;
-    first = false;
+    if (!asked.path.endsWith("batchGetByDataFilter") || ++reads !== 2) return;
     for (const row of w.tab.grid) [row[1], row[2]] = [row[2], row[1]];
   };
   await w.run();
   assertEquals([w.tab.grid[0].slice(0, 3), w.tab.grid[1].slice(0, 3)], [["title", "my notes", "brand_slug"], ["A", "mine", "from-panel"]]);
+});
+
+// W-1 and W-2 (P5-SHEETS-review-5): people move lines while the panel writes.
+const four = async () => {
+  const w = world([HEAD, ["A", "a1"], ["B", "b1"], ["C", "c1"], ["D", "d1"]]);
+  await w.run();
+  w.store.out = [{ id: id(3), n: 4, status: "saved", text: "Changed", set: { brand_slug: { v: "from-panel", t: "text" } } }];
+  w.store.owed = [];
+  w.store.noted = [];
+  return w;
+};
+/** Once, when the n-th writing arrives at Google. */
+const atWrite = (w: ReturnType<typeof world>, act: (grid: Grid) => void, n = 1) => {
+  let writes = 0;
+  w.google.meanwhile = (asked) => {
+    if (asked.path.endsWith(":batchUpdate") && ++writes === n) act(w.tab.grid);
+  };
+};
+const seen = (grid: Grid) => Object.fromEntries(grid.slice(1).filter((row) => row[0]).map((row) => [row[0], row[1]]));
+const PLAIN = { A: "a1", B: "b1", C: "c1", D: "d1" };
+
+Deno.test("a line is deleted, inserted or sorted just as we write: the other line gets its words back, and the value stays owed", async () => {
+  const acts: [string, (grid: Grid) => void, Record<string, Cell>][] = [
+    ["deleted above", (g) => void g.splice(1, 1), { B: "b1", C: "c1", D: "d1" }],
+    ["inserted above", (g) => void g.splice(1, 0, []), PLAIN],
+    ["sorted", (g) => void g.push(...g.splice(1).reverse()), PLAIN],
+    ["the row itself deleted", (g) => void g.splice(3, 1), { A: "a1", B: "b1", D: "d1" }],
+    ["a column inserted", (g) => g.forEach((row) => row.splice(1, 0, null)), { A: null, B: null, C: null, D: null }],
+  ];
+  for (const [what, act, want] of acts) {
+    const w = await four();
+    atWrite(w, act);
+    await w.run();
+    assertEquals([what, seen(w.tab.grid), w.store.owed, w.store.writes], [what, want, [], []]);
+    if (what === "a column inserted") assertEquals(w.tab.grid.slice(1).map((row) => row[2]), ["a1", "b1", "c1", "d1"]);
+    if (what === "inserted above") assertEquals(w.tab.grid[1].filter((cell) => cell !== null && cell !== ""), []);
+  }
+});
+
+Deno.test("the lines go on moving while we put it right", async () => {
+  const w = await four();
+  let writes = 0;
+  w.google.meanwhile = (asked) => {
+    if (asked.path.endsWith(":batchUpdate") && ++writes < 4) w.tab.grid.push(...w.tab.grid.splice(1).reverse().concat([[]]));
+  };
+  await w.run();
+  assertEquals([seen(w.tab.grid), w.store.owed], [PLAIN, []]);
+});
+
+Deno.test("somebody types over our stray cell before it is put right: their words stay", async () => {
+  const w = await four();
+  atWrite(w, (g) => void g.splice(1, 1));
+  w.google.written = () => {
+    w.tab.grid[3][1] = "typed";
+    w.google.written = null;
+  };
+  await w.run();
+  assertEquals(seen(w.tab.grid), { B: "b1", C: "c1", D: "typed" });
+});
+
+Deno.test("the answer to our writing never comes: the next run puts the stray cell right before it takes anything", async () => {
+  const w = await four();
+  atWrite(w, (g) => void g.splice(1, 1));
+  w.google.written = () => {
+    w.google.written = null;
+    throw new Error("gone");
+  };
+  await w.run();
+  assertEquals([seen(w.tab.grid).D, w.store.writes?.map((c) => [c.id, c.h, c.v])], ["from-panel", [[id(3), "brand_slug", "from-panel"]]]);
+  w.google.meanwhile = null;
+  w.store.before = { [id(4)]: { brand_slug: { v: "d1", t: "text" } } };
+  w.store.taken = [];
+  w.store.hash = null;
+  await w.run();
+  assertEquals([seen(w.tab.grid), w.store.rows.get(id(4))!.v[1], w.store.writes], [{ B: "b1", C: "c1", D: "d1" }, "d1", null]);
+});
+
+Deno.test("the answer never comes, and nothing was written: what a person typed meanwhile is theirs", async () => {
+  const w = await four();
+  w.google.next.push({ path: ":batchUpdate", status: 500 });
+  await w.run();
+  w.tab.grid[1][1] = "from-panel";
+  w.store.before = { [id(1)]: { brand_slug: { v: "a1", t: "text" } } };
+  w.store.hash = null;
+  await w.run();
+  assertEquals([seen(w.tab.grid), w.store.rows.get(id(1))!.v[1]], [{ ...PLAIN, A: "from-panel" }, "from-panel"]);
+  // Google said no: then there is nothing to look for.
+  const v = await four();
+  v.google.next.push({ path: ":batchUpdate", status: 429 });
+  await v.run();
+  assertEquals(v.store.writes, null);
+});
+
+Deno.test("a line is deleted just as the ids are written: no row loses its own id, and none gets two", async () => {
+  const w = await four();
+  w.store.out = [];
+  w.tab.grid.push(["E", "e1"]);
+  atWrite(w, (g) => void g.splice(1, 1));
+  w.tab.grid.push(["F", "f1"]);
+  await w.run();
+  const ids = () => w.tab.grid.slice(1).filter((row) => row[0]).map((row) => [row[0], row[4] ?? null]);
+  assertEquals(ids().slice(0, 3), [["B", id(2)], ["C", id(3)], ["D", id(4)]]);
+  w.google.meanwhile = null;
+  for (let i = 0; i < 2; i += 1) await w.run();
+  assertEquals(ids().slice(0, 3), [["B", id(2)], ["C", id(3)], ["D", id(4)]]);
+  assertEquals([new Set(ids().map((x) => x[1])).size, w.store.rows.size], [5, 6]);
+});
+
+Deno.test("words for the last column land in another line: put back, and said where the row stands now", async () => {
+  const w = await four();
+  w.store.out = [];
+  w.tab.grid[3][1] = null; // not complete
+  atWrite(w, (g) => void g.splice(1, 1));
+  await w.run();
+  assertEquals(w.tab.grid.slice(1).map((row) => row[3]), ["Saved", "Not complete yet", "Saved"]);
+});
+
+Deno.test("cells cut and pasted between our two readings: nothing is written into the empty line", async () => {
+  const w = await four();
+  let reads = 0;
+  w.google.meanwhile = (asked) => {
+    if (!asked.path.endsWith("batchGetByDataFilter") || ++reads !== 2) return;
+    w.tab.grid.push([...w.tab.grid[3].slice(0, 3)]);
+    for (const at of [0, 1, 2]) w.tab.grid[3][at] = null;
+  };
+  await w.run();
+  assertEquals([w.tab.grid[3].slice(0, 3), w.store.owed], [[null, null, null], []]);
+  w.google.meanwhile = null;
+  await w.run();
+  assertEquals([w.tab.grid[5][4], w.tab.grid[3][4] ?? null], [id(3), null]);
+});
+
+Deno.test("a line of which only something that is not needed is left counts as gone", async () => {
+  const w = await four();
+  w.store.out = [];
+  w.store.states = { [id(3)]: "saved" };
+  w.tab.grid.push([...w.tab.grid[3].slice(0, 3)]);
+  w.tab.grid[3][0] = null; // the title; the brand is left
+  await w.run();
+  assertEquals([w.tab.grid[5][4], w.tab.grid[3][4]], [id(3), id(5)]);
+});
+
+Deno.test("many lines copied with their ids: one question to the database", async () => {
+  const w = await four();
+  w.store.out = [];
+  for (const row of w.store.rows.values()) row.hash = "";
+  const [head, ...rows] = w.tab.grid;
+  w.tab.grid = [head, ...rows.map((row) => [`${row[0]}, copied`, ...row.slice(1)]), ...rows];
+  let asked = 0;
+  const match = w.store.db.match;
+  w.store.db.match = (tab, header, lines, present) => (lines.length === 8 && (asked += 1), match(tab, header, lines, present));
+  await w.run();
+  assertEquals([asked, w.tab.grid.slice(5).map((row) => row[4])], [1, [1, 2, 3, 4].map(id)]);
 });
 
 Deno.test("every heading we know gets a note and a colour, columns get their lists; other headings stay as they are", async () => {

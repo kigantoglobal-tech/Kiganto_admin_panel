@@ -46,6 +46,16 @@ Deno.serve((req) => {
     lists: (tab) => rpc("sheet_lists", { p_tab: tab }),
     listed: (tab, hash) => rpc("sheet_listed", { p_tab: tab, p_hash: hash }),
     outbox: async (tab, header, run) => (await rpc<Awaited<ReturnType<SheetsDb["outbox"]>> | null>("sheet_outbox", { p_tab: tab, p_header: header, p_run: run })) ?? [],
+    writing: async (tab, cells, run) => {
+      try {
+        return (await rpc("sheet_writing", { p_tab: tab, p_cells: cells, p_run: run })) === true;
+      } catch (error) {
+        // For the minutes in which this function is newer than the database: PostgREST does not know the call.
+        if (!(error instanceof Error) || !error.message.includes("PGRST202")) throw error;
+        return run === null || (await rpc("sheet_hold", { p_run: run })) === true;
+      }
+    },
+    was: async (tab, header, keys) => (await rpc<Awaited<ReturnType<SheetsDb["was"]>> | null>("sheet_was", { p_tab: tab, p_header: header, p_keys: keys })) ?? {},
     written: async (tab, keys) => void (await rpc("sheet_written", { p_tab: tab, p_keys: keys })),
     fileDone: async (file, error, changed, run) => (await rpc("sheet_file_done", { p_file: file, p_error: error, p_changed: changed, p_run: run })) === true,
     note: (counts, error) => rpc("sheet_run_note", { p_counts: counts, p_error: error }),

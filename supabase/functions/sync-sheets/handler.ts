@@ -17,9 +17,9 @@
 //      Before that, sheet_rows_here looks once at all of the reading: rows that are gone, and rows with another one's cells.
 //   4. the rows that are new or changed go to the database (sheet_rows_take), which writes each as the person the tab acts
 //      for. Cells that belong to another row (sorted or pasted without the hidden id) are left alone there, with a word why.
-//   5. what the panel changed (sheet_outbox), and what became of each row, is written into the sheet, after one more look where
-//      each row and each column stands: somebody may have moved them meanwhile. Then sheet_written, so that our own writing is
-//      not read as a change (no loops).
+//   5. what the panel changed (sheet_outbox), and what became of each row, is written into the sheet, only where the row still
+//      says what it said at the first reading, and with a look at where it landed (land.ts): people move lines meanwhile. Then
+//      sheet_written, so that our own writing is not read as a change (no loops).
 // Files come one at a time, each with a turn of 2 minutes that every step renews (sheet_hold). A run that was too slow has lost
 // it to another one, and writes nothing more. A tab that fails does not stop the tabs after it.
 // A failed Google call is a short code on the file, and it is tried again later. Nothing here logs a cell, a title, an
@@ -29,7 +29,9 @@ import { json, refuseUnlessCron } from "../_shared/auth.ts";
 import { SyncError } from "../_shared/connector.ts";
 import type { Cell, Google, Grid, Requests, Shared } from "./google.ts";
 import { MAX_ROWS } from "./google.ts";
-import { blank, hashOf, heading, ID, layOut, type LayoutColumn, listRequests, newTab, ownCells, put, putColumn, STATE, type Want } from "./sheet.ts";
+import { HELP } from "./help.gen.ts";
+import { isKey, land, type Noted, type Put, recover, type Sheet } from "./land.ts";
+import { blank, hashOf, heading, ID, layOut, type LayoutColumn, listRequests, newTab, ownCells, STATE, type Want } from "./sheet.ts";
 
 export const FUNCTION_NAME = "sync-sheets";
 export const JOB = "sheets.live";
@@ -86,13 +88,13 @@ export interface Counts {
   targets_failed: number;
 }
 
-/** The functions of 20261229000000_52_sheets.sql. */
+/** The functions of 20261229000000_52_sheets.sql and the files after it. */
 export interface SheetsDb {
   key(): Promise<string | null>;
   claim(limit: number, file: string | null): Promise<FileJob[]>;
   looked(file: string, title: string, shared: Shared | null, tabs: { gid: number; title: string; header: string[] }[], prepared: boolean): Promise<void>;
   watched(file: string, channel: string, until: string): Promise<void>;
-  begin(tab: string, header: string[], rows: number): Promise<{ ok: boolean; rows?: Record<string, string | null>; states?: Record<string, string> }>;
+  begin(tab: string, header: string[], rows: number): Promise<{ ok: boolean; rows?: Record<string, string | null>; states?: Record<string, string>; linked?: string[]; writing?: Noted[] | null }>;
   /** False: another run has the file now. */
   hold(run: string): Promise<boolean>;
   match(tab: string, header: string[], rows: { n: number; v: Cell[] }[], present: string[]): Promise<Record<string, string>>;
@@ -107,6 +109,10 @@ export interface SheetsDb {
   lists(tab: string): Promise<{ lists: Record<string, string[]>; hash: string; same: boolean } | null>;
   listed(tab: string, hash: string): Promise<void>;
   outbox(tab: string, header: string[], run: string): Promise<RowOut[]>;
+  /** What is about to be written into lines, before it is; null: it is seen where it went. False: another run has the file now. */
+  writing(tab: string, cells: Noted[] | null, run: string | null): Promise<boolean>;
+  /** What the database last saw in these rows. */
+  was(tab: string, header: string[], keys: string[]): Promise<Record<string, Record<string, Want>>>;
   /** After every writing: what stands there is read once more. */
   written(tab: string, keys: string[]): Promise<void>;
   fileDone(file: string, error: string | null, changed: boolean, run: string): Promise<boolean>;
@@ -325,9 +331,19 @@ async function oneTab(
     return true;
   }
 
+  const sheet: Sheet = {
+    gid: tab.gid,
+    read: async () => (await google.read(file.file_id, [tab.gid])).get(tab.gid) ?? [],
+    write: (requests, rows) => google.write(file.file_id, requests, { gid: tab.gid, rows }),
+    note: async (cells) => {
+      if (!(await db.writing(tab.id, cells, file.run))) throw new LostTurn();
+    },
+    refused: (error) => error instanceof SyncError && /^(rate_limited|write_refused|http_4\d\d)$/.test(error.code),
+  };
   // Our own words in the state column are not a change.
   const contentHash = () => hashOf(grid.map((row) => row.map((cell, at) => (at === state || blank(cell) ? null : cell))));
   const writes = new Map<string, RowOut>();
+  const told = new Map<string, number>();
   let changed = false;
   let hash = await contentHash();
   if (tab.status !== "live" || !tab.laid_out || state < 0 || id < 0 || hash !== tab.hash) {
@@ -335,12 +351,27 @@ async function oneTab(
     if (!begun.ok) return true;
     if (tab.status === "first" && !tab.laid_out && (await isCopy(tab, grid, id, db))) return true;
     const was = begun.rows ?? {};
+    // A run broke off while it was writing: first its cells, then what people typed.
+    const broken = begun.writing ?? null;
+    if (broken !== null) {
+      const right = await recover(sheet, grid, broken, (keys) => db.was(tab.id, header, keys));
+      if (right === null) return true;
+      if (right) grid = await sheet.read();
+      await sheet.note(null);
+      if (right && JSON.stringify((grid[0] ?? []).map(text)) !== JSON.stringify(header)) return true;
+    }
     if (!tab.laid_out || state < 0 || id < 0) {
       const place = layOut(known ?? { gid: tab.gid, columns: Math.max(26, header.length), protections: [] }, grid, tab.kind);
       await write(file, google, db, place.requests);
       state = place.state;
       id = place.id;
     }
+    // A line of which nothing is left that is needed: its cells were cut out, and what stands there is a remainder. It counts
+    // as gone, so that the line into which they were pasted is recognised or asked about.
+    const needed = heads.flatMap((h, at) => (HELP[tab.kind]?.[h]?.need === "needed" && heads.indexOf(h) === at ? [at] : []));
+    const linked = new Set(begun.linked ?? []);
+    const cutOut = (row: number, key: string) =>
+      needed.length > 0 && key in was && (begun.states?.[key] === "saved" || linked.has(key)) && needed.every((at) => blank(grid[row][at]));
 
     // Two rows with one id: the row that was there keeps it (the one whose cells we know).
     const rows = filled(grid, state, id);
@@ -350,18 +381,22 @@ async function oneTab(
     const both = new Map<string, Set<number>>();
     for (const row of rows) {
       const key = text(grid[row.n - 1][id]).trim();
-      if (!isKey(key)) continue;
+      if (!isKey(key) || cutOut(row.n - 1, key)) continue;
       const other = owner.get(key);
       if (other !== undefined) both.set(key, (both.get(key) ?? new Set([other])).add(row.n));
       if (other === undefined || (was[key] !== hashes.get(other) && was[key] === hashes.get(row.n))) owner.set(key, row.n);
     }
     // (Just after our own writing the hash is not known, only what the database has seen there. Else the copy would take the
     // record when it stands above the row it was made of.)
-    for (const [key, at] of both) {
-      if (was[key] === undefined || was[key] === hashes.get(owner.get(key)!)) continue;
-      const found = await db.match(tab.id, header, rows.filter((row) => at.has(row.n)), [...owner.keys()].filter((k) => k !== key));
-      const first = [...at].find((n) => found[String(n)] === key);
-      if (first !== undefined) owner.set(key, first);
+    const unsure = [...both].filter(([key]) => was[key] !== undefined && was[key] !== hashes.get(owner.get(key)!));
+    if (unsure.length > 0) {
+      const keys = new Set(unsure.map(([key]) => key));
+      const lines = new Set(unsure.flatMap(([, at]) => [...at]));
+      const found = await db.match(tab.id, header, rows.filter((row) => lines.has(row.n)), [...owner.keys()].filter((k) => !keys.has(k)));
+      for (const [key, at] of unsure) {
+        const first = [...at].find((n) => found[String(n)] === key);
+        if (first !== undefined) owner.set(key, first);
+      }
     }
     const keyOf = new Map<number, string>([...owner].map(([key, n]) => [n, key]));
     const lost = rows.filter((row) => !keyOf.has(row.n));
@@ -376,16 +411,20 @@ async function oneTab(
       const fresh = new Map<number, string>();
       for (const row of lost) fresh.set(row.n - 1, found[String(row.n)] ?? deps.newId());
       for (const at of emptied) fresh.set(at, "");
-      // Where they stood a moment ago: a row that moved meanwhile gets its id at the next look.
-      const again = (await google.read(file.file_id, [tab.gid])).get(tab.gid) ?? [];
-      for (const [at] of fresh) {
-        if (JSON.stringify(ownCells(again[at] ?? [], state, id)) !== JSON.stringify(ownCells(grid[at], state, id)) || text(again[at]?.[id]) !== text(grid[at][id])) fresh.delete(at);
-      }
-      await write(file, google, db, [
-        ...putColumn(tab.gid, id, fresh),
-        ...putColumn(tab.gid, state, new Map([...fresh].filter(([, key]) => key === "").map(([at]) => [at, ""]))),
-      ]);
+      // A row that moved or changed meanwhile gets its id at the next look.
+      const puts: Put[] = [];
       for (const [at, key] of fresh) {
+        puts.push({ id: "", n: at, h: ID, want: { v: key, t: "text" } });
+        if (key === "") puts.push({ id: "", n: at, h: STATE, want: { v: "", t: "text" } });
+      }
+      const done = await land(sheet, grid, puts);
+      if (done.moved || done.strayed) {
+        if (done.settled && !done.moved) await sheet.note([]); // the next look says every state again
+        return true;
+      }
+      await sheet.note(null);
+      for (const [at, key] of fresh) {
+        if (!done.arrived.has(String(at))) continue;
         if (key !== "") keyOf.set(at + 1, key);
         while (grid[at].length <= id) grid[at].push(null);
         grid[at][id] = key === "" ? null : key;
@@ -401,9 +440,10 @@ async function oneTab(
       const key = keyOf.get(row.n);
       if (key === undefined) continue;
       places[key] = row.n;
+      told.set(key, row.n - 1);
       // An id that was given back, or words that are not those of this row's state: it was moved while we wrote.
       const words = text(grid[row.n - 1][state]).trim();
-      const tell = lost.includes(row) || words === "" || !(SAYS[begun.states?.[key] ?? ""] ?? /^/).test(words);
+      const tell = broken !== null || lost.includes(row) || words === "" || !(SAYS[begun.states?.[key] ?? ""] ?? /^/).test(words);
       if (tell || was[key] !== hashes.get(row.n)) send.push({ id: key, n: row.n, hash: hashes.get(row.n)!, v: row.v, ...(tell && key in was ? { tell } : {}) });
     }
     // Before anything is taken, and over all of it at once: which rows are gone, and whose cells are those of another.
@@ -444,29 +484,29 @@ async function oneTab(
     writes.set(row.id, { ...row, text: own?.text ?? row.text, set: { ...own?.set, ...row.set } });
   }
   if (writes.size === 0) return changed;
-  const at = new Map<string, number>();
-  const place = await google.places(file.file_id, tab.gid, id);
-  const names = place.header.map(heading);
-  if (names[id] !== ID || names[state] !== STATE) return true; // our columns moved this moment: the next look finds them
-  place.column.forEach((cell, index) => {
-    const key = text(cell).trim();
-    if (index > 0 && isKey(key) && !at.has(key)) at.set(key, index);
+  const lineOf = new Map<string, number>();
+  grid.forEach((row, at) => {
+    const key = text(row[id]).trim();
+    if (at > 0 && isKey(key) && !lineOf.has(key)) lineOf.set(key, at);
   });
-  const states = new Map<number, string>();
-  const requests: Requests = [];
+  const puts: Put[] = [];
   const keys: string[] = [];
   for (const [key, row] of writes) {
-    const index = at.get(key);
-    if (index === undefined) continue;
-    if (row.text !== null) states.set(index, row.text);
-    for (const [name, want] of Object.entries(row.set ?? {})) {
-      const column = names.indexOf(name);
-      if (column >= 0) requests.push(put(tab.gid, index, column, want));
-    }
+    // Two lines with one id: the one that the database was told of.
+    const n = told.get(key) ?? lineOf.get(key);
+    if (n === undefined) continue;
+    if (row.text !== null) puts.push({ id: key, n, h: STATE, want: { v: row.text, t: "text" } });
+    for (const [h, want] of Object.entries(row.set ?? {})) puts.push({ id: key, n, h, want });
     if (Object.keys(row.set ?? {}).length > 0) keys.push(key);
   }
-  await write(file, google, db, [...requests, ...putColumn(tab.gid, state, states)]);
-  await db.written(tab.id, keys);
+  const done = await land(sheet, grid, puts);
+  // Our columns moved this moment, or a cell of ours stands where it should not and somebody keeps moving lines: the next look.
+  if (done.moved || !done.settled) return true;
+  await db.written(tab.id, keys.filter((key) => done.arrived.has(key)));
+  if (done.strayed) {
+    await sheet.note([]);
+    return true;
+  }
   return changed;
 }
 
@@ -478,9 +518,6 @@ async function isCopy(tab: TabJob, grid: Grid, id: number, db: SheetsDb): Promis
   const ids = id < 0 ? [] : grid.slice(1).map((row) => text(row[id]).trim()).filter(isKey);
   return ids.length > 0 && (await db.copy(tab.id, ids));
 }
-
-/** An id we made: anything else in that column is no id. */
-const isKey = (value: string): boolean => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 
 /** The rows with something in them, with their number in the sheet (the first row is 1). */
 function filled(grid: Grid, state: number, id: number): { n: number; v: Cell[] }[] {

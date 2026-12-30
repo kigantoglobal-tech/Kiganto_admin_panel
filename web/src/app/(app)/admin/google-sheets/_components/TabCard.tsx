@@ -20,6 +20,14 @@ import { useSheetAction } from "./useSheetAction";
 const field = "bg-background h-9 w-full min-w-0 rounded-lg border px-2";
 const LISTED = 20;
 
+/** What happens with a record that a row stands for from now on (sheet_rows_take). */
+const afterThisOne = (c: Question["choices"][number]): string =>
+  c.gone
+    ? "Good: the row stands for it. What differs is changed in it."
+    : c.near
+      ? "Good: the row stands for it. Another connected sheet has it too, so what differs stays as the panel has it. To change it, type it in the row again afterwards."
+      : "Good: the row stands for it. What differs stays as the panel has it. To change it, type it in the row again afterwards.";
+
 /** One tab: what it holds, whose rights it has, and which rows are not saved. */
 export function TabCard({
   tab,
@@ -229,9 +237,11 @@ export function TabCard({
                   <p>
                     {q.choices.length === 0
                       ? "The panel may have this one already, but you may not see that record. The Founder or the Business Head can say what it is."
-                      : q.choices.some((c) => c.gone)
-                        ? "Is it one of these, moved or corrected? They are not in the sheet any more. This is what the panel has:"
-                        : "The panel has one already that looks the same. Is it this one?"}
+                      : q.choices.some((c) => c.said && !c.gone)
+                        ? "This row was said to be one of these, but that one is taken or cancelled by now. Take one of the two lines out of the sheet, or say here that it is another one."
+                        : q.choices.some((c) => c.gone)
+                          ? "Is it one of these, moved or corrected? They are not in the sheet any more. This is what the panel has:"
+                          : "The panel has one already that looks the same. Is it this one?"}
                   </p>
                   <ul className="flex max-h-80 flex-col gap-2 overflow-y-auto">
                     {q.choices.map((c) => (
@@ -239,28 +249,32 @@ export function TabCard({
                         key={c.record}
                         className="flex flex-wrap items-center gap-2"
                       >
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={busy}
-                          aria-label={`Row ${q.row_no ?? "?"} is this one: ${c.text}`}
-                          onClick={() =>
-                            run(
-                              () => answerRow(q.id, q.question, c.record),
-                              "Good: the row stands for it. What differs is changed in it.",
-                            )
-                          }
-                        >
-                          This one
-                        </Button>
+                        {c.said && !c.gone ? null : (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={busy}
+                            aria-label={`Row ${q.row_no ?? "?"} is this one: ${c.text}`}
+                            onClick={() =>
+                              run(
+                                () => answerRow(q.id, q.question, c.record),
+                                afterThisOne(c),
+                              )
+                            }
+                          >
+                            This one
+                          </Button>
+                        )}
                         <span className="min-w-0 break-words">
                           {c.text}
-                          {c.row === null
-                            ? ""
-                            : c.gone
-                              ? ` (was row ${c.row})`
-                              : ` (row ${c.row} has it now)`}
+                          {c.cancelled
+                            ? " (cancelled in the panel)"
+                            : c.row === null
+                              ? ""
+                              : c.gone
+                                ? ` (was row ${c.row})`
+                                : ` (row ${c.row} has it now)`}
                         </span>
                       </li>
                     ))}

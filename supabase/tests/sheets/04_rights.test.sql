@@ -181,31 +181,32 @@ select is((select string_agg(k.title, ', ' order by k.title) from public.tasks k
 do $$ begin perform pg_temp.row('lead2', 'n', 3, 'Plan the summer campaign, new', null, 'social_media', 'jai.test@kigantoglobal.test', '2027-03-01'); end $$;
 select is(pg_temp.shown(9) !~ 'bharat|management', true, 'and none of them is shown as a choice');
 
+-- (Hidden ids are never the same in two sheets by chance, so these have names of their own from here on.)
 -- ---------------------------------------------------------------- V-2: the same answer twice
 select pg_temp.live('two', 'payments', 1, '{brand_slug,invoice_number,amount_inr,received_on,method,reference}');
 do $$ begin
-  perform pg_temp.row('two', 'a', 2, 'test-threads', 'V4-2', '500', '2026-12-01'); perform pg_temp.row('two', 'a', 2, null, null, null, null);
-  perform pg_temp.row('two', 'b', 3, 'test-threads', 'V4-2', '600', '2026-12-02'); perform pg_temp.row('two', 'c', 4, 'test-threads', 'V4-2', '610', '2026-12-03');
+  perform pg_temp.row('two', 'two-a', 2, 'test-threads', 'V4-2', '500', '2026-12-01'); perform pg_temp.row('two', 'two-a', 2, null, null, null, null);
+  perform pg_temp.row('two', 'two-b', 3, 'test-threads', 'V4-2', '600', '2026-12-02'); perform pg_temp.row('two', 'two-c', 4, 'test-threads', 'V4-2', '610', '2026-12-03');
 end $$;
-select is(pg_temp.say(1, 'two', 'b', '^500') || ' ' || pg_temp.say(1, 'two', 'c', '^500'), 'ok ok', 'two lines, and both are said to be the missing payment');
-select matches(pg_temp.row('two', 'b', 3, 'test-threads', 'V4-2', '600', '2026-12-02'), '^saved', 'the first one takes it');
-select matches(pg_temp.row('two', 'c', 4, 'test-threads', 'V4-2', '610', '2026-12-03'), '^refused .*row 3', 'the second one is told that row 3 has it, and is asked again');
+select is(pg_temp.say(1, 'two', 'two-b', '^500') || ' ' || pg_temp.say(1, 'two', 'two-c', '^500'), 'ok ok', 'two lines, and both are said to be the missing payment');
+select matches(pg_temp.row('two', 'two-b', 3, 'test-threads', 'V4-2', '600', '2026-12-02'), '^saved', 'the first one takes it');
+select matches(pg_temp.row('two', 'two-c', 4, 'test-threads', 'V4-2', '610', '2026-12-03'), '^refused .*row 3', 'the second one is told that row 3 has it, and is asked again');
 select is(pg_temp.paid('V4-2'), '600', 'never saved as a new one against the answer');
-select matches(pg_temp.row('two', 'c', 4, 'test-threads', 'V4-2', '620', '2026-12-03'), '^(refused|nothing new)', 'not when it is changed either');
+select matches(pg_temp.row('two', 'two-c', 4, 'test-threads', 'V4-2', '620', '2026-12-03'), '^(refused|nothing new)', 'not when it is changed either');
 select is(pg_temp.paid('V4-2'), '600', 'still one payment');
-select is(pg_temp.say(1, 'two', 'c', null), 'ok', 'it is another one after all');
-select matches(pg_temp.row('two', 'c', 4, 'test-threads', 'V4-2', '620', '2026-12-03'), '^saved', 'then it is saved');
+select is(pg_temp.say(1, 'two', 'two-c', null), 'ok', 'it is another one after all');
+select matches(pg_temp.row('two', 'two-c', 4, 'test-threads', 'V4-2', '620', '2026-12-03'), '^saved', 'then it is saved');
 select is(pg_temp.paid('V4-2'), '600 + 620', 'as a second payment');
 
 -- ---------------------------------------------------------------- V-3: a copy without its last two columns
 select pg_temp.live('orig', 'payments', 1, '{brand_slug,invoice_number,amount_inr,received_on,method,reference}');
-do $$ begin perform pg_temp.row('orig', 'a', 2, 'test-threads', 'V4-3', '500', '2026-12-01', 'upi'); perform pg_temp.row('orig', 'b', 3, 'test-threads', 'V4-3', '800', '2026-12-09', 'upi'); end $$;
+do $$ begin perform pg_temp.row('orig', 'orig-a', 2, 'test-threads', 'V4-3', '500', '2026-12-01', 'upi'); perform pg_temp.row('orig', 'orig-b', 3, 'test-threads', 'V4-3', '800', '2026-12-09', 'upi'); end $$;
 select pg_temp.live('copy', 'payments', 1, '{brand_slug,invoice_number,amount_inr,received_on,method,reference}', true);
 select matches(pg_temp.row('copy', 'x', 2, 'test-threads', 'V4-3', '550', '2026-12-01', 'upi'), '^refused .*another connected sheet', 'an amount corrected in the copy, no reference, no id: asked');
 select is(pg_temp.paid('V4-3'), '500 + 800', 'and not counted twice');
 select matches(pg_temp.row('copy', 'z', 4, 'test-threads', 'V4-3', '75', '2026-12-21', 'upi'), '^saved', 'nor does the same method of payment make it one of the others');
 select matches(pg_temp.row('copy', 'y', 3, 'test-threads', 'V4-3', '70', '2026-12-20', 'cash'), '^saved', 'a payment that has only the invoice in common is simply new');
-select matches(pg_temp.row('orig', 'c', 4, 'test-threads', 'V4-3', '500', '2026-12-02', 'upi'), '^saved', 'nor is an instalment in the same sheet asked about');
+select matches(pg_temp.row('orig', 'orig-c', 4, 'test-threads', 'V4-3', '500', '2026-12-02', 'upi'), '^saved', 'nor is an instalment in the same sheet asked about');
 
 -- ---------------------------------------------------------------- V-4: words typed into a held line
 select pg_temp.live('held', 'tasks', 1, '{title,brand_slug,department_code,assignee_work_email,due_at}');

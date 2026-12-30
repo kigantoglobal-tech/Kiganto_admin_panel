@@ -59,6 +59,8 @@ export class FakeGoogle {
   next: { path: string; status: number; body?: unknown }[] = [];
   /** Runs before a request is answered: somebody types meanwhile. */
   meanwhile: ((asked: Asked) => void) | null = null;
+  /** Runs when a writing is done and before its answer goes out. It may throw: the answer never comes. */
+  written: (() => void) | null = null;
 
   count(word: string): number {
     return this.asked.filter((a) => a.path.includes(word)).length;
@@ -111,7 +113,7 @@ export class FakeGoogle {
         while (values.length > 0 && values[values.length - 1].length === 0) values.pop();
         // The first tab has the number 0, which Google leaves out here.
         const { sheetId, ...rest } = r;
-        valueRanges.push({ valueRange: { majorDimension: "ROWS", ...(values.length ? { values } : {}) }, dataFilters: [{ gridRange: sheetId === 0 ? rest : r }] });
+        valueRanges.push({ valueRange: { range: `${quoted(tab.title)}!A1:Z1000`, majorDimension: "ROWS", ...(values.length ? { values } : {}) }, dataFilters: [{ gridRange: sheetId === 0 ? rest : r }] });
       }
       return answer(200, { valueRanges });
     }
@@ -120,7 +122,19 @@ export class FakeGoogle {
       if (file.tabs.find((t) => t.gid === Number(gid))?.locked) return answer(400, { error: { code: 400, message: "You are trying to edit a protected cell", status: "INVALID_ARGUMENT" } });
     }
     for (const request of body.requests) this.apply(file, request);
-    return answer(200, { replies: body.requests.map(() => ({})) });
+    this.written?.();
+    const done = { replies: body.requests.map(() => ({})) };
+    if (!body.includeSpreadsheetInResponse) return answer(200, done);
+    const sheets = new Map<FakeTab, unknown[]>();
+    for (const range of body.responseRanges as string[]) {
+      const [, name, from, to] = /^(.+)!(\d+):(\d+)$/.exec(range)!;
+      const t = file.tabs.find((x) => quoted(x.title) === name);
+      if (!t) return answer(400, { error: { code: 400, message: `Unable to parse range: ${range}`, status: "INVALID_ARGUMENT" } });
+      const rowData = t.grid.slice(Number(from) - 1, Number(to)).map((row) => ({ values: trimmed(row).map((cell) => (cell === "" ? {} : { effectiveValue: { [`${typeof cell === "boolean" ? "bool" : typeof cell}Value`]: cell } })) }));
+      // startRow is left out when it is 0.
+      sheets.set(t, [...(sheets.get(t) ?? []), { ...(from === "1" ? {} : { startRow: Number(from) - 1 }), rowData }]);
+    }
+    return answer(200, { ...done, updatedSpreadsheet: { sheets: [...sheets].map(([t, data]) => ({ properties: { sheetId: t.gid }, data })) } });
   }
 
   // deno-lint-ignore no-explicit-any
@@ -160,9 +174,10 @@ export class FakeGoogle {
   }
 }
 
+const quoted = (title: string): string => (/^[A-Za-z_]\w*$/.test(title) ? title : `'${title.replace(/'/g, "''")}'`);
 function trimmed(row: readonly Cell[]): Cell[] {
   // An empty cell is "" in Google's answer, and those at the end are left out.
-  const out: Cell[] = row.map((c) => c ?? "");
+  const out: Cell[] = Array.from(row, (c) => c ?? "");
   while (out.length > 0 && out[out.length - 1] === "") out.pop();
   return out;
 }

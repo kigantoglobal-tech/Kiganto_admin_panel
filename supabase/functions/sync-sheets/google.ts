@@ -49,11 +49,34 @@ export interface Google {
   shared(fileId: string): Promise<Shared | null>;
   /** The cells of each tab from its first row, by its number. `rows`: only so many; `column`: only this one (from 0). */
   read(fileId: string, gids: number[], only?: { rows?: number; column?: number }): Promise<Map<number, Grid>>;
-  /** The first row and one column (from 0) of a tab, in one reading: where everything stands at this moment. */
-  places(fileId: string, gid: number, column: number): Promise<{ header: Cell[]; column: Cell[] }>;
-  write(fileId: string, requests: Requests): Promise<void>;
+  /**
+   * see: lines (from 0) as they stand right after this very writing, with the first line; Google does both in one step. Null:
+   * it did not say. A tab has to be read once before, for its name.
+   */
+  write(fileId: string, requests: Requests, see?: { gid: number; rows: number[] }): Promise<Map<number, Cell[]> | null>;
   /** Asks Google to call `address` when the file changes. Returns until when (ISO). At most a day. */
   watch(fileId: string, channel: { id: string; token: string; address: string }): Promise<string>;
+}
+
+interface GridData {
+  startRow?: number;
+  startColumn?: number;
+  rowData?: { values?: { effectiveValue?: { numberValue?: number; stringValue?: string; boolValue?: boolean } }[] }[];
+}
+const valueOf = (v?: { numberValue?: number; stringValue?: string; boolValue?: boolean }): Cell => (v === undefined || v === null ? null : v.numberValue ?? v.stringValue ?? v.boolValue ?? "#ERROR");
+const SEEN = "updatedSpreadsheet.sheets(properties.sheetId,data(startRow,startColumn,rowData.values.effectiveValue))";
+const MOST_RANGES = 200;
+/** Whole lines (from 0) as A1 ranges, those that follow each other in one; the first line of the tab always. */
+export function rowRanges(tab: string, rows: readonly number[]): string[] {
+  const sorted = [...new Set([0, ...rows])].sort((a, b) => a - b);
+  const runs: [number, number][] = [];
+  for (const row of sorted) {
+    const last = runs[runs.length - 1];
+    if (last !== undefined && row === last[1] + 1) last[1] = row;
+    else runs.push([row, row]);
+  }
+  if (runs.length > MOST_RANGES) runs.splice(1, runs.length, [runs[1][0], runs[runs.length - 1][1]]);
+  return runs.map(([a, b]) => `${tab}!${a + 1}:${b + 1}`);
 }
 
 /** Google's refusals. 403 with a rate reason is a rate limit, not a lost access. */
@@ -83,6 +106,8 @@ export function createGoogle(key: string, fetchFn: FetchLike, now: () => number 
   const call: Call = createCall(fetchFn, HOSTS, now);
   let token: { value: string; until: number } | null = null;
   let reads = 0;
+  /** The name of each tab as a range has it ('Our tasks'), from the last reading. */
+  const names = new Map<string, string>();
 
   const bearer = async (): Promise<string> => {
     if (token !== null && token.until > now() + 60_000) return token.value;
@@ -167,37 +192,47 @@ export function createGoogle(key: string, fetchFn: FetchLike, now: () => number 
         // Numbers as they are, dates as numbers of days: not as the sheet happens to show them.
         valueRenderOption: "UNFORMATTED_VALUE",
         dateTimeRenderOption: "SERIAL_NUMBER",
-      }) as { valueRanges?: { valueRange?: { values?: Grid }; dataFilters?: { gridRange?: { sheetId?: number } }[] }[] } | null;
+      }) as { valueRanges?: { valueRange?: { range?: string; values?: Grid }; dataFilters?: { gridRange?: { sheetId?: number } }[] }[] } | null;
       for (const range of body?.valueRanges ?? []) {
         // Google leaves a number out when it is 0: the first tab.
-        for (const filter of range.dataFilters ?? []) out.set(filter.gridRange?.sheetId ?? 0, range.valueRange?.values ?? []);
+        for (const filter of range.dataFilters ?? []) {
+          const gid = filter.gridRange?.sheetId ?? 0;
+          out.set(gid, range.valueRange?.values ?? []);
+          const name = /^(.+)![^!]*$/.exec(range.valueRange?.range ?? "")?.[1];
+          if (name !== undefined) names.set(`${fileId} ${gid}`, name);
+        }
       }
       return out;
     },
-    async places(fileId, gid, column) {
-      reads += 1;
-      const body = await ask("POST", `${SHEETS_URL}/${file(fileId)}/values:batchGetByDataFilter`, {
-        dataFilters: [
-          { gridRange: { sheetId: gid, startRowIndex: 0, endRowIndex: 1 } },
-          { gridRange: { sheetId: gid, startRowIndex: 0, endRowIndex: MAX_ROWS + 2, startColumnIndex: column, endColumnIndex: column + 1 } },
-        ],
-        majorDimension: "ROWS",
-        valueRenderOption: "UNFORMATTED_VALUE",
-      }) as { valueRanges?: { valueRange?: { values?: Grid }; dataFilters?: { gridRange?: { endRowIndex?: number } }[] }[] } | null;
-      const of = (first: boolean) =>
-        body?.valueRanges?.find((r) => (r.dataFilters?.[0]?.gridRange?.endRowIndex === 1) === first)?.valueRange?.values ?? [];
-      return { header: of(true)[0] ?? [], column: of(false).map((row) => row[0] ?? null) };
-    },
-    async write(fileId, requests) {
-      if (requests.length === 0) return;
+    async write(fileId, requests, see) {
+      const seen = new Map<number, Cell[]>();
+      if (requests.length === 0) return seen;
       refuseDeletes(requests);
+      const tab = see === undefined ? undefined : names.get(`${fileId} ${see.gid}`);
+      const look = see !== undefined && tab !== undefined;
+      let body: unknown;
       try {
-        await ask("POST", `${SHEETS_URL}/${file(fileId)}:batchUpdate`, { requests });
+        body = await ask("POST", `${SHEETS_URL}/${file(fileId)}:batchUpdate${look ? `?fields=${encodeURIComponent(SEEN)}` : ""}`, {
+          requests,
+          ...(look ? { includeSpreadsheetInResponse: true, responseIncludeGridData: true, responseRanges: rowRanges(tab, see.rows) } : {}),
+        });
       } catch (error) {
         // Reading works and writing does not: only a viewer, or somebody protected the cells.
         if (error instanceof SyncError && /^http_40[03]$/.test(error.code)) throw new SyncError("target", "write_refused");
         throw error;
       }
+      if (see === undefined) return seen;
+      const sheets = (body as { updatedSpreadsheet?: { sheets?: { properties?: { sheetId?: number }; data?: GridData[] }[] } } | null)?.updatedSpreadsheet?.sheets;
+      const data = sheets?.find((x) => (x.properties?.sheetId ?? 0) === see.gid)?.data;
+      if (data === undefined) return null;
+      for (const row of [0, ...see.rows]) seen.set(row, []);
+      for (const part of data) {
+        (part.rowData ?? []).forEach((row, at) => {
+          const before: Cell[] = Array(part.startColumn ?? 0).fill(null);
+          seen.set((part.startRow ?? 0) + at, [...before, ...(row.values ?? []).map((cell) => valueOf(cell?.effectiveValue))]);
+        });
+      }
+      return seen;
     },
     async watch(fileId, channel) {
       const day = now() + 86_400_000;

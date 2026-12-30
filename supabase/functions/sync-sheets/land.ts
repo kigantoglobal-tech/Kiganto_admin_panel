@@ -16,13 +16,20 @@ import { blank, cellData, heading, ID, put, putColumn, STATE, type Want } from "
 /** An id we made: anything else in that column is no id. */
 export const isKey = (value: string): boolean => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 const text = (value: Cell | undefined): string => (value === null || value === undefined ? "" : String(value));
-/** As the database notes them (private.sheet_writings). was: of an id, what the line said that was to get it. */
+/**
+ * As the database notes them (private.sheet_writings). was: of an id, what the line said that was to get it. back: it puts right what
+ * that cell did (for which row, and what). order: where every row stood then. line: what the line of the
+ * row said besides our cells. The last two are hashes: no text of the sheet is kept with them.
+ */
 export interface Noted {
   id: string;
   n: number;
   h: string;
   v: Cell;
   was?: string;
+  back?: { id: string; v: Cell };
+  order?: string;
+  line?: string;
 }
 /** One cell to write. id: of its row, or "" for a line that has none yet. n: its line (from 0) at the first reading. */
 export interface Put {
@@ -49,6 +56,8 @@ interface Aim {
   /** The row it is for; "": the line that says `own`. */
   id: string;
   own: string;
+  /** It puts right what this cell did. */
+  back?: { id: string; v: Cell };
   /** The line (from 0) at the first reading, for a state that is said again where it belongs. */
   from?: number;
 }
@@ -68,6 +77,18 @@ const MOST_LINES = 1000;
 const same = (a: Cell | undefined, b: Cell | undefined): boolean =>
   typeof a === "number" && typeof b === "number" ? Math.abs(a - b) < 1e-6 : text(a).trim() === text(b).trim();
 const rawOf = (want: Want): Cell => (Object.values(cellData(want).value)[0] as Cell | undefined) ?? null;
+/** A short hash, only to tell the same from another. */
+function mark(words: string): string {
+  let [a, b] = [5381, 52711];
+  for (let i = 0; i < words.length; i += 1) {
+    const code = words.charCodeAt(i);
+    a = (Math.imul(a, 33) ^ code) | 0;
+    b = (Math.imul(b, 31) + code) | 0;
+  }
+  return `${a >>> 0}.${b >>> 0}`;
+}
+/** A date may stand in a cell as a day or as a text. */
+const says = (cell: Cell | undefined, want: Want): boolean => same(cell, rawOf(want)) || text(cell).trim() === (want.v ?? "");
 
 /** What a line says under its headings, whatever the order of the columns; without our two, and without `but`. */
 function said(heads: readonly string[], row: readonly Cell[], ...but: string[]): string {
@@ -108,6 +129,10 @@ class View {
   col(h: string, at: number): number {
     return h === "" ? ((this.heads[at] ?? "") === "" ? at : -1) : this.heads.indexOf(h);
   }
+  /** Tells whether any row stands on another line than before. */
+  order(): string {
+    return mark([...this.byKey].map(([key, rows]) => `${key}${rows.join()}`).join());
+  }
   lines(): number[] {
     return this.grid.flatMap((_, at) => (at === 0 ? [] : [at]));
   }
@@ -124,14 +149,25 @@ function requestsOf(gid: number, aims: readonly Aim[]): Requests {
   for (const [col, texts] of columns) out.push(...putColumn(gid, col, texts));
   return out;
 }
-const notes = (aims: readonly Aim[]): Noted[] =>
-  aims.filter((a) => a.h !== STATE).map((a) => ({ id: a.id, n: a.row, h: a.h, v: blank(a.v) ? null : a.v, ...(a.h === ID ? { was: a.own } : {}) }));
+const written = (aims: readonly Aim[], row: number): string[] => aims.filter((a) => a.row === row && a.h !== STATE && a.h !== ID).map((a) => a.h);
+function notes(aims: readonly Aim[], before: View): Noted[] {
+  const order = before.order();
+  return aims.filter((a) => a.h !== STATE).map((a) => ({
+    id: a.id,
+    n: a.row,
+    h: a.h,
+    v: blank(a.v) ? null : a.v,
+    order,
+    ...(a.h === ID ? { was: a.own } : { line: mark(before.own(a.row, ...written(aims, a.row))) }),
+    ...(a.back === undefined ? {} : { back: a.back }),
+  }));
+}
 
 /** Writes, and says which cells landed in another line, or under another heading. */
 async function send(sheet: Sheet, before: View, aims: Aim[], kept: Noted[]): Promise<Stray[]> {
   if (aims.length === 0) return [];
   const rows = [...new Set(aims.map((a) => a.row))];
-  await sheet.note([...kept, ...notes(aims)]);
+  await sheet.note([...kept, ...notes(aims, before)]);
   let after: Map<number, Cell[]>;
   try {
     const seen = await sheet.write(requestsOf(sheet.gid, aims), rows);
@@ -142,14 +178,15 @@ async function send(sheet: Sheet, before: View, aims: Aim[], kept: Noted[]): Pro
   }
   const heads = (after.get(0) ?? []).map(heading);
   const id = heads.indexOf(ID);
-  const values = (row: number) => aims.filter((a) => a.row === row && a.h !== STATE && a.h !== ID).map((a) => a.h);
   return aims.flatMap((aim): Stray[] => {
     const line = after.get(aim.row) ?? [];
-    const wrote = values(aim.row);
+    const wrote = written(aims, aim.row);
     const cut = aim.h !== STATE && aim.h !== ID && aim.id !== "" && !blank(aim.v) && said(heads, line, ...wrote) === "" && before.own(aim.row, ...wrote) !== "";
     if (cut) return [{ aim, line, heads, before, wrote, cut }];
     const key = text(line[id]).trim();
-    const right = (heads[aim.col] ?? "") === aim.h && (aim.h !== ID && aim.id !== "" ? key === aim.id : said(heads, line, aim.h) === aim.own);
+    // (Its cells cut out and pasted into that very line: the right one, only without its id.)
+    const itself = () => key === aim.id || (key === "" && said(heads, line, ...wrote) !== "" && said(heads, line, ...wrote) === before.own(aim.row, ...wrote));
+    const right = (heads[aim.col] ?? "") === aim.h && (aim.h !== ID && aim.id !== "" ? itself() : said(heads, line, aim.h) === aim.own);
     return right ? [] : [{ aim, line, heads, before, wrote, cut }];
   });
 }
@@ -162,7 +199,8 @@ function former(s: Stray, now: View): Cell {
   const key = text(line[heads.indexOf(ID)]).trim();
   const own = said(heads, line, h, ...s.wrote);
   const was = (r: number) => before.own(r, h, ...s.wrote);
-  let rows = h !== ID && isKey(key) ? before.byKey.get(key) ?? [] : before.lines().filter((r) => was(r) === own && (h === ID ? !now.byKey.has(before.key(r)) : before.key(r) === ""));
+  let rows = h !== ID && isKey(key) ? before.byKey.get(key) ?? [] : before.lines().filter((r) => was(r) === own && (h !== ID || !now.byKey.has(before.key(r))));
+  // (A line without an id: one that had none, or one whose cells were cut out of their own line at that moment.)
   if (rows.length > 1) rows = [...rows.filter((r) => was(r) === own), ...rows];
   if (rows.length === 0 && h === ID) {
     // Somebody typed in that line as well. If one id only is nowhere any more, it is that one.
@@ -192,7 +230,11 @@ function victim(s: Stray, now: View): number {
   const rows = h === ID && !blank(aim.v) ? (now.byKey.get(text(aim.v)) ?? []).filter((r) => now.own(r) !== aim.own)
     : h !== ID && isKey(key) ? now.byKey.get(key) ?? []
     : now.lines().filter((r) => now.key(r) === "" && now.own(r) === own);
-  return rows.find((r) => same(now.grid[r]?.[col], aim.v) && (!s.cut || now.own(r, ...s.wrote) === "")) ?? -1;
+  const row = rows.find((r) => same(now.grid[r]?.[col], aim.v) && (!s.cut || now.own(r, ...s.wrote) === ""));
+  if (row !== undefined || h === ID || s.cut) return row ?? -1;
+  // Its cells, ours among them, were cut out since and pasted elsewhere, where they have no id yet.
+  const words = said(heads, line, h, ...s.wrote);
+  return words === "" ? -1 : now.lines().find((r) => now.key(r) === "" && now.own(r, h, ...s.wrote) === words && same(now.grid[r]?.[col], aim.v)) ?? -1;
 }
 
 /**
@@ -201,6 +243,7 @@ function victim(s: Stray, now: View): number {
  */
 async function settle(sheet: Sheet, strays: Stray[], first: View | null, kept: Noted[]): Promise<"right" | "none" | "open"> {
   let open = strays;
+  const truth = new Map<string, Cell>();
   let noted = kept;
   // A state that did not reach its row is said again where the row stands now, as long as it says the same.
   // (Not when its values are still owed: "Changed in the panel" comes with them.)
@@ -215,11 +258,14 @@ async function settle(sheet: Sheet, strays: Stray[], first: View | null, kept: N
     for (const s of open) {
       const row = victim(s, now);
       if (row < 0) continue;
-      const old = former(s, now);
-      if (same(old, s.aim.v)) continue;
       const h = s.heads[s.aim.col] ?? "";
+      // What stood there before the first stray cell: later readings may have another stray in it.
+      const cell = `${now.key(row) || mark(now.own(row, h))} ${h}`;
+      if (!truth.has(cell)) truth.set(cell, former(s, now));
+      const old = truth.get(cell)!;
+      if (same(old, s.aim.v)) continue;
       const col = now.col(h, s.aim.col);
-      const fix: Aim = { row, col, h, v: old, id: now.key(row), own: now.own(row, h) };
+      const fix: Aim = { row, col, h, v: old, id: now.key(row), own: now.own(row, h), back: { id: s.aim.id, v: blank(s.aim.v) ? null : s.aim.v } };
       source.set(fix, s);
       aims.set(`${row} ${col}`, fix);
     }
@@ -228,7 +274,10 @@ async function settle(sheet: Sheet, strays: Stray[], first: View | null, kept: N
       if (row !== undefined) aims.set(`${row} ${now.state}`, { ...a, row, col: now.state });
     }
     if (aims.size === 0) return "right";
-    noted = [...noted, ...notes(open.map((s) => s.aim))];
+    // (Those of the last writing; send adds its own.)
+    const last = new Map<View, Aim[]>();
+    for (const s of open) last.set(s.before, [...(last.get(s.before) ?? []), s.aim]);
+    noted = [...noted, ...[...last].flatMap(([before, sent]) => notes(sent, before))];
     const again = await send(sheet, now, [...aims.values()], noted);
     words = again.filter((s) => s.aim.from !== undefined).map((s) => s.aim);
     // What was to put a stray right went astray itself: then both are to be put right.
@@ -273,10 +322,11 @@ export async function land(sheet: Sheet, grid: Grid, puts: readonly Put[]): Prom
 
 /**
  * A run broke off while it was writing. Before anything is taken: did one of its cells land in a line that is not its own? Then
- * that line gets back what the database last saw there (`was`). Returns whether something was put right, or null: not yet.
+ * that line gets back what the database last saw there (`was`; ids: all rows it knows). Returns whether something was put right, or null: not yet.
  */
-export async function recover(sheet: Sheet, grid: Grid, noted: readonly Noted[], was: (keys: string[]) => Promise<Record<string, Record<string, Want>>>): Promise<boolean | null> {
+export async function recover(sheet: Sheet, grid: Grid, noted: readonly Noted[], ids: readonly string[], was: (keys: string[]) => Promise<Record<string, Record<string, Want>>>): Promise<boolean | null> {
   const now = new View(grid);
+  const order = now.order();
   const maybe: { cell: Noted; row: number }[] = [];
   const aims = new Map<string, Aim>();
   const aim = (row: number, h: string, v: Cell) => aims.set(`${row} ${h}`, { row, col: now.heads.indexOf(h), h, v, id: now.key(row), own: now.own(row, h) });
@@ -295,28 +345,57 @@ export async function recover(sheet: Sheet, grid: Grid, noted: readonly Noted[],
     if (got !== undefined) {
       // It arrived. (In a line out of which everything else was cut at that moment: then it is no line any more.)
       if (!blank(cell.v) && now.own(got, ...left) === "") aim(got, cell.h, null);
-      continue;
+      // Or it has the same value that was on its way to another row: then its own one may stand where it was aimed at.
+      if (!noted.some((c) => c.id !== cell.id && c.h === cell.h && c.n === got && same(c.v, cell.v))) continue;
     }
-    if (cell.id === "" && blank(cell.v)) continue; // a line that was only being emptied again
+    if (cell.id === "" && blank(cell.v) && cell.order === order) continue; // an empty line was being emptied again, and is where it was
+    // Its cells were cut out and pasted elsewhere: that line is the row itself, only without its id.
+    const itself = (r: number) => now.key(r) === "" && now.own(r, ...left) !== "" && mark(now.own(r, ...left)) === cell.line;
+    if (got === undefined && now.lines().some((r) => itself(r) && same(now.grid[r][col], cell.v))) continue;
     for (const row of now.lines()) {
-      if (own.includes(row) || !same(now.grid[row][col], cell.v)) continue;
-      // Its own row is where it was: then nothing moved, and only a line beside it can have got the cell, with an undo since.
-      if (own.includes(cell.n) && Math.abs(row - cell.n) > 1) continue;
+      if (own.includes(row) || !same(now.grid[row][col], cell.v) || (got !== undefined && row !== cell.n)) continue;
+      // Every row is where it was: then nothing moved, and only a line beside it can have got the cell, with an undo since.
+      if (cell.order === order && Math.abs(row - cell.n) > 1) continue;
       // Nothing else in the line: somebody emptied it, and nothing goes back into it.
-      if (now.key(row) !== "" ? !blank(cell.v) || now.own(row) !== "" : !blank(cell.v) && row === cell.n) maybe.push({ cell, row });
+      const cutOut = () => noted.some((c) => c.back !== undefined && c.h === cell.h && now.own(row, c.h) !== "" && mark(now.own(row, c.h)) === c.line);
+      if (now.key(row) !== "" ? !blank(cell.v) || now.own(row) !== "" : !blank(cell.v) && (row === cell.n || cutOut())) maybe.push({ cell, row });
     }
   }
   const keys = [...new Set(maybe.map((m) => now.key(m.row)).filter((k) => k !== ""))];
-  const old = keys.length > 0 ? await was(keys) : {};
+  // A line without an id may be one that was cut out of its own line: then the database knows its other cells.
+  const loose = maybe.some((m) => now.key(m.row) === "") ? ids.filter((k) => !(now.byKey.get(k) ?? []).some((r) => now.own(r) !== "")).slice(0, 500) : [];
+  const old = keys.length + loose.length > 0 ? await was([...keys, ...loose]) : {};
+  const heads = [...new Set(noted.map((c) => c.h))];
+  const knownAs = (row: number): string | undefined =>
+    loose.find((k) =>
+      Object.entries(old[k] ?? {}).every(([h, want]) => heads.includes(h) || !now.heads.includes(h) || says(now.grid[row][now.heads.indexOf(h)], want)) &&
+      Object.entries(old[k] ?? {}).some(([h, want]) => !heads.includes(h) && !blank(rawOf(want)))
+    );
   for (const cell of noted) {
-    const mine = maybe.filter((m) => m.cell === cell);
+    // Where it had landed was seen before the run broke off: then it is nowhere else.
+    const hit = noted.filter((c) => c.back?.id === cell.id && same(c.back.v, cell.v) && c.h === cell.h).map((c) => c.id);
+    const mine = maybe.filter((m) => m.cell === cell && (hit.length === 0 || hit.includes(now.key(m.row)) || now.key(m.row) === ""));
     const known = mine.filter((m) => {
       const want = old[now.key(m.row)]?.[cell.h];
-      return want !== undefined && !same(rawOf(want), cell.v);
+      return want !== undefined && !says(cell.v, want);
     });
     const there = known.filter((m) => m.row === cell.n);
-    for (const m of there.length > 0 ? there : known) aim(m.row, cell.h, now.own(m.row, cell.h) === "" ? null : rawOf(old[now.key(m.row)][cell.h]));
-    if (known.length === 0) for (const m of mine) if (now.key(m.row) === "") aim(m.row, cell.h, null);
+    for (const m of there.length > 0 ? there : known) {
+      // The run that broke off knew what stood there, or else the database does.
+      const back = noted.find((c) => c.back !== undefined && c.id === now.key(m.row) && c.h === cell.h && !same(c.v, cell.v));
+      aim(m.row, cell.h, now.own(m.row, cell.h) === "" ? null : back !== undefined ? back.v : rawOf(old[now.key(m.row)][cell.h]));
+    }
+    if (known.length === 0) for (const m of mine) {
+      if (now.key(m.row) !== "") continue;
+      const said = noted.find((c) => c.back !== undefined && c.h === cell.h && !same(c.v, cell.v) && now.own(m.row, cell.h) !== "" && mark(now.own(m.row, cell.h)) === c.line);
+      if (said !== undefined) {
+        aim(m.row, cell.h, said.v);
+        continue;
+      }
+      const key = knownAs(m.row);
+      const want = key === undefined ? { v: null, t: "text" as const } : old[key][cell.h] ?? { v: null, t: "text" as const };
+      if (!says(cell.v, want)) aim(m.row, cell.h, rawOf(want));
+    }
   }
   if (aims.size === 0) return false;
   const strays = await send(sheet, now, [...aims.values()], [...noted]);

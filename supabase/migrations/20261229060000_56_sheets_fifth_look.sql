@@ -59,13 +59,14 @@ create or replace function private.sheet_question(p_choices jsonb, p_sight boole
   language sql immutable set search_path = public, pg_temp as $$
   select case when not p_sight then 'the panel may have this one already, but the person this sheet acts for may not see it now. The Founder or the Business Head can say in the panel, under Admin, Google Sheets, that it is another one. If it is this one, take the line out here'
               else case when n.cancelled > 0 then 'it was said to be a record that is cancelled in the panel by now. Take this line out. Or is it another one?'
-              when n.said > 0 then 'it was said to be a record that ' || coalesce('row ' || n.rows, 'another row') || ' has by now. Keep one of the two lines. Or is it another one?'
+              when n.said > 0 then 'it was said to be a record that ' || coalesce('row ' || n.taken, 'another row') || ' has by now. Keep one of the two lines. Or is it another one?'
               when n.near > 0 and n.gone = 0 then 'another connected sheet has one that says nearly the same. Is it this one?'
               when n.gone = 0 then 'the panel has one already that looks the same. Is it this one?'
               when n.gone = 1 and n.c = 1 then coalesce('row ' || n.rows || ' is no longer in the sheet', 'a row of another sheet is gone') || '. Is this the same one, corrected?'
               else coalesce(case when n.r = 1 then 'row ' else 'rows ' end || n.rows || case when n.r = 1 then ' is' else ' are' end || ' no longer in the sheet', 'rows of another sheet are gone') || '. Is this one of them, corrected?' end
          || ' Say so in the panel, under Admin, Google Sheets' end || '. Until then it is not saved'
-  from (select count(*) as c, count(*) filter (where (e ->> 'gone')::boolean) as gone, count(*) filter (where (e ->> 'said')::boolean and not (e ->> 'gone')::boolean) as said, count(*) filter (where (e ->> 'cancelled')::boolean) as cancelled, count(*) filter (where (e ->> 'near')::boolean) as near,
+  from (select count(*) as c, count(*) filter (where (e ->> 'gone')::boolean) as gone, count(*) filter (where (e ->> 'said')::boolean and not (e ->> 'gone')::boolean) as said, count(*) filter (where (e ->> 'cancelled')::boolean) as cancelled,
+               string_agg(e ->> 'row', ', ') filter (where (e ->> 'said')::boolean and not (e ->> 'gone')::boolean) as taken, count(*) filter (where (e ->> 'near')::boolean) as near,
                count(e ->> 'row') as r, string_agg(e ->> 'row', ', ' order by (e ->> 'row')::int) as rows from jsonb_array_elements(p_choices) e) n;
 $$;
 
@@ -696,9 +697,9 @@ create function public.sheet_was(p_tab uuid, p_header text[], p_keys text[]) ret
   language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce(jsonb_object_agg(r.row_key, (
     select jsonb_object_agg(k.header, jsonb_build_object('t', private.sheet_type(k.kind, k.typ),
-             'v', case when k.part = 'shown' then private.sheet_show(r.panel -> k.col, k.kind, k.typ, k.ref_table, k.ref_key, k.ref_col) else coalesce(case when r.held then r.held_text end, r.seen) ->> k.header end))
+             'v', case when k.part = 'shown' then private.sheet_show(r.panel -> k.col, k.kind, k.typ, k.ref_table, k.ref_key, k.ref_col) else case when r.held then r.held_text else r.seen end ->> k.header end))
     from private.sheet_columns(b.kind, p_header) k where k.part <> 'unused' and k.problem is null)), '{}')
-  from public.sheet_rows r join public.sheet_tabs b on b.id = r.tab_id where r.tab_id = p_tab and r.row_key = any (p_keys) and r.gone_at is null;
+  from public.sheet_rows r join public.sheet_tabs b on b.id = r.tab_id where r.tab_id = p_tab and r.row_key = any (p_keys) and r.gone_at is null and (not r.held or r.held_text is not null);
 $$;
 
 -- The run wrote these rows: the cells it owed are in the sheet now, so reading them back changes nothing (no loops).

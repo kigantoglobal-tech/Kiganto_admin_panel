@@ -301,7 +301,7 @@ Deno.test("the lines go on moving while we put it right", async () => {
   const w = await four();
   let writes = 0;
   w.google.meanwhile = (asked) => {
-    if (asked.path.endsWith(":batchUpdate") && ++writes < 3) w.tab.grid.splice(1, 0, ...w.tab.grid.splice(-1));
+    if (asked.path.endsWith(":batchUpdate") && ++writes < 4) w.tab.grid.splice(1, 0, ...w.tab.grid.splice(-1));
   };
   await w.run();
   assertEquals([seen(w.tab.grid), w.store.owed], [PLAIN, []]);
@@ -319,6 +319,30 @@ Deno.test("a line that somebody typed just before, and that has no id yet, gets 
   };
   await w.run();
   assertEquals(seen(w.tab.grid), { B: "b1", C: "c1", New: "typed", D: "d1" });
+});
+
+Deno.test("a row whose cells are cut out of their line at that moment gets back what they said, in this run or in the next", async () => {
+  for (const answered of [true, false]) {
+    const w = await four();
+    // The cells of D go to the line of C, and those of C lower down: our value lands in D, which has the id of C or none.
+    atWrite(w, (g) => {
+      const d = g[4].slice(0, 3);
+      for (const at of [0, 1, 2]) g[4][at] = null;
+      g.splice(3, 0, d);
+    });
+    if (!answered) {
+      w.google.written = () => {
+        w.google.written = null;
+        throw new Error("gone");
+      };
+    }
+    w.store.before = Object.fromEntries([1, 2, 3, 4].map((n) => [id(n), { title: { v: "ABCD"[n - 1], t: "text" }, brand_slug: { v: `${"abcd"[n - 1]}1`, t: "text" } }]));
+    await w.run();
+    w.google.meanwhile = null;
+    w.store.hash = null;
+    await w.run();
+    assertEquals([answered, seen(w.tab.grid), w.tab.grid[3][4]], [answered, PLAIN, id(4)]);
+  }
 });
 
 Deno.test("somebody types over our stray cell before it is put right: their words stay", async () => {

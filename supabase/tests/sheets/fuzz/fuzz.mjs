@@ -312,6 +312,12 @@ async function game(seed, kind) {
     console.log(sheet.grid.map((row, r) => `${r + 1} [${is[r]?.n ?? "-"}] ${row.map((c) => c ?? "").join(" | ")}`).join("\n"));
     throw new Error(`seed ${seed}, ${kind}: ${what}`);
   };
+  const act = (op, when) => {
+    const was = is.map((t, r) => [t?.n, JSON.stringify(read(r))]);
+    steps[op]();
+    const now = is.map((t, r) => `${r + 1} [${t?.n ?? "-"}] ${JSON.stringify(read(r))}`).filter((_, r) => was[r]?.[0] !== is[r]?.n || was[r]?.[1] !== JSON.stringify(read(r)));
+    story.push(`   DURING a look: ${op}${when}: ${now.length > 6 ? `${now.length} rows` : now.join("; ")}`);
+  };
   // What the panel changed and no line of the record has shown yet: record -> column -> value. Until then nobody can have typed
   // over it knowingly, so the record keeps it.
   const due = new Map();
@@ -334,10 +340,8 @@ async function game(seed, kind) {
         left -= 1; during += 1;
         const op = d.one(["edit", "edit", "edit", "moveRow", "sort", "deleteRow", "type", "cutPaste"]);
         shown();
-        steps[op]();
-        story.push(`   DURING a look: ${op}`);
+        act(op, "");
       };
-      const breaks = broken;
       if (BROKEN) {
         const at = google.meanwhile;
         google.meanwhile = (asked) => {
@@ -348,13 +352,18 @@ async function game(seed, kind) {
             during += 1;
             const op = d.one(["moveRow", "deleteRow", "sort", "cutPaste"]);
             shown();
-            steps[op]();
-            story.push(`   DURING a look: ${op}, just as values are written`);
+            act(op, ", just as values are written");
           }
           // What a line says after our writing, and nobody typed there, is not what somebody typed: before the first one it is.
           if (asked.path.endsWith(":batchUpdate")) for (const [r, t] of is.entries()) if (t && !unanswered.has(t)) unanswered.set(t, read(r));
           if (!asked.path.endsWith(":batchUpdate") || !d.chance(values ? 0.4 : 0.1)) return;
           broken += 1;
+          // Somebody typed the very value that was on its way to another row: nobody can tell it from a stray one (docs/08).
+          for (const { updateCells: x } of asked.body.requests) {
+            const c = x?.range.startColumnIndex;
+            const v = Object.values(x?.rows?.[0]?.values?.[0]?.userEnteredValue ?? {})[0];
+            for (const t of things) if (c < wide && t.fresh?.get(c) === v) (t.doubt ??= new Set()).add(c);
+          }
           const before = d.chance(0.3);
           story.push(`   DURING a look: ${before ? "a writing fails" : "a writing is done, and its answer never comes"}`);
           if (before) google.next.push({ path: ":batchUpdate", status: 503 });
@@ -368,7 +377,6 @@ async function game(seed, kind) {
       const late = (f) => async (...a) => { if (d.chance(0.3)) { panels += 1; const t = await panel(); if (t) story.push(`   DURING a look: the panel changes thing ${t.n}`); } return f(...a); };
       const s = await runSheets({ db: { ...real, outbox: late(real.outbox), written: late(real.written), take: late(real.take) }, google: (key) => createGoogle(key, google.fetch), newId: () => crypto.randomUUID(), log: (l) => /failed|refused|tab /.test(l) && story.push(`   log ${l}`), sleep: () => Promise.resolve(), now: () => 0 }, which);
       google.meanwhile = google.written = null;
-      if (broken === breaks) unanswered.clear();
       if (s.state !== "ok") fail(`the run says ${JSON.stringify(s)}`);
       // Whose record is one that nobody has looked at yet: the thing that said exactly this.
       for (const r of await rows()) if (r.record_id && r.cells && !owner.has(r.record_id)) {
@@ -449,16 +457,27 @@ async function game(seed, kind) {
           had.record = null;
           owner.delete(row.record_id);
         } else if (had && had !== t) fail(`row ${r + 1} is thing ${t.n}, and its record was thing ${had.n}`);
+        // Its cells stand elsewhere, and something else was typed into the line they were cut out of, all before anybody looked: that
+        // line keeps the record, as a big change, and this one is new.
+        const heir = t.record && t.record !== row.record_id ? is.find((x, k) => x && x !== t && !x.record && x.over === t && by.get(sheet.grid[k][at])?.record_id === t.record) : undefined;
+        if (heir) {
+          heir.over = undefined;
+          heir.record = t.record;
+          heir.said.push(...t.said);
+          heir.mixed ||= t.mixed;
+          owner.set(t.record, heir);
+          t.record = null;
+        }
         if (t.record && t.record !== row.record_id) fail(`row ${r + 1}, thing ${t.n}, has a second record; the first one is in ${JSON.stringify(all.filter((x) => x.record_id === t.record).map((x) => [x.row_no, x.status, x.gone, x.held]))}`);
         t.record = row.record_id;
         t.over = undefined; // from now on it is known by its own record
         if (t.mixed) t.said.push(read(r));
         owner.set(row.record_id, t);
-        const lost = (typed[r] ?? read(r)).findIndex((v, c) => v !== read(r)[c] && !moved.get(row.record_id)?.has(c));
+        const lost = (typed[r] ?? read(r)).findIndex((v, c) => v !== read(r)[c] && !moved.get(row.record_id)?.has(c) && !t.doubt?.has(c));
         if (lost >= 0) fail(`row ${r + 1}, thing ${t.n}: ${COLUMNS[kind][lost]} was typed as ${JSON.stringify(typed[r][lost])}, and the line is saved with ${JSON.stringify(read(r)[lost])}`);
-        if (BUSY && t.fresh) for (const [c, v] of t.fresh) if (!moved.get(row.record_id)?.has(c) && !movedOld.get(row.record_id)?.has(c) && read(r)[c] !== v) fail(`row ${r + 1}, thing ${t.n}: ${COLUMNS[kind][c]} was typed as ${JSON.stringify(v)} during a look and is lost: ${JSON.stringify(read(r)[c])}`);
+        if (BUSY && t.fresh) for (const [c, v] of t.fresh) if (!t.doubt?.has(c) && !moved.get(row.record_id)?.has(c) && !movedOld.get(row.record_id)?.has(c) && read(r)[c] !== v) fail(`row ${r + 1}, thing ${t.n}: ${COLUMNS[kind][c]} was typed as ${JSON.stringify(v)} during a look and is lost: ${JSON.stringify(read(r)[c])}`);
         agreed.set(row.record_id, read(r));
-        t.fresh = undefined;
+        t.fresh = t.doubt = undefined;
         if (moved.has(row.record_id)) movedOld.set(row.record_id, moved.get(row.record_id)); else movedOld.delete(row.record_id);
         moved.delete(row.record_id);
         for (const [c, v] of due.get(row.record_id) ?? []) if (!same(row.cells[c], v)) fail(`row ${r + 1}, thing ${t.n}: the panel changed ${COLUMNS[kind][c]} to ${JSON.stringify(v)}, the sheet never showed it, and the record says ${JSON.stringify(row.cells[c])}`);
@@ -501,6 +520,7 @@ async function game(seed, kind) {
       if (r < 1 || !is[r]) continue;
       const mine = q.choices.find((c) => owner.get(c.record) === is[r]) ?? q.choices.find((c) => {
         const t = owner.get(c.record);
+        if (t !== undefined && t !== is[r] && is.includes(t) && kind === "payments" && read(r)[5] === null) return false; // the first one still stands in the sheet, and nothing names it
         // The same payment under the same reference: nobody would call that another one. (Of a copied task somebody may.)
         return (t !== undefined && !is[r].record && kind === "payments" && t.said.some((s) => alike(kind, s, read(r)))) || (t !== undefined && is[r].over === t && !is[r].record && !is.includes(t));
       });
@@ -520,6 +540,8 @@ async function game(seed, kind) {
     return said;
   };
 
+  // (Broken runs: the title, because among four priorities a stray one cannot be told from a typed one.)
+  const COLUMN = kind === "payments" ? 2 : BROKEN ? 0 : 5;
   // The panel changes a record itself: the amount of a payment, the priority of a task.
   const panel = async () => {
     const known = [...owner].filter(([, t]) => is.includes(t));
@@ -528,9 +550,9 @@ async function game(seed, kind) {
     const has = (await json(`select to_jsonb(z.cells) from (${RECORD} where r.record_id = ${lit(record)} and r.tab_id = ${lit(tab)}) z limit 1`));
     if (!has) return null;
     const now = [...has];
-    const c = kind === "payments" ? 2 : 5;
-    now[c] = kind === "payments" ? amount() : d.one(["low", "normal", "high", "urgent"].filter((p) => p !== now[c]));
-    await db.sql(kind === "payments" ? `update public.payments set amount = ${now[2] * 100} where id = ${lit(record)}` : `update public.tasks set priority = ${lit(now[5])} where id = ${lit(record)}`);
+    const c = COLUMN;
+    now[c] = kind === "payments" ? amount() : c === 0 ? `${now[0]} p${(serial += 1)}` : d.one(["low", "normal", "high", "urgent"].filter((p) => p !== now[c]));
+    await db.sql(kind === "payments" ? `update public.payments set amount = ${now[2] * 100} where id = ${lit(record)}` : `update public.tasks set ${COLUMNS.tasks[c]} = ${lit(now[c])} where id = ${lit(record)}`);
     moved.set(record, (moved.get(record) ?? new Set()).add(c));
     // (Put back to what the sheet says anyway: nothing is on its way any more.)
     if (same(agreed.get(record)?.[c], now[c])) due.get(record)?.delete(c);
@@ -546,8 +568,8 @@ async function game(seed, kind) {
     if (!t) return;
     const at = is.indexOf(t);
     const now = read(at);
-    const c = kind === "payments" ? 2 : 5;
-    now[c] = c === 2 ? amount() : now[c] === "low" ? "high" : "low";
+    const c = COLUMN;
+    now[c] = c === 2 ? amount() : c === 0 ? `${now[0]} c${(serial += 1)}` : now[c] === "low" ? "high" : "low";
     put(at, now);
     t.said.push(now);
     story.push(`   the panel and somebody change the same cell of thing ${t.n}`);
@@ -621,6 +643,19 @@ async function game(seed, kind) {
     if (did === 0 && held.size > 0) {
       for (const line of sheet.grid.slice(1)) if (held.has(line[at])) line[at] = null;
       did = held.size;
+    }
+    // A line typed during a look and hit by a stray cell of a run that broke off: nobody knows what stood there, so the cell is
+    // empty and the row says so. Whoever typed it fills it again. (Never a line that has a record.)
+    if (BROKEN) {
+      for (const row of all.filter((r) => r.status === "incomplete" && !r.gone && r.record_id === null && r.message === `${COLUMNS[kind][COLUMN]} is empty`)) {
+        const r = sheet.grid.findIndex((line, k) => k > 0 && line[at] === row.row_key);
+        const now = read(r);
+        now[COLUMN] = is[r].said.findLast((c) => c[COLUMN] !== null)?.[COLUMN] ?? (kind === "payments" ? amount() : `Job ${seed}-${(serial += 1)}`);
+        put(r, now);
+        is[r].said.push(now);
+        story.push(`   filled again: row ${r + 1} [${is[r].n}]`);
+        did += 1;
+      }
     }
     // Two lines that say the same in every cell: one of them is taken out.
     if (did === 0) {

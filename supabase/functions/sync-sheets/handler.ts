@@ -354,7 +354,7 @@ async function oneTab(
     // A run broke off while it was writing: first its cells, then what people typed.
     const broken = begun.writing ?? null;
     if (broken !== null) {
-      const right = await recover(sheet, grid, broken, (keys) => db.was(tab.id, header, keys));
+      const right = await recover(sheet, grid, broken, Object.keys(was), (keys) => db.was(tab.id, header, keys));
       if (right === null) return true;
       if (right) grid = await sheet.read();
       await sheet.note(null);

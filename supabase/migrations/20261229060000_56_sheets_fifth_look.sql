@@ -38,7 +38,7 @@ revoke all on private.sheet_writings from public, anon, authenticated, service_r
 create index sheet_rows_key_idx on public.sheet_rows (row_key);
 
 
-create function private.sheet_ref_hidden(p_header text) returns text
+create function private.sheet_ref_words(p_header text) returns text
   language sql immutable set search_path = public, pg_temp as $$ select p_header || ': the panel has another one, which the person this sheet acts for may not open. It is not written here'; $$;
 
 -- May whoever asks open what this value of a record points to (a client, a contract, a person)? It runs with their rights.
@@ -544,7 +544,7 @@ begin
             v_ref := private.sheet_ref_seen(a_rtab[i], a_rcol[i], v_cur ->> a_col[i]);
             perform set_config('role', v_role_was, true);
             if not v_ref then
-              v_message := concat_ws('. ', v_message, private.sheet_ref_hidden(a_head[i]));
+              v_message := concat_ws('. ', v_message, private.sheet_ref_words(a_head[i]));
               continue;
             end if;
           end if;
@@ -662,7 +662,7 @@ begin
       v_panel := v_panel || jsonb_build_object(c.col, r.cur -> c.col);
       continue when not private.sheet_may_show(v_kind, c.col, (t ->> 'role')::public.app_role);
       if c.ref_table is not null and v_refs @> jsonb_build_array(jsonb_build_object('t', c.ref_table::text, 'c', c.ref_col, 'v', r.cur ->> c.col)) then
-        v_hidden := concat_ws('. ', v_hidden, private.sheet_ref_hidden(c.header));
+        v_hidden := concat_ws('. ', v_hidden, private.sheet_ref_words(c.header));
         continue;
       end if;
       v_owed := v_owed || jsonb_build_object(c.header, jsonb_build_object('v', v_word, 'panel',
@@ -857,8 +857,8 @@ create or replace function public.sheet_questions() returns table (id uuid, tab_
   from q join t on t.id = q.id order by q.tab_id, q.row_no;
 $$;
 
-revoke all on function private.sheet_ref_hidden(text), public.sheet_writing(uuid, jsonb, uuid)
+revoke all on function private.sheet_ref_words(text), public.sheet_writing(uuid, jsonb, uuid)
   from public, anon, authenticated;
-grant execute on function private.sheet_ref_hidden(text), public.sheet_writing(uuid, jsonb, uuid) to service_role;
+grant execute on function private.sheet_ref_words(text), public.sheet_writing(uuid, jsonb, uuid) to service_role;
 revoke all on function private.sheet_ref_seen(regclass, text, text) from public, anon;
 grant execute on function private.sheet_ref_seen(regclass, text, text) to authenticated, service_role;

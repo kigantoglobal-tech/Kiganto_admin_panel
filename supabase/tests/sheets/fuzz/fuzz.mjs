@@ -472,6 +472,13 @@ async function game(seed, kind) {
           had.gave = true;
           had.record = null;
           owner.delete(row.record_id);
+        } else if (had && had !== t && kind === "payments" && ((had.root ?? had) === (t.root ?? t) || (read(r)[5] !== null && had.said.some((c) => c[5] === read(r)[5])))) {
+          // One is a copy of the other, or both name the same payment: which of the two lines has which record is as good.
+          had.record = t.record;
+          if (t.record) owner.set(t.record, had);
+          t.record = null;
+          [t.said, had.said] = [[...t.said, ...had.said], [...had.said, ...t.said]];
+          t.mixed = had.mixed = t.mixed || had.mixed;
         } else if (had && had !== t) fail(`row ${r + 1} is thing ${t.n}, and its record was thing ${had.n}`);
         // Its cells stand elsewhere, and something else was typed into the line they were cut out of, all before anybody looked: that
         // line keeps the record, as a big change, and this one is new.
@@ -598,6 +605,7 @@ async function game(seed, kind) {
     await look();
     await check(false);
     if (is.includes(t)) put(is.indexOf(t), old);
+    t.fresh = undefined; // the whole line as it was, also what was typed during the look
   };
   // "File, Make a copy", with the hidden ids. While the first one is connected the copy is not started; once it was taken off,
   // the work goes on in the copy, and some of it was changed there before anybody connected it.

@@ -157,7 +157,7 @@ jobs:
       - name: Type-check and test sync-sheets (a fake Google, no network calls from the tests; reads the spec, the templates and its migration)
         working-directory: supabase/functions/sync-sheets
         run: |
-          deno check index.ts handler.ts google.ts sheet.ts help.gen.ts fixtures.ts handler.test.ts
+          deno check index.ts handler.ts google.ts land.ts sheet.ts help.gen.ts fixtures.ts handler.test.ts
           deno test --allow-read=../../../spec,../../../templates,../../migrations handler.test.ts
       - name: Type-check and test sheets-webhook (mocked, no network calls from the tests)
         working-directory: supabase/functions/sheets-webhook

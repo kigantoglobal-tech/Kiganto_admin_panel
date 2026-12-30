@@ -171,6 +171,45 @@ New for `database.ts`: `sheet_rows.choices`, `sheet_row_answer` with other argum
 
 Not run: the whole suites, the browser tests, Deno, Google. New for `database.ts`: `sheet_rows.held_text`, and `hidden` in `sheet_questions`. No workbook and no heading changed. Install the migration before the function and the page.
 
+**Fifth look (P5-SHEETS-review-5.md), 30 December 2026.** Everything in the database is in one new migration, `20261229060000_56_sheets_fifth_look.sql`; no file before it was changed. It first looks whether the functions it replaces are the ones that are installed. New in the function: `sync-sheets/land.ts`, through which every cell goes that is written by the number of its line.
+
+| | What it does now |
+| --- | --- |
+| W-1 | Before a writing the database is told what is on its way and what every line said in those columns (`sheet_writing`; a table in `private`, in no history, emptied afterwards). Google answers the same writing with the lines as they stand then. If a cell is not where it belongs, the tab is read again: a line that has a value of ours, neither had it before nor was to get it, gets back what it said, until a reading finds none. What somebody typed since stays. The value stays owed, the words in the last column are said again where the row stands. A run that breaks off leaves the note, and the next one does the same before it takes anything. It holds for values, ids, the last column, cells filled in a new line, and a column inserted at that moment |
+| W-2 | The whole tab is read again before a writing, and only a line that still says what it said gets anything. A line of which nothing needed is left counts as gone. When the cells are cut in the very moment of the writing, our value is taken out of the empty line again |
+| W-3 | Tab and hidden id together say whose line it was. In a copy or a moved line the correction counts, for invoices too, which are known by their number without a question. The same line in two sheets that both run, with different values: it waits until one is taken out |
+| W-4 | A line with the hidden id of a row that is gone, or whose tab was taken off, is asked about, whoever had that tab |
+| W-5 | "Said to be this one" stays noted while the record is free |
+| W-6 | What a record points to and the person of the tab may not open (row security answers) is not written into their sheet; the row says that the panel has another one |
+| W-7, W-8 | A record cancelled since is called that. The page says "What differs is changed in it" only where that is so |
+| W-9 | One call for all lines copied with their ids |
+| W-10 | The random test keeps what the panel changed until the sheet has shown it, and lets the panel and a person change the same cell. With `--busy` people and the panel work before every request and at the moment of writing; with `--broken` lines move in more than half of the writings of values, and answers of Google are lost |
+
+*Found besides, by the random test:*
+
+- What the panel owed a line was forgotten when the line was gone for a while: the panel said one value, the sheet another, both "Saved". It is kept now.
+- A change of the panel that was found while another cell was taken, and did not reach the sheet, lost against a value typed later. The panel's stays until the sheet has shown it.
+
+*Before and after.* On the installed function and database the reviewer's probes gave what the review says: 300 in one payment and 3,000 in another, 300 and 3,000 for one payment, 900 and 950 instead of 905 and 955, invoice 2,000 instead of 2,500, the client's short name, 600 + 610. Now none of it.
+
+*Random test, everything at the same moment.* The way there: the first version put a stray cell right with Google's answer alone. The random test found cases in which the putting right went astray itself, or the answer was lost, so the function was written anew around the note of what every line said. With the final code: 60 seeds with `--busy --broken` (2,283 acts of people, 1,000 changes of the panel, 466 broken runs) and 20 with `--busy`, each for payments and tasks: 79 pass, 803003 does not. There a line was changed, then copied with its id and the copy changed too, then all was sorted, before anybody looked: two lines with one id, both different from what the panel knew. The upper one takes the record and the other one is asked about; the test calls that an exchange. The reviewer's seeds 779001 to 779012, 773001 to 773024 and 774001 to 774007 pass (774008 to 774060 with earlier versions of this round). Two rounds of 130 and 100 seeds before had six failures: five were the test's own (a step that puts back a whole line, and copies whose records stand the other way round), and one of the function (what was typed while a second writing went astray was lost), which is repaired and has a test.
+
+*Faults put in, one at a time:* the older value of the sheet wins (f4): 6 of 6 seeds, before 0 of 8. Nothing put right after a stray cell: 6 of 6. A broken run not looked at by the next one: 5 of 6. The note of a change that did not reach the sheet left out: two tests of `sheets/05_moments`.
+
+*Order of installing.* The function that is installed now works with the new database (8 random seeds), the new function with the installed database too, as far as it goes: PostgREST does not know `sheet_writing`, and it goes on without the note (6 random seeds with that answer played; the answer itself was not tried). Database, then function, then page.
+
+*Update.* A database with 210 files, committed rows, a question, an answer that was not taken yet and a held line; 060000 on top: every row of `sheet_rows` and `tasks` the same, everything goes on. A second time it refuses.
+
+*Speed.* 5,000 payments taken over: 47 seconds here (the review: 38), slowest call 1.3 of 8. 300 lines copied with their ids: 7.6 seconds, 2 calls of `sheet_rows_match` (before 51 for 50, and no end for 300).
+
+*Tests.* Fresh database with 211 files: 98 files (all that look at functions, rights or tables of the catalogue, the sheet tests, `schema/00` and `03`, `threads/08_claims`), 12,916 tests, all pass; `sheets/05_moments` (43) is new. In `sheets/04_rights` the made-up ids of two parts got names of their own: they were the same in two sheets, and that means something now. `threads/08_claims` counts 26 role switches in `sheet_rows_take` (24 before): one pair more, to ask as the person whether they may open what a record points to, for the transaction only. sync-sheets 42 (27 before; Node, not Deno), the page 22, typecheck, lint and format of the page clean. The CI step of the random test: 116 seconds here (56 before).
+
+*Not run:* the whole suites, a build, the browser, Deno, Google. That Google answers a writing with the lines as they stand then is from its reference, not seen; if it says nothing, the tab is read again.
+
+New for `database.ts`: the function `sheet_writing`. The choices of `sheet_questions` have three more words (`near`, `said`, `cancelled`) inside their json. No workbook and no heading changed.
+
+Known and left: when cells were moved without their id several times and changed before anybody looked, a task's record can go on with another line while the first gets a new one (seed 797032, once). Every line is saved right; the history and messages stay with the record.
+
 **Results after the first review**
 
 ```

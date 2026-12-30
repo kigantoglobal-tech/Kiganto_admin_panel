@@ -199,7 +199,8 @@ function astray(now: View, note: Noted, known: Known | null): Aim[] {
   heads.forEach((h, at) => {
     const col = now.heads.indexOf(h);
     if (col < 0) return;
-    const ours = [...(note.cells ?? []).filter((c) => c[2] === h).map((c) => c[3]), ...(note.back ?? []).filter((c) => c[0] === h).map((c) => c[1])];
+    const all = [...(note.cells ?? []).filter((c) => c[2] === h).map((c) => c[3]), ...(note.back ?? []).filter((c) => c[0] === h).map((c) => c[1])];
+    const ours = [...new Map(all.map((v) => [text(v).trim(), v])).values()];
     for (const row of now.lines()) {
       const cell = cellOf(now.grid[row][col]);
       const own = now.own(row, heads);

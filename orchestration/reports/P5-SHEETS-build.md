@@ -210,6 +210,28 @@ New for `database.ts`: the function `sheet_writing`. The choices of `sheet_quest
 
 Known and left: when cells were moved without their id several times and changed before anybody looked, a task's record can go on with another line while the first gets a new one (seed 797032, once). Every line is saved right; the history and messages stay with the record.
 
+**Sixth look (P5-SHEETS-review-6.md), 30 December 2026.** One new migration, `20261229070000_57_sheets_sixth_look.sql` (three functions, two columns in the private table of notes); no file before it was changed.
+
+| | What it does now |
+| --- | --- |
+| X-1 | The two columns of the panel are laid out before a broken run is put right. The six cases of `stuck.mjs` go on. Whatever the reason: when no look gets as far as the rows for more than 5 minutes, the tab says so on the page, with what to check (`stopped_for`, which the page shows already; the tab stays live). The next look that gets through takes the words away |
+| X-2 | All ids that went astray are put right in one writing: 40 new lines, one writing and two readings more |
+| X-3 | Our value stands in its line, and the other cells are not those of the last reading. If the line says what another line of the sheet said, it gets what that one said. If two or more other cells are different, our value is taken out and the row asks. One other cell is a correction: both count, no second writing. So a payment typed over the line in that moment that differs from the old one in only one cell besides the amount is not told from a corrected date (docs/08, limit 1) |
+| X-4 | A note counts for a day. docs/08 says how long the limit holds. Not said in the line: at that moment the panel does not know whether it was a person |
+| X-5 | Only the headings we know are compared, for a new tab too, and a change in another column is no change of the row. A line with only a note in a column of one's own is not an empty one: it keeps its id |
+| X-6 | docs/08, limit 6 |
+| X-7 | Taking a file off empties the note. Stopping a tab keeps it, on purpose: started again, a value that landed in a wrong line would else count as typed. The same can happen, much more rarely, when a file is taken off and connected again (docs/08, limit 4) |
+
+*Found besides, by the random test:* when the answer of a writing was lost and the value stood in its right line, the next look read it as a change of a person, and could hold the line. The database is told now that it arrived. Old, not from this round.
+
+*Each repair taken out:* X-1, X-2, X-3 (both ways: never and always taken out), X-5 one test of `handler.test.ts` each; the message, X-4 and X-7 four tests of `sheets/05_moments`.
+
+*docs/12 part 11:* a step for the two switches, read off the code. `LIVE_CALLS` is read by dispatch, digest and daily-client-report (they need `APP_URL` with https and the keys for email or push, WhatsApp its token in Vault), sync-calendar (its own two secrets), sync-meta, sync-google-ads, sync-seo and sync-social (their keys in Vault), lead-intake (its token) and sync-sheets. Saving a meeting asks sync-calendar without any job; all the others are called by jobs. `kiganto-sheets-live` needs no other job. The step also says to delete `LIVE_CALLS` before all jobs are switched on, or the messages that have piled up go out.
+
+*Tests.* Fresh database with 212 files: 13 files, 3,762 tests, all pass (`sheets/05_moments` 55, 12 of them new). sync-sheets 48 (42 before; Node, not Deno), its types checked. The page was not changed. Random test with the final code, each seed for payments and tasks: 872001 to 872030 and 870025 to 870030 with `--busy --broken`, 860046, 779001 to 779006, and the seeds of the CI step but two: 61, none failed. 870001 to 870024 pass too, a moment earlier. Of the first run of 870001 to 870030 two had failed, in the version before this round as well: 870005 was a fault of the test (somebody changed one cell of a line in which a stray value stood), 870007 the fault named above. The update on a database with 211 files, rows and a note on its way: every row and the note the same, a second start refuses. The function of the round before works with the new database (5 seeds).
+
+*Not run:* the whole suites, the page, the browser, Deno, Google. Nothing new for `database.ts`. No workbook and no heading changed.
+
 **Results after the first review**
 
 ```

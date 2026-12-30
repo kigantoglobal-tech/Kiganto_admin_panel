@@ -176,7 +176,7 @@ function landed(after: ReadonlyMap<number, Cell[]>, before: View, aims: readonly
   });
 }
 
-/** What is to be put right in the tab as it stands now. */
+/** What is to be put right in the tab as it stands now. (What people typed since goes into `note`.) */
 function astray(now: View, note: Noted, known: Known | null): Aim[] {
   const out = new Map<string, Aim>();
   const fix = (row: number, col: number, h: string, v: Cell) => out.set(`${row} ${col}`, { row, col, h, v, id: now.key(row), own: now.own(row) });
@@ -202,8 +202,14 @@ function astray(now: View, note: Noted, known: Known | null): Aim[] {
     const ours = [...(note.cells ?? []).filter((c) => c[2] === h).map((c) => c[3]), ...(note.back ?? []).filter((c) => c[0] === h).map((c) => c[1])];
     for (const row of now.lines()) {
       const cell = cellOf(now.grid[row][col]);
-      if (!ours.some((v) => same(v, cell)) || (still && !near(row))) continue;
       const own = now.own(row, heads);
+      if (!ours.some((v) => same(v, cell))) {
+        // Typed since the reading before: from now on that is what the line says.
+        const old = own === "" ? undefined : was(row, own);
+        if (old !== undefined) old[at + 2] = cell;
+        continue;
+      }
+      if (still && !near(row)) continue;
       if (own === "") {
         // Everything else was cut out of it, or there never was anything.
         if (cell !== null) fix(row, col, h, null);

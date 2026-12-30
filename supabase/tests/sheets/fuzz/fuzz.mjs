@@ -165,7 +165,11 @@ async function game(seed, kind) {
       const c = telling ? 0 : d.one([0, 0, 3, 4, 5]);
       now[c] = c === 0 ? `${now[0]} v${(serial += 1)}` : c === 3 ? d.one(["jai.test@kigantoglobal.test", "isha.test@kigantoglobal.test"]) : c === 4 ? `${day(70 + d.below(40))} 17:00` : d.one(["low", "normal", "high", "urgent"]);
     }
-    now.forEach((v, k) => { if (v !== read(r)[k]) (is[r].fresh ??= new Map()).set(k, v); });
+    now.forEach((v, k) => {
+      if (v === read(r)[k]) return;
+      (is[r].fresh ??= new Map()).set(k, v);
+      sinceRead.set(is[r], (sinceRead.get(is[r]) ?? new Set()).add(k));
+    });
     put(r, now);
     is[r].said.push(now);
     // Pasted over another line and changed before anybody looked: the same as typing over the whole line.
@@ -175,6 +179,7 @@ async function game(seed, kind) {
     const holes = is.flatMap((t, r) => (r > 0 && !t ? [r] : []));
     return holes.length > 0 && d.chance(0.5) ? d.one(holes) : is.length;
   };
+  const sinceRead = new Map(); // thing -> the columns that were typed in since Google was last read
   let before = null;
   let copied = false;
   let copies = 0;
@@ -341,6 +346,11 @@ async function game(seed, kind) {
         shown();
         act(op, "");
       };
+      const acts = google.meanwhile;
+      google.meanwhile = (asked) => {
+        acts(asked);
+        if (asked.path.endsWith("batchGetByDataFilter")) sinceRead.clear();
+      };
       if (BROKEN) {
         const at = google.meanwhile;
         google.meanwhile = (asked) => {
@@ -352,6 +362,13 @@ async function game(seed, kind) {
             const op = d.one(["moveRow", "deleteRow", "sort", "cutPaste"]);
             shown();
             act(op, ", just as values are written");
+          }
+          // Typed since the last reading into the very cell that is hit now: lost, whichever line it is (docs/08, known limit 1).
+          if (values) {
+            for (const { updateCells: x } of asked.body.requests) {
+              const [t, c] = [is[x?.range.startRowIndex], x?.range.startColumnIndex];
+              if (t && sinceRead.get(t)?.has(c)) (t.doubt ??= new Set()).add(c);
+            }
           }
           // What a line says after our writing, and nobody typed there, is not what somebody typed: before the first one it is.
           if (asked.path.endsWith(":batchUpdate")) for (const [r, t] of is.entries()) if (t && !unanswered.has(t)) unanswered.set(t, read(r));

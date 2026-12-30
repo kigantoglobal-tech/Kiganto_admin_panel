@@ -353,6 +353,24 @@ Deno.test("somebody types over our stray cell before it is put right: their word
   assertEquals(seen(w.tab.grid), { B: "b1", C: "c1", D: "typed" });
 });
 
+Deno.test("what somebody typed after our first writing is not lost when putting it right goes astray in its turn", async () => {
+  const w = await four();
+  let writes = 0;
+  w.google.meanwhile = (asked) => {
+    if (!asked.path.endsWith(":batchUpdate")) return;
+    writes += 1;
+    // First our value for C lands in D, and A is typed in; then what D is to get back lands in A.
+    if (writes === 1) {
+      w.tab.grid[1][1] = "typed";
+      w.tab.grid.splice(1, 0, w.tab.grid.pop()!);
+      w.tab.grid.splice(3, 0, ...w.tab.grid.splice(1, 1));
+    }
+    if (writes === 2) w.tab.grid.splice(3, 0, ...w.tab.grid.splice(1, 1));
+  };
+  await w.run();
+  assertEquals(seen(w.tab.grid), { ...PLAIN, A: "typed" });
+});
+
 Deno.test("the answer to our writing never comes: the next run puts the stray cell right before it takes anything", async () => {
   const w = await four();
   atWrite(w, (g) => void g.splice(1, 1));

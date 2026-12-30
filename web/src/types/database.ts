@@ -8894,6 +8894,7 @@ export type Database = {
           from_start: boolean
           gone_at: string | null
           held: boolean
+          held_text: Json | null
           id: string
           message: string | null
           not_same: string[] | null
@@ -8923,6 +8924,7 @@ export type Database = {
           from_start?: boolean
           gone_at?: string | null
           held?: boolean
+          held_text?: Json | null
           id?: string
           message?: string | null
           not_same?: string[] | null
@@ -8951,6 +8953,7 @@ export type Database = {
           from_start?: boolean
           gone_at?: string | null
           held?: boolean
+          held_text?: Json | null
           id?: string
           message?: string | null
           not_same?: string[] | null
@@ -14384,6 +14387,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: {
           choices: Json
+          hidden: number
           id: string
           question: string
           row_no: number

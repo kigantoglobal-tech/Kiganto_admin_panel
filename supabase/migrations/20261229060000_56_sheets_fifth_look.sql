@@ -47,7 +47,8 @@ create function private.sheet_ref_seen(p_ref regclass, p_ref_col text, p_value t
 declare
   v boolean;
 begin
-  execute format('select exists (select 1 from %s x where x.%I::text = $1)', p_ref, p_ref_col) into v using p_value;
+  execute format('select exists (select 1 from %s x where x.%I = $1::%s)', p_ref, p_ref_col,
+    (select a.atttypid::regtype from pg_catalog.pg_attribute a where a.attrelid = p_ref and a.attname = p_ref_col)) into v using p_value;
   return v;
 exception when insufficient_privilege then
   return false;

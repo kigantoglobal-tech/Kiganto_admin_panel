@@ -383,7 +383,13 @@ describe("/admin/google-sheets", () => {
         says: "900 rupees, 2026-12-20",
         question: "q1",
         choices: [
-          { record, row: 2, gone: true, ...plain, text: "500 rupees, 2026-12-01" },
+          {
+            record,
+            row: 2,
+            gone: true,
+            ...plain,
+            text: "500 rupees, 2026-12-01",
+          },
           {
             record: "c0000000-0000-4000-8000-000000000003",
             row: 3,

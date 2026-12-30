@@ -58,6 +58,10 @@ interface Stray {
   line: Cell[];
   heads: string[];
   before: View;
+  /** The headings of ours in that line. */
+  wrote: string[];
+  /** It is the right line, and somebody cut everything else out of it at that moment. */
+  cut: boolean;
 }
 const MOST_LINES = 1000;
 
@@ -66,10 +70,10 @@ const same = (a: Cell | undefined, b: Cell | undefined): boolean =>
 const rawOf = (want: Want): Cell => (Object.values(cellData(want).value)[0] as Cell | undefined) ?? null;
 
 /** What a line says under its headings, whatever the order of the columns; without our two, and without `but`. */
-function said(heads: readonly string[], row: readonly Cell[], but = ""): string {
+function said(heads: readonly string[], row: readonly Cell[], ...but: string[]): string {
   const out: [string, string][] = [];
   heads.forEach((h, at) => {
-    if (h === "" || h === STATE || h === ID || h === but || blank(row[at]) || heads.indexOf(h) !== at) return;
+    if (h === "" || h === STATE || h === ID || but.includes(h) || blank(row[at]) || heads.indexOf(h) !== at) return;
     const cell = text(row[at]);
     out.push([h, /^#[A-Z0-9/]+[!?]?$/.test(cell) ? "#" : cell]); // Google names its errors in two ways
   });
@@ -97,8 +101,8 @@ class View {
     const key = text(this.grid[row]?.[this.id]).trim();
     return isKey(key) ? key : "";
   }
-  own(row: number, but = ""): string {
-    return said(this.heads, this.grid[row] ?? [], but);
+  own(row: number, ...but: string[]): string {
+    return said(this.heads, this.grid[row] ?? [], ...but);
   }
   /** Under a heading; a column without one by its place. */
   col(h: string, at: number): number {
@@ -138,22 +142,28 @@ async function send(sheet: Sheet, before: View, aims: Aim[], kept: Noted[]): Pro
   }
   const heads = (after.get(0) ?? []).map(heading);
   const id = heads.indexOf(ID);
-  return aims.flatMap((aim) => {
+  const values = (row: number) => aims.filter((a) => a.row === row && a.h !== STATE && a.h !== ID).map((a) => a.h);
+  return aims.flatMap((aim): Stray[] => {
     const line = after.get(aim.row) ?? [];
+    const wrote = values(aim.row);
+    const cut = aim.h !== STATE && aim.h !== ID && aim.id !== "" && !blank(aim.v) && said(heads, line, ...wrote) === "" && before.own(aim.row, ...wrote) !== "";
+    if (cut) return [{ aim, line, heads, before, wrote, cut }];
     const key = text(line[id]).trim();
     const right = (heads[aim.col] ?? "") === aim.h && (aim.h !== ID && aim.id !== "" ? key === aim.id : said(heads, line, aim.h) === aim.own);
-    return right ? [] : [{ aim, line, heads, before }];
+    return right ? [] : [{ aim, line, heads, before, wrote, cut }];
   });
 }
 
 /** What stood in the cell that a stray took: from the reading just before. */
 function former(s: Stray, now: View): Cell {
   const { before, line, heads, aim } = s;
+  if (s.cut) return null;
   const h = heads[aim.col] ?? "";
   const key = text(line[heads.indexOf(ID)]).trim();
-  const own = said(heads, line, h);
-  let rows = h !== ID && isKey(key) ? before.byKey.get(key) ?? [] : before.lines().filter((r) => before.own(r, h) === own && (h === ID ? !now.byKey.has(before.key(r)) : before.key(r) === ""));
-  if (rows.length > 1) rows = [...rows.filter((r) => before.own(r, h) === own), ...rows];
+  const own = said(heads, line, h, ...s.wrote);
+  const was = (r: number) => before.own(r, h, ...s.wrote);
+  let rows = h !== ID && isKey(key) ? before.byKey.get(key) ?? [] : before.lines().filter((r) => was(r) === own && (h === ID ? !now.byKey.has(before.key(r)) : before.key(r) === ""));
+  if (rows.length > 1) rows = [...rows.filter((r) => was(r) === own), ...rows];
   if (rows.length === 0 && h === ID) {
     // Somebody typed in that line as well. If one id only is nowhere any more, it is that one.
     const gone = [...before.byKey].filter(([k]) => !now.byKey.has(k));
@@ -161,6 +171,14 @@ function former(s: Stray, now: View): Cell {
   }
   const col = before.col(h, aim.col);
   return rows.length === 0 || col < 0 ? null : before.grid[rows[0]][col] ?? null;
+}
+
+/** Does the row it was for have it now? */
+function there(aim: Aim, now: View): boolean {
+  if (aim.h === ID && blank(aim.v)) return true;
+  const rows = now.byKey.get(aim.h === ID ? text(aim.v) : aim.id) ?? [];
+  const col = now.heads.indexOf(aim.h);
+  return rows.some((r) => same(now.grid[r]?.[col], aim.v) && (aim.h !== ID || now.own(r) === aim.own));
 }
 
 /** The line that has a stray now, or -1: it is gone, or somebody typed over it. */
@@ -174,11 +192,14 @@ function victim(s: Stray, now: View): number {
   const rows = h === ID && !blank(aim.v) ? (now.byKey.get(text(aim.v)) ?? []).filter((r) => now.own(r) !== aim.own)
     : h !== ID && isKey(key) ? now.byKey.get(key) ?? []
     : now.lines().filter((r) => now.key(r) === "" && now.own(r) === own);
-  return rows.find((r) => same(now.grid[r]?.[col], aim.v)) ?? -1;
+  return rows.find((r) => same(now.grid[r]?.[col], aim.v) && (!s.cut || now.own(r, ...s.wrote) === "")) ?? -1;
 }
 
-/** Puts right what landed elsewhere. False: it did not come to rest; the note in the database stays for the next run. */
-async function settle(sheet: Sheet, strays: Stray[], first: View | null, kept: Noted[]): Promise<boolean> {
+/**
+ * Puts right what landed elsewhere. "open": it did not come to rest; the note in the database stays for the next run. "none":
+ * a second look found every cell where it belongs (Google moved our writing along with the line, or says a value in two ways).
+ */
+async function settle(sheet: Sheet, strays: Stray[], first: View | null, kept: Noted[]): Promise<"right" | "none" | "open"> {
   let open = strays;
   let noted = kept;
   // A state that did not reach its row is said again where the row stands now, as long as it says the same.
@@ -187,8 +208,10 @@ async function settle(sheet: Sheet, strays: Stray[], first: View | null, kept: N
   let words = strays.filter((s) => s.aim.h === STATE && s.aim.id !== "" && !owed.has(s.aim.id) && s.aim.from !== undefined).map((s) => s.aim);
   for (let round = 0; round < 4; round += 1) {
     const now = new View(await sheet.read());
-    if (now.id < 0 || now.state < 0) return false;
+    if (now.id < 0 || now.state < 0) return "open";
+    if (round === 0 && open.every((s) => !s.cut && there(s.aim, now) && victim(s, now) < 0)) return "none";
     const aims = new Map<string, Aim>();
+    const source = new Map<Aim, Stray>();
     for (const s of open) {
       const row = victim(s, now);
       if (row < 0) continue;
@@ -196,19 +219,23 @@ async function settle(sheet: Sheet, strays: Stray[], first: View | null, kept: N
       if (same(old, s.aim.v)) continue;
       const h = s.heads[s.aim.col] ?? "";
       const col = now.col(h, s.aim.col);
-      aims.set(`${row} ${col}`, { row, col, h, v: old, id: now.key(row), own: now.own(row, h) });
+      const fix: Aim = { row, col, h, v: old, id: now.key(row), own: now.own(row, h) };
+      source.set(fix, s);
+      aims.set(`${row} ${col}`, fix);
     }
     for (const a of words) {
       const row = (now.byKey.get(a.id) ?? []).find((r) => first !== null && now.own(r) === first.own(a.from!));
       if (row !== undefined) aims.set(`${row} ${now.state}`, { ...a, row, col: now.state });
     }
-    if (aims.size === 0) return true;
+    if (aims.size === 0) return "right";
     noted = [...noted, ...notes(open.map((s) => s.aim))];
-    open = await send(sheet, now, [...aims.values()], noted);
-    words = open.filter((s) => s.aim.from !== undefined).map((s) => s.aim);
-    if (open.length === 0) return true;
+    const again = await send(sheet, now, [...aims.values()], noted);
+    words = again.filter((s) => s.aim.from !== undefined).map((s) => s.aim);
+    // What was to put a stray right went astray itself: then both are to be put right.
+    open = again.flatMap((s) => (source.has(s.aim) ? [s, source.get(s.aim)!] : [s]));
+    if (open.length === 0) return "right";
   }
-  return false;
+  return "open";
 }
 
 /**
@@ -236,9 +263,10 @@ export async function land(sheet: Sheet, grid: Grid, puts: readonly Put[]): Prom
     const part = rows.slice(at, at + MOST_LINES);
     const aims = part.flatMap((row) => lines.get(row)!);
     const strays = await send(sheet, before, aims, []);
-    const lost = new Set(strays.map((s) => s.aim.row));
+    const found = strays.length > 0 ? await settle(sheet, strays, first, []) : "none";
+    const lost = new Set(found === "none" ? [] : strays.map((s) => s.aim.row));
     for (const row of part) if (!lost.has(row)) arrived.add(lines.get(row)![0].id || String(row));
-    if (strays.length > 0) return { ...out, strayed: true, settled: await settle(sheet, strays, first, []) };
+    if (found !== "none") return { ...out, strayed: true, settled: found === "right" };
   }
   return out;
 }
@@ -262,12 +290,20 @@ export async function recover(sheet: Sheet, grid: Grid, noted: readonly Noted[],
       continue;
     }
     const own = cell.id === "" ? [] : now.byKey.get(cell.id) ?? [];
-    if (own.some((r) => same(now.grid[r][col], cell.v))) continue; // it arrived
+    const left = noted.filter((c) => c.id === cell.id && c.h !== ID).map((c) => c.h);
+    const got = own.find((r) => same(now.grid[r][col], cell.v));
+    if (got !== undefined) {
+      // It arrived. (In a line out of which everything else was cut at that moment: then it is no line any more.)
+      if (!blank(cell.v) && now.own(got, ...left) === "") aim(got, cell.h, null);
+      continue;
+    }
+    if (cell.id === "" && blank(cell.v)) continue; // a line that was only being emptied again
     for (const row of now.lines()) {
       if (own.includes(row) || !same(now.grid[row][col], cell.v)) continue;
       // Its own row is where it was: then nothing moved, and only a line beside it can have got the cell, with an undo since.
       if (own.includes(cell.n) && Math.abs(row - cell.n) > 1) continue;
-      if (now.key(row) !== "" ? true : !blank(cell.v) && row === cell.n) maybe.push({ cell, row });
+      // Nothing else in the line: somebody emptied it, and nothing goes back into it.
+      if (now.key(row) !== "" ? !blank(cell.v) || now.own(row) !== "" : !blank(cell.v) && row === cell.n) maybe.push({ cell, row });
     }
   }
   const keys = [...new Set(maybe.map((m) => now.key(m.row)).filter((k) => k !== ""))];
@@ -279,10 +315,13 @@ export async function recover(sheet: Sheet, grid: Grid, noted: readonly Noted[],
       return want !== undefined && !same(rawOf(want), cell.v);
     });
     const there = known.filter((m) => m.row === cell.n);
-    for (const m of there.length > 0 ? there : known) aim(m.row, cell.h, rawOf(old[now.key(m.row)][cell.h]));
+    for (const m of there.length > 0 ? there : known) aim(m.row, cell.h, now.own(m.row, cell.h) === "" ? null : rawOf(old[now.key(m.row)][cell.h]));
     if (known.length === 0) for (const m of mine) if (now.key(m.row) === "") aim(m.row, cell.h, null);
   }
   if (aims.size === 0) return false;
   const strays = await send(sheet, now, [...aims.values()], [...noted]);
-  return strays.length === 0 || (await settle(sheet, strays, null, [...noted])) ? true : null;
+  if (strays.length === 0) return true;
+  // Lines moved again: the note stays, and the next look begins here.
+  await settle(sheet, strays, null, [...noted]);
+  return null;
 }

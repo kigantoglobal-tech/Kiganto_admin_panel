@@ -7,7 +7,8 @@
 //   ... --busy     people and the panel also work during a look: before every request to Google, at the moment of our writing too,
 //                  and before the calls that take, give and note (P5-SHEETS-review-5, W-1 and W-2). --gentle: not at the writing
 //   ... --no-clash the panel and a person never change the very same cell between two looks (the seeds of before 30 December 2026)
-//   ... --broken   with --busy: some writings are done and their answer never comes, some fail before anything is written
+//   ... --broken   with --busy: lines often move just as values are written, some writings are done and their answer never comes,
+//                  and some fail before anything is written
 //
 // The real function (sync-sheets/handler.ts) and the real database, with the made-up Google of its tests. All of it is one
 // transaction that is rolled back. The same seed does the same.
@@ -168,6 +169,8 @@ async function game(seed, kind) {
     now.forEach((v, k) => { if (v !== read(r)[k]) (is[r].fresh ??= new Map()).set(k, v); });
     put(r, now);
     is[r].said.push(now);
+    // Pasted over another line and changed before anybody looked: the same as typing over the whole line.
+    if (is[r].pasted) Object.assign(is[r], { over: is[r].pasted.on, root: undefined });
   };
   const free = () => {
     const holes = is.flatMap((t, r) => (r > 0 && !t ? [r] : []));
@@ -226,6 +229,7 @@ async function game(seed, kind) {
       const r = d.one(full());
       const [row] = sheet.grid.splice(r, 1);
       const [t] = is.splice(r, 1);
+      while (is.length < sheet.grid.length) is.push(null); // the panel wrote below the last line
       const to = 1 + d.below(sheet.grid.length);
       sheet.grid.splice(to, 0, row);
       is.splice(to, 0, t);
@@ -333,16 +337,26 @@ async function game(seed, kind) {
         steps[op]();
         story.push(`   DURING a look: ${op}`);
       };
+      const breaks = broken;
       if (BROKEN) {
         const at = google.meanwhile;
         google.meanwhile = (asked) => {
           at(asked);
-          if (!asked.path.endsWith(":batchUpdate") || !d.chance(0.15)) return;
+          // A value of the panel is on its way: that is the moment in which lines should not move, so here they often do.
+          const values = asked.path.endsWith(":batchUpdate") && asked.body.requests.some((x) => x.updateCells?.range.startRowIndex > 0 && x.updateCells.range.startColumnIndex < wide);
+          if (values && full().length > 6 && d.chance(0.6)) {
+            during += 1;
+            const op = d.one(["moveRow", "deleteRow", "sort", "cutPaste"]);
+            shown();
+            steps[op]();
+            story.push(`   DURING a look: ${op}, just as values are written`);
+          }
+          // What a line says after our writing, and nobody typed there, is not what somebody typed: before the first one it is.
+          if (asked.path.endsWith(":batchUpdate")) for (const [r, t] of is.entries()) if (t && !unanswered.has(t)) unanswered.set(t, read(r));
+          if (!asked.path.endsWith(":batchUpdate") || !d.chance(values ? 0.4 : 0.1)) return;
           broken += 1;
           const before = d.chance(0.3);
           story.push(`   DURING a look: ${before ? "a writing fails" : "a writing is done, and its answer never comes"}`);
-          // What a line says after such a writing, and nobody typed there, is not what somebody typed.
-          if (!before) for (const [r, t] of is.entries()) if (t) unanswered.set(t, read(r));
           if (before) google.next.push({ path: ":batchUpdate", status: 503 });
           else google.written = () => {
             google.written = null;
@@ -354,6 +368,7 @@ async function game(seed, kind) {
       const late = (f) => async (...a) => { if (d.chance(0.3)) { panels += 1; const t = await panel(); if (t) story.push(`   DURING a look: the panel changes thing ${t.n}`); } return f(...a); };
       const s = await runSheets({ db: { ...real, outbox: late(real.outbox), written: late(real.written), take: late(real.take) }, google: (key) => createGoogle(key, google.fetch), newId: () => crypto.randomUUID(), log: (l) => /failed|refused|tab /.test(l) && story.push(`   log ${l}`), sleep: () => Promise.resolve(), now: () => 0 }, which);
       google.meanwhile = google.written = null;
+      if (broken === breaks) unanswered.clear();
       if (s.state !== "ok") fail(`the run says ${JSON.stringify(s)}`);
       // Whose record is one that nobody has looked at yet: the thing that said exactly this.
       for (const r of await rows()) if (r.record_id && r.cells && !owner.has(r.record_id)) {

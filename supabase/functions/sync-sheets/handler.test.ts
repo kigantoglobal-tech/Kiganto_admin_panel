@@ -276,14 +276,49 @@ Deno.test("a line is deleted, inserted or sorted just as we write: the other lin
   }
 });
 
+Deno.test("Google moves our writing along with the line, or its answer is too long: all is well, and nothing is written twice", async () => {
+  const w = await four();
+  // The cell goes where its row stands now, and the lines we asked for are others.
+  w.google.written = () => {
+    w.google.written = null;
+    w.tab.grid.splice(1, 0, []);
+  };
+  const writes = w.google.count(":batchUpdate");
+  await w.run();
+  assertEquals([seen(w.tab.grid), w.store.owed, w.google.count(":batchUpdate") - writes], [{ ...PLAIN, C: "from-panel" }, [id(3)], 1]);
+
+  const v = await four();
+  v.deps.google = (key) =>
+    createGoogle(key, async (input, init) => {
+      const answer = await v.google.fetch(input, init);
+      return input.includes(":batchUpdate") ? new Response(answer.body, { headers: { "content-length": "6000000" } }) : answer;
+    });
+  await v.run();
+  assertEquals([seen(v.tab.grid), v.store.owed, v.store.writes, v.store.errors.at(-1)], [{ ...PLAIN, C: "from-panel" }, [id(3)], null, null]);
+});
+
 Deno.test("the lines go on moving while we put it right", async () => {
   const w = await four();
   let writes = 0;
   w.google.meanwhile = (asked) => {
-    if (asked.path.endsWith(":batchUpdate") && ++writes < 4) w.tab.grid.push(...w.tab.grid.splice(1).reverse().concat([[]]));
+    if (asked.path.endsWith(":batchUpdate") && ++writes < 3) w.tab.grid.splice(1, 0, ...w.tab.grid.splice(-1));
   };
   await w.run();
   assertEquals([seen(w.tab.grid), w.store.owed], [PLAIN, []]);
+});
+
+Deno.test("a line that somebody typed just before, and that has no id yet, gets back what they typed", async () => {
+  const w = await four();
+  let reads = 0;
+  w.google.meanwhile = (asked) => {
+    if (asked.path.endsWith("batchGetByDataFilter") && ++reads === 2) w.tab.grid.splice(4, 0, ["New", "typed", "notes"]);
+    if (asked.path.endsWith(":batchUpdate")) {
+      w.tab.grid.splice(1, 1);
+      w.google.meanwhile = null;
+    }
+  };
+  await w.run();
+  assertEquals(seen(w.tab.grid), { B: "b1", C: "c1", New: "typed", D: "d1" });
 });
 
 Deno.test("somebody types over our stray cell before it is put right: their words stay", async () => {
@@ -367,6 +402,27 @@ Deno.test("cells cut and pasted between our two readings: nothing is written int
   w.google.meanwhile = null;
   await w.run();
   assertEquals([w.tab.grid[5][4], w.tab.grid[3][4] ?? null], [id(3), null]);
+});
+
+Deno.test("cells cut and pasted at the very moment of our writing: our value does not stay in the empty line", async () => {
+  for (const answered of [true, false]) {
+    const w = await four();
+    atWrite(w, (g) => {
+      g.push(g[3].slice(0, 3));
+      for (const at of [0, 1, 2]) g[3][at] = null;
+    });
+    if (!answered) {
+      w.google.written = () => {
+        w.google.written = null;
+        throw new Error("gone");
+      };
+    }
+    await w.run();
+    w.google.meanwhile = null;
+    w.store.hash = null;
+    await w.run();
+    assertEquals([w.tab.grid[3].filter((cell) => cell), w.store.owed, w.tab.grid[5][1], w.tab.grid[5][4]], [[], [], "c1", id(3)]);
+  }
 });
 
 Deno.test("a line of which only something that is not needed is left counts as gone", async () => {

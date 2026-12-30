@@ -217,6 +217,8 @@ export function createGoogle(key: string, fetchFn: FetchLike, now: () => number 
           ...(look ? { includeSpreadsheetInResponse: true, responseIncludeGridData: true, responseRanges: rowRanges(tab, see.rows) } : {}),
         });
       } catch (error) {
+        // Written, and only its answer is too long: long texts in many lines.
+        if (look && error instanceof SyncError && error.code === "too_large") return null;
         // Reading works and writing does not: only a viewer, or somebody protected the cells.
         if (error instanceof SyncError && /^http_40[03]$/.test(error.code)) throw new SyncError("target", "write_refused");
         throw error;

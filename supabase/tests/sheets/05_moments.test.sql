@@ -120,7 +120,7 @@ do $$ begin perform pg_temp.call('w1', $q$select public.sheet_writing(:tab, '{}'
 select is(pg_temp.call('w1', 'select public.sheet_tab_begin(:tab, :head, 1)') -> 'writing', 'null', 'or written, in one call as before: the function that is installed now does it so');
 select is(pg_temp.call('w1', $q$select public.sheet_writing(:tab, '{}', gen_random_uuid())$q$), '"false"', 'a run that lost its turn is told so');
 select matches(pg_temp.act(1, format('select public.sheet_writing(%L, null)', pg_temp.sheet_id('w1'))) || pg_temp.act(1, 'select count(*) from private.sheet_writings'), '^42501.*42501', 'nobody signed in calls that or reads it, not even the Founder');
-select is((select count(*)::int from public.audit_log l where l::text ~ '3000'), 0, 'and it is not copied into the history');
+select is((select count(*)::int from public.audit_log l where l::text ~ '[^-0-9a-f]3000[^-0-9a-f]'), 0, 'and it is not copied into the history (3000 as a value, not as part of an id)');
 do $$ begin
   perform pg_temp.row('w1', 'a', 2, 'test-threads', 'V4-1', null, '2026-12-01', 'upi', 'R1');
 end $$;

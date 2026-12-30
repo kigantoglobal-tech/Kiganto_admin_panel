@@ -623,6 +623,8 @@ The Founder goes through this list with IT, in the morning of a working day. In 
 
 **Switch on, in this order**
 
+**First, if Google Sheets is in use already** (part 11, A 9): Supabase, **Edge Functions**, **Secrets**: delete `LIVE_CALLS`. It comes back in step 4. If it stays, the messages that have piled up in the panel until today go out by email and to the phones.
+
 1. The background jobs:
 
    ```sql

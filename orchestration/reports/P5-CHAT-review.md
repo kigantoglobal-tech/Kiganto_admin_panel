@@ -107,3 +107,36 @@ Two windows of the owner: "Name A", then "Name B" from a form opened before (`ra
 - Deno tests of the functions, lint, build, `kdb.sh all`, timing differences.
 
 FAIL
+
+# Second look (e8686770, 31 Dec 2026)
+
+Looked at: `git diff a8edc21a..e8686770`. My own probes in `tools/review_probes/chat1`, on a private database.
+
+**Result: PASS.** All eight findings are fixed, and I found nothing that the repair broke.
+
+| # | What I did | Result |
+|---|---|---|
+| 1 High | `fn_index.mjs`, `fn_index2.mjs`: the real `index.ts` | Chat file 200 and confirmed, remark file as before. A row of the other kind and a file of a chat of others: 404, nothing written. Six bad paths: 400, no request made. In the database only people in the chat open the file |
+| 2 Medium | `push_caps.sh`: 10 and 25 messages in a group of 14 | 143 and 338 chat pushes, and the remark still says `send` (before: `actor_limited` after 120) |
+| 2, the chats' own limits | `chat_sent.sql`: one below and at each limit | 29/30 one to one, 59/60 to one, 599/600 an hour and 2,999/3,000 a day from one: the last one goes, the next does not |
+| 3 Medium | `late.sql`: named by an edit in an old message, in a muted chat | List and bell show 1; after opening with the time the page sends, 0. A newer message stays unread when only an older one was marked |
+| 4 Low | Real Deno 2.9.10 | `kinds.test.ts` 2 of 2 |
+| 5 Low | 60 rounds of taking a name out and putting it back | 1 notice (before: 60 more) |
+| 6 Low | `races.sh`, case 5, two real sessions | The message is refused, nothing stands below "removed". The other way round it is kept, above the line |
+| 7 Low | `races.sh`, case 7, two real sessions; also without `p_seen` | The second name is refused with the new name in the text; the same name twice is no error; an outsider hears only "not there" |
+| 8 Low | Names in `late.sql`; the rest by reading, and the builder's tests | Invisible names refused, U+202E taken out, a Hindi name and joined emoji stay whole. The other seven points are done in the code |
+
+**What the repair may have broken**
+- **Limits of all other notices.** `recent_to`, `recent_by` and `delivery.plan` on a 7d2d463e database with sent, sending and capped notices, for push, email and WhatsApp at four times: 740 lines. No difference after the migration, and none after 650 chat pushes were added. Only `delivery.plan` uses the two functions.
+- **No way round.** Only `record_type = 'chat'` gets the chats' limits. A person can change neither that nor `link_query` on their own notices, cannot start a remark on a chat, and cannot call `delivery.chat_pushes`.
+- **`called`** is about the caller's own notices only; the author does not see it for others. **`p_seen`** tells the current name to the owner only.
+- **Privacy and forging** probes run again (149 tables and views, 368 functions, all forging attempts): same result as in the first look.
+- **`ci.yml`:** its three commands for `attachment-check` pass with real Deno (check; 13 of 13; 6 of 6), without network rights for the tests.
+
+**Migration.** Applied without an error on a fresh database and on the 212 with data (300 and more notices, remarks, files, alerts). There 2,699 answers of the shared functions are the same before and after. Of the old functions nine changed, all of them named in its head or the kinds block.
+
+**Tests on a fresh database:** 48 files (chats, delivery, notifications, threads, audit, schema, four of rls): 4,828 passed, 0 failed. Web: 273 tests of chats, remarks and notifications, typecheck, eslint and prettier on these folders pass. `spec.py`: no diff. List of 200 chats: 74 to 78 ms.
+
+**Not checked:** a real browser (375 px, focus, night theme), the e2e spec, real Storage and Realtime, build, `kdb.sh all`, the web tests outside these folders. That the changed migration file is installed nowhere is the builder's word; I did not look at the real project. The e2e step that sends a file is the first proof with real Storage, so wait for it to be green before this goes live.
+
+PASS

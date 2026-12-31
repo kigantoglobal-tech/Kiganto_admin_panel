@@ -556,6 +556,10 @@ Second answer (user, 28 Dec 2026), to "Should the Operations Head choose which p
 
 **Answer:** Yes, to anybody in the company (user, 31 Dec 2026), as the Business Head. Afterwards they change or cancel what they gave themselves, and the tasks of the people of Sales and Sales Operations. Having given somebody a task opens none of that person's other tasks. Who checks the work stays as it was: the Team Lead or head of that person, and nobody their own. Recurring work, HR and every other role stay as they are. docs/02 F8, docs/04 §3 note 26.
 
+**Do these tasks count in the score of the person who gets them (answered 31 December 2026)?** Yes, like every other task (Q-48).
+
+**Who answers a handoff to Sales or Sales Operations (answered 31 December 2026)?** The Head of Sales, as a Team Lead does for a department they lead; before, only the Business Head and the Founder could, and they still can. The Head of Sales never answers one they asked for themselves. docs/02 F9, docs/04 §3 note 26.
+
 ---
 
 ## 🟢 Later

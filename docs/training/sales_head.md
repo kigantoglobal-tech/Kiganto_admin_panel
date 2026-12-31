@@ -28,7 +28,9 @@ Read [For everyone](everyone.md) first. You see every deal and every brand with 
 
 **9. Check the work of Sales and Sales Operations.** Their regular work comes to them as tasks, and you check it: **Tasks**, **Team tasks**, **In review** (or **Waiting for my review** on Overview). **Approve**, or **Request changes** with a note. The line under a task says until when it counts as closed in time: check it before that, or the person loses the point. You can also change these tasks, whoever gave them. Your own go to the Business Head.
 
-**10. Reviews.** **People**, **Reviews**, **Reviews to write**, for the people who report to you.
+**10. Answer handoffs.** Another department asks Sales or Sales Operations for work: it stands under **Waiting for my decision** and in **Handoffs**. **Accept** it with the person of yours who does it and the due time, or **Decline** it with a reason. When the work is handed over, **Mark done**. Not answered within a working day, it becomes an alert. You are away: the Business Head sees and answers them too.
+
+**11. Reviews.** **People**, **Reviews**, **Reviews to write**, for the people who report to you.
 
 Contracts from before the panel are loaded once: **Imports**, `contracts.csv`, then `contract_services.csv`. Dates as 2026-12-31, amounts without commas; how to save a sheet, and what the check says: [docs/12](../12-production-setup.md), part 10. What those clients have signed is loaded by the Business Head or the Founder.
 
@@ -44,6 +46,6 @@ The Business Head and the Founder are told whenever an amount of a deal changes.
 
 ## Alerts you may get
 
-**Call with no owner**: name one now. **Deal stuck in a stage**, **Growth plan not recorded**, **Call notes missing**, **Proposal not followed up**: the owner did not act; talk to them. **SOW not signed**, **Onboarding incomplete**, **Renewal due**, **Invoice not sent**: ask the Account Manager.
+**Call with no owner**: name one now. **Handoff not accepted**: accept or decline it. **Deal stuck in a stage**, **Growth plan not recorded**, **Call notes missing**, **Proposal not followed up**: the owner did not act; talk to them. **SOW not signed**, **Onboarding incomplete**, **Renewal due**, **Invoice not sent**: ask the Account Manager.
 
 **Your KPIs:** qualified leads, first answer in time, calls that lead to the next step, proposals won, revenue booked, complete records.

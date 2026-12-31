@@ -183,6 +183,11 @@ test.describe("chats between people (Q-51)", () => {
   });
   test.afterAll(() => {
     for (const who of PEOPLE) unlink(who);
+    // A second Business Head would leave the pages of the Business Head without an owner (n-threads N21).
+    localSql(
+      `update public.people set employment_status = 'exited', exit_on = current_date - 1 where id = :'person';`,
+      { person: VEER.id },
+    );
   });
 
   test("a message to a colleague arrives in their open Inbox, with a count", async ({

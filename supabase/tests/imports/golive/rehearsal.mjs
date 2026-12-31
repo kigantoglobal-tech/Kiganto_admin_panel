@@ -186,7 +186,10 @@ try {
   }
   const last = days.at(-1);
   const alerts = async (rule, what) => await rows(`select ${what} from public.alerts a left join public.people o on o.id = a.owner_id left join public.brands b on b.id = a.brand_id where a.rule_code = '${rule}' order by 1`);
-  is(await rows("select distinct rule_code from public.alerts where rule_code not in ('daily_update_missing', 'weekly_summary_missing', 'invoice_unpaid', 'invoice_not_sent', 'client_report_not_sent', 'brand_health_red', 'deal_stuck', 'setup_incomplete', 'renewal_due', 'call_unclaimed')"), [], "no kind of alert that has nothing to do with what was loaded");
+  // Loaded late in a month, the days looked at reach past the 15th of the next one: the scopes are loaded and nothing is
+  // delivered on them, so that this is said is right. Before the 15th it never may be.
+  const pastMid = days.some((d) => +d.slice(8, 10) > 15) ? ", 'deliverables_behind'" : "";
+  is(await rows("select distinct rule_code from public.alerts where rule_code not in ('daily_update_missing', 'weekly_summary_missing', 'invoice_unpaid', 'invoice_not_sent', 'client_report_not_sent', 'brand_health_red', 'deal_stuck', 'setup_incomplete', 'renewal_due', 'call_unclaimed'" + pastMid + ")"), [], "no kind of alert that has nothing to do with what was loaded");
   is(await rows(`select a.dedupe_key from public.alerts a where a.rule_code = 'daily_update_missing' and split_part(a.dedupe_key, ':', 3) < '${go}'`), [], "no daily update is asked for a day before the opening");
   const owed = (await rows(`select d::date from generate_series(date '${go}', date '${last}', interval '1 day') d where work.is_working_day(d::date) order by 1`))[0];
   is(await rows(`select lower(o.work_email::text) from public.alerts a join public.people o on o.id = a.record_id where a.rule_code = 'daily_update_missing' and o.first_sign_in_at is null and split_part(a.dedupe_key, ':', 3) = '${owed}' order by 1`), late, "on the first working day from the opening on it is, also from the two who never signed in");

@@ -383,6 +383,7 @@ export default async function TaskPage({ params }: { params: Params }) {
                       task.status === "submitted" ||
                       task.status === "under_review"
                     }
+                    stays={edit.stays}
                     task={editFieldsOf(task)}
                     people={options.people}
                     departments={options.departments}

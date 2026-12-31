@@ -202,6 +202,10 @@ const KNOWN: readonly [RegExp, string][] = [
     /choose somebody of Sales or Sales Operations/,
     "Choose somebody of Sales or Sales Operations: the task of this handoff is for them.",
   ],
+  [
+    /due time is over already/,
+    "This due time is over already. Choose a later one.",
+  ],
   [/this handoff is closed/, "This handoff is closed already."],
   [
     /only the receiving side accepts a handoff|no handoff you can accept/,

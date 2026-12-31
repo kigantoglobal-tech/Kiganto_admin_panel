@@ -369,9 +369,21 @@ describe("round 2 (P1-T14): access, brand, evidence link, reasons, N", () => {
     ).toMatch(/^You gave this task/);
     expect(
       said(
-        "the work was handed in, so the person and the due time stay (docs/02 F8)",
+        "this work was handed in, so its person and its due time stay for good; give a new task instead (docs/02 F8)",
       ),
-    ).toMatch(/^The work was handed in/);
+    ).toBe(
+      "The work was handed in, so its person and its due time stay. Give a new task instead.",
+    );
+    expect(
+      said("this due time is over already; choose a later one (docs/02 F8)"),
+    ).toBe("This due time is over already. Choose a later one.");
+    expect(
+      said(
+        "this person has no department; choose one of Kiganto Agency (docs/04 §3)",
+      ),
+    ).toBe(
+      "This person has no department of their own. Choose one of Kiganto Agency.",
+    );
     expect(
       said(
         "the evidence and the progress of a task belong to whoever does it (docs/04 §3)",

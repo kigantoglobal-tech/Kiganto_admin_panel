@@ -98,6 +98,8 @@ export function NewTaskForm({
   );
   const errors = state.fields ?? {};
   const department = useRef<HTMLSelectElement>(null);
+  /** For somebody without a department: the ones to choose from. */
+  const [choose, setChoose] = useState<string | null>(null);
   const [asked, setAsked] = useState(false);
   // Hidden, not left out: what was typed there stays and is sent.
   const shown =
@@ -155,10 +157,17 @@ export function NewTaskForm({
             )}
             departments={options.departments}
             onChoose={(person) => {
+              if (!departmentFollows || !department.current || !person) return;
               // What it holds then is sent, and comes back after a refusal.
-              if (departmentFollows && department.current)
-                department.current.value =
-                  person?.departmentId ?? department.current.value;
+              department.current.value = person.departmentId ?? "";
+              const fits = options.departments.filter(
+                (d) => !person.unitId || d.unitId === person.unitId,
+              );
+              setChoose(
+                person.departmentId
+                  ? null
+                  : `${person.label} has no department. Choose one of: ${fits.map((d) => d.label).join(", ")}.`,
+              );
             }}
             {...described("assignee_id")}
           />
@@ -200,6 +209,14 @@ export function NewTaskForm({
               </option>
             ))}
           </FormSelect>
+          {departmentFollows ? (
+            <p
+              role="status"
+              className="text-muted-foreground text-xs empty:hidden"
+            >
+              {choose}
+            </p>
+          ) : null}
         </Field>
         <Field name="brand_id" label="Brand" error={errors.brand_id}>
           <FormSelect

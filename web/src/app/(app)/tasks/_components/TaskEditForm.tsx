@@ -27,6 +27,8 @@ export interface TaskEditFormProps {
   rights: Exclude<TaskRights, "none">;
   /** Submitted or under review: the person and the due time stay. */
   inReview: boolean;
+  /** For the Head of Sales: they stay for good, whatever the status is now (Q-50). */
+  stays?: boolean;
   task: EditFields;
   people: PersonOption[];
   /** Their names stand over the people in the list of assignees. */
@@ -97,7 +99,8 @@ export function TaskEditForm(props: TaskEditFormProps) {
 function Fields({
   taskId,
   rights,
-  inReview,
+  inReview: waits,
+  stays = false,
   people,
   departments = [],
   brands,
@@ -111,6 +114,7 @@ function Fields({
   const v = (name: keyof EditFields) => state.values?.[name] ?? start[name];
   const [brandId, setBrandId] = useState(start.brand_id);
   const all = rights === "all";
+  const inReview = waits || stays;
   const person = (all && !inReview) || rights === "hand_on";
   const fits = (projects ?? []).filter(
     (project) => project.brandId === null || project.brandId === brandId,
@@ -251,8 +255,9 @@ function Fields({
       </div>
       {inReview ? (
         <p className="text-muted-foreground text-sm">
-          The work was handed in, so the person and the due time stay until the
-          review is decided.
+          {stays
+            ? "The work was handed in, so its person and its due time stay. Give a new task instead."
+            : "The work was handed in, so the person and the due time stay until the review is decided."}
         </p>
       ) : null}
       {state.error ? (

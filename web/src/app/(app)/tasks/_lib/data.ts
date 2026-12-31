@@ -507,6 +507,8 @@ export type TaskRights = "all" | "details" | "hand_on" | "none";
 
 export interface TaskEdit {
   rights: TaskRights;
+  /** For the Head of Sales: the work was handed in once, so its person and due time stay for good (Q-50). */
+  stays?: boolean;
   /** What stands in the way of the assignee, for whoever can give the task to somebody else. */
   assignee: "left" | "no_client" | null;
 }
@@ -515,9 +517,9 @@ export async function loadTaskEdit(task: {
   id: string;
   assignee_id: string;
 }): Promise<TaskEdit> {
-  await requireMe();
+  const me = await requireMe();
   const supabase = await createClient();
-  const [rights, lacks, person] = await Promise.all([
+  const [rights, lacks, person, stays] = await Promise.all([
     supabase.rpc("task_edit_rights", { p_task_id: task.id }),
     supabase.rpc("task_assignee_lacks_client", { p_task_id: task.id }),
     supabase
@@ -525,6 +527,12 @@ export async function loadTaskEdit(task: {
       .select("employment_status")
       .eq("id", task.assignee_id)
       .maybeSingle(),
+    me.role === "sales_head"
+      ? supabase.rpc(
+          "task_stays_with_person" as never,
+          { p_task_id: task.id } as never,
+        )
+      : { data: false },
   ]);
   const found = rights.data as unknown;
   const may: TaskRights =
@@ -533,6 +541,7 @@ export async function loadTaskEdit(task: {
       : "none";
   return {
     rights: may,
+    stays: (stays.data as unknown) === true,
     assignee:
       may !== "all" && may !== "hand_on"
         ? null
@@ -649,10 +658,16 @@ export async function loadTaskFilterOptions(
 
 export interface PersonOption extends Option {
   departmentId?: string | null;
+  unitId?: string | null;
+}
+
+/** With its branch: whoever has no department gets a task in one of their branch. */
+export interface DepartmentOption extends Option {
+  unitId?: string | null;
 }
 
 export interface FormOptions {
-  departments: Option[];
+  departments: DepartmentOption[];
   people: PersonOption[];
   brands: Option[];
 }
@@ -662,10 +677,10 @@ export async function loadFormOptions(): Promise<FormOptions | null> {
   await requireMe();
   const supabase = await createClient();
   const [departments, people, brands] = await Promise.all([
-    supabase.from("departments").select("id, code, name"),
+    supabase.from("departments").select("id, code, name, unit_id"),
     supabase
       .from("people")
-      .select("id, full_name, display_name, department_id")
+      .select("id, full_name, display_name, department_id, unit_id")
       .in("employment_status", ["active", "onboarding", "notice"])
       .order("full_name")
       .limit(1000),
@@ -676,11 +691,13 @@ export async function loadFormOptions(): Promise<FormOptions | null> {
     departments: inMenuOrder(departments.data ?? []).map((row) => ({
       id: row.id,
       label: row.name,
+      unitId: row.unit_id,
     })),
     people: (people.data ?? []).map((row) => ({
       id: row.id,
       label: row.display_name || row.full_name,
       departmentId: row.department_id,
+      unitId: row.unit_id,
     })),
     brands: (brands.data ?? []).map((row) => ({ id: row.id, label: row.name })),
   };

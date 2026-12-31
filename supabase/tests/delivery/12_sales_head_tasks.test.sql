@@ -2,7 +2,7 @@
 -- Head; and changes the tasks they filed, and those of Sales and Sales Operations as a Team Lead does. Every role is tried on
 -- somebody of every department, without the new rule and with it. Fictional rows, rolled back.
 begin;
-select plan(49);
+select plan(80);
 update public.people set auth_user_id = id where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create function pg_temp.p(n int) returns uuid language sql immutable as $$ select ('a0000000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid $$;
 create function pg_temp.i(p text) returns uuid language sql immutable as $$ select md5('salestasks:' || p)::uuid $$;
@@ -99,7 +99,7 @@ select is(pg_temp.can('hos', 'new'), pg_temp.can('bh', 'new'), 'new tasks: for t
 select is((select count(*)::int from now_ where who = 'hos' and act = 'new' and may = 'yes'), 19, 'who are somebody of each of the 14 departments, four people more and themself');
 select is(array(select distinct pg_temp.gained(a) from unnest('{title,cancel,reviewer,note,"rights all"}'::text[]) a), array['exec2, given, given open, left, sales, sales open, sales_ops'],
   'the words, a cancelled one, the reviewer and notes: what they gave themselves, and the tasks of the sales people whoever gave them');
-select is(array(select distinct pg_temp.gained(a) from unnest('{due,"to sales"}'::text[]) a), array['exec2, given open, left, sales, sales open, sales_ops'], 'the day and who does it: the same, but of another team not once it is handed in');
+select is(array(select distinct pg_temp.gained(a) from unnest('{due,"to sales"}'::text[]) a), array['given open, sales open'], 'the day and who does it: the same, but not once the work is handed in');
 select is(pg_temp.gained('to agency'), 'given open', 'to another team: only what they gave themselves');
 select is(array(select pg_temp.gained(a) from unnest('{evidence,step}'::text[]) a), '{"exec2, left, sales, sales open, sales_ops","exec2, left, sales, sales_ops"}'::text[], 'the work itself: that of the sales people, as a Team Lead; never of another team');
 select is(array(select pg_temp.gained(a) from unnest('{out,read,start,approve,return,template,"rights details","rights hand_on"}'::text[]) a), array_fill('nothing'::text, array[8]),
@@ -114,11 +114,11 @@ select is((select string_agg(distinct who, ',' order by who) from now_ where act
 select is(pg_temp.says(pg_temp.p(5), pg_temp.new_for(pg_temp.i('seo'), pg_temp.d('studio'))), 'tasks: choose the department of the person who gets the task (docs/04 §3)', 'a task stands in the department of whoever does it');
 select is(pg_temp.may(pg_temp.p(5), pg_temp.new_for(pg_temp.i('sales'), pg_temp.d('sales_ops'))) || pg_temp.may(pg_temp.p(5), pg_temp.new_for(pg_temp.i('sales'), pg_temp.d('seo'))), 'yesno', 'for the sales people in either of their two');
 select is((select string_agg(pg_temp.may(pg_temp.p(5), pg_temp.new_for(pg_temp.p(n), pg_temp.d(c))), ' ' order by o) from (values (1, 3, 'seo'), (2, 3, 'finance'), (3, 14, 'finance'), (4, 1, 'management')) v(o, n, c)), 'yes no yes yes', 'somebody without a department: one of their unit; the Founder and the Portal Admin as the Business Head may');
-select is(pg_temp.says(pg_temp.p(5), format('update public.tasks set assignee_id = %L where id = %L', pg_temp.i('seo'), pg_temp.i('t sales'))),
+select is(pg_temp.says(pg_temp.p(5), format('update public.tasks set assignee_id = %L where id = %L', pg_temp.i('seo'), pg_temp.i('t sales open'))),
   'tasks: a task that somebody else gave to the sales people stays in Sales and Sales Operations; the Head of Sales gives a new one to another team (docs/04 §3)', 'what the Business Head gave to Sales stays there');
 select is(pg_temp.says(pg_temp.p(5), format('select key from public.task_move(%L, ''approved'')', pg_temp.i('t given'))),
   'tasks: the Head of Sales gave this task and cancels it; whoever does it moves it on, and whoever checks that person decides on it (docs/04 §3)', 'what they gave to another team is approved there');
-select is(pg_temp.says(pg_temp.p(5), format('update public.tasks set due_at = now() where id = %L', pg_temp.i('t given'))), 'tasks: the work was handed in, so the person and the due time stay (docs/02 F8)', 'and once handed in it is not made late');
+select is(pg_temp.says(pg_temp.p(5), format('update public.tasks set due_at = now() where id = %L', pg_temp.i('t given'))), 'tasks: this work was handed in, so its person and its due time stay for good; give a new task instead (docs/02 F8)', 'and once handed in it is not made late');
 select is(pg_temp.says(pg_temp.p(5), format('update public.tasks set deliverable_url = ''https://example.com/x'' where id = %L', pg_temp.i('t given open'))), 'tasks: the evidence and the progress of a task belong to whoever does it (docs/04 §3)', 'nor is its evidence theirs');
 select is(pg_temp.says(pg_temp.p(5), format('update public.tasks set title = ''x'' where id = %L', pg_temp.i('t sales in seo'))),
   'tasks: whoever checks this work approves it or asks for changes once it is submitted, and changes nothing else on it (docs/04 §3)', 'a task on the list of another department');
@@ -161,6 +161,75 @@ select is(array[pg_temp.may(pg_temp.p(5), format('update public.tasks set assign
 do $$ begin perform pg_temp.mv(pg_temp.p(5), pg_temp.i('swap'), 'submitted'); end $$;
 select is(pg_temp.may(pg_temp.p(5), format('select * from public.task_move(%L, ''approved'')', pg_temp.i('swap'))) || pg_temp.may(pg_temp.p(2), format('select * from public.task_move(%L, ''approved'')', pg_temp.i('swap'))), 'noyes', 'nor approved: the Business Head does');
 
+-- ---- the review of part 1 ----
+insert into public.people (id, auth_user_id, work_email, full_name, role, unit_id, department_id, manager_id, employment_status, joined_on)
+select pg_temp.i(v.k), pg_temp.i(v.k), 'sx.' || v.k || '@kigantoglobal.test', 'SX ' || v.k, 'team_lead', d.unit_id, d.id, pg_temp.p(2), 'active', '2024-01-01' from (values ('lead seo', 'seo'), ('lead studio', 'studio')) v(k, c) join public.departments d on d.code = v.c;
+update public.departments set lead_person_id = pg_temp.i('lead ' || code) where code in ('seo', 'studio');
+-- A task given by p_by, standing in the department of its person, and its state.
+create function pg_temp.task(k text, p_by uuid, p_for text, p_reviewer uuid default null, p_status text default 'assigned') returns uuid language sql as $$
+  insert into public.tasks (id, key, title, department_id, unit_id, assigned_by, assignee_id, reviewer_id, status, due_at)
+  select pg_temp.i('r ' || k), 'SXR-' || k, 'SX review', p.department_id, p.unit_id, p_by, p.id, p_reviewer, p_status::public.task_status, now() + interval '3 days' from public.people p where p.id = pg_temp.i(p_for) returning id $$;
+create function pg_temp.keeps(p_task uuid) returns text language sql as $$
+  select pg_temp.may(pg_temp.p(5), format('update public.tasks set assignee_id = %L where id = %L', pg_temp.i('studio'), p_task)) || ' '
+      || pg_temp.may(pg_temp.p(5), format('update public.tasks set due_at = due_at + interval ''1 day'' where id = %L', p_task)) || ' ' || pg_temp.says(pg_temp.p(5), format('select public.task_stays_with_person(%L)::text', p_task)) $$;
+-- 1a. Handed in, cancelled, opened again.
+create temp table f_ as select pg_temp.task('a', pg_temp.p(5), 'seo') as a, pg_temp.task('b', pg_temp.p(5), 'sales') as b, pg_temp.task('c', pg_temp.p(2), 'sales') as c, pg_temp.task('n', pg_temp.p(5), 'seo') as n;
+select is(pg_temp.keeps(a), 'yes yes false', 'before it is handed in, the person and the day of a task they gave are theirs to change') from f_;
+do $$ begin perform pg_temp.mv(pg_temp.i('seo'), a, 'in_progress'), pg_temp.mv(pg_temp.i('seo'), a, 'submitted'), pg_temp.mv(pg_temp.p(5), a, 'cancelled', 'x'), pg_temp.mv(pg_temp.p(5), a, 'assigned') from f_; end $$;
+select is((select t.status::text from public.tasks t join f_ on f_.a = t.id) || ' ' || pg_temp.keeps(a), 'assigned no no true', '1: handed in, cancelled and opened again: person and day stay') from f_;
+do $$ begin update public.tasks set submitted_at = null where id = (select a from f_); end $$;
+select is(pg_temp.keeps(a), 'no no true', 'which the history says, also without the time on the task') from f_;
+do $$ begin perform pg_temp.mv(pg_temp.p(5), n, 'cancelled', 'x'), pg_temp.mv(pg_temp.p(5), n, 'assigned') from f_; end $$;
+select is(pg_temp.keeps(n), 'yes yes false', 'one that was never handed in may still go to somebody else after that') from f_;
+-- 1b. Approved through a sales person, then given to somebody who did nothing.
+do $$ begin perform pg_temp.mv(pg_temp.i('sales'), x, 'in_progress'), pg_temp.mv(pg_temp.i('sales'), x, 'submitted'), pg_temp.mv(pg_temp.p(5), x, 'changes_requested', 'Again') from f_, unnest(array[b, c]) x; end $$;
+select is(pg_temp.keeps(b) || ', ' || pg_temp.keeps(c), 'no no true, no no true', 'sent back counts as handed in, for the sales people too, whoever gave it') from f_;
+do $$ begin perform pg_temp.mv(pg_temp.i('sales'), b, 'in_progress') from f_; end $$;
+select is(pg_temp.keeps(b), 'no no true', 'also while the changes are made') from f_;
+do $$ begin perform pg_temp.mv(pg_temp.i('sales'), b, 'submitted'), pg_temp.mv(pg_temp.p(5), b, 'approved') from f_; end $$;
+select is(pg_temp.keeps(b), 'no no true', '1: an approved one goes to nobody else') from f_;
+do $$ begin perform pg_temp.mv(pg_temp.p(5), b, 'closed') from f_; end $$;
+select is((select t.status::text from public.tasks t join f_ on f_.b = t.id) || ' ' || pg_temp.keeps(b), 'closed no no true', 'nor a closed one') from f_;
+select is(pg_temp.may(pg_temp.p(2), format('update public.tasks set assignee_id = %L where id = %L', pg_temp.i('exec2'), c)) || pg_temp.says(pg_temp.p(2), format('select public.task_stays_with_person(%L)::text', c)), 'yesfalse', 'the Business Head may still, as before') from f_;
+
+-- 2. The department follows the person, and the checker is one who may.
+create function pg_temp.moved(p_who uuid, k text, p_by uuid, p_from text, p_to uuid, p_reviewer uuid default null, p_more text default '') returns text language plpgsql as $$
+declare
+  t uuid := pg_temp.task(k, p_by, p_from, p_reviewer); v text;
+begin
+  v := pg_temp.says(p_who, format('update public.tasks set assignee_id = %L%s where id = %L returning ''ok''', p_to, p_more, t));
+  return (select concat_ws(' ', v, d.code, (x.unit_id = d.unit_id)::text, coalesce((select p.full_name from public.people p where p.id = x.reviewer_id), '-')) from public.tasks x join public.departments d on d.id = x.department_id where x.id = t);
+end $$;
+select is(array(select pg_temp.moved(w, 'm1' || w, pg_temp.p(5), 'seo', pg_temp.i('studio'), pg_temp.i('lead seo')) from unnest(array[pg_temp.p(5), pg_temp.p(2), pg_temp.p(1)]) w), array_fill('ok studio true SX lead studio'::text, array[3]),
+  '2: from SEO to somebody of Studio: the task stands in Studio and its Team Lead checks it, for the Head of Sales, the Business Head and the Founder');
+select is(array(select pg_temp.may(w, format('select * from public.task_move(%L, ''cancelled'', ''x'')', pg_temp.i('r m1' || pg_temp.p(5)))) from unnest(array[pg_temp.i('lead studio'), pg_temp.i('lead seo')]) w), '{yes,no}'::text[], 'so the lead of the new person decides on it, and the one of the old no more');
+select is(pg_temp.moved(pg_temp.p(5), 'm2', pg_temp.p(5), 'sales', pg_temp.i('studio')), 'ok studio true -', 'from a sales person, without a reviewer: the lead of Studio has it on the list');
+select is(pg_temp.moved(pg_temp.p(2), 'm3', pg_temp.p(2), 'seo', pg_temp.i('studio'), pg_temp.p(2)), 'ok studio true ' || (select full_name from public.people where id = pg_temp.p(2)), 'a reviewer who still may stays');
+select is(pg_temp.moved(pg_temp.p(2), 'm4', pg_temp.p(2), 'seo', pg_temp.i('studio'), null, format(', department_id = %L', pg_temp.d('social_media'))), 'ok social_media true -', 'a department chosen in the same change stays');
+select is(pg_temp.moved(pg_temp.p(2), 'm5', pg_temp.p(2), 'seo', pg_temp.p(3)), 'ok seo true -', 'to somebody without a department: it stays where it is');
+do $$ begin perform pg_temp.task('m6', pg_temp.p(2), 'seo'); update public.tasks set department_id = pg_temp.d('tech'), unit_id = (select unit_id from public.departments where code = 'tech') where id = pg_temp.i('r m6'); end $$;
+select is(pg_temp.says(pg_temp.p(2), format('update public.tasks set assignee_id = %L where id = %L returning (select d.code from public.departments d where d.id = department_id)', pg_temp.i('studio'), pg_temp.i('r m6'))), 'tech', 'one that stood in another department than its person''s stays there');
+select is(pg_temp.moved(pg_temp.i('lead seo'), 'm7', pg_temp.i('lead seo'), 'seo', pg_temp.i('studio')), 'ok seo true -', 'a Team Lead moves none out of their department, as before');
+select is(pg_temp.moved(pg_temp.p(5), 'm8', pg_temp.p(2), 'sales', pg_temp.i('sales_ops')), 'ok sales_ops true -', 'and between Sales and Sales Operations it follows too');
+
+-- 3. No due time that is over.
+create function pg_temp.late(p_who uuid) returns text language sql as $$
+  select pg_temp.says(p_who, format('insert into public.tasks (title, department_id, assigned_by, assignee_id, due_at) values (''SX late'', %L, %L, %L, now() - interval ''1 minute'') returning ''ok''', pg_temp.d('studio'), p_who, pg_temp.i('studio'))) $$;
+select is(pg_temp.late(pg_temp.p(5)) || ' | ' || pg_temp.says(pg_temp.p(5), format('update public.tasks set due_at = now() - interval ''1 minute'' where id = %L', n)),
+  'tasks: this due time is over already; choose a later one (docs/02 F8) | tasks: this due time is over already; choose a later one (docs/02 F8)', '3: the Head of Sales gives no day that is over, and moves none there') from f_;
+select is(pg_temp.late(pg_temp.p(2)) || pg_temp.late(pg_temp.i('lead studio')), 'okok', 'the others may, as before');
+do $$ begin update public.tasks set due_at = now() - interval '1 day' where id = (select n from f_); end $$;
+select is(pg_temp.may(pg_temp.p(5), format('update public.tasks set title = ''x'' where id = %L', n)), 'yes', 'a task that is late may still be changed otherwise') from f_;
+
+-- 4 and 5. Written down in docs/04 note 26: kept.
+insert into public.blockers (id, task_id, raised_by, owner_id, impact, needed_from_id) select pg_temp.i('blk ' || k), t, pg_temp.i('seo'), pg_temp.i('seo'), 'SX', pg_temp.p(2) from (select 'gave' as k, n as t from f_ union all select 'other', pg_temp.i('t seo open')) x;
+select is(array(select pg_temp.may(pg_temp.p(5), format('update public.blockers set next_action = ''x'' where id = %L', pg_temp.i('blk ' || k))) from unnest('{gave,other}'::text[]) k), '{yes,no}'::text[], '4: they move the blockers of a task they gave, and of no other');
+select is(pg_temp.may(pg_temp.p(5), format('select * from public.task_move(%L, ''closed'')', pg_temp.i('t sales open'))) || pg_temp.may(pg_temp.i('lead seo'), format('select * from public.task_move(%L, ''closed'')', pg_temp.i('t seo open'))) || pg_temp.may(pg_temp.p(5), format('select * from public.task_move(%L, ''closed'')', n)), 'yesyesno',
+  '5: they close a task of a sales person that was never handed in, as a Team Lead in their department; of another team none') from f_;
+
+-- 6. Somebody without a department.
+select is(pg_temp.says(pg_temp.p(5), pg_temp.new_for(pg_temp.p(3), pg_temp.d('sales'))), 'tasks: this person has no department; choose one of ' || (select u.name from public.business_units u join public.people p on p.unit_id = u.id where p.id = pg_temp.p(3)) || ' (docs/04 §3)', '6: the refusal says from which branch to choose');
+
 -- ---- covers ----
 insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on, covers) values (pg_temp.p(5), pg_temp.p(12), private.today(), private.today(), '{approvals}'), (pg_temp.p(11), pg_temp.p(5), private.today(), private.today(), '{approvals}');
 select is(array[pg_temp.may(pg_temp.p(12), pg_temp.new_for(pg_temp.i('sales'), pg_temp.d('sales'))), pg_temp.may(pg_temp.p(12), format('update public.tasks set title = ''x'' where id = %L', pg_temp.i('t sales'))), pg_temp.may(pg_temp.p(12), format('update public.tasks set title = ''x'' where id = %L', pg_temp.i('t given'))), pg_temp.may(pg_temp.p(12), format('select * from public.task_move(%L, ''approved'')', pg_temp.i('t sales')))],
@@ -181,6 +250,10 @@ end $$;
 select is(pg_temp.says(pg_temp.p(5), format('select record_type || '' '' || created from public.promote_thread(%L, ''task'')', pg_temp.remark(pg_temp.p(n)))), 'task true', 'a remark on a client becomes a task of its owner: ' || n) from unnest('{7,8}'::int[]) n;
 select is((select string_agg(right(t.assignee_id::text, 2) || ' ' || d.code || ' ' || (t.brand_id = (select seen from b_)), ', ' order by t.assignee_id) from public.tasks t join public.departments d on d.id = t.department_id where t.title = 'SX call them back'),
   '07 sales_ops true, 08 account_management true', 'in the department of that person, with the client');
+do $$ declare m uuid := pg_temp.remark(pg_temp.p(7)); begin update public.threads t set due_at = now() - interval '2 days' from public.thread_messages x where x.id = m and t.id = x.thread_id;
+  update public.thread_messages set body = 'SX late remark' where id = m; perform set_config('sx.late', m::text, true); end $$;
+select is(pg_temp.says(pg_temp.p(5), format('select created::text from public.promote_thread(%L, ''task'')', current_setting('sx.late'))), 'true', 'a remark that is late already becomes one too');
+select is((select (t.due_at > now())::text from public.tasks t where t.title = 'SX late remark'), 'true', 'with a day that is not over');
 create temp table al_ as select null::uuid as id;
 grant select on al_ to authenticated;
 with x as (insert into public.alerts (rule_code, dedupe_key, title, detail, link_path, severity, state, record_type, record_id, owner_id, department_id, first_seen_at, last_seen_at)
@@ -189,7 +262,7 @@ select is(pg_temp.says(pg_temp.p(5), 'select (w #>> ''{may,make_task}'') || '' '
 select is(pg_temp.says(pg_temp.p(5), 'select created::text from public.alert_make_task((select id from al_), ''SX from an alert'')'), 'true', 'and makes it');
 select is((select source || ' ' || right(assignee_id::text, 2) from public.tasks where title = 'SX from an alert'), 'alert 05', 'linked to the alert');
 insert into public.decisions (id, title, owner_id, decider_id, required_by, status, decision, decided_at) values (pg_temp.i('dec'), 'SX decision', pg_temp.p(5), pg_temp.p(2), private.today(), 'decided', 'Yes', now());
-select is(pg_temp.may(pg_temp.p(5), format('insert into public.tasks (title, department_id, assigned_by, assignee_id, due_at, source, source_ref) values (''x'', %L, %L, %L, now(), ''decision'', %L)', pg_temp.d('seo'), pg_temp.p(5), pg_temp.i('seo'), pg_temp.i('dec'))), 'yes', 'a task that follows from a decision');
+select is(pg_temp.may(pg_temp.p(5), format('insert into public.tasks (title, department_id, assigned_by, assignee_id, due_at, source, source_ref) values (''x'', %L, %L, %L, now() + interval ''1 day'', ''decision'', %L)', pg_temp.d('seo'), pg_temp.p(5), pg_temp.i('seo'), pg_temp.i('dec'))), 'yes', 'a task that follows from a decision');
 
 -- ---- handoffs and the CSV file, as they were ----
 select is((select string_agg(u.w, ',' order by u.n) from who_ u join public.people p on p.id = pg_temp.p(u.n::int) where pg_temp.may(p.id, format('insert into public.handoffs (from_department_id, to_department_id, requested_by, due_on, status) values (%L, %L, public.current_person_id(), private.today() + 5, ''requested'')', p.department_id, pg_temp.d('studio'))) = 'yes'),
@@ -202,18 +275,30 @@ create function pg_temp.sheet(p_as uuid, p_rows jsonb) returns text language plp
 declare
   v_file uuid; v_tab uuid; r jsonb; h text[] := '{title,department_code,assignee_work_email,due_at,priority,effort}';
 begin
+  -- The same tab again, for a second look at it.
+  select b.id into v_tab from public.sheet_tabs b join public.sheet_files f on f.id = b.file_id where f.file_id = 'sx-tasks-' || p_as;
+  if v_tab is null then
   insert into public.sheet_files (file_id, title, status, connected_by) values ('sx-tasks-' || p_as, 'SX', 'connected', pg_temp.p(2)) returning id into v_file;
   insert into public.sheet_tabs (file_id, gid, title, kind, person_id, person_role, status, started_at)
   values (v_file, 0, 'tasks', 'tasks', p_as, (select p.role from public.people p where p.id = p_as), 'first', now()) returning id into v_tab;
+  end if;
   execute 'set local role service_role';
   r := public.sheet_rows_take(v_tab, h, p_rows);
   execute 'reset role';
   return (select string_agg(case when x ->> 'status' = 'saved' then 'saved' else x ->> 'text' end, ' | ' order by o) from jsonb_array_elements(r -> 'rows') with ordinality y(x, o));
 end $$;
-create function pg_temp.row_(n int, d text, w text) returns jsonb language sql as $$
-  select jsonb_build_object('id', 'r' || n, 'n', n, 'hash', 'h', 'v', jsonb_build_array('SX sheet ' || n, d, 'sx.' || w || '@kigantoglobal.test', (private.today() + 9) || ' 18:00', 'normal', 's')) $$;
+create function pg_temp.row_(n int, d text, w text, p_days int default 9, p_priority text default 'normal') returns jsonb language sql as $$
+  select jsonb_build_object('id', 'r' || n, 'n', n, 'hash', md5(d || w || p_days || p_priority), 'v', jsonb_build_array('SX sheet ' || n, d, 'sx.' || w || '@kigantoglobal.test', (private.today() + p_days) || ' 18:00', p_priority, 's')) $$;
 select is(pg_temp.sheet(pg_temp.p(5), jsonb_build_array(pg_temp.row_(2, 'seo', 'seo'), pg_temp.row_(3, 'sales', 'sales'), pg_temp.row_(4, 'studio', 'seo'))),
   'saved | saved | Not saved: choose the department of the person who gets the task', 'the sheet of tasks follows the same rule');
+-- Only the person is another one in the sheet; then only the priority, while its department still has the old word.
+select is(pg_temp.sheet(pg_temp.p(5), jsonb_build_array(pg_temp.row_(2, 'seo', 'studio'))), 'saved', 'another person in the sheet');
+select is((select d.code from public.tasks t join public.departments d on d.id = t.department_id where t.title = 'SX sheet 2'), 'studio', 'the department follows there too');
+select is(pg_temp.sheet(pg_temp.p(5), jsonb_build_array(pg_temp.row_(2, 'seo', 'studio', 9, 'high'))), 'saved', 'the next change of the row');
+select is((select d.code || ' ' || t.priority from public.tasks t join public.departments d on d.id = t.department_id where t.title = 'SX sheet 2'), 'studio high', 'does not take it back');
+do $$ begin perform pg_temp.mv(pg_temp.i('studio'), t.id, 'in_progress'), pg_temp.mv(pg_temp.i('studio'), t.id, 'submitted') from public.tasks t where t.title = 'SX sheet 2'; end $$;
+select is(pg_temp.sheet(pg_temp.p(5), jsonb_build_array(pg_temp.row_(2, 'seo', 'seo', 9, 'high'), pg_temp.row_(5, 'seo', 'seo', -3))),
+  'Not saved: this work was handed in, so its person and its due time stay for good; give a new task instead | Not saved: this due time is over already; choose a later one', 'nor does it change what was handed in, or give a day that is over');
 select is(pg_temp.sheet(pg_temp.p(6), jsonb_build_array(pg_temp.row_(2, 'sales', 'sales'))),
   'Not saved: this role does not file tasks; the Founder, Business Head, DMH, Operations Head, Head of Sales, Account Managers, Team Leads and employees do', 'one that acts for a sales executive files none');
 select * from finish();

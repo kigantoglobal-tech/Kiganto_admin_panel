@@ -3,7 +3,8 @@
 --   To anybody who works here, as the Business Head does: in the department of that person, with a client or a project the Head
 --   of Sales can see.
 --
---   A  the questions   heads_task: which tasks they change; task_fits: in which department a task they file stands
+--   A  the questions   heads_task: which tasks they change; task_fits: in which department a task they file stands;
+--                      was_handed_in; checker_after_move
 --   B  filing          tasks_insert and work_tasks_flow
 --   C  changing        1. a task they filed, for whoever: what a writer changes (words, client, project, reviewer, day, priority,
 --                         effort, who does it, cancelled with a reason). The work itself (its steps, its evidence, the decision
@@ -11,6 +12,10 @@
 --                      2. a task that somebody else gave to one of the people they check (private.task_check_rule, the one list)
 --                         and that stands in Sales or Sales Operations: as a Team Lead in their department, and it stays there.
 --                      3. every other task: as before. They read none of another department by having given one.
+--                      Whoever did work that was handed in once keeps it, with its due time: it counts in their score. Also after it
+--                      was sent back, approved, closed, or cancelled and opened again. And no due time that is over already.
+--                      When the Head of Sales, the Business Head or the Founder gives a task to somebody else, it moves from the
+--                      department of the one to that of the other, and gets a checker who may check the new one.
 --   D  from an alert and a remark
 --
 -- Not changed: who reads a task, a client or a project; who checks whom (Q-48; nobody checks their own); HR (checks, files
@@ -63,7 +68,37 @@ create function private.task_fits(p_assignee uuid, p_department uuid) returns bo
 $$;
 comment on function private.task_fits(uuid, uuid) is
   'Q-50: a task from the Head of Sales for this person may stand in this department: their own, one they lead or whose unit they head; for the sales people Sales and Sales Operations; for somebody without a department those of their unit.';
-revoke all on function private.sales_departments(), private.heads_task(uuid, uuid, uuid), private.task_fits(uuid, uuid)
+
+create function private.was_handed_in(p_task uuid) returns boolean
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce((
+    select t.submitted_at is not null or t.reviewed_at is not null or t.approved_at is not null or t.closed_at is not null
+        or t.status in ('submitted', 'under_review', 'changes_requested', 'approved', 'closed')
+        or exists (select 1 from public.task_events e where e.task_id = t.id and e.kind = 'status'
+                   and e.to_value in ('submitted', 'under_review', 'changes_requested', 'approved', 'closed'))
+    from public.tasks t where t.id = p_task), false);
+$$;
+comment on function private.was_handed_in(uuid) is
+  'Q-50: the work of this task was handed in or decided on at least once, whatever its status is now.';
+
+-- The reviewer the task names, when they may check the new person; else as for recurring work (private.task_checker), and
+-- somebody who did not work on it.
+create function private.checker_after_move(p_task uuid, p_reviewer uuid, p_assignee uuid, p_department uuid, p_brand uuid) returns uuid
+  language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  c uuid;
+begin
+  for c in select p_reviewer union all select x from private.checker_candidates(p_assignee, p_department) x loop
+    if private.can_be_task_reviewer(c, p_assignee, p_department, p_brand) and private.may_check_work(c, p_task) then
+      return c;
+    end if;
+  end loop;
+  return null;
+end $$;
+comment on function private.checker_after_move(uuid, uuid, uuid, uuid, uuid) is
+  'Q-50: who checks a task that is given to somebody else: the reviewer it names if they still may, else the next one by the rule there is.';
+revoke all on function private.sales_departments(), private.heads_task(uuid, uuid, uuid), private.task_fits(uuid, uuid),
+  private.was_handed_in(uuid), private.checker_after_move(uuid, uuid, uuid, uuid, uuid)
   from public, anon, authenticated, service_role;
 
 -- =====================================================================================================
@@ -86,6 +121,7 @@ begin
 ', '  v_new_checker boolean := false;
   -- Q-50: the Head of Sales changes this task (private.heads_task).
   v_heads boolean := false;
+  v_to record;
 begin
 ',
   'if v_signed_in and public.my_role() in (''sales_head'', ''sales_exec'', ''sales_ops'', ''hr'', ''talent'',
@@ -93,13 +129,38 @@ begin
   'if v_signed_in and public.my_role() in (''sales_exec'', ''sales_ops'', ''hr'', ''talent'', ''finance'', ''portal_admin'') then',
   'does not file tasks; the Founder, Business Head, DMH, Operations Head, Account Managers,', 'does not file tasks; the Founder, Business Head, DMH, Operations Head, Head of Sales, Account Managers,',
   '    -- N-1 (round 2b): the id and the template are the system''s',
-  '    if v_signed_in and public.my_role() = ''sales_head'' and not private.task_fits(new.assignee_id, new.department_id) then
-      raise exception using errcode = ''42501'',
-        message = ''tasks: choose the department of the person who gets the task (docs/04 §3)'';
+  '    if v_signed_in and public.my_role() = ''sales_head'' then
+      if not private.task_fits(new.assignee_id, new.department_id) then
+        raise exception using errcode = ''42501'',
+          message = coalesce((select ''tasks: this person has no department; choose one of '' || u.name || '' (docs/04 §3)''
+                              from public.people p join public.business_units u on u.id = p.unit_id where p.id = new.assignee_id and p.department_id is null),
+                             ''tasks: choose the department of the person who gets the task (docs/04 §3)'');
+      end if;
+      if new.due_at < now() then
+        raise exception using errcode = ''22023'', message = ''tasks: this due time is over already; choose a later one (docs/02 F8)'';
+      end if;
     end if;
     -- N-1 (round 2b): the id and the template are the system''s',
   '  -- F8 (round 2b, QA D9 option (a)): the roles that do not file tasks work only on their own',
   '  v_heads := v_signed_in and not v_new_checker and private.heads_task(old.assignee_id, old.assigned_by, old.department_id);
+  -- Q-50: given to somebody else, the task leaves the department of the one for that of the other, so that the right people
+  -- see it and check it. A department that is chosen in the same change stays. A Team Lead moves none out of theirs.
+  if v_signed_in and not v_new_checker and new.assignee_id is distinct from old.assignee_id
+     and (v_heads or public.my_role() in (''founder'', ''business_head'')) then
+    if new.department_id is not distinct from old.department_id then
+      select d.id, d.unit_id into v_to from public.people p join public.departments d on d.id = p.department_id
+      where p.id = new.assignee_id and d.id is distinct from old.department_id
+        and (exists (select 1 from public.people o where o.id = old.assignee_id and o.department_id = old.department_id)
+             or (v_heads and not private.task_fits(p.id, old.department_id)));
+      if found then
+        new.department_id := v_to.id;
+        new.unit_id := v_to.unit_id;
+      end if;
+    end if;
+    if new.reviewer_id is not null and new.reviewer_id is not distinct from old.reviewer_id then
+      new.reviewer_id := private.checker_after_move(old.id, old.reviewer_id, new.assignee_id, new.department_id, new.brand_id);
+    end if;
+  end if;
   -- F8 (round 2b, QA D9 option (a)): the roles that do not file tasks work only on their own',
   '     and old.assignee_id is distinct from v_me and not v_new_checker
 ', '     and old.assignee_id is distinct from v_me and not v_new_checker and not v_heads
@@ -122,17 +183,20 @@ begin
     if v_moved and new.status = ''under_review'' and old.status <> ''submitted'' then
       raise exception using errcode = ''42501'', message = ''tasks: a review starts once the task is submitted (docs/02 F8)'';
     end if;
-    -- The work of somebody they do not check: its steps, its evidence and the decision on it are not theirs. Once it is handed
-    -- in, who did it and by when stay, because these count in the score of that person.
+    if new.due_at is distinct from old.due_at and new.due_at < now() then
+      raise exception using errcode = ''22023'', message = ''tasks: this due time is over already; choose a later one (docs/02 F8)'';
+    end if;
+    -- By the history of the task, not by what it is now: cancelling and opening it again changes nothing here.
+    if (new.assignee_id, new.due_at) is distinct from (old.assignee_id, old.due_at) and private.was_handed_in(old.id) then
+      raise exception using errcode = ''42501'',
+        message = ''tasks: this work was handed in, so its person and its due time stay for good; give a new task instead (docs/02 F8)'';
+    end if;
+    -- The work of somebody they do not check: its steps, its evidence and the decision on it are not theirs.
     -- (source: written by promote_thread and alert_make_task only, guard_tasks.)
     if old.assignee_id not in (select private.reach_checked_people()) then
       if v_moved and not (new.status = ''cancelled'' or old.status in (''draft'', ''cancelled'') and new.status in (''draft'', ''assigned'')) then
         raise exception using errcode = ''42501'',
           message = ''tasks: the Head of Sales gave this task and cancels it; whoever does it moves it on, and whoever checks that person decides on it (docs/04 §3)'';
-      end if;
-      if old.status in (''submitted'', ''under_review'', ''approved'', ''closed'') and (new.assignee_id, new.due_at) is distinct from (old.assignee_id, old.due_at) then
-        raise exception using errcode = ''42501'',
-          message = ''tasks: the work was handed in, so the person and the due time stay (docs/02 F8)'';
       end if;
       if to_jsonb(new) - ''{title,description,acceptance_criteria,brand_id,project_id,milestone_id,sow_item_id,department_id,unit_id,assignee_id,reviewer_id,due_at,priority,effort,meet_url,status,cancelled_reason,source,source_ref,updated_at,updated_by}''::text[]
          is distinct from to_jsonb(old) - ''{title,description,acceptance_criteria,brand_id,project_id,milestone_id,sow_item_id,department_id,unit_id,assignee_id,reviewer_id,due_at,priority,effort,meet_url,status,cancelled_reason,source,source_ref,updated_at,updated_by}''::text[] then
@@ -151,6 +215,16 @@ select pg_temp.patch_sales_tasks('public.task_edit_rights(uuid)',
                               ''team_lead'', ''employee'')',
   '      when (me.role in (''digital_marketing_head''', '      when me.role = ''sales_head'' then case when private.heads_task(t.assignee_id, t.assigned_by, t.department_id) then ''all'' else ''none'' end
       when (me.role in (''digital_marketing_head''');
+
+-- For the page: the fields that stay. False for everybody else, whose rules are as before.
+create function public.task_stays_with_person(p_task_id uuid) returns boolean
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce((select private.heads_task(t.assignee_id, t.assigned_by, t.department_id) and private.was_handed_in(t.id) from public.tasks t where t.id = p_task_id), false);
+$$;
+comment on function public.task_stays_with_person(uuid) is
+  'Q-50: the caller is the Head of Sales, changes this task, and its person and due time stay, because it was handed in once. For the page only.';
+revoke all on function public.task_stays_with_person(uuid) from public, anon;
+grant execute on function public.task_stays_with_person(uuid) to authenticated;
 
 create function public.can_head_task(p_task_id uuid) returns boolean
   language sql stable security definer set search_path = public, pg_temp as $$
@@ -180,7 +254,10 @@ select pg_temp.patch_sales_tasks('private.alert_facts(uuid)', 'not in (''sales_h
 select pg_temp.patch_sales_tasks('public.promote_thread(uuid, text, text, uuid, timestamptz, uuid, public.priority, uuid, date)',
   'coalesce(p_department_id, o.department_id,', 'coalesce(p_department_id,
                        case when public.my_role() = ''sales_head'' then (select p.department_id from public.people p where p.id = v_assignee) end,
-                       o.department_id,');
+                       o.department_id,',
+  -- Of a remark that is late already they get the time a remark without one has: the page asks for none.
+  'coalesce(p_due_at, o.due_at)', 'coalesce(p_due_at, case when public.my_role() = ''sales_head'' and o.due_at < now()
+                         then work.working_day_end(work.add_working_days(work.local_date(now()), 2, v_assignee)) end, o.due_at)');
 
 select pg_temp.patch_sales_tasks('private.handover_kinds()',
   'the brand''''s Account Manager or the Business Head reassigns a task.', 'the Head of Sales for the people they check, the brand''''s Account Manager or the Business Head reassigns a task.',

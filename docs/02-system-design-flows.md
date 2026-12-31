@@ -212,11 +212,12 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - **Review:** each decision writes `reviews`. Round 1 approved means first pass. `changes_requested` needs a note.
 - **Who can assign:**
   - Team Leads, the AM on their brands, the Founder, Business Head and Operations Head;
-  - the Head of Sales, to anybody (user decision, 31 Dec 2026, Q-50). The task stands in the department of whoever gets it, and the form chooses it with the person. Afterwards they change or cancel what they gave, and the tasks of Sales and Sales Operations; in another team the work and the decision on it are not theirs (04 §3, note 26);
+  - the Head of Sales, to anybody (user decision, 31 Dec 2026, Q-50). The task stands in the department of whoever gets it, and the form chooses it with the person. Afterwards they change or cancel what they gave, and the tasks of Sales and Sales Operations; in another team the work and the decision on it are not theirs. They choose no due time that is over, and work that was handed in once keeps its person and its due time (04 §3, note 26);
   - employees can only create tasks for themselves or a handoff (F9).
 - **Changing a task** ("Edit the task" on its page): title, outcome, client, project, assignee, reviewer, due time, priority and effort, for the people who may assign it, until it is approved. The history shows the old and the new assignee, reviewer, due time and priority.
   - The assignee changes none of this, unless they are the Business Head or the Founder. A reviewer from outside the department changes only the words, the due time, the priority and the effort.
   - The person is chosen from everybody one can see, by department, with a field that finds a name or a department.
+  - Given to somebody of another department by the Founder, the Business Head or the Head of Sales, the task moves to the department of that person, with a checker who may check them.
   - Once the work is handed in, the person and the due time stay until the review is decided.
   - Another client takes the task off its SOW line, another project off its milestone.
   - Nobody gives a task to somebody who left. If the assignee has left or cannot open the client, the page says so to whoever can change it.

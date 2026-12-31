@@ -130,6 +130,8 @@ E("thread_status", "open answered done_check resolved reopened cancelled",
   "Overdue is derived: due_at < now() and status in (open, reopened).")
 E("message_kind", "message system")
 E("participant_role", "raiser assignee mentioned watcher")
+E("chat_kind", "direct group", "direct: exactly one for two people; group: has a name and an owner (Q-51).")
+E("chat_role", "owner member", "The owner of a group renames it and adds and removes people.")
 E("notif_priority", "low normal high critical")
 E("alert_state", "open acknowledged snoozed resolved auto_resolved")
 E("access_status", "pending approved declined expired revoked withdrawn")
@@ -1631,6 +1633,38 @@ emoji: text req @emp -- One of: ack, thumbs_up, eyes; none when it was taken bac
 thread_id: uuid fk:threads @sys -- The remark of the message: an open chat listens by it
 """, bare=True, when="Any time", rls="Same as the thread.")
 
+T("chats", "Collaboration", "A chat between people: two of them (direct) or a named group (Q-51). Not a remark: it is on no record, has no owner of an answer and no reply-by, and only the people in it read it.", """
+kind: enum:chat_kind req @emp -- direct or group
+name: text @emp -- Name of a group, 1 to 80 characters; empty for a direct chat
+direct_key: text uniq @sys -- The two people of a direct chat, smaller id first, so there is one chat for each pair; empty for a group
+last_message_at: timestamptz @sys -- Sorting
+""", when="Any time", rls="Only the people who are in it now. Not the Founder, not HR, not the Portal Admin; not in the audit log, the search, an export or the digest.")
+
+T("chat_members", "Collaboration", "Who is in a chat and up to when they have read it. Who leaves or is removed stays in the list with the time.", """
+chat_id: uuid req fk:chats @sys -- Chat
+person_id: uuid req fk:people @emp -- Person
+role: enum:chat_role req def:'member' @sys -- owner or member
+joined_at: timestamptz req def:now() @sys -- When they came in, the last time; the longest in the group follows an owner who leaves
+left_at: timestamptz @sys -- When they left or were removed; from then on they read nothing of it
+last_read_at: timestamptz @sys -- Unread counts
+muted: boolean req def:false @emp -- Told only when somebody mentions them
+""", bare=True, when="Automatic", rls="Only the people who are in the chat now.")
+
+T("chat_messages", "Collaboration", "Messages in a chat. Edits keep the original; removal leaves a marker.", """
+chat_id: uuid req fk:chats @sys -- Chat
+author_id: uuid req fk:people @sys -- Author
+body: text req @emp -- Text (plain text with @mentions and links)
+mentions: uuid[] @sys -- Mentioned people, all of them in the chat
+attachments: jsonb @emp -- [{name, url}] links or storage paths
+reply_to_id: uuid fk:chat_messages @emp -- The message it answers, in the same chat
+kind: enum:message_kind req def:'message' @sys -- message or system (who came, left, renamed)
+system_event: text @sys -- created, renamed, added, removed, left, owner
+edited_at: timestamptz @sys -- Last edit
+original_body: text @sys -- Body before the first edit; everyone in the chat can look at it
+removed_at: timestamptz @sys -- Soft removal
+removed_content: jsonb @sys -- What a removed message said: {body, original_body, attachments}. Nobody signed in reads it
+""", when="Any time", rls="Only the people who are in the chat now.")
+
 T("notifications", "Collaboration", "One row per person per event. The in-app inbox, bell and toasts read this; email, push and WhatsApp are sent from it.", """
 recipient_id: uuid req fk:people @sys -- Who gets it
 kind: text req @sys -- See spec/notification_kinds.json
@@ -1927,6 +1961,7 @@ source: text @sys -- Where it was changed when not in the panel: the Google Shee
 # --------------------------------------------------------------------------------------
 UNIQUES = {
     "thread_participants": [("pk", "thread_id person_id")],
+    "chat_members": [("pk", "chat_id person_id")],
     "message_reactions": [("pk", "message_id person_id emoji"), ("unique", "message_id person_id")],
     "notification_preferences": [("pk", "person_id kind")],
     "notifications": [("where kind = 'digest'", "recipient_id group_key")],
@@ -2352,6 +2387,8 @@ NOTIFS = [
     ("remark_escalation",   "critical",1, "now",       1, 0, "An escalation was raised to you or your report"),
     ("remark_reply",        "normal",  1, "digest",    0, 1, "Someone replied on a thread you are in"),
     ("remark_mention",      "high",    1, "if_unread", 0, 0, "You were @mentioned"),
+    ("chat_message",        "normal",  1, "none",      0, 1, "Someone wrote to you, or in a group you are in"),
+    ("chat_mention",        "high",    1, "none",      0, 0, "You were @mentioned in a chat"),
     ("remark_done_check",   "high",    1, "if_unread", 0, 0, "The owner marked your remark done; please check"),
     ("remark_resolved",     "low",     0, "none",      0, 1, "Your remark was resolved"),
     ("remark_reopened",     "high",    1, "if_unread", 0, 0, "A remark you own was reopened"),

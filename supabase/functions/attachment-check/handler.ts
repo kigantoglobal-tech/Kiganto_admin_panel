@@ -27,9 +27,9 @@ export const HEAD_BYTES = 1024;
 /** Bytes of a request that are read at most: it holds one path. */
 export const MAX_BODY = 4096;
 
-/** thread/<remark uuid>/<file uuid>/<file name>: the only shape the bucket insert policy accepts. */
+/** thread/<remark uuid>/<file uuid>/<file name>, or chat/<chat uuid>/...: the only shapes the bucket's insert policies accept. */
 const PATH_RE =
-  /^thread\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[A-Za-z0-9._ -]{1,120}$/;
+  /^(?:thread|chat)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[A-Za-z0-9._ -]{1,120}$/;
 
 export interface AttachmentRow {
   name: string;
@@ -92,7 +92,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   let step: "read_row" | "read_head" | "mark_checked" | "remove_object" = "read_row";
   try {
     const row = await deps.readAttachment(authorization, path);
-    if (!row) return json(404, { error: "not_found", message: "Attach the file to the remark first." }, headers);
+    if (!row) return json(404, { error: "not_found", message: "Attach the file first." }, headers);
     if (row.checked_mime !== null) {
       return row.checked_mime === row.mime
         ? json(200, { checked_mime: row.checked_mime }, headers)

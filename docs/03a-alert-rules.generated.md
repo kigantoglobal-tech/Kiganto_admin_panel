@@ -64,6 +64,8 @@ In-app (bell, inbox, toast) is always on. `if_unread` sends email only if the it
 | `remark_escalation` | critical | yes | now | critical only, opt-in | no | An escalation was raised to you or your report |
 | `remark_reply` | normal | yes | digest | no | yes | Someone replied on a thread you are in |
 | `remark_mention` | high | yes | if_unread | no | no | You were @mentioned |
+| `chat_message` | normal | yes | none | no | yes | Someone wrote to you, or in a group you are in |
+| `chat_mention` | high | yes | none | no | no | You were @mentioned in a chat |
 | `remark_done_check` | high | yes | if_unread | no | no | The owner marked your remark done; please check |
 | `remark_resolved` | low | no | none | no | yes | Your remark was resolved |
 | `remark_reopened` | high | yes | if_unread | no | no | A remark you own was reopened |

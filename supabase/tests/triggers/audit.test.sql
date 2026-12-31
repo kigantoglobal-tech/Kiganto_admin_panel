@@ -19,8 +19,8 @@ select pg_temp.set('test.first_id', (select coalesce(max(id), 0)::text from publ
 -- ---- coverage, exclusions and drift -------------------------------------------------------------------------
 -- The one exclusion list: audit_log and the tables written only by sync jobs or cron (see 05_audit).
 select is(audit.excluded_tables(),
-  '{audit_log,ad_metrics_daily,ad_spend_intraday,social_metrics_daily,seo_metrics_daily,kpi_measurements,work_sheet_rows,sync_runs,notifications,alert_events,calendar_busy,sheet_rows}'::name[],
-  'the exclusion list is exactly audit_log plus the sync- and cron-only tables');
+  '{audit_log,ad_metrics_daily,ad_spend_intraday,social_metrics_daily,seo_metrics_daily,kpi_measurements,work_sheet_rows,sync_runs,notifications,alert_events,calendar_busy,sheet_rows,chats,chat_members,chat_messages}'::name[],
+  'the exclusion list is exactly audit_log, the sync- and cron-only tables and the chats between people (Q-51)');
 select is(
   array(select x::text from unnest(audit.excluded_tables()) x
         where to_regclass('public.' || x) is null order by 1),

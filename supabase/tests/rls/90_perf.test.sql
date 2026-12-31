@@ -902,7 +902,7 @@ select is_empty(
   ('private.works_for_clients(text)', 'e615d0ee01cbbc5a518a7471881ae4ee'),
   ('private.work_department_ids()', '9dc3b1c91b25bfb4ff8afa2a4bbc587a'),
   ('private.work_unit_ids()', '5621aef3f2edf4cfc4e56ff924bae17d'),
-  ('threads.person_sees(uuid, text, uuid, text)', 'd27777545fb0b65b64ab7da27828302a'),
+  ('threads.person_sees(uuid, text, uuid, text)', '2072d691daf22786a07393e63fed3d10'),
   -- the copies (02d; department_holders, unit_holders and brand_reach_holders as 02e re-mirrors them after
   -- P1-T07's 07_write_grants, round 3)
   ('private.brand_reach_holders(uuid)', 'b09d4ad9a6893433d7c84589d75ebe4d'),

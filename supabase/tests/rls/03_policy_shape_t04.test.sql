@@ -47,6 +47,7 @@ insert into t04_tables values
   ('work_sheets', 'people'), ('work_sheet_columns', 'people'), ('work_sheet_rows', 'people'), ('person_setup_steps', 'people'),
   ('handovers', 'people'),
   ('threads', 'collab'), ('thread_messages', 'collab'), ('thread_participants', 'collab'), ('message_reactions', 'collab'),
+  ('chats', 'collab'), ('chat_members', 'collab'), ('chat_messages', 'collab'),  -- P5-CHAT
   ('notifications', 'collab'), ('notification_preferences', 'collab'), ('person_settings', 'collab'),
   ('push_subscriptions', 'collab'), ('alert_rules', 'collab'), ('alerts', 'collab'), ('alert_events', 'collab'),
   ('access_requests', 'collab'),
@@ -55,8 +56,8 @@ insert into t04_tables values
 
 select is(
   array(select module || ' ' || count(*) from t04_tables group by module order by module),
-  '{"agency 19","collab 12","insight 7","management 5","people 20","platform 10","studio 1","tech 4","work 15"}'::text[],
-  'the 82 P1-T04 tables, calendar_busy (P2-T08) and 10 of later tasks by module (02_policy_shape has the other 33 of the 126)');
+  '{"agency 19","collab 15","insight 7","management 5","people 20","platform 10","studio 1","tech 4","work 15"}'::text[],
+  'the 82 P1-T04 tables, calendar_busy (P2-T08) and 13 of later tasks by module (02_policy_shape has the other 33 of the 129)');
 
 -- =====================================================================================================
 -- Helpers
@@ -131,7 +132,7 @@ select results_eq(
                           where p.schemaname = 'public' and p.tablename = t.t), '')
      from t04_tables t order by 1 $$,
   $$ select t, 'INSERT,SELECT,UPDATE' from t04_tables order by 1 $$,
-  'each of the 93 tables has exactly one select, one insert and one update policy (279 policies)');
+  'each of the 96 tables has exactly one select, one insert and one update policy (288 policies)');
 select is_empty(
   $$ select p.tablename || '.' || p.policyname from pg_policies p join t04_tables t on t.t = p.tablename
      where p.schemaname = 'public' and (p.roles <> '{authenticated}'::name[] or p.permissive <> 'PERMISSIVE') $$,
@@ -150,10 +151,10 @@ select is_empty(
   'every public table has RLS on and a SELECT policy (no exceptions)');
 select is(
   (select count(*)::int from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')),
-  126, 'public has 126 tables (33 in 02_policy_shape, 93 here)');
+  129, 'public has 129 tables (33 in 02_policy_shape, 96 here)');
 select is(
-  (select count(*)::int from pg_policies where schemaname = 'public'), 378,
-  'public has 378 policies: 3 per table (99 in 02_policy_shape, 279 here)');
+  (select count(*)::int from pg_policies where schemaname = 'public'), 387,
+  'public has 387 policies: 3 per table (99 in 02_policy_shape, 288 here)');
 select is_empty(
   $$ with p as (
        select p.tablename || '.' || p.policyname as name,
@@ -331,7 +332,7 @@ select is(
         where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and a.attnum > 0 and not a.attisdropped
           and not has_column_privilege('authenticated', c.oid, a.attnum, 'SELECT')
         order by 1),
-  array['audit_log.after', 'audit_log.before', 'brand_contacts.email', 'brand_contacts.phone', 'candidate_stages.note', 'candidates.email', 'contract_services.monthly_fee',
+  array['audit_log.after', 'audit_log.before', 'brand_contacts.email', 'brand_contacts.phone', 'candidate_stages.note', 'candidates.email', 'chat_members.last_read_at', 'chat_members.muted', 'chat_messages.removed_content', 'contract_services.monthly_fee',
         'contract_services.one_time_fee', 'contracts.monthly_fee', 'contracts.one_time_fee', 'contracts.performance_terms',
         'creators.contact_email', 'creators.contact_phone', 'daily_updates.blocker', 'daily_updates.completed',
         'daily_updates.dept_fields', 'daily_updates.in_progress', 'daily_updates.next_step', 'daily_updates.no_blocker',
@@ -344,7 +345,7 @@ select is(
         'people_private.personal_phone', 'performance_reviews.kpi_snapshot', 'projects.value', 'proposals.below_billing_rule', 'proposals.monthly_value',
         'proposals.value', 'sheet_files.channel_id', 'sheet_files.shared', 'sheet_rows.cells', 'sheet_rows.choices', 'sheet_rows.held_text', 'sheet_rows.owed', 'sheet_rows.panel', 'sheet_rows.row_key', 'sheet_rows.seen',
         'sheet_rows.seen_hash', 'sheet_tabs.content_hash', 'sync_runs.resume', 'sync_runs.secret_ref', 'work_sheets.google_file_id', 'work_sheets.url'],
-  'hidden columns: exactly these 57 are not selectable by authenticated (what an audit entry held by P5-T01, projects.value added by P1-T14 round 2, kpi_measurements.source_record_ids by P4-T01, sync_runs by P3-T01 round 2, the hiring texts by P4-T07, performance_reviews.kpi_snapshot by P4-T05, the hash of an imported file by P5 go-live, the cells and ids of connected sheets by P5 sheets)');
+  'hidden columns: exactly these 60 are not selectable by authenticated (what an audit entry held by P5-T01, projects.value added by P1-T14 round 2, kpi_measurements.source_record_ids by P4-T01, sync_runs by P3-T01 round 2, the hiring texts by P4-T07, performance_reviews.kpi_snapshot by P4-T05, the hash of an imported file by P5 go-live, the cells and ids of connected sheets by P5 sheets, removed messages and who read or muted a chat by P5-CHAT)');
 select is_empty(
   $$ select c.relname || '.' || a.attname
      from pg_attribute a join pg_class c on c.oid = a.attrelid

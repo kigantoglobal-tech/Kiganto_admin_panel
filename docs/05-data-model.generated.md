@@ -2,7 +2,7 @@
 
 # Data model (Supabase Postgres)
 
-126 tables, 79 enums. Every table has row level security on. Unless marked otherwise, each table also has `id` (uuid, primary key), `created_at`, `created_by`, `updated_at` and `updated_by`, filled by the system.
+129 tables, 81 enums. Every table has row level security on. Unless marked otherwise, each table also has `id` (uuid, primary key), `created_at`, `created_by`, `updated_at` and `updated_by`, filled by the system.
 
 **Conventions.** Money is `bigint` paise (columns typed `money` below; the CSV templates use rupees with an `_inr` suffix and the importer converts). Times are `timestamptz` stored in UTC and shown in Asia/Kolkata. Dates that belong to a working day (`work_date`, `period_month`) are IST dates. Nothing is hard-deleted: records are cancelled, ended or archived, and the audit log keeps before and after values. People are linked by id, never by name.
 
@@ -74,6 +74,8 @@
 | `thread_status` | open, answered, done_check, resolved, reopened, cancelled | Overdue is derived: due_at < now() and status in (open, reopened). |
 | `message_kind` | message, system |  |
 | `participant_role` | raiser, assignee, mentioned, watcher |  |
+| `chat_kind` | direct, group | direct: exactly one for two people; group: has a name and an owner (Q-51). |
+| `chat_role` | owner, member | The owner of a group renames it and adds and removes people. |
 | `notif_priority` | low, normal, high, critical |  |
 | `alert_state` | open, acknowledged, snoozed, resolved, auto_resolved |  |
 | `access_status` | pending, approved, declined, expired, revoked, withdrawn |  |
@@ -110,7 +112,7 @@
 - **Management:** [`decisions`](#decisions), [`kpi_definitions`](#kpi-definitions), [`kpi_targets`](#kpi-targets), [`kpi_measurements`](#kpi-measurements), [`performance_reviews`](#performance-reviews)
 - **Hiring:** [`requisitions`](#requisitions), [`requisition_events`](#requisition-events), [`candidates`](#candidates), [`candidate_stages`](#candidate-stages), [`interviews`](#interviews), [`interview_feedback`](#interview-feedback)
 - **People:** [`leave_requests`](#leave-requests), [`hr_requests`](#hr-requests), [`employee_onboarding_items`](#employee-onboarding-items), [`policy_acknowledgements`](#policy-acknowledgements), [`role_profiles`](#role-profiles), [`joiner_setups`](#joiner-setups), [`setup_requests`](#setup-requests), [`sheet_templates`](#sheet-templates), [`sheet_template_columns`](#sheet-template-columns), [`work_sheets`](#work-sheets), [`work_sheet_columns`](#work-sheet-columns), [`work_sheet_rows`](#work-sheet-rows), [`person_setup_steps`](#person-setup-steps), [`handovers`](#handovers)
-- **Collaboration:** [`threads`](#threads), [`thread_messages`](#thread-messages), [`thread_participants`](#thread-participants), [`message_reactions`](#message-reactions), [`notifications`](#notifications), [`notification_preferences`](#notification-preferences), [`person_settings`](#person-settings), [`push_subscriptions`](#push-subscriptions), [`alert_rules`](#alert-rules), [`alerts`](#alerts), [`alert_events`](#alert-events), [`access_requests`](#access-requests)
+- **Collaboration:** [`threads`](#threads), [`thread_messages`](#thread-messages), [`thread_participants`](#thread-participants), [`message_reactions`](#message-reactions), [`chats`](#chats), [`chat_members`](#chat-members), [`chat_messages`](#chat-messages), [`notifications`](#notifications), [`notification_preferences`](#notification-preferences), [`person_settings`](#person-settings), [`push_subscriptions`](#push-subscriptions), [`alert_rules`](#alert-rules), [`alerts`](#alerts), [`alert_events`](#alert-events), [`access_requests`](#access-requests)
 - **Platform:** [`attachments`](#attachments), [`integration_connections`](#integration-connections), [`sync_runs`](#sync-runs), [`imports`](#imports), [`sheet_files`](#sheet-files), [`sheet_tabs`](#sheet-tabs), [`sheet_rows`](#sheet-rows), [`settings`](#settings), [`saved_views`](#saved-views), [`audit_log`](#audit-log)
 
 ## Organisation
@@ -2445,6 +2447,60 @@ Quick reactions: acknowledged, thumbs up, looking. One for each person on a mess
 | `person_id` | uuid | required, → `people` | System (computed or set automatically) | Who |
 | `emoji` | text | required | Employee | One of: ack, thumbs_up, eyes; none when it was taken back |
 | `thread_id` | uuid | → `threads` | System (computed or set automatically) | The remark of the message: an open chat listens by it |
+
+### chats
+
+A chat between people: two of them (direct) or a named group (Q-51). Not a remark: it is on no record, has no owner of an answer and no reply-by, and only the people in it read it.
+
+- **Updated:** Any time
+- **Who can see it (RLS):** Only the people who are in it now. Not the Founder, not HR, not the Portal Admin; not in the audit log, the search, an export or the digest.
+
+| Column | Type | Rules | Who fills it | Meaning |
+|---|---|---|---|---|
+| `kind` | enum chat_kind | required | Employee | direct or group |
+| `name` | text |  | Employee | Name of a group, 1 to 80 characters; empty for a direct chat |
+| `direct_key` | text | unique | System (computed or set automatically) | The two people of a direct chat, smaller id first, so there is one chat for each pair; empty for a group |
+| `last_message_at` | timestamptz |  | System (computed or set automatically) | Sorting |
+
+### chat_members
+
+Who is in a chat and up to when they have read it. Who leaves or is removed stays in the list with the time.
+
+- **Updated:** Automatic
+- **Who can see it (RLS):** Only the people who are in the chat now.
+- **Primary key:** (chat_id, person_id)
+
+| Column | Type | Rules | Who fills it | Meaning |
+|---|---|---|---|---|
+| `chat_id` | uuid | required, → `chats` | System (computed or set automatically) | Chat |
+| `person_id` | uuid | required, → `people` | Employee | Person |
+| `role` | enum chat_role | required, default `'member'` | System (computed or set automatically) | owner or member |
+| `joined_at` | timestamptz | required, default `now()` | System (computed or set automatically) | When they came in, the last time; the longest in the group follows an owner who leaves |
+| `left_at` | timestamptz |  | System (computed or set automatically) | When they left or were removed; from then on they read nothing of it |
+| `last_read_at` | timestamptz |  | System (computed or set automatically) | Unread counts |
+| `muted` | boolean | required, default `false` | Employee | Told only when somebody mentions them |
+
+### chat_messages
+
+Messages in a chat. Edits keep the original; removal leaves a marker.
+
+- **Updated:** Any time
+- **Who can see it (RLS):** Only the people who are in the chat now.
+
+| Column | Type | Rules | Who fills it | Meaning |
+|---|---|---|---|---|
+| `chat_id` | uuid | required, → `chats` | System (computed or set automatically) | Chat |
+| `author_id` | uuid | required, → `people` | System (computed or set automatically) | Author |
+| `body` | text | required | Employee | Text (plain text with @mentions and links) |
+| `mentions` | uuid[] |  | System (computed or set automatically) | Mentioned people, all of them in the chat |
+| `attachments` | jsonb |  | Employee | [{name, url}] links or storage paths |
+| `reply_to_id` | uuid | → `chat_messages` | Employee | The message it answers, in the same chat |
+| `kind` | enum message_kind | required, default `'message'` | System (computed or set automatically) | message or system (who came, left, renamed) |
+| `system_event` | text |  | System (computed or set automatically) | created, renamed, added, removed, left, owner |
+| `edited_at` | timestamptz |  | System (computed or set automatically) | Last edit |
+| `original_body` | text |  | System (computed or set automatically) | Body before the first edit; everyone in the chat can look at it |
+| `removed_at` | timestamptz |  | System (computed or set automatically) | Soft removal |
+| `removed_content` | jsonb |  | System (computed or set automatically) | What a removed message said: {body, original_body, attachments}. Nobody signed in reads it |
 
 ### notifications
 

@@ -2217,6 +2217,201 @@ export type Database = {
           },
         ]
       }
+      chat_members: {
+        Row: {
+          chat_id: string
+          joined_at: string
+          last_read_at: string | null
+          left_at: string | null
+          muted: boolean
+          person_id: string
+          role: Database["public"]["Enums"]["chat_role"]
+        }
+        ComputedFields: never
+        Insert: {
+          chat_id: string
+          joined_at?: string
+          last_read_at?: string | null
+          left_at?: string | null
+          muted?: boolean
+          person_id: string
+          role?: Database["public"]["Enums"]["chat_role"]
+        }
+        Update: {
+          chat_id?: string
+          joined_at?: string
+          last_read_at?: string | null
+          left_at?: string | null
+          muted?: boolean
+          person_id?: string
+          role?: Database["public"]["Enums"]["chat_role"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_members_chat_id_fkey"
+            columns: ["chat_id"]
+            isOneToOne: false
+            referencedRelation: "chats"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_members_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      chat_messages: {
+        Row: {
+          attachments: Json | null
+          author_id: string
+          body: string
+          chat_id: string
+          created_at: string
+          created_by: string | null
+          edited_at: string | null
+          id: string
+          kind: Database["public"]["Enums"]["message_kind"]
+          mentions: string[] | null
+          original_body: string | null
+          removed_at: string | null
+          removed_content: Json | null
+          reply_to_id: string | null
+          system_event: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          attachments?: Json | null
+          author_id: string
+          body: string
+          chat_id: string
+          created_at?: string
+          created_by?: string | null
+          edited_at?: string | null
+          id?: string
+          kind?: Database["public"]["Enums"]["message_kind"]
+          mentions?: string[] | null
+          original_body?: string | null
+          removed_at?: string | null
+          removed_content?: Json | null
+          reply_to_id?: string | null
+          system_event?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          attachments?: Json | null
+          author_id?: string
+          body?: string
+          chat_id?: string
+          created_at?: string
+          created_by?: string | null
+          edited_at?: string | null
+          id?: string
+          kind?: Database["public"]["Enums"]["message_kind"]
+          mentions?: string[] | null
+          original_body?: string | null
+          removed_at?: string | null
+          removed_content?: Json | null
+          reply_to_id?: string | null
+          system_event?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_messages_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_messages_chat_id_fkey"
+            columns: ["chat_id"]
+            isOneToOne: false
+            referencedRelation: "chats"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_messages_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_messages_reply_to_id_fkey"
+            columns: ["reply_to_id"]
+            isOneToOne: false
+            referencedRelation: "chat_messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_messages_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      chats: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          direct_key: string | null
+          id: string
+          kind: Database["public"]["Enums"]["chat_kind"]
+          last_message_at: string | null
+          name: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          direct_key?: string | null
+          id?: string
+          kind: Database["public"]["Enums"]["chat_kind"]
+          last_message_at?: string | null
+          name?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          direct_key?: string | null
+          id?: string
+          kind?: Database["public"]["Enums"]["chat_kind"]
+          last_message_at?: string | null
+          name?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chats_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chats_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_issues: {
         Row: {
           brand_id: string
@@ -12118,6 +12313,7 @@ export type Database = {
           thumbnail_url: string
         }[]
       }
+      add_to_chat: { Args: { p_chat_id: string; p_people: string[] }; Returns: number }
       ads_accounts: {
         Args: { p_brand_id?: string }
         Returns: {
@@ -12472,6 +12668,7 @@ export type Database = {
         Args: { p_campaign_id: string }
         Returns: boolean
       }
+      can_attach_to_chat: { Args: { p_chat_id: string; p_path: string }; Returns: boolean }
       can_attach_to_thread: {
         Args: { p_path: string; p_thread_id: string }
         Returns: boolean
@@ -12664,6 +12861,7 @@ export type Database = {
       }
       can_react_to: { Args: { p_message_id: string }; Returns: boolean }
       can_read_audit_content: { Args: { p_audit_id: number }; Returns: boolean }
+      can_read_chat_file: { Args: { p_name: string }; Returns: boolean }
       can_read_thread_file: { Args: { p_name: string }; Returns: boolean }
       can_record_client_answer: {
         Args: { p_studio_item_id: string }
@@ -12722,6 +12920,8 @@ export type Database = {
         Args: { p_requisition_id: string }
         Returns: boolean
       }
+      can_see_chat: { Args: { p_chat_id: string }; Returns: boolean }
+      can_see_chat_attachment: { Args: { p_chat_id: string; p_path: string }; Returns: boolean }
       can_see_competitor: {
         Args: { p_competitor_id: string }
         Returns: boolean
@@ -12917,9 +13117,11 @@ export type Database = {
         Args: { p_type: Database["public"]["Enums"]["thread_type"] }
         Returns: boolean
       }
+      can_upload_chat_file: { Args: { p_name: string }; Returns: boolean }
       can_upload_thread_file: { Args: { p_name: string }; Returns: boolean }
       can_use_realtime_topic: { Args: { p_topic: string }; Returns: boolean }
       can_work_on_project: { Args: { p_project_id: string }; Returns: boolean }
+      can_write_chat: { Args: { p_chat_id: string }; Returns: boolean }
       can_write_client_report: {
         Args: { p_brand_id: string }
         Returns: boolean
@@ -13021,6 +13223,18 @@ export type Database = {
           p_was: Json
         }
         Returns: Json
+      }
+      chat_people: {
+        Args: { p_chat_id: string }
+        Returns: {
+          avatar_url: string
+          department: string
+          here: boolean
+          is_owner: boolean
+          name: string
+          person_id: string
+          role: Database["public"]["Enums"]["app_role"]
+        }[]
       }
       client_issue_owners: {
         Args: { p_brand_id: string }
@@ -13349,6 +13563,7 @@ export type Database = {
         }
         Returns: Json
       }
+      hand_over_chat: { Args: { p_chat_id: string; p_person_id: string }; Returns: undefined }
       handoff_side: {
         Args: { p_from: string; p_requested_by: string; p_to: string }
         Returns: string
@@ -13683,6 +13898,7 @@ export type Database = {
           unit_name: string
         }[]
       }
+      leave_chat: { Args: { p_chat_id: string }; Returns: undefined }
       leave_facts: {
         Args: { p_ids: string[] }
         Returns: {
@@ -13697,6 +13913,8 @@ export type Database = {
         Returns: undefined
       }
       manages_brand: { Args: { p_brand_id: string }; Returns: boolean }
+      mark_chat_unread: { Args: { p_chat_id: string }; Returns: boolean }
+      mark_chats_read: { Args: { p_chat_ids?: string[]; p_upto?: string }; Returns: number }
       mark_threads_read: { Args: { p_thread_ids: string[] }; Returns: number }
       me: { Args: Record<PropertyKey, never>; Returns: Json }
       meeting_conflicts: {
@@ -13803,6 +14021,29 @@ export type Database = {
           state: Database["public"]["Enums"]["alert_state"]
           title: string
           why: string
+        }[]
+      }
+      my_chats: {
+        Args: { p_chat_id?: string; p_limit?: number }
+        Returns: {
+          id: string
+          is_owner: boolean
+          kind: Database["public"]["Enums"]["chat_kind"]
+          last_at: string
+          last_author: string
+          last_author_id: string
+          last_body: string
+          last_read_at: string
+          last_removed: boolean
+          member_count: number
+          muted: boolean
+          name: string
+          person_avatar: string
+          person_department: string
+          person_here: boolean
+          person_id: string
+          person_role: Database["public"]["Enums"]["app_role"]
+          unread: number
         }[]
       }
       my_daily_update: { Args: { p_day: string }; Returns: Json }
@@ -13993,10 +14234,12 @@ export type Database = {
         Args: { p_report_id: string }
         Returns: undefined
       }
+      remove_from_chat: { Args: { p_chat_id: string; p_person_id: string }; Returns: undefined }
       remove_holiday: {
         Args: { p_id: string; p_seen: string }
         Returns: undefined
       }
+      rename_chat: { Args: { p_chat_id: string; p_name: string }; Returns: undefined }
       reopen_client_report: {
         Args: { p_report_id: string }
         Returns: undefined
@@ -14522,6 +14765,8 @@ export type Database = {
           unit: string
         }[]
       }
+      start_direct_chat: { Args: { p_person_id: string }; Returns: string }
+      start_group_chat: { Args: { p_name: string; p_people: string[] }; Returns: string }
       start_performance_reviews: {
         Args: { p_cycle: string; p_due_on: string; p_person_id?: string }
         Returns: Json
@@ -14840,6 +15085,8 @@ export type Database = {
         | "joined"
         | "rejected"
         | "withdrawn"
+      chat_kind: "direct" | "group"
+      chat_role: "owner" | "member"
       checklist_status: "pending" | "done" | "not_applicable"
       connection_status:
         | "connected"
@@ -15377,6 +15624,8 @@ export const Constants = {
         "rejected",
         "withdrawn",
       ],
+      chat_kind: ["direct", "group"],
+      chat_role: ["owner", "member"],
       checklist_status: ["pending", "done", "not_applicable"],
       connection_status: [
         "connected",

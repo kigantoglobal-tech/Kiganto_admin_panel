@@ -73,6 +73,8 @@ create type public.thread_type as enum ('instruction', 'question', 'feedback', '
 create type public.thread_status as enum ('open', 'answered', 'done_check', 'resolved', 'reopened', 'cancelled');
 create type public.message_kind as enum ('message', 'system');
 create type public.participant_role as enum ('raiser', 'assignee', 'mentioned', 'watcher');
+create type public.chat_kind as enum ('direct', 'group');
+create type public.chat_role as enum ('owner', 'member');
 create type public.notif_priority as enum ('low', 'normal', 'high', 'critical');
 create type public.alert_state as enum ('open', 'acknowledged', 'snoozed', 'resolved', 'auto_resolved');
 create type public.access_status as enum ('pending', 'approved', 'declined', 'expired', 'revoked', 'withdrawn');
@@ -3922,6 +3924,88 @@ comment on column public.message_reactions.person_id is 'Who [filled by: sys]';
 comment on column public.message_reactions.emoji is 'One of: ack, thumbs_up, eyes; none when it was taken back [filled by: emp]';
 comment on column public.message_reactions.thread_id is 'The remark of the message: an open chat listens by it [filled by: sys]';
 
+create table public.chats (
+  id uuid default gen_random_uuid() primary key,
+  kind public.chat_kind not null,
+  name text,
+  direct_key text unique,
+  last_message_at timestamptz,
+  created_at timestamptz default now() not null,
+  created_by uuid default current_person_id(),
+  updated_at timestamptz default now() not null,
+  updated_by uuid default current_person_id()
+);
+alter table public.chats enable row level security;
+comment on table public.chats is 'A chat between people: two of them (direct) or a named group (Q-51). Not a remark: it is on no record, has no owner of an answer and no reply-by, and only the people in it read it.';
+comment on column public.chats.id is 'Primary key [filled by: sys]';
+comment on column public.chats.kind is 'direct or group [filled by: emp]';
+comment on column public.chats.name is 'Name of a group, 1 to 80 characters; empty for a direct chat [filled by: emp]';
+comment on column public.chats.direct_key is 'The two people of a direct chat, smaller id first, so there is one chat for each pair; empty for a group [filled by: sys]';
+comment on column public.chats.last_message_at is 'Sorting [filled by: sys]';
+comment on column public.chats.created_at is 'Created [filled by: sys]';
+comment on column public.chats.created_by is 'Creator [filled by: sys]';
+comment on column public.chats.updated_at is 'Last change [filled by: sys]';
+comment on column public.chats.updated_by is 'Last changed by [filled by: sys]';
+
+create table public.chat_members (
+  chat_id uuid not null,
+  person_id uuid not null,
+  role public.chat_role default 'member' not null,
+  joined_at timestamptz default now() not null,
+  left_at timestamptz,
+  last_read_at timestamptz,
+  muted boolean default false not null,
+  primary key (chat_id, person_id)
+);
+alter table public.chat_members enable row level security;
+comment on table public.chat_members is 'Who is in a chat and up to when they have read it. Who leaves or is removed stays in the list with the time.';
+comment on column public.chat_members.chat_id is 'Chat [filled by: sys]';
+comment on column public.chat_members.person_id is 'Person [filled by: emp]';
+comment on column public.chat_members.role is 'owner or member [filled by: sys]';
+comment on column public.chat_members.joined_at is 'When they came in, the last time; the longest in the group follows an owner who leaves [filled by: sys]';
+comment on column public.chat_members.left_at is 'When they left or were removed; from then on they read nothing of it [filled by: sys]';
+comment on column public.chat_members.last_read_at is 'Unread counts [filled by: sys]';
+comment on column public.chat_members.muted is 'Told only when somebody mentions them [filled by: emp]';
+
+create table public.chat_messages (
+  id uuid default gen_random_uuid() primary key,
+  chat_id uuid not null,
+  author_id uuid not null,
+  body text not null,
+  mentions uuid[],
+  attachments jsonb,
+  reply_to_id uuid,
+  kind public.message_kind default 'message' not null,
+  system_event text,
+  edited_at timestamptz,
+  original_body text,
+  removed_at timestamptz,
+  removed_content jsonb,
+  created_at timestamptz default now() not null,
+  created_by uuid default current_person_id(),
+  updated_at timestamptz default now() not null,
+  updated_by uuid default current_person_id()
+);
+alter table public.chat_messages enable row level security;
+comment on table public.chat_messages is 'Messages in a chat. Edits keep the original; removal leaves a marker.';
+comment on column public.chat_messages.id is 'Primary key [filled by: sys]';
+comment on column public.chat_messages.chat_id is 'Chat [filled by: sys]';
+comment on column public.chat_messages.author_id is 'Author [filled by: sys]';
+comment on column public.chat_messages.body is 'Text (plain text with @mentions and links) [filled by: emp]';
+comment on column public.chat_messages.mentions is 'Mentioned people, all of them in the chat [filled by: sys]';
+comment on column public.chat_messages.attachments is '[{name, url}] links or storage paths [filled by: emp]';
+comment on column public.chat_messages.reply_to_id is 'The message it answers, in the same chat [filled by: emp]';
+comment on column public.chat_messages.kind is 'message or system (who came, left, renamed) [filled by: sys]';
+comment on column public.chat_messages.system_event is 'created, renamed, added, removed, left, owner [filled by: sys]';
+comment on column public.chat_messages.edited_at is 'Last edit [filled by: sys]';
+comment on column public.chat_messages.original_body is 'Body before the first edit; everyone in the chat can look at it [filled by: sys]';
+comment on column public.chat_messages.removed_at is 'Soft removal [filled by: sys]';
+comment on column public.chat_messages.removed_content is 'What a removed message said: {body, original_body, attachments}. Nobody signed in reads it [filled by: sys]';
+comment on column public.chat_messages.created_at is 'Created [filled by: sys]';
+comment on column public.chat_messages.created_by is 'Creator [filled by: sys]';
+comment on column public.chat_messages.updated_at is 'Last change [filled by: sys]';
+comment on column public.chat_messages.updated_by is 'Last changed by [filled by: sys]';
+
 create table public.notifications (
   id uuid default gen_random_uuid() primary key,
   recipient_id uuid not null,
@@ -5066,6 +5150,15 @@ alter table public.thread_participants add foreign key (person_id) references pu
 alter table public.message_reactions add foreign key (message_id) references public.thread_messages(id);
 alter table public.message_reactions add foreign key (person_id) references public.people(id);
 alter table public.message_reactions add foreign key (thread_id) references public.threads(id);
+alter table public.chats add foreign key (created_by) references public.people(id);
+alter table public.chats add foreign key (updated_by) references public.people(id);
+alter table public.chat_members add foreign key (chat_id) references public.chats(id);
+alter table public.chat_members add foreign key (person_id) references public.people(id);
+alter table public.chat_messages add foreign key (chat_id) references public.chats(id);
+alter table public.chat_messages add foreign key (author_id) references public.people(id);
+alter table public.chat_messages add foreign key (reply_to_id) references public.chat_messages(id);
+alter table public.chat_messages add foreign key (created_by) references public.people(id);
+alter table public.chat_messages add foreign key (updated_by) references public.people(id);
 alter table public.notifications add foreign key (recipient_id) references public.people(id);
 alter table public.notifications add foreign key (thread_id) references public.threads(id);
 alter table public.notifications add foreign key (alert_id) references public.alerts(id);
@@ -5385,6 +5478,11 @@ create index on public.thread_participants (person_id);
 create index on public.message_reactions (message_id);
 create index on public.message_reactions (person_id);
 create index on public.message_reactions (thread_id);
+create index on public.chat_members (chat_id);
+create index on public.chat_members (person_id);
+create index on public.chat_messages (chat_id);
+create index on public.chat_messages (author_id);
+create index on public.chat_messages (reply_to_id);
 create index on public.notifications (recipient_id);
 create index on public.notifications (thread_id);
 create index on public.notifications (alert_id);

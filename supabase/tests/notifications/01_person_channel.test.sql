@@ -77,7 +77,11 @@ select results_eq(
   $$ select (c.relname || '.' || tg.tgname || ' ' || tg.tgtype || ' -> ' || pr.pronamespace::regnamespace || '.' || pr.proname) collate "default"
      from pg_trigger tg join pg_class c on c.oid = tg.tgrelid join pg_proc pr on pr.oid = tg.tgfoid
      where not tg.tgisinternal and tg.tgname like '%realtime\_hint%' order by 1 $$,
-  $$ values ('notifications.notifications_realtime_hint_insert 4 -> private.hint_notifications_insert'),
+  $$ values ('chat_members.chat_members_realtime_hint_insert 4 -> private.hint_chat_members'),
+            ('chat_members.chat_members_realtime_hint_update 16 -> private.hint_chat_members'),
+            ('chat_messages.chat_messages_realtime_hint_insert 4 -> private.hint_chat_messages'),
+            ('chat_messages.chat_messages_realtime_hint_update 16 -> private.hint_chat_messages'),
+            ('notifications.notifications_realtime_hint_insert 4 -> private.hint_notifications_insert'),
             ('notifications.notifications_realtime_hint_update 16 -> private.hint_notifications_update'),
             ('thread_messages.thread_messages_realtime_hint 4 -> private.hint_thread_messages_insert'),
             ('thread_messages.thread_messages_realtime_hint_update 16 -> private.hint_thread_messages_insert'),

@@ -69,10 +69,11 @@ export function PushPrompt({
         className="text-link mt-0.5 size-5 shrink-0"
       />
       <div className="min-w-0 flex-1 space-y-2">
-        <p className="text-sm font-semibold">Get remarks on this device?</p>
+        <p className="text-sm font-semibold">Get messages on this device?</p>
         <p className="text-muted-foreground text-xs">
-          Kiganto OS can tell you when a remark is assigned to you, even when
-          this tab is closed. You can change it any time in Settings.
+          Kiganto OS can tell you when somebody writes to you or gives you a
+          remark, even when this tab is closed. You can change it any time in
+          Settings.
         </p>
         {message ? (
           <p role="status" className="text-xs">

@@ -307,15 +307,36 @@ The Inbox is a messenger, not a page of tables. Conversations are listed on the 
 
 | Part | Rule |
 |---|---|
-| Conversation list (left, 340 px) | One row per record with remarks the person can see (RLS), unread first, then newest. A row shows the record icon, the name, the time of the last message, "Name: last message", the unread count, a status chip and where the record lives. The open row has the accent tint and a bar on its left edge |
-| Chats, Updates and Alerts | **Alerts** holds what §5 says. **Chats** holds the remark conversations. **Updates** holds everything else: approvals, new joiners, Google Sheet updates and the alerts in the person's scope. Each tab shows its unread count. An update opens in the window in the middle of the screen (§2) |
+| Conversation list (left, 340 px) | One row per record with remarks the person can see (RLS), and one per chat between people (below), unread first, then newest. A row shows the record icon, the name, the time of the last message, "Name: last message", the unread count, a status chip and where the record lives. The open row has the accent tint and a bar on its left edge |
+| Chats, Updates and Alerts | **Alerts** holds what §5 says. **Chats** holds the remark conversations and the chats between people. **Updates** holds everything else: approvals, new joiners, Google Sheet updates and the alerts in the person's scope. Each tab shows its unread count. An update opens in the window in the middle of the screen (§2) |
 | Search | Matches record names, people and message text as the person types |
-| Filters | All, Unread, Waiting for me, I raised, Overdue and KPIs, each with a count. Resolved conversations stay in All, below the open ones |
+| Filters | All, Unread, People, Waiting for me, I raised, Overdue and KPIs, each with a count. Resolved conversations stay in All, below the open ones |
 | Chat (middle) | The same `RemarkWindow` as the centred window, as a pane. It shows every message from everyone, the person's own on the right, the composer pinned at the bottom, and **Go to** in the header. Opening a conversation marks it read and puts the cursor in the composer. A reply sent here updates the list preview at once |
 | Details (right, 290 px) | Shown on screens 1200 px and wider; ⓘ hides or shows it, and the choice is kept. It shows the record and **Go to**, then each remark on it: status, type, who to whom, reply-by and its first line. Clicking a remark makes it the one the composer replies to. Then the people in the conversation, and a line saying everyone who can open the record can read and reply |
 | Nothing open | "Pick a conversation", with a button "Show the 2 waiting for you" when something waits |
 | Phone | The list fills the screen; opening a conversation shows the chat full screen with a back arrow |
 | Dock | Docked mini windows are hidden on the Inbox, because every chat is in the list |
+
+### Chats between people
+
+Anybody can also write to a colleague directly, or to a group with a name (user decision, 31 Dec 2026, Q-51). This is not a remark: it is on no record, nobody owes an answer in it, and no rule, KPI, alert or digest looks at it. It has its own tables (`chats`, `chat_members`, `chat_messages`; migration `20261231020000_58_chats.sql`) and its own components (`web/src/components/chats`); the bubbles, the field and the forms are the remarks'.
+
+| Part | Rule |
+|---|---|
+| Who reads a chat | Only the people who are in it now: not the Founder, not HR, not the Portal Admin. It is in no audit log, page search, export or digest. The chat says so: "Only the people in this chat can read it" |
+| New chat | The button beside the title of the Inbox, and **Message** in the people directory. One person picked is a chat of two, more are a group, which needs a name (1 to 80 characters). Everybody who may sign in can be picked; who has left cannot |
+| Chat of two | One for each pair, whoever starts it. Nobody is added to it: **Make a group** starts a new, empty group. In the other person's list it appears with the first message. When one of the two has left the company the other still reads it, and nobody can write in it |
+| Group | 2 to 100 people. Whoever makes it is its owner: renames it, adds and removes people, makes somebody else the owner. Everybody can leave. When the owner leaves the group or the company, whoever has been in it longest follows. Each of these leaves a line in the chat |
+| Coming and going | Somebody who is added reads everything that was written before; the window that adds them says so. Who left or was removed reads nothing of it any more, their own messages and the files neither. Who leaves the company loses all chats at once |
+| Messages | As in a remark: Enter sends, up to 4,000 characters, up to 3 files, drafts, Retry, **Edit** (everyone sees Edited and the first wording) and **Remove** ("Message removed", its files no longer open). No time limit, no reactions. **Reply** quotes one message. `@` offers the people in the group |
+| What was removed | Stays in the database (`removed_content`, G-02), where nobody who is signed in and no edge function reads it |
+| In the list | Among the remarks, unread first, then newest; the filter **People** shows only them. "Waiting for me", "I raised" and "Overdue" are for remarks |
+| Mute | A muted chat is not counted, does not come first and tells only of a mention |
+| Notices | `chat_message` and `chat_mention`: who wrote and, for a group, its name, never what. In the panel and by push; never by email or WhatsApp, whatever is set, and never in the digest. A run of messages is one push until the chat was read. A cover gets none of them |
+| Read | When the chat is open in a tab somebody looks at, up to its newest message. Nobody sees who has read or muted what |
+| Live | The hint `chats` on `person:<id>` says "read again" and no more; no row of a chat goes over Realtime |
+| Limits | 40 messages a minute and 30 new chats in 10 minutes for each person |
+| Link | `/inbox?chat=<id>&msg=<id>`. A chat of others and one that does not exist get the same words |
 
 **Keys:**
 - `J`/`K` move between conversations, and `Enter` opens one.

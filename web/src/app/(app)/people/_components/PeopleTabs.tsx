@@ -192,6 +192,7 @@ export async function DirectoryTab({
               alerts={alerts}
               badges={badges}
               record={badges ? (record ?? "unread") : null}
+              me={me.person.id}
             />
           )}
         </Section>

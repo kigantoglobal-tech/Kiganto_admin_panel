@@ -549,6 +549,16 @@ Second answer (user, 28 Dec 2026), to "Should the Operations Head choose which p
 
 **Daily updates (answered 28 December 2026).** Not from a sheet: everybody writes the daily update in the panel themselves, because it counts for the score. There is no connected sheet for daily updates.
 
+### Q-51 Chats between people
+
+**Question:** The Inbox holds only remarks on a record. Should people also write to each other directly, and in groups, as in Slack?
+
+**Answer:** Yes, everybody (user, 31 Dec 2026): a new chat with a colleague, and group chats that have a name. docs/03 §4 "Chats between people", docs/04 §3 note 27.
+
+**Who reads them (answered 31 December 2026).** Only the people who are in the chat. Not even the Founder.
+
+**Somebody added to a group later (answered 31 December 2026).** They read its old messages too.
+
 ---
 
 ## 🟢 Later

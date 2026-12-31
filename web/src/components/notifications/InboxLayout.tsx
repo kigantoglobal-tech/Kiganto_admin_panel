@@ -1,8 +1,25 @@
 "use client";
 
-import { Info, MessagesSquare } from "lucide-react";
+import { Info, MessageSquarePlus, MessagesSquare } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MyAlerts, useMyAlerts } from "@/components/alerts/MyAlerts";
+import { ChatDetails } from "@/components/chats/ChatDetails";
+import { ChatView } from "@/components/chats/ChatView";
+import type { OpenChat } from "@/components/chats/ChatWindow";
+import {
+  loadChats,
+  markChatRead,
+  markChatUnread,
+  searchChatMessages,
+} from "@/components/chats/data";
+import {
+  chatAbout,
+  chatRow,
+  chatRowId,
+  type ChatSummary,
+} from "@/components/chats/model";
+import { PeopleDialog } from "@/components/chats/PeopleDialog";
+import { useChatNews } from "@/components/chats/useChatNews";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
 import { Conversation } from "@/components/threads/Conversation";
@@ -35,7 +52,9 @@ import {
   ilikePattern,
   type InboxFilter,
   type InboxRow,
+  isPersonChat,
   isShortcutTarget,
+  type ListRow,
   matchesSearch,
   passesInboxFilter,
   sortInboxRows,
@@ -43,6 +62,7 @@ import {
 } from "./inbox-model";
 import {
   groupNotifications,
+  isChat,
   type NotificationLine,
   type NotificationRow,
 } from "./model";
@@ -63,6 +83,34 @@ function useMedia(query: string): boolean {
     return () => mq.removeEventListener("change", update);
   }, [query]);
   return matches;
+}
+
+/** The open chat stands in the address, so a reload or a copied link opens it again. */
+function keepAddress(chatId: string | null) {
+  const next = chatId ? `/inbox?chat=${chatId}` : "/inbox";
+  if (
+    window.location.pathname === "/inbox" &&
+    `/inbox${window.location.search}` !== next
+  )
+    window.history.replaceState(null, "", next);
+}
+
+function ChatsMissing({ onRetry }: { onRetry: () => void }) {
+  return (
+    <p
+      role="status"
+      className="flex flex-wrap items-center gap-x-2 border-t px-4 py-2 text-xs"
+    >
+      Your chats with colleagues could not be loaded.
+      <button
+        type="button"
+        onClick={onRetry}
+        className="text-link min-h-6 font-medium underline underline-offset-4"
+      >
+        Try again
+      </button>
+    </p>
+  );
 }
 
 /** The remark the chat starts on: the newest unread one, else the most pressing open one, else the newest. */
@@ -86,15 +134,18 @@ function startThread(
 /**
  * The Inbox (docs/03 §4, G-15): a messenger. The conversation list (340 px)
  * beside the same chat the RemarkWindow shows, as a pane, and on screens
- * 1200 px and wider a details panel (290 px). Updates holds everything that is
- * not a remark; Alerts the alerts that are mine or were escalated to me
+ * 1200 px and wider a details panel (290 px). The chats between people (Q-51)
+ * stand in the same list. Updates holds everything that is neither; Alerts the alerts that are mine or were escalated to me
  * (docs/03 §5). On a phone the list and the chat take turns, with a back arrow.
  */
 export function InboxLayout({
   initialTab = "chats",
+  initialChat = null,
 }: {
   /** /inbox?tab=alerts opens on that tab. */
   initialTab?: InboxTab;
+  /** /inbox?chat=<id>&msg=<id>: a chat between people, from a push or a link. */
+  initialChat?: OpenChat | null;
 }) {
   const { viewer, version: threadsVersion } = useThreads();
   const notifications = useNotifications();
@@ -118,6 +169,13 @@ export function InboxLayout({
   const [chatFailed, setChatFailed] = useState(false);
   const chatRequest = useRef(0);
   const [focusThreadId, setFocusThreadId] = useState<string | null>(null);
+  /** The chat between people that is open; the rest of the pane is for remarks. */
+  const [person, setPerson] = useState<OpenChat | null>(null);
+  const [chats, setChats] = useState<ChatSummary[] | null>(null);
+  const [chatsFailed, setChatsFailed] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const newChatRef = useRef<HTMLButtonElement | null>(null);
+  const chatNews = useChatNews(me);
   const [details, setDetails] = useState(true);
   const [snoozing, setSnoozing] = useState<NotificationLine | null>(null);
   const [updateCursor, setUpdateCursor] = useState<string | null>(null);
@@ -205,6 +263,52 @@ export function InboxLayout({
     [],
   );
 
+  // The chats between people, again on their own hint; a slow earlier answer never replaces a later one.
+  const chatRead = useRef(0);
+  const loadPeople = useCallback(async () => {
+    chatRead.current += 1;
+    const turn = chatRead.current;
+    try {
+      const next = await loadChats();
+      if (turn !== chatRead.current) return;
+      setChats(next);
+      setChatsFailed(false);
+      const ids = new Set(next.map((c) => c.id));
+      setReadLocally((s) => new Set([...s].filter((id) => !ids.has(id))));
+    } catch {
+      if (turn === chatRead.current) setChatsFailed(true);
+    }
+  }, []);
+  useEffect(() => {
+    // Loading from the database is the external system here; state is set when it answers.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadPeople();
+  }, [loadPeople, chatNews, notifications.version]);
+
+  const openPerson = useCallback((next: OpenChat) => {
+    chatRequest.current += 1;
+    setChat(null);
+    setChatFailed(false);
+    setPerson((now) =>
+      now?.chatId === next.chatId && !next.messageId ? now : next,
+    );
+    const id = chatRowId(next.chatId);
+    setOpenId(id);
+    setCursor(id);
+    // Opening marks it read (ChatView); the row shows it at once.
+    setReadLocally((s) => new Set([...s, next.chatId]));
+    keepAddress(next.chatId);
+  }, []);
+  const link = `${initialChat?.chatId ?? ""}|${initialChat?.messageId ?? ""}`;
+  useEffect(() => {
+    if (!initialChat) return;
+    // The address is the external system here: a push or a link opens its chat, also while the Inbox is open.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setTab("chats");
+    openPerson(initialChat);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [link, openPerson]);
+
   // Message text is searched in the database (RLS), a moment after typing stops.
   useEffect(() => {
     const text = query.trim();
@@ -218,9 +322,10 @@ export function InboxLayout({
     setSearching(true);
     let live = true;
     const t = setTimeout(() => {
-      searchMessages(ilikePattern(text.slice(0, 100)))
-        .then((hits) => {
-          if (live) setMessageHits(hits);
+      const pattern = ilikePattern(text.slice(0, 100));
+      Promise.all([searchMessages(pattern), searchChatMessages(pattern)])
+        .then(([remarks, people]) => {
+          if (live) setMessageHits(new Set([...remarks, ...people]));
         })
         .catch(() => {
           if (live) setMessageHits(new Set());
@@ -239,28 +344,40 @@ export function InboxLayout({
     if (!data) return [];
     const effective = new Map(unread);
     for (const tid of readLocally) effective.delete(tid);
-    return sortInboxRows(
-      buildInboxRows({
+    return sortInboxRows<ListRow>([
+      ...buildInboxRows({
         threads: data.threads,
         raised: data.raised,
         latest: data.latest,
         unreadByThread: effective,
         meId: me,
       }),
-    );
-  }, [data, unread, readLocally, me]);
+      ...(chats ?? []).map((c) =>
+        chatRow(readLocally.has(c.id) ? { ...c, unread: 0 } : c),
+      ),
+    ]);
+  }, [data, chats, unread, readLocally, me]);
 
   const searched = useMemo(
     () =>
       allRows.filter((row) =>
         matchesSearch(row, query, {
-          place: placeOf(row.key, row.label),
-          names: [
-            ...(row.latest ? [names.get(row.latest.author_id) ?? ""] : []),
-            ...row.conversation.threads.map((t) =>
-              t.assignee_id ? (names.get(t.assignee_id) ?? "") : "",
-            ),
-          ],
+          ...(isPersonChat(row)
+            ? {
+                place: chatAbout(row.chat),
+                names: row.chat.last ? [row.chat.last.author] : [],
+              }
+            : {
+                place: placeOf(row.key, row.label),
+                names: [
+                  ...(row.latest
+                    ? [names.get(row.latest.author_id) ?? ""]
+                    : []),
+                  ...row.conversation.threads.map((t) =>
+                    t.assignee_id ? (names.get(t.assignee_id) ?? "") : "",
+                  ),
+                ],
+              }),
           messageHits,
         }),
       ),
@@ -271,21 +388,30 @@ export function InboxLayout({
     () => searched.filter((row) => passesInboxFilter(row, filter)),
     [searched, filter],
   );
-  const openRow = allRows.find((r) => r.id === openId) ?? null;
+  const openItem = allRows.find((r) => r.id === openId) ?? null;
+  /** The record whose remarks are open. */
+  const openRow = openItem && !isPersonChat(openItem) ? openItem : null;
+  const paneOpen = openRow !== null || person !== null;
 
   const updates = useMemo(
     () =>
       groupNotifications(
-        notifications.rows.filter((r) => !r.thread_id),
+        notifications.rows.filter((r) => !isChat(r)),
         notifications.names,
       ),
     [notifications.rows, notifications.names],
   );
   const unreadChats = allRows.filter((r) => r.unread > 0).length;
   const unreadUpdates = updates.filter((l) => l.unread).length;
-  const waiting = allRows.filter((r) => r.waiting).length;
+  const waiting = allRows.filter((r) => !isPersonChat(r) && r.waiting).length;
 
-  async function openConversation(row: InboxRow) {
+  async function openConversation(row: ListRow) {
+    if (isPersonChat(row)) {
+      openPerson({ chatId: row.chat.id, messageId: null });
+      return;
+    }
+    setPerson(null);
+    keepAddress(null);
     setOpenId(row.id);
     setCursor(row.id);
     const thread = startThread(row, unread);
@@ -310,6 +436,8 @@ export function InboxLayout({
 
   function backToList() {
     chatRequest.current += 1;
+    setPerson(null);
+    keepAddress(null);
     setOpenId(null);
     setChat(null);
     setChatFailed(false);
@@ -321,7 +449,26 @@ export function InboxLayout({
     });
   }
 
-  async function markConversationUnread(row: InboxRow) {
+  async function markConversationUnread(row: ListRow) {
+    if (isPersonChat(row)) {
+      try {
+        if (!(await markChatUnread(row.chat.id)))
+          notifications.reportError("Nobody else has written here yet.");
+        // Else it is read again at once.
+        else if (openId === row.id) {
+          setPerson(null);
+          keepAddress(null);
+          setOpenId(null);
+        }
+      } catch {
+        notifications.reportError(
+          "That did not work. Nothing was changed.",
+          () => void markConversationUnread(row),
+        );
+      }
+      void loadPeople();
+      return;
+    }
     let id: string | null;
     try {
       id = await newestForThreads(row.conversation.threads.map((t) => t.id));
@@ -344,6 +491,15 @@ export function InboxLayout({
     void load();
   }
 
+  /** The person left the group: it is not theirs to read any more. */
+  function leftChat() {
+    setPerson(null);
+    keepAddress(null);
+    setOpenId(null);
+    headingRef.current?.focus();
+    void loadPeople();
+  }
+
   function focusRow(selector: string) {
     window.requestAnimationFrame(() => {
       listRef.current?.querySelector<HTMLElement>(selector)?.focus();
@@ -352,16 +508,17 @@ export function InboxLayout({
 
   // Keys (docs/03 §4): J/K, Enter, /, Esc on a phone, U; in Updates E and H.
   const keyState = useRef<{
-    rows: readonly InboxRow[];
+    rows: readonly ListRow[];
     updates: readonly NotificationLine[];
     cursor: string | null;
     updateCursor: string | null;
     tab: InboxTab;
-    openRow: InboxRow | null;
+    openRow: ListRow | null;
+    paneOpen: boolean;
     phone: boolean;
     act: {
-      openConversation: (row: InboxRow) => Promise<void>;
-      markConversationUnread: (row: InboxRow) => Promise<void>;
+      openConversation: (row: ListRow) => Promise<void>;
+      markConversationUnread: (row: ListRow) => Promise<void>;
       backToList: () => void;
       openUpdate: (line: NotificationLine) => void;
       doneUpdate: (line: NotificationLine) => void;
@@ -374,6 +531,7 @@ export function InboxLayout({
     updateCursor: null,
     tab: "chats",
     openRow: null,
+    paneOpen: false,
     phone: false,
     act: null,
   });
@@ -385,7 +543,8 @@ export function InboxLayout({
       cursor,
       updateCursor,
       tab,
-      openRow,
+      openRow: openItem,
+      paneOpen,
       phone,
       act: {
         openConversation,
@@ -415,7 +574,7 @@ export function InboxLayout({
         searchRef.current?.focus();
         return;
       }
-      if (key === "Escape" && s.phone && s.openRow) {
+      if (key === "Escape" && s.phone && s.paneOpen) {
         event.preventDefault();
         act.backToList();
         return;
@@ -527,9 +686,9 @@ export function InboxLayout({
     (failed && !data) || (notifications.failed && !notifications.loaded);
   const countsReady = data !== null && notifications.loaded;
 
-  const showDetails = wide && details && openRow !== null && tab === "chats";
-  const showList = !phone || !openRow || tab !== "chats";
-  const showPane = !phone || (openRow !== null && tab === "chats");
+  const showDetails = wide && details && paneOpen && tab === "chats";
+  const showList = !phone || !paneOpen || tab !== "chats";
+  const showPane = !phone || (paneOpen && tab === "chats");
 
   return (
     <div className="flex h-[calc(100dvh-3.5rem-4rem)] min-h-[420px] flex-col md:h-[calc(100dvh-3.5rem)]">
@@ -549,6 +708,16 @@ export function InboxLayout({
               >
                 Inbox
               </h1>
+              <Button
+                ref={newChatRef}
+                size="sm"
+                className="ml-auto"
+                onClick={() => setStarting(true)}
+              >
+                <MessageSquarePlus aria-hidden="true" />
+                New chat
+              </Button>
+              <span aria-hidden="true" className="basis-full" />
               <p
                 className="text-muted-foreground min-w-0 flex-1 text-[13px]"
                 data-inbox-summary={
@@ -571,6 +740,13 @@ export function InboxLayout({
                   window.requestAnimationFrame(() =>
                     headingRef.current?.focus(),
                   );
+                  void markChatRead(null, null)
+                    .catch(() =>
+                      notifications.reportError(
+                        "Your chats could not be marked read. Try again.",
+                      ),
+                    )
+                    .finally(() => void loadPeople());
                   void notifications.markAll("read").finally(() => void load());
                 }}
               >
@@ -656,9 +832,13 @@ export function InboxLayout({
                     icon={MessagesSquare}
                     headingLevel={2}
                   >
-                    Remarks on records you can open show here as chats. Start
-                    one from any record with the remarks button.
+                    Write to a colleague or a group with New chat. Remarks on
+                    records you can open show here too: start one from any
+                    record with the remarks button.
                   </EmptyState>
+                  {chatsFailed ? (
+                    <ChatsMissing onRetry={() => void loadPeople()} />
+                  ) : null}
                 </div>
               ) : (
                 <>
@@ -674,8 +854,12 @@ export function InboxLayout({
                     cursorId={cursor}
                     onOpen={(row) => void openConversation(row)}
                     names={names}
+                    meId={me}
                     searching={searching}
                   />
+                  {chatsFailed ? (
+                    <ChatsMissing onRetry={() => void loadPeople()} />
+                  ) : null}
                   {data.cut ? <CutNote /> : null}
                 </>
               )}
@@ -686,13 +870,25 @@ export function InboxLayout({
           <section
             aria-label="Chat"
             // On a phone it stands over the list: Back leads to the list, as Escape and the arrow do (WayBack).
-            data-back-closes={phone && openRow ? "" : undefined}
+            data-back-closes={phone && paneOpen ? "" : undefined}
             className={cn(
               "flex min-h-0 min-w-0 flex-1 flex-col",
               tab !== "chats" && phone && "hidden",
             )}
           >
-            {openRow && chat && tab === "chats" ? (
+            {person && tab === "chats" ? (
+              <ChatView
+                // Another chat, or a link to another message of it, opens anew.
+                key={`${person.chatId}|${person.messageId ?? ""}`}
+                chatId={person.chatId}
+                messageId={person.messageId}
+                onBack={phone ? backToList : undefined}
+                onOpen={(id) => openPerson({ chatId: id, messageId: null })}
+                onLeft={leftChat}
+                detailsOpen={details}
+                onDetails={wide ? toggleDetails : undefined}
+              />
+            ) : openRow && chat && tab === "chats" ? (
               <Conversation
                 // The chat takes its reply target when it opens: a remark picked in Details opens it again on that one.
                 key={`${openRow.id}|${focusThreadId ?? ""}`}
@@ -747,16 +943,29 @@ export function InboxLayout({
                     ) : undefined
                   }
                 >
-                  Every remark you can see is here as a chat: on KPIs, pages,
-                  brands and tasks. Your messages are on the right, everyone
-                  else&apos;s on the left. Use J and K to move and Enter to
-                  open.
+                  Your chats with colleagues are here, and every remark you can
+                  see: on KPIs, pages, brands and tasks. Your messages are on
+                  the right, everyone else&apos;s on the left. Use J and K to
+                  move and Enter to open.
                 </EmptyState>
               </div>
             )}
           </section>
         ) : null}
-        {showDetails && openRow ? (
+        {showDetails && person ? (
+          <aside
+            aria-label="Details"
+            className="bg-card flex w-[290px] shrink-0 flex-col border-l"
+          >
+            <ChatDetails
+              key={person.chatId}
+              chatId={person.chatId}
+              meId={me}
+              onOpen={(id) => openPerson({ chatId: id, messageId: null })}
+              onLeft={leftChat}
+            />
+          </aside>
+        ) : showDetails && openRow ? (
           <div className="bg-card w-[290px] shrink-0 border-l">
             <ConversationDetails
               key={openRow.id}
@@ -769,6 +978,20 @@ export function InboxLayout({
           </div>
         ) : null}
       </div>
+      <PeopleDialog
+        task={starting ? { kind: "new" } : null}
+        meId={me}
+        opener={newChatRef}
+        onClose={() => setStarting(false)}
+        onDone={(id) => {
+          setStarting(false);
+          setTab("chats");
+          setFilter("all");
+          setQuery("");
+          openPerson({ chatId: id, messageId: null });
+          void loadPeople();
+        }}
+      />
       <SnoozeDialog
         line={snoozing}
         onClose={() => setSnoozing(null)}

@@ -1,10 +1,11 @@
 "use client";
 
-import { Loader2, Paperclip, Plus, SendHorizontal, X } from "lucide-react";
+import { Plus } from "lucide-react";
 import {
   type ChangeEvent,
   type KeyboardEvent,
   type RefObject,
+  useCallback,
   useEffect,
   useId,
   useRef,
@@ -24,8 +25,9 @@ import {
   uploadAttachment,
 } from "./data";
 import { clearDraft, readDraft, writeDraft } from "./drafts";
+import { LengthCounter, MessageField } from "./MessageField";
 import {
-  MentionList,
+  findForRecord,
   type MentionOption,
   useMentionPicker,
 } from "./mention-picker";
@@ -34,15 +36,12 @@ import {
   type Actions,
   type Attachment,
   cannotSeeLine,
-  clip,
-  COUNTER_FROM,
   HARD_LIMIT,
   keyId,
   notificationPreview,
   type ParticipantRow,
   type PersonInfo,
   replyRecipients,
-  SOFT_LIMIT,
   THREAD_TYPES,
   type ThreadRow,
   type ThreadType,
@@ -127,11 +126,13 @@ export function Composer({
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [uploading, setUploading] = useState(false);
   const textarea = useRef<HTMLTextAreaElement>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const find = useCallback(
+    (query: string) => findForRecord(chat, viewer.personId, query),
+    [chat, viewer.personId],
+  );
   const picker = useMentionPicker({
-    chat,
-    viewerId: viewer.personId,
+    find,
     text,
     setText,
     textarea,
@@ -343,9 +344,7 @@ export function Composer({
     }
   }
 
-  async function onFiles(event: ChangeEvent<HTMLInputElement>) {
-    const files = [...(event.target.files ?? [])];
-    event.target.value = "";
+  async function onFiles(files: File[]) {
     if (!replyThread || files.length === 0) return;
     if (attachments.length + files.length > MAX_ATTACHMENTS) {
       setError(`Up to ${MAX_ATTACHMENTS} files on one message.`);
@@ -379,7 +378,6 @@ export function Composer({
     focusedFor.current = mode;
     textarea.current?.focus({ preventScroll: true });
   }, [autoFocus, closed, mode]);
-  const listId = `${id}-mentions`;
   const hint =
     mode === "new"
       ? "Write the remark. Enter sends, Shift+Enter adds a line."
@@ -589,90 +587,31 @@ export function Composer({
         </p>
       ) : null}
 
-      {attachments.length > 0 ? (
-        <ul className="mb-2 flex flex-wrap gap-1.5" aria-label="Files to send">
-          {attachments.map((a) => (
-            <li
-              key={a.path ?? a.url}
-              className="bg-surface-2 flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs"
-            >
-              {clip(a.name, 40)}
-              <button
-                type="button"
-                onClick={() =>
-                  setAttachments((list) => list.filter((x) => x !== a))
-                }
-                className="hover:bg-accent rounded-full p-0.5"
-              >
-                <X aria-hidden="true" className="size-3" />
-                <span className="sr-only">Remove {a.name}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-
-      <div className="relative flex items-end gap-2">
-        {mode === "reply" && replyThread && !closed ? (
-          <>
-            <input
-              ref={fileInput}
-              type="file"
-              multiple
-              hidden
-              onChange={(e) => void onFiles(e)}
-              accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.txt,.csv,.docx,.xlsx,.pptx"
-            />
-            <button
-              type="button"
-              onClick={() => fileInput.current?.click()}
-              disabled={uploading || attachments.length >= MAX_ATTACHMENTS}
-              className="hover:bg-accent text-muted-foreground flex size-10 shrink-0 items-center justify-center rounded-full disabled:opacity-50"
-            >
-              {uploading ? (
-                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
-              ) : (
-                <Paperclip aria-hidden="true" className="size-4" />
-              )}
-              <span className="sr-only">Attach a file</span>
-            </button>
-          </>
-        ) : null}
-        <textarea
-          ref={(el) => {
-            textarea.current = el;
-            if (inputRef) inputRef.current = el;
-          }}
-          value={text}
-          onChange={onChange}
-          onKeyDown={onKeyDown}
-          onBlur={() => setTimeout(picker.close, 150)}
-          disabled={closed}
-          rows={1}
-          aria-label={mode === "new" ? "New remark" : "Message"}
-          aria-describedby={`${id}-hint`}
-          aria-autocomplete="list"
-          aria-controls={picker.open ? listId : undefined}
-          placeholder={hint}
-          className="bg-background max-h-40 min-h-10 flex-1 resize-none rounded-[20px] border px-4 py-2 text-sm leading-[1.45] disabled:opacity-60"
-        />
-        <button
-          type="button"
-          onClick={() => void submit(false)}
-          disabled={closed || sending || text.trim().length === 0}
-          className="bg-primary text-primary-foreground flex size-10 shrink-0 items-center justify-center rounded-full disabled:opacity-50"
-        >
-          {sending ? (
-            <Loader2 aria-hidden="true" className="size-4 animate-spin" />
-          ) : (
-            <SendHorizontal aria-hidden="true" className="size-4" />
-          )}
-          <span className="sr-only">
-            {mode === "new" ? "Start remark" : "Send"}
-          </span>
-        </button>
-        <MentionList id={listId} picker={picker} className="bottom-12" />
-      </div>
+      <MessageField
+        text={text}
+        onChange={onChange}
+        onKeyDown={onKeyDown}
+        inputRef={(el) => {
+          textarea.current = el;
+          if (inputRef) inputRef.current = el;
+        }}
+        picker={picker}
+        label={mode === "new" ? "New remark" : "Message"}
+        placeholder={hint}
+        describedBy={`${id}-hint`}
+        disabled={closed}
+        sending={sending}
+        sendLabel={mode === "new" ? "Start remark" : "Send"}
+        onSend={() => void submit(false)}
+        attachments={attachments}
+        onAttachments={setAttachments}
+        uploading={uploading}
+        onFiles={
+          mode === "reply" && replyThread && !closed
+            ? (files) => void onFiles(files)
+            : undefined
+        }
+      />
 
       <div
         id={`${id}-hint`}
@@ -687,19 +626,7 @@ export function Composer({
             {told}
           </p>
         ) : null}
-        {text.length >= COUNTER_FROM ? (
-          <p
-            className={cn(
-              "ml-auto text-xs tabular-nums",
-              text.length > SOFT_LIMIT
-                ? "text-status-attention"
-                : "text-tertiary",
-            )}
-          >
-            {text.length.toLocaleString("en-IN")} /{" "}
-            {SOFT_LIMIT.toLocaleString("en-IN")}
-          </p>
-        ) : null}
+        <LengthCounter length={text.length} />
       </div>
 
       {mode === "reply" && replyThread && actions ? (

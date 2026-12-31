@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AlertView } from "@/components/alerts/AlertView";
+import { ChatView } from "@/components/chats/ChatView";
 import { Conversation } from "@/components/threads/Conversation";
 import { loadThread } from "@/components/threads/data";
 import {
@@ -19,9 +20,11 @@ import { formatRelative } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { initials } from "@/components/threads/model";
 import {
+  chatIdOf,
   dockSignature,
   groupNotifications,
   lineExtra,
+  messageOf,
   type NotificationLine,
   type NotificationRow,
   onBehalfChip,
@@ -39,14 +42,10 @@ type View =
       threadId: string;
       messageId: string | null;
     }
+  | { kind: "people"; chatId: string; messageId: string | null }
   | { kind: "update"; row: NotificationRow }
   | { kind: "alert"; id: string }
   | { kind: "no-access" };
-
-function messageOf(row: NotificationRow): string | null {
-  const m = /(?:^|&)msg=([0-9a-f-]{36})(?:&|$)/i.exec(row.link_query ?? "");
-  return m ? m[1] : null;
-}
 
 /**
  * The bell (docs/03 §4): the count of unseen notifications, and a window in
@@ -121,6 +120,11 @@ export function NotificationBell() {
       .map((r) => r.id);
     // A failed write puts the line back and says so (the provider's error toast).
     if (ids.length > 0) void patch(ids, { seen_at: now, read_at: now });
+    const people = chatIdOf(row);
+    if (people) {
+      setView({ kind: "people", chatId: people, messageId: messageOf(row) });
+      return;
+    }
     if (!row.thread_id) {
       setView(
         row.alert_id
@@ -196,14 +200,14 @@ export function NotificationBell() {
           data-bell-window=""
           finalFocus={buttonRef}
           initialFocus={
-            view.kind === "chat"
+            view.kind === "chat" || view.kind === "people"
               ? () => {
                   const input = composerRef.current;
                   return input && !input.disabled ? input : popupRef.current;
                 }
               : true
           }
-          className={`bg-card text-card-foreground fixed inset-x-0 bottom-0 z-50 flex h-[90vh] flex-col overflow-hidden rounded-t-2xl border shadow-2xl transition-[opacity,translate] outline-none data-ending-style:opacity-0 data-starting-style:opacity-0 sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:h-[min(700px,calc(100vh-2rem))] sm:max-w-[calc(100vw-2rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl ${view.kind === "chat" || view.kind === "alert" ? "sm:w-[540px]" : "sm:w-[440px]"}`}
+          className={`bg-card text-card-foreground fixed inset-x-0 bottom-0 z-50 flex h-[90vh] flex-col overflow-hidden rounded-t-2xl border shadow-2xl transition-[opacity,translate] outline-none data-ending-style:opacity-0 data-starting-style:opacity-0 sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:h-[min(700px,calc(100vh-2rem))] sm:max-w-[calc(100vw-2rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl ${view.kind === "chat" || view.kind === "people" || view.kind === "alert" ? "sm:w-[540px]" : "sm:w-[440px]"}`}
         >
           {view.kind === "chat" ? (
             <Conversation
@@ -215,6 +219,16 @@ export function NotificationBell() {
               onBack={() => setView({ kind: "list" })}
               onClose={close}
               onGoTo={close}
+              TitleAs={Dialog.Title}
+              composerRef={composerRef}
+            />
+          ) : view.kind === "people" ? (
+            <ChatView
+              key={view.chatId}
+              chatId={view.chatId}
+              messageId={view.messageId}
+              onBack={() => setView({ kind: "list" })}
+              onClose={close}
               TitleAs={Dialog.Title}
               composerRef={composerRef}
             />

@@ -2,6 +2,7 @@
  * The Inbox's pure rules (docs/03 §4 Inbox page): rows, filters, counts,
  * search and the keys. Unit tested in inbox-model.test.ts.
  */
+import type { PersonChatRow } from "@/components/chats/model";
 import {
   type Conversation,
   type ConversationKey,
@@ -17,11 +18,12 @@ import {
 import type { NotificationRow } from "./model";
 
 export type InboxFilter =
-  "all" | "unread" | "waiting" | "raised" | "overdue" | "kpis";
+  "all" | "unread" | "people" | "waiting" | "raised" | "overdue" | "kpis";
 
 export const INBOX_FILTERS: readonly { id: InboxFilter; label: string }[] = [
   { id: "all", label: "All" },
   { id: "unread", label: "Unread" },
+  { id: "people", label: "People" },
   { id: "waiting", label: "Waiting for me" },
   { id: "raised", label: "I raised" },
   { id: "overdue", label: "Overdue" },
@@ -43,6 +45,13 @@ export interface InboxRow {
   unreadIds: string[];
   latest: MessageRow | null;
   lastAt: string;
+}
+
+/** One line of the list: the remarks on a record, or a chat between people (Q-51). */
+export type ListRow = InboxRow | PersonChatRow;
+
+export function isPersonChat(row: ListRow): row is PersonChatRow {
+  return "chat" in row;
 }
 
 /**
@@ -95,21 +104,34 @@ export function buildInboxRows(input: {
   });
 }
 
-/** Unread first, then open before resolved (All keeps resolved below the open ones), then newest. */
-export function sortInboxRows(rows: readonly InboxRow[]): InboxRow[] {
+/**
+ * Unread first, then open before resolved (All keeps resolved below the open
+ * ones), then newest. A chat between people is never resolved.
+ */
+export function sortInboxRows<R extends ListRow>(rows: readonly R[]): R[] {
+  const open = (row: ListRow) => isPersonChat(row) || row.open;
   return [...rows].sort((a, b) => {
     if (a.unread > 0 !== b.unread > 0) return a.unread > 0 ? -1 : 1;
-    if (a.open !== b.open) return a.open ? -1 : 1;
+    if (open(a) !== open(b)) return open(a) ? -1 : 1;
     return b.lastAt.localeCompare(a.lastAt);
   });
 }
 
-export function passesInboxFilter(row: InboxRow, filter: InboxFilter): boolean {
+export function passesInboxFilter(row: ListRow, filter: InboxFilter): boolean {
+  // Nobody owes an answer in a chat between people: the other filters are the remarks'.
+  if (isPersonChat(row))
+    return (
+      filter === "all" ||
+      filter === "people" ||
+      (filter === "unread" && row.unread > 0)
+    );
   switch (filter) {
     case "all":
       return true;
     case "unread":
       return row.unread > 0;
+    case "people":
+      return false;
     case "waiting":
       return row.waiting;
     case "raised":
@@ -122,9 +144,17 @@ export function passesInboxFilter(row: InboxRow, filter: InboxFilter): boolean {
 }
 
 export function filterCounts(
-  rows: readonly InboxRow[],
+  rows: readonly ListRow[],
 ): Record<InboxFilter, number> {
-  const out = { all: 0, unread: 0, waiting: 0, raised: 0, overdue: 0, kpis: 0 };
+  const out = {
+    all: 0,
+    unread: 0,
+    people: 0,
+    waiting: 0,
+    raised: 0,
+    overdue: 0,
+    kpis: 0,
+  };
   for (const row of rows) {
     for (const f of INBOX_FILTERS)
       if (passesInboxFilter(row, f.id)) out[f.id] += 1;
@@ -145,10 +175,10 @@ export function normalise(text: string): string {
 /**
  * Does the row match the search? Record names, places and people's names are
  * matched here; message text is matched in the database (`messageHits`, the
- * remark ids whose messages contain the text, under RLS).
+ * ids of the remarks and chats whose messages contain the text, under RLS).
  */
 export function matchesSearch(
-  row: InboxRow,
+  row: ListRow,
   query: string,
   context: {
     place: string;
@@ -158,12 +188,18 @@ export function matchesSearch(
 ): boolean {
   const q = normalise(query);
   if (!q) return true;
-  if (row.conversation.threads.some((t) => context.messageHits.has(t.id)))
-    return true;
+  const person = isPersonChat(row);
+  const ids = person
+    ? [row.chat.id]
+    : row.conversation.threads.map((t) => t.id);
+  if (ids.some((id) => context.messageHits.has(id))) return true;
   const hay = normalise(
-    [row.label, context.place, ...context.names, row.latest?.body ?? ""].join(
-      " ",
-    ),
+    [
+      row.label,
+      context.place,
+      ...context.names,
+      (person ? row.chat.last?.body : row.latest?.body) ?? "",
+    ].join(" "),
   );
   return q.split(" ").every((word) => hay.includes(word));
 }

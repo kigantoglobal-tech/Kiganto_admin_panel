@@ -28,6 +28,13 @@ vi.mock("./data", () => ({
   unreadByThread: () => never(),
   namesOf: () => never(),
 }));
+vi.mock("@/components/chats/data", () => ({
+  ChatsError: Error,
+  loadChats: () => never(),
+  markChatRead: async () => {},
+  searchChatMessages: async () => new Set(),
+}));
+vi.mock("@/components/chats/useChatNews", () => ({ useChatNews: () => 0 }));
 vi.mock("@/components/alerts/MyAlerts", () => ({
   MyAlerts: () => null,
   useMyAlerts: () => ({ rows: [], count: 0 }),

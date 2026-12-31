@@ -7,11 +7,11 @@ import { z } from "zod";
 export const SIGNED_URL_SECONDS = 60;
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-/** Exactly the bucket policy's object names: thread/<thread>/<uuid>/<file>. */
+/** Exactly the object names of the bucket's policies: thread/<thread>/<uuid>/<file> and chat/<chat>/<uuid>/<file>. */
 export const pathSchema = z
   .string()
   .max(300)
-  .regex(new RegExp(`^thread/${UUID}/${UUID}/[^/]{1,200}$`));
+  .regex(new RegExp(`^(?:thread|chat)/${UUID}/${UUID}/[^/]{1,200}$`));
 
 export type SignResult =
   { status: "ok"; url: string } | { status: "denied" } | { status: "error" };

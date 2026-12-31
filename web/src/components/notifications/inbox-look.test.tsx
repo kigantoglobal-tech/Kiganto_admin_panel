@@ -6,6 +6,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { ChatSummary } from "@/components/chats/model";
 import { InboxLayout } from "./InboxLayout";
 import {
   NotificationsContext,
@@ -59,13 +60,42 @@ vi.mock("./data", () => ({
   namesOf: async () => new Map(),
   peopleOfThreads: async () => ({ people: [], raisers: new Map() }),
 }));
+vi.mock("@/components/chats/data", () => ({
+  ChatsError: Error,
+  loadChats: async () => chats,
+  loadColleagues: async () => [],
+  markChatRead: async () => {},
+  searchChatMessages: async () => new Set(),
+}));
+vi.mock("@/components/chats/useChatNews", () => ({ useChatNews: () => 0 }));
 vi.mock("@/components/alerts/MyAlerts", () => ({
   MyAlerts: () => null,
   useMyAlerts: () => ({ rows: [], open: 3 }),
 }));
 
+/** Chats between people (Q-51): one from a colleague, unread, and a muted group. */
+const summary = (over: Partial<ChatSummary>): ChatSummary => ({
+  id: "c1",
+  kind: "direct",
+  name: "Jai T.",
+  muted: false,
+  isOwner: false,
+  members: 2,
+  unread: 0,
+  lastAt: "2026-12-22T09:00:00Z",
+  last: { authorId: "p9", author: "Jai T.", body: "See you at 4" },
+  person: { id: "p9", about: "Employee · SEO", here: true },
+  ...over,
+});
+let chats: ChatSummary[] = [];
+vi.mock("@/components/chats/ChatView", () => ({
+  ChatView: ({ chatId }: { chatId: string }) => <p>Chat {chatId}</p>,
+}));
+vi.mock("@/components/chats/ChatDetails", () => ({ ChatDetails: () => null }));
+
 const markAll = vi.fn(async () => {});
 beforeEach(() => {
+  chats = [];
   wide.matches = (query) => query.includes("min-width");
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: wide.matches(query),
@@ -77,7 +107,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
-const show = () =>
+const show = (props: React.ComponentProps<typeof InboxLayout> = {}) =>
   render(
     <NotificationsContext.Provider
       value={
@@ -90,7 +120,7 @@ const show = () =>
         } as unknown as NotificationsContextValue
       }
     >
-      <InboxLayout />
+      <InboxLayout {...props} />
     </NotificationsContext.Provider>,
   );
 
@@ -140,4 +170,54 @@ it("on a phone the chat has no list beside it, and the page still has its title"
   expect(screen.queryByRole("tablist")).toBeNull();
   expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   expect(screen.queryByRole("button", { name: "Details" })).toBeNull();
+});
+
+it("chats with colleagues stand among the remarks, unread first, and have a filter of their own", async () => {
+  chats = [
+    summary({ unread: 2 }),
+    summary({
+      id: "c2",
+      kind: "group",
+      name: "Diwali plan",
+      muted: true,
+      unread: 5,
+      members: 3,
+      last: { authorId: "p1", author: "Me", body: "Done" },
+      person: null,
+    }),
+  ];
+  show();
+  await screen.findByText("Jai: See you at 4");
+  const list = screen.getByRole("list", { name: "Conversations" });
+  const rows = within(list).getAllByRole("button");
+  expect(rows.map((r) => r.getAttribute("data-conversation-row"))).toEqual([
+    "brand|b1||",
+    "chat:c1",
+    "chat:c2",
+  ]);
+  expect(rows[1]).toHaveAccessibleName(/^Jai T\., 2 unread\..*Employee · SEO/);
+  // A muted group is not counted and does not come first.
+  expect(rows[2]).toHaveAccessibleName(
+    /^Diwali plan\..*You: Done.*Muted\..*Group · 3 people/,
+  );
+  expect(screen.getByRole("tab", { name: "Chats2" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "People 2" }));
+  expect(within(list).getAllByRole("button")).toHaveLength(2);
+  fireEvent.click(within(list).getByRole("button", { name: /^Jai T/ }));
+  expect(await screen.findByText("Chat c1")).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "Chats1" })).toBeInTheDocument();
+});
+
+it("a link opens its chat, also one that is not in the list", async () => {
+  show({ initialChat: { chatId: "c7", messageId: null } });
+  expect(await screen.findByText("Chat c7")).toBeInTheDocument();
+});
+
+it("New chat opens a window with a search for people", async () => {
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "New chat" }));
+  const dialog = await screen.findByRole("dialog", { name: "New chat" });
+  expect(
+    within(dialog).getByRole("searchbox", { name: "Search people" }),
+  ).toBeInTheDocument();
 });

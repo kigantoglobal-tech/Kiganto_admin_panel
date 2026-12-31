@@ -37,7 +37,18 @@ What you do every week or month comes to **Tasks** by itself, up to 7 days befor
 
 ## Bell and Inbox
 
-The bell, top right, shows what is new. **Inbox** has three tabs: **Chats** (your remarks), **Updates** (your tasks, approvals, invitations, new joiners) and **Alerts**. **Waiting for me** shows who waits for you.
+The bell, top right, shows what is new. **Inbox** has three tabs: **Chats** (your chats with colleagues and your remarks), **Updates** (your tasks, approvals, invitations, new joiners) and **Alerts**. **Waiting for me** shows who waits for you.
+
+## Chats with colleagues
+
+For anything that is not about one record. What is about a client, a task or a number belongs in a remark there, so that it is found again.
+
+1. **Inbox**, **New chat**. Pick one person and **Start chat**, or more people, a **Group name** and **Make group**. In **People**, **Message** under a name does the same.
+2. Write, `Enter` sends. The clip adds files. **Reply** answers one message; `@` and a name calls somebody in a group.
+3. The **i** at the top shows who is in it. There you **Mute** it (then only a mention tells you) or **Leave group**. Whoever made the group renames it and adds and removes people.
+4. **Only the people in a chat can read it**, not even the Founder. Somebody who is added to a group later reads what was written before. Who leaves reads nothing of it any more.
+
+The pencil and the bin under your own message correct it and take it back, as in a remark. Your phone says who wrote, never what.
 
 ## Alerts
 

@@ -63,6 +63,7 @@ export function reasonChip(
   if (row.kind.startsWith("alert_") || ALERT_KINDS.has(row.kind)) {
     return row.reason === "escalated" ? "Escalated" : "Alert";
   }
+  if (row.kind === "chat_message") return "Chat";
   switch (row.reason) {
     case "assigned":
       return "Assigned";
@@ -97,9 +98,26 @@ export function isActive(
   );
 }
 
-/** A remark notification lives in Chats; everything else in Updates (docs/03 §4). */
-export function isChat(row: Pick<NotificationRow, "thread_id">): boolean {
-  return row.thread_id !== null;
+/** The chat between people a notification is about (Q-51), or null. */
+export function chatIdOf(
+  row: Pick<NotificationRow, "record_type" | "record_id">,
+): string | null {
+  return row.record_type === "chat" ? row.record_id : null;
+}
+
+/** A remark or a chat between people lives in Chats; everything else in Updates (docs/03 §4). */
+export function isChat(
+  row: Pick<NotificationRow, "thread_id" | "record_type" | "record_id">,
+): boolean {
+  return !!row.thread_id || chatIdOf(row) !== null;
+}
+
+/** The message a notification leads to (msg=<id> in its link), or null. */
+export function messageOf(
+  row: Pick<NotificationRow, "link_query">,
+): string | null {
+  const m = /(?:^|&)msg=([0-9a-f-]{36})(?:&|$)/i.exec(row.link_query ?? "");
+  return m ? m[1] : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -395,6 +413,8 @@ export function channelsFor(
   const spec = kindSpec(kind);
   const critical = spec?.priority === "critical";
   const pushDefault = spec?.push ?? false;
+  // delivery.plan sends no email about a chat, whatever is chosen here (Q-51).
+  const chat = kind.startsWith("chat_");
   const emailDefault = spec
     ? ["now", "if_unread", "by_severity"].includes(spec.email)
     : false;
@@ -404,9 +424,11 @@ export function channelsFor(
       : critical
         ? { on: true, locked: true, why: "Critical: always sent" }
         : { on: pref?.push ?? true, locked: false, why: null },
-    email: critical
-      ? { on: true, locked: true, why: "Critical: always sent" }
-      : { on: pref?.email ?? emailDefault, locked: false, why: null },
+    email: chat
+      ? { on: false, locked: true, why: "Not sent by email" }
+      : critical
+        ? { on: true, locked: true, why: "Critical: always sent" }
+        : { on: pref?.email ?? emailDefault, locked: false, why: null },
     whatsapp: !spec?.whatsapp
       ? { on: false, locked: true, why: "Not sent on WhatsApp" }
       : { on: pref?.whatsapp ?? false, locked: false, why: null },

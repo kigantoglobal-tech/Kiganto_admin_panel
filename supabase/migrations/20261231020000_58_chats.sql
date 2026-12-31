@@ -648,7 +648,9 @@ begin
   end if;
   update public.chat_members m set last_read_at = v_upto
   where m.person_id = me and m.left_at is null and (p_chat_ids is null or m.chat_id = any (p_chat_ids))
-    and (m.last_read_at is null
+    -- An empty chat somebody opened with me stays out of my list, also after "Mark all read".
+    and (m.last_read_at is null and (p_chat_ids is not null or exists (
+           select 1 from public.chats c where c.id = m.chat_id and (c.kind = 'group' or c.last_message_at is not null)))
          or m.last_read_at < v_upto and exists (select 1 from public.chat_messages x
                                                 where x.chat_id = m.chat_id and x.author_id <> me and x.kind = 'message'
                                                   and x.created_at > m.last_read_at and x.created_at <= v_upto));

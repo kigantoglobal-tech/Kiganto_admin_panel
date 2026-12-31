@@ -58,6 +58,7 @@ export const WORDS: Readonly<Record<string, string>> = {
   raise: "Raises them",
   "on what they can see, plus threads they are in":
     "On what they can open, and in conversations they are in",
+  "those they are in, and no others": "Only the chats they are in",
   "R all": "Sees all",
   "integration only": "Sees those of connections and imports",
   "RW (no business thresholds)": "Sees and changes all but business limits",
@@ -219,6 +220,12 @@ export const MATRIX: readonly Row[] = [
     module: "Remarks",
     name: "Remarks",
     cells: "on what they can see, plus threads they are in",
+  },
+  {
+    module: "Chats between people",
+    name: "Chats between people",
+    cells: "those they are in, and no others",
+    note: "Only the people in a chat read it. Not even the Founder.",
   },
   {
     module: "Alerts",

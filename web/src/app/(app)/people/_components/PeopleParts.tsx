@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { FilterLink } from "@/app/(app)/tasks/_components/BlockerHandoffNav";
 import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
 import type { AlertBadgeCount } from "@/app/(app)/tasks/_shared/alert-badges";
+import { MessageButton } from "@/components/chats/MessageButton";
 import { BarLine } from "@/components/data/Bar";
 import { EmptyState } from "@/components/data/EmptyState";
 import { Section } from "@/components/data/Section";
@@ -121,11 +122,14 @@ export function DirectoryTable({
   alerts,
   badges,
   record = null,
+  me = null,
 }: {
   rows: DirectoryRow[];
   alerts: Map<string, AlertBadgeCount>;
   badges: boolean;
   record?: Map<string, boolean> | "unread" | null;
+  /** The reader's id: everybody else can be written to from here. */
+  me?: string | null;
 }) {
   return (
     <Table label="People directory" stack>
@@ -169,6 +173,9 @@ export function DirectoryTable({
                 <span className="text-muted-foreground block text-xs">
                   {row.phone ?? "No work phone"}
                 </span>
+                {me && row.id !== me && row.status !== "exited" ? (
+                  <MessageButton personId={row.id} name={row.name} />
+                ) : null}
               </Td>
               <Td l="Role">
                 {roleWithDepartment(

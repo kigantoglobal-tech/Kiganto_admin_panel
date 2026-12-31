@@ -2,7 +2,7 @@
 -- Fixtures: a direct chat of Isha (Team Lead) and Jai (Employee), and the group "Diwali plan" of Esha (Head of Sales, its
 -- owner), Harish (Account Manager) and Jai. All 14 roles are asked each time.
 begin;
-select plan(120);
+select plan(122);
 
 update public.people set auth_user_id = id where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 
@@ -84,6 +84,8 @@ select is(pg_temp.act(pg_temp.p('09'), format('select public.leave_chat(%L)', pg
 
 update public.chat_members set last_read_at = null where chat_id = pg_temp.id('pair') and person_id = pg_temp.p('10');
 select is(pg_temp.run_as(pg_temp.p('10'), 'select 1 from public.my_chats()'), '0', 'an empty chat is not in the list of who was only picked');
+select is(pg_temp.act(pg_temp.p('10'), 'select public.mark_chats_read()'), 'ok', '"Mark all read"');
+select is(pg_temp.run_as(pg_temp.p('10'), 'select 1 from public.my_chats()'), '0', 'does not bring it in either');
 select is(pg_temp.run_as(pg_temp.p('09'), 'select 1 from public.my_chats()'), '1', 'but in that of who opened it');
 select is(pg_temp.say(pg_temp.p('09'), 'pair', '  Can you look at the reel?  '), 'ok', 'Isha writes');
 select is(pg_temp.ask(pg_temp.p('10'), 'select concat_ws(''|'', name, unread, last_body, last_author, person_role, person_here) from public.my_chats()'),

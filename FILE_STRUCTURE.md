@@ -92,6 +92,7 @@ admin_panel/                          ← repository root (git init in P0-T02)
 │       ├── rls/<role>.test.sql               14 role files (04 §7)
 │       ├── triggers/<module>.test.sql
 │       ├── threads/*.test.sql                N4-N10 database parts
+│       ├── chats/*.test.sql                  chats between people: who reads and writes one, nobody else
 │       ├── alerts/<rule>.test.sql            one per rule: raise, dedupe, escalate, clear
 │       └── kpis/<code>.test.sql              one per active KPI: known seed → known value
 │
@@ -132,6 +133,7 @@ admin_panel/                          ← repository root (git init in P0-T02)
         │   │                         MentionPopover, BadgeProvider, PopoverProvider,
         │   │                         MiniWindowDock, useThread
         │   ├── alerts/               AlertStrip, AlertLine, PageAlerts, AlertPopover, AlertBadge
+        │   ├── chats/                chats between people (Q-51): ChatView, ChatDetails, PeopleDialog, data.ts, model.ts
         │   ├── notifications/        NotificationBell, InboxLayout, ConversationList,
         │   │                         ConversationDetails, Toasts, PushPrompt
         │   ├── data/                 DataTable, StatusChip, KpiTile, FreshnessTag,

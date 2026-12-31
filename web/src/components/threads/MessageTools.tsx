@@ -6,12 +6,18 @@ import { cn } from "@/lib/utils";
 import {
   CHANGED,
   editMessage,
+  type MentionAnswer,
   mentionCheck,
   removeMessage,
   ThreadsError,
 } from "./data";
 import { readEdit, writeEdit } from "./drafts";
-import { MentionList, useMentionPicker } from "./mention-picker";
+import {
+  type FindPeople,
+  findForRecord,
+  MentionList,
+  useMentionPicker,
+} from "./mention-picker";
 import {
   cannotSeeLine,
   HARD_LIMIT,
@@ -32,14 +38,46 @@ import type { ChatTarget, Viewer } from "./PopoverProvider";
 const BUTTON = "h-8 rounded-full px-3 text-xs font-medium disabled:opacity-50";
 const FAILED = "That did not work. Nothing was changed. Try again.";
 
+/** What the two forms need of a message; the rows of remarks and of chats both have it. */
+export type EditableMessage = Pick<
+  MessageRow,
+  "id" | "body" | "mentions" | "edited_at"
+>;
+
+/** Where a message is corrected and removed, and who it may name. */
+export interface MessageIO<M> {
+  find: FindPeople;
+  check: (people: readonly string[]) => Promise<MentionAnswer[]>;
+  edit: (input: {
+    id: string;
+    body: string;
+    mentions: string[];
+    seen: string | null;
+  }) => Promise<M>;
+  remove: (id: string) => Promise<M>;
+}
+
+/** On a remark: who can see its record is named (docs/03 §1). */
+export function remarkIO(
+  chat: ChatTarget,
+  viewerId: string,
+): MessageIO<MessageRow> {
+  return {
+    find: (query) => findForRecord(chat, viewerId, query),
+    check: (people) => mentionCheck(chat.key, chat.meta.pageKey, people),
+    edit: editMessage,
+    remove: removeMessage,
+  };
+}
+
 /**
  * Correcting a message in its place. What is typed is kept as a draft until it
  * is saved or given up with Cancel, so neither new messages, a lost connection
  * nor closing the chat loses it. The version of the message it was opened on
  * goes with the save, so an old form does not write over a newer correction.
  */
-export function EditForm({
-  chat,
+export function EditForm<M>({
+  io,
   viewer,
   message,
   people,
@@ -47,11 +85,11 @@ export function EditForm({
   onStale,
   onClose,
 }: {
-  chat: ChatTarget;
-  viewer: Viewer;
-  message: MessageRow;
+  io: MessageIO<M>;
+  viewer: Pick<Viewer, "personId">;
+  message: EditableMessage;
   people: ReadonlyMap<string, PersonInfo>;
-  onSaved: (row: MessageRow) => void;
+  onSaved: (row: M) => void;
   /** It was changed elsewhere: read the chat again. */
   onStale: () => void;
   onClose: () => void;
@@ -77,8 +115,7 @@ export function EditForm({
       ),
   );
   const picker = useMentionPicker({
-    chat,
-    viewerId: viewer.personId,
+    find: io.find,
     text,
     setText,
     textarea,
@@ -129,14 +166,12 @@ export function EditForm({
     try {
       const before = message.mentions ?? [];
       const added = picker.mentions.filter((pid) => !before.includes(pid));
-      const refused = (
-        await mentionCheck(chat.key, chat.meta.pageKey, added)
-      ).find((a) => !a.canSee);
+      const refused = (await io.check(added)).find((a) => !a.canSee);
       if (refused) {
         setError(cannotSeeLine(refused.name || "That person"));
         return;
       }
-      const row = await editMessage({
+      const row = await io.edit({
         id: message.id,
         body,
         // Somebody whose name is not known here stays mentioned.
@@ -266,16 +301,18 @@ export function EditForm({
 }
 
 /** Asked once before a message is taken back: it cannot be undone. */
-export function RemovePanel({
+export function RemovePanel<M>({
   message,
+  remove,
   files,
   onRemoved,
   onClose,
 }: {
-  message: MessageRow;
+  message: Pick<EditableMessage, "id">;
+  remove: MessageIO<M>["remove"];
   /** It carries files, which go with it. */
   files: boolean;
-  onRemoved: (row: MessageRow) => void;
+  onRemoved: (row: M) => void;
   onClose: () => void;
 }) {
   const id = useId();
@@ -311,7 +348,7 @@ export function RemovePanel({
             setBusy(true);
             setError(null);
             try {
-              onRemoved(await removeMessage(message.id));
+              onRemoved(await remove(message.id));
             } catch (e) {
               setError(e instanceof ThreadsError ? e.message : FAILED);
               setBusy(false);

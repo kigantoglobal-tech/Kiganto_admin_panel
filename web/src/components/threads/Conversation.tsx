@@ -1,16 +1,13 @@
 "use client";
 
 import {
-  ArrowDown,
   ArrowLeft,
   ArrowUp,
   Briefcase,
   ChartColumn,
-  Download,
   FileText,
   MessageSquare,
   Pin,
-  RotateCw,
   SquareCheckBig,
   X,
 } from "lucide-react";
@@ -28,11 +25,8 @@ import {
 import { StatusChip } from "@/components/data/StatusChip";
 import { ErrorState } from "@/components/data/ErrorState";
 import { enumLabel } from "@/lib/enums";
-import { formatTime } from "@/lib/format";
-import { answerOr } from "@/lib/keep-typed";
 import { isPlainKey } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
-import { signAttachment } from "./attachment-action";
 import { useBadges } from "./BadgeProvider";
 import { type StatusAction, Composer } from "./Composer";
 import {
@@ -55,8 +49,15 @@ import {
   Reactions,
   ReactPicker,
   ReasonPanel,
+  remarkIO,
   RemovePanel,
 } from "./MessageTools";
+import {
+  MessageBubble,
+  NewMessagesButton,
+  PendingMessage,
+  Quote,
+} from "./MessageParts";
 import {
   type Actions,
   actionsFor,
@@ -984,62 +985,35 @@ export function Conversation({
                   );
                 })}
                 {pending.map((p) => (
-                  <li
+                  <PendingMessage
                     key={p.tempId}
-                    className="flex justify-end"
-                    data-pending={p.failed ? "failed" : "sending"}
-                  >
-                    <div className="max-w-[80%] text-right">
-                      <div className="bg-primary text-primary-foreground rounded-[14px] rounded-tr-[4px] px-[11px] py-[7px] text-left text-sm leading-[1.45] whitespace-pre-wrap opacity-60">
-                        {p.body}
-                      </div>
-                      {p.failed ? (
-                        <p className="text-status-critical mt-0.5 flex items-center justify-end gap-2 text-[11px]">
-                          Not sent.
-                          <button
-                            type="button"
-                            className="inline-flex items-center gap-1 font-medium underline underline-offset-2"
-                            onClick={() =>
-                              void send(
-                                {
-                                  threadId: p.threadId,
-                                  body: p.body,
-                                  mentions: p.mentions,
-                                  attachments: p.attachments,
-                                },
-                                p.tempId,
-                              )
-                            }
-                          >
-                            <RotateCw aria-hidden="true" className="size-3" />
-                            Retry
-                          </button>
-                        </p>
-                      ) : (
-                        <p className="text-tertiary mt-0.5 text-[11px]">
-                          Sending…
-                        </p>
-                      )}
-                    </div>
-                  </li>
+                    body={p.body}
+                    failed={p.failed}
+                    onRetry={() =>
+                      void send(
+                        {
+                          threadId: p.threadId,
+                          body: p.body,
+                          mentions: p.mentions,
+                          attachments: p.attachments,
+                        },
+                        p.tempId,
+                      )
+                    }
+                  />
                 ))}
               </ol>
             </>
           )}
         </div>
         {below ? (
-          <button
-            type="button"
+          <NewMessagesButton
             onClick={() => {
               setJump({ id: null });
               // The button goes away: the keyboard stays in the chat.
               scroller.current?.focus({ preventScroll: true });
             }}
-            className="bg-card text-link absolute bottom-2 left-1/2 inline-flex h-8 -translate-x-1/2 items-center gap-1.5 rounded-full border px-3 text-xs font-medium shadow-md hover:bg-[var(--s3)]"
-          >
-            <ArrowDown aria-hidden="true" className="size-3.5" />
-            New messages
-          </button>
+          />
         ) : null}
       </div>
 
@@ -1163,7 +1137,10 @@ function Bubble({
 }) {
   const { message, thread, own, startsRun, opening, quote } = item;
   const files = attachmentsOf(message.attachments);
-  const [firstWording, setFirstWording] = useState(false);
+  const io = useMemo(
+    () => remarkIO(chat, viewer.personId),
+    [chat, viewer.personId],
+  );
   const replyRef = useRef<HTMLButtonElement>(null);
   const editRef = useRef<HTMLButtonElement>(null);
   const removeRef = useRef<HTMLButtonElement>(null);
@@ -1186,7 +1163,6 @@ function Bubble({
   const editing =
     changing?.kind === "edit" && !changing.why && !message.removed_at;
   const why = changing?.why ?? null;
-  const edited = !message.removed_at && !!message.original_body;
   const headline = opening ? remarkHeadline(thread, ownerName) : null;
   return (
     <li
@@ -1228,10 +1204,10 @@ function Bubble({
             ) : null}
           </p>
         ) : null}
-        <div
+        <MessageBubble
+          message={message}
+          own={own}
           className={cn(
-            "rounded-[14px] px-[11px] py-[7px] text-sm leading-[1.45]",
-            own ? "bg-primary text-primary-foreground" : "bg-card border",
             startsRun && (own ? "rounded-tr-[4px]" : "rounded-tl-[4px]"),
             targeted && !own && "ring-primary/40 ring-2",
           )}
@@ -1261,69 +1237,8 @@ function Bubble({
               ) : null}
             </div>
           ) : null}
-          {quote ? (
-            <p
-              className={cn(
-                "mb-1 truncate border-l-[3px] pl-2 text-xs",
-                own
-                  ? "border-primary-foreground/70 text-primary-foreground"
-                  : "border-primary text-muted-foreground",
-              )}
-            >
-              {quote}
-            </p>
-          ) : null}
-          {message.removed_at ? (
-            <p className="italic opacity-80">Message removed</p>
-          ) : (
-            <p className="break-words whitespace-pre-wrap">{message.body}</p>
-          )}
-          {edited && firstWording ? (
-            <p
-              className={cn(
-                "mt-1 border-l-[3px] pl-2 text-xs break-words whitespace-pre-wrap",
-                own
-                  ? "border-primary-foreground/70 text-primary-foreground"
-                  : "border-primary text-muted-foreground",
-              )}
-            >
-              It said first: {message.original_body}
-            </p>
-          ) : null}
-          {files.length > 0 ? (
-            <ul className="mt-1.5 flex flex-col gap-1">
-              {files.map((f) => (
-                <li key={f.path ?? f.url}>
-                  <FileLink file={f} own={own} />
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <p
-            className={cn(
-              "mt-0.5 text-[11px]",
-              own ? "text-primary-foreground" : "text-tertiary",
-            )}
-          >
-            {formatTime(message.created_at)}
-            {edited ? (
-              <>
-                {" · "}
-                <button
-                  type="button"
-                  aria-expanded={firstWording}
-                  onClick={() => setFirstWording((shown) => !shown)}
-                  className="min-h-6 underline underline-offset-2"
-                >
-                  Edited{" "}
-                  <span className="sr-only">
-                    ({firstWording ? "hide" : "show"} what it said first)
-                  </span>
-                </button>
-              </>
-            ) : null}
-          </p>
-        </div>
+          {quote ? <Quote own={own}>{quote}</Quote> : null}
+        </MessageBubble>
         {!message.removed_at ? (
           <Reactions groups={reactions} onReact={own ? undefined : onReact} />
         ) : null}
@@ -1372,7 +1287,7 @@ function Bubble({
         </span>
         {editing ? (
           <EditForm
-            chat={chat}
+            io={io}
             viewer={viewer}
             message={message}
             people={people}
@@ -1385,6 +1300,7 @@ function Bubble({
         ) : changing?.kind === "remove" && !message.removed_at ? (
           <RemovePanel
             message={message}
+            remove={io.remove}
             files={files.length > 0}
             onRemoved={changed}
             onClose={closeChange}
@@ -1402,61 +1318,6 @@ function Bubble({
         ) : null}
       </div>
     </li>
-  );
-}
-
-/**
- * A file on a message. The download link is made only when it is clicked,
- * on the server, for 60 seconds and as a download; it is opened at once and
- * never kept (BUILD_PLAN P1-T10, P1-T09 security I-5).
- */
-function FileLink({ file, own }: { file: Attachment; own: boolean }) {
-  const [state, setState] = useState<"idle" | "busy" | "denied">("idle");
-  const cls = cn(
-    "inline-flex max-w-full items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium",
-    own
-      ? "border-primary-foreground/50 text-primary-foreground"
-      : "bg-surface-2",
-  );
-  if (file.url) {
-    return (
-      <a
-        href={file.url}
-        target="_blank"
-        rel="noopener noreferrer nofollow"
-        className={cls}
-      >
-        <FileText aria-hidden="true" className="size-3.5 shrink-0" />
-        <span className="truncate">{file.name}</span>
-      </a>
-    );
-  }
-  return (
-    <button
-      type="button"
-      className={cls}
-      disabled={state === "busy"}
-      onClick={async () => {
-        setState("busy");
-        const result = await answerOr(signAttachment(file.path), () => ({
-          status: "error" as const,
-        }));
-        if (result.status !== "ok") {
-          setState("denied");
-          return;
-        }
-        const a = document.createElement("a");
-        a.href = result.url;
-        a.rel = "noopener noreferrer";
-        a.click();
-        setState("idle");
-      }}
-    >
-      <Download aria-hidden="true" className="size-3.5 shrink-0" />
-      <span className="truncate">
-        {state === "denied" ? `${file.name} (not available)` : file.name}
-      </span>
-    </button>
   );
 }
 

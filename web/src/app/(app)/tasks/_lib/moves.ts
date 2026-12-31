@@ -42,6 +42,8 @@ export interface MoveContext {
   isReviewer: boolean;
   /** They check the assignee's work and nothing else on it (public.can_check_task). */
   checks?: boolean;
+  /** The Head of Sales changes this task: they gave it, or it is one of their people's (public.can_head_task). */
+  heads?: boolean;
   role: AppRole;
 }
 
@@ -133,6 +135,9 @@ function assigneeMoves(ctx: MoveContext): Move[] {
   }
 }
 
+/** What the Head of Sales may do with a task they gave to another team (Q-50): the work and the decision are not theirs. */
+const GIVES: readonly TaskStatus[] = ["assigned", "cancelled"];
+
 /** What somebody may do who only checks the work (Q-48): no handing out, no cancelling. */
 const CHECKS: readonly TaskStatus[] = [
   "under_review",
@@ -187,6 +192,13 @@ export function availableMoves(ctx: MoveContext): Move[] {
       ),
     ];
   }
+  // The Head of Sales sees more tasks than they change, so not by the role.
+  if (ctx.role === "sales_head")
+    return approverMoves(ctx).filter(
+      (move) =>
+        (ctx.heads && (ctx.checks || GIVES.includes(move.to))) ||
+        (ctx.checks && CHECKS.includes(move.to)),
+    );
   if (ctx.isReviewer || APPROVER_ROLES.includes(ctx.role)) {
     return approverMoves(ctx);
   }
@@ -208,6 +220,7 @@ export function movesFor(
     assigned_by: string;
     reviewer_id: string | null;
     checks?: boolean;
+    heads?: boolean;
   },
 ): Move[] {
   const works = tasksAccess(me.role) === "work";
@@ -219,6 +232,7 @@ export function movesFor(
     isAssigner: works && task.assigned_by === me.person.id,
     isReviewer: works && task.reviewer_id === me.person.id,
     checks: task.checks,
+    heads: task.heads,
     role: me.role,
   });
 }

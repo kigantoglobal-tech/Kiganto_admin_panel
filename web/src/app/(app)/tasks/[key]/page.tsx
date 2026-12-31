@@ -140,6 +140,7 @@ export default async function TaskPage({ params }: { params: Params }) {
   const mayLink =
     access === "work" &&
     (!isAssignee || isTop(me.role)) &&
+    (me.role !== "sales_head" || task.heads === true) &&
     task.brand_id !== null &&
     (await mayEditTask(task.id));
   const sowLines = mayLink ? await loadSowLines(task.brand_id ?? "") : [];
@@ -384,6 +385,7 @@ export default async function TaskPage({ params }: { params: Params }) {
                     }
                     task={editFieldsOf(task)}
                     people={options.people}
+                    departments={options.departments}
                     brands={options.brands}
                     projects={projects}
                     names={{

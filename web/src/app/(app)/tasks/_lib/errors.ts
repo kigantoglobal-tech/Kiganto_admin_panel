@@ -55,6 +55,26 @@ const KNOWN: readonly [RegExp, string][] = [
     "You check this work: approve it or ask for changes once it is submitted. Everything else on it is for its approvers.",
   ],
   [
+    /choose the department of the person who gets the task/,
+    "Choose the department of the person who gets the task.",
+  ],
+  [
+    /stays in Sales and Sales Operations/,
+    "Somebody else gave this task to the sales people, so it stays in Sales and Sales Operations. Give a new task to another team.",
+  ],
+  [
+    /gave this task and cancels it/,
+    "You gave this task, so you can change it or cancel it. Whoever does it moves it on, and their Team Lead or head decides on it.",
+  ],
+  [
+    /the person and the due time stay/,
+    "The work was handed in, so the person and the due time stay until the review is decided.",
+  ],
+  [
+    /evidence and the progress of a task/,
+    "Only the person who does this task adds its evidence and progress.",
+  ],
+  [
     /submitted the task does not approve it/,
     "You submitted this task, so someone else approves it.",
   ],

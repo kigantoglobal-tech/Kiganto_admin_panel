@@ -10,11 +10,17 @@ import {
 import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
 import { enumLabel, ENUM_VALUES } from "@/lib/enums";
-import type { Option, ProjectOption, TaskRights } from "../_lib/data";
+import type {
+  Option,
+  PersonOption,
+  ProjectOption,
+  TaskRights,
+} from "../_lib/data";
 import type { EditFields } from "../_lib/schema";
 import { editTask } from "../actions";
 import { Field } from "./BlockerForms";
 import { INPUT } from "./fieldStyle";
+import { PersonSelect } from "./PersonSelect";
 
 export interface TaskEditFormProps {
   taskId: string;
@@ -22,7 +28,9 @@ export interface TaskEditFormProps {
   /** Submitted or under review: the person and the due time stay. */
   inReview: boolean;
   task: EditFields;
-  people: Option[];
+  people: PersonOption[];
+  /** Their names stand over the people in the list of assignees. */
+  departments?: Option[];
   brands: Option[];
   /** null: they could not be read, so the project stays as it is. */
   projects: ProjectOption[] | null;
@@ -91,6 +99,7 @@ function Fields({
   rights,
   inReview,
   people,
+  departments = [],
   brands,
   projects,
   names,
@@ -182,13 +191,15 @@ function Fields({
           </>
         ) : null}
         {person ? (
-          <Choice
-            name="assignee_id"
-            label="Assignee"
-            value={v("assignee_id")}
-            options={withNow(people, start.assignee_id, names.assignee)}
-            error={f.assignee_id}
-          />
+          <Field id="edit-assignee_id" label="Assignee" error={f.assignee_id}>
+            <PersonSelect
+              id="edit-assignee_id"
+              name="assignee_id"
+              defaultValue={v("assignee_id")}
+              people={withNow(people, start.assignee_id, names.assignee)}
+              departments={departments}
+            />
+          </Field>
         ) : null}
         {rights === "details" ? null : (
           <Choice

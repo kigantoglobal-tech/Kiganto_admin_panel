@@ -53,6 +53,8 @@ export interface TaskDetail extends TaskListRow {
   assigner: PersonRef | null;
   /** The signed-in person checks the assignee's work, and changes nothing else on it (Q-48). */
   checks?: boolean;
+  /** The Head of Sales changes it: they gave it, or it is one of their people's (Q-50). */
+  heads?: boolean;
   assignee_id: string;
   reviewer_id: string | null;
   acknowledged_at: string | null;
@@ -363,7 +365,7 @@ export type TaskLoad =
 
 /** A task by key with its history and reviews. "missing" covers both "no such task" and "not yours to see". */
 export async function loadTask(key: string): Promise<TaskLoad> {
-  await requireMe();
+  const me = await requireMe();
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("tasks")
@@ -381,7 +383,7 @@ export async function loadTask(key: string): Promise<TaskLoad> {
   if (!data) return { state: "missing" };
   const raw = data as unknown as DetailRaw;
 
-  const [events, reviews, checks] = await Promise.all([
+  const [events, reviews, checks, heads] = await Promise.all([
     readAll((from, to) =>
       supabase
         .from("task_events")
@@ -402,8 +404,12 @@ export async function loadTask(key: string): Promise<TaskLoad> {
       .eq("record_id", raw.id)
       .order("round", { ascending: true }),
     supabase.rpc("can_check_task" as never, { p_task_id: raw.id } as never),
+    me.role === "sales_head"
+      ? supabase.rpc("can_head_task" as never, { p_task_id: raw.id } as never)
+      : { data: false, error: null },
   ]);
-  if (!events || reviews.error || checks.error) return { state: "error" };
+  if (!events || reviews.error || checks.error || heads.error)
+    return { state: "error" };
 
   return {
     state: "found",
@@ -416,6 +422,7 @@ export async function loadTask(key: string): Promise<TaskLoad> {
       assignee_id: raw.assignee_id,
       reviewer_id: raw.reviewer_id,
       checks: (checks.data as unknown) === true,
+      heads: (heads.data as unknown) === true,
       acknowledged_at: raw.acknowledged_at,
       started_at: raw.started_at,
       submitted_at: raw.submitted_at,
@@ -640,9 +647,13 @@ export async function loadTaskFilterOptions(
   };
 }
 
+export interface PersonOption extends Option {
+  departmentId?: string | null;
+}
+
 export interface FormOptions {
   departments: Option[];
-  people: Option[];
+  people: PersonOption[];
   brands: Option[];
 }
 
@@ -654,7 +665,7 @@ export async function loadFormOptions(): Promise<FormOptions | null> {
     supabase.from("departments").select("id, code, name"),
     supabase
       .from("people")
-      .select("id, full_name, display_name")
+      .select("id, full_name, display_name, department_id")
       .in("employment_status", ["active", "onboarding", "notice"])
       .order("full_name")
       .limit(1000),
@@ -669,6 +680,7 @@ export async function loadFormOptions(): Promise<FormOptions | null> {
     people: (people.data ?? []).map((row) => ({
       id: row.id,
       label: row.display_name || row.full_name,
+      departmentId: row.department_id,
     })),
     brands: (brands.data ?? []).map((row) => ({ id: row.id, label: row.name })),
   };

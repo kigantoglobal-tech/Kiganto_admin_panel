@@ -325,7 +325,12 @@ test.describe("P1-T19 role homes", () => {
         await expect(
           page.locator('[data-home-section="team-work"]'),
         ).toHaveCount(
-          tasksAccess(who.role) !== "own" && who.layout === "manager" ? 1 : 0,
+          // The Head of Sales files tasks (Q-50) and leads no department here.
+          tasksAccess(who.role) !== "own" &&
+            who.role !== "sales_head" &&
+            who.layout === "manager"
+            ? 1
+            : 0,
         );
         // P4-T10: the Founder and Business Head have both among the numbers of "Work across the company".
         const handoffs =

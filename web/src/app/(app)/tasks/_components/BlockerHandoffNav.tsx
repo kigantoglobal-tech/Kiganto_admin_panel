@@ -2,7 +2,7 @@ import Link from "next/link";
 import { pillClass } from "@/components/data/pill";
 import { PageBar } from "@/components/layout/PageBar";
 import type { AppRole } from "@/lib/enums";
-import { handoffsAccess, tasksAccess } from "../_lib/access";
+import { handoffsAccess, recurringAccess } from "../_lib/access";
 
 export type WorkPage =
   "/tasks" | "/tasks?tab=templates" | "/handoffs" | "/blockers";
@@ -17,9 +17,9 @@ export function BlockerHandoffNav({
 }) {
   const links: { href: WorkPage; label: string }[] = [
     { href: "/tasks", label: "Tasks" },
-    ...(tasksAccess(role) === "own"
-      ? []
-      : [{ href: "/tasks?tab=templates", label: "Recurring work" } as const]),
+    ...(recurringAccess(role)
+      ? [{ href: "/tasks?tab=templates", label: "Recurring work" } as const]
+      : []),
     ...(handoffsAccess(role)
       ? ([
           { href: "/handoffs", label: "Handoffs" },

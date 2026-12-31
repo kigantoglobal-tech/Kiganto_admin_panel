@@ -19,7 +19,7 @@ import { NewTaskForm } from "./_components/NewTaskForm";
 import { RecurringWork } from "./_components/RecurringWork";
 import { TaskBoard, TaskTable } from "./_components/TaskList";
 import { TaskOpened } from "./_components/TaskOpened";
-import { seesTeamTasks, tasksAccess } from "./_lib/access";
+import { recurringAccess, seesTeamTasks, tasksAccess } from "./_lib/access";
 import {
   LIST_LIMIT,
   loadFormOptions,
@@ -82,6 +82,8 @@ function scopeLine(role: AppRole): string {
       return "Your own tasks, and those of every branch and department.";
     case "employee":
       return "Your own tasks, and those of the brands and projects you work on.";
+    case "sales_head":
+      return "Your own tasks, those you gave, and those of the people of Sales and Sales Operations.";
     case "account_manager":
       return "Your own tasks, and those of the brands you look after.";
     default:
@@ -101,8 +103,8 @@ function one(value: string | string[] | undefined): string | undefined {
  * board. All of it is in the address, so every view is shareable (docs/09 §3).
  * Who files tasks (docs/04 §3 W) gets New task; everyone else sees My tasks
  * only, the tasks assigned to them (decision D9 (a), P1-T14 round 2b). RLS
- * decides every row. The Head of Sales and HR also have the team's, to check
- * the work of Sales and of Talent (Q-48).
+ * decides every row. HR also has the team's, to check the work of Talent
+ * (Q-48).
  */
 export default async function TasksPage({
   searchParams,
@@ -115,7 +117,7 @@ export default async function TasksPage({
   // Get started "Review handoffs and blockers waiting" (spec ROLE_STEPS): they have pages of their own.
   if (one(params.view) === "blockers") redirect("/blockers");
   // Get started "Set up your department's recurring tasks".
-  if (access !== "own" && one(params.tab) === "templates")
+  if (recurringAccess(me.role) && one(params.tab) === "templates")
     return <RecurringWork open={one(params.open)} added={one(params.added)} />;
 
   const at = readAddress(me.role, (name) => one(params[name]));
@@ -300,6 +302,7 @@ export default async function TasksPage({
                 meId={me.person.id}
                 defaultDue={defaultDue(time)}
                 defaultDepartment={me.department?.id ?? null}
+                departmentFollows={me.role === "sales_head"}
               />
             ) : (
               <p role="alert" className="text-sm">

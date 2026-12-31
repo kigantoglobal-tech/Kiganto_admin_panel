@@ -50,9 +50,9 @@ select is(
         where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')
           and not exists (select 1 from pg_trigger t where t.tgrelid = c.oid and t.tgname = 'audit_row_change')
         order by 1),
-  array['ad_metrics_daily', 'ad_spend_intraday', 'alert_events', 'audit_log', 'calendar_busy', 'kpi_measurements', 'notifications',
+  array['ad_metrics_daily', 'ad_spend_intraday', 'alert_events', 'audit_log', 'calendar_busy', 'chat_members', 'chat_messages', 'chats', 'kpi_measurements', 'notifications',
         'seo_metrics_daily', 'sheet_rows', 'social_metrics_daily', 'sync_runs', 'work_sheet_rows'],
-  'the tables without the audit trigger are exactly the LOG.md decision list, calendar_busy (P2-T08) and sheet_rows (P5 sheets, as work_sheet_rows)');
+  'the tables without the audit trigger are exactly the LOG.md decision list, calendar_busy (P2-T08) and sheet_rows (P5 sheets, as work_sheet_rows) and the chats between people (Q-51)');
 select is(
   array(select c.relname::text from pg_class c
         where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')

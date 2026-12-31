@@ -31,7 +31,9 @@ begin
     when 'url' then return 'https://t92.test/' || i;
     when 'link_path' then return '/';
     when 'approved_at' then return null; when 'approved_by' then return null;
-    when 'removed_at' then return null; when 'archived_at' then return null;   -- still there
+    when 'removed_at' then return null; when 'archived_at' then return null; when 'left_at' then return null;   -- still there
+    when 'direct_key' then if i % 2 = 1 then return null; end if;   -- a chat is one of two people, or a group with a name (Q-51)
+    when 'name' then if p_tbl = 'chats' and i % 2 = 0 then return null; end if;
     when 'gives_to' then return 'person'; when 'for_role' then return null;   -- recurring work for one person
     when 'channel' then return 'email';
     when 'platform' then if p_tbl = 'platform_access' then return 'google_ads'; end if;
